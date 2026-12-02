@@ -175,7 +175,7 @@ class MainViewModel(
         if (state.tokens != null) {
             loadYouInsightsWithProfile = navigator.modalStack.any { it.destination.isYouEntry() }
             PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
-            state = state.copy(lastViewedReport = sessionStore.getLastViewedReport())
+            state = state.copy(lastViewedReport = sessionStore.getLastViewedReport(), reportOpenedAtMs = sessionStore.getReportOpens())
             // Marked before the loads start, so a load that fails at once still clears its tab's mark.
             markAllTabsFetched()
             refreshFeatureFlags()
@@ -1555,7 +1555,12 @@ class MainViewModel(
                 )
                 val tickerSafe = report.ticker ?: "unknown"
                 sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE")
-                publish(state.copy(lastViewedReport = sessionStore.getLastViewedReport()))
+                publish(
+                    state.copy(
+                        lastViewedReport = sessionStore.getLastViewedReport(),
+                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                    )
+                )
                 refreshConvictionForReport(report)
                 trackEvent(
                     "deep_dive_viewed",
@@ -1592,7 +1597,9 @@ class MainViewModel(
                             scenarioResult = null,
                             isRunningScenario = false,
                             message = AppMessages.REPORT_OFFLINE,
-                            deepDiveError = null
+                            deepDiveError = null,
+                            // Read offline is still an open (Research's "You read ... ago", D-09).
+                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId)
                         )
                     )
                     trackEvent(
@@ -2283,7 +2290,12 @@ class MainViewModel(
                         )
                         val tickerSafe = report.ticker ?: "unknown"
                         sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE")
-                        publish(state.copy(lastViewedReport = sessionStore.getLastViewedReport()))
+                        publish(
+                            state.copy(
+                                lastViewedReport = sessionStore.getLastViewedReport(),
+                                reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                            )
+                        )
                         refreshReportHistory()
                         refreshMonitorSnapshots()
                         refreshConvictionForReport(report)
@@ -2398,6 +2410,7 @@ class MainViewModel(
         PrefetchScheduler.cancel(getApplication<Application>().applicationContext)
         cacheStore.clearAll()
         sessionStore.clearLastViewedReport()
+        sessionStore.clearReportOpens()
         sessionStore.clearTokens()
         deepDivePoll?.cancel()
         activeDeepDiveJobId = null
@@ -2456,6 +2469,7 @@ class MainViewModel(
                 watchlistRemoveFailure = null,
                 notificationPreferences = defaultNotificationPreferences(),
                 lastViewedReport = null,
+                reportOpenedAtMs = emptyMap(),
                 jobStatus = null,
                 watchlistFeatureEnabled = true,
                 userProfile = null,
@@ -2794,6 +2808,9 @@ class MainViewModel(
                 sessionStore.saveLastNamesVisitAtMs(now)
                 publish(state.copy(lastNamesVisitAtMs = now))
             }
+            // The Research ticker field is for this visit only: leaving the tab clears it (phone test D-12). A build
+            // carries its own ticker (DeepDiveRunning), so nothing running reads the field.
+            ShellTab.Research -> if (!state.selectedTicker.isNullOrEmpty()) publish(state.copy(selectedTicker = null))
             else -> Unit
         }
     }

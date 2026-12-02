@@ -110,6 +110,22 @@ object MarketCalendar {
     }
 }
 
+/**
+ * The day of the data Today shows when it is not [today]'s (phone test T-02: the header read "WED 2 DEC" over a
+ * headline, tape and Pulse from Mon 23 Nov with nothing to say so). Null when the data is today's or its day is not
+ * known. [issueDay] is the issue's market day (its cycle end), else the day it was generated, in the device zone.
+ */
+internal fun staleDataDay(issueDay: LocalDate?, today: LocalDate): LocalDate? = issueDay?.takeIf { it.isBefore(today) }
+
+/**
+ * Whether a trading day's issue is missing between [issueDay] and [today]: a trading day lies strictly between them
+ * (Wednesday showing last Monday's issue). Monday showing Friday's, or any day showing yesterday's, is not.
+ */
+internal fun missedIssues(issueDay: LocalDate, today: LocalDate): Boolean {
+    if (!issueDay.isBefore(today)) return false
+    return MarketCalendar.nextTradingDay(issueDay).isBefore(today)
+}
+
 /** Parses an ISO-8601 instant or offset date-time; null when unreadable. */
 internal fun parseInstant(raw: String?): Instant? {
     val value = raw?.trim()?.ifBlank { null } ?: return null

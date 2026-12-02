@@ -78,18 +78,24 @@ object TodayCopy {
     const val OFFLINE_SHOWING_ISSUE = "Offline · showing this issue"
     const val STALE_SHOWING_ISSUE = "Couldn’t refresh · showing this issue"
 
+    /**
+     * The mark on Today's header when the headline, tape and Pulse are an earlier day's (phone test T-02): "From Mon
+     * 23 Nov". Its day is the issue's, so it never claims a newer date than the data.
+     */
+    fun fromDay(day: String): String = "From $day"
+
     /** "06:30, Fri 20 Nov": a time with its day, for a copy that is not today's. */
     fun timeOnDay(time: String, day: String): String = "$time, $day"
 
     // ---- Home: tape ---------------------------------------------------------------------------------------------
 
-    /** "Pre-market tape · as of 06:15", "Tape · as of 06:15", "Tape · Fri 24 Apr" (a dated snapshot, never live). */
+    /** "Pre-market tape · as of 06:15", "Tape · as of 06:15", "Tape · from Fri 24 Apr" (a dated snapshot, never live). */
     fun tapeCaption(phase: String?, time: String?, day: String?): String {
         val head = if (phase == PHASE_PRE_MARKET) "Pre-market tape" else "Tape"
         return when {
             time != null && day == null -> "$head · as of $time"
             time != null -> "Tape · as of $time, $day"
-            day != null -> "Tape · $day"
+            day != null -> "Tape · from $day"
             else -> head
         }
     }

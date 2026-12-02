@@ -188,7 +188,7 @@ object TodayFixtures {
     /**
      * Yesterday's issue (Mon 23 Nov), as Home shows it before today's arrives: never labelled "Today’s Pulse". Its
      * tape is the one it carried, Friday's closes read Monday morning, so the tape caption takes its dated form
-     * ("Tape · Fri 20 Nov"), never today's "Pre-market tape · as of 06:15".
+     * ("Tape · from Fri 20 Nov"), never today's "Pre-market tape · as of 06:15".
      */
     val previousPulse = run {
         fun MarketTapeMoveView.onMonday() = copy(asOf = "2026-11-20", retrievedAt = "2026-11-23T11:15:00Z")

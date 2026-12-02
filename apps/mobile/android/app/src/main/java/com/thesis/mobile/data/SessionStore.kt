@@ -7,6 +7,7 @@ import androidx.security.crypto.MasterKey
 import com.thesis.mobile.BuildConfig
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.LastViewedReport
+import com.thesis.mobile.model.ReportOpens
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import java.time.Instant
 import java.util.UUID
@@ -142,6 +143,20 @@ class SessionStore(context: Context) {
             .apply()
     }
 
+    /** Records that [reportId] was opened now (Research's "You read AAPL 2 min ago"; D-09). Returns the new map. */
+    fun markReportOpened(reportId: String, atMs: Long = System.currentTimeMillis()): Map<String, Long> {
+        val next = ReportOpens.record(getReportOpens(), reportId, atMs)
+        prefs.edit().putString(KEY_REPORT_OPENS, ReportOpens.encode(next)).apply()
+        return next
+    }
+
+    /** Report id to when it was last opened on this device (epoch ms). */
+    fun getReportOpens(): Map<String, Long> = ReportOpens.decode(prefs.getString(KEY_REPORT_OPENS, null))
+
+    fun clearReportOpens() {
+        prefs.edit().remove(KEY_REPORT_OPENS).apply()
+    }
+
     fun saveBiometricLockEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK_ENABLED, enabled).apply()
     }
@@ -216,6 +231,7 @@ class SessionStore(context: Context) {
         private const val KEY_LAST_VIEWED_TYPE = "last_viewed_type"
         private const val KEY_LAST_VIEWED_REFERENCE_DATE = "last_viewed_reference_date"
         private const val KEY_LAST_VIEWED_TIMESTAMP = "last_viewed_timestamp"
+        private const val KEY_REPORT_OPENS = "report_opens"
         private const val KEY_BIOMETRIC_LOCK_ENABLED = "biometric_lock_enabled"
         private const val KEY_APP_BACKGROUNDED_AT_MS = "app_backgrounded_at_ms"
         private const val KEY_THEME_MODE = "appearance_theme_mode"

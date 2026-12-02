@@ -376,9 +376,10 @@ private fun Brief(
         }
     }
 
+    // Each time names its day unless it is today's (phone test T-02), and the day once per line.
     val generated = TodayCopy.generatedLine(
-        brief.generatedAt?.let(fmt::time),
-        brief.dataRetrievedAt?.let(fmt::time),
+        brief.generatedAt?.let { fmt.stamp(it) },
+        brief.dataRetrievedAt?.let { fmt.stamp(it, sameDayAs = brief.generatedAt) },
     )
     val titles = chapters.map { it.label }
 

@@ -140,4 +140,18 @@ class FmtTest {
         Locale.setDefault(Locale("ro", "RO"))
         assertEquals("28.4×", Fmt.multiple(28.43))
     }
+
+    @Test
+    fun stampNamesTheDayUnlessItIsToday() {
+        // Phone test T-02: "Generated 22:13" for an issue of Mon 23 Nov read as today's.
+        val earlier = ZonedDateTime.of(2026, 11, 23, 22, 13, 0, 0, zone).toInstant()
+        assertEquals("06:30", fmt.stamp(ZonedDateTime.of(2026, 11, 24, 6, 30, 0, 0, zone).toInstant()))
+        assertEquals("22:13, Mon 23 Nov", fmt.stamp(earlier))
+        assertEquals("10:13 PM, Mon 23 Nov", fmt12.stamp(earlier))
+        // A second time on the same day as the first: its day is not repeated.
+        val data = ZonedDateTime.of(2026, 11, 23, 22, 5, 0, 0, zone).toInstant()
+        assertEquals("22:05", fmt.stamp(data, sameDayAs = earlier))
+        assertEquals("22:05, Mon 23 Nov", fmt.stamp(data, sameDayAs = now.toInstant()))
+        assertEquals("09:00, 2 Dec 2025", fmt.stamp(ZonedDateTime.of(2025, 12, 2, 9, 0, 0, 0, zone).toInstant()))
+    }
 }

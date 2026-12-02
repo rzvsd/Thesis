@@ -232,4 +232,30 @@ class TodayModelsTest {
         assertEquals(LocalDate.of(2026, 11, 30), MarketCalendar.nextTradingDay(LocalDate.of(2026, 11, 27)))
         assertEquals(LocalDate.of(2026, 11, 30), MarketCalendar.nextTradingDay(LocalDate.of(2026, 11, 28)))
     }
+
+    // ---- staleness (phone test T-02) ------------------------------------------------------------------------------
+
+    @Test
+    fun dataFromAnEarlierDayIsMarkedWithItsDay() {
+        val today = LocalDate.of(2026, 12, 2) // Wed 2 Dec
+        assertEquals(LocalDate.of(2026, 11, 23), staleDataDay(LocalDate.of(2026, 11, 23), today))
+        assertNull(staleDataDay(today, today))
+        assertNull(staleDataDay(null, today))
+        assertNull(staleDataDay(today.plusDays(1), today)) // a zone ahead of the issue's: never "from" a later day
+        assertEquals("From Mon 23 Nov", TodayCopy.fromDay(fmt.marketDate(LocalDate.of(2026, 11, 23))))
+        assertEquals("Tape · from Mon 23 Nov", TodayCopy.tapeCaption(null, null, "Mon 23 Nov"))
+    }
+
+    @Test
+    fun missedIssuesOnlyWhenATradingDayLiesBetween() {
+        // Wed 2 Dec showing Mon 23 Nov: a week of issues is missing.
+        assertTrue(missedIssues(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 12, 2)))
+        // Tue showing Mon, Mon showing Fri, Sat showing Fri: the latest issue there could be.
+        assertFalse(missedIssues(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 24)))
+        assertFalse(missedIssues(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23)))
+        assertFalse(missedIssues(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21)))
+        // Fri 27 Nov showing Wed 25 Nov: Thanksgiving Thursday is a holiday.
+        assertFalse(missedIssues(LocalDate.of(2026, 11, 25), LocalDate.of(2026, 11, 27)))
+        assertFalse(missedIssues(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 2)))
+    }
 }

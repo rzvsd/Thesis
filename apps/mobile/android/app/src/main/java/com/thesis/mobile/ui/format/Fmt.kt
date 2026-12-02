@@ -50,6 +50,17 @@ class Fmt(
     fun time(instant: Instant): String = instant.atZone(zone).format(if (is24h) Time24 else Time12)
 
     /**
+     * A timestamp that names its day unless it is today's: "22:13" today, "22:13, Mon 23 Nov" on another day (phone
+     * test T-02: "Generated 22:13" for a week-old issue). With [sameDayAs], a time on that instant's day is shown
+     * alone too, so a line names its day once ("Generated 22:13, Mon 23 Nov · data as of 22:05").
+     */
+    fun stamp(instant: Instant, sameDayAs: Instant? = null): String {
+        val day = instant.atZone(zone).toLocalDate()
+        val shared = sameDayAs?.atZone(zone)?.toLocalDate() == day
+        return if (day == today() || shared) time(instant) else "${time(instant)}, ${marketDate(day)}"
+    }
+
+    /**
      * "just now", "12 min ago", "3 h ago", "yesterday", "23 days ago", then the date ("24 Nov", or
      * "24 Nov 2024" when not this year). Future instants (clock skew) read "just now".
      */

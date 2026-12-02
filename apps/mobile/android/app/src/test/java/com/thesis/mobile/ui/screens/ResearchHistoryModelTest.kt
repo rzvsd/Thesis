@@ -1,6 +1,8 @@
 package com.thesis.mobile.ui.screens
 
+import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ReportOpens
 import com.thesis.mobile.model.TickerSearchItem
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.format.Fmt
@@ -127,5 +129,41 @@ class ResearchHistoryModelTest {
         assertEquals("9 reports · 2 Pulse briefs · latest 2\u00A0h\u00A0ago", ResearchCopy.historyMeta(9, 2, "2 h ago"))
         assertEquals("1 report", ResearchCopy.historyMeta(1, 0, null))
         assertEquals("1 Pulse brief", ResearchCopy.historyMeta(0, 1, null))
+    }
+
+    // ---- last opened (phone test D-09, D-12) ----------------------------------------------------------------------
+
+    @Test
+    fun openedTimeIsTheLastOpenNotTheBuild() {
+        val r1 = history.first { it.reportId == "r1" }
+        val r3 = history.first { it.reportId == "r3" }
+        val justNow = now.minusMinutes(2).toInstant().toEpochMilli()
+        val opens = mapOf("r3" to justNow)
+        // Opened 2 minutes ago, built yesterday: "2 min ago", not "yesterday".
+        assertEquals("2 min ago", fmt.relative(openedAtOf(r3, opens, null)!!))
+        // Never opened here: its build time.
+        assertEquals("1 h ago", fmt.relative(openedAtOf(r1, opens, null)!!))
+        // The Continue reading item counts as an open of its report only.
+        val viewed = LastViewedReport("r1", "AAPL", "DEEP_DIVE", null, now.minusMinutes(13).toInstant().toEpochMilli())
+        assertEquals("13 min ago", fmt.relative(openedAtOf(r1, opens, viewed)!!))
+        assertEquals("2 min ago", fmt.relative(openedAtOf(r3, opens, viewed)!!))
+        // Rows and the headline follow the opens: r3, just opened, comes first.
+        val openedAt = { item: ReportHistoryItem -> openedAtOf(item, opens, null) }
+        assertEquals(listOf("r3", "r1", "p1"), recentRows(history, null, openedAt).map { it.reportId })
+        assertEquals(2, openedSince(history, now.minusDays(7).toInstant(), openedAt))
+    }
+
+    @Test
+    fun reportOpensRoundTripAndKeepTheNewest() {
+        var opens = emptyMap<String, Long>()
+        for (i in 1..(ReportOpens.MAX + 5)) opens = ReportOpens.record(opens, "r$i", i.toLong())
+        assertEquals(ReportOpens.MAX, opens.size)
+        assertNull(opens["r1"])
+        assertEquals((ReportOpens.MAX + 5).toLong(), opens["r${ReportOpens.MAX + 5}"])
+        assertEquals(opens, ReportOpens.decode(ReportOpens.encode(opens)))
+        assertEquals(opens, ReportOpens.record(opens, "  ", 99L))
+        assertTrue(ReportOpens.decode(null).isEmpty())
+        assertTrue(ReportOpens.decode("not json").isEmpty())
+        assertEquals(mapOf("a" to 5L), ReportOpens.decode("""{"a":5,"b":0,"c":"x"}"""))
     }
 }

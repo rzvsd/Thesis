@@ -136,6 +136,8 @@ data class UiState(
     /** The last remove the server refused (Names brings the row back). */
     val watchlistRemoveFailure: RemoveFailure? = null,
     val lastViewedReport: LastViewedReport? = null,
+    /** Report id to when it was last opened on this device (epoch ms): Research's "You read ... ago" (D-09). */
+    val reportOpenedAtMs: Map<String, Long> = emptyMap(),
     val biometricSupported: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val userProfile: UserProfileView? = null,

@@ -319,7 +319,11 @@ private fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         },
         onRunReport = { actions.onRunDeepDive(state.selectedTicker.orEmpty()) },
         // A recent report grows from its row (4.5 container transform; PR-4b). A Pulse issue keeps the shared axis.
-        onOpenReport = { reportId -> navigator.pushFrom(rowBounds.take()) { actions.onOpenReport(reportId) } },
+        // Opening a report leaves the root: the ticker field is cleared, so Back finds it empty (phone test D-12).
+        onOpenReport = { reportId ->
+            actions.onTickerChange("")
+            navigator.pushFrom(rowBounds.take()) { actions.onOpenReport(reportId) }
+        },
         onOpenPulse = { date ->
             rowBounds.take()
             actions.onOpenPulse(date)
@@ -334,6 +338,7 @@ private fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         filingPeriods = state.filingPeriods,
         notedReportIds = state.notedReportIds,
         continueReading = state.lastViewedReport,
+        openedAtMs = state.reportOpenedAtMs,
         onDismissContinue = actions::onDismissResumeCard,
         onResumeContinue = actions::onResumeLastViewed,
         // Compare names (the table takes 2 to 4): up to four followed names line up at once; with more, the names
