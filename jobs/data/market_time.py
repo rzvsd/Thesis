@@ -6,7 +6,9 @@ so the job and the api agree on which days are trading days.
 
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timedelta, timezone
+from typing import Mapping
 from zoneinfo import ZoneInfo
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -19,6 +21,41 @@ DAILY_WINDOW_END_HOUR = 8  # inclusive: 08:59 is still inside
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# GitHub can start a scheduled run many hours late (seen: up to about 22 hours). The daily guard
+# writes the time the cron was due to this variable, so the steps take their dates from the due
+# time, not the late start, and a late run covers the same market date an on-time run would.
+SCHEDULED_AT_ENV = "THESIS_SCHEDULED_AT"
+# A due time older than this is ignored. It covers a Friday run that GitHub starts on Monday.
+MAX_SCHEDULE_DELAY = timedelta(hours=80)
+
+
+def parse_utc(value: str) -> datetime | None:
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def run_clock(env: Mapping[str, str] | None = None, now: datetime | None = None) -> datetime:
+    """The time a daily step treats as "now": the cron's due time when the guard set it, else now.
+
+    The due time is used only when it is not in the future and at most MAX_SCHEDULE_DELAY old,
+    so a stale or broken value falls back to the real clock.
+    """
+    current = now or now_utc()
+    values = os.environ if env is None else env
+    due = parse_utc(values.get(SCHEDULED_AT_ENV, ""))
+    if due is None or due > current or current - due > MAX_SCHEDULE_DELAY:
+        return current
+    return due
 
 
 def new_york_now(now: datetime | None = None) -> datetime:

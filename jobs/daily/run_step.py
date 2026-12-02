@@ -14,7 +14,7 @@ import _paths  # noqa: F401
 from api_client import ApiClient
 from daily_steps import DAILY_STEPS
 from joblog import log
-from market_time import now_utc
+from market_time import run_clock
 from runner import PaginationError, Step, StepContext, default_state_dir, run_step
 from script_main import EXIT_CONFIG, EXIT_FAILED, run
 from weekly_steps import WEEKLY_STEPS
@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None, client: ApiClient | None = None, ctx: St
 
     def body() -> int:
         api = client or ApiClient.from_env()
-        context = ctx or StepContext(now=now_utc(), state_dir=default_state_dir())
+        context = ctx or StepContext(now=run_clock(), state_dir=default_state_dir())
         try:
             run_step(step, api, context)
         except PaginationError as error:
