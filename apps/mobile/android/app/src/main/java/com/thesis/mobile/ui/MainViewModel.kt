@@ -1337,7 +1337,7 @@ class MainViewModel(
     fun searchTickers(query: String) {
         withAuthorizedCall {
             val results = client.searchTickers(state.apiBaseUrl, requireTokens().accessToken, query)
-            publish(state.copy(tickers = results))
+            publish(state.copy(tickers = results, tickersQuery = query.trim().uppercase()))
         }
     }
 
@@ -1349,7 +1349,7 @@ class MainViewModel(
         tickerSuggestJob?.cancel()
         val q = query.trim()
         if (q.isEmpty()) {
-            if (state.tickers.isNotEmpty()) publish(state.copy(tickers = emptyList()))
+            if (state.tickers.isNotEmpty() || state.tickersQuery != null) publish(state.copy(tickers = emptyList(), tickersQuery = null))
             return
         }
         tickerSuggestJob = viewModelScope.launch {
@@ -1358,7 +1358,13 @@ class MainViewModel(
             val error = runAuthorizedWithRefresh {
                 results = client.searchTickers(state.apiBaseUrl, requireTokens().accessToken, q)
             }
-            if (error == null) publish(state.copy(tickers = results))
+            when {
+                error == null -> publish(state.copy(tickers = results, tickersQuery = q.uppercase()))
+                // The server answers a query no company matches with 404 ticker_not_found: an answer, not a failure.
+                // The old suggestions are dropped instead of staying under a query they do not match (T-06).
+                error is ProductApiException && error.errorCode == "ticker_not_found" ->
+                    publish(state.copy(tickers = emptyList(), tickersQuery = q.uppercase()))
+            }
         }
     }
 
@@ -2530,6 +2536,7 @@ class MainViewModel(
                 showWelcome = !hasSeenWelcome,
                 tokens = null,
                 tickers = emptyList(),
+                tickersQuery = null,
                 selectedTicker = null,
                 deepDiveReport = null,
                 deepDiveLoadedFromCache = false,

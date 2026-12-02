@@ -15,8 +15,32 @@ function snapshot(date: string, score: number): FearGreedSnapshot {
     market_date: date,
     score,
     label: "neutral",
+    // Three scored inputs: the fewest that make an honest reading (fewer is insufficient_data, with no score).
     sub_scores: [
-      { input_name: "BLS_CPI_U_ALL_ITEMS", provider: "bls", available: true, weight: 0.2, raw_value: 3.4 },
+      {
+        input_name: "BLS_CPI_U_ALL_ITEMS",
+        provider: "bls",
+        available: true,
+        weight: 0.2,
+        raw_value: 3.4,
+        normalized_score: 55,
+      },
+      {
+        input_name: "TREASURY_DAILY_10Y",
+        provider: "treasury",
+        available: true,
+        weight: 0.2,
+        raw_value: 4.2,
+        normalized_score: 55,
+      },
+      {
+        input_name: "BEA_REAL_GDP",
+        provider: "bea",
+        available: true,
+        weight: 0.2,
+        raw_value: 2.1,
+        normalized_score: 25,
+      },
     ],
     missing_inputs: [],
     calculated_at: `${date}T22:00:00.000Z`,
@@ -56,6 +80,17 @@ Deno.test("macro stress current has the old fields plus a numeric score", async 
   assertEquals(typeof d.score, "number");
   assert(typeof d.label === "string");
   assertEquals(d.market_date, "2026-11-20");
+});
+
+Deno.test("macro stress current with too few scored inputs sends no score, never a made-up 50", async () => {
+  const deps = memoryDeps();
+  const thin = snapshot("2026-11-20", 55);
+  thin.sub_scores = thin.sub_scores.slice(0, 1);
+  deps.store.fearGreed.push(thin);
+  const res = await call(macroStressCurrentHandler(deps), { path: "/v1/macro-stress/current" });
+  assertEquals(res.status, 200);
+  assertEquals(res.body.data.state, "insufficient_data");
+  assertEquals(res.body.data.score, null);
 });
 
 Deno.test("history routes return oldest first and validate days", async () => {

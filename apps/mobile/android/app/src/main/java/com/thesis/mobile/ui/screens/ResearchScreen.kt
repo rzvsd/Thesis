@@ -136,6 +136,8 @@ fun ResearchScreen(
     /** Opens History, the full report list (5.12 "See all"), and the History tool row; null hides both. */
     onSeeAllHistory: (() -> Unit)? = null,
     suggestions: List<TickerSearchItem> = emptyList(),
+    /** The query [suggestions] answers (`state.tickersQuery`); null while no answer has come back. */
+    suggestionsQuery: String? = null,
     watchlist: List<String> = emptyList(),
     /** Upper-case ticker to company name. */
     companyNames: Map<String, String> = emptyMap(),
@@ -174,9 +176,17 @@ fun ResearchScreen(
         tickerSuggestions(symbol, suggestions, watchlist, companyNames)
     }
     val haptics = rememberHaptics()
-    val action = if (stored != null) ResearchCopy.OPEN_REPORT else ResearchCopy.BUILD_REPORT
+    // A ticker no listed company has is never offered a build (phone test T-06: "Builds ZZZZZ from its 10-K").
+    val check = remember(symbol, stored, suggestions, suggestionsQuery, watchlist, companyNames) {
+        tickerCheck(symbol, stored != null, watchlist, companyNames, suggestions, suggestionsQuery)
+    }
+    val action = when {
+        stored != null -> ResearchCopy.OPEN_REPORT
+        check == TickerCheck.Missing -> null
+        else -> ResearchCopy.BUILD_REPORT
+    }
     val go = {
-        if (symbol.isNotEmpty()) {
+        if (symbol.isNotEmpty() && check != TickerCheck.Missing) {
             if (stored != null) {
                 onOpenReport(stored.reportId)
             } else {
@@ -215,6 +225,7 @@ fun ResearchScreen(
             Text(
                 when {
                     symbol.isEmpty() -> ResearchCopy.FIELD_HELPER_EMPTY
+                    check == TickerCheck.Missing -> ResearchCopy.noSuchTicker(symbol, hasSuggestions = picks.isNotEmpty())
                     else -> ResearchCopy.fieldHelper(
                         symbol,
                         opens = stored != null,
@@ -364,6 +375,40 @@ internal fun builtAt(item: ReportHistoryItem): Instant? = parseInstant(item.crea
  */
 internal fun openedAtOf(item: ReportHistoryItem, opens: Map<String, Long>, lastViewed: LastViewedReport?): Instant? =
     ReportOpens.openedAtMs(item.reportId, opens, lastViewed, builtAt(item)?.toEpochMilli())?.let(Instant::ofEpochMilli)
+
+/** What the app knows about whether a typed ticker belongs to a listed company. */
+internal enum class TickerCheck {
+    /** Your name, a report you have, or the server's exact match. */
+    Exists,
+    /** The server answered this very query and has no company with this ticker. */
+    Missing,
+    /** No answer for this query yet (typing, offline): the build stays offered and the server checks it. */
+    Unchecked,
+}
+
+/** BRK-B and BRK.B are one ticker. */
+private fun tickerKey(t: String): String = t.trim().uppercase().replace('-', '.')
+
+/**
+ * Whether [symbol] is a listed company's ticker (T-06), from what is already on the device: your names, a stored
+ * report, company names from your reports, and the server's search answer when it answers this very query
+ * ([serverQuery]); an answer for an earlier query proves nothing either way.
+ */
+internal fun tickerCheck(
+    symbol: String,
+    hasStoredReport: Boolean,
+    watchlist: List<String>,
+    companyNames: Map<String, String>,
+    server: List<TickerSearchItem>,
+    serverQuery: String?,
+): TickerCheck {
+    val key = tickerKey(symbol)
+    if (key.isEmpty()) return TickerCheck.Unchecked
+    if (hasStoredReport) return TickerCheck.Exists
+    if (watchlist.any { tickerKey(it) == key } || companyNames.keys.any { tickerKey(it) == key }) return TickerCheck.Exists
+    if (serverQuery == null || tickerKey(serverQuery) != key) return TickerCheck.Unchecked
+    return if (server.any { tickerKey(it.symbol) == key }) TickerCheck.Exists else TickerCheck.Missing
+}
 
 /** The newest Deep Dive of [ticker] in [history]: the field then opens it instead of building (5.12 item 3). */
 internal fun storedReportFor(ticker: String, history: List<ReportHistoryItem>): ReportHistoryItem? {
@@ -584,7 +629,7 @@ internal fun ResearchRow(
 
 /**
  * A pushed Research screen with its own top bar (History, Compare, War Room, Scenario Stress, Search): the kit
- * `ThesisTopBar` drawn over the content (content scrolls under its 92% page slice once [collapsed]), measured so
+ * `ThesisTopBar` drawn over the content (content scrolls under its opaque page slice once [collapsed]), measured so
  * [content] gets the bar's height as its top padding (screens add `headerTop`), plus an optional sticky [bottomBar] (RunBar). [padding] is
  * the shell's; its top is not used, the bar takes the status bar inset itself.
  */

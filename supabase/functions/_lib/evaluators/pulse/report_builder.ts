@@ -378,7 +378,7 @@ export function buildMarketPulseReport(
       .slice(0, 5)
       .map((item, index) => `${index + 1}. ${item.title} (${item.source_domain})`)
       .join(" ")
-    : "No bounded context headlines were available for this cycle.";
+    : "No news headlines came in for this issue.";
 
   const rights = dedupeRights([
     officialRights(generatedAt),

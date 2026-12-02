@@ -9,6 +9,7 @@ import type {
 } from "./contracts.ts";
 import {
   calendarEvidence,
+  displayMove,
   displayMovePct,
   findCrossAssetMove,
   formatCalendarTiming,
@@ -217,7 +218,7 @@ export function buildEditorialIssue(input: {
         ? "Unchanged index levels are not a story."
         : tenYear
         ? `One-day market movement does not prove a regime shift; the 10Y Treasury move of ${
-          displayMovePct(tenYear.daily_change_pct)
+          displayMove(tenYear)
         } is treated as context, not a standalone conclusion.`
         : "One-day movement does not prove a regime shift; missing cross-asset fields stay in coverage notes rather than confident prose.",
       freshness_state: "unchanged",

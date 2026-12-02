@@ -333,6 +333,7 @@ private fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         // History on the Research stack (5.12 "See all"); the root lists only the three latest.
         onSeeAllHistory = actions::onOpenHistory,
         suggestions = state.tickers,
+        suggestionsQuery = state.tickersQuery,
         watchlist = state.watchlist,
         companyNames = state.companyNames,
         filingPeriods = state.filingPeriods,

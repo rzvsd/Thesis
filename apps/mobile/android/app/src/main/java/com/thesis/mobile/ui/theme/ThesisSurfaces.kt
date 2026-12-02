@@ -49,8 +49,13 @@ object ThesisSurface {
     val heroEyebrowRuleWidth: Dp = 28.dp
     val heroEyebrowRuleGap: Dp = ThesisSpace.s
 
-    /** Bars (collapsed top bar, sticky ChapterPills, bottom bar, RunBar, DayHeader) draw the page bitmap at this alpha. */
-    const val BAR_ALPHA = 0.92f
+    /**
+     * Bars (collapsed top bar, sticky ChapterPills, bottom bar, RunBar, DayHeader) draw the page bitmap at this alpha.
+     * Opaque (was 0.92): at 92% the rows scrolling under a bar showed through behind "THESIS" and the bar title on
+     * the phone (phone test T-05). The bar draws the page bitmap's own slice in window coordinates, so an opaque bar
+     * still continues the glow without a hard rectangle.
+     */
+    const val BAR_ALPHA = 1f
     /** Bottom dock and floating pills: `surface` at this alpha. */
     const val DOCK_ALPHA = 0.94f
     /** DockPanel: `surface` at this alpha (opaque: the page must not ghost through the panel copy). */

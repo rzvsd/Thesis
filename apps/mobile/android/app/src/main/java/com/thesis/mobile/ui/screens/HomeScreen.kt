@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -319,7 +321,9 @@ private fun HomeList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ThesisSpace.x5),
+        // The shell already reserves the bottom bar under the list: a short end margin, not a second empty band
+        // under "Read the full Pulse" (phone test, Today).
+        contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ThesisSpace.xxl),
     ) {
         item(key = "header") {
             Column(
@@ -329,7 +333,9 @@ private fun HomeList(
                     .padding(top = ThesisSpace.headerTop, bottom = ThesisSpace.l),
                 verticalArrangement = Arrangement.spacedBy(ThesisSpace.l),
             ) {
-                HomeHeader(header, headerRefreshing)
+                // The morning line is the Pulse's headline: a tap opens the Pulse (phone test: "the headline does
+                // nothing when tapped"). The greeting, shown when there is no issue, opens nothing.
+                HomeHeader(header, headerRefreshing, onOpen = onOpenPulse.takeIf { header.morningLine != null })
                 // An earlier day's issue under today's date: marked, unless the cached-copy banner below names its day.
                 if (staleDay != null && !(fromCache && pulse != null)) {
                     // Attention once a trading day's issue is missing; Monday's read of Friday's issue is neutral.
@@ -446,8 +452,18 @@ private const val PULL_START_WINDOW_MS = 1_500L
  * never an ellipsis). Measured, not counted: a character budget cannot know the width, the font or the scale.
  */
 @Composable
-private fun HomeHeader(header: HeaderText, refreshing: Boolean) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun HomeHeader(header: HeaderText, refreshing: Boolean, onOpen: (() -> Unit)? = null) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (onOpen != null) {
+                    Modifier.clickable(onClickLabel = TodayCopy.OPEN_PULSE, role = Role.Button, onClick = onOpen)
+                } else {
+                    Modifier
+                }
+            )
+    ) {
         val measurer = rememberTextMeasurer()
         val style = ThesisType.capped(ThesisType.headline)
         val width = constraints.maxWidth
@@ -711,7 +727,12 @@ private fun LazyListScope.pulseBlock(
         ) {
             when {
                 brief != null -> {
-                    SectionHeader(kicker = kicker, headline = brief.leadConclusion)
+                    // The lead conclusion opens the Pulse too (phone test: the headline did nothing when tapped).
+                    SectionHeader(
+                        kicker = kicker,
+                        headline = brief.leadConclusion,
+                        modifier = Modifier.clickable(onClickLabel = TodayCopy.OPEN_PULSE, role = Role.Button, onClick = onOpenPulse),
+                    )
                     // Each row says something the headline above does not: the chapter the lead conclusion came from
                     // shows its next sentence instead (rubric V3).
                     val chapters = brief.chapters

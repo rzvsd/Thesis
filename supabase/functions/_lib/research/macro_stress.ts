@@ -294,23 +294,34 @@ function pressureFromScore(score: number | undefined): MacroStressPressureLevel 
   return "unknown";
 }
 
+/**
+ * The state is the band of the average pressure of the known inputs, the same 0-35 / 36-69 / 70-100 bands the app
+ * shows the score in (ui/theme/Semantic.kt). One number drives the score, its word on the card and the Pulse
+ * sentence, so they cannot disagree (phone test T-07: one input at high pressure made the Pulse say "elevated"
+ * while the card read "Balanced").
+ */
 function stateFromInputs(inputs: MacroStressInput[]): MacroStressState {
-  const available = inputs.filter(
-    (input) => input.source_state !== "missing" && input.pressure !== "unknown",
-  );
-  if (available.length < 3) {
+  const average = averagePressure(inputs);
+  if (average === null) {
     return "insufficient_data";
   }
-
-  const high = available.filter((input) => input.pressure === "high").length;
-  const medium = available.filter((input) => input.pressure === "medium").length;
-  if (high > 0) {
+  const score = Math.round(average);
+  if (score >= 70) {
     return "elevated";
   }
-  if (medium >= 2) {
+  if (score >= 36) {
     return "mixed";
   }
   return "stable";
+}
+
+/** Average pressure score (0-100) of the known inputs, or null with fewer than three. */
+function averagePressure(inputs: MacroStressInput[]): number | null {
+  const known = inputs.filter((i) => i.source_state !== "missing" && i.pressure !== "unknown");
+  if (known.length < 3) {
+    return null;
+  }
+  return known.reduce((sum, i) => sum + pressureToScore(i.pressure), 0) / known.length;
 }
 
 function summaryFromSnapshot(
@@ -553,7 +564,8 @@ export interface AppMacroStressSnapshot extends MacroStressSnapshot {
   id: string;
   market_date: string;
   calculated_at: string;
-  score: number;
+  /** Null when the snapshot has no honest reading (insufficient_data); the app then drops the row. */
+  score: number | null;
   label: AppMacroStressLabel;
   sub_scores: FearGreedSubScore[];
   missing_inputs: string[];
@@ -566,11 +578,16 @@ function appLabel(state: MacroStressState): AppMacroStressLabel {
   return "insufficient_data";
 }
 
-export function stressScore(snapshot: MacroStressSnapshot): number {
-  const known = snapshot.inputs.filter((i) => i.source_state !== "missing" && i.pressure !== "unknown");
-  if (known.length === 0) return 50;
-  const avg = known.reduce((sum, i) => sum + pressureToScore(i.pressure), 0) / known.length;
-  return Math.max(0, Math.min(100, Number(avg.toFixed(2))));
+/**
+ * The 0-100 score the app shows: the average pressure of the known inputs, the same number the state is the band of,
+ * or null when there is no honest reading (insufficient_data): the app then says "no reading yet" instead of a
+ * made-up 50.
+ */
+export function stressScore(snapshot: MacroStressSnapshot): number | null {
+  if (snapshot.state === "insufficient_data") return null;
+  const average = averagePressure(snapshot.inputs);
+  if (average === null) return null;
+  return Math.max(0, Math.min(100, Number(average.toFixed(2))));
 }
 
 export function toAppMacroStress(legacy: FearGreedSnapshot): AppMacroStressSnapshot {
