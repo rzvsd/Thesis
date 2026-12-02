@@ -14,12 +14,12 @@ export function countries(c: Ctx): Chapter {
     id: "countries",
     chip: "Countries",
     phases: [2],
-    src: "SEC XBRL geography, World Bank outlooks and GLEIF, from phase 2",
+    src: "SEC XBRL geography, World Bank outlooks and GLEIF",
     h2: "Where the money comes from, and where things are made",
     verdict: {
       lead: `Not seen yet: where ${S}'s sales come from and where it makes things.`,
       body:
-        "Region tables, country outlooks and the list of legal entities arrive in phase 2. Nothing in this chapter is estimated in the meantime.",
+        "Region tables, country outlooks and the list of legal entities are not in this report yet. Nothing in this chapter is estimated in the meantime.",
     },
     story: [{
       lead: "This chapter will answer two questions.",
@@ -28,7 +28,7 @@ export function countries(c: Ctx): Chapter {
           c.f.currency ? `The filings report in ${c.f.currency}.` : ""
         }${
           isNum(rev)
-            ? ` Total sales were ${m(rev)} in ${L}, and the cards below will split that total by region (${
+            ? ` Total sales were ${m(rev)} in ${L}, and the region tables will split that total (${
               ref("geo-regions")
             }).`
             : ""
@@ -45,35 +45,35 @@ export function countries(c: Ctx): Chapter {
         "geo-regions",
         "Sales by region",
         "Each region's sales and its growth a year over four years. Comes from",
-        "the XBRL geography note, phase 2.",
+        "the XBRL geography note.",
         2,
       ),
       notSeen(
         "geo-lines",
         "Regions over five years",
         "Sales by region for each of the last five fiscal years. Comes from",
-        "the XBRL geography note, phase 2.",
+        "the XBRL geography note.",
         2,
       ),
       notSeen(
         "geo-table",
         "Country exposure",
         "Each region's share of sales next to its economic outlook and currency. Comes from",
-        "World Bank forecasts (CC BY 4.0), phase 2.",
+        "World Bank forecasts (CC BY 4.0).",
         2,
       ),
       notSeen(
         "geo-made",
         "Where it is made",
         "Countries the annual report names for making the products, and legal entities by country. Comes from",
-        "the annual report text and GLEIF, phase 2.",
+        "the annual report text and GLEIF.",
         2,
       ),
       notSeen(
         "geo-entities",
         "Legal entities by country",
         "The number of the company's legal entities in each country, largest first. Comes from",
-        "the GLEIF register (CC0), phase 2.",
+        "the GLEIF register (CC0).",
         2,
       ),
     ],
@@ -91,21 +91,21 @@ export function links(c: Ctx): Chapter {
       "lk-network",
       `${S}'s network`,
       "Suppliers, makers, resellers and rivals, with line thickness for how much each depends on the company. Comes from",
-      "other companies' annual report customer notes, phase 2 and phase 4.",
+      "other companies' annual report customer notes.",
       2,
     ),
     notSeen(
       "lk-deps",
       `Who depends on ${S}`,
       "The share of each supplier's revenue that comes from this company. Comes from",
-      "suppliers' major customer notes, phase 2.",
+      "suppliers' major customer notes.",
       2,
     ),
     notSeen(
       "lk-channels",
       "How it reaches customers",
       "Direct and indirect sales as a share of the total. Comes from",
-      "the annual report revenue note, phase 2.",
+      "the annual report revenue note.",
       2,
     ),
   ];
@@ -124,12 +124,12 @@ export function links(c: Ctx): Chapter {
     id: "links",
     chip: "Customers & suppliers",
     phases: [2, 4],
-    src: "Its own filings, and other companies' filings that name it, from phase 2",
+    src: "Its own filings, and other companies' filings that name it",
     h2: "Customers, suppliers and rivals",
     verdict: {
       lead: `Not seen yet: who depends on ${S}, and whom it depends on.`,
       body:
-        "Customer, supplier and channel figures come from the annual reports of both sides. They arrive in phase 2, with the network map in phase 4.",
+        "Customer, supplier and channel figures come from the annual reports of both sides. They are not in this report yet.",
     },
     story: [{
       lead: "Dependence runs both ways, and the filings show it.",
@@ -139,7 +139,7 @@ export function links(c: Ctx): Chapter {
             ? `An earlier version of this report linked ${
               rel.length === 1 ? "one name" : `${rel.length} names`
             } to ${S} (${ref("lk-names")}), shown without figures until the sourced tables arrive.`
-            : `The cards below show what these tables will contain (${ref("lk-deps")}).`
+            : `The list at the end of this chapter says what these tables will contain (${ref("lk-deps")}).`
         }`,
     }, {
       lead: "The channel split is the second thing to read.",
@@ -157,23 +157,23 @@ export function links(c: Ctx): Chapter {
 // ---------------------------------------------------------------- 08 Price action
 
 export function action(c: Ctx): Chapter {
-  const nd = "Not disclosed: no licensed price data for this date. Needs";
-  const feed = "a licensed end-of-day price feed, phase 3.";
+  const nd = "Not disclosed: no price data for this date. Needs";
+  const feed = "an end-of-day price feed.";
   return {
     id: "action",
     chip: "Price action",
     phases: [3],
-    src: "Licensed daily prices; pattern rules computed by Thesis",
+    src: "Daily prices; pattern rules computed by Thesis",
     h2: "The month to the filing date",
     verdict: {
-      lead: "Not seen yet: the price chapter needs licensed daily prices.",
+      lead: "Not seen yet: the price chapter needs daily prices.",
       body:
-        "It will show the trading month that ends on the filing date, with the patterns drawn on the chart. No free price source allows display, so it arrives in phase 3.",
+        "It will show the trading month that ends on the filing date, with the patterns drawn on the chart. No price source is in place yet.",
     },
     story: [{
       lead: "This chapter describes the chart, and it is not a trading signal.",
       body:
-        `When prices arrive it shows the 21 trading days up to the filing date, the 20-day average and seven pattern checks that follow Al Brooks's price action rules: trend, breakout, breakout test, measured move, climax run, wedge and failed breakout (${
+        `When prices arrive it shows the 21 trading days up to the filing date, the 20-day average and seven common price action pattern checks: trend, breakout, breakout test, measured move, climax run, wedge and failed breakout (${
           ref("pa-candles")
         }). Each check is computed from the daily bars by fixed rules, with no language model.`,
     }, {
@@ -195,12 +195,12 @@ export function action(c: Ctx): Chapter {
         "pa-rules",
         "Rules of thumb",
         "How often each pattern has followed through, from fixed base rates. Needs",
-        "the price feed and the Al Brooks base-rate constants, phase 3.",
+        "the price feed and fixed base rates.",
         3,
       ),
     ],
     upshot: c.priceOff
-      ? `Until licensed prices arrive, this report says nothing about the share price trend. Its figures are in ${c.currency}, so the value chapter shows the model values without a price.`
-      : "Until licensed prices arrive, this report says nothing about the share price trend. The value chapter still works with any price typed into the box at the top.",
+      ? `Until prices arrive, this report says nothing about the share price trend. Its figures are in ${c.currency}, so the value chapter shows the model values without a price.`
+      : "Until prices arrive, this report says nothing about the share price trend. The value chapter still works with any price typed into the box at the top.",
   };
 }

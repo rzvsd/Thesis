@@ -810,7 +810,7 @@ private fun ShellContentScope.DeepDiveScreenFor(
     val symbol = ticker?.trim()?.uppercase()?.ifBlank { null }
     val following = symbol != null && state.watchlist.any { it.equals(symbol, ignoreCase = true) }
     val onFollowChange: ((Boolean) -> Unit)? = symbol?.let { t ->
-        { on: Boolean -> if (on) actions.onAddName(t) else actions.onUnfollowName(t) }
+        { on: Boolean -> actions.onSetFollowing(t, on) }
     }
     DeepDiveScreen(
         report = report,

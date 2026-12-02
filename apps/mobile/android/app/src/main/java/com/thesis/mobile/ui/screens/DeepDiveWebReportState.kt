@@ -314,8 +314,16 @@ private fun ReportWebHost(
             scope.launch {
                 // One frame for the arc before the print framework takes the main thread.
                 withFrameNanos { }
-                // The page's own PDF (print of the new view); the app's PDF (built off the main thread) otherwise.
-                if (printer.print(context, report.ticker)) {
+                // The page's own PDF (print of the new view) written to a file and shared, like every other export
+                // (phone test D-05: no print dialog, no second layout for its preview). If the device refuses, the
+                // print dialog; with no page, the app's PDF (built off the main thread).
+                val pageFile = printer.writePdf(context, report.ticker, report.generatedAt)
+                if (pageFile != null) {
+                    val ok = runCatching {
+                        shareExport(context, ExportArtifact(pageFile, "application/pdf", ReportCopy.SHARE_PDF_TITLE))
+                    }.isSuccess
+                    finishExport(ok, true)
+                } else if (printer.print(context, report.ticker)) {
                     finishExport(true, false)
                 } else {
                     val ok = try {

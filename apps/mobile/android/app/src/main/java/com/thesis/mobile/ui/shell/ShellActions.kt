@@ -154,6 +154,12 @@ interface ShellActions {
      */
     fun onUnfollowName(ticker: String) { onRemoveName(ticker) }
 
+    /**
+     * The report bar's bookmark (phone test D-02): flips at once, and fast taps end with the server holding the last
+     * tap's state ("Added/Removed X" once it does).
+     */
+    fun onSetFollowing(ticker: String, on: Boolean) { if (on) onAddName(ticker) else onUnfollowName(ticker) }
+
     /** Server ticker suggestions for a typed query (Names' add field, the Research field). */
     fun onSearchTickers(query: String) {}
 

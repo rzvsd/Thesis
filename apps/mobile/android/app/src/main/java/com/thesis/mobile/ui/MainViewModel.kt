@@ -2177,6 +2177,75 @@ class MainViewModel(
         }
     }
 
+    /** The follow state each ticker's report bookmark last asked for, while its server sync runs (phone test D-02). */
+    private val followWanted = mutableMapOf<String, Boolean>()
+    private val followSyncing = mutableSetOf<String>()
+
+    /**
+     * Follows or unfollows [ticker] from a report's bookmark. Fast taps used to race (phone test D-02): each tap read
+     * the server's last list, several adds and removes flew at once, and whichever answered last won, so four taps
+     * could drop the name on the server while the icon said "Following". Now the bookmark flips at once (the list
+     * shows the wanted state), and one sync per ticker runs the calls one after another until the server matches the
+     * last tap; only then is the server's list published. A failure restores the server's list.
+     */
+    fun setFollowing(ticker: String, on: Boolean) {
+        val normalized = ticker.trim().uppercase()
+        if (normalized.isEmpty()) return
+        if (!state.watchlistFeatureEnabled) {
+            publish(state.copy(message = AppMessages.NAMES_OFF))
+            return
+        }
+        followWanted[normalized] = on
+        publish(state.copy(watchlist = withFollow(state.watchlist, normalized, on)))
+        if (!followSyncing.add(normalized)) return
+        viewModelScope.launch {
+            try {
+                while (true) {
+                    val want = followWanted[normalized] ?: break
+                    var items: List<String>? = null
+                    val error = runAuthorizedWithRefresh {
+                        val token = requireTokens().accessToken
+                        items = if (want) {
+                            client.addWatchlistTicker(state.apiBaseUrl, token, normalized)
+                        } else {
+                            client.removeWatchlistTicker(state.apiBaseUrl, token, normalized)
+                        }
+                    }
+                    val result = items
+                    if (error != null || result == null) {
+                        followWanted.remove(normalized)
+                        val upgrade = (error as? ProductApiException)
+                            ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
+                        if (upgrade != null) {
+                            showUpgrade(upgrade.feature ?: "pro_features")
+                        } else {
+                            publish(state.copy(message = toMessage(error ?: IllegalStateException(AppMessages.LOAD_FAILED))))
+                        }
+                        // The bookmark showed a state the server never took: read back what it holds (signed in only).
+                        if (state.tokens != null) refreshWatchlist(thenSnapshots = false)
+                        break
+                    }
+                    if (followWanted[normalized] != want) continue // tapped again meanwhile: sync the newer wish
+                    followWanted.remove(normalized)
+                    publish(
+                        state.copy(
+                            watchlist = result,
+                            message = if (want) NamesCopy.added(normalized) else NamesCopy.removed(normalized)
+                        )
+                    )
+                    trackEvent(
+                        if (want) "watchlist_ticker_added" else "watchlist_ticker_removed",
+                        mapOf("ticker" to normalized, "watchlist_size" to result.size)
+                    )
+                    refreshMonitorSnapshots()
+                    break
+                }
+            } finally {
+                followSyncing.remove(normalized)
+            }
+        }
+    }
+
     /** The feature a purchase is for, for analytics (init publishes a restored Paywall's feature too). */
     private fun purchaseFeature(): String = state.paywallFeature ?: GENERAL_UPGRADE_FEATURE
 
@@ -2899,8 +2968,22 @@ class MainViewModel(
 
     override fun onOpenReport(reportId: String, ticker: String?) {
         closeModalsAndForget()
+        // Phone test D-11: fast taps on "Open report" stacked 2-3 copies. A second tap while that report is already
+        // the tab's top entry is ignored (no second push, no second load).
+        if (isReportOnTop(reportId)) return
         navigator.push(Destination.Report(reportId, reportTicker(reportId, ticker)))
         openHistoryReport(reportId)
+    }
+
+    /**
+     * True when the current tab's top entry is already [reportId] and it is shown or on its way (a repeat tap). A
+     * report entry whose open failed is not: opening it again reloads it.
+     */
+    private fun isReportOnTop(reportId: String): Boolean {
+        if (navigator.modalStack.isNotEmpty()) return false
+        val top = navigator.tabTop.destination as? Destination.Report ?: return false
+        if (top.reportId != reportId) return false
+        return state.isOpeningReport || state.deepDiveReport?.reportId == reportId
     }
 
     /**
@@ -3191,6 +3274,7 @@ class MainViewModel(
             navigator.push(Destination.Pulse(report.referenceDate?.ifBlank { null }))
             resumeLastViewed(report)
         } else {
+            if (isReportOnTop(report.reportId)) return
             navigator.push(Destination.Report(report.reportId, reportTicker(report.reportId, null)))
             openHistoryReport(report.reportId)
         }
@@ -3214,6 +3298,7 @@ class MainViewModel(
     override fun onAddNameFromBoard(ticker: String) = addWatchlistTicker(ticker, announce = false)
     override fun onRemoveName(ticker: String) = removeWatchlistTicker(ticker)
     override fun onUnfollowName(ticker: String) = removeWatchlistTicker(ticker, announce = true)
+    override fun onSetFollowing(ticker: String, on: Boolean) = setFollowing(ticker, on)
     override suspend fun onImportHoldingsCsv(csv: String): Result<HoldingsImportResultView> = importHoldingsCsv(csv)
 
     override fun onRefreshInbox() = refreshAlertLedger()
@@ -3597,3 +3682,16 @@ private inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> =
     } catch (error: Throwable) {
         Result.failure(error)
     }
+
+/**
+ * [list] as a report bookmark wants it (phone test D-02): [ticker] added at the end when [on] and missing, removed
+ * (any case) when off. Other names keep their order.
+ */
+internal fun withFollow(list: List<String>, ticker: String, on: Boolean): List<String> {
+    val has = list.any { it.equals(ticker, ignoreCase = true) }
+    return when {
+        on && !has -> list + ticker
+        !on && has -> list.filterNot { it.equals(ticker, ignoreCase = true) }
+        else -> list
+    }
+}

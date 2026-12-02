@@ -230,7 +230,7 @@ export function summary(c: Ctx): Chapter {
           fmt(s.score, "plain", { digits: 1 })
         }${i === 0 ? " of 10" : ""}`
       ))
-    }. The bands are absolute for now: ranks against the company's index need the peer set, which arrives in phase 2.`
+    }. The bands are absolute for now: ranks against peers are not in this report yet.`
     : `The scorecard (${ref("scores")}) needs more years of data before it can score anything.`;
   if (sp && sp.j > sp.i && isNum(g)) {
     const nif = d.netIncome[sp.i], nil = d.netIncome[sp.j];
@@ -327,7 +327,7 @@ export function summary(c: Ctx): Chapter {
     {
       id: "scores",
       title: "Scorecard",
-      sub: "Not seen yet: ranks need the peer set (phase 2). Absolute 0 to 10 bands shown meanwhile.",
+      sub: "Absolute 0 to 10 bands. Ranks against peers are not in this report yet.",
       html: `<div class="meters">${meters}</div>${priceRow}`,
       src: `Annual reports to ${L}`,
       table: tbl(
@@ -399,8 +399,8 @@ export function business(c: Ctx): Chapter {
       isNum(gmc)
         ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}. `
         : ""
-    }The split by product and segment arrives in phase 2.`
-    : "The filings do not tag gross profit, so this chapter tracks sales and operating margin. The split by product and segment arrives in phase 2.";
+    }The split by product and segment is not in this report yet.`
+    : "The filings do not tag gross profit, so this chapter tracks sales and operating margin. The split by product and segment is not in this report yet.";
 
   const story: Para[] = [];
   if (sp && sp.j > sp.i) {
@@ -479,7 +479,7 @@ export function business(c: Ctx): Chapter {
   story.push({
     lead: "The split by product is not in this report yet.",
     body:
-      "Segment and product tables come from the XBRL notes in the annual report. They arrive in phase 2. Until then the two cards below say what they will show, and nothing in them is estimated.",
+      "Segment and product tables come from the XBRL notes in the annual report. The list at the end of this chapter says what they will show, and nothing is estimated in their place.",
   });
 
   const salesTitle = sp && sp.j > sp.i
@@ -549,14 +549,14 @@ export function business(c: Ctx): Chapter {
       "biz-seg",
       "Sales by product or segment",
       "The five largest products or segments plus Other, as a share of sales. Comes from",
-      "XBRL segment tables (free), phase 2.",
+      "XBRL segment tables (free).",
       2,
     ),
     notSeen(
       "biz-seg-margin",
       "Gross margin by type",
       "Products against services, where the annual report splits them. Comes from",
-      "XBRL segment tables (free), phase 2.",
+      "XBRL segment tables (free).",
       2,
     ),
   ];
@@ -565,7 +565,7 @@ export function business(c: Ctx): Chapter {
     id: "business",
     chip: "Business",
     phases: [1, 2],
-    src: "SEC XBRL company facts; segment tables arrive in phase 2",
+    src: "SEC XBRL company facts",
     h2: `How ${S} makes money`,
     verdict: { lead: claim, body: rest },
     story,
@@ -596,7 +596,7 @@ export function owners(c: Ctx): Chapter {
     ? {
       lead: `The share count was unchanged since ${F}.`,
       body:
-        "Each share owns the same slice of the profit as before. Owners, insider trades and the board arrive in phase 2.",
+        "Each share owns the same slice of the profit as before. Owners, insider trades and the board are not in this report yet.",
     }
     : isNum(all)
     ? all < 0
@@ -605,16 +605,16 @@ export function owners(c: Ctx): Chapter {
           ? `Buybacks cut the share count ${pa(all, 0)} since ${F}.`
           : `The share count fell ${pa(all, 0)} since ${F}.`,
         body:
-          "Each share now owns a bigger slice of the profit. Owners, insider trades and the board arrive in phase 2.",
+          "Each share now owns a bigger slice of the profit. Owners, insider trades and the board are not in this report yet.",
       }
       : {
         lead: `The share count rose ${pa(all, 0)} since ${F}.`,
         body:
-          "New shares mean each existing share owns a smaller slice of the profit. Owners, insider trades and the board arrive in phase 2.",
+          "New shares mean each existing share owns a smaller slice of the profit. Owners, insider trades and the board are not in this report yet.",
       }
     : {
       lead: "The share count history is too short to show a trend.",
-      body: "Owners, insider trades and the board arrive in phase 2.",
+      body: "Owners, insider trades and the board are not in this report yet.",
     };
   const story: Para[] = [];
   if (sp && sp.j > sp.i && isNum(all)) {
@@ -674,7 +674,7 @@ export function owners(c: Ctx): Chapter {
       ref("own-insiders")
     }), and the board and pay from the proxy statement (${
       ref("own-board")
-    }). They arrive in phase 2, so this chapter shows no owner names or percentages yet.`,
+    }). They are not in this report yet, so this chapter shows no owner names or percentages.`,
   });
   const shareCheck = d.checks.find((x) => x.key === "share_count");
   const cards: Card[] = [];
@@ -706,21 +706,21 @@ export function owners(c: Ctx): Chapter {
       "own-holders",
       "Who owns the shares",
       "Index funds, active funds and other owners, and the largest owners with their change on the quarter. Comes from",
-      "SEC 13F data sets (free), phase 2.",
+      "SEC 13F data sets (free).",
       2,
     ),
     notSeen(
       "own-insiders",
       "Insider trades, last 12 months",
       "Shares bought and sold by directors and officers, by month. Comes from",
-      "SEC Forms 3, 4 and 5 (free), phase 2.",
+      "SEC Forms 3, 4 and 5 (free).",
       2,
     ),
     notSeen(
       "own-board",
       "Board, pay and gatekeepers",
       "Directors, the pay of the top officers, the auditor and the vote results. Comes from",
-      "the proxy statement (free), phase 2.",
+      "the proxy statement (free).",
       2,
     ),
   );
@@ -728,7 +728,7 @@ export function owners(c: Ctx): Chapter {
     id: "owners",
     chip: "Owners & people",
     phases: [1, 2],
-    src: "SEC XBRL company facts; 13F, Forms 3/4/5 and proxy from phase 2",
+    src: "SEC XBRL company facts",
     h2: "Owners and people",
     verdict,
     story,
