@@ -88,17 +88,18 @@ import java.time.Instant
 
 /**
  * The overflow menu: Classic view, Export PDF, Share card, Report feedback. While an export is being prepared
- * ([exporting]) its row shows an arc and "Preparing…", and the other export waits.
+ * ([exporting]) its row shows an arc and "Preparing…", and the other export waits. A null [onClassicView] leaves
+ * the Classic view row out (a fact-pack report: the page is the report).
  */
 @Composable
 fun ColumnScope.ReportOverflowContent(
     exporting: ExportJob,
-    onClassicView: () -> Unit,
+    onClassicView: (() -> Unit)?,
     onExportPdf: () -> Unit,
     onShareCard: () -> Unit,
     onFeedback: () -> Unit,
 ) {
-    SheetActionRow(ThesisIcons.Document, ReportCopy.CLASSIC_VIEW, onClassicView)
+    if (onClassicView != null) SheetActionRow(ThesisIcons.Document, ReportCopy.CLASSIC_VIEW, onClassicView)
     if (exporting == ExportJob.Pdf) {
         PreparingRow(ReportCopy.PREPARING_PDF)
     } else {

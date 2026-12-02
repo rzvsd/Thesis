@@ -1521,6 +1521,30 @@ class MainViewModel(
             runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
         }.toMap()
         publish(state.copy(reportSummaries = state.reportSummaries + summaries))
+        refetchMissingSummaries()
+    }
+
+    /**
+     * Summaries cached before they read the fact pack decode as null (OfflineJsonCodec SUMMARY_CACHE_VERSION), so
+     * the Names and Research rows would lose their company name and period until each report is opened again. The
+     * most recent Deep Dives without a summary are read again here (GET /reports/:id, a stored report: no build and
+     * no paid work) and cached, so this happens once per report. Bounded to [SUMMARY_REFETCH_LIMIT] reports.
+     */
+    private suspend fun refetchMissingSummaries() {
+        val missing = state.reportHistory
+            .filter { it.type.equals("deep_dive", ignoreCase = true) && it.reportId.isNotBlank() }
+            .filter { it.reportId !in state.reportSummaries }
+            .sortedByDescending { it.createdAt }
+            .take(SUMMARY_REFETCH_LIMIT)
+        if (missing.isEmpty()) return
+        val fetched = missing.mapNotNull { item ->
+            runCatchingNonCancellation {
+                val report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
+                cacheStore.cacheReportSummary(report)
+                report.toSummaryOrNull()?.let { item.reportId to it }
+            }.getOrNull()
+        }.toMap()
+        if (fetched.isNotEmpty()) publish(state.copy(reportSummaries = state.reportSummaries + fetched))
     }
 
     fun openHistoryReport(reportId: String) {
@@ -3470,6 +3494,8 @@ class MainViewModel(
         private const val MACRO_HISTORY_MIN_DAYS = 14
         private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
         private const val RECENT_SEARCHES_MAX = 8
+        /** Reports whose missing summary [refetchMissingSummaries] reads again per history refresh. */
+        private const val SUMMARY_REFETCH_LIMIT = 10
         private const val DEEP_DIVE_RESUME_PREFS = "thesis_deep_dive_resume"
         /** The analytics feature of a purchase made from a Paywall that names none. */
         private const val GENERAL_UPGRADE_FEATURE = "general_upgrade"
