@@ -198,3 +198,19 @@ def test_run_clock_uses_due_time_when_valid() -> None:
     assert run_clock({"THESIS_SCHEDULED_AT": "2026-12-03T11:30:00Z"}, started) == started
     old = (started - MAX_SCHEDULE_DELAY - timedelta(minutes=1)).isoformat()
     assert run_clock({"THESIS_SCHEDULED_AT": old}, started) == started
+    # a naive "now" is read as UTC, like new_york_now does
+    assert run_clock({"THESIS_SCHEDULED_AT": "2026-12-01T11:30:00Z"}, started.replace(tzinfo=None)) == due
+
+
+def test_last_closed_trading_day() -> None:
+    from market_time import last_closed_trading_day
+
+    def at(*args: int) -> datetime:
+        return datetime(*args, tzinfo=timezone.utc)
+
+    assert last_closed_trading_day(at(2026, 12, 2, 11, 30)).isoformat() == "2026-12-01"  # 06:30 Wed
+    assert last_closed_trading_day(at(2026, 12, 2, 9, 17)).isoformat() == "2026-12-01"  # 04:17 Wed
+    assert last_closed_trading_day(at(2026, 12, 2, 21, 0)).isoformat() == "2026-12-01"  # 16:00 Wed, not done
+    assert last_closed_trading_day(at(2026, 12, 2, 22, 0)).isoformat() == "2026-12-02"  # 17:00 Wed
+    assert last_closed_trading_day(at(2026, 12, 5, 22, 0)).isoformat() == "2026-12-04"  # Saturday
+    assert last_closed_trading_day(at(2026, 11, 26, 23, 0)).isoformat() == "2026-11-25"  # Thanksgiving

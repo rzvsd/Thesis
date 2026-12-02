@@ -13,7 +13,7 @@ from typing import Any, Callable, Mapping
 from api_client import ApiClient
 from earnings_calendar import calendar_earnings_response, fetch_yfinance_rows
 from joblog import log
-from market_time import new_york_today, run_clock
+from market_time import new_york_today
 from script_main import run
 from source_common import add_days_to_iso_date, fixture_mode
 
@@ -34,7 +34,7 @@ def build_body(
 
 def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
     api = client or ApiClient.from_env(env)
-    body = build_body(now or run_clock(env), env)
+    body = build_body(now, env)
     log("INFO", "Calendar payload built", start_date=body["start_date"], end_date=body["end_date"],
         events=len(body["events"]), fixture_mode=fixture_mode(env))
     response = api.post(ROUTE, body)

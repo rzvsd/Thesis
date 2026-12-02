@@ -6,9 +6,14 @@ not when GitHub started the run: GitHub often starts these runs many hours late 
 22 hours seen), and a check on the start time skipped every late run. So the season's cron
 runs however late it starts, once per due time, and the other cron always skips.
 
-On a run that does work, the guard writes the due time to $GITHUB_ENV as THESIS_SCHEDULED_AT,
-so the later steps take their market dates from it (market_time.run_clock) and a late run
-covers the same day an on-time run would. A manual run with force=true skips the check; a
+On a run that does work, the guard writes the due time to $GITHUB_ENV as THESIS_SCHEDULED_AT.
+Macro stress and the Pulse issue take their day from it (market_time.run_clock), so a late run
+fills the same day an on-time run would. The evaluator routes use the api's own clock.
+
+Limit: the guard has no record of past runs. It files a run under the latest due time at or
+before its start, so a run that starts 24 hours or more late (after the next weekday's cron was
+due) is filed under that next day: that day runs twice and the late day is missed. Seen delays
+so far are 9-22 hours. A "Re-run" of an old scheduled run is filed the same way. A manual run with force=true skips the check; a
 manual run without force runs only when New York time is 06:00-08:59 now.
 It writes `run=true|false` to $GITHUB_OUTPUT when that is set. Standard library only.
 """
@@ -21,15 +26,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Mapping
 
 import _paths  # noqa: F401
-from market_time import (
-    DAILY_WINDOW_END_HOUR,
-    DAILY_WINDOW_START_HOUR,
-    MAX_SCHEDULE_DELAY,
-    SCHEDULED_AT_ENV,
-    in_daily_window,
-    new_york_now,
-    now_utc,
-)
+from market_time import SCHEDULED_AT_ENV, in_daily_window, new_york_now, now_utc
 
 
 SUMMER_CRON = "30 10 * * 1-5"
@@ -60,10 +57,6 @@ def due_time(schedule: str, current: datetime) -> datetime | None:
     return candidate
 
 
-def in_window(local: datetime) -> bool:
-    return DAILY_WINDOW_START_HOUR <= local.hour <= DAILY_WINDOW_END_HOUR
-
-
 def decide_run(env: Mapping[str, str], now: datetime | None = None) -> tuple[bool, str, datetime | None]:
     """(run, reason, due time). The due time is set only for a scheduled run that does work."""
     current = now or now_utc()
@@ -86,11 +79,7 @@ def decide_run(env: Mapping[str, str], now: datetime | None = None) -> tuple[boo
     expected = SUMMER_CRON if is_daylight_time(due_local) else WINTER_CRON
     if schedule != expected:
         return False, "the other season's cron does this day's run", None
-    if not in_window(due_local):
-        return False, f"cron due outside 06:00-08:59 New York (local {due_local:%H:%M})", None
     delay = current - due
-    if delay > MAX_SCHEDULE_DELAY:
-        return False, f"started {delay} after the cron was due; too late to catch up", None
     late = int(delay.total_seconds() // 60)
     return True, f"cron due {due_local:%Y-%m-%d %H:%M} New York, started {late} min late", due
 

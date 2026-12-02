@@ -16,7 +16,7 @@ from typing import Any, Mapping
 from api_client import ApiClient
 from eod_prices import MAX_TICKERS, TICKER_PATTERN, PriceAdapter, build_eod_prices_payload, resolve_price_adapter
 from joblog import log
-from market_time import previous_us_trading_day, run_clock
+from market_time import last_closed_trading_day
 from retry import RateLimiter
 from script_main import run
 
@@ -59,7 +59,7 @@ def build_chunk_bodies(
 def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
     values = os.environ if env is None else env
     api = client or ApiClient.from_env(env)
-    market_date = previous_us_trading_day(now or run_clock(env)).isoformat()
+    market_date = last_closed_trading_day(now).isoformat()
     tickers = clean_tickers(api.get(TICKERS_ROUTE).body.get("tickers"))
     if not tickers:
         log("INFO", "No tickers need prices", market_date=market_date)

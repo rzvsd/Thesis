@@ -318,9 +318,9 @@ def test_guard_manual_run_writes_no_due_time(tmp_path: Path) -> None:
 
 
 def test_late_run_uses_due_day_dates(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A run due Tue 1 Dec 06:30 New York but started at 04:17 New York on 2 Dec works on the 1 Dec dates."""
-    import run_calendar
+    """A run due Tue 1 Dec 06:30 New York but started at 04:17 New York on 2 Dec fills the 1 Dec day."""
     import run_macro
+    import run_pulse
     import run_prices
     from market_time import run_clock
 
@@ -329,7 +329,6 @@ def test_late_run_uses_due_day_dates(monkeypatch: pytest.MonkeyPatch) -> None:
     clock = run_clock(env, started)
     assert clock == utc(2026, 12, 1, 11, 30)
     assert run_macro.build_body(clock, env)["market_date"] == "2026-11-30"
-    assert run_calendar.build_body(clock, env, fetch_rows=lambda _s, _e: [])["start_date"] == "2026-12-01"
     window = pulse_cycle_window(clock)
     assert window["cycle_start"] == "2026-11-30T11:30:00.000Z"
     assert window["cycle_end"] == "2026-12-01T11:30:00.000Z"
@@ -337,12 +336,36 @@ def test_late_run_uses_due_day_dates(monkeypatch: pytest.MonkeyPatch) -> None:
     import market_time
 
     monkeypatch.setattr(market_time, "now_utc", lambda: started)
+    pulse_bodies: list[Any] = []
+    monkeypatch.setattr(run_pulse, "build_body", lambda now, _env: pulse_bodies.append(now) or 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        run_pulse.main(make_client(lambda *_: (200, {}))[0], None, env)
+    assert pulse_bodies == [utc(2026, 12, 1, 11, 30)]
+    macro_client, macro_calls = make_client(lambda *_: (200, {"status": "created"}))
+    assert run_macro.main(macro_client, None, env) == 0
+    assert macro_calls.calls[0]["body"]["market_date"] == "2026-11-30"
+    # prices read live closes, so they keep the real clock: at 04:17 on 2 Dec the last close is 1 Dec
 
     def handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
         return (200, {"tickers": ["AAPL"]}) if method == "GET" else (200, {"status": "ok"})
 
     client, transport = make_client(handler)
     assert run_prices.main(client, None, env) == 0
-    assert [call["body"]["market_date"] for call in transport.calls if call["method"] == "POST"] == ["2026-11-30"]
-    monkeypatch.setenv("THESIS_SCHEDULED_AT", "2026-12-01T11:30:00Z")
-    assert run_step.run_clock() == utc(2026, 12, 1, 11, 30)
+    assert [call["body"]["market_date"] for call in transport.calls if call["method"] == "POST"] == ["2026-12-01"]
+
+
+def test_guard_delay_of_a_day_or_more_is_filed_under_the_next_day() -> None:
+    """Documented limit: with no record of past runs, a start after the next weekday's due time
+    belongs to that next day. Seen delays are 9-22 hours."""
+    env = {"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": WINTER}
+    assert guard.decide_run(env, utc(2026, 12, 2, 11, 29))[2] == utc(2026, 12, 1, 11, 30)
+    assert guard.decide_run(env, utc(2026, 12, 2, 12, 0))[2] == utc(2026, 12, 2, 11, 30)
+    # Friday's run started Monday before 11:30 UTC is still Friday's
+    assert guard.decide_run(env, utc(2026, 12, 7, 11, 29))[2] == utc(2026, 12, 4, 11, 30)
+
+
+def test_guard_skipped_run_writes_no_due_time(tmp_path: Path) -> None:
+    github_env = tmp_path / "env.txt"
+    guard.main({"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": SUMMER, "GITHUB_ENV": str(github_env)},
+               utc(2026, 12, 2, 8, 11))
+    assert not github_env.exists()
