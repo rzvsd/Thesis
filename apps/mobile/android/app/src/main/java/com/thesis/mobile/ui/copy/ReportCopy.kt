@@ -140,6 +140,17 @@ object ReportCopy {
     const val EXPORT_NOTICE = "A research summary from SEC filings, frozen at the filing date. Not financial advice."
     const val EXPORT_CARD_NOTICE = "Research, not advice"
     const val EXPORT_NO_SUMMARY = "This report has no summary yet."
+    /** Fact-pack reports (Deep Dive 2.0) carry no written thesis: the exports lead with the filing's figures. */
+    const val EXPORT_FIGURES = "The filing in figures"
+    const val EXPORT_YEARS = "Year by year"
+    /** "FY2026 · revenue $479B · operating margin 33.0% · FCF $136B"; parts without a figure are left out. */
+    fun figuresLine(year: String, revenue: String?, operatingMargin: String?, fcf: String?): String =
+        listOfNotNull(
+            year,
+            revenue?.let { "revenue $it" },
+            operatingMargin?.let { "operating margin $it" },
+            fcf?.let { "FCF $it" },
+        ).joinToString(" · ")
     const val SHARE_PDF_TITLE = "Share the Deep Dive PDF"
     const val SHARE_MEMO_TITLE = "Share the research memo"
     const val SHARE_CARD_TITLE = "Share the card"

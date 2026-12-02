@@ -9,6 +9,7 @@ import com.thesis.mobile.model.ReportViewMapper
 import com.thesis.mobile.model.TrustMetadataView
 import com.thesis.mobile.ui.copy.DeepDiveCopy
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.ReportCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.screens.report.ReportQuote
 import java.time.Clock
@@ -91,5 +92,19 @@ class FactPackScreensTest {
         val msft = rows.first { it.ticker == "MSFT" }
         assertEquals(NamesCopy.NO_REPORT, msft.line2)
         assertNull(msft.reportId)
+    }
+
+    @Test
+    fun theShareCardOfAFactPackReportLeadsWithItsFigures() {
+        val summary = exportSummary(report)
+        assertTrue(summary, summary != ReportCopy.EXPORT_NO_SUMMARY)
+        assertEquals("FY2026 · revenue \$479B · operating margin 33.0% · FCF \$136B", summary)
+        assertEquals(
+            listOf(
+                "FY2026 · revenue \$479B · operating margin 33.0% · FCF \$136B",
+                "FY2025 · revenue \$400B · operating margin 30.0% · FCF \$100B",
+            ),
+            factPackYearLines(report),
+        )
     }
 }

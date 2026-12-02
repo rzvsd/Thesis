@@ -216,14 +216,20 @@ private fun encodeReportPdf(
     add(report.issuer?.name?.takeIf { it.isNotBlank() } ?: ticker.ifEmpty { title }, titlePaint, 10f, keep = true, leading = 1.05f)
     add(filingLine(report), subPaint, 6f, keep = true)
 
-    val thesis = report.thesisStatement?.takeIf { it.isNotBlank() }
-        ?: report.sections.firstOrNull { it.body.isNotBlank() }?.body
-        ?: ReportCopy.EXPORT_NO_SUMMARY
-    add(ReportCopy.EXPORT_THESIS.uppercase(), kickerPaint, 28f, keep = true, rule = ExportRule.Hairline)
+    val written = writtenSummary(report)
+    val thesis = written ?: exportSummary(report)
+    val kicker = if (written == null && report.factPack != null) ReportCopy.EXPORT_FIGURES else ReportCopy.EXPORT_THESIS
+    add(kicker.uppercase(), kickerPaint, 28f, keep = true, rule = ExportRule.Hairline)
     add(thesis.trim(), textPaint(fonts.display, 15f, ink), 8f, leading = 1.25f)
 
     when (type) {
         ReportExportType.FULL_REPORT -> {
+            // Fact-pack reports keep no written chapters (ReportViewMapper.withFactPack): the PDF lists the years.
+            val years = factPackYearLines(report)
+            if (years.isNotEmpty()) {
+                add(ReportCopy.EXPORT_YEARS.uppercase(), kickerPaint, 26f, keep = true, rule = ExportRule.Hairline)
+                add(years.joinToString("\n"), bodyPaint, 8f, leading = 1.4f)
+            }
             var chapter = 0
             report.sections.filter { it.title.isNotBlank() || it.body.isNotBlank() }.forEach { section ->
                 chapter += 1
@@ -397,9 +403,7 @@ private fun encodeShareCard(context: Context, report: DeepDiveReportView): Encod
         }
 
         val footerTop = CARD - 168f
-        val summary = report.thesisStatement?.takeIf { it.isNotBlank() }
-            ?: report.sections.firstOrNull { it.body.isNotBlank() }?.body
-            ?: ReportCopy.EXPORT_NO_SUMMARY
+        val summary = exportSummary(report)
         y += 56f
         val storyPaint = textPaint(fonts.text, 42f, ink)
         val lineHeight = storyPaint.fontSpacing * 1.25f
