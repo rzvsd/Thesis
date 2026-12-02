@@ -58,7 +58,8 @@ object NamesCopy {
     const val FIELD_PLACEHOLDER = "Ticker, for example AAPL"
     const val FOLLOW = "Follow"
     fun alreadyFollowed(ticker: String): String = "$ticker is already in your names."
-    const val INVALID_TICKER = "Use a ticker such as AAPL or BRK.B."
+    /** Phone test N-04: suggest tickers the server's registry is sure to hold (NYSE/NASDAQ common stock). */
+    const val INVALID_TICKER = "Use a ticker such as AAPL or MSFT."
 
     // States.
     const val EMPTY_BOARD = "Follow a company to start your board"
