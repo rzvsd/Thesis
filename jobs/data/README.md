@@ -25,6 +25,21 @@ They never hold the database password. They only know `THESIS_API_URL` and `THES
   This table is what ticker search and following a name check. By hand: set `THESIS_API_URL`,
   `THESIS_INTERNAL_TOKEN` and `SEC_USER_AGENT` (an app name and a contact, as the SEC asks) and run
   `python jobs/data/run_ticker_registry.py`; `--dry-run` downloads and counts only, `--file` reads a saved copy.
+  A sync never undoes a manual block: `is_supported` is set only on a new row, a `suspended` row stays suspended,
+  and a row from another feed keeps its data. Being in the registry makes a ticker searchable and followable,
+  not buildable: a new Deep Dive build (paid AI calls) also needs the ticker in `DEEP_DIVE_BUILD_TICKERS`
+  (api function secret, comma list or `*`, default `AAPL`).
+
+  **First load after deploy (owner, once).** Nothing fills the registry at deploy time; until the first load it
+  holds only AAPL, so search, Follow and Compare still miss MSFT/NVDA (phone test T-01, N-01, N-04, Compare).
+  1. Deploy the `api` function (it brings `/internal/tickers/registry/ingest` and `/finalize`).
+  2. Make sure `SEC_USER_AGENT` is set (repo secret or variable, `<app name> <contact>`; without it the script
+     sends a placeholder contact, which the SEC may refuse with 403).
+  3. Run the free one-time load: `THESIS_API_URL=... THESIS_INTERNAL_TOKEN=... SEC_USER_AGENT=...
+     python jobs/data/run_ticker_registry.py` (it reads one SEC file and calls the api; no AI, no report build).
+  4. Check read-only: `select count(*) from app.ticker_registry where listing_status = 'active' and
+     is_supported` should give several thousand rows. Then the phone re-test of T-01, N-01, N-04 and Compare can
+     start.
 
 - `run_pulse.py` builds the inputs of one Market Pulse issue, exactly what the old product-api fetched from
   data-openbb (market tape, official macro, structural context, official company truth per ticker, the earnings
