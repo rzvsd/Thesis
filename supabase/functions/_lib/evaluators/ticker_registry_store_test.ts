@@ -47,6 +47,20 @@ dbTest("registry store upserts active rows, counts a run and delists rows missin
     assertEquals((await searchTickers("kept class", 25)).map((r) => r.symbol), [cls]);
     assertEquals((await store.countSynced(run)) >= 2, true);
 
+    // Manual blocks survive a sync: is_supported stays false and suspended stays suspended.
+    await db()`update ticker_registry set is_supported = false where symbol = ${kept}`;
+    await db()`update ticker_registry set listing_status = 'suspended' where symbol = ${cls}`;
+    await store.upsert([
+      { symbol: kept, companyName: "Kept Corp", exchange: "NASDAQ", cik: 42, sourceSymbol: kept },
+      { symbol: cls, companyName: "Kept Class B", exchange: "NYSE", cik: 42, sourceSymbol: cls },
+    ], run);
+    const blocked = await db()`
+      select symbol, is_supported, listing_status from ticker_registry
+       where symbol = any(${[kept, cls]}::text[]) order by symbol`;
+    const blockedBy = new Map(blocked.map((r) => [String(r.symbol), r]));
+    assertEquals(blockedBy.get(kept)?.is_supported, false);
+    assertEquals(blockedBy.get(cls)?.listing_status, "suspended");
+
     // A later run brings it back.
     await store.upsert([{
       symbol: gone,

@@ -114,11 +114,45 @@ Deno.test("registry finalize delists rows missing from this run, refuses a short
   assertEquals(store.rows.get("GONE")?.listingStatus, "delisted");
   assertEquals(store.rows.get("BRK.B")?.listingStatus, "active");
 
-  // Running finalize again changes nothing.
-  assertEquals((await post(FINALIZE, { synced_at: syncedAt, expected_count: rows.length })).body.delisted, 0);
+  // Running finalize again changes nothing, and the row it delisted does not count as seen.
+  assertEquals(
+    (await post(FINALIZE, { synced_at: syncedAt, expected_count: rows.length })).body,
+    { status: "ok", active: rows.length, delisted: 0 },
+  );
   for (const expected_count of [0, -1, 1.5, "10", undefined]) {
     assertEquals((await post(FINALIZE, { synced_at: syncedAt, expected_count })).status, 422);
   }
+});
+
+Deno.test("registry sync keeps manual blocks and rows from another feed", async () => {
+  const store = setupRegistry();
+  const earlier = new Date(NOW.getTime() - 3_600_000).toISOString();
+  store.rows.set("AAPL", {
+    symbol: "AAPL",
+    companyName: "Apple (seeded)",
+    exchange: "NASDAQ",
+    listingStatus: "active",
+    isSupported: true,
+    sourceFeed: "manual_seed",
+    lastSyncedAt: earlier,
+  });
+  await post(INGEST, { synced_at: earlier, rows: SAMPLE.slice(1, 3) });
+  store.rows.get("MSFT")!.isSupported = false;
+  store.rows.get("BRK.B")!.listingStatus = "suspended";
+
+  const syncedAt = NOW.toISOString();
+  const rows = [...SAMPLE.slice(0, 3), ...filler(MIN_REGISTRY_ROWS)];
+  await post(INGEST, { synced_at: syncedAt, rows });
+  assertEquals(store.rows.get("MSFT")?.isSupported, false);
+  assertEquals(store.rows.get("BRK.B")?.listingStatus, "suspended");
+  assertEquals(store.rows.get("AAPL")?.companyName, "Apple (seeded)");
+  assertEquals(store.rows.get("AAPL")?.sourceFeed, "manual_seed");
+  assertEquals(store.rows.get("AAPL")?.lastSyncedAt, syncedAt);
+
+  // Every row of the run counts, the blocked and other-feed ones too, so finalize is not refused.
+  const done = await post(FINALIZE, { synced_at: syncedAt, expected_count: rows.length });
+  assertEquals(done, { status: 200, body: { status: "ok", active: rows.length, delisted: 0 } });
+  assertEquals(store.rows.get("BRK.B")?.listingStatus, "suspended");
 });
 
 Deno.test("registry finalize never delists when the list is tiny", async () => {

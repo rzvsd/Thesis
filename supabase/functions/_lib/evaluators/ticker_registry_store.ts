@@ -14,14 +14,23 @@ export function postgresTickerRegistryStore(sql: Sql): TickerRegistryStore {
            from jsonb_to_recordset($1::text::jsonb)
              as x(symbol text, company_name text, exchange text, cik bigint, source_symbol text)
          on conflict (symbol) do update set
-           company_name = excluded.company_name,
-           exchange = excluded.exchange,
-           listing_status = 'active',
-           is_supported = true,
-           source_feed = excluded.source_feed,
-           source_updated_at = excluded.source_updated_at,
+           -- Manual edits win: is_supported and a suspended status are never turned back on, and a row from
+           -- another feed (seeded by hand) keeps its data; it is only stamped as seen in this run.
+           company_name = case when ticker_registry.source_feed = $2
+             then excluded.company_name else ticker_registry.company_name end,
+           exchange = case when ticker_registry.source_feed = $2
+             then excluded.exchange else ticker_registry.exchange end,
+           listing_status = case
+             when ticker_registry.source_feed <> $2 or ticker_registry.listing_status = 'suspended'
+               then ticker_registry.listing_status
+             else 'active' end,
+           is_supported = ticker_registry.is_supported,
+           source_feed = ticker_registry.source_feed,
+           source_updated_at = case when ticker_registry.source_feed = $2
+             then excluded.source_updated_at else ticker_registry.source_updated_at end,
            last_synced_at = excluded.last_synced_at,
-           raw_payload = excluded.raw_payload
+           raw_payload = case when ticker_registry.source_feed = $2
+             then excluded.raw_payload else ticker_registry.raw_payload end
          returning symbol`,
         [
           JSON.stringify(rows.map((row) => ({
@@ -40,8 +49,10 @@ export function postgresTickerRegistryStore(sql: Sql): TickerRegistryStore {
 
     async countSynced(syncedAt: string): Promise<number> {
       const [row] = await sql.unsafe(
+        // Every row this run stamped. An SEC row in the run is never delisted (upsert reactivates it), so a
+        // delisted SEC row here was stamped by delistMissing, not by the run, and is left out.
         `select count(*)::int as n from ticker_registry
-          where source_feed = $1 and listing_status = 'active' and last_synced_at >= $2::timestamptz`,
+          where last_synced_at >= $2::timestamptz and (source_feed <> $1 or listing_status <> 'delisted')`,
         [SEC_REGISTRY_FEED, syncedAt],
       );
       return Number(row?.n ?? 0);

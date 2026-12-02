@@ -2,7 +2,9 @@
 // is frozen). Fill app.ticker_registry, the list of companies people can search and follow, from the SEC's free
 // public company list. jobs/data/run_ticker_registry.py reads https://www.sec.gov/files/company_tickers_exchange.json
 // and sends it here in batches, all with the same synced_at (the start of its run):
-// - ingest upserts each NYSE/NASDAQ row as supported and active and stamps it with synced_at;
+// - ingest upserts each NYSE/NASDAQ row and stamps it with synced_at. A new row is supported and active. An
+//   existing row keeps manual blocks (is_supported = false, suspended), and a row from another feed keeps its
+//   data and feed (only the stamp changes);
 // - finalize, once every batch went in, marks the SEC rows that were not in this run as delisted. It refuses
 //   when fewer rows were stamped than the job sent, or fewer than MIN_REGISTRY_ROWS, so a short or broken
 //   download never empties the list.
@@ -34,9 +36,13 @@ export interface RegistryRow {
 }
 
 export interface TickerRegistryStore {
-  /** Upsert rows as supported and active, with source_feed, source_updated_at and last_synced_at = syncedAt. */
+  /**
+   * Insert new rows as supported and active (feed SEC). Existing SEC rows get the new name, exchange and payload
+   * and turn active again unless suspended; is_supported is never changed. Rows from another feed keep their
+   * data. Every row gets last_synced_at = syncedAt.
+   */
   upsert(rows: RegistryRow[], syncedAt: string): Promise<number>;
-  /** Active rows of the feed stamped at or after syncedAt. */
+  /** Rows stamped at or after syncedAt (any feed; SEC rows delisted by finalize left out): the rows this run saw. */
   countSynced(syncedAt: string): Promise<number>;
   /** Marks active rows of the feed stamped before syncedAt as delisted. Returns how many. */
   delistMissing(syncedAt: string, nowIso: string): Promise<number>;
@@ -148,15 +154,24 @@ export class MemoryTickerRegistryStore implements TickerRegistryStore {
 
   upsert(rows: RegistryRow[], syncedAt: string): Promise<number> {
     for (const row of rows) {
-      this.rows.set(row.symbol, {
-        symbol: row.symbol,
-        companyName: row.companyName,
-        exchange: row.exchange,
-        listingStatus: "active",
-        isSupported: true,
-        sourceFeed: SEC_REGISTRY_FEED,
-        lastSyncedAt: syncedAt,
-      });
+      const existing = this.rows.get(row.symbol);
+      if (!existing) {
+        this.rows.set(row.symbol, {
+          symbol: row.symbol,
+          companyName: row.companyName,
+          exchange: row.exchange,
+          listingStatus: "active",
+          isSupported: true,
+          sourceFeed: SEC_REGISTRY_FEED,
+          lastSyncedAt: syncedAt,
+        });
+        continue;
+      }
+      existing.lastSyncedAt = syncedAt;
+      if (existing.sourceFeed !== SEC_REGISTRY_FEED) continue;
+      existing.companyName = row.companyName;
+      existing.exchange = row.exchange;
+      if (existing.listingStatus !== "suspended") existing.listingStatus = "active";
     }
     return Promise.resolve(rows.length);
   }
@@ -165,7 +180,8 @@ export class MemoryTickerRegistryStore implements TickerRegistryStore {
     const at = Date.parse(syncedAt);
     return Promise.resolve(
       [...this.rows.values()].filter((r) =>
-        r.sourceFeed === SEC_REGISTRY_FEED && r.listingStatus === "active" && Date.parse(r.lastSyncedAt) >= at
+        Date.parse(r.lastSyncedAt) >= at &&
+        (r.sourceFeed !== SEC_REGISTRY_FEED || r.listingStatus !== "delisted")
       ).length,
     );
   }
