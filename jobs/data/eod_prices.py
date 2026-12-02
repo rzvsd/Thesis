@@ -116,6 +116,14 @@ class MassiveAdapter:
         self._now = now
         self._base = (base_url or os.environ.get("MASSIVE_API_BASE_URL") or MASSIVE_BASE_URL).rstrip("/")
         self._days: dict[str, dict[str, float]] = {}
+        self._pinned: tuple[str, str] | None = None
+
+    def pin_dates(self, now: datetime | None = None) -> tuple[str, str]:
+        """Fixes this run's (market date, previous market date) once, so the closes fetched and the dates they are
+        stored under can never disagree (a run crossing New York midnight, or a caller passing its own clock)."""
+        if self._pinned is None:
+            self._pinned = (self.market_date(now), self.previous_market_date(now))
+        return self._pinned
 
     def market_date(self, now: datetime | None = None) -> str:
         """The day whose closes this adapter returns: the last US trading day before today in New York."""
@@ -152,10 +160,10 @@ class MassiveAdapter:
         return self._days[day]
 
     def fetch_eod(self, tickers: list[str]) -> dict[str, EodPrice]:
-        day = self.market_date()
+        day, previous_day = self.pin_dates()
         today = self.closes_on(day)
         try:
-            before = self.closes_on(self.previous_market_date())
+            before = self.closes_on(previous_day)
         except Exception:  # the day's change is optional; the close alone still helps
             before = {}
         found: dict[str, EodPrice] = {}

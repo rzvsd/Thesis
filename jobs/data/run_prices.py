@@ -74,8 +74,9 @@ def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapp
     adapter = resolve_price_adapter(values.get("PRICE_PROVIDER"))
     # An adapter that only serves finished days (Massive's free plan) names the day its closes belong to, so
     # the rows are stored under the date they are really from.
-    dated = getattr(adapter, "market_date", None)
-    market_date = dated(now) if callable(dated) else last_closed_trading_day(now).isoformat()
+    pin = getattr(adapter, "pin_dates", None)
+    pinned = pin(now) if callable(pin) else None
+    market_date = pinned[0] if pinned else last_closed_trading_day(now).isoformat()
     limiter = RateLimiter(per_minute=int(values.get("PRICE_PROVIDER_RATE_LIMIT_PER_MINUTE", "") or 60))
     available = 0
     bodies = build_chunk_bodies(tickers, market_date, adapter, limiter)
@@ -84,8 +85,7 @@ def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapp
         available += sum(1 for entry in body["prices"] if entry.get("available"))
     # The previous close is stored under its own day too, so the first run already gives each name a day's
     # change (the API reads the change from two stored closes). Upserts, so later runs just overwrite it.
-    previous_day = getattr(adapter, "previous_market_date", None)
-    if callable(previous_day):
+    if pinned:
         earlier = [
             {"ticker": entry["ticker"], "available": True, "close": entry["previous_close"], "provider": adapter.name}
             for body in bodies
@@ -93,7 +93,7 @@ def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapp
             if entry.get("available") and entry.get("previous_close")
         ]
         for start in range(0, len(earlier), CHUNK_SIZE):
-            api.post(INGEST_ROUTE, {"market_date": previous_day(now), "prices": earlier[start : start + CHUNK_SIZE]})
+            api.post(INGEST_ROUTE, {"market_date": pinned[1], "prices": earlier[start : start + CHUNK_SIZE]})
     log("INFO", "Prices ingested", market_date=market_date, provider=adapter.name, tickers=len(tickers),
         available=available, unavailable=len(tickers) - available)
     return 0

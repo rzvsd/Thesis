@@ -273,3 +273,20 @@ def test_prices_main_with_massive_stores_both_days(monkeypatch: pytest.MonkeyPat
         "market_date": "2026-11-19",
         "prices": [{"ticker": "AAPL", "available": True, "close": 188.0, "provider": "massive"}],
     }
+
+
+def test_massive_dates_are_pinned_once_per_run() -> None:
+    from eod_prices import MassiveAdapter
+
+    clock = [MONDAY_MORNING]
+    calls: list[str] = []
+
+    def http_get(url: str) -> dict[str, Any]:
+        calls.append(url.split("/stocks/")[1].split("?")[0])
+        return {"status": "OK", "results": []}
+
+    adapter = MassiveAdapter(api_key="k", http_get=http_get, now=lambda: clock[0])
+    assert adapter.pin_dates(MONDAY_MORNING) == ("2026-11-20", "2026-11-19")
+    clock[0] = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)  # the wall clock moves on mid-run
+    adapter.fetch_eod(["AAPL"])
+    assert calls == ["2026-11-20", "2026-11-19"]
