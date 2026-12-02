@@ -323,9 +323,12 @@ internal class DeepDivePagePrinter {
     suspend fun writePdf(context: Context, ticker: String?, asOf: String?): File? {
         val view = webView ?: return null
         if (!DeepDiveWebPolicy.exportPrintsPage(hasPage = true, isLoading = isLoading)) return null
-        val dir = File(context.applicationContext.cacheDir, "exports")
+        // A folder of its own per export keeps the readable name without overwriting a file an earlier share
+        // target may still be reading.
+        val dir = File(File(context.applicationContext.cacheDir, "exports"), "page-${System.currentTimeMillis()}")
         val file = File(dir, DeepDiveWebPolicy.pdfFileName(ticker, asOf))
-        val adapter = view.createPrintDocumentAdapter(DeepDiveWebPolicy.printJobName(ticker))
+        val adapter = runCatching { view.createPrintDocumentAdapter(DeepDiveWebPolicy.printJobName(ticker)) }
+            .getOrNull() ?: return null
         return file.takeIf { ThesisPagePdfWriter.write(adapter, it) }
     }
 

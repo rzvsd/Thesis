@@ -3,9 +3,9 @@ package android.print
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import kotlin.coroutines.resume
 
 /**
  * Writes a [PrintDocumentAdapter] (the report page's WebView adapter) straight to a PDF file, with no print dialog
@@ -14,9 +14,12 @@ import kotlin.coroutines.resume
  *
  * It lives in `android.print` because the SDK gives [PrintDocumentAdapter.LayoutResultCallback] and
  * [PrintDocumentAdapter.WriteResultCallback] package-private constructors. The caller falls back to the print
- * dialog when this returns false, so a device where it cannot run still exports. Main thread only.
+ * dialog when this returns false (a refusal, a failure, or no answer within [STEP_TIMEOUT_MS]), so a device where
+ * it cannot run still exports. Main thread only.
  */
 object ThesisPagePdfWriter {
+
+    private const val STEP_TIMEOUT_MS = 20_000L
 
     suspend fun write(adapter: PrintDocumentAdapter, output: File): Boolean {
         val attributes = PrintAttributes.Builder()
@@ -26,55 +29,69 @@ object ThesisPagePdfWriter {
             .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
             .build()
         val cancel = CancellationSignal()
-        return try {
+        var ok = false
+        try {
             adapter.onStart()
-            val laidOut = suspendCancellableCoroutine { cont ->
-                cont.invokeOnCancellation { cancel.cancel() }
-                adapter.onLayout(null, attributes, cancel, object : PrintDocumentAdapter.LayoutResultCallback() {
-                    override fun onLayoutFinished(info: PrintDocumentInfo?, changed: Boolean) {
-                        if (cont.isActive) cont.resume(true)
-                    }
+            val laidOut = CompletableDeferred<Boolean>()
+            adapter.onLayout(null, attributes, cancel, object : PrintDocumentAdapter.LayoutResultCallback() {
+                override fun onLayoutFinished(info: PrintDocumentInfo?, changed: Boolean) {
+                    laidOut.complete(true)
+                }
 
-                    override fun onLayoutFailed(error: CharSequence?) {
-                        if (cont.isActive) cont.resume(false)
-                    }
+                override fun onLayoutFailed(error: CharSequence?) {
+                    laidOut.complete(false)
+                }
 
-                    override fun onLayoutCancelled() {
-                        if (cont.isActive) cont.resume(false)
-                    }
-                }, Bundle())
+                override fun onLayoutCancelled() {
+                    laidOut.complete(false)
+                }
+            }, Bundle())
+            if (withTimeoutOrNull(STEP_TIMEOUT_MS) { laidOut.await() } != true) {
+                cancel.cancel()
+                return false
             }
-            if (!laidOut) return false
             output.parentFile?.mkdirs()
             val descriptor = ParcelFileDescriptor.open(
                 output,
                 ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE or ParcelFileDescriptor.MODE_READ_WRITE,
             )
-            descriptor.use { fd ->
-                suspendCancellableCoroutine { cont ->
-                    cont.invokeOnCancellation { cancel.cancel() }
-                    adapter.onWrite(arrayOf(PageRange.ALL_PAGES), fd, cancel, object : PrintDocumentAdapter.WriteResultCallback() {
-                        override fun onWriteFinished(pages: Array<out PageRange>?) {
-                            if (cont.isActive) cont.resume(true)
-                        }
-
-                        override fun onWriteFailed(error: CharSequence?) {
-                            if (cont.isActive) cont.resume(false)
-                        }
-
-                        override fun onWriteCancelled() {
-                            if (cont.isActive) cont.resume(false)
-                        }
-                    })
+            val written = CompletableDeferred<Boolean>()
+            // The page writes to the descriptor on its own thread: it is closed only once the write has ended
+            // (finished, failed or cancelled), never while the page may still be writing to it.
+            val closeWhenDone = { result: Boolean ->
+                runCatching { descriptor.close() }
+                written.complete(result)
+            }
+            adapter.onWrite(arrayOf(PageRange.ALL_PAGES), descriptor, cancel, object : PrintDocumentAdapter.WriteResultCallback() {
+                override fun onWriteFinished(pages: Array<out PageRange>?) {
+                    closeWhenDone(true)
                 }
-            } && output.length() > 0
+
+                override fun onWriteFailed(error: CharSequence?) {
+                    closeWhenDone(false)
+                }
+
+                override fun onWriteCancelled() {
+                    closeWhenDone(false)
+                }
+            })
+            val result = withTimeoutOrNull(STEP_TIMEOUT_MS) { written.await() }
+            if (result == null) {
+                // No answer: ask the page to stop; its cancel callback closes the descriptor.
+                cancel.cancel()
+                return false
+            }
+            ok = result && output.length() > 0
+            return ok
         } catch (e: kotlinx.coroutines.CancellationException) {
+            cancel.cancel()
             throw e
         } catch (e: Throwable) {
             // A device whose framework refuses the callbacks (or a WebView that fails) uses the print dialog instead.
-            false
+            return false
         } finally {
             runCatching { adapter.onFinish() }
+            if (!ok) runCatching { output.delete() }
         }
     }
 }

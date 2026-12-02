@@ -2221,8 +2221,8 @@ class MainViewModel(
                         } else {
                             publish(state.copy(message = toMessage(error ?: IllegalStateException(AppMessages.LOAD_FAILED))))
                         }
-                        // The bookmark showed a state the server never took: read back what it holds.
-                        refreshWatchlist(thenSnapshots = false)
+                        // The bookmark showed a state the server never took: read back what it holds (signed in only).
+                        if (state.tokens != null) refreshWatchlist(thenSnapshots = false)
                         break
                     }
                     if (followWanted[normalized] != want) continue // tapped again meanwhile: sync the newer wish
@@ -2975,14 +2975,15 @@ class MainViewModel(
         openHistoryReport(reportId)
     }
 
-    /** True when the current tab already shows [reportId] (new or classic view) with no modal above it. */
+    /**
+     * True when the current tab's top entry is already [reportId] and it is shown or on its way (a repeat tap). A
+     * report entry whose open failed is not: opening it again reloads it.
+     */
     private fun isReportOnTop(reportId: String): Boolean {
         if (navigator.modalStack.isNotEmpty()) return false
-        return when (val top = navigator.tabTop.destination) {
-            is Destination.Report -> top.reportId == reportId
-            is Destination.ReportClassic -> top.reportId == reportId
-            else -> false
-        }
+        val top = navigator.tabTop.destination as? Destination.Report ?: return false
+        if (top.reportId != reportId) return false
+        return state.isOpeningReport || state.deepDiveReport?.reportId == reportId
     }
 
     /**

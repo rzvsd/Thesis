@@ -483,8 +483,9 @@ internal fun shareExport(context: Context, artifact: ExportArtifact) {
     context.startActivity(chooser)
 }
 
+/** [name] in a folder of its own under exports/, so a readable name never overwrites a file still being shared. */
 private fun exportFile(context: Context, name: String): File {
-    val outputDir = File(context.cacheDir, "exports").apply { mkdirs() }
+    val outputDir = File(File(context.cacheDir, "exports"), "x-${System.nanoTime()}").apply { mkdirs() }
     return File(outputDir, name)
 }
 
