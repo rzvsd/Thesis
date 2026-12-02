@@ -40,10 +40,18 @@ Template::
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol
+from datetime import date, datetime, timedelta
+from typing import Any, Protocol
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from market_time import is_us_trading_day, previous_us_trading_day
 
 DEFAULT_PRICE_PROVIDER = "none"
 MAX_TICKERS = 50
@@ -67,12 +75,103 @@ class PriceAdapter(Protocol):
 class NoPriceAdapter:
     name = "none"
 
-    def fetch_eod(self, tickers: list[str]) -> dict[str, EodPrice]:  # noqa: ARG002
+    def fetch_eod(self, tickers: list[str]) -> dict[str, EodPrice]:
         return {}
+
+
+MASSIVE_BASE_URL = "https://api.massive.com"
+MASSIVE_TIMEOUT_SECONDS = 30
+
+
+def _massive_http_get(url: str) -> dict[str, Any]:
+    request = Request(url, headers={"Accept": "application/json", "User-Agent": "thesis-prices/1.0"})
+    with urlopen(request, timeout=MASSIVE_TIMEOUT_SECONDS) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+class MassiveAdapter:
+    """Massive (formerly Polygon.io) grouped daily bars: one call returns every US stock's close for a day.
+
+    Chosen by Razvan on 2026-12-02 for testing only: the free Basic plan is end-of-day, 5 calls a minute and
+    licensed for individual use, so it must be replaced by a display-licensed plan before paying subscribers
+    see prices (Decisions/ph7 ADR-001, P1). The free plan serves a day only after midnight New York time, so
+    the adapter asks for the last trading day before today, never today. Two calls a run: that day (the close)
+    and the trading day before it (the previous close, for the day's change).
+    """
+
+    name = "massive"
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        http_get: Callable[[str], dict[str, Any]] = _massive_http_get,
+        now: Callable[[], datetime] | None = None,
+        base_url: str | None = None,
+    ) -> None:
+        key = (api_key if api_key is not None else os.environ.get("PRICE_PROVIDER_API_KEY", "")).strip()
+        if not key:
+            raise ValueError("PRICE_PROVIDER_API_KEY is required for PRICE_PROVIDER=massive")
+        self._key = key
+        self._http_get = http_get
+        self._now = now
+        self._base = (base_url or os.environ.get("MASSIVE_API_BASE_URL") or MASSIVE_BASE_URL).rstrip("/")
+        self._days: dict[str, dict[str, float]] = {}
+
+    def market_date(self, now: datetime | None = None) -> str:
+        """The day whose closes this adapter returns: the last US trading day before today in New York."""
+        return previous_us_trading_day(now or (self._now() if self._now else None)).isoformat()
+
+    def previous_market_date(self, now: datetime | None = None) -> str:
+        day = date.fromisoformat(self.market_date(now)) - timedelta(days=1)
+        for _ in range(15):
+            if is_us_trading_day(day):
+                return day.isoformat()
+            day -= timedelta(days=1)
+        raise RuntimeError("no US trading day found in the 15 days before the market date")
+
+    def closes_on(self, day: str) -> dict[str, float]:
+        """Every US stock's close on [day] (YYYY-MM-DD), split-adjusted, by upper-case ticker; cached per run."""
+        if day not in self._days:
+            query = urlencode({"adjusted": "true", "include_otc": "false", "apiKey": self._key})
+            try:
+                body = self._http_get(f"{self._base}/v2/aggs/grouped/locale/us/market/stocks/{day}?{query}")
+            except Exception as error:  # never let the key reach a log line through the URL
+                raise RuntimeError(f"Massive grouped daily request for {day} failed: {type(error).__name__}") from None
+            status = str(body.get("status", "")).upper()
+            if status not in ("OK", "DELAYED"):
+                raise RuntimeError(f"Massive grouped daily for {day} answered status {status or 'missing'}")
+            closes: dict[str, float] = {}
+            for row in body.get("results") or []:
+                if not isinstance(row, dict):
+                    continue
+                ticker = str(row.get("T", "")).strip().upper()
+                close = row.get("c")
+                if ticker and isinstance(close, (int, float)) and math.isfinite(close) and close > 0:
+                    closes[ticker] = float(close)
+            self._days[day] = closes
+        return self._days[day]
+
+    def fetch_eod(self, tickers: list[str]) -> dict[str, EodPrice]:
+        day = self.market_date()
+        today = self.closes_on(day)
+        try:
+            before = self.closes_on(self.previous_market_date())
+        except Exception:  # the day's change is optional; the close alone still helps
+            before = {}
+        found: dict[str, EodPrice] = {}
+        for ticker in tickers:
+            # Class shares: the board says BRK.B, Massive says BRK.B too, but accept BRK-B spellings as well.
+            close = today.get(ticker) or today.get(ticker.replace("-", "."))
+            if close is None:
+                continue
+            previous = before.get(ticker) or before.get(ticker.replace("-", "."))
+            found[ticker] = EodPrice(close=close, as_of=day, previous_close=previous, currency="USD")
+        return found
 
 
 ADAPTERS: dict[str, Callable[[], PriceAdapter]] = {
     "none": NoPriceAdapter,
+    "massive": MassiveAdapter,
 }
 
 
