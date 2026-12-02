@@ -27,6 +27,8 @@ import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.thesis.mobile.R
 import com.thesis.mobile.model.DeepDiveReportView
+import com.thesis.mobile.model.filingForm
+import com.thesis.mobile.model.filingPeriod
 import com.thesis.mobile.model.latestFilingPeriod
 import com.thesis.mobile.ui.copy.ReportCopy
 import com.thesis.mobile.ui.format.Fmt
@@ -343,8 +345,8 @@ private fun chapterHead(number: String, title: String, fonts: ExportFonts, accen
 
 /** "10-K · FY2025": the filing the report reads, when it names one. */
 private fun filingLine(report: DeepDiveReportView): String {
-    val form = report.filingRead?.form?.trim().orEmpty()
-    val period = report.filingRead?.period?.trim()?.ifBlank { null } ?: report.latestFilingPeriod().orEmpty()
+    val form = report.filingForm().orEmpty()
+    val period = periodDisplay(report.filingPeriod() ?: report.latestFilingPeriod()).orEmpty()
     return listOf(form, period).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 

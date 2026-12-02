@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
@@ -191,7 +192,29 @@ data class BoardInputs(
     /** Last Names visit, epoch ms; 0 = never (no "changed" or "new" marks then). */
     val lastVisitAtMs: Long = 0L,
     val focusTicker: String? = null,
+    /**
+     * Each ticker's newest Deep Dive from the report history ([latestBoardReports]). A name with a report but no
+     * monitor reading yet says so instead of "No Deep Dive yet" (phone test N-02).
+     */
+    val reports: Map<String, BoardReport> = emptyMap(),
 )
+
+/** A ticker's newest Deep Dive in the report history: its id, when it was built and its period ("2026-FY"). */
+@Immutable
+data class BoardReport(val reportId: String, val atMs: Long?, val period: String?)
+
+/**
+ * The newest Deep Dive per ticker (upper case) in [history], with its period from [filingPeriods] (report id to
+ * period, the cached report summaries). Built for the board and Name, so a report shows wherever it exists.
+ */
+fun latestBoardReports(history: List<ReportHistoryItem>, filingPeriods: Map<String, String>): Map<String, BoardReport> =
+    history.asSequence()
+        .filter { it.type == "deep_dive" && !it.ticker.isNullOrBlank() }
+        .groupBy { it.ticker!!.trim().uppercase() }
+        .mapValues { (_, items) ->
+            val newest = items.maxBy { it.createdAt }
+            BoardReport(newest.reportId, parseMs(newest.createdAt), filingPeriods[newest.reportId]?.trim()?.ifBlank { null })
+        }
 
 /** One row of the board: what [TickerRow] draws plus what filters and sorts read. */
 @Immutable
@@ -318,9 +341,11 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
     val focus = inputs.focusTicker?.trim()?.uppercase()?.ifBlank { null }
     return inputs.watchlist.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().map { ticker ->
         val snapshot = inputs.snapshots.firstOrNull { it.ticker.equals(ticker, ignoreCase = true) }
+        // A report with no monitor reading yet (phone test N-02): the row names the report, never "No Deep Dive yet".
+        val stored = inputs.reports[ticker].takeIf { snapshot == null }
         val delta = inputs.deltas[ticker]
         val tone = if (snapshot == null) Tone.Unknown else thesisStateTone(snapshot.state)
-        val word = stateWordOf(snapshot?.state)
+        val word = if (stored != null) NamesCopy.NOT_SCORED else stateWordOf(snapshot?.state)
         val score = scoreOutOf100(snapshot?.score)
         val previous = delta?.previous
         val change = if (previous != null && score != null) {
@@ -329,8 +354,9 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             null
         }
         val changed = delta?.stateChanged == true || (change != null && abs(change) >= SCORE_CHANGE_MIN)
-        val reportAtMs = parseMs(snapshot?.lastDeepDiveAt) ?: parseMs(snapshot?.reportGeneratedAt)
+        val reportAtMs = parseMs(snapshot?.lastDeepDiveAt) ?: parseMs(snapshot?.reportGeneratedAt) ?: stored?.atMs
         val line2 = when {
+            stored != null -> NamesCopy.reportEyebrow(periodDisplay(stored.period))
             snapshot == null -> NamesCopy.NO_REPORT
             delta?.stateChanged == true -> NamesCopy.stateChange(
                 stateWordOf(previous?.state),
@@ -355,6 +381,7 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             else -> Tone.Unfavourable
         }
         val caption = when {
+            stored != null -> stored.atMs?.let { NamesCopy.reportOn(fmt.relative(Instant.ofEpochMilli(it))) }
             snapshot == null -> null
             deltaCaption != null -> deltaCaption
             previous != null && change != null -> null
@@ -390,7 +417,7 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             newAlerts = newAlerts,
             score = score,
             reportAtMs = reportAtMs,
-            reportId = snapshot?.reportId?.trim()?.ifBlank { null },
+            reportId = snapshot?.reportId?.trim()?.ifBlank { null } ?: stored?.reportId,
             warRoomId = inputs.warRooms[ticker],
             live = inputs.liveWarRooms.any { it.trim().equals(ticker, ignoreCase = true) },
             pinned = ticker == focus,
@@ -569,6 +596,8 @@ fun NamesScreen(
     lastVisitAtMs: Long = 0L,
     allNotes: List<NoteTrailEntry> = emptyList(),
     companyNames: Map<String, String> = emptyMap(),
+    /** Each ticker's newest Deep Dive ([latestBoardReports]): rows of names with a report but no reading yet. */
+    latestReports: Map<String, BoardReport> = emptyMap(),
     tickerSuggestions: List<TickerSearchItem> = emptyList(),
     density: ListDensity = ListDensity.Comfortable,
     now: Instant? = null,
@@ -626,6 +655,7 @@ fun NamesScreen(
         liveWarRooms = liveWarRooms,
         lastVisitAtMs = lastVisitAtMs,
         focusTicker = focusTicker,
+        reports = latestReports,
     )
     val clock = rememberNow(now, monitorSnapshots to alerts)
     val rows = remember(inputs, fmt, clock) { buildBoardRows(inputs, fmt, clock) }
@@ -1323,6 +1353,7 @@ private fun LazyListScope.boardBody(
                         // a report says so in its empty figure columns (compact rows have no line 2).
                         figureCaption = when {
                             !alignedCompact -> row.figureCaption
+                            row.figure == null && row.reportId != null -> row.figureCaption
                             row.figure == null -> NamesCopy.NO_REPORT
                             else -> row.compactCaption
                         },

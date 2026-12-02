@@ -3224,6 +3224,11 @@ class MainViewModel(
     /** Caches what Name, Compare and the notes trail read later (report summary and note). Never throws. */
     private suspend fun cacheReportExtras(report: DeepDiveReportView, note: ReportNoteView?) {
         runCatchingNonCancellation { cacheStore.cacheReportSummary(report) }
+        // Research and History label rows from these summaries: the report just read relabels its row now (its
+        // period from the fact pack, phone test D-09), not after the next history refresh.
+        report.toSummaryOrNull()?.let { summary ->
+            publish(state.copy(reportSummaries = state.reportSummaries + (report.reportId to summary)))
+        }
         if (note != null) runCatchingNonCancellation { cacheStore.cacheReportNote(report.reportId, note, report) }
     }
 

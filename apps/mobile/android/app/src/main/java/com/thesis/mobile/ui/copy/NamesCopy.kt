@@ -73,6 +73,8 @@ object NamesCopy {
 
     // Rows. One no-report phrase on every surface: row line 2, the compact caption, compare selection, Name's badge.
     const val NO_REPORT = "No Deep Dive yet"
+    /** The state of a name that has a Deep Dive but no monitor reading yet (phone test T-03, N-02). */
+    const val NOT_SCORED = "Not scored yet"
     const val REPORT = "Report"
 
     /** Monitor state words the server may send in another spelling ("at_risk"). */

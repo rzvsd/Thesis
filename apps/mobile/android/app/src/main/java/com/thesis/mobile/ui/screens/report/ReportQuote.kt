@@ -1,7 +1,10 @@
 package com.thesis.mobile.ui.screens.report
 
 import com.thesis.mobile.model.DeepDiveReportView
+import com.thesis.mobile.model.filingForm
+import com.thesis.mobile.model.filingPeriod
 import com.thesis.mobile.model.latestFilingPeriod
+import com.thesis.mobile.ui.screens.periodDisplay
 import org.json.JSONObject
 
 /*
@@ -65,8 +68,10 @@ object ReportQuote {
      */
     fun sourceLabel(report: DeepDiveReportView): String {
         val ticker = report.ticker?.trim()?.uppercase().orEmpty()
-        val form = report.filingRead?.form?.trim().orEmpty()
-        val period = report.filingRead?.period?.trim()?.ifBlank { null } ?: report.latestFilingPeriod().orEmpty()
+        // The filing the page reads (its fact pack, when it has one), the period as the app shows it ("FY2026",
+        // never "2026-FY"): a note from the FY2026 report is tagged with that report (phone test D-06).
+        val form = report.filingForm().orEmpty()
+        val period = periodDisplay(report.filingPeriod() ?: report.latestFilingPeriod()).orEmpty()
         return listOf(ticker, form, period).filter { it.isNotEmpty() }.joinToString(" ")
     }
 

@@ -217,10 +217,11 @@ fun nameNotes(detail: NameDetailView): List<NameNote> {
         val fromSummary = summary?.takeIf { it.reportId == id }
         NameNote(
             reportId = id,
-            filing = note?.filingPeriod?.ifBlank { null } ?: fromSummary?.filingPeriod?.ifBlank { null },
+            // The report's own summary first: a note cached under an older reading of the report must not relabel it.
+            filing = fromSummary?.filingPeriod?.ifBlank { null } ?: note?.filingPeriod?.ifBlank { null },
             atMs = parseMs(report?.createdAt) ?: parseMs(fromSummary?.generatedAt) ?: parseMs(note?.updatedAt),
             text = note?.text.orEmpty(),
-            verdict = note?.verdict?.ifBlank { null } ?: fromSummary?.verdict?.ifBlank { null },
+            verdict = if (fromSummary != null) fromSummary.verdict?.ifBlank { null } else note?.verdict?.ifBlank { null },
         )
     }
     val head = merged.filter { it.reportId == current }
@@ -1200,7 +1201,10 @@ private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
     val snapshot = detail.snapshot
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
         if (snapshot == null) {
-            StatusBadge(NamesCopy.NO_REPORT, Tone.Unknown)
+            // A stored report with no monitor reading yet is "Not scored yet", never "No Deep Dive yet" beside an
+            // Open report card (phone test T-03).
+            val hasReport = detail.summary != null || detail.reports.any { it.type == "deep_dive" }
+            StatusBadge(if (hasReport) NamesCopy.NOT_SCORED else NamesCopy.NO_REPORT, Tone.Unknown)
             return@Row
         }
         StatusBadge(stateWordOf(snapshot.state), thesisStateTone(snapshot.state))
@@ -1239,7 +1243,7 @@ internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Inst
         else -> Tone.Unfavourable
     }
     val reportAt = parseMs(s.lastDeepDiveAt) ?: parseMs(s.reportGeneratedAt)
-    val period = detail.summary?.filingPeriod?.ifBlank { null }
+    val period = periodDisplay(detail.summary?.filingPeriod)
     val reportAge = reportAt?.let { fmt.reportAge(NamesCopy.REPORT, Instant.ofEpochMilli(it), period) }
     // The SourceSheet row is already labelled "Report": its value is the period and age alone ("FY2026 · 23 days ago").
     val reportInput = reportAt?.let { listOfNotNull(period, fmt.relative(Instant.ofEpochMilli(it))).joinToString(" · ") }
@@ -1364,7 +1368,8 @@ private fun ReportCard(
     when (action) {
         is NameReportAction.Open -> {
             val current = notes.firstOrNull { it.reportId == action.reportId }
-            val period = detail.summary?.filingPeriod?.ifBlank { null } ?: current?.filing
+            // "FY2026", as the report and Research say it (never the raw "2026-FY").
+            val period = periodDisplay(detail.summary?.filingPeriod ?: current?.filing)
             val builtAt = current?.atMs ?: parseMs(detail.snapshot?.reportGeneratedAt)
             val date = builtAt?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()) }
             ThesisCard(

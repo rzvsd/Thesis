@@ -42,6 +42,8 @@ import com.thesis.mobile.model.IssuerView
 import com.thesis.mobile.model.OppositeCaseReportView
 import com.thesis.mobile.model.ScenarioResultView
 import com.thesis.mobile.model.ValuationDisplayView
+import com.thesis.mobile.model.filingForm
+import com.thesis.mobile.model.filingPeriod
 import com.thesis.mobile.ui.charts.kit.RangeBar
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.BannerTone
@@ -300,7 +302,7 @@ internal fun DeepDiveClassic(
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     var sheet by remember { mutableStateOf<ClassicSheet?>(null) }
-    val filing = ClassicFormat.filingLabel(report.filingRead?.form, report.filingRead?.period)
+    val filing = ClassicFormat.filingLabel(report.filingForm(), report.filingPeriod())
     val plan = remember(report, fiveYear) { classicPlan(report, fiveYear, withDesk = true) }
     val kpis = remember(report, plan) { heroKpis(report, plan.fiveYear) }
 
@@ -628,7 +630,7 @@ internal fun SampleDeepDiveContent(
                 val items = remember(shown, plan) {
                     val ctx = ClassicContext(
                         ticker = shown.ticker,
-                        filing = ClassicFormat.filingLabel(shown.filingRead?.form, shown.filingRead?.period),
+                        filing = ClassicFormat.filingLabel(shown.filingForm(), shown.filingPeriod()),
                         onQuote = null,
                         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
                     )

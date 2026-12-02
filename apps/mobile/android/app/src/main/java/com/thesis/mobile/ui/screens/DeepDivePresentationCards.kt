@@ -47,6 +47,8 @@ import com.thesis.mobile.model.SectionView
 import com.thesis.mobile.model.TimelinePanelView
 import com.thesis.mobile.model.TrustScorecardPanelView
 import com.thesis.mobile.model.ValuationBridgePanelView
+import com.thesis.mobile.model.filingForm
+import com.thesis.mobile.model.filingPeriod
 import com.thesis.mobile.model.memoSection
 import com.thesis.mobile.model.readerIssuerMetadataLine
 import com.thesis.mobile.model.readerIssuerName
@@ -196,7 +198,7 @@ private fun growthWords(label: String, growth: Pair<Int, Double>): String =
 
 /** The header of [chapter], its title generated from the data where the data says something. */
 internal fun chapterHead(report: DeepDiveReportView, plan: ClassicPlan, chapter: ClassicChapter): ChapterHead {
-    val filing = ClassicFormat.filingLabel(report.filingRead?.form, report.filingRead?.period)
+    val filing = ClassicFormat.filingLabel(report.filingForm(), report.filingPeriod())
     return when (chapter) {
         ClassicChapter.Summary -> ChapterHead(
             title = report.storyHeader?.headline?.takeIf { it.isNotBlank() && it != heroLine(report) }
@@ -240,9 +242,8 @@ internal fun chapterHead(report: DeepDiveReportView, plan: ClassicPlan, chapter:
         ClassicChapter.Evidence -> {
             // The count the chapter's own bars add up to; the trust metadata's count (the hero badge) only when no
             // section lists its sources, so the headline never claims a total its chart does not show.
-            val perSection = report.sections.sumOf { it.evidence.size }
             val withEvidence = report.sections.count { it.evidence.isNotEmpty() }
-            val total = perSection.takeIf { it > 0 } ?: report.trustMetadata?.evidenceCount ?: 0
+            val total = evidenceTotal(report) ?: 0
             ChapterHead(
                 title = if (total > 0) DeepDiveCopy.evidenceTitleCount(total, withEvidence) else DeepDiveCopy.evidenceTitle,
                 lede = lede(report.coverageTruth?.summary),
@@ -280,9 +281,9 @@ internal fun heroLine(report: DeepDiveReportView): String? =
 
 /** "Deep Dive · from the 10-Q for Q4 FY25" (the Eyebrow sets it in capitals). */
 internal fun heroEyebrow(report: DeepDiveReportView): String {
-    val f = report.filingRead
-    val form = f?.form?.trim()?.ifBlank { null }
-    val period = ClassicFormat.periodWords(f?.period ?: report.indicatorsRead?.period ?: report.historical?.latestPeriod)
+    // The fact pack's filing first (the page's), so both views name the same filing (phone test D-01).
+    val form = report.filingForm()
+    val period = ClassicFormat.periodWords(report.filingPeriod() ?: report.indicatorsRead?.period ?: report.historical?.latestPeriod)
     return when {
         form != null && period != null -> DeepDiveCopy.fromFiling(form, period)
         period != null -> DeepDiveCopy.fromPeriod(period)
@@ -302,12 +303,19 @@ internal fun heroBadges(report: DeepDiveReportView, sample: Boolean): List<Badge
         }
         add(BadgeSpec(DeepDiveCopy.freshnessBadge(state), tone))
     }
-    val evidence = report.trustMetadata?.evidenceCount ?: report.sections.sumOf { it.evidence.size }.takeIf { it > 0 }
-    evidence?.let { add(BadgeSpec(DeepDiveCopy.evidenceBadge(it), Tone.Neutral)) }
+    evidenceTotal(report)?.let { add(BadgeSpec(DeepDiveCopy.evidenceBadge(it), Tone.Neutral)) }
     (report.confidence?.label ?: report.confidenceLabel)?.takeIf { it.isNotBlank() }?.let {
         add(BadgeSpec(DeepDiveCopy.confidenceBadge(it), Tone.Neutral))
     }
 }
+
+/**
+ * The report's one evidence count (phone test D-10): the sources its sections list, which the Evidence chapter's
+ * bars add up to, else the trust metadata's count when no section lists its sources. The hero badge, the Evidence
+ * headline and the trust scorecard rows all say this number. Null when the report states none.
+ */
+internal fun evidenceTotal(report: DeepDiveReportView): Int? =
+    report.sections.sumOf { it.evidence.size }.takeIf { it > 0 } ?: report.trustMetadata?.evidenceCount?.takeIf { it > 0 }
 
 /** The filing eyebrow may wrap at 2.0x font scale; it is never cut (A4). */
 private const val EYEBROW_MAX_LINES = 4
@@ -587,7 +595,7 @@ private fun ClassicItems.summaryBlocks(report: DeepDiveReportView, quote: ((Stri
             previousView = change.previousView,
             previousFiling = DeepDiveCopy.previousReport,
             currentView = change.currentView,
-            currentFiling = ClassicFormat.filingLabel(report.filingRead?.form, report.filingRead?.period)
+            currentFiling = ClassicFormat.filingLabel(report.filingForm(), report.filingPeriod())
                 ?: DeepDiveCopy.thisReport,
             changes = change.topChanges.take(MAX_CHANGES).map { c ->
                 val up = when (c.direction.lowercase()) {
@@ -1267,7 +1275,8 @@ private fun ClassicItems.evidenceBlocks(report: DeepDiveReportView, plan: Classi
             }
         }
     }
-    trustScorecards(report).forEachIndexed { i, panel -> add("ev-trust-$i") { TrustScorecard(panel) } }
+    val evidence = evidenceTotal(report)
+    trustScorecards(report).forEachIndexed { i, panel -> add("ev-trust-$i") { TrustScorecard(panel, evidence) } }
     val sources = openSources(report)
     if (sources.isNotEmpty()) add("ev-sources") { SourceList(sources, ctx.onOpenUrl) }
     plan.outline.dueDiligenceSections.forEach { section ->
@@ -1369,22 +1378,25 @@ internal fun trustScorecards(report: DeepDiveReportView): List<TrustScorecardPan
         t.freshnessState.has() || t.contradictionState.has() || t.valuationState.has() || t.evidenceCount != null
     }
 
-/** A trust scorecard's rows: (label, value) for each state the panel states, states in words. */
-internal fun trustScorecardRows(panel: TrustScorecardPanelView): List<Pair<String, String>> = listOfNotNull(
+/**
+ * A trust scorecard's rows: (label, value) for each state the panel states, states in words. The evidence row says
+ * the report's one count ([evidenceTotal], passed as [total]) when there is one, so the page never shows two counts.
+ */
+internal fun trustScorecardRows(panel: TrustScorecardPanelView, total: Int? = null): List<Pair<String, String>> = listOfNotNull(
     panel.freshnessState?.takeIf { it.isNotBlank() }?.let { DeepDiveCopy.checkFreshness to DeepDiveCopy.freshnessBadge(it) },
     panel.contradictionState?.takeIf { it.isNotBlank() }?.let { DeepDiveCopy.checkContradictions to ClassicFormat.humanize(it) },
     panel.valuationState?.takeIf { it.isNotBlank() }?.let { DeepDiveCopy.checkValuation to ClassicFormat.humanize(it) },
-    panel.evidenceCount?.let { DeepDiveCopy.checkEvidence to DeepDiveCopy.sourcesCount(it) },
+    panel.evidenceCount?.let { DeepDiveCopy.checkEvidence to DeepDiveCopy.sourcesCount(total ?: it) },
 )
 
 @Composable
-private fun TrustScorecard(panel: TrustScorecardPanelView) {
+private fun TrustScorecard(panel: TrustScorecardPanelView, evidence: Int?) {
     val p = LocalThesisPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
         TitledKicker(panel.eyebrow?.takeIf { it.isNotBlank() } ?: DeepDiveCopy.reportChecks, panel.title.takeIf { it.isNotBlank() })
         ClassicFormat.clean(panel.summary)?.let { Text(it, style = ThesisType.body, color = p.ink2) }
         RowGroup {
-            trustScorecardRows(panel).forEach { (label, value) -> row { DataRow(label, value) } }
+            trustScorecardRows(panel, evidence).forEach { (label, value) -> row { DataRow(label, value) } }
         }
     }
 }

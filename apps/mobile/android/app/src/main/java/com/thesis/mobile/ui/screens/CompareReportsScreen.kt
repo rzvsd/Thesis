@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.filingForm
+import com.thesis.mobile.model.filingPeriod
 import com.thesis.mobile.model.latestFilingPeriod
 import com.thesis.mobile.model.verdictSentence
 import com.thesis.mobile.ui.components.BadgeSpec
@@ -175,8 +177,8 @@ internal data class CompareReportsModel(
 )
 
 private fun sideOf(report: DeepDiveReportView): ReportSide? {
-    val key = filingKeyOf(report.filingRead?.period) ?: filingKeyOf(report.latestFilingPeriod()) ?: return null
-    val form = report.filingRead?.form?.trim()?.uppercase()?.ifBlank { null }
+    val key = filingKeyOf(report.filingPeriod()) ?: filingKeyOf(report.latestFilingPeriod()) ?: return null
+    val form = report.filingForm()?.uppercase()
         ?: if (key.annual) ResearchCopy.FORM_10K else ResearchCopy.FORM_10Q
     return ReportSide(report, key, form, parseInstant(report.generatedAt))
 }

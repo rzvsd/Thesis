@@ -112,8 +112,10 @@ class OfflineCacheStore private constructor(
                     ?: previous?.ticker,
                 text = note.content,
                 updatedAt = note.updatedAt.ifBlank { null } ?: previous?.updatedAt,
-                filingPeriod = owner?.latestFilingPeriod() ?: previous?.filingPeriod,
-                verdict = owner?.verdictSentence() ?: previous?.verdict,
+                // The report in hand is the authority, also when it has no period or verdict: a row written from an
+                // older reading of the report must not keep its legacy label (phone test D-06).
+                filingPeriod = if (owner != null) owner.latestFilingPeriod() else previous?.filingPeriod,
+                verdict = if (owner != null) owner.verdictSentence() else previous?.verdict,
                 cachedAtMs = System.currentTimeMillis()
             )
         )
