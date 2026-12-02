@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-
 import run_calendar
 import run_macro
 import run_official_refresh
@@ -17,7 +16,7 @@ from schema_check import validate_schema
 
 FIXTURE_ENV: dict[str, str] = {}
 LIVE_ENV = {"DATA_OPENBB_FIXTURE_MODE": "false"}
-MONDAY_MORNING = datetime(2026, 11, 23, 11, 30, tzinfo=timezone.utc)
+MONDAY_MORNING = datetime(2026, 11, 23, 11, 30, tzinfo=UTC)
 
 
 # ------------------------------------------------------------------ macro
@@ -54,7 +53,7 @@ def test_macro_main_posts_dispatch() -> None:
 
 
 def test_calendar_window_is_today_plus_14_in_new_york() -> None:
-    late_evening = datetime(2026, 11, 24, 3, 0, tzinfo=timezone.utc)  # still Nov 23 in New York
+    late_evening = datetime(2026, 11, 24, 3, 0, tzinfo=UTC)  # still Nov 23 in New York
     body = run_calendar.build_body(late_evening, FIXTURE_ENV)
     assert body["start_date"] == "2026-11-23"
     assert body["end_date"] == "2026-12-07"
@@ -193,3 +192,101 @@ def test_official_refresh_main_posts_ingest() -> None:
     assert run_official_refresh.main(client, FIXTURE_ENV) == 0
     assert transport.calls[0]["path"] == "/internal/canonical-events/ingest"
     assert len(transport.calls[0]["body"]["events"]) == 5
+
+
+# ------------------------------------------------------------------ prices: Massive (Razvan, 2026-12-02, testing only)
+
+
+def _grouped(day: str) -> dict[str, Any]:
+    closes = {
+        "2026-11-20": {"AAPL": 190.5, "BRK.B": 480.0, "MSFT": 410.0},
+        "2026-11-19": {"AAPL": 188.0, "BRK.B": 482.0},
+    }[day]
+    return {"status": "OK", "results": [{"T": t, "c": c, "o": c} for t, c in closes.items()] + [{"T": "BAD", "c": 0}]}
+
+
+def _massive(calls: list[str]):
+    from eod_prices import MassiveAdapter
+
+    def http_get(url: str) -> dict[str, Any]:
+        calls.append(url)
+        day = url.split("/stocks/")[1].split("?")[0]
+        return _grouped(day)
+
+    return MassiveAdapter(api_key="k3y", http_get=http_get, now=lambda: MONDAY_MORNING)
+
+
+def test_massive_returns_last_finished_day_with_previous_close_in_two_calls() -> None:
+    calls: list[str] = []
+    adapter = _massive(calls)
+    found = adapter.fetch_eod(["AAPL", "BRK-B", "MSFT", "ZZZ", "BAD"])
+    assert found["AAPL"] == EodPrice(close=190.5, as_of="2026-11-20", previous_close=188.0, currency="USD")
+    assert found["BRK-B"].close == 480.0 and found["BRK-B"].previous_close == 482.0
+    assert found["MSFT"].previous_close is None
+    assert "ZZZ" not in found and "BAD" not in found
+    # A second chunk reuses the cached days: still two calls in all.
+    adapter.fetch_eod(["AAPL"])
+    assert len(calls) == 2
+    assert calls[0].startswith("https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/2026-11-20?")
+    assert "adjusted=true" in calls[0] and "apiKey=k3y" in calls[0]
+
+
+def test_massive_needs_a_key_and_hides_it_on_failure() -> None:
+    from eod_prices import MassiveAdapter
+
+    with pytest.raises(ValueError):
+        MassiveAdapter(api_key="")
+
+    def boom(url: str) -> dict[str, Any]:
+        raise OSError(f"failed {url}")
+
+    adapter = MassiveAdapter(api_key="s3cret", http_get=boom, now=lambda: MONDAY_MORNING)
+    with pytest.raises(RuntimeError) as error:
+        adapter.fetch_eod(["AAPL"])
+    assert "s3cret" not in str(error.value)
+
+
+def test_massive_late_evening_run_still_asks_for_a_finished_day() -> None:
+    from eod_prices import MassiveAdapter
+
+    friday_evening = datetime(2026, 11, 20, 23, 30, tzinfo=UTC)  # 18:30 New York, after the close
+    adapter = MassiveAdapter(api_key="k", http_get=lambda url: {"status": "OK", "results": []}, now=lambda: friday_evening)
+    assert adapter.market_date() == "2026-11-19"
+    assert adapter.previous_market_date() == "2026-11-18"
+
+
+def test_prices_main_with_massive_stores_both_days(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setitem(run_prices.__dict__, "resolve_price_adapter", lambda name: _massive(calls))
+
+    def handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
+        if path == "/internal/data/price-tickers":
+            return 200, {"tickers": ["AAPL", "MSFT"]}
+        return 200, {"status": "ok"}
+
+    client, transport = make_client(handler)
+    assert run_prices.main(client, MONDAY_MORNING, {"PRICE_PROVIDER": "massive"}) == 0
+    posts = [call["body"] for call in transport.calls if call["method"] == "POST"]
+    assert posts[0]["market_date"] == "2026-11-20"
+    assert [p["ticker"] for p in posts[0]["prices"] if p["available"]] == ["AAPL", "MSFT"]
+    assert posts[1] == {
+        "market_date": "2026-11-19",
+        "prices": [{"ticker": "AAPL", "available": True, "close": 188.0, "provider": "massive"}],
+    }
+
+
+def test_massive_dates_are_pinned_once_per_run() -> None:
+    from eod_prices import MassiveAdapter
+
+    clock = [MONDAY_MORNING]
+    calls: list[str] = []
+
+    def http_get(url: str) -> dict[str, Any]:
+        calls.append(url.split("/stocks/")[1].split("?")[0])
+        return {"status": "OK", "results": []}
+
+    adapter = MassiveAdapter(api_key="k", http_get=http_get, now=lambda: clock[0])
+    assert adapter.pin_dates(MONDAY_MORNING) == ("2026-11-20", "2026-11-19")
+    clock[0] = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)  # the wall clock moves on mid-run
+    adapter.fetch_eod(["AAPL"])
+    assert calls == ["2026-11-20", "2026-11-19"]

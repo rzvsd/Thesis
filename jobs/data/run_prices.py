@@ -10,11 +10,18 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any
 
 from api_client import ApiClient
-from eod_prices import MAX_TICKERS, TICKER_PATTERN, PriceAdapter, build_eod_prices_payload, resolve_price_adapter
+from eod_prices import (
+    MAX_TICKERS,
+    TICKER_PATTERN,
+    PriceAdapter,
+    build_eod_prices_payload,
+    resolve_price_adapter,
+)
 from joblog import log
 from market_time import last_closed_trading_day
 from retry import RateLimiter
@@ -59,18 +66,34 @@ def build_chunk_bodies(
 def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
     values = os.environ if env is None else env
     api = client or ApiClient.from_env(env)
-    market_date = last_closed_trading_day(now).isoformat()
     tickers = clean_tickers(api.get(TICKERS_ROUTE).body.get("tickers"))
     if not tickers:
-        log("INFO", "No tickers need prices", market_date=market_date)
+        log("INFO", "No tickers need prices", market_date=last_closed_trading_day(now).isoformat())
         return 0
 
     adapter = resolve_price_adapter(values.get("PRICE_PROVIDER"))
+    # An adapter that only serves finished days (Massive's free plan) names the day its closes belong to, so
+    # the rows are stored under the date they are really from.
+    pin = getattr(adapter, "pin_dates", None)
+    pinned = pin(now) if callable(pin) else None
+    market_date = pinned[0] if pinned else last_closed_trading_day(now).isoformat()
     limiter = RateLimiter(per_minute=int(values.get("PRICE_PROVIDER_RATE_LIMIT_PER_MINUTE", "") or 60))
     available = 0
-    for body in build_chunk_bodies(tickers, market_date, adapter, limiter):
+    bodies = build_chunk_bodies(tickers, market_date, adapter, limiter)
+    for body in bodies:
         api.post(INGEST_ROUTE, body)
         available += sum(1 for entry in body["prices"] if entry.get("available"))
+    # The previous close is stored under its own day too, so the first run already gives each name a day's
+    # change (the API reads the change from two stored closes). Upserts, so later runs just overwrite it.
+    if pinned:
+        earlier = [
+            {"ticker": entry["ticker"], "available": True, "close": entry["previous_close"], "provider": adapter.name}
+            for body in bodies
+            for entry in body["prices"]
+            if entry.get("available") and entry.get("previous_close")
+        ]
+        for start in range(0, len(earlier), CHUNK_SIZE):
+            api.post(INGEST_ROUTE, {"market_date": pinned[1], "prices": earlier[start : start + CHUNK_SIZE]})
     log("INFO", "Prices ingested", market_date=market_date, provider=adapter.name, tickers=len(tickers),
         available=available, unavailable=len(tickers) - available)
     return 0
