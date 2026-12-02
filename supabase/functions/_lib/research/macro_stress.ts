@@ -294,23 +294,34 @@ function pressureFromScore(score: number | undefined): MacroStressPressureLevel 
   return "unknown";
 }
 
+/**
+ * The state is the band of the average pressure of the known inputs, the same 0-35 / 36-69 / 70-100 bands the app
+ * shows the score in (ui/theme/Semantic.kt). One number drives the score, its word on the card and the Pulse
+ * sentence, so they cannot disagree (phone test T-07: one input at high pressure made the Pulse say "elevated"
+ * while the card read "Balanced").
+ */
 function stateFromInputs(inputs: MacroStressInput[]): MacroStressState {
-  const available = inputs.filter(
-    (input) => input.source_state !== "missing" && input.pressure !== "unknown",
-  );
-  if (available.length < 3) {
+  const average = averagePressure(inputs);
+  if (average === null) {
     return "insufficient_data";
   }
-
-  const high = available.filter((input) => input.pressure === "high").length;
-  const medium = available.filter((input) => input.pressure === "medium").length;
-  if (high > 0) {
+  const score = Math.round(average);
+  if (score >= 70) {
     return "elevated";
   }
-  if (medium >= 2) {
+  if (score >= 36) {
     return "mixed";
   }
   return "stable";
+}
+
+/** Average pressure score (0-100) of the known inputs, or null with fewer than three. */
+function averagePressure(inputs: MacroStressInput[]): number | null {
+  const known = inputs.filter((i) => i.source_state !== "missing" && i.pressure !== "unknown");
+  if (known.length < 3) {
+    return null;
+  }
+  return known.reduce((sum, i) => sum + pressureToScore(i.pressure), 0) / known.length;
 }
 
 function summaryFromSnapshot(
@@ -567,28 +578,16 @@ function appLabel(state: MacroStressState): AppMacroStressLabel {
   return "insufficient_data";
 }
 
-// The app's bands for the score (Semantic.kt): 0-35 Contained, 36-69 Balanced, 70-100 Elevated.
-const APP_BAND: Record<Exclude<MacroStressState, "insufficient_data">, [number, number]> = {
-  stable: [0, 35],
-  mixed: [36, 69],
-  elevated: [70, 100],
-};
-
 /**
- * The 0-100 score the app shows, or null when there is no honest reading (insufficient_data): the app then says
- * "no reading yet" instead of a made-up 50.
- *
- * The score is the average pressure of the known inputs, kept inside the band of the snapshot's state, so the number
- * and its word in the app say what the summary sentence (and the Pulse built from it) says. Phone test T-07: the
- * Pulse said "Macro pressure is elevated" (one input at high pressure) while the card read "Balanced".
+ * The 0-100 score the app shows: the average pressure of the known inputs, the same number the state is the band of,
+ * or null when there is no honest reading (insufficient_data): the app then says "no reading yet" instead of a
+ * made-up 50.
  */
 export function stressScore(snapshot: MacroStressSnapshot): number | null {
   if (snapshot.state === "insufficient_data") return null;
-  const known = snapshot.inputs.filter((i) => i.source_state !== "missing" && i.pressure !== "unknown");
-  if (known.length === 0) return null;
-  const avg = known.reduce((sum, i) => sum + pressureToScore(i.pressure), 0) / known.length;
-  const [low, high] = APP_BAND[snapshot.state];
-  return Math.max(low, Math.min(high, Number(avg.toFixed(2))));
+  const average = averagePressure(snapshot.inputs);
+  if (average === null) return null;
+  return Math.max(0, Math.min(100, Number(average.toFixed(2))));
 }
 
 export function toAppMacroStress(legacy: FearGreedSnapshot): AppMacroStressSnapshot {

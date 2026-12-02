@@ -46,8 +46,8 @@ Deno.test("no inputs gives insufficient_data and no score (never a made-up 50)",
   assertEquals(app.score, null);
 });
 
-// Phone test T-07: the stored row's sub_scores as the evaluator store writes them (a jsonb string), two inputs at
-// high pressure. The Pulse sentence says "elevated"; the app's score must land in its Elevated band (70-100).
+// Phone test T-07: the stored row's sub_scores as the evaluator store writes them (a jsonb string). The score, its
+// word in the app and the summary sentence (which the Pulse reads) all come from one average, so they agree.
 function storedRow(subScores: unknown[], asText: boolean) {
   return {
     id: "row-1",
@@ -80,18 +80,31 @@ const elevatedInputs = [
 ];
 
 for (const asText of [true, false]) {
-  Deno.test(`stored row (${asText ? "jsonb string" : "jsonb array"}): card score agrees with the elevated summary`, () => {
+  Deno.test(`stored row (${asText ? "jsonb string" : "jsonb array"}): inputs are read and score and summary agree`, () => {
     const legacy = mapFearGreedSnapshot(storedRow(elevatedInputs, asText));
     assertEquals(legacy.sub_scores.length, 5);
     const app = toAppMacroStress(legacy);
-    assertEquals(app.state, "elevated");
-    assertEquals(app.label, "elevated_pressure");
-    assert(app.summary.startsWith("Macro pressure is elevated"));
-    assert(app.score !== null && app.score >= 70 && app.score <= 100, `score ${app.score}`);
+    // 55, 85, 85, 55, 25: average 61, the Balanced band (36-69), even with two inputs at high pressure.
+    assertEquals(app.score, 61);
+    assertEquals(app.state, "mixed");
+    assertEquals(app.label, "balanced");
+    assert(app.summary.startsWith("Macro pressure is mixed"), app.summary);
   });
 }
 
-Deno.test("mixed and stable scores stay in their own bands", () => {
+Deno.test("an average in the top band is elevated in both the score and the summary", () => {
+  const app = toAppMacroStress(mapFearGreedSnapshot(storedRow([
+    sub("TREASURY_DAILY_2Y", 85, "rates|official|2Y"),
+    sub("BLS_CPI_U_ALL_ITEMS", 85, "inflation|official|CPI"),
+    sub("BLS_UNEMPLOYMENT_RATE", 85, "labor|official|Unemployment"),
+    sub("TREASURY_DAILY_10Y", 55, "rates|official|10Y"),
+  ], true)));
+  assertEquals(app.state, "elevated");
+  assertEquals(app.score, 77.5);
+  assert(app.summary.startsWith("Macro pressure is elevated"), app.summary);
+});
+
+Deno.test("mixed and stable states match their score bands", () => {
   const mixed = toAppMacroStress(mapFearGreedSnapshot(storedRow([
     sub("TREASURY_DAILY_10Y", 55, "rates|official|10Y"),
     sub("BLS_CPI_U_ALL_ITEMS", 55, "inflation|official|CPI"),

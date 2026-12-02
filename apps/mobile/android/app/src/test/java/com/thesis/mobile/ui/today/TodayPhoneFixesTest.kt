@@ -11,6 +11,9 @@ class TodayPhoneFixesTest {
         assertEquals("AAPL: revenue grew 8%", PulseText.tickerLine("AAPL", "revenue grew 8%"))
         // A word that only starts with the ticker letters is not the ticker.
         assertEquals("META: Metadata costs rose", PulseText.tickerLine("META", "Metadata costs rose"))
+        // An ordinary word spelled like the ticker is not the ticker (Agilent is A, ON Semiconductor is ON).
+        assertEquals("A: A strong quarter for margins", PulseText.tickerLine("A", "A strong quarter for margins"))
+        assertEquals("ON: On guidance, shares fell", PulseText.tickerLine("ON", "On guidance, shares fell"))
     }
 
     @Test

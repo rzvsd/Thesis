@@ -38,19 +38,23 @@ object PulseText {
     private val DayMonth = DateTimeFormatter.ofPattern("d MMM", Locale.US)
     private val MonthYear = DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
 
-    /** One body, cleaned: residue removed, units and dates readable, whitespace collapsed. */
     /**
      * "AAPL: revenue grew 8%", without naming the ticker twice when the sentence already starts with it (phone test,
-     * Today: "AAPL: AAPL thesis: ...").
+     * Today: "AAPL: AAPL thesis: ..."). Case-sensitive: tickers are upper case, so "A strong quarter" under ticker A
+     * or "On guidance" under ON still gets its ticker.
      */
     fun tickerLine(ticker: String, sentence: String): String {
         val t = ticker.trim()
         val body = sentence.trim()
         if (t.isEmpty()) return body
-        val repeats = body.startsWith(t, ignoreCase = true) && body.getOrNull(t.length)?.isLetterOrDigit() != true
+        val upper = t.uppercase()
+        val next = body.getOrNull(upper.length)
+        // A one-letter ticker repeats only as "A:" ("A strong quarter" is the article).
+        val repeats = body.startsWith(upper) && next?.isLetterOrDigit() != true && (upper.length > 1 || next == ':')
         return if (repeats) body else "$t: $body"
     }
 
+    /** One body, cleaned: residue removed, units and dates readable, whitespace collapsed. */
     fun clean(raw: String?): String {
         var s = raw?.replace(Whitespace, " ")?.trim().orEmpty()
         if (s.isEmpty()) return s

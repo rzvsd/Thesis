@@ -1337,7 +1337,7 @@ class MainViewModel(
     fun searchTickers(query: String) {
         withAuthorizedCall {
             val results = client.searchTickers(state.apiBaseUrl, requireTokens().accessToken, query)
-            publish(state.copy(tickers = results))
+            publish(state.copy(tickers = results, tickersQuery = query.trim().uppercase()))
         }
     }
 

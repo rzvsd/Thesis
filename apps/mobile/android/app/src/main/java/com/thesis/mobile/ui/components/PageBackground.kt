@@ -148,8 +148,8 @@ enum class BarHairline { None, Top, Bottom }
 /**
  * Bar background: the page bitmap under this node at [opacity] (default [ThesisSurface.BAR_ALPHA]), plus a `line`
  * hairline. [visible] (0..1, read in the draw phase) fades both in, for the top bar that is transparent at rest.
- * Without a cache it falls back to `bg` at the same alpha. Pass [opacity] = 1 where the bar can sit over a HeroBand:
- * at 92% the band's white title ghosts through the light bar as readable text, not as glow.
+ * Without a cache it falls back to `bg` at the same alpha. Bars are opaque by default (T-05): at 92% text under
+ * the bar ghosted through as readable text, not as glow.
  *
  * [palette] is the page palette the bitmap is drawn with (default: the provided one). A bar that provides a hero
  * palette to its content passes the page palette here, so the one shared bitmap is never rebuilt in hero colours
