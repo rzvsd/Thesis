@@ -387,6 +387,25 @@ function formatMetricDelta(current: number | undefined, reference: number | unde
   return `${formatNumber(current)} vs ${formatNumber(reference)}`;
 }
 
+const SIGNAL_RANK: Record<string, number> = { negative: 0, neutral: 1, positive: 2 };
+
+/**
+ * The direction of "The thesis itself moved", from the signal shift buildThesisDriftSummary wrote ("Signal shifted
+ * from neutral to positive." is up). It read "mixed" for every shift (phone test 2026-12-02: "The thesis itself
+ * moved: Mixed" next to a neutral-to-positive text). No ranked shift (no_signal, or the signal held) stays "mixed".
+ */
+export function thesisDriftDirection(reasons: string[]): TopChangeItem["direction"] {
+  for (const reason of reasons) {
+    const m = /^Signal shifted from (\w+) to (\w+)\.$/.exec(reason.trim());
+    if (!m) continue;
+    const from = SIGNAL_RANK[m[1] ?? ""];
+    const to = SIGNAL_RANK[m[2] ?? ""];
+    if (from === undefined || to === undefined || from === to) return "mixed";
+    return to > from ? "up" : "down";
+  }
+  return "mixed";
+}
+
 function buildTopChanges(context: M2SectionContext, trustMetadata: TrustMetadata): TopChangeItem[] {
   const comparisons = buildComparisons({
     latest: context.latest,
@@ -409,7 +428,7 @@ function buildTopChanges(context: M2SectionContext, trustMetadata: TrustMetadata
   if (trustMetadata.thesis_drift.status === "available") {
     rankedComparisons.unshift({
       title: "The thesis itself moved",
-      direction: "mixed",
+      direction: thesisDriftDirection(trustMetadata.thesis_drift.reasons),
       impact_level: "high",
       why_it_changed: trustMetadata.thesis_drift.summary,
       why_it_matters: trustMetadata.thesis_drift.reasons[0] ??

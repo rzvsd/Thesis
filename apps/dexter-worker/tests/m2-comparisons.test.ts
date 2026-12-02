@@ -5,6 +5,7 @@ import type { CanonicalFinancialSnapshot } from "../../../packages/contracts/src
 
 import { buildComparisons } from "../src/comparisons";
 import { computeDeterministicDcf } from "../src/dcf";
+import { thesisDriftDirection } from "../src/pipeline";
 import { buildFinancialAnalysis } from "../src/financial-analysis";
 
 function snapshot(input: {
@@ -285,4 +286,12 @@ test("financial analysis emits omissions instead of fabricating sparse metrics",
   ));
   assert.ok(analysis.omissions.some((omission) => omission.code === "annual_history_insufficient"));
   assert.ok(analysis.omissions.some((omission) => omission.code === "free_cash_flow_trend_missing"));
+});
+
+test("thesis drift direction follows the signal shift (phone test: 'moved: Mixed' on a neutral-to-positive shift)", () => {
+  assert.equal(thesisDriftDirection(["Signal shifted from neutral to positive."]), "up");
+  assert.equal(thesisDriftDirection(["Signal shifted from positive to negative.", "x"]), "down");
+  assert.equal(thesisDriftDirection(["Signal remained neutral."]), "mixed");
+  assert.equal(thesisDriftDirection(["Signal shifted from no_signal to positive."]), "mixed");
+  assert.equal(thesisDriftDirection([]), "mixed");
 });
