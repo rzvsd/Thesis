@@ -16,7 +16,7 @@ import {
   postgresEffectsStore,
 } from "./effects/index.ts";
 import { type HistoricalSource, postgresHistoricalSource } from "./historical.ts";
-import type { CompletionEffects, JobsDeps } from "./service.ts";
+import { type CompletionEffects, type JobsDeps, parseBuildTickers } from "./service.ts";
 import { postgresJobsStore } from "./store.ts";
 
 function intEnv(name: string, fallback: number): number {
@@ -101,6 +101,7 @@ export function jobsDeps(): JobsDeps {
       // No filing period known yet: reuse the newest fresh report for the ticker if younger than this (a quarter).
       unknownCoverageReuseHours: intEnv("DEEP_DIVE_UNKNOWN_COVERAGE_REUSE_HOURS", 2160),
       subscriptionTimezone: env("SUBSCRIPTION_TIMEZONE") ?? "America/New_York",
+      buildTickers: parseBuildTickers(env("DEEP_DIVE_BUILD_TICKERS")),
     },
     background,
   };

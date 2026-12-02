@@ -1,5 +1,13 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
-import { claimJob, completeJob, createDeepDiveJob, failJob, getDeepDiveJob, MSG_CAP } from "./service.ts";
+import {
+  claimJob,
+  completeJob,
+  createDeepDiveJob,
+  failJob,
+  getDeepDiveJob,
+  MSG_CAP,
+  parseBuildTickers,
+} from "./service.ts";
 import { MSG_NOT_STARTED, MSG_RUNNER_STOPPED } from "./sweeper.ts";
 import { fakeDeps } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
@@ -44,6 +52,29 @@ Deno.test("POST /jobs again for the same ticker returns the open job (H1)", asyn
   assertEquals(second.status, 202);
   assertEquals((await body(second)).job_id, first.job_id);
   assertEquals(runner.dispatched.length, 1);
+});
+
+Deno.test("POST /jobs: a followable ticker outside the build list is refused before any usage or dispatch", async () => {
+  const { deps, runner, store } = fakeDeps();
+  deps.config = { ...deps.config, buildTickers: parseBuildTickers(undefined) };
+  assert(store.tickers.has("MSFT"));
+  const res = await createDeepDiveJob(deps, { userId: "u1", ticker: "msft", requestId: "r" });
+  assertEquals(res.status, 403);
+  const b = await body(res);
+  assertEquals(b.error, "deep_dive_not_available");
+  assert(typeof b.error_message === "string" && b.error_message.length > 0);
+  assertEquals(runner.dispatched, []);
+  assertEquals(store.usage.get("u1|2026-11-25") ?? 0, 0);
+  // AAPL is on the default list and still builds.
+  assertEquals((await createDeepDiveJob(deps, { userId: "u1", ticker: "AAPL", requestId: "r" })).status, 202);
+  assertEquals(runner.dispatched.length, 1);
+});
+
+Deno.test("build list: unset or blank means AAPL only, '*' allows all", () => {
+  assertEquals(parseBuildTickers(undefined), ["AAPL"]);
+  assertEquals(parseBuildTickers("  "), ["AAPL"]);
+  assertEquals(parseBuildTickers("aapl, msft"), ["AAPL", "MSFT"]);
+  assertEquals(parseBuildTickers("*"), ["*"]);
 });
 
 Deno.test("POST /jobs: FREE tier gets one generation a day", async () => {

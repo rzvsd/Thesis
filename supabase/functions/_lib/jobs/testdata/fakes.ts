@@ -259,6 +259,7 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
       precomputeFreshnessHours: 4380,
       unknownCoverageReuseHours: 2160,
       subscriptionTimezone: "America/New_York",
+      buildTickers: ["*"],
     },
     background: (p) => pending.push(p),
     ...overrides,

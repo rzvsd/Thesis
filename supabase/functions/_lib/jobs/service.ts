@@ -36,6 +36,10 @@ export interface JobsConfig {
   // is reused if it is younger than this, whatever period it analysed. About one quarter.
   unknownCoverageReuseHours: number;
   subscriptionTimezone: string;
+  // Tickers a NEW Deep Dive build may start for (each build makes paid AI calls). Following a ticker and reusing
+  // a stored report stay open to the whole registry; only a fresh build is limited. "*" allows every ticker.
+  // Set from DEEP_DIVE_BUILD_TICKERS (default AAPL) in wiring.ts.
+  buildTickers: readonly string[];
 }
 
 export interface JobsDeps extends SweepDeps {
@@ -130,6 +134,21 @@ function addHours(iso: string, hours: number): string {
   return new Date(Date.parse(iso) + hours * 3_600_000).toISOString();
 }
 
+export const DEFAULT_BUILD_TICKERS: readonly string[] = ["AAPL"];
+
+// DEEP_DIVE_BUILD_TICKERS: comma-separated symbols, or "*". Unset or blank means the default (AAPL only).
+export function parseBuildTickers(raw: string | undefined): readonly string[] {
+  const list = (raw ?? "").split(",").map((t) => t.trim().toUpperCase()).filter(Boolean);
+  return list.length ? list : DEFAULT_BUILD_TICKERS;
+}
+
+export function isBuildAllowed(buildTickers: readonly string[], ticker: string): boolean {
+  const symbol = ticker.trim().toUpperCase();
+  return buildTickers.includes("*") || buildTickers.includes(symbol);
+}
+
+export const MSG_BUILD_NOT_AVAILABLE = "A new Deep Dive can't be started for this company yet.";
+
 function upgradeRequired(feature: string, message: string): Response {
   return json({ error: "upgrade_required", feature, error_message: message }, 403);
 }
@@ -177,6 +196,13 @@ export async function createDeepDiveJob(
   // (one report per company per filing). Like a reused report, this is free and needs no runner.
   const run = await deps.store.findOpenRunForTicker(ticker, userId);
   if (run) return await followRun(deps, { userId, ticker, run, nowIso, requestId: input.requestId, route });
+
+  // Can follow is not can build: a fresh build starts paid AI work, so it is limited to the build list. Refused
+  // before any daily usage is reserved or any runner is dispatched.
+  if (!isBuildAllowed(deps.config.buildTickers, ticker)) {
+    logInfo("Deep Dive build not available", { user_id: userId, ticker });
+    return apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
+  }
 
   // Only on-demand generation counts against the daily limit; a reused report is free to read.
   let usageReserved = false;
