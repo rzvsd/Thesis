@@ -47,6 +47,14 @@ object ResearchCopy {
             "Builds $ticker from its latest 10-K and 10-Q at the SEC, or joins a build already running."
         }
 
+    /** The typed ticker is no listed company's (T-06): nothing to build, and a pointer to what will work. */
+    fun noSuchTicker(ticker: String, hasSuggestions: Boolean): String =
+        if (hasSuggestions) {
+            "No NYSE or Nasdaq company has the ticker $ticker. Pick one of the companies above."
+        } else {
+            "No NYSE or Nasdaq company has the ticker $ticker. Check the spelling, or type the company’s name."
+        }
+
     const val RECENT_KICKER = "Recent reports"
     const val RECENT_DECK = "Reports you have opened, newest first."
     const val SEE_ALL = "See all"

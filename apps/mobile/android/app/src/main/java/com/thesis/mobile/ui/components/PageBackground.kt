@@ -51,7 +51,7 @@ import kotlin.math.sin
  *
  * It is rasterised once per (window size, palette) into an ImageBitmap held by a [PageBackgroundCache]. Every
  * ThesisScreen paints it opaque from that bitmap, and the bars (collapsed top bar, sticky ChapterPills, bottom bar,
- * RunBar, DayHeader) draw the same bitmap in window coordinates at 92%, so there is no seam through the glow.
+ * RunBar, DayHeader) draw the same bitmap in window coordinates (opaque, BAR_ALPHA), so there is no seam through the glow.
  */
 
 /**

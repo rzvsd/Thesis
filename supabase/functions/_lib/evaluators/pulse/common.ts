@@ -52,6 +52,24 @@ export function displayMovePct(value: number | undefined): string {
   return `${sign}${value.toFixed(2)}%`;
 }
 
+/**
+ * A move as readers quote it: a rate in basis points from its change in percentage points ("-11 bps"), as the app's
+ * tape shows it; anything else as a percent change. Phone test (Today): the tape said "-11 bps" for the 10-year
+ * while the Pulse text said "-2.50%" (the yield's own percent change).
+ */
+export function displayMove(
+  move: { family?: string; daily_change?: number; daily_change_pct?: number },
+): string {
+  if (
+    move.family === "rates" && typeof move.daily_change === "number" && Number.isFinite(move.daily_change)
+  ) {
+    const bps = Math.round(move.daily_change * 100);
+    const sign = bps > 0 ? "+" : "";
+    return `${sign}${bps} bps`;
+  }
+  return displayMovePct(move.daily_change_pct);
+}
+
 export function shortTapeLabel(label: string): string {
   const normalized = label.toLowerCase();
   if (normalized.includes("s&p")) {

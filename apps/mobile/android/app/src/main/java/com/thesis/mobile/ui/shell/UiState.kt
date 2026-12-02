@@ -55,6 +55,11 @@ data class UiState(
     /** The Auth status line (5.3): a typed result, so Auth never guesses tone or mode from [message]'s words. */
     val authStatus: AuthStatus? = null,
     val tickers: List<TickerSearchItem> = emptyList(),
+    /**
+     * The query [tickers] answers (trimmed, upper case), or null before any answer. A query the server has no
+     * company for is recorded with empty [tickers], so Research can say the ticker does not exist (phone test T-06).
+     */
+    val tickersQuery: String? = null,
     val selectedTicker: String? = null,
     val jobStatus: String? = null,
     /** A Deep Dive build is running (created or resumed); [jobStatus] has its server status. */

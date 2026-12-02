@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import { buildMacroStressSnapshot, macroStressToLegacySnapshot, toAppMacroStress } from "./macro_stress.ts";
+import { mapFearGreedSnapshot } from "./rows.ts";
 
 const observations = [
   {
@@ -29,12 +30,12 @@ Deno.test("app shape keeps the macro stress fields and adds a numeric score", ()
   // fields the Android parser needs
   assertEquals(app.id, legacy.id);
   assertEquals(app.market_date, "2026-11-20");
-  assert(Number.isFinite(app.score) && app.score >= 0 && app.score <= 100);
+  assert(app.score === null || (Number.isFinite(app.score) && app.score >= 0 && app.score <= 100));
   assert(["elevated_pressure", "balanced", "low_pressure", "insufficient_data"].includes(app.label));
   assertEquals(app.sub_scores.length, legacy.sub_scores.length);
 });
 
-Deno.test("no inputs gives insufficient_data and a neutral score", () => {
+Deno.test("no inputs gives insufficient_data and no score (never a made-up 50)", () => {
   const snap = buildMacroStressSnapshot({
     asOf: "2026-11-20",
     generatedAt: "2026-11-21T11:30:00Z",
@@ -42,5 +43,68 @@ Deno.test("no inputs gives insufficient_data and a neutral score", () => {
   });
   const app = toAppMacroStress(macroStressToLegacySnapshot(snap));
   assertEquals(app.label, "insufficient_data");
-  assertEquals(app.score, 50);
+  assertEquals(app.score, null);
+});
+
+// Phone test T-07: the stored row's sub_scores as the evaluator store writes them (a jsonb string), two inputs at
+// high pressure. The Pulse sentence says "elevated"; the app's score must land in its Elevated band (70-100).
+function storedRow(subScores: unknown[], asText: boolean) {
+  return {
+    id: "row-1",
+    market_date: "2026-11-20",
+    score: "45.00",
+    label: "neutral",
+    sub_scores: asText ? JSON.stringify(subScores) : subScores,
+    missing_inputs: asText ? JSON.stringify([]) : [],
+    calculated_at: "2026-11-23T20:13:24Z",
+  };
+}
+
+const sub = (input_name: string, normalized_score: number, notes: string) => ({
+  input_name,
+  provider: input_name,
+  available: true,
+  weight: 0.2,
+  normalized_score,
+  raw_value: 1,
+  retrieved_at: "2026-11-20T00:00:00Z",
+  notes,
+});
+
+const elevatedInputs = [
+  sub("TREASURY_DAILY_10Y", 55, "rates|official|10Y"),
+  sub("TREASURY_DAILY_2Y", 85, "rates|official|2Y"),
+  sub("BLS_CPI_U_ALL_ITEMS", 85, "inflation|official|CPI"),
+  sub("BLS_UNEMPLOYMENT_RATE", 55, "labor|official|Unemployment"),
+  sub("BEA_REAL_GDP", 25, "growth|official|GDP"),
+];
+
+for (const asText of [true, false]) {
+  Deno.test(`stored row (${asText ? "jsonb string" : "jsonb array"}): card score agrees with the elevated summary`, () => {
+    const legacy = mapFearGreedSnapshot(storedRow(elevatedInputs, asText));
+    assertEquals(legacy.sub_scores.length, 5);
+    const app = toAppMacroStress(legacy);
+    assertEquals(app.state, "elevated");
+    assertEquals(app.label, "elevated_pressure");
+    assert(app.summary.startsWith("Macro pressure is elevated"));
+    assert(app.score !== null && app.score >= 70 && app.score <= 100, `score ${app.score}`);
+  });
+}
+
+Deno.test("mixed and stable scores stay in their own bands", () => {
+  const mixed = toAppMacroStress(mapFearGreedSnapshot(storedRow([
+    sub("TREASURY_DAILY_10Y", 55, "rates|official|10Y"),
+    sub("BLS_CPI_U_ALL_ITEMS", 55, "inflation|official|CPI"),
+    sub("BEA_REAL_GDP", 25, "growth|official|GDP"),
+  ], true)));
+  assertEquals(mixed.state, "mixed");
+  assert(mixed.score !== null && mixed.score >= 36 && mixed.score <= 69, `mixed ${mixed.score}`);
+
+  const stable = toAppMacroStress(mapFearGreedSnapshot(storedRow([
+    sub("TREASURY_DAILY_10Y", 25, "rates|official|10Y"),
+    sub("BLS_CPI_U_ALL_ITEMS", 55, "inflation|official|CPI"),
+    sub("BEA_REAL_GDP", 25, "growth|official|GDP"),
+  ], true)));
+  assertEquals(stable.state, "stable");
+  assert(stable.score !== null && stable.score <= 35, `stable ${stable.score}`);
 });

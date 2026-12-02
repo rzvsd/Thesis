@@ -83,7 +83,7 @@ data class PulseChapter(
         if (title != shown) return title
         val next = paragraphs.firstOrNull()?.text?.let { PulseText.sentences(it).firstOrNull() }
             ?: items.firstOrNull()
-            ?: names.firstOrNull()?.let { "${it.ticker}: ${it.sentence}" }
+            ?: names.firstOrNull()?.let { PulseText.tickerLine(it.ticker, it.sentence) }
             ?: headlines.firstOrNull()?.title
         return next?.takeIf { it != shown }
     }
@@ -141,7 +141,7 @@ data class PulseBrief(
             appendLine(c.title)
             c.tape.forEach { appendLine("${it.name}\t${it.level}\t${it.delta}") }
             c.paragraphs.forEach { appendLine(it.text) }
-            c.names.forEach { appendLine("${it.ticker}: ${it.sentence}") }
+            c.names.forEach { appendLine(PulseText.tickerLine(it.ticker, it.sentence)) }
             c.items.forEach { appendLine("· $it") }
             c.leadHeadline?.let { h -> listOfNotNull(h.source, h.url).joinToString(" · ").ifBlank { null }?.let(::appendLine) }
             c.headlines.forEach { h -> appendLine(listOfNotNull(h.title, h.source).joinToString(" · ")) }
