@@ -1,10 +1,13 @@
 package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.NamePriceParser
+import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.SnapshotPoint
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
+import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.theme.Tone
 import java.time.Clock
@@ -14,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 
 /** The Names board model (5.10): rows, filters and their counts, sorts, pager scope, follow errors, Notes grouping. */
@@ -202,5 +206,77 @@ class NamesModelTest {
         assertEquals("msft", groups[1].latest.text)
         assertEquals(listOf("MSFT"), filterNotes(groups, "msft").map { it.ticker })
         assertFalse(filterNotes(groups, "zzz").isNotEmpty())
+    }
+
+    // Phone test N-03: rows say their state in words, and a name with a last close shows price and day change.
+    @Test
+    fun `line 2 leads with the state in words`() {
+        assertEquals("Intact · AAPL reason", rows[0].line2)
+        // A state change already names both states.
+        assertEquals("Intact → Weakened, today", rows.first { it.ticker == "MSFT" }.line2)
+        // No snapshot and no report: the one phrase, not doubled.
+        assertEquals(NamesCopy.NO_REPORT, rows.first { it.ticker == "JPM" }.line2)
+    }
+
+    @Test
+    fun `a last close takes the trailing block and the score moves into line 2`() {
+        val prices = mapOf(
+            "AAPL" to NamePriceView("AAPL", 1234.5, "2026-11-24", 1219.6, 1.2217),
+            "JPM" to NamePriceView("JPM", 301.0, "2026-11-25", null, null),
+            "COST" to NamePriceView("COST", 900.0, "2026-11-24", 912.0, -1.3158),
+        )
+        val built = buildBoardRows(inputs.copy(prices = prices), fmt, now)
+        val aapl = built.first { it.ticker == "AAPL" }
+        assertEquals("$1,234.50", aapl.figure)
+        assertEquals("$1,234.50", aapl.price)
+        assertEquals("+1.22% · Tue", aapl.figureCaption)
+        assertEquals(Tone.Favourable, aapl.figureTone)
+        assertEquals("+1.22%", aapl.compactCaption)
+        assertEquals("Intact · Score 78 · AAPL reason", aapl.line2)
+        // The score still drives sorting and filters.
+        assertEquals(78.0, aapl.score!!, 0.01)
+        val cost = built.first { it.ticker == "COST" }
+        assertEquals("${Fmt.MINUS}1.32% · Tue", cost.figureCaption)
+        assertEquals(Tone.Unfavourable, cost.figureTone)
+        // No earlier close: the caption dates the close alone.
+        val jpm = built.first { it.ticker == "JPM" }
+        assertEquals("$301.00", jpm.figure)
+        assertEquals("Close · today", jpm.figureCaption)
+        assertNull(jpm.compactCaption)
+        // A name without a price keeps the score in the trailing block.
+        assertEquals("84", built.first { it.ticker == "NVDA" }.figure)
+        assertNull(built.first { it.ticker == "NVDA" }.price)
+    }
+
+    @Test
+    fun `price rows parse dated positive closes only`() {
+        val json = JSONObject(
+            """{"data":[
+              {"ticker":"aapl","close":202,"market_date":"2026-12-01","previous_close":200,"change_pct":1},
+              {"ticker":"MSFT","close":410.5,"market_date":"2026-12-01","previous_close":null,"change_pct":null},
+              {"ticker":"BAD","close":0,"market_date":"2026-12-01"},
+              {"ticker":"NODATE","close":5,"market_date":"yesterday"},
+              {"ticker":"CALC","close":110,"market_date":"2026-12-01","previous_close":100}
+            ]}""",
+        )
+        val parsed = NamePriceParser.parse(json)
+        assertEquals(listOf("AAPL", "MSFT", "CALC"), parsed.keys.toList())
+        assertEquals(1.0, parsed.getValue("AAPL").changePct!!, 1e-9)
+        assertNull(parsed.getValue("MSFT").changePct)
+        assertEquals(10.0, parsed.getValue("CALC").changePct!!, 1e-9)
+        assertTrue(NamePriceParser.parse(null).isEmpty())
+        assertTrue(NamePriceParser.parse(JSONObject("{}")).isEmpty())
+    }
+
+    // Phone test N-05: the add field keeps ticker and company-name characters only, at most ADD_FIELD_MAX.
+    @Test
+    fun `the add field drops markup characters and caps its length`() {
+        assertEquals("BRK.B", sanitizeAddInput("BRK.B"))
+        assertEquals("AT&T", sanitizeAddInput("AT&T<>%"))
+        assertEquals("ab", sanitizeAddInput("<a>%b"))
+        assertEquals("McDonald's", sanitizeAddInput("  McDonald's"))
+        assertEquals("ab", sanitizeAddInput("a\nb%"))
+        assertEquals(ADD_FIELD_MAX, sanitizeAddInput("A".repeat(300)).length)
+        assertEquals("Apple Inc", sanitizeAddInput("Apple Inc"))
     }
 }

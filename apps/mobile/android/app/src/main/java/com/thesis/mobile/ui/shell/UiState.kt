@@ -6,6 +6,7 @@ package com.thesis.mobile.ui
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.CompareNamesState
+import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.ConvictionInsightCardView
 import com.thesis.mobile.model.ConvictionJournalEntryView
@@ -119,6 +120,8 @@ data class UiState(
     val inboxLoaded: Boolean = false,
     val isInboxRefreshing: Boolean = false,
     val monitorSnapshots: List<ThesisMonitorSnapshotView> = emptyList(),
+    /** Last close and day change per followed name (`/watchlist/prices`), for the Names board rows (N-03). */
+    val namePrices: Map<String, NamePriceView> = emptyMap(),
     /** Watchlist or monitor snapshots refreshing (Names board). */
     val isBoardRefreshing: Boolean = false,
     val isWarRoomLoading: Boolean = false,

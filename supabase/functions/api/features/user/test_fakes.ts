@@ -7,6 +7,7 @@ import { registrySymbol, type TickerSearchResult } from "../../../_lib/store/tic
 import { noLimit } from "./http.ts";
 import type { UserDeps } from "./index.ts";
 import type { WatchlistDeps } from "../watchlist/index.ts";
+import type { WatchlistPrice } from "../../../_lib/store/watchlist.ts";
 import type { HoldingsDeps } from "../holdings/index.ts";
 import type { DevicesDeps } from "../devices/index.ts";
 import type { TickersDeps } from "../tickers/index.ts";
@@ -35,6 +36,8 @@ export class FakeStore {
   ];
   covered: string[] = ["AAPL", "MSFT"];
   watchlists = new Map<string, Set<string>>();
+  /** Newest close per ticker, as listWatchlistPrices returns it for a followed name. */
+  prices = new Map<string, WatchlistPrice>();
   holdings = new Map<string, Map<string, HoldingRecord>>();
   prefs = new Map<string, NotificationPreference[]>();
   optOut = new Map<string, boolean>();
@@ -117,6 +120,8 @@ export class FakeStore {
       },
       isSupported: this.isSupported,
       tier: this.tier,
+      prices: async (userId) =>
+        (await this.watchlist(userId)).flatMap((t) => this.prices.has(t) ? [this.prices.get(t)!] : []),
     };
   }
 

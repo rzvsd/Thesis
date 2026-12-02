@@ -103,3 +103,67 @@ Deno.test("non-AAPL tickers and class shares in either spelling can be followed"
     body: { data: ["MSFT"] },
   });
 });
+
+// Phone test N-03: the board's rows get the last close and the day's change for followed names that have one.
+Deno.test("GET /watchlist/prices returns dated closes and the change for followed names only", async () => {
+  const { store, routes } = setup();
+  await call(routes, "POST", "/watchlist", { userId: "u1", body: { ticker: "AAPL" } });
+  await call(routes, "POST", "/watchlist", { userId: "u1", body: { ticker: "MSFT" } });
+  assertEquals(await call(routes, "GET", "/watchlist/prices", { userId: "u1" }), {
+    status: 200,
+    body: { data: [] },
+  });
+
+  store.prices.set("AAPL", {
+    ticker: "AAPL",
+    close: 202,
+    marketDate: "2026-12-01",
+    previousClose: 200,
+    previousDate: "2026-11-28",
+    provider: "eod",
+  });
+  store.prices.set("MSFT", {
+    ticker: "MSFT",
+    close: 410.5,
+    marketDate: "2026-12-01",
+    previousClose: null,
+    previousDate: null,
+    provider: "eod",
+  });
+  store.prices.set("TSLA", {
+    ticker: "TSLA",
+    close: 300,
+    marketDate: "2026-12-01",
+    previousClose: 290,
+    previousDate: "2026-11-28",
+    provider: "eod",
+  });
+  const res = await call(routes, "GET", "/watchlist/prices", { userId: "u1" });
+  assertEquals(res, {
+    status: 200,
+    body: {
+      data: [
+        {
+          ticker: "AAPL",
+          close: 202,
+          market_date: "2026-12-01",
+          previous_close: 200,
+          previous_date: "2026-11-28",
+          change: 2,
+          change_pct: 1,
+          provider: "eod",
+        },
+        {
+          ticker: "MSFT",
+          close: 410.5,
+          market_date: "2026-12-01",
+          previous_close: null,
+          previous_date: null,
+          change: null,
+          change_pct: null,
+          provider: "eod",
+        },
+      ],
+    },
+  });
+});

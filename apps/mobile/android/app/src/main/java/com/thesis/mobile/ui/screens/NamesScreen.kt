@@ -2,6 +2,7 @@ package com.thesis.mobile.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,6 +31,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -41,17 +48,25 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -60,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.HoldingsImportResultView
+import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.SnapshotDelta
@@ -120,6 +136,8 @@ import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
 import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.thesisStateTone
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
@@ -197,6 +215,11 @@ data class BoardInputs(
      * monitor reading yet says so instead of "No Deep Dive yet" (phone test N-02).
      */
     val reports: Map<String, BoardReport> = emptyMap(),
+    /**
+     * Last close and day change per ticker (`/watchlist/prices`, phone test N-03). A row with one shows the price in its
+     * trailing block; without one (no price provider yet, or no recent close) the row keeps the score there.
+     */
+    val prices: Map<String, NamePriceView> = emptyMap(),
 )
 
 /** A ticker's newest Deep Dive in the report history: its id, when it was built and its period ("2026-FY"). */
@@ -252,6 +275,8 @@ data class BoardRow(
     /** Source: `BoardInputs.liveWarRooms`. A War Room in its Live phase: LiveDot in the row, War Room in the sheet. */
     val live: Boolean = false,
     val pinned: Boolean = false,
+    /** Source: `/watchlist/prices`. The last close ("$283.10"); null without a recent close. */
+    val price: String? = null,
 ) {
     /** 0 Unfavourable, 1 Attention, 2 Favourable, 3 no assessment: the default sort's first key. */
     val severity: Int
@@ -388,6 +413,30 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             reportAtMs != null -> NamesCopy.reportOn(fmt.relative(Instant.ofEpochMilli(reportAtMs)))
             else -> null
         }
+        // The last close takes the trailing block when there is one (N-03): price, then the day's change and the
+        // close's trading day ("+1.2% · Mon"), coloured by direction. The score then moves into line 2 after the state.
+        val quote = inputs.prices[ticker]
+        val quoteDay = quote?.let { parseDay(it.marketDate) }?.let { briefDay(it, today, fmt) }
+        val price = quote?.let { "$" + Fmt.number(it.close, 2) }
+        val priceCaption = when {
+            quote == null || quoteDay == null -> null
+            quote.changePct != null -> NamesCopy.dayChange(Fmt.signedPct(quote.changePct, 2), quoteDay)
+            else -> NamesCopy.closeOn(quoteDay)
+        }
+        val priceTone = when {
+            quote?.changePct == null || Math.round(quote.changePct * 100) == 0L -> Tone.Neutral
+            quote.changePct > 0 -> Tone.Favourable
+            else -> Tone.Unfavourable
+        }
+        val scoreText = score?.let { NamesCopy.scoreWord(Fmt.score(it)) }
+        // State in words first (N-03), then (with a price in the trailing block) the score, then the reason. A state
+        // change line already names both states.
+        val shownLine2 = when {
+            delta?.stateChanged == true && snapshot != null && stored == null ->
+                if (price != null && scoreText != null) "$line2 · $scoreText" else line2
+            price != null && scoreText != null -> NamesCopy.stateLine(word, NamesCopy.stateLine(scoreText, line2.takeIf { it != word }))
+            else -> NamesCopy.stateLine(word, line2)
+        }
         val tickerAlerts = inputs.alerts.filter { it.concerns(ticker) }
         // Muted alerts are ones the user said they do not want: not counted (Name's Alerts tile agrees).
         val newAlerts = if (inputs.lastVisitAtMs <= 0L) {
@@ -405,11 +454,11 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             company = inputs.companyNames[ticker]?.trim()?.ifBlank { null },
             stateWord = word,
             stateTone = tone,
-            line2 = line2,
-            figure = score?.let { Fmt.score(it) },
-            figureCaption = caption,
-            figureTone = captionTone,
-            compactCaption = deltaCaption.takeIf { snapshot != null },
+            line2 = shownLine2,
+            figure = price ?: score?.let { Fmt.score(it) },
+            figureCaption = if (price != null) priceCaption else caption,
+            figureTone = if (price != null) priceTone else captionTone,
+            compactCaption = if (price != null) quote?.changePct?.let { Fmt.signedPct(it, 2) } else deltaCaption.takeIf { snapshot != null },
             changed = inputs.lastVisitAtMs > 0L && changed,
             atRisk = tone == Tone.Unfavourable,
             earningsSoon = earningsSoon,
@@ -421,6 +470,7 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             warRoomId = inputs.warRooms[ticker],
             live = inputs.liveWarRooms.any { it.trim().equals(ticker, ignoreCase = true) },
             pinned = ticker == focus,
+            price = price,
         )
     }
 }
@@ -473,6 +523,22 @@ fun namesBoardOrder(scope: String?, inputs: BoardInputs, now: Instant = Instant.
 
 /** Ticker syntax the board accepts: letters first, then letters, digits, dot or dash (BRK.B, RDS-A). */
 private val TickerPattern = Regex("^[A-Z][A-Z0-9.\\-]{0,9}$")
+
+/**
+ * Longest text the "Add a company" field holds (phone test N-05). It takes a ticker or the start of a company name
+ * for the suggestions; the longest US company names the suggestions match on are well within it.
+ */
+const val ADD_FIELD_MAX = 32
+
+/**
+ * What the "Add a company" field keeps of typed or pasted text (phone test N-05): letters, digits, spaces and the
+ * marks in tickers and company names (. - & '), at most [ADD_FIELD_MAX] characters. Anything else (<, >, %, emoji,
+ * line breaks) is dropped as it is typed, so the field never holds text the server or the suggestions cannot use.
+ */
+fun sanitizeAddInput(raw: String): String =
+    raw.filter { it.isLetterOrDigit() || it == ' ' || it == '.' || it == '-' || it == '&' || it == '\'' }
+        .trimStart()
+        .take(ADD_FIELD_MAX)
 
 /** Why [input] cannot be followed, or null when it can. */
 fun followError(input: String, watchlist: List<String>): String? {
@@ -598,6 +664,8 @@ fun NamesScreen(
     companyNames: Map<String, String> = emptyMap(),
     /** Each ticker's newest Deep Dive ([latestBoardReports]): rows of names with a report but no reading yet. */
     latestReports: Map<String, BoardReport> = emptyMap(),
+    /** Last close and day change per ticker (`/watchlist/prices`, N-03); rows without one keep the score. */
+    namePrices: Map<String, NamePriceView> = emptyMap(),
     tickerSuggestions: List<TickerSearchItem> = emptyList(),
     density: ListDensity = ListDensity.Comfortable,
     now: Instant? = null,
@@ -656,8 +724,9 @@ fun NamesScreen(
         lastVisitAtMs = lastVisitAtMs,
         focusTicker = focusTicker,
         reports = latestReports,
+        prices = namePrices,
     )
-    val clock = rememberNow(now, monitorSnapshots to alerts)
+    val clock = rememberNow(now, Triple(monitorSnapshots, alerts, namePrices))
     val rows = remember(inputs, fmt, clock) { buildBoardRows(inputs, fmt, clock) }
     val asOf = remember(monitorSnapshots, fmt) {
         monitorSnapshots.mapNotNull { parseMs(it.updatedAt) }.maxOrNull()?.let { fmt.asOf(Instant.ofEpochMilli(it)) }
@@ -1013,10 +1082,13 @@ private fun Board(
                         Spacer(Modifier.height(ThesisSpace.l))
                         TickerField(
                             value = input,
-                            onValueChange = {
-                                input = it
-                                inputError = null
-                                onQueryTickers(it.trim())
+                            onValueChange = { raw ->
+                                val kept = sanitizeAddInput(raw)
+                                if (kept != input) {
+                                    input = kept
+                                    inputError = null
+                                    onQueryTickers(kept.trim())
+                                }
                             },
                             onSearch = { follow(input) },
                             label = NamesCopy.FIELD_LABEL,
@@ -1046,7 +1118,13 @@ private fun Board(
                     item(key = "filters", contentType = "filters") {
                         Column {
                             Spacer(Modifier.height(ThesisSpace.m))
-                            ChipRow {
+                            val chipState = rememberLazyListState()
+                            // The row scrolls (5.10 item 5): its edges fade while more chips are off screen, so a
+                            // cut chip reads as "keeps going" (phone test N-08).
+                            ChipRow(
+                                modifier = Modifier.fadeScrollEdges(chipState, ThesisSpace.x3),
+                                state = chipState,
+                            ) {
                                 items(BoardFilter.entries, key = { it.key }) { f ->
                                     ThesisChip(
                                         label = f.label,
@@ -1124,6 +1202,10 @@ private fun Board(
                     onOpen = { ticker -> onOpenName(ticker, pagerScope, boundsHolder.bounds) },
                     onBounds = { boundsHolder.bounds = it },
                     onContext = { contextFor = it },
+                    onSwipeRemove = { ticker ->
+                        haptics.press()
+                        confirmRemove = ticker
+                    },
                     onRemoved = { ticker -> if (undo == null) commitRemoval(ticker) },
                 )
             }
@@ -1281,6 +1363,7 @@ private fun LazyListScope.boardBody(
     onOpen: (String) -> Unit,
     onBounds: (Rect) -> Unit,
     onContext: (String) -> Unit,
+    onSwipeRemove: (String) -> Unit,
     onRemoved: (String) -> Unit,
 ) {
     when {
@@ -1339,6 +1422,9 @@ private fun LazyListScope.boardBody(
                 if (selecting) {
                     SelectableNameRow(row = row, selected = row.ticker in selected, compact = compact, onToggle = { onToggleSelected(row.ticker) })
                 } else {
+                    // Swipe toward the start asks to remove the name (phone test N-06): the same confirm and undo as
+                    // the long-press menu's Remove. A sideways drag no longer reads as a tap that opens the name.
+                    SwipeToRemove(onRemove = { onSwipeRemove(row.ticker) }) {
                     TickerRow(
                         ticker = row.ticker,
                         stateTone = row.stateTone,
@@ -1367,6 +1453,7 @@ private fun LazyListScope.boardBody(
                         onLongClickLabel = NamesCopy.MORE_ACTIONS,
                         onBoundsCaptured = onBounds,
                     )
+                    }
                 }
             }
         }
@@ -1374,6 +1461,86 @@ private fun LazyListScope.boardBody(
 }
 
 private const val SKELETON_ROWS = 5
+
+/**
+ * A board row that asks to be removed when swiped toward the start (phone test N-06), as Inbox's [SwipeToQuiet]
+ * quiets: the `threshold()` haptic as the swipe arms, [onRemove] on release past it. The row springs back: the
+ * remove itself waits for the confirm dialog, then collapses with its undo snackbar. The same action is offered
+ * to accessibility services as a custom action.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToRemove(onRemove: () -> Unit, content: @Composable () -> Unit) {
+    val haptics = rememberHaptics()
+    val remove by rememberUpdatedState(onRemove)
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) remove()
+            // Never settle dismissed: the confirm dialog decides, and the row stays put behind it.
+            false
+        },
+    )
+    LaunchedEffect(state) {
+        snapshotFlow { state.targetValue }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { if (it == SwipeToDismissBoxValue.EndToStart) haptics.threshold() }
+    }
+    SwipeToDismissBox(
+        state = state,
+        modifier = Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction(NamesCopy.REMOVE) { remove(); true })
+        },
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
+        // Drawn only while the row is dragged: at rest every row would otherwise carry a hidden "Remove" for
+        // TalkBack and for text lookups.
+        backgroundContent = { if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) RemoveBackground() },
+    ) { content() }
+}
+
+/** The swipe background: `surface2` with the Remove icon and label at the end, in the destructive colour. */
+@Composable
+private fun RemoveBackground() {
+    val p = LocalThesisPalette.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(p.surface2)
+            .padding(horizontal = ThesisSpace.l),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(NamesCopy.REMOVE_CONFIRM, style = ThesisType.label, color = p.neg)
+            Spacer(Modifier.width(ThesisSpace.s))
+            Icon(ThesisIcons.Small.Remove, contentDescription = null, modifier = Modifier.size(ThesisSpace.iconM), tint = p.neg)
+        }
+    }
+}
+
+/**
+ * Fades the start and end [fade] of a horizontally scrolling list while more of it lies that way (phone test N-08),
+ * so a chip cut at the screen edge reads as "keeps going". A mask on this node's own layer; nothing is drawn when
+ * the list fits. The vertical twin is `fadeWhenMoreBelow` (ScrollFade.kt).
+ */
+internal fun Modifier.fadeScrollEdges(state: LazyListState, fade: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val width = fade.toPx().coerceAtMost(size.width / 2)
+        if (state.canScrollBackward) {
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = 0f, endX = width),
+                blendMode = BlendMode.DstOut,
+            )
+        }
+        if (state.canScrollForward) {
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - width, endX = size.width),
+                blendMode = BlendMode.DstOut,
+            )
+        }
+    }
 
 private fun emptyFilterSentence(filter: BoardFilter): String = when (filter) {
     BoardFilter.Changed -> NamesCopy.EMPTY_CHANGED
