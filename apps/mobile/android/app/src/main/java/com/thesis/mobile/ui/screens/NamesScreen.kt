@@ -458,7 +458,8 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             figure = price ?: score?.let { Fmt.score(it) },
             figureCaption = if (price != null) priceCaption else caption,
             figureTone = if (price != null) priceTone else captionTone,
-            compactCaption = if (price != null) quote?.changePct?.let { Fmt.signedPct(it, 2) } else deltaCaption.takeIf { snapshot != null },
+            // Compact rows keep the close's trading day too (a close may be up to 7 days old): "+1.22% · Tue".
+            compactCaption = if (price != null) priceCaption else deltaCaption.takeIf { snapshot != null },
             changed = inputs.lastVisitAtMs > 0L && changed,
             atRisk = tone == Tone.Unfavourable,
             earningsSoon = earningsSoon,

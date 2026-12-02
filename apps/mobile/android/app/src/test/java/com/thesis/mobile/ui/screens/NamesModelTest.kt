@@ -231,7 +231,7 @@ class NamesModelTest {
         assertEquals("$1,234.50", aapl.price)
         assertEquals("+1.22% · Tue", aapl.figureCaption)
         assertEquals(Tone.Favourable, aapl.figureTone)
-        assertEquals("+1.22%", aapl.compactCaption)
+        assertEquals("+1.22% · Tue", aapl.compactCaption)
         assertEquals("Intact · Score 78 · AAPL reason", aapl.line2)
         // The score still drives sorting and filters.
         assertEquals(78.0, aapl.score!!, 0.01)
@@ -242,7 +242,7 @@ class NamesModelTest {
         val jpm = built.first { it.ticker == "JPM" }
         assertEquals("$301.00", jpm.figure)
         assertEquals("Close · today", jpm.figureCaption)
-        assertNull(jpm.compactCaption)
+        assertEquals("Close · today", jpm.compactCaption)
         // A name without a price keeps the score in the trailing block.
         assertEquals("84", built.first { it.ticker == "NVDA" }.figure)
         assertNull(built.first { it.ticker == "NVDA" }.price)
