@@ -90,6 +90,21 @@ object NamesCopy {
     /** Report age under the score when there is no earlier reading (#11 "10-K · 23 days ago"): "Report · 4 days ago". */
     fun reportOn(age: String): String = "$REPORT · $age"
 
+    /**
+     * Line 2 of a row says its state in words before the reason (phone test N-03: the coloured square alone did not
+     * say it): "Intact · Margins holding", "Not scored yet · Deep Dive · FY2026".
+     */
+    fun stateLine(state: String, rest: String?): String = if (rest.isNullOrBlank() || rest == state) state else "$state · $rest"
+
+    /** The monitor score in line 2 when the trailing block holds the price: "Score 72". */
+    fun scoreWord(score: String): String = "Score $score"
+
+    /** The caption under a row's last close: the day's change and the close's trading day, "+1.2% · Mon". */
+    fun dayChange(change: String, day: String): String = "$change · $day"
+
+    /** The caption under a last close with no earlier close to compare: "Close · Mon". */
+    fun closeOn(day: String): String = "Close · $day"
+
     /** Name's score tile when the score did not move since the last visit (rows show no caption then): "Unchanged since Sat". */
     fun unchangedSince(on: String): String = "Unchanged since $on"
 

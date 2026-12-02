@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.preview.fixtures.NamesFixtures
@@ -42,6 +43,7 @@ class NamesRenders {
         warRooms: Map<String, String> = NamesFixtures.warRooms,
         liveWarRooms: Set<String> = emptySet(),
         deltas: Map<String, SnapshotDelta> = NamesFixtures.deltas,
+        prices: Map<String, NamePriceView> = emptyMap(),
     ) {
         NamesFixtures.Clocked {
             CompositionLocalProvider(LocalBoardSeed provides seed) {
@@ -61,6 +63,7 @@ class NamesRenders {
                     lastVisitAtMs = lastVisit,
                     allNotes = notes,
                     companyNames = NamesFixtures.companyNames,
+                    namePrices = prices,
                     tickerSuggestions = NamesFixtures.suggestions,
                     density = density,
                     now = NamesFixtures.now,
@@ -93,6 +96,23 @@ class NamesRenders {
     }
 
     /** First visit: no reference point yet, so no deltas, no "changed" and no "new" marks. */
+    // Phone test N-03: rows with a last close show price and day change; the score moves into line 2.
+    @Test fun withPrices() { renderScreen("names-prices") { Board(prices = fixturePrices) } }
+
+    @Test fun withPrices360() {
+        renderScreen("names-prices-360", widthDp = PhoneSpec.NARROW_WIDTH_DP) { Board(prices = fixturePrices) }
+    }
+
+    @Test fun compactWithPrices() { renderScreen("names-compact-prices") { Board(density = ListDensity.Compact, prices = fixturePrices) } }
+
+    /** Illustrative closes for renders only (not market data). */
+    private val fixturePrices = mapOf(
+        "AAPL" to NamePriceView("AAPL", 238.42, "2026-11-24", 235.10, 1.4122),
+        "MSFT" to NamePriceView("MSFT", 412.07, "2026-11-24", 418.90, -1.6305),
+        "NVDA" to NamePriceView("NVDA", 1128.6, "2026-11-24", 1128.6, 0.0),
+        "COST" to NamePriceView("COST", 905.33, "2026-11-24", null, null),
+    )
+
     @Test fun firstVisit() { renderScreen("names-first-visit") { Board(lastVisit = 0L, deltas = emptyMap()) } }
 
     /** GOOGL reports today: its War Room is live, so the row's StatusSquare gives way to the LiveDot (#11, #29). */

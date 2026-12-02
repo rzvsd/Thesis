@@ -6,8 +6,10 @@ import { getUserTier, type Tier } from "../../../_lib/store/users.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import {
   addWatchlistTicker,
+  listWatchlistPrices,
   listWatchlistTickers,
   removeWatchlistTicker,
+  type WatchlistPrice,
 } from "../../../_lib/store/watchlist.ts";
 import { upgradeRequiredBody, watchlistLimitForTier } from "../../../_lib/store/profile_limits.ts";
 import { generalLimit, type Limiter, readJsonBody, validationFailed } from "../user/http.ts";
@@ -19,6 +21,8 @@ export interface WatchlistDeps {
   remove(userId: string, ticker: string): Promise<string[]>;
   isSupported(ticker: string): Promise<boolean>;
   tier(userId: string): Promise<Tier>;
+  /** Newest close per followed name (and the one before it), stale or missing closes left out. */
+  prices(userId: string): Promise<WatchlistPrice[]>;
 }
 
 export const pgWatchlistDeps: WatchlistDeps = {
@@ -28,6 +32,7 @@ export const pgWatchlistDeps: WatchlistDeps = {
   remove: removeWatchlistTicker,
   isSupported: isSupportedTicker,
   tier: getUserTier,
+  prices: (userId) => listWatchlistPrices(userId),
 };
 
 const BAD_TICKER = "ticker must be a valid US symbol.";
@@ -38,6 +43,15 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
     const limited = await deps.limit(req, "/watchlist");
     if (limited) return limited;
     return json({ data: await deps.list(auth.userId!) });
+  };
+
+  // Names board rows (phone test N-03): the last close and the day's change for each followed name. A dated end-of-day
+  // close, never a live quote; the app shows market_date beside it. No row for a name without a recent close.
+  const prices = async ({ req, auth }: RouteContext) => {
+    const limited = await deps.limit(req, "/watchlist");
+    if (limited) return limited;
+    const rows = await deps.prices(auth.userId!);
+    return json({ data: rows.map(priceView) });
   };
 
   const add = async ({ req, auth }: RouteContext) => {
@@ -73,9 +87,29 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
 
   return [
     { method: "GET", path: "/watchlist", auth: "user", handler: list },
+    { method: "GET", path: "/watchlist/prices", auth: "user", handler: prices },
     { method: "POST", path: "/watchlist", auth: "user", handler: add },
     { method: "DELETE", path: "/watchlist/:ticker", auth: "user", handler: remove },
   ];
+}
+
+function round(value: number, places: number): number {
+  const f = 10 ** places;
+  return Math.round(value * f) / f;
+}
+
+export function priceView(p: WatchlistPrice) {
+  const change = p.previousClose == null ? null : p.close - p.previousClose;
+  return {
+    ticker: p.ticker,
+    close: p.close,
+    market_date: p.marketDate,
+    previous_close: p.previousClose,
+    previous_date: p.previousDate,
+    change: change == null ? null : round(change, 4),
+    change_pct: change == null || !p.previousClose ? null : round((change / p.previousClose) * 100, 4),
+    provider: p.provider,
+  };
 }
 
 export const feature: FeatureModule = {

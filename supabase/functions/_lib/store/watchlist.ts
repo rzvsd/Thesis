@@ -20,3 +20,59 @@ export async function removeWatchlistTicker(userId: string, ticker: string): Pro
   await db()`delete from watchlists where user_id = ${userId} and ticker = ${ticker.trim().toUpperCase()}`;
   return listWatchlistTickers(userId);
 }
+
+// The newest daily close of each followed name, with the close before it, from app.market_prices_daily (filled by
+// the daily price job, jobs/data/run_prices.py). A close older than PRICE_MAX_AGE_DAYS is stale and left out, as is
+// a name with no close at all: with no licensed provider configured (PRICE_PROVIDER "none", Decisions/ph7 ADR-001)
+// the table is empty and the list is empty, so the app shows no price rather than a wrong one.
+export const PRICE_MAX_AGE_DAYS = 7;
+
+export interface WatchlistPrice {
+  ticker: string;
+  close: number;
+  marketDate: string;
+  previousClose: number | null;
+  previousDate: string | null;
+  provider: string;
+}
+
+export async function listWatchlistPrices(
+  userId: string,
+  asOf: Date = new Date(),
+): Promise<WatchlistPrice[]> {
+  const day = asOf.toISOString().slice(0, 10);
+  const rows = await db()`
+    select w.ticker, p.close, p.market_date::text as market_date, p.provider,
+           prev.close as previous_close, prev.market_date::text as previous_date
+      from watchlists w
+      join lateral (
+        select m.close, m.market_date, m.provider from market_prices_daily m
+         where m.ticker = w.ticker
+           and m.market_date <= ${day}::date
+           and m.market_date >= ${day}::date - ${PRICE_MAX_AGE_DAYS}::int
+         order by m.market_date desc limit 1
+      ) p on true
+      left join lateral (
+        select m.close, m.market_date from market_prices_daily m
+         where m.ticker = w.ticker
+           and m.market_date < p.market_date
+           and m.market_date >= p.market_date - ${PRICE_MAX_AGE_DAYS}::int
+         order by m.market_date desc limit 1
+      ) prev on true
+     where w.user_id = ${userId}
+     order by w.ticker asc`;
+  return rows.flatMap((row) => {
+    const close = Number(row.close);
+    if (!Number.isFinite(close) || close <= 0) return [];
+    const previous = row.previous_close == null ? NaN : Number(row.previous_close);
+    const hasPrevious = Number.isFinite(previous) && previous > 0;
+    return [{
+      ticker: String(row.ticker),
+      close,
+      marketDate: String(row.market_date),
+      previousClose: hasPrevious ? previous : null,
+      previousDate: hasPrevious ? String(row.previous_date) : null,
+      provider: String(row.provider),
+    }];
+  });
+}

@@ -17,6 +17,8 @@ import com.thesis.mobile.model.BriefingContextView
 import com.thesis.mobile.model.OppositeCasePointView
 import com.thesis.mobile.model.OppositeCaseReportView
 import com.thesis.mobile.model.MarketTapeParser
+import com.thesis.mobile.model.NamePriceParser
+import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.RegisterResult
 import com.thesis.mobile.model.ReportNoteView
@@ -722,6 +724,12 @@ class ProductApiClient {
             val json = requestJson(baseUrl, "GET", "/watchlist", accessToken = accessToken)
             val data = json.optJSONArray("data") ?: JSONArray()
             (0 until data.length()).mapNotNull { index -> data.optString(index) }
+        }
+
+    /** Last close and day change per followed name (Names board, phone test N-03); empty with no price provider. */
+    suspend fun getWatchlistPrices(baseUrl: String, accessToken: String): Map<String, NamePriceView> =
+        withContext(Dispatchers.IO) {
+            NamePriceParser.parse(requestJson(baseUrl, "GET", "/watchlist/prices", accessToken = accessToken))
         }
 
     suspend fun addWatchlistTicker(baseUrl: String, accessToken: String, ticker: String): List<String> =

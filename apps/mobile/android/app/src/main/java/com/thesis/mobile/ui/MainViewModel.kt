@@ -2319,6 +2319,11 @@ class MainViewModel(
                 val weekly = computeSnapshotDeltas(snapshots, System.currentTimeMillis() - WEEK_MS).values
                 publish(state.copy(weeklyStateChanges = weekly.toList().takeIf { list -> list.any { it.previous != null } }))
                 refreshHeldNameDetail()
+                // Prices are extra: a failed or missing price list never fails the board (rows just show no price).
+                val prices = runCatchingNonCancellation {
+                    client.getWatchlistPrices(state.apiBaseUrl, requireTokens().accessToken)
+                }.getOrNull()
+                if (prices != null) publish(state.copy(namePrices = prices))
             }
             if (error != null) tabFreshness.invalidate(ShellTab.Today, ShellTab.Names)
           } finally {
@@ -2569,6 +2574,7 @@ class MainViewModel(
                 alertLedger = emptyList(),
                 inboxError = null,
                 monitorSnapshots = emptyList(),
+                namePrices = emptyMap(),
                 warRoom = null,
                 warRoomError = null,
                 deepDiveError = null,

@@ -86,7 +86,7 @@ class FactPackScreensTest {
         val rows = buildBoardRows(BoardInputs(watchlist = listOf("AAPL", "MSFT"), snapshots = emptyList(), reports = reports), fmt, now)
         val aapl = rows.first { it.ticker == "AAPL" }
         assertEquals(NamesCopy.NOT_SCORED, aapl.stateWord)
-        assertEquals("Deep Dive · FY2026", aapl.line2)
+        assertEquals("Not scored yet · Deep Dive · FY2026", aapl.line2)
         assertEquals("new", aapl.reportId)
         assertTrue(aapl.figureCaption.toString(), aapl.figureCaption?.startsWith(NamesCopy.REPORT) == true)
         val msft = rows.first { it.ticker == "MSFT" }

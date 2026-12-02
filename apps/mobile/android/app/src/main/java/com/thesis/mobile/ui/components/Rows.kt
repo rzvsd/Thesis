@@ -420,14 +420,21 @@ fun TickerRow(
         ) {
             leading()
             Spacer(Modifier.width(ThesisSpace.leadingGap))
-            Text(
-                ticker,
-                modifier = Modifier.widthIn(min = Kit.compactTickerColumn * fontScale),
-                style = ThesisType.rowTitle,
-                color = p.ink,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
+            // The ticker with the company name under it in caption size (phone test N-07: compact rows hid the name).
+            // The pair takes the free width; the row stays one compact row tall, and the name ellipsizes.
+            Column(Modifier.weight(1f).widthIn(min = Kit.compactTickerColumn * fontScale)) {
+                Text(ticker, style = ThesisType.rowTitle, color = p.ink, maxLines = 1)
+                if (company != null) {
+                    Text(
+                        company,
+                        style = ThesisType.caption,
+                        color = p.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.width(ThesisSpace.s))
             Text(
                 figure.orEmpty(),
                 modifier = Modifier.widthIn(min = Kit.compactFigureColumn),
