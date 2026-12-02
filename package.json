@@ -47,7 +47,8 @@
       "node-forge": "1.4.0",
       "picomatch": "4.0.4",
       "protobufjs": "7.5.5",
-      "websocket-driver@<0.7.5": "0.7.5"
+      "websocket-driver@<0.8.0": "0.8.0",
+      "cross-spawn@>=7.0.0 <7.1.0": "7.1.0"
     }
   }
 }
