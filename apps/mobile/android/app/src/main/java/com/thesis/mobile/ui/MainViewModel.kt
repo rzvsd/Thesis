@@ -137,6 +137,10 @@ class MainViewModel(
     private var historyInFlight = 0
     private var reportOpenGeneration = 0
     private var searchJob: Job? = null
+    private var summaryRefetchJob: Job? = null
+
+    /** Report ids whose summary read failed this session; not fetched again on every history refresh. */
+    private val summaryRefetchFailed = mutableSetOf<String>()
     private var tickerSuggestJob: Job? = null
 
     private var observer: ((UiState) -> Unit)? = null
@@ -1521,7 +1525,10 @@ class MainViewModel(
             runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
         }.toMap()
         publish(state.copy(reportSummaries = state.reportSummaries + summaries))
-        refetchMissingSummaries()
+        // In the background, so the history spinner and the notes trail don't wait for these reads.
+        if (summaryRefetchJob?.isActive != true) {
+            summaryRefetchJob = viewModelScope.launch { refetchMissingSummaries() }
+        }
     }
 
     /**
@@ -1533,7 +1540,7 @@ class MainViewModel(
     private suspend fun refetchMissingSummaries() {
         val missing = state.reportHistory
             .filter { it.type.equals("deep_dive", ignoreCase = true) && it.reportId.isNotBlank() }
-            .filter { it.reportId !in state.reportSummaries }
+            .filter { it.reportId !in state.reportSummaries && it.reportId !in summaryRefetchFailed }
             .sortedByDescending { it.createdAt }
             .take(SUMMARY_REFETCH_LIMIT)
         if (missing.isEmpty()) return
@@ -1542,7 +1549,7 @@ class MainViewModel(
                 val report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
                 cacheStore.cacheReportSummary(report)
                 report.toSummaryOrNull()?.let { item.reportId to it }
-            }.getOrNull()
+            }.getOrNull().also { if (it == null) summaryRefetchFailed += item.reportId }
         }.toMap()
         if (fetched.isNotEmpty()) publish(state.copy(reportSummaries = state.reportSummaries + fetched))
     }
