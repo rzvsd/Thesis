@@ -222,7 +222,9 @@ Deno.test("legacy reports render the same page with more Not seen cards and the 
   const html = buildDeepDiveV2Html(sampleInstitutionalReport("job-1", "report-1"), OPTS);
   assertStringIncludes(html, "Older report format");
   assertStringIncludes(html, "Only the latest filing is on record");
-  assert((html.match(/Not seen yet/g) ?? []).length > 10);
+  // Missing data is listed at each chapter's end ("Not in this report yet"), not drawn as empty chart frames.
+  assert((html.match(/<li id="/g) ?? []).length > 10);
+  assert((html.match(/class="later"/g) ?? []).length >= 5);
   // legacy LLM prose is never shown
   assertEquals(html.includes("Cash resilience is outpacing market skepticism"), false);
 });
@@ -578,4 +580,33 @@ Deno.test("share page: a Save PDF button next to the theme switch", () => {
       name,
     );
   }
+});
+
+// ---------------------------------------------------------------- phone test 2026-12-02 (smaller issues, D-07)
+
+Deno.test("no internal roadmap words reach the reader, and missing data is one list per chapter", () => {
+  const reports: Array<Record<string, unknown>> = [
+    sampleReport(sampleApplePack()),
+    sampleInstitutionalReport("job-1", "report-1") as unknown as Record<string, unknown>,
+  ];
+  for (const report of reports) {
+    for (const embed of [false, true]) {
+      const r = renderDeepDiveV2(report as never, { ...OPTS, embed });
+      // Visible text only: strip the script, the style and the tags.
+      const text = r.html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "")
+        .replace(/<[^>]+>/g, " ");
+      for (const word of [/\bphase\s*\d/i, /licensed/i, /Al Brooks/i, /not chosen/i]) {
+        assertEquals(word.test(text), false, `${word} on the page`);
+      }
+      assertEquals(r.problems, []);
+      // No empty "Not seen yet" chart frames: every numbered chart is a real one.
+      assertEquals(/class="card[^"]*notseen/.test(r.html), false);
+    }
+  }
+});
+
+Deno.test("the in-app chip nav is opaque with no backdrop blur (D-07)", () => {
+  const html = renderDeepDiveV2(sampleReport(sampleApplePack()) as never, { ...OPTS, embed: true }).html;
+  assertStringIncludes(html, "backdrop-filter:none");
+  assertStringIncludes(html, ".chipnav{top:env(safe-area-inset-top,0px);background:var(--bg);");
 });

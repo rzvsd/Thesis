@@ -192,6 +192,7 @@ function makePage(
     '[data-dd="marker"]',
     el({ "data-dd": "marker", "data-min": "100", "data-max": "300", "data-x0": "20", "data-x1": "340" }),
   );
+  const markerLine = marker.appendChild(el({ "data-dd": "marker-line" }));
   const markerText = marker.appendChild(el({ "data-dd": "marker-text", "text-anchor": "middle" }));
   markerText.own = "Your price";
   const marker2 = add(
@@ -200,6 +201,7 @@ function makePage(
   );
   const whenPrice = add("[data-dd-when]", el({ "data-dd-when": "price" }));
   const whenNo = add("[data-dd-when]", el({ "data-dd-when": "noprice" }));
+  whenNo.own = "Type a price to compare it with the model range.";
 
   const store = new Map(Object.entries(opts.storage ?? {}));
   let ioCb: ((es: Array<{ isIntersecting: boolean; target: FakeEl }>) => void) | null = null;
@@ -243,6 +245,7 @@ function makePage(
     story,
     charts,
     markerText,
+    markerLine,
     navWrap,
     chips,
     sections,
@@ -350,6 +353,9 @@ Deno.test("priceTexts: wording", () => {
   assertEquals(priceTexts(DATA, 2500).pe, "334.7x");
   assertEquals(priceTexts({ ...DATA, eps: 0.01 }, 2500).pe, "250,000.0x");
   assertEquals(priceTexts(DATA, 1e9).implied, NA_TEXT); // outside the -20..40 bisection range
+  // So far above the base value that the gap would read -100%: said in words instead.
+  assertEquals(priceTexts(DATA, 99999).gap, "The base value ($204) is under 1% of this price");
+  assertEquals(priceTexts(DATA, 99999).gapClass, "dn");
   assertEquals(priceTexts(DATA, null), {
     pe: NO_PRICE_TEXT,
     gap: NO_PRICE_TEXT,
@@ -381,17 +387,20 @@ Deno.test("fake DOM: price box on load and on input", () => {
   assertEquals(pg.pe.textContent, priceTexts(DATA, 1000).pe);
   assertEquals(pg.marker.getAttribute("transform"), "translate(340,0)"); // clamped to the axis end
   assert(pg.gap.classes.has("dn") && !pg.gap.classes.has("up"));
-  // A price off the axis says so on the marker label.
-  assertEquals(pg.markerText.textContent, "Your price \u2192");
+  // A price off the axis says so on the marker label, names the price, and hides the line (phone test D-08).
+  assertEquals(pg.markerText.textContent, "Your price $1,000.00 \u2192");
   assertEquals(pg.markerText.getAttribute("text-anchor"), "end");
+  assertEquals(pg.markerLine.getAttribute("display"), "none");
   pg.input.value = "50";
   pg.input.fire("input");
-  assertEquals(pg.markerText.textContent, "\u2190 Your price");
+  assertEquals(pg.markerText.textContent, "\u2190 Your price $50.00");
   assertEquals(pg.markerText.getAttribute("text-anchor"), "start");
+  assertEquals(pg.markerLine.getAttribute("display"), "none");
   pg.input.value = "200";
   pg.input.fire("input");
   assertEquals(pg.markerText.textContent, "Your price");
   assertEquals(pg.markerText.getAttribute("text-anchor"), "middle");
+  assertEquals(pg.markerLine.getAttribute("display"), null);
 
   pg.input.value = "abc";
   pg.input.fire("input");
@@ -401,6 +410,18 @@ Deno.test("fake DOM: price box on load and on input", () => {
   assertEquals(pg.marker.getAttribute("display"), "none");
   assertEquals(pg.whenPrice.getAttribute("hidden"), "");
   assertEquals(pg.whenNo.getAttribute("hidden"), null);
+  // Something typed that is not a price says so (phone test: 0, -5, "abc", "1.5.5" showed no hint).
+  assertEquals(pg.whenNo.textContent, "That is not a price. Type a number above 0, such as 190.50.");
+  assertEquals(pg.input.getAttribute("aria-invalid"), "true");
+  for (const bad of ["0", "-5", "1.5.5"]) {
+    pg.input.value = bad;
+    pg.input.fire("input");
+    assertEquals(pg.whenNo.textContent, "That is not a price. Type a number above 0, such as 190.50.", bad);
+  }
+  pg.input.value = "";
+  pg.input.fire("input");
+  assertEquals(pg.whenNo.textContent, "Type a price to compare it with the model range.");
+  assertEquals(pg.input.getAttribute("aria-invalid"), null);
 });
 
 Deno.test("fake DOM: no price stored and none typed", () => {

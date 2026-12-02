@@ -298,7 +298,8 @@ private fun encodeReportPdf(
         return EncodedExport(
             bytes = bytes,
             fileName = when (type) {
-                ReportExportType.FULL_REPORT -> "deep-dive-${report.reportId}-${System.currentTimeMillis()}.pdf"
+                // The same name as the page's PDF (phone test D-05).
+                ReportExportType.FULL_REPORT -> DeepDiveWebPolicy.pdfFileName(report.ticker, report.generatedAt)
                 ReportExportType.INVESTMENT_MEMO -> "investment-memo-${report.reportId}-${System.currentTimeMillis()}.pdf"
             },
             mimeType = "application/pdf",

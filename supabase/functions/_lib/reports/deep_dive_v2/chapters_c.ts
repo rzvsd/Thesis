@@ -478,12 +478,12 @@ export function bottom(c: Ctx): Chapter {
 // ---------------------------------------------------------------- 13 Sources
 
 const MISSING_NAMES: Record<string, string> = {
-  segments: "Sales by product or segment (phase 2)",
-  regions: "Sales by region (phase 2)",
-  customers: "Customers and suppliers (phase 2)",
-  owners: "Owners and insider trades (phase 2)",
+  segments: "Sales by product or segment",
+  regions: "Sales by region",
+  customers: "Customers and suppliers",
+  owners: "Owners and insider trades",
   filings: "Filing list with 8-K items (comes with the fact pack)",
-  price_at_filing: "Closing price on the filing date (phase 3, needs a licensed feed)",
+  price_at_filing: "Closing price on the filing date",
   history_before_currency_change:
     "Years reported only in the company's earlier currency (left out, so no series mixes two currencies)",
 };
@@ -515,14 +515,13 @@ export function sources(c: Ctx): Chapter {
   const gaps = FIELD_NAMES.filter(([k]) => !isNum(latest[k])).map(([, n]) => n);
   const SEC = "Public domain (US government)";
   const rows: string[][] = [
-    ...f.sources.map((s) => [s.name, s.url || "n/a", SEC, "Free", "Phase 1", "In this report"]),
+    ...f.sources.map((s) => [s.name, s.url || "n/a", SEC, "Free", "In this report"]),
     ...(f.mode === "legacy"
       ? [[
         "Financial history stored with this report",
         "n/a",
         SEC,
         "Free",
-        "Phase 1",
         `${d.years.length} fiscal years`,
       ]]
       : []),
@@ -531,7 +530,6 @@ export function sources(c: Ctx): Chapter {
       "https://data.sec.gov/api/xbrl/companyfacts/",
       SEC,
       "Free",
-      "Phase 1",
       f.mode === "fact_pack" ? `${d.years.length} fiscal years` : "Not seen yet",
     ],
     [
@@ -539,32 +537,29 @@ export function sources(c: Ctx): Chapter {
       "https://www.sec.gov/cgi-bin/browse-edgar",
       SEC,
       "Free",
-      "Phase 1",
       f.mode === "fact_pack" ? `${f.filings.length} filings` : "Latest filing only",
     ],
-    ["XBRL segment and region notes", "SEC filings", SEC, "Free", "Phase 2", "Not seen yet"],
-    ["13F, Forms 3/4/5, proxy", "SEC filings", SEC, "Free", "Phase 2", "Not seen yet"],
+    ["XBRL segment and region notes", "SEC filings", SEC, "Free", "Not seen yet"],
+    ["13F, Forms 3/4/5, proxy", "SEC filings", SEC, "Free", "Not seen yet"],
     [
       "World Bank outlooks",
       "worldbank.org",
       "CC BY 4.0 (credit the World Bank)",
       "Free",
-      "Phase 2",
       "Not seen yet",
     ],
-    ["GLEIF legal entity register", "gleif.org", "CC0", "Free", "Phase 2", "Not seen yet"],
+    ["GLEIF legal entity register", "gleif.org", "CC0", "Free", "Not seen yet"],
     [
       "Daily prices",
-      "Licensed feed, not chosen",
-      "Commercial licence, not chosen",
+      "Not in place yet",
+      "Commercial licence",
       "Paid",
-      "Phase 3",
       c.price !== null ? "Price at filing" : "Not seen yet",
     ],
   ];
   const seen = new Set<string>();
   const srcRows = rows.filter((r) => (seen.has(r[0]) ? false : (seen.add(r[0]), true)));
-  const head = ["Source", "Where", "Licence", "Cost", "Phase", "Coverage"];
+  const head = ["Source", "Where", "Licence", "Cost", "Coverage"];
   const srcTable = `<div class="tbl stack srcs"><table><thead><tr>${
     head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")
   }</tr></thead><tbody>${
@@ -633,7 +628,7 @@ export function sources(c: Ctx): Chapter {
     {
       id: "src-table",
       title: "Where the data comes from",
-      sub: "Source, licence, cost, phase and what this report covers",
+      sub: "Source, licence, cost and what this report covers",
       span2: true,
       html: srcTable,
     },

@@ -15,10 +15,12 @@ import android.os.Handler
 import android.os.Looper
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.print.ThesisPagePdfWriter
 import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
@@ -30,6 +32,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +55,7 @@ import com.thesis.mobile.ui.platform.ThesisBackHandler
 import com.thesis.mobile.ui.screens.report.PageSelection
 import com.thesis.mobile.ui.screens.report.ReportQuote
 import com.thesis.mobile.ui.shell.LocalEntryCovered
+import java.io.File
 
 /**
  * The server-rendered Deep Dive page in a WebView. The page is loaded once per [pageUrl] with [headers]
@@ -68,6 +74,7 @@ import com.thesis.mobile.ui.shell.LocalEntryCovered
  * is covered, the WebView's own View tree leaves the accessibility tree (the shell clears only the Compose
  * semantics, which an `AndroidView`'s children do not follow) and the page's animations are paused.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DeepDiveWebPage(
     pageUrl: String,
@@ -93,6 +100,16 @@ internal fun DeepDiveWebPage(
     // Back goes back within the page (for example after following an in-page anchor) before it leaves.
     ThesisBackHandler(enabled = canGoBack) {
         holder.webView?.goBack()
+    }
+    // With the keyboard up (the price box), Back closes it first and leaves the report open (phone test). Registered
+    // after the page's own Back, so it wins while the keyboard shows.
+    val imeVisible = WindowInsets.isImeVisible
+    ThesisBackHandler(enabled = imeVisible) {
+        holder.webView?.let { view ->
+            view.evaluateJavascript("document.activeElement&&document.activeElement.blur&&document.activeElement.blur()", null)
+            val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(view.windowToken, 0)
+        }
     }
 
     Box(modifier = modifier) {
@@ -297,6 +314,20 @@ private class WebViewHolder {
 internal class DeepDivePagePrinter {
     internal var webView: WebView? = null
     internal var isLoading: Boolean = true
+
+    /**
+     * The loaded page as a PDF file (A4, its print CSS) in the exports cache, written with no dialog so Export PDF
+     * shares a file like every other export (phone test D-05). Null when the page is not ready or the device
+     * refuses; the caller then opens [print].
+     */
+    suspend fun writePdf(context: Context, ticker: String?, asOf: String?): File? {
+        val view = webView ?: return null
+        if (!DeepDiveWebPolicy.exportPrintsPage(hasPage = true, isLoading = isLoading)) return null
+        val dir = File(context.applicationContext.cacheDir, "exports")
+        val file = File(dir, DeepDiveWebPolicy.pdfFileName(ticker, asOf))
+        val adapter = view.createPrintDocumentAdapter(DeepDiveWebPolicy.printJobName(ticker))
+        return file.takeIf { ThesisPagePdfWriter.write(adapter, it) }
+    }
 
     /** True when the system print dialog opened; false means the caller should use the app's own PDF. */
     fun print(context: Context, ticker: String?): Boolean {

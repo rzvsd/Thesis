@@ -175,6 +175,22 @@ object DeepDiveWebPolicy {
     }
 
     /**
+     * The exported report's file name, the same from the page and the classic PDF (phone test D-05):
+     * `Thesis-AAPL-Deep-Dive-2026-12-02.pdf` ([asOf] is the report's date, else left out).
+     */
+    fun pdfFileName(ticker: String?, asOf: String?): String {
+        val clean = ticker.orEmpty().uppercase().filter { it.isLetterOrDigit() || it == '.' || it == '-' }.take(12)
+        val date = asOf.orEmpty().take(10).takeIf { Regex("\\d{4}-\\d{2}-\\d{2}").matches(it) }
+        return buildString {
+            append("Thesis-")
+            if (clean.isNotEmpty()) append(clean).append('-')
+            append("Deep-Dive")
+            if (date != null) append('-').append(date)
+            append(".pdf")
+        }
+    }
+
+    /**
      * Export PDF prints the in-app page (the same template as the share page) once it has loaded. While it is
      * still loading, or when there is no page (classic view, offline), the app's own PDF is used instead.
      */

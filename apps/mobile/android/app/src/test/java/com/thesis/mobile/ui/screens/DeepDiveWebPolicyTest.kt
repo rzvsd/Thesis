@@ -209,6 +209,14 @@ class DeepDiveWebPolicyTest {
     }
 
     @Test
+    fun pdfFileNameIsTheSameForEveryExport() {
+        assertEquals("Thesis-AAPL-Deep-Dive-2026-11-24.pdf", DeepDiveWebPolicy.pdfFileName("aapl", "2026-11-24T14:50:00Z"))
+        assertEquals("Thesis-BRK.B-Deep-Dive.pdf", DeepDiveWebPolicy.pdfFileName("BRK.B", null))
+        assertEquals("Thesis-ABC-Deep-Dive.pdf", DeepDiveWebPolicy.pdfFileName("A/B\nC", "yesterday"))
+        assertEquals("Thesis-Deep-Dive.pdf", DeepDiveWebPolicy.pdfFileName(null, null))
+    }
+
+    @Test
     fun printJobNameUsesACleanTicker() {
         assertEquals("Thesis AAPL Deep Dive", DeepDiveWebPolicy.printJobName("aapl"))
         assertEquals("Thesis BRK.B Deep Dive", DeepDiveWebPolicy.printJobName("BRK.B"))

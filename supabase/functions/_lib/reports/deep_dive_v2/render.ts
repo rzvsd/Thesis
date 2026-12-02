@@ -31,7 +31,6 @@ import {
   p,
   pa,
   pair,
-  phaseTag,
   prev,
   priceOffNote,
   shareText,
@@ -53,8 +52,13 @@ export interface RenderOptions {
 }
 
 /** Extra CSS for the in-app page: there is no app bar above the chip nav. */
-export const EMBED_CSS = "\n.chipnav{top:env(safe-area-inset-top,0px)}" +
+// The chip nav in the app's WebView is opaque and on its own layer, with no backdrop blur: the blur over a sticky,
+// see-through bar left old chip text painted under the new one while scrolling (phone test D-07).
+export const EMBED_CSS = "\n.chipnav{top:env(safe-area-inset-top,0px);background:var(--bg);" +
+  "-webkit-backdrop-filter:none;backdrop-filter:none;transform:translateZ(0);will-change:transform;contain:paint}" +
   "\nsection{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 60px)}" +
+  // Room under the last card for the app's floating dock (Notes, Compare, Stress, Conviction), which sat over it.
+  "\nfooter{padding-bottom:96px}" +
   "\n.embed-sample{padding-block:10px;background:var(--surface);border-bottom:1px solid var(--line)}";
 
 const SAMPLE_PILL =
@@ -119,9 +123,19 @@ export function buildChapters(c: Ctx): Chapter[] {
 
 const REF = /\[\[ref:([A-Za-z0-9_-]+)\]\]/g;
 
-/** Escapes plain text and turns [[ref:id]] into a "Chart N" link when the card is titled and in this chapter. */
-function richText(text: string, nums: Map<string, number>, problems: string[], where: string): string {
+/**
+ * Escapes plain text and turns [[ref:id]] into a "Chart N" link when the card is titled and in this chapter, or into
+ * "the list below" when it is one of the chapter's not-yet items ([later]).
+ */
+function richText(
+  text: string,
+  nums: Map<string, number>,
+  problems: string[],
+  where: string,
+  later: Set<string> = new Set(),
+): string {
   return esc(text).replace(REF, (_, id: string) => {
+    if (later.has(id)) return `<a class="figref" href="#${esc(id)}">the list below</a>`;
     const n = nums.get(id);
     if (n === undefined) {
       problems.push(`${where}: no titled card ${id} in this chapter`);
@@ -142,10 +156,12 @@ function cardHtml(card: Card, num: number | undefined): string {
 
 function chapterHtml(ch: Chapter, index: number, nums: Map<string, number>, problems: string[]): string {
   const local = new Map([...nums].filter(([id]) => ch.cards.some((cd) => cd.id === id)));
-  const rt = (t: string, where: string) => richText(t, local, problems, `${ch.id} ${where}`);
+  const laterCards = ch.cards.filter((cd) => cd.notseen);
+  const laterIds = new Set(laterCards.map((cd) => cd.id));
+  const rt = (t: string, where: string) => richText(t, local, problems, `${ch.id} ${where}`, laterIds);
   const kicker = `<div class="sec-kicker"><span class="chap"><em>${String(index + 1).padStart(2, "0")}</em>${
     esc(ch.chip)
-  }</span>${ch.phases.map(phaseTag).join("")}<span class="src">${esc(ch.src)}</span></div>`;
+  }</span><span class="src">${esc(ch.src)}</span></div>`;
   const verdict = `<p class="verdict"><b>${rt(ch.verdict.lead, "verdict")}</b>${
     ch.verdict.body ? " " + rt(ch.verdict.body, "verdict") : ""
   }</p>`;
@@ -155,7 +171,22 @@ function chapterHtml(ch: Chapter, index: number, nums: Map<string, number>, prob
         .join("")
     }</div>`
     : "";
-  const cards = `<div class="grid2">${ch.cards.map((cd) => cardHtml(cd, nums.get(cd.id))).join("")}</div>`;
+  const shown = ch.cards.filter((cd) => !cd.notseen);
+  const grid = shown.length
+    ? `<div class="grid2">${shown.map((cd) => cardHtml(cd, nums.get(cd.id))).join("")}</div>`
+    : "";
+  // Data this report does not have yet: one short list, not a frame per missing chart (phone test: about 20 of 49
+  // charts were "Not seen yet" placeholders).
+  const later = laterCards.length
+    ? `<div class="later" id="${esc(ch.id)}-later"><div class="later-h">Not in this report yet</div><ul>${
+      laterCards.map((cd) =>
+        `<li id="${esc(cd.id)}"><b>${esc(cd.title ?? "")}</b> ${
+          cd.later ? `${esc(cd.later.what)} <span class="later-src">${esc(cd.later.source)}</span>` : cd.html
+        }</li>`
+      ).join("")
+    }</ul></div>`
+    : "";
+  const cards = grid + later;
   const upshot = ch.upshot ? `<p class="upshot"><b>The upshot</b>${rt(ch.upshot, "upshot")}</p>` : "";
   return `<section id="${esc(ch.id)}"><div class="sec-head">${kicker}<h2>${esc(ch.h2)}</h2>${verdict}</div>${
     ch.intro ?? ""
@@ -316,7 +347,7 @@ function hero(c: Ctx): string {
     ? `Opens at the ${
       usd(c.price)
     } close on ${c.priceDate}. Type another price and the range, the ratios and the growth the price assumes update. Nothing you type is stored.`
-    : "No closing price at the filing date is stored, because that needs a licensed price feed (phase 3). Type the price you see at your broker and the range, the ratios and the growth the price assumes update. Nothing you type is stored.";
+    : "No closing price at the filing date is stored yet. Type the price you see at your broker and the range, the ratios and the growth the price assumes update. Nothing you type is stored.";
   const value = has ? (c.price as number).toFixed(2) : "";
   const head = `<header class="hero"><div class="wrap"><div><div class="eyebrow">Deep Dive · ${
     esc(filingEyebrow(f, c))
@@ -366,7 +397,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   const chapters = buildChapters(c);
   const nums = new Map<string, number>();
   let n = 0;
-  for (const ch of chapters) for (const cd of ch.cards) if (cd.title) nums.set(cd.id, ++n);
+  for (const ch of chapters) for (const cd of ch.cards) if (cd.title && !cd.notseen) nums.set(cd.id, ++n);
   const problems: string[] = [];
   const main = chapters.map((ch, i) => chapterHtml(ch, i, nums, problems)).join("");
   const chips = chapters.map((ch) => `<a href="#${esc(ch.id)}">${esc(ch.chip)}</a>`).join("");

@@ -341,6 +341,12 @@ const STATE_CSS = `
   text-transform:uppercase;color:var(--muted)}
 .ns-tag::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px dashed var(--muted)}
 .ns-row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.later{border:1.5px dashed var(--line-2);border-radius:14px;padding:14px 16px;color:var(--muted)}
+.later-h{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.later ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.later li{font-size:13.5px;line-height:1.5;scroll-margin-top:96px}
+.later li b{display:block;color:var(--ink-2);font-weight:600}
+.later-src{color:var(--ink-2)}
 [data-dd="gap"].up{color:var(--pos)} [data-dd="gap"].dn{color:var(--neg)}
 .hero [data-dd="gap"].up{color:var(--hero-pos)} .hero [data-dd="gap"].dn{color:var(--hero-neg)}
 .pricebox .noprice{font-size:13.5px;color:var(--hero-ink-2)}
@@ -371,7 +377,7 @@ const PRINT_CSS = `
   main section::before{display:none}
   main section + section{border-top:1px solid var(--line);margin-top:22px;padding-top:22px}
   .sec-head{break-inside:avoid;break-after:avoid}
-  .card,.kpis,.upshot,.bigq,.pricebox,.stats,.tl .e,.kill .k,.chg,.wrong div{break-inside:avoid}
+  .card,.kpis,.upshot,.bigq,.pricebox,.stats,.tl .e,.kill .k,.chg,.wrong div,.later li{break-inside:avoid}
   h2,h3,.sec-head,.fignum{break-after:avoid}
   .story p{orphans:3;widows:3}
   .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
