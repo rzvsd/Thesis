@@ -15,7 +15,8 @@ Runs weekly as part of the official-source step (jobs/data/run_official_refresh.
     python jobs/data/run_ticker_registry.py --dry-run          # download and count only, no api call
     python jobs/data/run_ticker_registry.py --file list.json   # use a saved copy of the SEC file
 
-The SEC asks automated clients for a descriptive User-Agent: SEC_USER_AGENT, else a plain app name. The list
+The SEC asks automated clients for a User-Agent with an app name and a contact: SEC_USER_AGENT, else an app name
+with a placeholder contact (DEFAULT_USER_AGENT). A 403 from the SEC means it refused that User-Agent. The list
 is always read live: DATA_OPENBB_FIXTURE_MODE does not apply (tests pass the payload in).
 """
 
@@ -41,7 +42,9 @@ from source_common import ProviderIntegrationError
 SEC_LIST_URL = "https://www.sec.gov/files/company_tickers_exchange.json"
 INGEST_ROUTE = "/internal/tickers/registry/ingest"
 FINALIZE_ROUTE = "/internal/tickers/registry/finalize"
-DEFAULT_USER_AGENT = "ThesisTickerRegistry/1.0"
+# The SEC refuses (403) automated requests without a contact in the User-Agent. Same fallback style as official.py:
+# an app name plus a placeholder contact. Set SEC_USER_AGENT (repo secret or variable) to the real one.
+DEFAULT_USER_AGENT = "Thesis ticker-registry contact@example.com"
 BATCH_SIZE = 1000
 # The api refuses to delist below the same floor (MIN_REGISTRY_ROWS in ticker_registry.ts).
 MIN_ROWS = 1000
@@ -116,6 +119,8 @@ def fetch_sec_list(env: Mapping[str, str], *, attempts: int = 3, sleep: Callable
         if attempt + 1 < attempts:
             sleep(2.0 * (attempt + 1))
     status = getattr(last, "code", None)
+    if status == 403:
+        log("WARN", "SEC refused the User-Agent; set SEC_USER_AGENT to '<app name> <contact>'", status=status)
     log("WARN", "SEC company list unavailable", error_type=type(last).__name__, status=status)
     raise ProviderIntegrationError("sec", error_code="PROVIDER_OUTAGE", message="SEC company list unavailable.")
 

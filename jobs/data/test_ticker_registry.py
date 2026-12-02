@@ -43,6 +43,9 @@ def test_parse_rejects_a_payload_without_fields() -> None:
 def test_registry_symbol_and_user_agent() -> None:
     assert run_ticker_registry.registry_symbol(" brk-b ") == "BRK.B"
     assert run_ticker_registry.user_agent({}) == run_ticker_registry.DEFAULT_USER_AGENT
+    # The SEC wants a contact in the agent: the fallback carries a placeholder one.
+    assert "@" in run_ticker_registry.DEFAULT_USER_AGENT
+    assert run_ticker_registry.user_agent({"SEC_USER_AGENT": "  "}) == run_ticker_registry.DEFAULT_USER_AGENT
     assert run_ticker_registry.user_agent({"SEC_USER_AGENT": "App ops@example.test"}) == "App ops@example.test"
 
 
