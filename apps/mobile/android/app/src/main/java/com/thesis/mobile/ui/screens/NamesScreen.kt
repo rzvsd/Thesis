@@ -1429,6 +1429,8 @@ private fun LazyListScope.boardBody(
                         ticker = row.ticker,
                         stateTone = row.stateTone,
                         onClick = { onOpen(row.ticker) },
+                        // Opaque, so the swipe's Remove background shows only where the row has moved away.
+                        modifier = Modifier.background(LocalThesisPalette.current.surface),
                         company = row.company,
                         line2 = row.line2,
                         // A reason is a sentence and the row's meaning: the comfortable row wraps it whole at any
