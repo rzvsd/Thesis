@@ -3,7 +3,7 @@ import type { Tier } from "../../../_lib/store/users.ts";
 import type { HoldingInput, HoldingRecord } from "../../../_lib/store/holdings.ts";
 import type { NotificationPreference } from "../../../_lib/store/profile.ts";
 import type { DeviceUpsert } from "../../../_lib/store/devices.ts";
-import type { TickerSearchResult } from "../../../_lib/store/tickers.ts";
+import { registrySymbol, type TickerSearchResult } from "../../../_lib/store/tickers.ts";
 import { noLimit } from "./http.ts";
 import type { UserDeps } from "./index.ts";
 import type { WatchlistDeps } from "../watchlist/index.ts";
@@ -58,7 +58,8 @@ export class FakeStore {
     return this.watchlist(userId);
   };
 
-  isSupported = (ticker: string) => Promise.resolve(this.registry.some((r) => r.symbol === ticker));
+  isSupported = (ticker: string) =>
+    Promise.resolve(this.registry.some((r) => r.symbol === registrySymbol(ticker)));
 
   activeDevices(userId: string): FakeDevice[] {
     return this.devices.filter((d) => d.userId === userId && !d.invalidatedAt);
@@ -192,9 +193,11 @@ export class FakeStore {
     return {
       limit: noLimit,
       search: (query, limit) => {
-        const q = query.trim().toUpperCase();
+        // Same rules as searchTickers: symbols in the registry spelling (BRK-B finds BRK.B), names as typed.
+        const name = query.trim().toUpperCase();
+        const q = registrySymbol(name);
         const hits = this.registry.filter((r) =>
-          r.symbol.includes(q) || r.company_name.toUpperCase().includes(q)
+          r.symbol.includes(q) || r.company_name.toUpperCase().includes(name)
         );
         const rank = (s: string) => (s === q ? 0 : s.startsWith(q) ? 1 : 2);
         hits.sort((a, b) => rank(a.symbol) - rank(b.symbol) || a.symbol.localeCompare(b.symbol));

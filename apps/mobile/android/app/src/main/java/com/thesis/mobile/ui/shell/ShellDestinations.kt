@@ -48,6 +48,7 @@ import com.thesis.mobile.ui.screens.SearchScreen
 import com.thesis.mobile.ui.screens.SettingsScreen
 import com.thesis.mobile.ui.screens.WarRoomScreen
 import com.thesis.mobile.ui.screens.WeeklyDigestScreen
+import com.thesis.mobile.ui.screens.latestBoardReports
 import com.thesis.mobile.ui.screens.nameNeighbours
 import com.thesis.mobile.ui.screens.namePagerOf
 import com.thesis.mobile.ui.screens.namesBoardOrder
@@ -318,7 +319,11 @@ private fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         },
         onRunReport = { actions.onRunDeepDive(state.selectedTicker.orEmpty()) },
         // A recent report grows from its row (4.5 container transform; PR-4b). A Pulse issue keeps the shared axis.
-        onOpenReport = { reportId -> navigator.pushFrom(rowBounds.take()) { actions.onOpenReport(reportId) } },
+        // Opening a report leaves the root: the ticker field is cleared, so Back finds it empty (phone test D-12).
+        onOpenReport = { reportId ->
+            actions.onTickerChange("")
+            navigator.pushFrom(rowBounds.take()) { actions.onOpenReport(reportId) }
+        },
         onOpenPulse = { date ->
             rowBounds.take()
             actions.onOpenPulse(date)
@@ -333,6 +338,7 @@ private fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         filingPeriods = state.filingPeriods,
         notedReportIds = state.notedReportIds,
         continueReading = state.lastViewedReport,
+        openedAtMs = state.reportOpenedAtMs,
         onDismissContinue = actions::onDismissResumeCard,
         onResumeContinue = actions::onResumeLastViewed,
         // Compare names (the table takes 2 to 4): up to four followed names line up at once; with more, the names
@@ -386,6 +392,7 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         lastVisitAtMs = state.lastNamesVisitAtMs,
         allNotes = state.allNotes,
         companyNames = state.companyNames,
+        latestReports = latestBoardReports(state.reportHistory, state.filingPeriods),
         tickerSuggestions = state.tickers,
         density = state.appearance.namesDensity,
         onDensityChange = { actions.onSetAppearance(state.appearance.copy(namesDensity = it)) },
@@ -548,7 +555,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
     val warRooms = warRoomsInEarningsWindow(state.alertLedger)
     val live = liveWarRoomTickers()
     val notedTickers = state.allNotes.filter { it.text.isNotBlank() }.mapNotNull { it.ticker?.trim()?.uppercase() }.toSet()
-    val order = remember(destination.pagerScope, state.watchlist, state.monitorSnapshots, state.alertLedger, state.snapshotDeltas, notedTickers) {
+    val order = remember(destination.pagerScope, state.watchlist, state.monitorSnapshots, state.alertLedger, state.snapshotDeltas, notedTickers, state.reportHistory) {
         namesBoardOrder(
             destination.pagerScope,
             BoardInputs(
@@ -560,7 +567,8 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
                 companyNames = state.companyNames,
                 warRooms = warRooms,
                 liveWarRooms = live,
-                lastVisitAtMs = state.lastNamesVisitAtMs
+                lastVisitAtMs = state.lastNamesVisitAtMs,
+                reports = latestBoardReports(state.reportHistory, emptyMap())
             )
         )
     }

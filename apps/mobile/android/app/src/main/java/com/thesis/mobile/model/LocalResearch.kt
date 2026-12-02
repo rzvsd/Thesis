@@ -77,9 +77,21 @@ fun DeepDiveReportView.toReportSummary(): ReportSummaryView = ReportSummaryView(
 fun DeepDiveReportView.verdictSentence(): String? =
     storyHeader?.headline?.trim()?.ifBlank { null } ?: thesisStatement?.trim()?.ifBlank { null }
 
-/** The latest annual period the report covers, for example "FY2025". */
+/**
+ * The period the report reads, for example "2026-FY": its fact pack's latest filing (what the page shows), else the
+ * latest annual period of its history. One label for Name, Research, Compare and the notes trail (D-06, D-09, T-04).
+ */
 fun DeepDiveReportView.latestFilingPeriod(): String? =
-    financialAnalysis?.annualHistory.orEmpty().maxByOrNull { it.fiscalYear }?.period?.trim()?.ifBlank { null }
+    factPack?.latestFiling?.period?.trim()?.ifBlank { null }
+        ?: financialAnalysis?.annualHistory.orEmpty().maxByOrNull { it.fiscalYear }?.period?.trim()?.ifBlank { null }
+
+/** The form of the filing the report reads ("10-K"): the fact pack's latest filing, else the filing read's. */
+fun DeepDiveReportView.filingForm(): String? =
+    factPack?.latestFiling?.form?.trim()?.ifBlank { null } ?: filingRead?.form?.trim()?.ifBlank { null }
+
+/** The period of the filing the report reads ("2026-FY"): the fact pack's latest filing, else the filing read's. */
+fun DeepDiveReportView.filingPeriod(): String? =
+    factPack?.latestFiling?.period?.trim()?.ifBlank { null } ?: filingRead?.period?.trim()?.ifBlank { null }
 
 /**
  * The report Compare names reads for [ticker]: its monitor snapshot's report (a followed name), else [openReportId]

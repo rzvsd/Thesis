@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ReportOpens
 import com.thesis.mobile.model.TickerSearchItem
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.EmptyState
@@ -142,6 +143,8 @@ fun ResearchScreen(
     filingPeriods: Map<String, String> = emptyMap(),
     notedReportIds: Set<String> = emptySet(),
     continueReading: LastViewedReport? = null,
+    /** Report id to when it was last opened on this device (epoch ms); a report missing here reads its build time. */
+    openedAtMs: Map<String, Long> = emptyMap(),
     onDismissContinue: () -> Unit = {},
     /** Resumes a past Pulse issue from Continue reading; null leaves Pulse items out (Deep Dives open by id). */
     onResumeContinue: ((LastViewedReport) -> Unit)? = null,
@@ -161,7 +164,12 @@ fun ResearchScreen(
         continueItemOf(continueReading, LocalDate.now(clock), canResumePulse = onResumeContinue != null)
     }
     val continuePulse = continueItem?.type?.equals(LAST_VIEWED_PULSE, ignoreCase = true) == true
-    val recent = remember(recentHistory, continueItem?.reportId) { recentRows(recentHistory, continueItem?.reportId) }
+    // When each report was last opened (phone test D-09): the device's record of opens, the Continue reading item,
+    // else the report's build time. One reading for the field hint, the headline and the rows, so none disagrees.
+    val openedAt: (ReportHistoryItem) -> Instant? = { item -> openedAtOf(item, openedAtMs, continueReading) }
+    val recent = remember(recentHistory, continueItem?.reportId, openedAtMs, continueReading) {
+        recentRows(recentHistory, continueItem?.reportId, openedAt)
+    }
     val picks = remember(symbol, suggestions, watchlist, companyNames) {
         tickerSuggestions(symbol, suggestions, watchlist, companyNames)
     }
@@ -210,7 +218,7 @@ fun ResearchScreen(
                     else -> ResearchCopy.fieldHelper(
                         symbol,
                         opens = stored != null,
-                        openedAgo = stored?.let { parseInstant(it.createdAt) }?.let(fmt::relative),
+                        openedAgo = stored?.let(openedAt)?.let(fmt::relative),
                     )
                 },
                 style = ThesisType.caption,
@@ -220,11 +228,11 @@ fun ResearchScreen(
 
             Spacer(Modifier.height(ThesisSpace.sectionGapData))
             // The last report: a Pulse brief is not a report, so the headline names the last Deep Dive.
-            val last = recentHistory.filter { it.type == TYPE_DEEP_DIVE }.maxByOrNull { it.createdAt }
+            val last = recentHistory.filter { it.type == TYPE_DEEP_DIVE }.maxByOrNull { openedAt(it) ?: Instant.MIN }
             val recentHeadline = ResearchCopy.recentHeadline(
-                openedThisWeek = openedSince(recentHistory, clock.instant().minus(7, ChronoUnit.DAYS)),
+                openedThisWeek = openedSince(recentHistory, clock.instant().minus(7, ChronoUnit.DAYS), openedAt),
                 lastTicker = last?.ticker?.uppercase(),
-                lastAgo = last?.let { parseInstant(it.createdAt) }?.let(fmt::relative),
+                lastAgo = last?.let(openedAt)?.let(fmt::relative),
             )
             if (recentHeadline != null) {
                 SectionHeader(
@@ -283,7 +291,7 @@ fun ResearchScreen(
                             company = item.ticker?.let { companyNames[it.uppercase()] },
                             period = filingPeriods[item.reportId],
                             hasNote = item.reportId in notedReportIds,
-                            trailing = parseInstant(item.createdAt)?.let(fmt::relative)?.let(ResearchCopy::keepTogether),
+                            trailing = openedAt(item)?.let(fmt::relative)?.let(ResearchCopy::keepTogether),
                             onOpen = {
                                 if (item.type == TYPE_DEEP_DIVE) onOpenReport(item.reportId) else onOpenPulse(item.createdAt.take(10))
                             },
@@ -338,10 +346,24 @@ private fun researchTools(
  * The Recent reports rows: newest first, up to three, without the report "Continue reading" already offers
  * ([continueId]), so no slot repeats it.
  */
-internal fun recentRows(history: List<ReportHistoryItem>, continueId: String?): List<ReportHistoryItem> =
+internal fun recentRows(
+    history: List<ReportHistoryItem>,
+    continueId: String?,
+    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
+): List<ReportHistoryItem> =
     history.filter { continueId == null || it.reportId != continueId }
-        .sortedByDescending { it.createdAt }
+        .sortedWith(compareByDescending<ReportHistoryItem> { openedAt(it) ?: Instant.MIN }.thenByDescending { it.createdAt })
         .take(RECENT_REPORTS_SHOWN)
+
+/** When the report was built (the server's `created_at`); the fallback for a report never opened on this device. */
+internal fun builtAt(item: ReportHistoryItem): Instant? = parseInstant(item.createdAt)
+
+/**
+ * When [item] was last opened (phone test D-09): the newest of [opens] (this device's record) and [lastViewed] (the
+ * Continue reading item, when it is this report), else when it was built. Null when no time is readable.
+ */
+internal fun openedAtOf(item: ReportHistoryItem, opens: Map<String, Long>, lastViewed: LastViewedReport?): Instant? =
+    ReportOpens.openedAtMs(item.reportId, opens, lastViewed, builtAt(item)?.toEpochMilli())?.let(Instant::ofEpochMilli)
 
 /** The newest Deep Dive of [ticker] in [history]: the field then opens it instead of building (5.12 item 3). */
 internal fun storedReportFor(ticker: String, history: List<ReportHistoryItem>): ReportHistoryItem? {
@@ -376,8 +398,11 @@ internal fun tickerSuggestions(
 }
 
 /** Deep Dives opened at or after [since] (a Pulse brief is not a report). */
-internal fun openedSince(history: List<ReportHistoryItem>, since: Instant): Int =
-    history.count { item -> item.type == TYPE_DEEP_DIVE && parseInstant(item.createdAt)?.let { !it.isBefore(since) } == true }
+internal fun openedSince(
+    history: List<ReportHistoryItem>,
+    since: Instant,
+    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
+): Int = history.count { item -> item.type == TYPE_DEEP_DIVE && openedAt(item)?.let { !it.isBefore(since) } == true }
 
 /** An ISO-8601 instant or offset date-time; null when unreadable. */
 internal fun parseInstant(raw: String?): Instant? {

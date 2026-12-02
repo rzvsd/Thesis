@@ -20,7 +20,7 @@ object ReportViewMapper {
             ?.body
             ?.takeIf { it.isNotBlank() }
 
-        return DeepDiveReportView(
+        val legacy = DeepDiveReportView(
             reportId = payload.optString("report_id"),
             ticker = payload.optNullableString("ticker"),
             generatedAt = payload.optNullableString("generated_at"),
@@ -50,6 +50,98 @@ object ReportViewMapper {
             sections = sections,
             filingRead = mapFilingRead(payload.optJSONObject("filing_intelligence")),
             indicatorsRead = mapIndicatorsRead(payload.optJSONObject("financial_indicators"))
+        )
+        val factPack = mapFactPack(payload.optJSONObject("fact_pack")) ?: return legacy
+        return withFactPack(legacy, factPack)
+    }
+
+    /**
+     * A report with a fact pack, read the way its page reads it (phone test D-01, T-04, D-03, D-06, D-10). The page
+     * (Deep Dive 2.0, `deep_dive_v2/adapter.ts`) draws only the fact pack and never reads the legacy blocks; in
+     * these reports the legacy blocks can come from the runner's fixture path (another period, made-up figures, a
+     * "prior thesis" that does not exist). So every screen keeps only what the page shows: the report's identity,
+     * the fact pack, and annual figures built from it. The classic view, Name, Compare and Research then agree with
+     * the page on the period, the filing and the figures.
+     */
+    internal fun withFactPack(report: DeepDiveReportView, factPack: ReportFactPackView): DeepDiveReportView =
+        DeepDiveReportView(
+            reportId = report.reportId,
+            ticker = report.ticker,
+            generatedAt = report.generatedAt,
+            issuer = report.issuer,
+            schemaVersion = report.schemaVersion,
+            isLegacy = report.isLegacy,
+            financialAnalysis = FinancialAnalysisView(annualHistory = factPack.annual),
+            signalValue = null,
+            confidenceLabel = null,
+            confidenceScore = null,
+            sections = emptyList(),
+            factPack = factPack
+        )
+
+    /** `report.fact_pack` (fact_pack.ts): null when absent or when it holds neither a latest filing nor a year. */
+    internal fun mapFactPack(row: JSONObject?): ReportFactPackView? {
+        if (row == null) return null
+        val latest = row.optJSONObject("latest_filing")?.let { filing ->
+            val form = filing.optNullableString("form")?.trim()
+            val period = filing.optNullableString("period_label")?.trim()
+                ?: factPackPeriod(filing.optNullableInt("fiscal_year"), filing.optNullableString("fiscal_period"))
+            if (form.isNullOrBlank() || period.isNullOrBlank()) {
+                null
+            } else {
+                FactPackFilingView(
+                    form = form,
+                    period = period,
+                    fiscalYear = filing.optNullableInt("fiscal_year"),
+                    filingDate = filing.optNullableString("filing_date"),
+                    periodEnd = filing.optNullableString("period_end")
+                )
+            }
+        }
+        val rows = row.optJSONArray("annual") ?: JSONArray()
+        val annual = (0 until rows.length())
+            .mapNotNull { rows.optJSONObject(it)?.let(::mapFactPackYear) }
+            .groupBy { it.fiscalYear }
+            .map { (_, sameYear) -> sameYear.last() }
+            .sortedBy { it.fiscalYear }
+        if (latest == null && annual.isEmpty()) return null
+        return ReportFactPackView(
+            latestFiling = latest,
+            annual = annual
+        )
+    }
+
+    /** "2026-FY" / "2026-Q1", the period format of the legacy rows and the job fingerprint. */
+    private fun factPackPeriod(fiscalYear: Int?, fiscalPeriod: String?): String? {
+        val year = fiscalYear ?: return null
+        val part = fiscalPeriod?.trim()?.uppercase()?.ifBlank { null } ?: return null
+        return "$year-$part"
+    }
+
+    /**
+     * One fact pack year as an annual history row: money as stored, margins in percent (the scale live reports
+     * use, MarginScale.kt), free cash flow as stored or operating cash flow less capex (fact_pack.ts).
+     */
+    private fun mapFactPackYear(row: JSONObject): FinancialHistoryRowView? {
+        val year = row.optNullableInt("fiscal_year") ?: return null
+        val revenue = row.optNullableDouble("revenue")
+        fun marginOf(value: Double?): Double? =
+            if (value == null || revenue == null || revenue <= 0.0) null else value / revenue * 100.0
+        val ocf = row.optNullableDouble("operating_cash_flow")
+        val capex = row.optNullableDouble("capex")
+        val fcf = row.optNullableDouble("free_cash_flow") ?: if (ocf != null && capex != null) ocf - capex else null
+        return FinancialHistoryRowView(
+            period = "$year-FY",
+            periodType = "annual",
+            fiscalYear = year,
+            revenue = revenue,
+            grossMargin = marginOf(row.optNullableDouble("gross_profit")),
+            operatingMargin = marginOf(row.optNullableDouble("operating_income")),
+            netIncome = row.optNullableDouble("net_income"),
+            freeCashFlow = fcf,
+            debtTotal = row.optNullableDouble("debt_total"),
+            cashAndEquivalents = row.optNullableDouble("cash"),
+            sharesOutstanding = row.optNullableDouble("shares_outstanding")
         )
     }
 

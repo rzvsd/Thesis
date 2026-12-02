@@ -82,6 +82,7 @@ import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -137,6 +138,10 @@ class MainViewModel(
     private var historyInFlight = 0
     private var reportOpenGeneration = 0
     private var searchJob: Job? = null
+    private var summaryRefetchJob: Job? = null
+
+    /** Report ids whose summary read failed this session; not fetched again on every history refresh. */
+    private val summaryRefetchFailed = mutableSetOf<String>()
     private var tickerSuggestJob: Job? = null
 
     private var observer: ((UiState) -> Unit)? = null
@@ -175,7 +180,7 @@ class MainViewModel(
         if (state.tokens != null) {
             loadYouInsightsWithProfile = navigator.modalStack.any { it.destination.isYouEntry() }
             PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
-            state = state.copy(lastViewedReport = sessionStore.getLastViewedReport())
+            state = state.copy(lastViewedReport = sessionStore.getLastViewedReport(), reportOpenedAtMs = sessionStore.getReportOpens())
             // Marked before the loads start, so a load that fails at once still clears its tab's mark.
             markAllTabsFetched()
             refreshFeatureFlags()
@@ -1521,6 +1526,33 @@ class MainViewModel(
             runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
         }.toMap()
         publish(state.copy(reportSummaries = state.reportSummaries + summaries))
+        // In the background, so the history spinner and the notes trail don't wait for these reads.
+        if (summaryRefetchJob?.isActive != true) {
+            summaryRefetchJob = viewModelScope.launch { refetchMissingSummaries() }
+        }
+    }
+
+    /**
+     * Summaries cached before they read the fact pack decode as null (OfflineJsonCodec SUMMARY_CACHE_VERSION), so
+     * the Names and Research rows would lose their company name and period until each report is opened again. The
+     * most recent Deep Dives without a summary are read again here (GET /reports/:id, a stored report: no build and
+     * no paid work) and cached, so this happens once per report. Bounded to [SUMMARY_REFETCH_LIMIT] reports.
+     */
+    private suspend fun refetchMissingSummaries() {
+        val missing = state.reportHistory
+            .filter { it.type.equals("deep_dive", ignoreCase = true) && it.reportId.isNotBlank() }
+            .filter { it.reportId !in state.reportSummaries && it.reportId !in summaryRefetchFailed }
+            .sortedByDescending { it.createdAt }
+            .take(SUMMARY_REFETCH_LIMIT)
+        if (missing.isEmpty()) return
+        val fetched = missing.mapNotNull { item ->
+            runCatchingNonCancellation {
+                val report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
+                cacheStore.cacheReportSummary(report)
+                report.toSummaryOrNull()?.let { item.reportId to it }
+            }.getOrNull().also { if (it == null) summaryRefetchFailed += item.reportId }
+        }.toMap()
+        if (fetched.isNotEmpty()) publish(state.copy(reportSummaries = state.reportSummaries + fetched))
     }
 
     fun openHistoryReport(reportId: String) {
@@ -1555,7 +1587,12 @@ class MainViewModel(
                 )
                 val tickerSafe = report.ticker ?: "unknown"
                 sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE")
-                publish(state.copy(lastViewedReport = sessionStore.getLastViewedReport()))
+                publish(
+                    state.copy(
+                        lastViewedReport = sessionStore.getLastViewedReport(),
+                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                    )
+                )
                 refreshConvictionForReport(report)
                 trackEvent(
                     "deep_dive_viewed",
@@ -1592,7 +1629,9 @@ class MainViewModel(
                             scenarioResult = null,
                             isRunningScenario = false,
                             message = AppMessages.REPORT_OFFLINE,
-                            deepDiveError = null
+                            deepDiveError = null,
+                            // Read offline is still an open (Research's "You read ... ago", D-09).
+                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId)
                         )
                     )
                     trackEvent(
@@ -2283,7 +2322,12 @@ class MainViewModel(
                         )
                         val tickerSafe = report.ticker ?: "unknown"
                         sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE")
-                        publish(state.copy(lastViewedReport = sessionStore.getLastViewedReport()))
+                        publish(
+                            state.copy(
+                                lastViewedReport = sessionStore.getLastViewedReport(),
+                                reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                            )
+                        )
                         refreshReportHistory()
                         refreshMonitorSnapshots()
                         refreshConvictionForReport(report)
@@ -2396,8 +2440,13 @@ class MainViewModel(
 
     private suspend fun clearLocalSession(message: String, authStatus: AuthStatus) {
         PrefetchScheduler.cancel(getApplication<Application>().applicationContext)
+        // Stop a background summary read first, so it can't write the old account's summaries back after the clear.
+        summaryRefetchJob?.cancelAndJoin()
+        summaryRefetchJob = null
+        summaryRefetchFailed.clear()
         cacheStore.clearAll()
         sessionStore.clearLastViewedReport()
+        sessionStore.clearReportOpens()
         sessionStore.clearTokens()
         deepDivePoll?.cancel()
         activeDeepDiveJobId = null
@@ -2456,6 +2505,7 @@ class MainViewModel(
                 watchlistRemoveFailure = null,
                 notificationPreferences = defaultNotificationPreferences(),
                 lastViewedReport = null,
+                reportOpenedAtMs = emptyMap(),
                 jobStatus = null,
                 watchlistFeatureEnabled = true,
                 userProfile = null,
@@ -2794,6 +2844,9 @@ class MainViewModel(
                 sessionStore.saveLastNamesVisitAtMs(now)
                 publish(state.copy(lastNamesVisitAtMs = now))
             }
+            // The Research ticker field is for this visit only: leaving the tab clears it (phone test D-12). A build
+            // carries its own ticker (DeepDiveRunning), so nothing running reads the field.
+            ShellTab.Research -> if (!state.selectedTicker.isNullOrEmpty()) publish(state.copy(selectedTicker = null))
             else -> Unit
         }
     }
@@ -3224,6 +3277,11 @@ class MainViewModel(
     /** Caches what Name, Compare and the notes trail read later (report summary and note). Never throws. */
     private suspend fun cacheReportExtras(report: DeepDiveReportView, note: ReportNoteView?) {
         runCatchingNonCancellation { cacheStore.cacheReportSummary(report) }
+        // Research and History label rows from these summaries: the report just read relabels its row now (its
+        // period from the fact pack, phone test D-09), not after the next history refresh.
+        report.toSummaryOrNull()?.let { summary ->
+            publish(state.copy(reportSummaries = state.reportSummaries + (report.reportId to summary)))
+        }
         if (note != null) runCatchingNonCancellation { cacheStore.cacheReportNote(report.reportId, note, report) }
     }
 
@@ -3448,6 +3506,8 @@ class MainViewModel(
         private const val MACRO_HISTORY_MIN_DAYS = 14
         private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
         private const val RECENT_SEARCHES_MAX = 8
+        /** Reports whose missing summary [refetchMissingSummaries] reads again per history refresh. */
+        private const val SUMMARY_REFETCH_LIMIT = 10
         private const val DEEP_DIVE_RESUME_PREFS = "thesis_deep_dive_resume"
         /** The analytics feature of a purchase made from a Paywall that names none. */
         private const val GENERAL_UPGRADE_FEATURE = "general_upgrade"

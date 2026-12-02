@@ -451,9 +451,14 @@ private fun ReportWebHost(
         ReportPanel.Overflow -> ThesisSheet(onDismissRequest = { if (exporting == ExportJob.None) panel = ReportPanel.None }) {
             ReportOverflowContent(
                 exporting = exporting,
-                onClassicView = {
-                    panel = ReportPanel.None
-                    onClassicView()
+                // A fact-pack report (schema 2.1+) is the page: the classic screen shows only the fact pack's
+                // figures (the legacy blocks are dropped, phone test D-01), so it is not offered as a second view.
+                // It still shows when the page cannot load.
+                onClassicView = if (report.factPack != null) null else {
+                    {
+                        panel = ReportPanel.None
+                        onClassicView()
+                    }
                 },
                 onExportPdf = exportPdf,
                 onShareCard = shareCard,

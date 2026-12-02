@@ -11,6 +11,7 @@ import { cleanup, dbTest, insertCoverage, insertTicker, testSymbol } from "./pro
 
 Deno.test("normalizeTicker trims, upper-cases and checks the pattern", () => {
   assertEquals(normalizeTicker(" brk.b "), "BRK.B");
+  assertEquals(normalizeTicker("brk-b"), "BRK.B");
   assertEquals(normalizeTicker("A1"), undefined);
   assertEquals(normalizeTicker(""), undefined);
   assertEquals(normalizeTicker(7), undefined);
@@ -46,6 +47,26 @@ dbTest("search ranks exact, then prefix, then name matches; skips unsupported an
     await cleanup([], symbols);
   }
 });
+
+dbTest(
+  "class shares resolve in either spelling; names match in any case; LIKE wildcards are literal",
+  async () => {
+    const base = testSymbol();
+    const dotted = `${base.slice(0, 6)}.B`;
+    try {
+      await insertTicker(dotted, { company: `${base} Hathaway Inc`, exchange: "NYSE" });
+      assertEquals((await searchTickers(`${base.slice(0, 6)}-b`, 25)).map((r) => r.symbol), [dotted]);
+      assertEquals((await searchTickers(`${base.toLowerCase()} hathaway`, 25)).map((r) => r.symbol), [
+        dotted,
+      ]);
+      assertEquals(await isSupportedTicker(`${base.slice(0, 6)}-B`), true);
+      assertEquals(await supportedTickers([`${base.slice(0, 6)}-B`]), new Set([dotted]));
+      assertEquals((await searchTickers("%", 25)).length, 0);
+    } finally {
+      await cleanup([], [dotted]);
+    }
+  },
+);
 
 dbTest("coverage counts success and partial only", async () => {
   const ok = testSymbol();

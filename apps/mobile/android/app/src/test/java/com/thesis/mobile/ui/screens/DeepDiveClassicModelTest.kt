@@ -457,8 +457,8 @@ class DeepDiveClassicModelTest {
 
     @Test
     fun evidenceHeadlineCountsWhatItsBarsShow() {
-        // The trust count (the hero badge) can differ from the sections' own lists; the chapter's headline sits over
-        // bars of the per-section counts, so it says their total.
+        // The trust count can differ from the sections' own lists; the chapter's headline sits over bars of the
+        // per-section counts, so it says their total, and the hero badge says the same (phone test D-10).
         val report = structured.copy(trustMetadata = TrustMetadataView(freshnessState = "fresh", evidenceCount = 14))
         val plan = classicPlan(report, null, withDesk = true)
         assertEquals(15, report.sections.sumOf { it.evidence.size })

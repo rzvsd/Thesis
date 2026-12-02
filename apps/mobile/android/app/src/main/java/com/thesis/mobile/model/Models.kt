@@ -503,7 +503,28 @@ data class DeepDiveReportView(
     val killSwitchConditions: List<KillSwitchConditionView> = emptyList(),
     val sections: List<SectionView>,
     val filingRead: FilingReadView? = null,
-    val indicatorsRead: IndicatorsReadView? = null
+    val indicatorsRead: IndicatorsReadView? = null,
+    /**
+     * The report's SEC fact pack (`fact_pack`, Deep Dive 2.0): the numbers the server-rendered page draws. When it is
+     * there, every screen reads the report's period, filing and figures from it (phone test D-01, T-04).
+     */
+    val factPack: ReportFactPackView? = null
+)
+
+/** The filing a fact pack was built from: "10-K", period "2026-FY" (the period format the app reads everywhere). */
+data class FactPackFilingView(
+    val form: String,
+    /** "2026-FY" or "2026-Q1": the job fingerprint's period label. */
+    val period: String,
+    val fiscalYear: Int?,
+    val filingDate: String?,
+    val periodEnd: String?
+)
+
+/** What the app reads from `report.fact_pack`: the latest filing and the annual rows (oldest first). */
+data class ReportFactPackView(
+    val latestFiling: FactPackFilingView?,
+    val annual: List<FinancialHistoryRowView>
 )
 
 data class PulseReportView(

@@ -58,7 +58,8 @@ object NamesCopy {
     const val FIELD_PLACEHOLDER = "Ticker, for example AAPL"
     const val FOLLOW = "Follow"
     fun alreadyFollowed(ticker: String): String = "$ticker is already in your names."
-    const val INVALID_TICKER = "Use a ticker such as AAPL or BRK.B."
+    /** Phone test N-04: suggest tickers the server's registry is sure to hold (NYSE/NASDAQ common stock). */
+    const val INVALID_TICKER = "Use a ticker such as AAPL or MSFT."
 
     // States.
     const val EMPTY_BOARD = "Follow a company to start your board"
@@ -72,6 +73,8 @@ object NamesCopy {
 
     // Rows. One no-report phrase on every surface: row line 2, the compact caption, compare selection, Name's badge.
     const val NO_REPORT = "No Deep Dive yet"
+    /** The state of a name that has a Deep Dive but no monitor reading yet (phone test T-03, N-02). */
+    const val NOT_SCORED = "Not scored yet"
     const val REPORT = "Report"
 
     /** Monitor state words the server may send in another spelling ("at_risk"). */

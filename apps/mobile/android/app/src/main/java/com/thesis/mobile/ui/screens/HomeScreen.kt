@@ -77,6 +77,7 @@ import com.thesis.mobile.ui.shell.exceptTop
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
+import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.textColor
 import com.thesis.mobile.ui.theme.tnum
 import com.thesis.mobile.ui.today.ChapterKind
@@ -92,7 +93,9 @@ import com.thesis.mobile.ui.today.PulseBrief
 import com.thesis.mobile.ui.today.PulseChapterRow
 import com.thesis.mobile.ui.today.PulseText
 import com.thesis.mobile.ui.today.TapeModel
+import com.thesis.mobile.ui.today.missedIssues
 import com.thesis.mobile.ui.today.parseDay
+import com.thesis.mobile.ui.today.staleDataDay
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -308,6 +311,9 @@ private fun HomeList(
             if (at.atZone(clock.zone).toLocalDate() == today) TodayCopy.asOf(fmt.time(at)) else fmt.asOf(at)
         },
     )
+    // The headline, tape and Pulse all come from this issue: when it is an earlier day's, the header says so (T-02).
+    val issueDay = parseDay(pulse?.cycleEnd) ?: generated?.atZone(clock.zone)?.toLocalDate()
+    val staleDay = if (brief != null) staleDataDay(issueDay, today) else null
     // The briefing's six instruments (5.6); the Pulse's Markets chapter has the whole tape.
     val tape = remember(pulse?.tape) { TapeModel.items(TapeModel.homeLines(TapeModel.lines(pulse?.tape))) }
 
@@ -324,6 +330,14 @@ private fun HomeList(
                 verticalArrangement = Arrangement.spacedBy(ThesisSpace.l),
             ) {
                 HomeHeader(header, headerRefreshing)
+                // An earlier day's issue under today's date: marked, unless the cached-copy banner below names its day.
+                if (staleDay != null && !(fromCache && pulse != null)) {
+                    // Attention once a trading day's issue is missing; Monday's read of Friday's issue is neutral.
+                    StatusBadge(
+                        TodayCopy.fromDay(fmt.marketDate(staleDay)),
+                        if (missedIssues(staleDay, today)) Tone.Attention else Tone.Neutral,
+                    )
+                }
                 if (fromCache && pulse != null) {
                     // The day too when the copy is not today's ("Offline · showing 06:30, Fri 20 Nov").
                     val shown = generated?.let { at ->
@@ -376,7 +390,6 @@ private fun HomeList(
 
         // "Today's Pulse" only over today's issue: on a weekend, a holiday or before the next issue, Home shows the
         // last issue under its date ("Pulse · Fri 20 Nov"), never as today's.
-        val issueDay = parseDay(pulse?.cycleEnd) ?: generated?.atZone(clock.zone)?.toLocalDate()
         val marketDay = MarketCalendar.isTradingDay(today)
         val pulseKicker = when {
             brief == null -> if (marketDay) TodayCopy.PULSE_KICKER else TodayCopy.PULSE_TITLE

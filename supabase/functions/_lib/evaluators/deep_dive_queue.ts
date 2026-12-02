@@ -3,13 +3,21 @@
 // global daily cap (DEEP_DIVE_DAILY_CAP) like any user request.
 import { logInfo } from "../../_shared/log.ts";
 import { dispatchJob, type SweepDeps } from "../jobs/sweeper.ts";
+import { isBuildAllowed, type JobsConfig } from "../jobs/service.ts";
 import type { DeepDiveQueue, QueuedJob } from "./report_port.ts";
 
-export function jobsDeepDiveQueue(deps: () => SweepDeps): DeepDiveQueue {
+// A refresh is a new build (paid AI calls), so it follows the same build list as POST /jobs (buildTickers).
+export function jobsDeepDiveQueue(
+  deps: () => SweepDeps & { config: Pick<JobsConfig, "buildTickers"> },
+): DeepDiveQueue {
   return {
     enabled: true,
     async queueRefresh(input): Promise<QueuedJob | undefined> {
       const d = deps();
+      if (!isBuildAllowed(d.config.buildTickers, input.ticker)) {
+        logInfo("War room refresh not available", { ticker: input.ticker });
+        return undefined;
+      }
       const created = await d.store.createJob({
         id: crypto.randomUUID(),
         type: "deep_dive",
