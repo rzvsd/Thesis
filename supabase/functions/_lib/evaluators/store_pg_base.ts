@@ -41,7 +41,7 @@ export function list(values: string[] | undefined): string | null {
 }
 
 export function inList(column: string, param: string): string {
-  return `(${param}::jsonb is null or ${column} in (select jsonb_array_elements_text(${param}::jsonb)))`;
+  return `(${param}::text::jsonb is null or ${column} in (select jsonb_array_elements_text(${param}::text::jsonb)))`;
 }
 
 export class PgStoreBase {

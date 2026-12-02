@@ -358,7 +358,7 @@ export class PostgresEvaluatorStore extends PgStoreBase implements EvaluatorStor
     return await this.run(
       `insert into market_prices_daily (ticker, market_date, close, provider, retrieved_at)
        select x.ticker, x.market_date::date, x.close::numeric, x.provider, x.retrieved_at::timestamptz
-         from jsonb_to_recordset($1::jsonb)
+         from jsonb_to_recordset($1::text::jsonb)
            as x(ticker text, market_date text, close text, provider text, retrieved_at text)
        on conflict (ticker, market_date) do update set
          close = excluded.close, provider = excluded.provider, retrieved_at = excluded.retrieved_at`,
@@ -421,7 +421,7 @@ export class PostgresEvaluatorStore extends PgStoreBase implements EvaluatorStor
        select x.article_id, x.source_key, x.source_name, x.url, x.title, x.published_at::timestamptz, x.rights,
               coalesce((select array_agg(t) from jsonb_array_elements_text(x.tickers) as t), '{}'),
               x.seen_at::timestamptz, x.seen_at::timestamptz
-         from jsonb_to_recordset($1::jsonb)
+         from jsonb_to_recordset($1::text::jsonb)
            as x(article_id text, source_key text, source_name text, url text, title text, published_at text,
                 rights text, tickers jsonb, seen_at text)
        on conflict (article_id) do update set
@@ -463,7 +463,7 @@ export class PostgresEvaluatorStore extends PgStoreBase implements EvaluatorStor
           consecutive_failures)
        select x.source_key, x.checked_at::timestamptz, case when x.ok then x.checked_at::timestamptz end,
               x.error_code, x.article_count, x.newest_item_at::timestamptz, case when x.ok then 0 else 1 end
-         from jsonb_to_recordset($1::jsonb)
+         from jsonb_to_recordset($1::text::jsonb)
            as x(source_key text, checked_at text, ok boolean, error_code text, article_count int,
                 newest_item_at text)
        on conflict (source_key) do update set
