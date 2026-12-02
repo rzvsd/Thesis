@@ -65,3 +65,17 @@ Deno.test("coverage lists covered tickers and answers per ticker", async () => {
     assertEquals(bad.body.error_message, "ticker must be a valid US symbol.");
   }
 });
+
+// Phone test T-01: MSFT, NVDA and "Microsoft" find their companies; BRK-B finds BRK.B.
+Deno.test("ticker search finds non-AAPL symbols, company names in any case and class shares", async () => {
+  const store = new FakeStore();
+  const routes = tickersRoutes(store.tickersDeps());
+  const symbols = async (q: string) =>
+    ((await call(routes, "GET", `/tickers/search?q=${encodeURIComponent(q)}`, { userId: "u1" })).body
+      .data as Record<string, unknown>[]).map((r) => r.symbol);
+  assertEquals(await symbols("MSFT"), ["MSFT"]);
+  assertEquals(await symbols("nvda"), ["NVDA"]);
+  assertEquals(await symbols("Microsoft"), ["MSFT"]);
+  assertEquals(await symbols("brk-b"), ["BRK.B"]);
+  assertEquals(await symbols("BRK.B"), ["BRK.B"]);
+});

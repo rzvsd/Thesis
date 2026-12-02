@@ -4,6 +4,8 @@
 // and turns an EvalResult into a Response.
 // New in Deep Dive 2.0 (not in contract.md, which is frozen): POST /internal/financials/ingest. The Deep Dive
 // runner posts the annual rows of its SEC fact pack there (_lib/evaluators/financials.ts).
+// Also new: POST /internal/tickers/registry/ingest and /finalize. The weekly job fills the list of companies
+// people can search and follow from the SEC's public company list (_lib/evaluators/ticker_registry.ts).
 import { db, type Sql } from "../../../_shared/db.ts";
 import { env } from "../../../_shared/env.ts";
 import { apiError, json } from "../../../_shared/http.ts";
@@ -50,6 +52,12 @@ import { ingestPrices, listPriceTickers } from "../../../_lib/evaluators/prices.
 import { refreshResearchState } from "../../../_lib/evaluators/research_state.ts";
 import type { EvalMeta, EvalResult } from "../../../_lib/evaluators/result.ts";
 import { PostgresEvaluatorStore } from "../../../_lib/evaluators/store_pg.ts";
+import {
+  finalizeTickerRegistry,
+  ingestTickerRegistry,
+  type TickerRegistryDeps,
+} from "../../../_lib/evaluators/ticker_registry.ts";
+import { postgresTickerRegistryStore } from "../../../_lib/evaluators/ticker_registry_store.ts";
 import { dispatchEarningsWarRoom } from "../../../_lib/evaluators/war_room.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 
@@ -127,6 +135,24 @@ function financialsDeps(): FinancialsDeps {
 export function setFinancialsDeps(next: FinancialsDeps | undefined): void {
   currentFinancials = next;
   financialsBuiltFor = undefined;
+}
+
+// Ticker registry sync: its own small store, rebuilt like the financials deps when db() hands out a new client.
+let currentRegistry: TickerRegistryDeps | undefined;
+let registryBuiltFor: Sql | undefined;
+
+function registryDeps(): TickerRegistryDeps {
+  if (currentRegistry && (!registryBuiltFor || registryBuiltFor === db())) return currentRegistry;
+  const sql = db();
+  registryBuiltFor = sql;
+  currentRegistry = { store: postgresTickerRegistryStore(sql), now: () => new Date() };
+  return currentRegistry;
+}
+
+// Tests swap in a memory store. Pass undefined to go back to the real one.
+export function setTickerRegistryDeps(next: TickerRegistryDeps | undefined): void {
+  currentRegistry = next;
+  registryBuiltFor = undefined;
 }
 
 // Tests swap in memory stores. Pass undefined to go back to the real ones.
@@ -237,6 +263,27 @@ export const feature: FeatureModule = {
         const parsed = await readBody(ctx.req);
         if (!parsed.ok) return parsed.res;
         return respond(await ingestFinancials(financialsDeps(), parsed.body, meta(ctx)));
+      },
+    },
+    // The SEC company list in batches, then finalize (the weekly job, jobs/data/run_ticker_registry.py).
+    {
+      method: "POST",
+      path: "/internal/tickers/registry/ingest",
+      auth: "internal",
+      handler: async (ctx) => {
+        const parsed = await readBody(ctx.req);
+        if (!parsed.ok) return parsed.res;
+        return respond(await ingestTickerRegistry(registryDeps(), parsed.body, meta(ctx)));
+      },
+    },
+    {
+      method: "POST",
+      path: "/internal/tickers/registry/finalize",
+      auth: "internal",
+      handler: async (ctx) => {
+        const parsed = await readBody(ctx.req);
+        if (!parsed.ok) return parsed.res;
+        return respond(await finalizeTickerRegistry(registryDeps(), parsed.body, meta(ctx)));
       },
     },
     // Creates system Deep Dive jobs; the daily workflow runs them in process (N7). No runner per ticker.

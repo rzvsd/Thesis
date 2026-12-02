@@ -88,3 +88,18 @@ Deno.test("watchlist buckets collapse like the old server", async () => {
   await call(routes, "DELETE", "/watchlist/MSFT", { userId: "u1" });
   assertEquals(keys, ["/watchlist", "/watchlist/:ticker", "/watchlist/:ticker"]);
 });
+
+// Phone test N-01: any active registry ticker can be followed, not only AAPL; BRK-B and BRK.B are one name.
+Deno.test("non-AAPL tickers and class shares in either spelling can be followed", async () => {
+  const { routes } = setup();
+  const msft = await call(routes, "POST", "/watchlist", { userId: "u1", body: { ticker: "msft" } });
+  assertEquals(msft, { status: 200, body: { data: ["MSFT"] } });
+  const brk = await call(routes, "POST", "/watchlist", { userId: "u1", body: { ticker: "brk-b" } });
+  assertEquals(brk, { status: 200, body: { data: ["BRK.B", "MSFT"] } });
+  const again = await call(routes, "POST", "/watchlist", { userId: "u1", body: { ticker: "BRK.B" } });
+  assertEquals(again.body, { data: ["BRK.B", "MSFT"] });
+  assertEquals(await call(routes, "DELETE", "/watchlist/BRK-B", { userId: "u1" }), {
+    status: 200,
+    body: { data: ["MSFT"] },
+  });
+});

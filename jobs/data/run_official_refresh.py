@@ -4,6 +4,10 @@ Port of dispatchOfficialRefresh in apps/scheduler/src/server.ts: fetch official 
 truth for each ticker in SCHEDULER_OFFICIAL_SOURCE_TICKERS (default AAPL,MSFT,TSLA), then
 the official daily macro, collect their canonical events and
 POST /internal/canonical-events/ingest {events}.
+
+Run as a script (the weekly workflow's official-source step), it first reloads the ticker registry from the
+SEC's public company list (run_ticker_registry.py), so the list of companies people can follow stays current
+without a workflow change. A failure of either part fails the step; the other part still runs.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from typing import Any, Mapping
 from api_client import ApiClient
 from joblog import log
 from official import extract_canonical_events, official_company_response, official_macro_response
+from run_ticker_registry import run_registry_sync
 from script_main import run
 from source_common import fixture_mode
 
@@ -51,4 +56,5 @@ def main(client: ApiClient | None = None, env: Mapping[str, str] | None = None) 
 
 
 if __name__ == "__main__":
-    sys.exit(run("official-refresh", main))
+    registry_code = run_registry_sync([])
+    sys.exit(run("official-refresh", main) or registry_code)

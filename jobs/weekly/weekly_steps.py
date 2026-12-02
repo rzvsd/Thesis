@@ -4,7 +4,8 @@ The weekly digest ran on its own timer in apps/scheduler/src/server.ts. The conv
 coherence ran monthly there (day 1 in New York, inside the daily pass). The weekly
 workflow runs it on its first run of each month (New York day 1-7); the api evaluates
 the previous calendar month by default. The official-source refresh is a data script:
-jobs/data/run_official_refresh.py.
+jobs/data/run_official_refresh.py. It also reloads the ticker registry from the SEC company list
+(jobs/data/run_ticker_registry.py) before the refresh.
 """
 
 from __future__ import annotations

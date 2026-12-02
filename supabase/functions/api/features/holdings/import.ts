@@ -1,6 +1,6 @@
 // The holdings CSV import flow, ported from apps/product-api/src/routes/holdings-import-routes.ts.
 // One change: supported tickers are looked up in one query instead of one query per row.
-import { TICKER_PATTERN } from "../../../_lib/store/tickers.ts";
+import { registrySymbol, TICKER_PATTERN } from "../../../_lib/store/tickers.ts";
 import { parseAmount, parseHoldingsCsv } from "../../../_lib/store/holdings_csv.ts";
 import { watchlistLimitForTier } from "../../../_lib/store/profile_limits.ts";
 import type { HoldingsDeps } from "./index.ts";
@@ -37,7 +37,7 @@ export async function importHoldingsCsv(
     deps.list(userId),
   ]);
   const candidates = lines
-    .map(({ cells }) => (cells[columns.ticker] ?? "").trim().toUpperCase())
+    .map(({ cells }) => registrySymbol(cells[columns.ticker] ?? ""))
     .filter((t) => TICKER_PATTERN.test(t));
   const supported = await deps.supported(candidates);
 
@@ -52,7 +52,8 @@ export async function importHoldingsCsv(
 
   for (const { line, cells } of lines) {
     const rawTicker = cells[columns.ticker] ?? "";
-    const ticker = rawTicker.trim().toUpperCase();
+    // Class shares in the registry spelling: BRK-B is stored and followed as BRK.B.
+    const ticker = registrySymbol(rawTicker);
     if (!TICKER_PATTERN.test(ticker)) {
       errors.push({
         line,

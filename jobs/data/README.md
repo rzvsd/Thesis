@@ -16,6 +16,15 @@ They never hold the database password. They only know `THESIS_API_URL` and `THES
 - `run_official_refresh.py` (weekly) fetches official company truth for each ticker in
   `SCHEDULER_OFFICIAL_SOURCE_TICKERS` and the official daily macro, and posts their canonical events
   to `/internal/canonical-events/ingest`. It is a port of the old scheduler's `/internal/official/refresh`.
+  Run as a script, it first runs `run_ticker_registry.py`.
+- `run_ticker_registry.py` (weekly, inside the official-source step; or by hand) reads the SEC's free public
+  company list (`company_tickers_exchange.json`), keeps the NYSE and NASDAQ rows, writes class shares with a dot
+  (BRK-B becomes BRK.B; the api resolves both spellings), and posts them in batches of 1000 to
+  `/internal/tickers/registry/ingest`, then `/internal/tickers/registry/finalize`, which marks rows that left the
+  list as delisted. A list under 1000 rows, or a run where fewer rows arrived than were sent, delists nothing.
+  This table is what ticker search and following a name check. By hand: set `THESIS_API_URL`,
+  `THESIS_INTERNAL_TOKEN` and `SEC_USER_AGENT` (an app name and a contact, as the SEC asks) and run
+  `python jobs/data/run_ticker_registry.py`; `--dry-run` downloads and counts only, `--file` reads a saved copy.
 
 - `run_pulse.py` builds the inputs of one Market Pulse issue, exactly what the old product-api fetched from
   data-openbb (market tape, official macro, structural context, official company truth per ticker, the earnings

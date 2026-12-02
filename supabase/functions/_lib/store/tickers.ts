@@ -4,10 +4,17 @@ import { db } from "./common.ts";
 
 export const TICKER_PATTERN = /^[A-Z.-]{1,12}$/;
 
-// Trim, upper-case and check against the US symbol pattern. Undefined when not valid.
+// The registry stores class shares with a dot (BRK.B). The SEC list and some brokers write BRK-B, so a dash
+// in a symbol means the same as a dot: both spellings resolve to the registry row.
+export function registrySymbol(value: string): string {
+  return value.trim().toUpperCase().replaceAll("-", ".");
+}
+
+// Trim, upper-case, write class shares with a dot and check against the US symbol pattern. Undefined when
+// not valid.
 export function normalizeTicker(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  const ticker = value.trim().toUpperCase();
+  const ticker = registrySymbol(value);
   return ticker && TICKER_PATTERN.test(ticker) ? ticker : undefined;
 }
 
@@ -20,17 +27,22 @@ export interface TickerSearchResult {
 export async function searchTickers(query: string, limit: number): Promise<TickerSearchResult[]> {
   const normalized = query.trim().toUpperCase();
   if (!normalized) return [];
-  const likeValue = `%${normalized}%`;
-  const symbolPrefix = `${normalized}%`;
+  // Names match the text as typed ("Coca-Cola"); symbols match the registry spelling ("BRK-B" finds BRK.B).
+  // LIKE wildcards in the text are matched literally.
+  const symbol = escapeLike(registrySymbol(normalized));
+  const name = escapeLike(normalized);
+  const symbolLike = `%${symbol}%`;
+  const symbolPrefix = `${symbol}%`;
+  const nameLike = `%${name}%`;
   const rows = await db()`
     select symbol, company_name, exchange
       from ticker_registry
      where is_supported = true
        and listing_status = 'active'
-       and (upper(symbol) like ${likeValue} or upper(company_name) like ${likeValue})
+       and (upper(symbol) like ${symbolLike} or upper(company_name) like ${nameLike})
      order by
        case
-         when upper(symbol) = ${normalized} then 0
+         when upper(symbol) = ${registrySymbol(normalized)} then 0
          when upper(symbol) like ${symbolPrefix} then 1
          else 2
        end,
@@ -43,8 +55,13 @@ export async function searchTickers(query: string, limit: number): Promise<Ticke
   }));
 }
 
+// Escapes LIKE wildcards; Postgres uses backslash as the default LIKE escape character.
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 export async function isSupportedTicker(symbol: string): Promise<boolean> {
-  const normalized = symbol.trim().toUpperCase();
+  const normalized = registrySymbol(symbol);
   if (!normalized) return false;
   const rows = await db()`
     select 1 from ticker_registry
@@ -56,7 +73,7 @@ export async function isSupportedTicker(symbol: string): Promise<boolean> {
 
 // One query for many symbols (holdings import). Returns the supported ones.
 export async function supportedTickers(symbols: string[]): Promise<Set<string>> {
-  const list = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter((s) => s.length > 0))];
+  const list = [...new Set(symbols.map(registrySymbol).filter((s) => s.length > 0))];
   if (list.length === 0) return new Set();
   const rows = await db()`
     select symbol from ticker_registry
