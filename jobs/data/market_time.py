@@ -6,7 +6,9 @@ so the job and the api agree on which days are trading days.
 
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timedelta, timezone
+from typing import Mapping
 from zoneinfo import ZoneInfo
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -19,6 +21,43 @@ DAILY_WINDOW_END_HOUR = 8  # inclusive: 08:59 is still inside
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# GitHub can start a scheduled run many hours late (seen: up to about 22 hours). The daily guard
+# writes the time the cron was due to this variable. The steps whose output is keyed by day
+# (macro stress market_date, the Pulse cycle window) take their dates from it, so a late run
+# covers the same day an on-time run would. Steps that read live data (prices, calendar) keep the
+# real clock, because their data is as of the real start time.
+SCHEDULED_AT_ENV = "THESIS_SCHEDULED_AT"
+# A due time older than this is ignored. It covers a Friday run that GitHub starts on Monday.
+MAX_SCHEDULE_DELAY = timedelta(hours=80)
+
+
+def parse_utc(value: str) -> datetime | None:
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def run_clock(env: Mapping[str, str] | None = None, now: datetime | None = None) -> datetime:
+    """The time a daily step treats as "now": the cron's due time when the guard set it, else now.
+
+    The due time is used only when it is not in the future and at most MAX_SCHEDULE_DELAY old,
+    so a stale or broken value falls back to the real clock.
+    """
+    current = new_york_now(now).astimezone(timezone.utc)
+    values = os.environ if env is None else env
+    due = parse_utc(values.get(SCHEDULED_AT_ENV, ""))
+    if due is None or due > current or current - due > MAX_SCHEDULE_DELAY:
+        return current
+    return due
 
 
 def new_york_now(now: datetime | None = None) -> datetime:
@@ -107,6 +146,22 @@ def previous_us_trading_day(now: datetime | None = None) -> date:
             return candidate
         candidate -= timedelta(days=1)
     raise RuntimeError("no US trading day found in the last 15 days")
+
+
+# A close counts as done from 17:00 New York, an hour after the 16:00 close.
+CLOSE_DONE_HOUR = 17
+
+
+def last_closed_trading_day(now: datetime | None = None) -> date:
+    """The latest US trading day whose close is done at `now` (New York time).
+
+    At 06:30 this is the previous trading day, as before. A daily run GitHub starts late, after
+    the evening, gets that day's close, so its prices carry the date they are really from.
+    """
+    local = new_york_now(now)
+    if local.hour >= CLOSE_DONE_HOUR and is_us_trading_day(local.date()):
+        return local.date()
+    return previous_us_trading_day(now)
 
 
 def in_daily_window(now: datetime | None = None) -> bool:

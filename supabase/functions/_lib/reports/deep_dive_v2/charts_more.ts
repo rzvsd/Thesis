@@ -309,7 +309,7 @@ export function range(o: {
   s += `<g data-dd="marker" data-dd-when="price" data-min="${dmin}" data-max="${dmax}" data-x0="${
     n1(ml)
   }" data-x1="${n1(W - mr)}" transform="translate(${n1(xm)},0)"${marker ? "" : ' style="display:none"'}>`;
-  s += `<line class="mk-line" x1="0" x2="0" y1="${mt - 10}" y2="${n1(gridBottom)}">${
+  s += `<line class="mk-line" data-dd="marker-line" x1="0" x2="0" y1="${mt - 10}" y2="${n1(gridBottom)}">${
     marker
       ? titleTag(mLabel, fmt(marker.value, o.unit))
       : "<title>Your price, typed in the box at the top</title>"

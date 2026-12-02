@@ -229,7 +229,7 @@ export function value(c: Ctx): Chapter {
     story.push({
       lead: "There is no price in this report yet.",
       body:
-        `The price box opens at the closing price on the filing date, and that needs a licensed price feed. None is in place yet, so type the price you see at your broker into the box at the top. The ratios card (${
+        `The price box opens at the closing price on the filing date, and this report has no price feed yet, so type the price you see at your broker into the box at the top. The ratios card (${
           ref("val-ratios")
         }) then shows the price to earnings, the gap to the base value and the growth the price assumes. Nothing you type is stored.`,
     });
@@ -247,8 +247,8 @@ export function value(c: Ctx): Chapter {
       id: "val-range",
       title: base ? "Value range from the cash-flow model" : "Value range",
       sub: c.priceOff
-        ? `${c.currency} per reported share. The short tick is the base value. Rows for price history and peers arrive in phase 3.`
-        : "$ per share. The short tick is the base value; the tall line is your price once you type one. Rows for price history and peers arrive in phase 3.",
+        ? `${c.currency} per reported share. The short tick is the base value.`
+        : "$ per share. The short tick is the base value; the tall line is your price once you type one.",
       span2: true,
       chart: true,
       html: pair((w) => modelRange(c, w)),
@@ -292,14 +292,14 @@ export function value(c: Ctx): Chapter {
       "val-pe",
       "Price to earnings over time",
       "The yearly average price to earnings. Needs",
-      "a licensed price history, phase 3.",
+      "a daily price history.",
       3,
     ),
     notSeen(
       "val-peers",
       "Growth and margin against peers",
       "Sales growth and operating margin for the seven closest companies by sales in the same industry code. Comes from",
-      "the same SEC data for each peer, phase 2.",
+      "the same SEC data for each peer.",
       2,
     ),
   ];
@@ -324,7 +324,7 @@ export function value(c: Ctx): Chapter {
     id: "value",
     chip: "Price & value",
     phases: [1, 3],
-    src: "Thesis valuation model; price history needs a licensed feed",
+    src: "Thesis valuation model on SEC figures",
     h2: "Is the price right?",
     verdict,
     story,
@@ -395,7 +395,7 @@ export function forecasts(c: Ctx): Chapter {
       id: "forecasts",
       chip: "Forecasts",
       phases: [1, 2, 4],
-      src: "Thesis scenarios, company guidance from phase 2",
+      src: "Thesis scenarios on SEC figures",
       h2: "What could happen next",
       verdict: {
         lead: "No model cases: the filings do not support the cash-flow model yet.",
@@ -416,7 +416,7 @@ export function forecasts(c: Ctx): Chapter {
         body:
           `How the value moves with the discount rate and the long-run growth rate needs a model to move (${
             ref("fc-heat")
-          }). Management's own outlook arrives with phase 2 and phase 4 data.`,
+          }). Management's own outlook is not in this report yet.`,
       }],
       cards: [
         {
@@ -442,7 +442,7 @@ export function forecasts(c: Ctx): Chapter {
           "fc-guidance",
           "What management said",
           "Guidance from results releases and earnings calls. Comes from",
-          "8-K exhibits and call transcripts, phase 2 and phase 4.",
+          "8-K exhibits and call transcripts.",
           4,
         ),
       ],
@@ -520,7 +520,7 @@ export function forecasts(c: Ctx): Chapter {
     {
       lead: "Management's own outlook is not in this report yet.",
       body:
-        "Guidance from results releases and earnings calls arrives in phase 2 and phase 4. Until then the model cases are the only forward view, and they are mechanical: they extend the history, they do not predict it.",
+        "Guidance from results releases and earnings calls is not in this report yet. For now the model cases are the only forward view, and they are mechanical: they extend the history, they do not predict it.",
     },
   ];
   const cards: Card[] = [
@@ -592,7 +592,7 @@ export function forecasts(c: Ctx): Chapter {
       "fc-guidance",
       "What management said",
       "Guidance from results releases and earnings calls. Comes from",
-      "8-K exhibits and call transcripts, phase 2 and phase 4.",
+      "8-K exhibits and call transcripts.",
       4,
     ),
   ];
@@ -600,7 +600,7 @@ export function forecasts(c: Ctx): Chapter {
     id: "forecasts",
     chip: "Forecasts",
     phases: [1, 2, 4],
-    src: "Thesis scenarios; company guidance from phase 2",
+    src: "Thesis scenarios on SEC figures",
     h2: "What could happen next",
     verdict: {
       lead: `Base case: free cash flow grows ${p(base.growth)} a year for five years, then slows to ${
@@ -676,7 +676,7 @@ export function risks(c: Ctx): Chapter {
             (fcf / debt * 100).toFixed(0)
           }% of the debt.`
         : ""
-    } When each debt falls due is in the debt notes, which arrive in phase 2 (${ref("risk-debt")}).`,
+    } When each debt falls due is in the debt notes, which are not in this report yet (${ref("risk-debt")}).`,
   });
   const short = (k: { label: string }) =>
     k.label.toLowerCase().replace(/^(sales growth|operating margin|free cash flow|share count).*$/, "$1");
@@ -705,14 +705,14 @@ export function risks(c: Ctx): Chapter {
       "risk-debt",
       "Debt coming due",
       "Debt repayments by fiscal year. Comes from",
-      "XBRL debt maturity tags (free), phase 2.",
+      "XBRL debt maturity tags (free).",
       2,
     ),
     notSeen(
       "risk-factors",
       "Risk factor changes since last year",
       "New, stronger and unchanged risk wording, paragraph by paragraph. Comes from",
-      "the annual report text, phase 4.",
+      "the annual report text.",
       4,
     ),
   ];

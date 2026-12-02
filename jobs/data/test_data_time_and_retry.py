@@ -176,3 +176,41 @@ def test_rate_limiter_spacing_and_window() -> None:
     limiter.acquire()  # window full: waits until the first call is 60 s old
     assert clock.sleeps[0] == pytest.approx(1.0)
     assert clock.now == pytest.approx(60.0)
+
+
+# ------------------------------------------------------------------ run clock (late scheduled runs)
+
+
+def test_run_clock_uses_due_time_when_valid() -> None:
+    from datetime import timedelta
+
+    from market_time import MAX_SCHEDULE_DELAY, run_clock
+
+    started = datetime(2026, 12, 2, 9, 17, tzinfo=timezone.utc)
+    due = datetime(2026, 12, 1, 11, 30, tzinfo=timezone.utc)
+    assert run_clock({"THESIS_SCHEDULED_AT": "2026-12-01T11:30:00Z"}, started) == due
+    assert run_clock({"THESIS_SCHEDULED_AT": "2026-12-01T06:30:00-05:00"}, started) == due
+    # missing, broken, naive, future or too old: the real clock
+    assert run_clock({}, started) == started
+    assert run_clock({"THESIS_SCHEDULED_AT": ""}, started) == started
+    assert run_clock({"THESIS_SCHEDULED_AT": "yesterday"}, started) == started
+    assert run_clock({"THESIS_SCHEDULED_AT": "2026-12-01T11:30:00"}, started) == started
+    assert run_clock({"THESIS_SCHEDULED_AT": "2026-12-03T11:30:00Z"}, started) == started
+    old = (started - MAX_SCHEDULE_DELAY - timedelta(minutes=1)).isoformat()
+    assert run_clock({"THESIS_SCHEDULED_AT": old}, started) == started
+    # a naive "now" is read as UTC, like new_york_now does
+    assert run_clock({"THESIS_SCHEDULED_AT": "2026-12-01T11:30:00Z"}, started.replace(tzinfo=None)) == due
+
+
+def test_last_closed_trading_day() -> None:
+    from market_time import last_closed_trading_day
+
+    def at(*args: int) -> datetime:
+        return datetime(*args, tzinfo=timezone.utc)
+
+    assert last_closed_trading_day(at(2026, 12, 2, 11, 30)).isoformat() == "2026-12-01"  # 06:30 Wed
+    assert last_closed_trading_day(at(2026, 12, 2, 9, 17)).isoformat() == "2026-12-01"  # 04:17 Wed
+    assert last_closed_trading_day(at(2026, 12, 2, 21, 0)).isoformat() == "2026-12-01"  # 16:00 Wed, not done
+    assert last_closed_trading_day(at(2026, 12, 2, 22, 0)).isoformat() == "2026-12-02"  # 17:00 Wed
+    assert last_closed_trading_day(at(2026, 12, 5, 22, 0)).isoformat() == "2026-12-04"  # Saturday
+    assert last_closed_trading_day(at(2026, 11, 26, 23, 0)).isoformat() == "2026-11-25"  # Thanksgiving

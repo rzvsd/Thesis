@@ -16,6 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,18 +111,30 @@ fun ReportHostFrame(
     page: @Composable (Modifier) -> Unit,
 ) {
     val p = LocalThesisPalette.current
+    // Phone test D-04: after HOME during a load and back, the bar sometimes came back blank while its buttons still
+    // took taps. The page's WebView painted over it. Now the page is clipped to its own box, the bar is drawn last
+    // (above the page), and it is redrawn each time the screen resumes.
+    val resumes = rememberResumeCount()
     Column(modifier.fillMaxSize().background(p.bg).padding(padding.exceptTop())) {
-        Column(Modifier.fillMaxWidth().background(p.surface)) {
+        Column(
+            Modifier
+                .zIndex(1f)
+                .fillMaxWidth()
+                .graphicsLayer { }
+                .background(p.surface),
+        ) {
             Spacer(Modifier.height(padding.calculateTopPadding()))
-            ReportTopBar(
-                ticker = ticker,
-                onBack = onBack,
-                following = following,
-                onFollowChange = onFollowChange,
-                onOverflow = onOverflow,
-            )
+            key(resumes) {
+                ReportTopBar(
+                    ticker = ticker,
+                    onBack = onBack,
+                    following = following,
+                    onFollowChange = onFollowChange,
+                    onOverflow = onOverflow,
+                )
+            }
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             page(Modifier.fillMaxSize())
             PageLoadingLayer(loaded = pageLoaded, progress = progress)
             ReportDock(
@@ -123,6 +145,33 @@ fun ReportHostFrame(
             overlays()
         }
     }
+}
+
+/**
+ * How many times the screen has come back from the background (ON_STOP, then ON_RESUME) since it was composed. Keying the report bar on it
+ * redraws the bar from scratch on return from HOME, so a bar the system left unpainted is drawn again (D-04).
+ */
+@Composable
+private fun rememberResumeCount(): Int {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var count by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycle) {
+        var stopped = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> stopped = true
+                // Only a return from the background counts, not the first resume this observer sees.
+                Lifecycle.Event.ON_RESUME -> if (stopped) {
+                    stopped = false
+                    count++
+                }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return count
 }
 
 /**

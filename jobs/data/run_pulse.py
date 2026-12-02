@@ -40,6 +40,7 @@ from earnings_calendar import calendar_earnings_response  # noqa: E402
 from first_party import FIRST_PARTY_CONTEXT_SOURCE_BY_TICKER, first_party_context_response  # noqa: E402
 from joblog import log  # noqa: E402
 from market_tape import market_tape_response  # noqa: E402
+from market_time import run_clock  # noqa: E402
 from news_ingest import news_response, news_window  # noqa: E402
 from news_store import with_stored_news  # noqa: E402
 from official import official_company_response, official_macro_response  # noqa: E402
@@ -139,7 +140,7 @@ def build_body(now: datetime | None = None, env: Mapping[str, str] | None = None
 
 def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
     api = client or ApiClient.from_env(env)
-    body = build_body(now, env)
+    body = build_body(now or run_clock(env), env)
     inputs = body["inputs"]
     if not fixture_mode(env):
         # Store what was just read and take the whole window back from the news store (audit NG8), so the

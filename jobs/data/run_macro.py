@@ -13,7 +13,7 @@ from typing import Any, Mapping
 
 from api_client import ApiClient
 from joblog import log
-from market_time import previous_us_trading_day
+from market_time import previous_us_trading_day, run_clock
 from official import official_macro_response
 from script_main import run
 from source_common import fixture_mode
@@ -28,7 +28,7 @@ def build_body(now: datetime | None = None, env: Mapping[str, str] | None = None
 
 def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
     api = client or ApiClient.from_env(env)
-    body = build_body(now, env)
+    body = build_body(now or run_clock(env), env)
     observations = body["macro"]["data"].get("observations", [])
     log("INFO", "Macro payload built", market_date=body["market_date"], observations=len(observations),
         fixture_mode=fixture_mode(env))

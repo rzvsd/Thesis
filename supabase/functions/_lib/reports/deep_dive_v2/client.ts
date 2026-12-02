@@ -12,9 +12,9 @@
 //      moves `[data-dd="marker"]` groups and shows `[data-dd-when="price"]` or `[data-dd-when="noprice"]`.
 // Marker contract: <g data-dd="marker" data-min data-max data-x0 data-x1 [data-x]> where [data-min, data-max] is
 // the axis domain drawn from x0 to x1 (viewBox units). The client sets transform="translate(X - data-x, 0)" with
-// X the price mapped (clamped) into [x0, x1]. A price off the axis keeps the marker at the edge and its
-// [data-dd="marker-text"] label gains an arrow pointing off the axis ("Your price ->"), so the chart never shows it
-// as the edge value. So either draw the marker's children around x = 0 and omit data-x,
+// X the price mapped (clamped) into [x0, x1]. A price off the axis keeps the marker's label at the edge, hides its
+// line (which sat on the range labels, phone test D-08) and the label names the price with an arrow pointing off
+// the axis ("Your price $280.00 ->"), so the chart never shows it as the edge value. So either draw the marker's children around x = 0 and omit data-x,
 // or draw them at the server's price position and set data-x to that position.
 // The math is identical to dcf.ts (valuePerShare and the impliedGrowth bisection, same operation order).
 // The texts match priceTexts() below, so the server can render the same initial state.
@@ -58,7 +58,8 @@ function texts(D,p){var o={pe:NP,gap:NP,cls:"",implied:NP,price:""};if(!isF(p)||
 var e=D&&D.eps,b=D&&D.scenarios?D.scenarios.base:null,x;o.price="$"+grp(p,2);
 o.pe=isF(e)&&e>0?grp(p/e,1)+"x":NA;
 if(isF(b)){x=(b/p-1)*100;var z=Number(Math.abs(x).toFixed(0))===0;o.cls=z?"":x<0?"dn":"up";
-o.gap=(z?"":x<0?MI:"+")+grp(x,0)+"% to the base value ("+(neg(b,0)?MI:"")+"$"+grp(b,0)+")"}else o.gap=NA;
+o.gap=b>0&&x<=-99.5?"The base value ("+"$"+grp(b,0)+") is under 1% of this price":
+(z?"":x<0?MI:"+")+grp(x,0)+"% to the base value ("+(neg(b,0)?MI:"")+"$"+grp(b,0)+")"}else o.gap=NA;
 x=D&&D.dcf?ig(D.dcf,p):null;o.implied=x===null?NA:(neg(x,1)?MI:"")+grp(x,1)+"% a year";return o}
 `;
 
@@ -92,15 +93,22 @@ var inp=d.querySelector('input[data-dd="price"]');
 function rd(){if(!inp)return isF(D.price)&&D.price>0?D.price:null;var s=String(inp.value||"").replace(/[$,\s]/g,"");
 if(s==="")return null;var v=Number(s);return isF(v)&&v>0?v:null}
 function put(s,t){qa(s).forEach(function(el){el.textContent=t})}
-function upd(){var p=rd(),o=texts(D,p),has=p!==null;put('[data-dd="pe"]',o.pe);put('[data-dd="implied"]',o.implied);
+var bad="That is not a price. Type a number above 0, such as 190.50.";
+function upd(){var p=rd(),o=texts(D,p),has=p!==null,typed=!!inp&&String(inp.value||"").trim()!=="";
+qa("[data-dd-when]").forEach(function(el){if(el.getAttribute("data-dd-when")!=="noprice")return;
+if(el.getAttribute("data-dd-text")===null)el.setAttribute("data-dd-text",el.textContent);
+el.textContent=!has&&typed?bad:el.getAttribute("data-dd-text")});
+if(inp){if(!has&&typed)inp.setAttribute("aria-invalid","true");else inp.removeAttribute("aria-invalid")}
+put('[data-dd="pe"]',o.pe);put('[data-dd="implied"]',o.implied);
 put('[data-dd="price-text"]',o.price);qa('[data-dd="gap"]').forEach(function(el){el.textContent=o.gap;
 el.classList.toggle("up",o.cls==="up");el.classList.toggle("dn",o.cls==="dn")});
 qa('[data-dd="marker"]').forEach(function(g){var f=function(a){return parseFloat(g.getAttribute(a))},mn=f("data-min"),
 mx=f("data-max"),x0=f("data-x0"),x1=f("data-x1"),bx=f("data-x")||0;
 if(!has||!isF(mn)||!isF(mx)||!(mx>mn)||!isF(x0)||!isF(x1)){g.setAttribute("display","none");return}
 var x=x0+(Math.min(mx,Math.max(mn,p))-mn)/(mx-mn)*(x1-x0);g.setAttribute("transform","translate("+Math.round((x-bx)*100)/100+",0)");
-var t=g.querySelector('[data-dd="marker-text"]');if(t){t.textContent=p>mx?"Your price \u2192":p<mn?"\u2190 Your price":"Your price";
-t.setAttribute("text-anchor",p>mx?"end":p<mn?"start":"middle")}
+var off=p>mx?1:p<mn?-1:0,ln=g.querySelector('[data-dd="marker-line"]');if(ln){if(off)ln.setAttribute("display","none");else ln.removeAttribute("display")}
+var t=g.querySelector('[data-dd="marker-text"]');if(t){t.textContent=off>0?"Your price "+o.price+" \u2192":off<0?"\u2190 Your price "+o.price:"Your price";
+t.setAttribute("text-anchor",off>0?"end":off<0?"start":"middle")}
 g.removeAttribute("display")});
 qa("[data-dd-when]").forEach(function(el){if((el.getAttribute("data-dd-when")==="price")===has)el.removeAttribute("hidden");
 else el.setAttribute("hidden","")})}
@@ -111,7 +119,7 @@ if(inp){inp.addEventListener("input",upd);inp.addEventListener("change",upd)}upd
 export const CLIENT_JS: string = `(function(){"use strict";${CLIENT_CORE_JS}${CLIENT_DOM_JS}})();`;
 
 /** base64(sha256(CLIENT_JS)), for `script-src 'sha256-<this>'`. Checked by client_test.ts. */
-export const CLIENT_JS_SHA256 = "HKSQoit0C4ARNkCB9ElPwmoZ8KyA+TzaQLvyzRSshFM=";
+export const CLIENT_JS_SHA256 = "P2YuZhhZgkf+eHVg4e5w92ltKFXzpb9aWlN/cbihwVg=";
 
 /** The CSP header value for the share page. */
 export const SHARE_PAGE_CSP: string = `default-src 'none'; script-src 'sha256-${CLIENT_JS_SHA256}'; ` +
@@ -159,9 +167,12 @@ export function priceTexts(data: ClientData | null, price: number | null): Price
     const x = (base / price - 1) * 100;
     const zero = Number(Math.abs(x).toFixed(0)) === 0;
     o.gapClass = zero ? "" : x < 0 ? "dn" : "up";
-    o.gap = (zero ? "" : x < 0 ? MINUS : "+") + grp(x, 0) + "% to the base value (" +
-      (neg(base, 0) ? MINUS : "") +
-      "$" + grp(base, 0) + ")";
+    // A price so high that the gap would round to -100% (phone test: 99999 read "-100% to base") says so instead.
+    o.gap = base > 0 && x <= -99.5
+      ? "The base value ($" + grp(base, 0) + ") is under 1% of this price"
+      : (zero ? "" : x < 0 ? MINUS : "+") + grp(x, 0) + "% to the base value (" +
+        (neg(base, 0) ? MINUS : "") +
+        "$" + grp(base, 0) + ")";
   } else o.gap = NA_TEXT;
   const g = data?.dcf ? impliedGrowth(data.dcf, price) : null;
   o.implied = g === null ? NA_TEXT : (neg(g, 1) ? MINUS : "") + grp(g, 1) + "% a year";

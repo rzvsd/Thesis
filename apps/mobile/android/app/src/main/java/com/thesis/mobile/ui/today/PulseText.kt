@@ -38,10 +38,28 @@ object PulseText {
     private val DayMonth = DateTimeFormatter.ofPattern("d MMM", Locale.US)
     private val MonthYear = DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
 
+    /**
+     * "AAPL: revenue grew 8%", without naming the ticker twice when the sentence already starts with it (phone test,
+     * Today: "AAPL: AAPL thesis: ..."). Case-sensitive: tickers are upper case, so "A strong quarter" under ticker A
+     * or "On guidance" under ON still gets its ticker.
+     */
+    fun tickerLine(ticker: String, sentence: String): String {
+        val t = ticker.trim()
+        val body = sentence.trim()
+        if (t.isEmpty()) return body
+        val upper = t.uppercase()
+        val next = body.getOrNull(upper.length)
+        // A one-letter ticker repeats only as "A:" ("A strong quarter" is the article).
+        val repeats = body.startsWith(upper) && next?.isLetterOrDigit() != true && (upper.length > 1 || next == ':')
+        return if (repeats) body else "$t: $body"
+    }
+
     /** One body, cleaned: residue removed, units and dates readable, whitespace collapsed. */
     fun clean(raw: String?): String {
         var s = raw?.replace(Whitespace, " ")?.trim().orEmpty()
         if (s.isEmpty()) return s
+        // Issues built before the server copy changed (phone test, Today smaller issues: pipeline jargon).
+        s = s.replace(BoundedContextNone, "No news headlines came in for this issue.")
         s = s.replace(SnakeParen, "")
         s = s.replace(PressureTag, "")
         s = s.replace(PressureParen, "")
@@ -127,6 +145,8 @@ object PulseText {
     private val EventKind = Regex("\\(([a-z]+(?:_[a-z]+)+)\\)")
 
     // Pipeline wording in coverage notes, read as reader copy (principle 11: honest, but in the reader's terms).
+    private val BoundedContextNone = Regex("(?i)no bounded context headlines were available for this (?:cycle|run|issue)\\.?")
+
     private val NoteRewrites = listOf(
         Regex("(?i)^issuer filing coverage (?:this cycle|for this run|in this run)\\s*:") to "Filings covered in this issue:",
         Regex("(?i)\\s+(?:are|is) optional in M\\d+ and\\b") to "",

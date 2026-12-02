@@ -333,6 +333,7 @@ private fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         // History on the Research stack (5.12 "See all"); the root lists only the three latest.
         onSeeAllHistory = actions::onOpenHistory,
         suggestions = state.tickers,
+        suggestionsQuery = state.tickersQuery,
         watchlist = state.watchlist,
         companyNames = state.companyNames,
         filingPeriods = state.filingPeriods,
@@ -811,7 +812,7 @@ private fun ShellContentScope.DeepDiveScreenFor(
     val symbol = ticker?.trim()?.uppercase()?.ifBlank { null }
     val following = symbol != null && state.watchlist.any { it.equals(symbol, ignoreCase = true) }
     val onFollowChange: ((Boolean) -> Unit)? = symbol?.let { t ->
-        { on: Boolean -> if (on) actions.onAddName(t) else actions.onUnfollowName(t) }
+        { on: Boolean -> actions.onSetFollowing(t, on) }
     }
     DeepDiveScreen(
         report = report,

@@ -31,6 +31,8 @@ export interface Card {
   table?: string;
   span2?: boolean;
   notseen?: boolean;
+  /** For a [notseen] card: what it will show and where that comes from (plain text). */
+  later?: { what: string; source: string };
 }
 
 export interface Chapter {
@@ -238,21 +240,18 @@ export function tbl(caption: string, head: string[], rows: string[][]): string {
   return table({ caption, head, rows }).replace('<details class="tbl">', '<details class="tbl stack">');
 }
 
-const PHASE_NAMES: Record<number, string> = { 1: "Phase 1", 2: "Phase 2", 3: "Phase 3", 4: "Phase 4" };
-
-export function phaseTag(n: number): string {
-  return `<span class="phase p${n}"><i></i>${PHASE_NAMES[n] ?? "Phase " + n}</span>`;
-}
-
-/** A card for data a later phase adds: names the data and the phase, shows no numbers. */
-export function notSeen(id: string, title: string, what: string, source: string, phase: number): Card {
+/**
+ * A card for data this report does not have yet: names the data and where it will come from, shows no numbers.
+ * The page lists these at the end of their chapter ("Not in this report yet"), never as empty chart frames, and
+ * never with internal roadmap words (phone test smaller issues). [_phase] is kept for the callers' records only.
+ */
+export function notSeen(id: string, title: string, what: string, source: string, _phase: number): Card {
   return {
     id,
     title,
     notseen: true,
-    html: `<div class="ns-row"><span class="ns-tag">Not seen yet</span>${phaseTag(phase)}</div><p>${
-      esc(what)
-    } <b>${esc(source)}</b></p>`,
+    later: { what, source },
+    html: `<p>${esc(what)} <b>${esc(source)}</b></p>`,
   };
 }
 

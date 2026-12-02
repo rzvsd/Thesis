@@ -69,7 +69,7 @@ import com.thesis.mobile.ui.theme.heroOf
 
 /*
  * Bars (docs/app-redesign/DESIGN-DIRECTION.md, section 3 #3, #4, #37, #48 and 5.13). Bars draw the page bitmap in
- * window coordinates at 92% plus a hairline, so they never cut a hard rectangle through the glow.
+ * window coordinates (opaque, BAR_ALPHA) plus a hairline, so they never cut a hard rectangle through the glow.
  */
 
 /**
@@ -78,7 +78,7 @@ import com.thesis.mobile.ui.theme.heroOf
  * [collapsed] (the ScreenHeader has scrolled away) unless [titleAlwaysVisible]. Right: [actions] (at most two icon
  * actions plus the avatar on root tabs).
  *
- * At rest the bar is transparent; when [collapsed] the background bitmap @ 92% (opaque when [overHero]) and the
+ * At rest the bar is transparent; when [collapsed] the background bitmap (opaque) and the
  * `line` hairline fade in over 200 ms, and the title crossfades. [overHero]: while a HeroBand is under it (not collapsed) the bar reads the hero
  * palette (heroInk icons, no fill) and crossfades to the page palette when it collapses.
  */
@@ -241,7 +241,7 @@ data class BottomBarItem(
 )
 
 /**
- * The bottom bar (#4): background bitmap @ 92% with a top hairline; items are a 24 dp glyph over a `navLabel`, with
+ * The bottom bar (#4): background bitmap (opaque) with a top hairline; items are a 24 dp glyph over a `navLabel`, with
  * no indicator. Selected: the filled glyph and label in `ink`; unselected: outlined glyph and label in `muted`;
  * crossfade 150 ms. [selectedKey] = null when You (a modal destination) is open. Tabs for TalkBack.
  */
@@ -327,7 +327,7 @@ fun defaultBottomBarItems(inboxHasNew: Boolean = false): List<BottomBarItem> = l
 )
 
 /**
- * Sticky run bar (#37): background bitmap @ 92% with a top hairline, one full-width PrimaryButton and an optional
+ * Sticky run bar (#37): background bitmap (opaque) with a top hairline, one full-width PrimaryButton and an optional
  * caption above it ("2 selected"). Slides up (`Enter`) when [visible] turns true. The button keeps its place while
  * [loading].
  */

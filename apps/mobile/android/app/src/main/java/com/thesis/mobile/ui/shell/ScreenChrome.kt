@@ -28,7 +28,7 @@ import com.thesis.mobile.ui.theme.ThesisSpace
  * What one screen's chrome shows (DESIGN-DIRECTION 2.7 and 4.4 "Top bar: scroll under"):
  *
  * - [collapsed]: content has scrolled more than [COLLAPSE_AFTER] under the top bar, so the bar shows its
- *   background (the page bitmap at 92%) and its hairline. Measured by [nestedScroll] on the entry's content, so
+ *   background (the page bitmap, opaque) and its hairline. Measured by [nestedScroll] on the entry's content, so
  *   screens need no wiring: any `LazyColumn` or `verticalScroll` inside reports through nested scroll.
  * - [overHero]: the screen opens on a HeroBand that runs under the status bar and the top bar ([HeroUnderBars]),
  *   and it has not collapsed yet. The top bar then reads the hero palette, and the status bar gets light icons in
@@ -140,7 +140,7 @@ fun HeroUnderBars(collapsed: Boolean? = null) {
 /**
  * The shell's [PaddingValues] for an entry, without the top: a screen whose content scrolls under the top bar
  * (4.4 "Top bar: scroll under") pads its container with this and puts `calculateTopPadding()` into its list's
- * `contentPadding`, so rows pass under the bar's 92% background instead of being clipped at its bottom edge.
+ * `contentPadding`, so rows pass under the bar's background instead of being clipped at its bottom edge.
  */
 @Composable
 @ReadOnlyComposable

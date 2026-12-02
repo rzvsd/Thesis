@@ -238,3 +238,134 @@ def test_guard_writes_github_output(tmp_path: Path) -> None:
     guard.main({"GITHUB_EVENT_NAME": "schedule", "GITHUB_OUTPUT": str(output)}, utc(2026, 1, 14, 10, 30))
     guard.main({"GITHUB_EVENT_NAME": "schedule", "GITHUB_OUTPUT": str(output)}, utc(2026, 1, 14, 11, 30))
     assert output.read_text() == "run=false\nrun=true\n"
+
+
+# ------------------------------------------------------------------ late scheduled runs
+# GitHub started the 1 Dec runs at 08:11 and 09:17 UTC on 2 Dec (about 22 hours late), and the old
+# start-time check skipped both. The guard now judges a scheduled run by when its cron was due.
+
+
+@pytest.mark.parametrize(
+    "now,schedule,expected,due",
+    [
+        # winter (EST): the 11:30 UTC cron owns the day, however late it starts
+        (utc(2026, 12, 2, 9, 17), WINTER, True, utc(2026, 12, 1, 11, 30)),
+        (utc(2026, 12, 2, 8, 11), SUMMER, False, None),
+        (utc(2026, 11, 30, 23, 35), WINTER, True, utc(2026, 11, 30, 11, 30)),
+        (utc(2026, 12, 1, 0, 13), SUMMER, False, None),
+        (utc(2026, 11, 24, 20, 46), WINTER, True, utc(2026, 11, 24, 11, 30)),
+        # summer (EDT): the 10:30 UTC cron owns the day
+        (utc(2026, 7, 15, 22, 0), SUMMER, True, utc(2026, 7, 15, 10, 30)),
+        (utc(2026, 7, 16, 9, 0), SUMMER, True, utc(2026, 7, 15, 10, 30)),
+        (utc(2026, 7, 15, 22, 0), WINTER, False, None),
+        # Friday's cron started on Saturday or Monday morning still belongs to Friday
+        (utc(2026, 12, 5, 14, 0), WINTER, True, utc(2026, 12, 4, 11, 30)),
+        (utc(2026, 12, 7, 6, 0), WINTER, True, utc(2026, 12, 4, 11, 30)),
+        # DST change days: the due time decides the season
+        (utc(2026, 3, 9, 20, 0), SUMMER, True, utc(2026, 3, 9, 10, 30)),
+        (utc(2026, 3, 9, 20, 0), WINTER, False, None),
+        (utc(2026, 11, 2, 20, 0), WINTER, True, utc(2026, 11, 2, 11, 30)),
+        (utc(2026, 11, 2, 20, 0), SUMMER, False, None),
+        # on time still works
+        (utc(2026, 12, 2, 11, 30), WINTER, True, utc(2026, 12, 2, 11, 30)),
+    ],
+)
+def test_guard_runs_late_season_cron(now: datetime, schedule: str, expected: bool, due: datetime | None) -> None:
+    run, _reason, got_due = guard.decide_run({"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": schedule}, now)
+    assert run is expected
+    assert got_due == due
+
+
+def test_guard_one_working_run_per_due_day() -> None:
+    """Each weekday's two crons, started at any delay under a day, give exactly one run per due day."""
+    from datetime import timedelta
+
+    for season_day, season in ((utc(2026, 12, 1), WINTER), (utc(2026, 7, 14), SUMMER)):
+        due_days: list[datetime] = []
+        for cron in (SUMMER, WINTER):
+            hour = 10 if cron == SUMMER else 11
+            for delay_minutes in range(0, 23 * 60, 37):
+                start = season_day.replace(hour=hour, minute=30) + timedelta(minutes=delay_minutes)
+                run, _reason, due = guard.decide_run({"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": cron}, start)
+                assert run is (cron == season)
+                if run:
+                    assert due is not None
+                    due_days.append(due)
+        assert {due.date() for due in due_days} == {season_day.date()}
+
+
+def test_guard_unknown_schedule_falls_back_to_start_time() -> None:
+    env = {"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": "0 3 * * *"}
+    assert guard.decide_run(env, utc(2026, 12, 2, 22, 0))[0] is False
+    assert guard.decide_run(env, utc(2026, 12, 2, 12, 0))[0] is True
+
+
+def test_guard_writes_due_time_to_github_env(tmp_path: Path) -> None:
+    output = tmp_path / "out.txt"
+    github_env = tmp_path / "env.txt"
+    base = {"GITHUB_EVENT_NAME": "schedule", "GITHUB_OUTPUT": str(output), "GITHUB_ENV": str(github_env)}
+    guard.main({**base, "SCHEDULE": SUMMER}, utc(2026, 12, 2, 8, 11))
+    guard.main({**base, "SCHEDULE": WINTER}, utc(2026, 12, 2, 9, 17))
+    assert output.read_text() == "run=false\nrun=true\n"
+    assert github_env.read_text() == "THESIS_SCHEDULED_AT=2026-12-01T11:30:00Z\n"
+
+
+def test_guard_manual_run_writes_no_due_time(tmp_path: Path) -> None:
+    github_env = tmp_path / "env.txt"
+    guard.main({"GITHUB_EVENT_NAME": "workflow_dispatch", "FORCE": "true", "GITHUB_ENV": str(github_env)},
+               utc(2026, 12, 2, 20, 0))
+    assert not github_env.exists()
+
+
+def test_late_run_uses_due_day_dates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run due Tue 1 Dec 06:30 New York but started at 04:17 New York on 2 Dec fills the 1 Dec day."""
+    import run_macro
+    import run_pulse
+    import run_prices
+    from market_time import run_clock
+
+    started = utc(2026, 12, 2, 9, 17)
+    env = {"THESIS_SCHEDULED_AT": "2026-12-01T11:30:00Z", "DATA_OPENBB_FIXTURE_MODE": "true"}
+    clock = run_clock(env, started)
+    assert clock == utc(2026, 12, 1, 11, 30)
+    assert run_macro.build_body(clock, env)["market_date"] == "2026-11-30"
+    window = pulse_cycle_window(clock)
+    assert window["cycle_start"] == "2026-11-30T11:30:00.000Z"
+    assert window["cycle_end"] == "2026-12-01T11:30:00.000Z"
+    # the entry points read the variable themselves when no time is passed in
+    import market_time
+
+    monkeypatch.setattr(market_time, "now_utc", lambda: started)
+    pulse_bodies: list[Any] = []
+    monkeypatch.setattr(run_pulse, "build_body", lambda now, _env: pulse_bodies.append(now) or 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        run_pulse.main(make_client(lambda *_: (200, {}))[0], None, env)
+    assert pulse_bodies == [utc(2026, 12, 1, 11, 30)]
+    macro_client, macro_calls = make_client(lambda *_: (200, {"status": "created"}))
+    assert run_macro.main(macro_client, None, env) == 0
+    assert macro_calls.calls[0]["body"]["market_date"] == "2026-11-30"
+    # prices read live closes, so they keep the real clock: at 04:17 on 2 Dec the last close is 1 Dec
+
+    def handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
+        return (200, {"tickers": ["AAPL"]}) if method == "GET" else (200, {"status": "ok"})
+
+    client, transport = make_client(handler)
+    assert run_prices.main(client, None, env) == 0
+    assert [call["body"]["market_date"] for call in transport.calls if call["method"] == "POST"] == ["2026-12-01"]
+
+
+def test_guard_delay_of_a_day_or_more_is_filed_under_the_next_day() -> None:
+    """Documented limit: with no record of past runs, a start after the next weekday's due time
+    belongs to that next day. Seen delays are 9-22 hours."""
+    env = {"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": WINTER}
+    assert guard.decide_run(env, utc(2026, 12, 2, 11, 29))[2] == utc(2026, 12, 1, 11, 30)
+    assert guard.decide_run(env, utc(2026, 12, 2, 12, 0))[2] == utc(2026, 12, 2, 11, 30)
+    # Friday's run started Monday before 11:30 UTC is still Friday's
+    assert guard.decide_run(env, utc(2026, 12, 7, 11, 29))[2] == utc(2026, 12, 4, 11, 30)
+
+
+def test_guard_skipped_run_writes_no_due_time(tmp_path: Path) -> None:
+    github_env = tmp_path / "env.txt"
+    guard.main({"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": SUMMER, "GITHUB_ENV": str(github_env)},
+               utc(2026, 12, 2, 8, 11))
+    assert not github_env.exists()

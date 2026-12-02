@@ -51,7 +51,7 @@ import kotlin.math.sin
  *
  * It is rasterised once per (window size, palette) into an ImageBitmap held by a [PageBackgroundCache]. Every
  * ThesisScreen paints it opaque from that bitmap, and the bars (collapsed top bar, sticky ChapterPills, bottom bar,
- * RunBar, DayHeader) draw the same bitmap in window coordinates at 92%, so there is no seam through the glow.
+ * RunBar, DayHeader) draw the same bitmap in window coordinates (opaque, BAR_ALPHA), so there is no seam through the glow.
  */
 
 /**
@@ -148,8 +148,8 @@ enum class BarHairline { None, Top, Bottom }
 /**
  * Bar background: the page bitmap under this node at [opacity] (default [ThesisSurface.BAR_ALPHA]), plus a `line`
  * hairline. [visible] (0..1, read in the draw phase) fades both in, for the top bar that is transparent at rest.
- * Without a cache it falls back to `bg` at the same alpha. Pass [opacity] = 1 where the bar can sit over a HeroBand:
- * at 92% the band's white title ghosts through the light bar as readable text, not as glow.
+ * Without a cache it falls back to `bg` at the same alpha. Bars are opaque by default (T-05): at 92% text under
+ * the bar ghosted through as readable text, not as glow.
  *
  * [palette] is the page palette the bitmap is drawn with (default: the provided one). A bar that provides a hero
  * palette to its content passes the page palette here, so the one shared bitmap is never rebuilt in hero colours

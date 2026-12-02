@@ -176,8 +176,11 @@ export function mapFearGreedSnapshot(row: Row): FearGreedSnapshot {
     market_date: asDateString(row.market_date),
     score: Number(row.score),
     label: String(row.label) as FearGreedSnapshot["label"],
-    sub_scores: Array.isArray(row.sub_scores) ? (row.sub_scores as FearGreedSnapshot["sub_scores"]) : [],
-    missing_inputs: asStringArray(row.missing_inputs),
+    // The evaluator store writes these jsonb columns as JSON text (JSON.stringify + $n::jsonb through postgres.js),
+    // so a row can hold a jsonb string instead of an array. Read both, as the evaluator's own mapFearGreed does:
+    // reading only arrays dropped every input and the app showed a made-up "Balanced, 50" (phone test T-07).
+    sub_scores: asJsonArray(row.sub_scores) as FearGreedSnapshot["sub_scores"],
+    missing_inputs: asStringArray(asJsonArray(row.missing_inputs)),
     calculated_at: asIsoString(row.calculated_at) ?? now(),
   };
 }

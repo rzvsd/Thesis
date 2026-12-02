@@ -13,7 +13,7 @@ Deno.test("later-phase chapters keep their place with Not seen yet cards and no 
     assertStringIncludes(ch.verdict.lead, "Not seen yet");
     assertRefsLocal(ch);
   }
-  assertStringIncludes(action(c).cards[0].html, "no licensed price data for this date");
+  assertStringIncludes(action(c).cards[0].html, "no price data for this date");
 });
 
 Deno.test("links shows legacy relationship names only, escaped", () => {
