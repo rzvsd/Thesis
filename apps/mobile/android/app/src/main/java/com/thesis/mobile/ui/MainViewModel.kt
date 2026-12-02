@@ -82,6 +82,7 @@ import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -2439,6 +2440,10 @@ class MainViewModel(
 
     private suspend fun clearLocalSession(message: String, authStatus: AuthStatus) {
         PrefetchScheduler.cancel(getApplication<Application>().applicationContext)
+        // Stop a background summary read first, so it can't write the old account's summaries back after the clear.
+        summaryRefetchJob?.cancelAndJoin()
+        summaryRefetchJob = null
+        summaryRefetchFailed.clear()
         cacheStore.clearAll()
         sessionStore.clearLastViewedReport()
         sessionStore.clearReportOpens()
