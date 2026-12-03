@@ -83,7 +83,7 @@ export async function listWatchlistCompanies(userId: string): Promise<Record<str
   const rows = await db()`
     select w.ticker, r.company_name
       from watchlists w
-      join ticker_registry r on upper(r.symbol) = w.ticker
+      join ticker_registry r on r.symbol = w.ticker
      where w.user_id = ${userId}
        and coalesce(trim(r.company_name), '') <> ''`;
   const out: Record<string, string> = {};

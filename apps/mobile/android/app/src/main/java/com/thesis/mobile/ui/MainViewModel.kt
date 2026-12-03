@@ -2126,8 +2126,11 @@ class MainViewModel(
             return
         }
         val normalized = ticker.trim().uppercase()
-        // A refused add puts the ticker back in the Names field with the reason under it (phone re-test N-05).
-        withAuthorizedCall(onError = { error -> publish(state.copy(watchlistAddFailure = addFailureFor(normalized, error))) }) {
+        // A refused add from the Names field ([announce] false) puts the ticker back in that field with the reason under
+        // it, in place of the snackbar (phone re-test N-05). Follows from elsewhere keep the snackbar and leave the field.
+        withAuthorizedCall(onError = { error ->
+            if (!announce) publish(state.copy(message = null, watchlistAddFailure = addFailureFor(normalized, error)))
+        }) {
             val items = client.addWatchlistTicker(
                 state.apiBaseUrl,
                 requireTokens().accessToken,
@@ -3326,6 +3329,9 @@ class MainViewModel(
 
     override fun onAddName(ticker: String) = addWatchlistTicker(ticker)
     override fun onAddNameFromBoard(ticker: String) = addWatchlistTicker(ticker, announce = false)
+    override fun onAddFailureShown() {
+        if (state.watchlistAddFailure != null) publish(state.copy(watchlistAddFailure = null))
+    }
     override fun onRemoveName(ticker: String) = removeWatchlistTicker(ticker)
     override fun onUnfollowName(ticker: String) = removeWatchlistTicker(ticker, announce = true)
     override fun onSetFollowing(ticker: String, on: Boolean) = setFollowing(ticker, on)

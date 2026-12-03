@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -687,6 +688,8 @@ fun NamesScreen(
     removeFailure: RemoveFailure? = null,
     /** The last follow that failed: its ticker comes back in the add field with the reason. */
     addFailure: AddFailure? = null,
+    /** Called once [addFailure] is shown, so a later visit to the board does not show it again. */
+    onAddFailureShown: () -> Unit = {},
     initialSegment: Int = 0,
     /** One-shot from another screen (Home's empty "Add a name"): the Board shows with its add field focused. */
     focusAddField: Boolean = false,
@@ -787,6 +790,7 @@ fun NamesScreen(
                     onShowUndo = onShowUndo,
                     removeFailure = removeFailure,
                     addFailure = addFailure,
+                    onAddFailureShown = onAddFailureShown,
                     focusAddField = focusAddField,
                     openImport = openImport,
                     onRequestHandled = onRequestHandled,
@@ -903,6 +907,7 @@ private fun Board(
     onShowUndo: (suspend (String, String) -> Boolean)?,
     removeFailure: RemoveFailure? = null,
     addFailure: AddFailure? = null,
+    onAddFailureShown: () -> Unit = {},
     focusAddField: Boolean = false,
     openImport: Boolean = false,
     onRequestHandled: () -> Unit = {},
@@ -966,6 +971,8 @@ private fun Board(
             inputError = failed.message
             haptics.reject()
         }
+        // Consumed: leaving the board and coming back must not bring an old refusal back.
+        onAddFailureShown()
     }
 
     fun endSelection() {
@@ -1138,7 +1145,8 @@ private fun Board(
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = ThesisSpace.gutter),
+                                    .padding(horizontal = ThesisSpace.gutter)
+                                    .selectableGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(Kit.chipGap),
                                 verticalArrangement = Arrangement.spacedBy(Kit.chipGap),
                             ) {

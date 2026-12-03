@@ -421,6 +421,7 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         onRequestHandled = navigator::clearNamesRequests,
         removeFailure = state.watchlistRemoveFailure,
         addFailure = state.watchlistAddFailure,
+        onAddFailureShown = actions::onAddFailureShown,
     )
     CompareWithPicker(compareWith, onDismiss = { compareWith = null })
 }
@@ -500,19 +501,14 @@ private fun ShellContentScope.InboxRoot(padding: PaddingValues) {
 /** Search (5.27, modal): the query lives with the entry; results come from the ViewModel's search. */
 @Composable
 private fun ShellContentScope.SearchEntry(padding: PaddingValues) {
-    var query by rememberSaveable { mutableStateOf(state.searchResults?.query.orEmpty()) }
-    // Set when a result opens. Coming back from it starts a fresh search: the old text left the cursor at its end, so
-    // typing AAPL after MSFT searched "MSFTAAPL" (phone re-test R-6). The query is already in Recent searches.
-    var openedResult by rememberSaveable { mutableStateOf(false) }
+    // A new Search starts empty. Opening a result closes the Search modal, and seeding from the last results put the
+    // old text back with the cursor at its end, so typing AAPL after MSFT searched "MSFTAAPL" (phone re-test R-6).
+    // The old query is in Recent searches; rememberSaveable still restores the text after process death.
+    var query by rememberSaveable { mutableStateOf("") }
     // A query restored after process death has no results in the new ViewModel: ask again, so the screen never
     // waits on a search nobody started.
     LaunchedEffect(Unit) {
-        if (openedResult) {
-            openedResult = false
-            query = ""
-        } else if (query.isNotBlank() && state.searchResults?.query != query) {
-            actions.onSearch(query)
-        }
+        if (query.isNotBlank() && state.searchResults?.query != query) actions.onSearch(query)
     }
     SearchScreen(
         query = query,
@@ -532,16 +528,9 @@ private fun ShellContentScope.SearchEntry(padding: PaddingValues) {
         companyNames = state.companyNames,
         filingPeriods = state.filingPeriods,
         notedReportIds = state.notedReportIds,
-        onOpenName = { ticker ->
-            openedResult = true
-            actions.onOpenNameIn(ticker, null, null)
-        },
-        onOpenReport = { reportId ->
-            openedResult = true
-            actions.onOpenReport(reportId)
-        },
+        onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) },
+        onOpenReport = { reportId -> actions.onOpenReport(reportId) },
         onOpenNote = { ticker, reportId ->
-            openedResult = true
             if (ticker.isNullOrBlank()) {
                 actions.onOpenReport(reportId)
             } else {
