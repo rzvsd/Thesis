@@ -188,8 +188,23 @@ android {
         )
     }
 
+    // CI test builds sign with one fixed debug keystore (secret DEBUG_KEYSTORE_BASE64, written by
+    // .github/workflows/rebuild-test-apk.yml) so each test APK installs over the previous one.
+    // Without THESIS_DEBUG_KEYSTORE the usual local debug key is used.
+    val fixedDebugKeystore = System.getenv("THESIS_DEBUG_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    if (fixedDebugKeystore != null) {
+        check(fixedDebugKeystore.isFile) { "THESIS_DEBUG_KEYSTORE points to a missing file: $fixedDebugKeystore" }
+        signingConfigs.getByName("debug") {
+            storeFile = fixedDebugKeystore
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             buildConfigField("String", "API_BASE_URL", "\"${escapeBuildString(apiBaseUrlDebug)}\"")
         }
