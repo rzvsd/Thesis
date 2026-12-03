@@ -121,9 +121,9 @@ class NameModelTest {
         val kpis = filingsKpis(f)
         assertEquals(6, kpis.size)
         assertTrue("every figure names its period", kpis.all { it.label.endsWith("FY2026") })
-        assertEquals("+200 bps", kpis[2].delta)
+        assertEquals("+2.0 points", kpis[2].delta)
         assertEquals(Tone.Favourable, kpis[2].deltaTone)
-        assertEquals("−500 bps", kpis[3].delta)
+        assertEquals("−5.0 points", kpis[3].delta)
         assertEquals("+10.0%", kpis[1].value)
         assertTrue(kpis.drop(1).all { it.reference?.contains("FY2025") == true })
     }
@@ -140,7 +140,7 @@ class NameModelTest {
         val tile = filingsKpis(f)[2]
         assertEquals("Operating margin, FY2026", tile.label)
         assertEquals("32.0%", tile.value)
-        assertEquals("+70 bps", tile.delta)
+        assertEquals("+0.7 points", tile.delta)
         assertEquals("32.0%", filingsSource(f, 2).inputs.first().second)
         // The sheet's way out to the report the figures came from (#47), only when there is one to open.
         assertTrue(filingsSource(f, 2).evidence.isEmpty())
@@ -158,7 +158,7 @@ class NameModelTest {
         )
         val tile = filingsKpis(filingsFigures(rows)!!)[2]
         assertEquals("32.0%", tile.value)
-        assertEquals("+70 bps", tile.delta)
+        assertEquals("+0.7 points", tile.delta)
     }
 
     @Test

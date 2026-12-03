@@ -312,7 +312,7 @@ fun filingsFigures(history: List<FinancialHistoryRowView>): FilingsFigures? {
     )
 }
 
-/** A margin change in basis points from two percents: 31.0 → 32.0 is "+100 bps". */
+/** A margin change in points from two percents, as the report says it: 31.0 → 32.0 is "+1.0 points". */
 private fun marginDelta(now: Double?, before: Double?): Pair<String?, Tone> {
     if (now == null || before == null) return null to Tone.Neutral
     val points = now - before
@@ -321,7 +321,7 @@ private fun marginDelta(now: Double?, before: Double?): Pair<String?, Tone> {
         points > 0 -> Tone.Favourable
         else -> Tone.Unfavourable
     }
-    return Fmt.bpsFromPoints(points) to tone
+    return Fmt.marginPoints(points) to tone
 }
 
 /** The six tiles of From the filings, in the spec's order; each names its period through the label or reference. */

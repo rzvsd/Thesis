@@ -240,6 +240,17 @@ class Fmt(
         fun bpsFromPoints(points: Double?, missing: Missing = Missing.NotDisclosed): String =
             bps(points?.let { it * 100.0 }, missing)
 
+        /**
+         * A margin change in percentage points, as the Deep Dive report writes it: marginPoints(1.04) = "+1.0 points",
+         * "−0.3 points", "0.0 points" (phone re-test 3 Dec: the company page said "+104 bps" where the report said
+         * "+1.0 points"). Rates on the tape stay in [bps].
+         */
+        fun marginPoints(points: Double?, missing: Missing = Missing.NotDisclosed): String {
+            absent(points, missing)?.let { return it }
+            val x = points!!
+            return signOf(x, 1, plus = true) + digits(abs(x), 1) + " points"
+        }
+
         /** Score changes only (macro stress, monitor score): "+6 pts", "−1 pt", "0 pts". */
         fun pts(v: Double?, missing: Missing = Missing.NotDisclosed): String {
             absent(v, missing)?.let { return it }
