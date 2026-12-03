@@ -127,6 +127,8 @@ jobs:
         env:
           THESIS_API_URL: ${{ secrets.THESIS_API_URL }}
           THESIS_INTERNAL_TOKEN: ${{ secrets.THESIS_INTERNAL_TOKEN }}
+          # Read only when the repository variable PRICE_PROVIDER names a vendor (massive).
+          PRICE_PROVIDER_API_KEY: ${{ secrets.PRICE_PROVIDER_API_KEY }}
         run: python jobs/data/run_prices.py
 
       # ---- Evaluators, in the old scheduler order (jobs/daily/daily_steps.py).
