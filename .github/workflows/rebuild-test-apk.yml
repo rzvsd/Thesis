@@ -4,6 +4,9 @@ name: rebuild-test-apk
 # Owner: M1. Needs the owner's review (AGENTS rule 7). Runs when this file or apps/mobile changes on `rebuild`.
 # Secret: GOOGLE_SERVICES_JSON (the google-services.json file from Firebase project thesis-1d5d5). It is written to
 # the app folder for the build only and never echoed. Without it the APK builds without push.
+# Secret: DEBUG_KEYSTORE_BASE64 (base64 of one fixed Android debug keystore: alias androiddebugkey, passwords
+# "android"). It is written to ~/.android/debug.keystore so every test APK has the same signature and installs over
+# the previous one with `adb install -r`. Never commit the keystore. Without it the runner makes a new random key.
 # The APK is kept 7 days as the run's artifact "thesis-test-apk".
 on:
   push:
@@ -53,6 +56,19 @@ jobs:
             exit 0
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON" > apps/mobile/android/app/google-services.json
+
+      - name: Write fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set. The APK gets a random key and will not install over older builds."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+          echo "Using the fixed debug keystore."
 
       - name: Build debug APK
         working-directory: apps/mobile/android
