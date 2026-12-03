@@ -361,10 +361,19 @@ internal fun recentRows(
     history: List<ReportHistoryItem>,
     continueId: String?,
     openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
-): List<ReportHistoryItem> =
-    history.filter { continueId == null || it.reportId != continueId }
+): List<ReportHistoryItem> {
+    // One row per company and kind (phone re-test R-3: two AAPL builds were listed twice, and again next to
+    // Continue reading). History keeps every build.
+    val continueKey = history.firstOrNull { it.reportId == continueId }?.let(::recentKey)
+    return history.filter { it.reportId != continueId && (continueKey == null || recentKey(it) != continueKey) }
         .sortedWith(compareByDescending<ReportHistoryItem> { openedAt(it) ?: Instant.MIN }.thenByDescending { it.createdAt })
+        .distinctBy(::recentKey)
         .take(RECENT_REPORTS_SHOWN)
+}
+
+/** A Deep Dive stands for its company; a report with no ticker (a Pulse brief) stands for itself. */
+private fun recentKey(item: ReportHistoryItem): Pair<String, String> =
+    item.type.lowercase() to (item.ticker?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: item.reportId)
 
 /** When the report was built (the server's `created_at`); the fallback for a report never opened on this device. */
 internal fun builtAt(item: ReportHistoryItem): Instant? = parseInstant(item.createdAt)

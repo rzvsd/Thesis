@@ -173,8 +173,11 @@ object NamesCopy {
 
     fun nameEyebrow(ticker: String, following: Boolean): String =
         if (following) "$ticker · In your names" else "$ticker · Not followed"
-    /** The follow toggle's label; its state is said by [FOLLOWING] / [NOT_FOLLOWING]. */
+    /** The follow toggle's label when off; its state is also said by [FOLLOWING] / [NOT_FOLLOWING]. */
     fun follow(ticker: String): String = "Follow $ticker"
+
+    /** The follow toggle's label when on, as on the report bar (phone re-test R-2: a followed name read "Follow"). */
+    fun following(ticker: String): String = "Following $ticker"
     const val FOLLOWING = "In your names"
     const val NOT_FOLLOWING = "Not followed"
     const val COPY_FIGURES = "Copy figures as table"
@@ -225,7 +228,7 @@ object NamesCopy {
     const val COPY_TABLE = "Copy as table"
     const val LABEL_REVENUE = "Revenue"
     const val LABEL_GROWTH = "Revenue growth"
-    const val LABEL_CASH = "Cash and equivalents"
+    const val LABEL_CASH = "Cash and securities"
     const val LABEL_DEBT = "Total debt"
     const val LABEL_GROSS = "Gross margin"
     const val LABEL_OPERATING = "Operating margin"

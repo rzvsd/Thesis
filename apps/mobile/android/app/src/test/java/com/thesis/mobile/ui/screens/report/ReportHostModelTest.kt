@@ -124,6 +124,20 @@ class ReportHostModelTest {
     }
 
     @Test
+    fun dockTrackerResetShowsTheDockAgain() {
+        // Phone re-test R-5: the keyboard's resize hid the dock; after it closes the rule starts over, dock showing.
+        val tracker = DockScrollTracker()
+        var y = 400
+        repeat(10) { y += 4; tracker.onScroll(y, 4, slop) }
+        assertFalse(tracker.state.visible)
+        tracker.reset()
+        assertTrue(tracker.state.visible)
+        assertEquals(0, tracker.state.travel)
+        // A small move after the reset keeps it showing.
+        assertTrue(tracker.onScroll(y + 1, 1, slop))
+    }
+
+    @Test
     fun otherNamesLeaveOutTheSubjectAndDuplicates() {
         assertEquals(listOf("MSFT", "NVDA"), otherNamesFor("aapl", listOf("AAPL", " msft", "NVDA", "MSFT", "")))
         assertEquals(listOf("AAPL"), otherNamesFor(null, listOf("aapl")))

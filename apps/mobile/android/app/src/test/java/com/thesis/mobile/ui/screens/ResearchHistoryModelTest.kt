@@ -120,7 +120,18 @@ class ResearchHistoryModelTest {
     @Test
     fun recentRowsLeaveOutTheReportContinueReadingOffers() {
         assertEquals(listOf("r1", "p1", "r3"), recentRows(history, null).map { it.reportId })
-        assertEquals(listOf("p1", "r3", "r4"), recentRows(history, "r1").map { it.reportId })
+        // r1 is in Continue reading: the other AAPL builds stay in History.
+        assertEquals(listOf("p1", "r3"), recentRows(history, "r1").map { it.reportId })
+    }
+
+    @Test
+    fun recentRowsListACompanysReportOnce() {
+        // Phone re-test R-3: two AAPL builds the same day were listed twice; the newest open stands for the company.
+        val twice = listOf(dd("a", "AAPL", "2026-11-24T17:55:00Z"), dd("b", "aapl ", "2026-11-24T14:50:00Z"), pulse("p", "2026-11-24T05:00:00Z"))
+        assertEquals(listOf("a", "p"), recentRows(twice, null).map { it.reportId })
+        // Pulse briefs carry no ticker: each stays its own row.
+        val pulses = listOf(pulse("p1", "2026-11-24T05:00:00Z"), pulse("p2", "2026-11-23T05:00:00Z"))
+        assertEquals(listOf("p1", "p2"), recentRows(pulses, null).map { it.reportId })
     }
 
     @Test

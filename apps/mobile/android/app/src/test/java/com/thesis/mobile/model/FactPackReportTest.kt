@@ -65,7 +65,8 @@ class FactPackReportTest {
               { "fiscal_year": 2025, "period_end": "2025-09-27", "revenue": 400000000000, "operating_income": 120000000000,
                 "operating_cash_flow": 110000000000, "capex": 10000000000, "net_income": 100000000000 },
               { "fiscal_year": 2026, "period_end": "2026-09-26", "revenue": 478800000000, "gross_profit": 220000000000,
-                "operating_income": 158004000000, "free_cash_flow": 136100000000, "net_income": 120000000000, "cash": 30000000000 }
+                "operating_income": 158004000000, "free_cash_flow": 136100000000, "net_income": 120000000000, "cash": 30000000000,
+                "short_term_investments": 50000000000, "debt_total": 100000000000 }
             ],
             "filings": [],
             "price_at_filing": null,
@@ -93,6 +94,9 @@ class FactPackReportTest {
         assertEquals(136.1e9, fy26.freeCashFlow!!, 1.0)
         // Free cash flow from operating cash flow less capex when the pack has no figure of its own.
         assertEquals(100e9, rows.first().freeCashFlow!!, 1.0)
+        // Cash as the page counts it: cash plus marketable securities, so net debt is 100 - 80 = 20 (R-1).
+        assertEquals(80e9, fy26.cashAndEquivalents!!, 1.0)
+        assertEquals(100e9, fy26.debtTotal!!, 1.0)
     }
 
     @Test
@@ -131,6 +135,8 @@ class FactPackReportTest {
         val fy26 = decoded.financialAnalysis!!.annualHistory.last()
         assertEquals(478.8e9, fy26.revenue!!, 1.0)
         assertEquals(33.0, fy26.operatingMargin!!, 0.001)
+        // The cached copy keeps the same cash, not cash plus securities twice.
+        assertEquals(80e9, fy26.cashAndEquivalents!!, 1.0)
         assertNull(decoded.valuation)
     }
 

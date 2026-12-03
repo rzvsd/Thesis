@@ -977,11 +977,11 @@ private fun NameToolbarActions(
                 ThesisIconButton(ThesisIcons.Down, NamesCopy.NEXT_NAME, { onNext?.invoke() }, enabled = onNext != null)
             }
         }
-        // A follow toggle (5.11 item 1): one stable label, its state said as on/off with the state in words, so
-        // TalkBack reads "Follow AAPL, In your names" and turning it off asks first.
+        // A follow toggle (5.11 item 1): "Following AAPL" while followed, "Follow AAPL" otherwise (R-2), its state
+        // also said as on/off in words; turning it off asks first.
         ThesisIconButton(
             icon = if (following) ThesisIcons.FollowFilled else ThesisIcons.Follow,
-            contentDescription = NamesCopy.follow(ticker),
+            contentDescription = if (following) NamesCopy.following(ticker) else NamesCopy.follow(ticker),
             onClick = onFollow,
             modifier = Modifier.semantics {
                 toggleableState = ToggleableState(following)
