@@ -122,7 +122,14 @@ def test_prices_with_a_provider_adapter() -> None:
 
     bodies = run_prices.build_chunk_bodies(["AAPL", "MSFT"], "2026-11-20", FakeAdapter())
     assert bodies[0]["prices"] == [
-        {"ticker": "AAPL", "available": True, "close": 190.5, "as_of": "2026-11-20", "previous_close": 189.0},
+        {
+            "ticker": "AAPL",
+            "available": True,
+            "close": 190.5,
+            "as_of": "2026-11-20",
+            "provider": "fake",
+            "previous_close": 189.0,
+        },
         {"ticker": "MSFT", "available": False, "reason": "price_not_found"},
     ]
 

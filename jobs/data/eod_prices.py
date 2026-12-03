@@ -242,6 +242,7 @@ def build_eod_prices_payload(
             "available": True,
             "close": price.close,
             "as_of": price.as_of,
+            "provider": adapter.name,
         }
         if price.previous_close is not None:
             entry["previous_close"] = price.previous_close
