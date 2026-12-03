@@ -60,6 +60,11 @@ object PulseText {
         if (s.isEmpty()) return s
         // Issues built before the server copy changed (phone test, Today smaller issues: pipeline jargon).
         s = s.replace(BoundedContextNone, "No news headlines came in for this issue.")
+        // Issues built before the server stopped prefixing a line that already names its ticker ("AAPL: AAPL moved").
+        s = s.replace(DoubledTicker, "$1 ")
+        s = s.replace(FreshnessMove) { m ->
+            "${m.groupValues[1]}’s thesis went from ${freshness(m.groupValues[2])} to ${freshness(m.groupValues[3])}"
+        }
         s = s.replace(SnakeParen, "")
         s = s.replace(PressureTag, "")
         s = s.replace(PressureParen, "")
@@ -145,6 +150,14 @@ object PulseText {
     private val EventKind = Regex("\\(([a-z]+(?:_[a-z]+)+)\\)")
 
     // Pipeline wording in coverage notes, read as reader copy (principle 11: honest, but in the reader's terms).
+    // "AAPL: AAPL moved": a ticker of two or more capitals, a colon, then the same ticker as the first word.
+    private val DoubledTicker = Regex("\\b([A-Z][A-Z0-9.]{1,6}): \\1 ")
+
+    // The server's raw freshness states ("AAPL moved from current to triggered"), in the words Names uses.
+    private val FreshnessMove = Regex("\\b([A-Z][A-Z0-9.]{0,6}) moved from (current|fresh|aging|stale|triggered) to (current|fresh|aging|stale|triggered)\\b")
+
+    private fun freshness(state: String): String = if (state == "triggered") "needs review" else if (state == "fresh") "current" else state
+
     private val BoundedContextNone = Regex("(?i)no bounded context headlines were available for this (?:cycle|run|issue)\\.?")
 
     private val NoteRewrites = listOf(

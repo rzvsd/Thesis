@@ -160,7 +160,7 @@ Deno.test(
     const report = await res.json();
     assert(report.user_research_state);
     assertEquals(report.user_research_state.holdings[0].ticker, "AAPL");
-    assertMatch(report.sections.portfolio_radar.body, /AAPL: AAPL summary line\./);
+    assertMatch(report.sections.portfolio_radar.body, /(?<!AAPL: )AAPL summary line\./);
     assertMatch(report.sections.what_changed.body, /AAPL margins moved/);
     assertMatch(report.sections.why_it_matters.body, /services/);
     assertMatch(report.sections.what_to_watch.body, /AAPL/);

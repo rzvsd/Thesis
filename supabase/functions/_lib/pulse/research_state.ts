@@ -59,6 +59,20 @@ function researchStateEvidence(state: UserResearchState, name?: UserResearchName
   ];
 }
 
+/**
+ * "AAPL: revenue grew 8%", without naming the ticker twice when the text already starts with it (phone re-test
+ * 3 Dec: "AAPL: AAPL moved from current to triggered."). Case-sensitive, and a one-letter ticker repeats only as "A:",
+ * so "A strong quarter" under ticker A keeps its ticker. Mirrors the app's PulseText.tickerLine.
+ */
+export function tickerLine(ticker: string, text: string): string {
+  const t = ticker.trim().toUpperCase();
+  const body = text.trim();
+  if (!t) return body;
+  const next = body.charAt(t.length);
+  const repeats = body.startsWith(t) && !/[A-Za-z0-9]/.test(next) && (t.length > 1 || next === ":");
+  return repeats ? body : `${t}: ${body}`;
+}
+
 function portfolioRowsFromResearchState(state: UserResearchState): MarketPulsePortfolioRadarRow[] {
   return state.names.slice(0, 12).map((name: UserResearchNameState): MarketPulsePortfolioRadarRow => ({
     ticker: name.ticker,
@@ -79,16 +93,16 @@ function sectionFromResearchNames(
   const names = state.names.slice(0, 5);
   const bodyBySection = {
     portfolio_radar: names
-      .map((name: UserResearchNameState) => `${name.ticker}: ${name.summary}`)
+      .map((name: UserResearchNameState) => tickerLine(name.ticker, name.summary))
       .join(" "),
     what_changed: names
-      .map((name: UserResearchNameState) => `${name.ticker}: ${name.what_changed}`)
+      .map((name: UserResearchNameState) => tickerLine(name.ticker, name.what_changed))
       .join(" "),
     why_it_matters: names
-      .map((name: UserResearchNameState) => `${name.ticker}: ${name.why_it_matters}`)
+      .map((name: UserResearchNameState) => tickerLine(name.ticker, name.why_it_matters))
       .join(" "),
     what_to_watch: names
-      .map((name: UserResearchNameState) => `${name.ticker}: ${name.what_to_watch}`)
+      .map((name: UserResearchNameState) => tickerLine(name.ticker, name.what_to_watch))
       .join(" "),
   } satisfies Record<typeof sectionId, string>;
   const titleBySection = {

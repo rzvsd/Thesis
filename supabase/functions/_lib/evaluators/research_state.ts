@@ -112,7 +112,9 @@ function buildDelta(input: {
     return d(
       "thesis_freshness_changed",
       "Thesis freshness changed",
-      `${t} moved from ${input.previous.freshness_state} to ${input.snapshot.freshnessState}.`,
+      `${t}'s thesis went from ${freshnessWord(input.previous.freshness_state)} to ${
+        freshnessWord(input.snapshot.freshnessState)
+      }.`,
     );
   }
   if (input.calendarEvents.length > 0 || input.newCanonicalEvents > 0) {
@@ -388,4 +390,21 @@ export async function refreshResearchState(
     ...(dryRun ? { states } : {}),
     next_cursor: nextCursor(page.map((u) => u.userId), limit),
   });
+}
+
+/** Reader words for a thesis freshness state, as the app's Names screen says them (NamesCopy.freshnessWord). */
+function freshnessWord(state: string | undefined | null): string {
+  switch (state?.trim().toLowerCase()) {
+    case "current":
+    case "fresh":
+      return "current";
+    case "aging":
+      return "aging";
+    case "stale":
+      return "stale";
+    case "triggered":
+      return "needs review";
+    default:
+      return state ?? "unknown";
+  }
 }
