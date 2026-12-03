@@ -278,5 +278,24 @@ class NamesModelTest {
         assertEquals("ab", sanitizeAddInput("a\nb%"))
         assertEquals(ADD_FIELD_MAX, sanitizeAddInput("A".repeat(300)).length)
         assertEquals("Apple Inc", sanitizeAddInput("Apple Inc"))
+        // Phone re-test N-05: a 26-letter paste is cut at 20 (tickers are short; 20 still fits a company name start).
+        assertEquals(20, sanitizeAddInput("ABCDEFGHIJKLMNOPQRSTUVWXYZ").length)
+    }
+
+    // Phone re-test R-4: a name followed a moment ago has no report, so its company name comes from the price answer.
+    @Test
+    fun `price answers carry company names for every followed name`() {
+        val json = JSONObject(
+            """{"data":[{"ticker":"AAPL","close":202,"market_date":"2026-12-01"}],
+              "companies":{"aapl":"APPLE INC","MSFT":"MICROSOFT CORP","BRK.B":"BERKSHIRE HATHAWAY INC","X":"  "}}""",
+        )
+        val board = NamePriceParser.parseBoard(json)
+        assertEquals(listOf("AAPL"), board.prices.keys.toList())
+        assertEquals(
+            mapOf("AAPL" to "APPLE INC", "MSFT" to "MICROSOFT CORP", "BRK.B" to "BERKSHIRE HATHAWAY INC"),
+            board.companies,
+        )
+        assertTrue(NamePriceParser.parseBoard(null).companies.isEmpty())
+        assertTrue(NamePriceParser.parseBoard(JSONObject("""{"data":[]}""")).companies.isEmpty())
     }
 }

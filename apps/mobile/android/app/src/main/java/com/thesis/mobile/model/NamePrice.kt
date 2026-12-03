@@ -17,7 +17,29 @@ data class NamePriceView(
     val changePct: Double?,
 )
 
+/** A `/watchlist/prices` answer: closes by ticker, and company names for every followed name the server knows. */
+data class NamePriceBoard(
+    val prices: Map<String, NamePriceView>,
+    /** Upper-case ticker to company name, from the ticker registry (phone re-test R-4: new names had only a ticker). */
+    val companies: Map<String, String>,
+)
+
 object NamePriceParser {
+
+    /** Prices and company names of a `/watchlist/prices` answer. Never throws. */
+    fun parseBoard(json: JSONObject?): NamePriceBoard = NamePriceBoard(parse(json), parseCompanies(json))
+
+    /** The answer's `companies` object by upper-case ticker; blank names are skipped. Never throws. */
+    fun parseCompanies(json: JSONObject?): Map<String, String> {
+        val obj = json?.optJSONObject("companies") ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (key in obj.keys()) {
+            val ticker = key.trim().uppercase().ifBlank { null } ?: continue
+            val name = obj.optString(key, "").trim().ifBlank { null } ?: continue
+            out[ticker] = name
+        }
+        return out
+    }
 
     /** Rows of a `/watchlist/prices` answer by upper-case ticker; rows without a positive close are skipped. Never throws. */
     fun parse(json: JSONObject?): Map<String, NamePriceView> {

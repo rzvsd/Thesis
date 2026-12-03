@@ -192,7 +192,7 @@ Deno.test("no stored price: the box opens empty and price-only parts are hidden"
   assertStringIncludes(html, 'data-dd="price" type="text"');
   assertStringIncludes(html, 'value=""');
   assertMatch(html, /data-dd="gap" data-dd-when="price" hidden>/);
-  assertMatch(html, /<span class="noprice" data-dd-when="noprice">/);
+  assertMatch(html, /<span class="noprice" data-dd-when="noprice" aria-live="polite">/);
   assertStringIncludes(html, '<span data-dd="pe">Type a price</span>');
   assertStringIncludes(html, "Deep Dive · From the 10-K for fiscal 2025");
   assertStringIncludes(html, "Fiscal year ends in September");
@@ -203,7 +203,7 @@ Deno.test("stored price: the box opens at the filing-date close", () => {
   const html = buildDeepDiveV2Html(sampleReport(sampleBankPack()), OPTS);
   assertStringIncludes(html, 'value="61.50"');
   assertStringIncludes(html, `<span data-dd="pe">${c.pt.pe}</span>`);
-  assertMatch(html, /<span class="noprice" data-dd-when="noprice" hidden>/);
+  assertMatch(html, /<span class="noprice" data-dd-when="noprice" aria-live="polite" hidden>/);
   assertStringIncludes(html, "Opens at the $61.50 close on 27 Feb 2026");
 });
 

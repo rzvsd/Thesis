@@ -6,6 +6,7 @@ import { getUserTier, type Tier } from "../../../_lib/store/users.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import {
   addWatchlistTicker,
+  listWatchlistCompanies,
   listWatchlistPrices,
   listWatchlistTickers,
   removeWatchlistTicker,
@@ -23,6 +24,8 @@ export interface WatchlistDeps {
   tier(userId: string): Promise<Tier>;
   /** Newest close per followed name (and the one before it), stale or missing closes left out. */
   prices(userId: string): Promise<WatchlistPrice[]>;
+  /** Ticker to company name for each followed name the registry knows. */
+  companies(userId: string): Promise<Record<string, string>>;
 }
 
 export const pgWatchlistDeps: WatchlistDeps = {
@@ -33,6 +36,7 @@ export const pgWatchlistDeps: WatchlistDeps = {
   isSupported: isSupportedTicker,
   tier: getUserTier,
   prices: (userId) => listWatchlistPrices(userId),
+  companies: listWatchlistCompanies,
 };
 
 const BAD_TICKER = "ticker must be a valid US symbol.";
@@ -47,11 +51,13 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
 
   // Names board rows (phone test N-03): the last close and the day's change for each followed name. A dated end-of-day
   // close, never a live quote; the app shows market_date beside it. No row for a name without a recent close.
+  // `companies` names every followed ticker the registry knows, priced or not (phone re-test R-4).
   const prices = async ({ req, auth }: RouteContext) => {
     const limited = await deps.limit(req, "/watchlist");
     if (limited) return limited;
-    const rows = await deps.prices(auth.userId!);
-    return json({ data: rows.map(priceView) });
+    const userId = auth.userId!;
+    const [rows, companies] = await Promise.all([deps.prices(userId), deps.companies(userId)]);
+    return json({ data: rows.map(priceView), companies });
   };
 
   const add = async ({ req, auth }: RouteContext) => {

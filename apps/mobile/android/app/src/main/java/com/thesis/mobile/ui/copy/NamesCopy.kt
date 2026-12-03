@@ -60,6 +60,8 @@ object NamesCopy {
     fun alreadyFollowed(ticker: String): String = "$ticker is already in your names."
     /** Phone test N-04: suggest tickers the server's registry is sure to hold (NYSE/NASDAQ common stock). */
     const val INVALID_TICKER = "Use a ticker such as AAPL or MSFT."
+    /** Phone re-test N-05: the server knows no such NYSE/NASDAQ ticker ("ZZZZZ" used to vanish with no word). */
+    fun unknownTicker(ticker: String): String = "We couldn't find $ticker. Check the ticker, for example AAPL."
 
     // States.
     const val EMPTY_BOARD = "Follow a company to start your board"

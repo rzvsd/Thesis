@@ -419,7 +419,9 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         focusAddField = navigator.namesFocusAdd,
         openImport = navigator.namesOpenImport,
         onRequestHandled = navigator::clearNamesRequests,
-        removeFailure = state.watchlistRemoveFailure
+        removeFailure = state.watchlistRemoveFailure,
+        addFailure = state.watchlistAddFailure,
+        onAddFailureShown = actions::onAddFailureShown,
     )
     CompareWithPicker(compareWith, onDismiss = { compareWith = null })
 }
@@ -499,7 +501,10 @@ private fun ShellContentScope.InboxRoot(padding: PaddingValues) {
 /** Search (5.27, modal): the query lives with the entry; results come from the ViewModel's search. */
 @Composable
 private fun ShellContentScope.SearchEntry(padding: PaddingValues) {
-    var query by rememberSaveable { mutableStateOf(state.searchResults?.query.orEmpty()) }
+    // A new Search starts empty. Opening a result closes the Search modal, and seeding from the last results put the
+    // old text back with the cursor at its end, so typing AAPL after MSFT searched "MSFTAAPL" (phone re-test R-6).
+    // The old query is in Recent searches; rememberSaveable still restores the text after process death.
+    var query by rememberSaveable { mutableStateOf("") }
     // A query restored after process death has no results in the new ViewModel: ask again, so the screen never
     // waits on a search nobody started.
     LaunchedEffect(Unit) {

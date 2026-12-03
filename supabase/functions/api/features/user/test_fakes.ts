@@ -122,6 +122,12 @@ export class FakeStore {
       tier: this.tier,
       prices: async (userId) =>
         (await this.watchlist(userId)).flatMap((t) => this.prices.has(t) ? [this.prices.get(t)!] : []),
+      companies: async (userId) => {
+        const followed = new Set(await this.watchlist(userId));
+        return Object.fromEntries(
+          this.registry.filter((r) => followed.has(r.symbol)).map((r) => [r.symbol, r.company_name]),
+        );
+      },
     };
   }
 

@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,10 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,15 +53,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -82,7 +78,6 @@ import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
 import com.thesis.mobile.ui.components.BannerTone
-import com.thesis.mobile.ui.components.ChipRow
 import com.thesis.mobile.ui.components.CompactRowDividerInset
 import com.thesis.mobile.ui.components.DialogAction
 import com.thesis.mobile.ui.components.DockDetent
@@ -529,7 +524,7 @@ private val TickerPattern = Regex("^[A-Z][A-Z0-9.\\-]{0,9}$")
  * Longest text the "Add a company" field holds (phone test N-05). It takes a ticker or the start of a company name
  * for the suggestions; the longest US company names the suggestions match on are well within it.
  */
-const val ADD_FIELD_MAX = 32
+const val ADD_FIELD_MAX = 20
 
 /**
  * What the "Add a company" field keeps of typed or pasted text (phone test N-05): letters, digits, spaces and the
@@ -606,6 +601,12 @@ fun filterNotes(groups: List<NotesGroup>, query: String): List<NotesGroup> {
  * is still a new signal: the board brings the row back (it hid it optimistically while the undo snackbar showed).
  */
 data class RemoveFailure(val ticker: String, val seq: Int)
+
+/**
+ * A follow the server refused ([ticker], upper case), with the text to show under the add field ([message]; null when
+ * a paywall sheet already explains it). [seq] grows with each failure, so a repeat is still a new signal.
+ */
+data class AddFailure(val ticker: String, val message: String?, val seq: Int)
 
 sealed interface CsvPick {
     data class Text(val csv: String) : CsvPick
@@ -685,6 +686,10 @@ fun NamesScreen(
     onShowUndo: (suspend (message: String, action: String) -> Boolean)? = null,
     /** The last remove that failed: its row comes back on the board. */
     removeFailure: RemoveFailure? = null,
+    /** The last follow that failed: its ticker comes back in the add field with the reason. */
+    addFailure: AddFailure? = null,
+    /** Called once [addFailure] is shown, so a later visit to the board does not show it again. */
+    onAddFailureShown: () -> Unit = {},
     initialSegment: Int = 0,
     /** One-shot from another screen (Home's empty "Add a name"): the Board shows with its add field focused. */
     focusAddField: Boolean = false,
@@ -784,6 +789,8 @@ fun NamesScreen(
                     onCompareWith = onCompareWith,
                     onShowUndo = onShowUndo,
                     removeFailure = removeFailure,
+                    addFailure = addFailure,
+                    onAddFailureShown = onAddFailureShown,
                     focusAddField = focusAddField,
                     openImport = openImport,
                     onRequestHandled = onRequestHandled,
@@ -867,7 +874,7 @@ private class BoundsHolder {
     var bounds: Rect? = null
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun Board(
     padding: PaddingValues,
@@ -899,6 +906,8 @@ private fun Board(
     onCompareWith: ((String) -> Unit)?,
     onShowUndo: (suspend (String, String) -> Boolean)?,
     removeFailure: RemoveFailure? = null,
+    addFailure: AddFailure? = null,
+    onAddFailureShown: () -> Unit = {},
     focusAddField: Boolean = false,
     openImport: Boolean = false,
     onRequestHandled: () -> Unit = {},
@@ -952,6 +961,18 @@ private fun Board(
         val failed = removeFailure?.ticker?.trim()?.uppercase() ?: return@LaunchedEffect
         removing -= failed
         committed -= failed
+    }
+    // A follow the server refused ("ZZZZZ"): the ticker comes back in the field with the reason under it, instead of
+    // the field just emptying (phone re-test N-05). Only while the field is still empty, so new typing is never lost.
+    LaunchedEffect(addFailure) {
+        val failed = addFailure ?: return@LaunchedEffect
+        if (input.isBlank()) input = failed.ticker
+        if (failed.message != null) {
+            inputError = failed.message
+            haptics.reject()
+        }
+        // Consumed: leaving the board and coming back must not bring an old refusal back.
+        onAddFailureShown()
     }
 
     fun endSelection() {
@@ -1119,14 +1140,17 @@ private fun Board(
                     item(key = "filters", contentType = "filters") {
                         Column {
                             Spacer(Modifier.height(ThesisSpace.m))
-                            val chipState = rememberLazyListState()
-                            // The row scrolls (5.10 item 5): its edges fade while more chips are off screen, so a
-                            // cut chip reads as "keeps going" (phone test N-08).
-                            ChipRow(
-                                modifier = Modifier.fadeScrollEdges(chipState, ThesisSpace.x3),
-                                state = chipState,
+                            // The five filters wrap onto a second line instead of running off the edge: a fade alone
+                            // still left "With notes 0" cut at 360 dp (phone tests N-08, re-test 3 Dec).
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = ThesisSpace.gutter)
+                                    .selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(Kit.chipGap),
+                                verticalArrangement = Arrangement.spacedBy(Kit.chipGap),
                             ) {
-                                items(BoardFilter.entries, key = { it.key }) { f ->
+                                BoardFilter.entries.forEach { f ->
                                     ThesisChip(
                                         label = f.label,
                                         selected = f == filter,
@@ -1520,30 +1544,6 @@ private fun RemoveBackground() {
         }
     }
 }
-
-/**
- * Fades the start and end [fade] of a horizontally scrolling list while more of it lies that way (phone test N-08),
- * so a chip cut at the screen edge reads as "keeps going". A mask on this node's own layer; nothing is drawn when
- * the list fits. The vertical twin is `fadeWhenMoreBelow` (ScrollFade.kt).
- */
-internal fun Modifier.fadeScrollEdges(state: LazyListState, fade: Dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val width = fade.toPx().coerceAtMost(size.width / 2)
-        if (state.canScrollBackward) {
-            drawRect(
-                brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = 0f, endX = width),
-                blendMode = BlendMode.DstOut,
-            )
-        }
-        if (state.canScrollForward) {
-            drawRect(
-                brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - width, endX = size.width),
-                blendMode = BlendMode.DstOut,
-            )
-        }
-    }
 
 private fun emptyFilterSentence(filter: BoardFilter): String = when (filter) {
     BoardFilter.Changed -> NamesCopy.EMPTY_CHANGED

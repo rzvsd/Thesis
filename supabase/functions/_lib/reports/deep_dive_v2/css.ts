@@ -101,6 +101,8 @@ button,input{font:inherit;color:inherit}
 .priceinput span{color:var(--hero-ink-2)}
 .priceinput input{width:84px;border:0;background:transparent;color:var(--hero-ink);font-size:17px;font-weight:600;padding:0 4px;outline:none;font-variant-numeric:tabular-nums}
 .priceinput:focus-within{outline:2px solid var(--hero-accent);outline-offset:2px}
+.priceinput:has(input[aria-invalid="true"]){border-color:var(--hero-neg);border-width:2px}
+.pricebox:has(input[aria-invalid="true"]) .noprice{color:var(--hero-neg);font-weight:600}
 .updown{font-size:15px;font-weight:600}
 .small-note{font-size:12px;color:var(--hero-ink-2)}
 .rangewrap{position:relative}

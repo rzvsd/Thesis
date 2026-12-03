@@ -76,3 +76,17 @@ export async function listWatchlistPrices(
     }];
   });
 }
+
+// The company name of each followed name, from the ticker registry (phone re-test R-4): a newly followed name has no
+// report yet, so the app had only the ticker. Symbols are stored in registry spelling (BRK.B) on both sides.
+export async function listWatchlistCompanies(userId: string): Promise<Record<string, string>> {
+  const rows = await db()`
+    select w.ticker, r.company_name
+      from watchlists w
+      join ticker_registry r on r.symbol = w.ticker
+     where w.user_id = ${userId}
+       and coalesce(trim(r.company_name), '') <> ''`;
+  const out: Record<string, string> = {};
+  for (const row of rows) out[String(row.ticker)] = String(row.company_name).trim();
+  return out;
+}

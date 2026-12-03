@@ -146,6 +146,8 @@ interface ShellActions {
     /** Follow [ticker] ("Added X to Names"). The Names board's own field adds the row in place: no message there. */
     fun onAddName(ticker: String) {}
     fun onAddNameFromBoard(ticker: String) {}
+    /** Names showed the last refused follow ([UiState.watchlistAddFailure]); it is cleared. */
+    fun onAddFailureShown() {}
     fun onRemoveName(ticker: String) {}
 
     /**
