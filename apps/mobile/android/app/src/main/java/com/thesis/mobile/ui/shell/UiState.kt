@@ -32,6 +32,7 @@ import com.thesis.mobile.model.TickerSearchItem
 import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.ui.screens.AuthStatus
+import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
 
@@ -127,6 +128,8 @@ data class UiState(
     val monitorSnapshots: List<ThesisMonitorSnapshotView> = emptyList(),
     /** Last close and day change per followed name (`/watchlist/prices`), for the Names board rows (N-03). */
     val namePrices: Map<String, NamePriceView> = emptyMap(),
+    /** Company name per followed ticker from the ticker registry (`/watchlist/prices`), for names with no report yet. */
+    val watchlistCompanies: Map<String, String> = emptyMap(),
     /** Watchlist or monitor snapshots refreshing (Names board). */
     val isBoardRefreshing: Boolean = false,
     val isWarRoomLoading: Boolean = false,
@@ -143,6 +146,8 @@ data class UiState(
     val historyLoadError: String? = null,
     /** The last remove the server refused (Names brings the row back). */
     val watchlistRemoveFailure: RemoveFailure? = null,
+    /** The last follow the server refused: Names puts the ticker back in its field with [AddFailure.message]. */
+    val watchlistAddFailure: AddFailure? = null,
     val lastViewedReport: LastViewedReport? = null,
     /** Report id to when it was last opened on this device (epoch ms): Research's "You read ... ago" (D-09). */
     val reportOpenedAtMs: Map<String, Long> = emptyMap(),
@@ -177,9 +182,12 @@ data class UiState(
     /** Each followed name's reading now against its reading a week ago (the weekly digest's state changes). */
     val weeklyStateChanges: List<SnapshotDelta>? = null
 ) {
-    /** Upper-case ticker to company name, from [reportSummaries]. */
+    /**
+     * Upper-case ticker to company name: a report's own name first, else the ticker registry's ([watchlistCompanies]),
+     * so a name followed a moment ago still shows its company (phone re-test R-4).
+     */
     val companyNames: Map<String, String>
-        get() = reportSummaries.values
+        get() = watchlistCompanies + reportSummaries.values
             .mapNotNull { s -> s.ticker?.trim()?.uppercase()?.ifBlank { null }?.let { t -> s.companyName?.trim()?.ifBlank { null }?.let { t to it } } }
             .toMap()
 

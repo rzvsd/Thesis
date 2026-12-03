@@ -111,7 +111,7 @@ Deno.test("GET /watchlist/prices returns dated closes and the change for followe
   await call(routes, "POST", "/watchlist", { userId: "u1", body: { ticker: "MSFT" } });
   assertEquals(await call(routes, "GET", "/watchlist/prices", { userId: "u1" }), {
     status: 200,
-    body: { data: [] },
+    body: { data: [], companies: { AAPL: "Apple Inc.", MSFT: "Microsoft Corporation" } },
   });
 
   store.prices.set("AAPL", {
@@ -164,6 +164,7 @@ Deno.test("GET /watchlist/prices returns dated closes and the change for followe
           provider: "eod",
         },
       ],
+      companies: { AAPL: "Apple Inc.", MSFT: "Microsoft Corporation" },
     },
   });
 });

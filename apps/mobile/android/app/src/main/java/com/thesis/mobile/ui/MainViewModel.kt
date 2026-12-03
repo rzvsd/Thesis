@@ -65,6 +65,7 @@ import com.thesis.mobile.ui.navigation.NavRoute
 import com.thesis.mobile.ui.navigation.RouteAction
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AuthStatus
+import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
@@ -2124,8 +2125,9 @@ class MainViewModel(
             publish(state.copy(message = AppMessages.NAMES_OFF))
             return
         }
-        withAuthorizedCall {
-            val normalized = ticker.trim().uppercase()
+        val normalized = ticker.trim().uppercase()
+        // A refused add puts the ticker back in the Names field with the reason under it (phone re-test N-05).
+        withAuthorizedCall(onError = { error -> publish(state.copy(watchlistAddFailure = addFailureFor(normalized, error))) }) {
             val items = client.addWatchlistTicker(
                 state.apiBaseUrl,
                 requireTokens().accessToken,
@@ -2255,6 +2257,19 @@ class MainViewModel(
     /** The feature a purchase is for, for analytics (init publishes a restored Paywall's feature too). */
     private fun purchaseFeature(): String = state.paywallFeature ?: GENERAL_UPGRADE_FEATURE
 
+    /** The next [UiState.watchlistAddFailure]: an unknown ticker says so; a paywall shows its own sheet, so no text. */
+    private fun addFailureFor(ticker: String, error: Throwable): AddFailure {
+        val api = error as? ProductApiException
+        val message = when {
+            api?.code == 403 && api.errorCode == "upgrade_required" -> null
+            api?.code == 404 || api?.code == 422 -> NamesCopy.unknownTicker(ticker)
+            api != null -> api.message
+            error is IOException -> AppMessages.NO_CONNECTION
+            else -> AppMessages.UNEXPECTED
+        }
+        return AddFailure(ticker, message, (state.watchlistAddFailure?.seq ?: 0) + 1)
+    }
+
     /** The next [UiState.watchlistRemoveFailure] for [ticker] (a new sequence number, so a repeat is a new signal). */
     private fun removeFailureFor(ticker: String): RemoveFailure =
         RemoveFailure(ticker, (state.watchlistRemoveFailure?.seq ?: 0) + 1)
@@ -2323,7 +2338,7 @@ class MainViewModel(
                 val prices = runCatchingNonCancellation {
                     client.getWatchlistPrices(state.apiBaseUrl, requireTokens().accessToken)
                 }.getOrNull()
-                if (prices != null) publish(state.copy(namePrices = prices))
+                if (prices != null) publish(state.copy(namePrices = prices.prices, watchlistCompanies = prices.companies))
             }
             if (error != null) tabFreshness.invalidate(ShellTab.Today, ShellTab.Names)
           } finally {
@@ -2459,7 +2474,7 @@ class MainViewModel(
      */
     private fun withAuthorizedCall(
         onDone: () -> Unit = {},
-        onError: () -> Unit = {},
+        onError: (Throwable) -> Unit = {},
         block: suspend () -> Unit
     ) {
         viewModelScope.launch {
@@ -2474,7 +2489,7 @@ class MainViewModel(
                 } else {
                     publish(state.copy(message = toMessage(error)))
                 }
-                onError()
+                onError(error)
             }
           } finally {
             onDone()
@@ -2575,6 +2590,7 @@ class MainViewModel(
                 inboxError = null,
                 monitorSnapshots = emptyList(),
                 namePrices = emptyMap(),
+                watchlistCompanies = emptyMap(),
                 warRoom = null,
                 warRoomError = null,
                 deepDiveError = null,
@@ -2585,6 +2601,7 @@ class MainViewModel(
                 watchlistLoadError = null,
                 historyLoadError = null,
                 watchlistRemoveFailure = null,
+                watchlistAddFailure = null,
                 notificationPreferences = defaultNotificationPreferences(),
                 lastViewedReport = null,
                 reportOpenedAtMs = emptyMap(),

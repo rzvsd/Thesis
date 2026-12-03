@@ -367,7 +367,9 @@ function hero(c: Ctx): string {
       esc(value)
     }" aria-describedby="dd-price-note"></span><span class="updown ${c.pt.gapClass}" data-dd="gap" data-dd-when="price"${
       hid("price")
-    }>${esc(c.pt.gap)}</span><span class="noprice" data-dd-when="noprice"${hid("noprice")}>${
+    }>${esc(c.pt.gap)}</span><span class="noprice" data-dd-when="noprice" aria-live="polite"${
+      hid("noprice")
+    }>${
       c.d.dcf
         ? "Type a price to compare it with the model range."
         : "Type a price to see the price to earnings."
