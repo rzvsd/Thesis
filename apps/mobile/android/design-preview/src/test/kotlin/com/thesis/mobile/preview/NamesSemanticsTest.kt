@@ -320,8 +320,8 @@ class NamesSemanticsTest {
     fun unfollowAsksFirst() {
         val changes = mutableListOf<Boolean>()
         name(NamesFixtures.detail, onFollow = { changes += it })
-        // A follow toggle: one stable label, on while followed, its state said in words.
-        val toggle = rule.onNodeWithContentDescription(NamesCopy.follow("AAPL"))
+        // A follow toggle, on while followed: "Following AAPL" (R-2), its state also said in words.
+        val toggle = rule.onNodeWithContentDescription(NamesCopy.following("AAPL"))
         toggle.assertIsOn()
         assertEquals(NamesCopy.FOLLOWING, toggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
         toggle.performClick()

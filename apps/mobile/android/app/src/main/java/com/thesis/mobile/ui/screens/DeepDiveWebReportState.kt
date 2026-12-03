@@ -2,8 +2,11 @@ package com.thesis.mobile.ui.screens
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -205,7 +208,7 @@ internal fun DeepDiveReportHost(
 }
 
 /** The page with its chrome, panels and sheets (5.13). */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ReportWebHost(
     report: DeepDiveReportView,
@@ -237,6 +240,17 @@ private fun ReportWebHost(
     // The dock rule's travel lives outside composition state; only the visibility is state (see DockScrollTracker).
     val dockTracker = remember(report.reportId) { DockScrollTracker() }
     var dockVisible by remember(report.reportId) { mutableStateOf(true) }
+    // The keyboard (the price box) resizes the page, and the WebView reads that as a scroll down, which hid the dock
+    // until the report was reopened (phone re-test R-5). Once the keyboard closes, the dock comes back.
+    val imeVisible = WindowInsets.isImeVisible
+    var imeWasVisible by remember(report.reportId) { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible) {
+            dockTracker.reset()
+            dockVisible = true
+        }
+        imeWasVisible = imeVisible
+    }
     // Export PDF prints the loaded page (same template as the share link).
     val printer = remember(report.reportId) { DeepDivePagePrinter() }
     // One token refresh per attempt after a 401. Kept in memory only: a token never goes into saved state.

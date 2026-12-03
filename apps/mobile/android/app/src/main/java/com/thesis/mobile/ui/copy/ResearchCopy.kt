@@ -351,7 +351,7 @@ object ResearchCopy {
     const val DEF_GROSS = "Gross profit as a share of revenue."
     const val DEF_OPERATING = "Operating income as a share of revenue."
     const val DEF_FCF = "Free cash flow as a share of revenue."
-    const val DEF_NET_CASH = "Cash and equivalents minus total debt at the fiscal year-end. Negative means net debt."
+    const val DEF_NET_CASH = "Cash, equivalents and marketable securities minus total debt at the fiscal year-end. Negative means net debt."
     const val DEF_SHARES = "Shares outstanding at the year-end against the year before. Falling means buybacks."
     const val DEF_DISCIPLINE =
         "How many of the report’s value-discipline signals are met, out of those available. It describes the evidence; it is not a rating."
@@ -361,7 +361,7 @@ object ResearchCopy {
     const val DEF_REVENUE_PERIOD = "Total revenue for the period, as reported in the income statement."
     const val DEF_GROWTH_QUARTER = "Revenue for the quarter against the same quarter a year earlier."
     const val DEF_FCF_AMOUNT = "Free cash flow for the period: cash from operations less capital expenditure."
-    const val DEF_NET_CASH_PERIOD = "Cash and equivalents minus total debt at the period end. Negative means net debt."
+    const val DEF_NET_CASH_PERIOD = "Cash, equivalents and marketable securities minus total debt at the period end. Negative means net debt."
     const val DEF_SHARES_OUTSTANDING = "Shares outstanding at the period end."
     const val DEF_EPS = "Earnings per share worked out from the filing: net income over shares outstanding at the period end. It can differ from the diluted EPS the company reports."
     const val DERIVE_FCF = "Free cash flow ÷ revenue"

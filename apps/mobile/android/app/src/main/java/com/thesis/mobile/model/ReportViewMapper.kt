@@ -130,6 +130,9 @@ object ReportViewMapper {
         val ocf = row.optNullableDouble("operating_cash_flow")
         val capex = row.optNullableDouble("capex")
         val fcf = row.optNullableDouble("free_cash_flow") ?: if (ocf != null && capex != null) ocf - capex else null
+        // Cash as the page counts it (derive.ts): cash and equivalents plus marketable securities, so net cash/debt
+        // reads the same on the page, the company page and Compare (phone re-test R-1: $43.8B vs $23.4B).
+        val cash = row.optNullableDouble("cash")?.let { it + (row.optNullableDouble("short_term_investments") ?: 0.0) }
         return FinancialHistoryRowView(
             period = "$year-FY",
             periodType = "annual",
@@ -140,7 +143,7 @@ object ReportViewMapper {
             netIncome = row.optNullableDouble("net_income"),
             freeCashFlow = fcf,
             debtTotal = row.optNullableDouble("debt_total"),
-            cashAndEquivalents = row.optNullableDouble("cash"),
+            cashAndEquivalents = cash,
             sharesOutstanding = row.optNullableDouble("shares_outstanding")
         )
     }

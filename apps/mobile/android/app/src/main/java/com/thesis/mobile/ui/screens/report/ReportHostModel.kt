@@ -83,6 +83,11 @@ class DockScrollTracker {
         state = ReportDockScroll.next(state, scrollY, dy, slopPx)
         return state.visible
     }
+
+    /** Starts over with the dock showing (after the keyboard closes, phone re-test R-5). */
+    fun reset() {
+        state = DockScroll()
+    }
 }
 
 /** The earlier note shown above the field: the newest non-empty note on another report of the same ticker. */

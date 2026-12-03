@@ -79,12 +79,12 @@ object ScoreCopy {
     const val OPERATING_DERIVATION = "Operating income ÷ revenue."
     const val FCF_DEFINITION = "Free cash flow as a share of revenue: cash from operations less capital spending."
     const val FCF_DERIVATION = "Free cash flow ÷ revenue."
-    const val NET_CASH_DEFINITION = "Cash and equivalents less total debt at the fiscal year end. Negative means " +
+    const val NET_CASH_DEFINITION = "Cash, equivalents and marketable securities less total debt at the fiscal year end. Negative means " +
         "more debt than cash."
-    const val NET_CASH_DERIVATION = "Cash and equivalents − total debt."
-    const val NET_DEBT_DEFINITION = "Total debt less cash and equivalents at the fiscal year end: how much more the " +
+    const val NET_CASH_DERIVATION = "Cash and securities − total debt."
+    const val NET_DEBT_DEFINITION = "Total debt less cash, equivalents and marketable securities at the fiscal year end: how much more the " +
         "company owes than it holds in cash."
-    const val NET_DEBT_DERIVATION = "Total debt − cash and equivalents."
+    const val NET_DEBT_DERIVATION = "Total debt − cash and securities."
     const val SHARES_DEFINITION = "Change in shares outstanding over the fiscal year. Fewer shares usually means " +
         "buybacks; more shares, issuance or stock pay."
     const val SHARES_DERIVATION = "Shares outstanding this year ÷ last year − 1."
