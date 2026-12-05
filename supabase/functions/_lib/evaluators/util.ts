@@ -290,7 +290,7 @@ function notificationTypeLabel(type: NotificationType): string {
     case "freshness_decay":
       return "Freshness decay";
     case "morning_exception_briefing":
-      return "Morning Exception Briefing";
+      return "Morning briefing";
     case "cross_name_propagation":
       return "Cross-name alert";
     case "weekly_digest":
@@ -300,7 +300,7 @@ function notificationTypeLabel(type: NotificationType): string {
     case "filing_change":
       return "Filing change";
     case "pulse_email":
-      return "Morning Pulse email";
+      return "Pulse email";
   }
 }
 
@@ -393,6 +393,7 @@ export function alertLedgerContextFromData(
   if (data.lead_report_id) put("lead_report_id", data.lead_report_id);
   if (data.lead_pulse_date) put("lead_pulse_date", data.lead_pulse_date);
   if (data.lead_digest_date) put("lead_digest_date", data.lead_digest_date);
+  if (data.flagged_key) put("flagged_key", data.flagged_key);
   if (data.relationship_id) put("relationship_id", data.relationship_id);
   if (data.source_ticker) put("source_ticker", data.source_ticker.trim().toUpperCase());
   if (data.affected_ticker) put("affected_ticker", data.affected_ticker.trim().toUpperCase());

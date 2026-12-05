@@ -192,6 +192,8 @@ Preconditions: the proof Google account is a license tester in Play Console; the
 
 Play test subscriptions renew fast (a monthly plan renews about every 5 minutes, up to 6 times, then expires). Use that to see renewals in one session.
 
+Use an account whose `app.subscriptions.manual_pro` is false (not a seed or bootstrap Pro account). A Pro granted by hand stays Pro after `EXPIRATION` and after sync-tier, so steps 6.5 and 6.6 would not pass on it.
+
 | Step | Action | Pass when |
 |---|---|---|
 | 6.1 Purchase | In the app, open the paywall, buy the subscription with the test card | App shows Pro. `GET /v1/user/profile` shows tier `PRO` |

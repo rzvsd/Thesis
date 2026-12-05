@@ -4,6 +4,7 @@
 // runs only when MARKET_PULSE_DATA_OPENBB_BASE_URL is set; otherwise it returns undefined, the old degrade path.
 import { env } from "../../_shared/env.ts";
 import { logError } from "../../_shared/log.ts";
+import { displayCompanyName } from "../store/tickers.ts";
 import type { AnalysisReport, Loose, StructuralContextPack } from "./types.ts";
 
 export interface SupportedTicker {
@@ -82,7 +83,8 @@ export function mergeIssuerMetadata(
   }
 
   const nextIssuer = {
-    name: report.issuer?.name?.trim() || issuerName || "",
+    // SEC names often come in capitals: one casing with the ticker registry (phone test RS-08b).
+    name: displayCompanyName(report.issuer?.name?.trim() || issuerName || ""),
     exchange: report.issuer?.exchange?.trim() || issuer?.exchange?.trim() || undefined,
     currency: report.issuer?.currency?.trim() || issuer?.currency?.trim() || undefined,
     domicile_country: report.issuer?.domicile_country?.trim() || issuer?.domicile_country?.trim() ||

@@ -165,6 +165,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
                 notedReportIds = state.notedReportIds,
                 onCompareReports = actions::onOpenCompareReports,
                 onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) },
+                openedAtMs = state.reportOpenedAtMs,
+                continueReading = state.lastViewedReport,
                 initialFilter = HistoryFilter.entries.firstOrNull { it.name.equals(destination.filter, ignoreCase = true) }
                     ?: HistoryFilter.All
             )
@@ -463,8 +465,9 @@ private fun ShellContentScope.exportNotes() {
 }
 
 /**
- * The Inbox root. A category asked for by another screen (the weekly digest) is applied by the screen, then
- * cleared; the screen keeps the selection (no key on the one-shot value, which would rebuild it unfiltered).
+ * The Inbox root. Its filter (category chip and name scope) lives in the navigator, so one asked for by another
+ * screen (the weekly digest, Name's "See alerts") survives the tab switch. Quiet times come from the notification
+ * preferences once they have loaded (a quiet covers its whole type, as You shows it).
  */
 @Composable
 private fun ShellContentScope.InboxRoot(padding: PaddingValues) {
@@ -488,10 +491,14 @@ private fun ShellContentScope.InboxRoot(padding: PaddingValues) {
         onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) },
         onOpenNameAtChanges = actions::onOpenNameAtChanges,
         onOpenWarRoom = actions::onOpenWarRoom,
-        categoryRequest = navigator.inboxCategory,
-        onCategoryRequestHandled = navigator::clearInboxCategory,
-        tickerRequest = navigator.inboxTicker,
-        onTickerRequestHandled = navigator::clearInboxTicker,
+        selectedCategory = navigator.inboxCategory,
+        selectedTicker = navigator.inboxTicker,
+        categoryRequested = navigator.inboxCategoryRequested,
+        onSelectCategory = navigator::selectInboxCategory,
+        onClearTicker = navigator::clearInboxTicker,
+        quietUntilByType = state.notificationPreferences
+            .takeIf { state.notificationPreferencesLoaded }
+            ?.associate { it.type.trim().lowercase() to it.quietUntil },
         refreshError = state.inboxLoadError?.takeIf { state.alertLedger.isNotEmpty() },
         inboxErrorKey = state.inboxErrorSeq,
         snackbarHostState = snackbarHostState

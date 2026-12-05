@@ -458,29 +458,32 @@ object TodayCopy {
 
     const val MACRO_KICKER = "Macro"
     const val STATE_KICKER = "State changes"
-    fun stateChangesHeadline(n: Int?): String = when (n) {
-        null -> "State changes appear once Thesis has a week of readings"
-        0 -> "No name changed state this week"
-        1 -> "1 name changed state this week"
-        else -> "${num(n)} names changed state this week"
+    /** [sinceDay] ("Tue 1 Dec") when this phone's readings start inside the week. */
+    fun stateChangesHeadline(n: Int?, sinceDay: String? = null): String {
+        val span = sinceDay?.let { since(it) } ?: "this week"
+        return when (n) {
+            null -> "State changes appear once this phone has a Names reading from an earlier day"
+            0 -> "No name changed state $span"
+            1 -> "1 name changed state $span"
+            else -> "${num(n)} names changed state $span"
+        }
     }
+
+    /** The state changes KPI before this phone has an earlier reading to compare with. */
+    const val NO_EARLIER_READING = "no earlier reading"
 
     const val ALERTS_KICKER = "Alerts by category"
     fun alertsHeadline(n: Int, top: String?): String = when {
         n == 0 -> "No alerts this week"
         top == null -> "${Fmt.count(n, "alert", "alerts")} this week"
-        else -> "${Fmt.count(n, "alert", "alerts")} this week, most about ${top.lowercase()}"
+        else -> "${Fmt.count(n, "alert", "alerts")} this week, most in $top"
     }
 
-    /** Alert category names (never the raw key). */
-    fun categoryName(raw: String?): String = when (raw?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_')) {
-        "thesis_drift", "drift" -> "Thesis drift"
-        "earnings" -> "Earnings"
-        "macro" -> "Macro"
-        "pulse" -> "Pulse"
-        "system" -> "Account and system"
+    /** Alert category names (never the raw key): the Inbox's own chip labels, so a digest row names its chip. */
+    fun categoryName(raw: String?): String = when (val key = raw?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_')) {
+        "drift" -> InboxCopy.category("thesis_drift")
         null, "" -> "Other"
-        else -> raw.replace('_', ' ').trim().replaceFirstChar { it.uppercase() }
+        else -> InboxCopy.category(key)
     }
 
     const val LATEST_PULSE_KICKER = "Latest Pulse"

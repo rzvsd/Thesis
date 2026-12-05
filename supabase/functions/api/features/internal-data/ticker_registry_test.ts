@@ -41,7 +41,7 @@ const SAMPLE = [
 Deno.test("registry rows: dash becomes dot, only NYSE/NASDAQ, valid symbols", () => {
   assertEquals(parseRegistryRow(SAMPLE[2]), {
     symbol: "BRK.B",
-    companyName: "BERKSHIRE HATHAWAY INC",
+    companyName: "Berkshire Hathaway Inc",
     exchange: "NYSE",
     cik: 1067983,
     sourceSymbol: "BRK-B",
@@ -52,6 +52,21 @@ Deno.test("registry rows: dash becomes dot, only NYSE/NASDAQ, valid symbols", ()
   assertEquals(parseRegistryRow({ symbol: "X", company_name: " ", exchange: "NYSE" }), undefined);
   assertEquals(parseRegistryRow({ symbol: "X", company_name: "X", exchange: null }), undefined);
   assertEquals(parseRegistryRow("AAPL"), undefined);
+});
+
+Deno.test("registry rows: names in capitals are recased, mixed-case names are kept", () => {
+  const name = (company_name: string) =>
+    parseRegistryRow({ symbol: "X", company_name, exchange: "NYSE" })?.companyName;
+  assertEquals(name("MICROSOFT CORP"), "Microsoft Corp");
+  assertEquals(name("Apple Inc."), "Apple Inc.");
+  assertEquals(name("AT&T INC."), "AT&T Inc.");
+  assertEquals(name("COCA-COLA CO"), "Coca-Cola Co");
+  assertEquals(name("3M CO"), "3M Co");
+  assertEquals(name("U.S. BANCORP"), "U.S. Bancorp");
+  assertEquals(name("SHELL PLC"), "Shell PLC");
+  assertEquals(name("AMAZON COM INC /DE/"), "Amazon Com Inc /DE/");
+  assertEquals(name("BANK OF AMERICA CORP /DE/"), "Bank of America Corp /DE/");
+  assertEquals(name("T-MOBILE US, INC."), "T-Mobile US, Inc.");
 });
 
 Deno.test("registry sync needs the internal token", async () => {

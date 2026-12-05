@@ -129,6 +129,9 @@ internal val MacroStressRanges: List<Int> = listOf(7, 14, 30, 90)
 private const val DEFAULT_RANGE = 30
 private const val WEEK_DAYS = 7L
 
+/** Days a range's first reading may miss its start (a weekend) and still read as the whole range. */
+private const val WINDOW_SLACK_DAYS = 3
+
 /** A reading counts as "a week ago" when it is 7 to 9 days old (weekends and holidays have no reading). */
 private const val WEEK_DAYS_MAX = 9L
 
@@ -181,6 +184,8 @@ internal data class MacroStressModel(
     val rangeDays: Int,
     val chart: LineChartData,
     val chartTitle: String,
+    /** "…, last 30 days", or "…, since 20 Nov, 4 readings" when the history starts inside the range. */
+    val chartSubtitle: String,
     val chartSummary: String,
     /** The window's first reading date ("30 Oct"), the readout change's basis; null with one reading. */
     val windowStartText: String?,
@@ -263,16 +268,21 @@ internal object MacroStressModels {
             dates = window.map { it.date },
         )
         val first = window.first().score
-        val chartTitle = if (window.size < 2) {
-            MacroStressCopy.chartTitleOne(latest.score)
-        } else {
-            MacroStressCopy.chartTitle(shown(first), shown(latest.score), days)
+        // The readings can start inside the range (a short history, or a gap at the window's start): the text then
+        // names the first date and the number of readings, never the range's days it does not have. A few days of
+        // slack keep a weekend at the start of an ordinary range in the normal form.
+        val short = ChronoUnit.DAYS.between(window.first().date, latest.date) + 1 < days - WINDOW_SLACK_DAYS
+        val startDate = nb(fmt.shortDate(window.first().date))
+        val chartTitle = when {
+            window.size < 2 -> MacroStressCopy.chartTitleOne(latest.score)
+            short -> MacroStressCopy.chartTitleSince(shown(first), shown(latest.score), startDate, window.size)
+            else -> MacroStressCopy.chartTitle(shown(first), shown(latest.score), days)
         }
         val chartSummary = ChartMath.summary(
             MacroStressCopy.SERIES,
             window.map { it.score },
             { Fmt.score(it) },
-            MacroStressCopy.rangeSpoken(days),
+            if (short) MacroStressCopy.rangeSpokenSince(startDate, window.size) else MacroStressCopy.rangeSpoken(days),
             label,
         )
 
@@ -283,9 +293,10 @@ internal object MacroStressModels {
             .filter { it.available }
             .associate { it.inputName.trim().uppercase() to it.normalizedScore }
         val inputs = latest.snapshot.subScores
+        // Heaviest pressure first; the sort is stable, so ties keep the server's order.
         val factors = inputs.filter { it.available && it.normalizedScore?.isFinite() == true }.map { s ->
             factor(s, prevScores[s.inputName.trim().uppercase()], previousDate, fmt)
-        }
+        }.sortedByDescending { it.score }
         val missing = missing(latest.snapshot)
         val scoreDelta = previous?.let { shownChange(it.score, latest.score) }
 
@@ -304,6 +315,7 @@ internal object MacroStressModels {
             rangeDays = days,
             chart = chart,
             chartTitle = chartTitle,
+            chartSubtitle = if (short) MacroStressCopy.chartSubtitleSince(startDate, window.size) else MacroStressCopy.chartSubtitle(days),
             chartSummary = chartSummary,
             windowStartText = window.takeIf { it.size > 1 }?.first()?.date?.let { nb(fmt.shortDate(it)) },
             table = table(window, fmt),
@@ -345,21 +357,28 @@ internal object MacroStressModels {
     fun factorHeadline(factors: List<MacroFactor>, scoreDelta: Double?): String {
         if (factors.isEmpty()) return MacroStressCopy.NO_FACTORS
         if (scoreDelta != null && scoreDelta >= FLAT) {
-            factors.filter { (it.change ?: 0.0) > 0.0 }.maxByOrNull { it.change!! }
-                ?.let { return MacroStressCopy.didMostOfTheRise(it.label) }
+            tiedLabel(factors.filter { (it.change ?: 0.0) > 0.0 }) { it.change!! }
+                ?.let { return MacroStressCopy.didMostOfTheRise(it) }
         }
         if (scoreDelta != null && scoreDelta <= -FLAT) {
-            factors.filter { (it.change ?: 0.0) < 0.0 }.minByOrNull { it.change!! }
-                ?.let { return MacroStressCopy.didMostOfTheFall(it.label) }
+            tiedLabel(factors.filter { (it.change ?: 0.0) < 0.0 }) { -it.change!! }
+                ?.let { return MacroStressCopy.didMostOfTheFall(it) }
         }
         val top = factors.maxOf { it.score }
         val leaders = factors.filter { abs(it.score - top) < FLAT }
-        // Every input at the same level: no single input leads. Otherwise the first of the leaders (server order).
-        return if (factors.size > 1 && leaders.size == factors.size) {
-            MacroStressCopy.EVEN_PRESSURE
-        } else {
-            MacroStressCopy.carriesMost(leaders.first().label)
+        // Every input at the same level: no single input leads. Inputs that tie at the top are named together.
+        return when {
+            factors.size > 1 && leaders.size == factors.size -> MacroStressCopy.EVEN_PRESSURE
+            leaders.size == 1 -> MacroStressCopy.carriesMost(leaders.single().label)
+            else -> MacroStressCopy.carryMost(MacroStressCopy.jointly(leaders.map { it.label }))
         }
+    }
+
+    /** The label of the input with the largest [by], or the inputs that tie for it named together; null when none. */
+    private fun tiedLabel(factors: List<MacroFactor>, by: (MacroFactor) -> Double): String? {
+        val top = factors.maxOfOrNull(by) ?: return null
+        val tied = factors.filter { abs(by(it) - top) < FLAT }
+        return if (tied.size == 1) tied.single().label else MacroStressCopy.jointly(tied.map { it.label })
     }
 
     private fun factor(s: SentimentSubScoreView, previous: Double?, previousDate: String?, fmt: Fmt): MacroFactor {
@@ -710,7 +729,7 @@ private fun TrendSection(model: MacroStressModel, onSelectRange: (Int) -> Unit) 
         ChartCard(
             title = model.chartTitle,
             fignum = 1,
-            subtitle = MacroStressCopy.chartSubtitle(model.rangeDays),
+            subtitle = model.chartSubtitle,
             source = MacroStressCopy.CHART_SOURCE,
             table = model.table,
             readout = {

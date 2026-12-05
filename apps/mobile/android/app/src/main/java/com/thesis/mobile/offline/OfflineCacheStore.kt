@@ -160,6 +160,10 @@ class OfflineCacheStore private constructor(
     suspend fun getSnapshotAtOrBefore(ticker: String, atOrBeforeMs: Long): SnapshotPoint? =
         dao.getSnapshotAtOrBefore(ticker.trim().uppercase(), atOrBeforeMs)?.toPoint()
 
+    /** The first reading of [ticker] this phone holds (the weekly digest's basis when it has none a week old). */
+    suspend fun getOldestSnapshot(ticker: String): SnapshotPoint? =
+        dao.getOldestSnapshot(ticker.trim().uppercase())?.toPoint()
+
     // ---- Report summaries (5.5): cached on every getDeepDiveReport.
 
     suspend fun cacheReportSummary(report: DeepDiveReportView) {

@@ -1,6 +1,6 @@
 // app.subscriptions reads and writes. Owner: M4 (the table is M4's, OWNERSHIP.md).
 // SQL copied from apps/product-api/src/store.ts (getUserSubscription, findUserIdByRevenuecatAppUserId,
-// upsertUserSubscription).
+// upsertUserSubscription). The upsert never writes manual_pro, so a hand grant survives every RevenueCat write.
 import { db, iso } from "../store/common.ts";
 import type { SubscriptionRecord } from "./revenuecat.ts";
 
@@ -11,6 +11,8 @@ function mapSubscription(userId: string, row: Record<string, unknown> | undefine
     tier: row.tier === "PRO" ? "PRO" : "FREE",
     billingPeriodEnd: iso(row.billing_period_end),
     revenuecatAppUserId: row.revenuecat_app_user_id ? String(row.revenuecat_app_user_id) : undefined,
+    // Missing column (migration not applied yet) reads as false.
+    manualPro: row.manual_pro === true,
   };
 }
 

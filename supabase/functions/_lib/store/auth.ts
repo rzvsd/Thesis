@@ -141,11 +141,12 @@ export const pgAuthStore: AuthStore = {
   },
 
   // Bootstrap/seed only. app.subscriptions belongs to M4; this writes a row, it does not alter the table.
+  // manual_pro marks the grant as by hand, so RevenueCat syncs and webhooks do not remove it.
   async setProTier(userId) {
     await db()`
-      insert into subscriptions (user_id, tier, created_at, updated_at)
-      values (${userId}, 'PRO', now(), now())
-      on conflict (user_id) do update set tier = 'PRO', updated_at = now()`;
+      insert into subscriptions (user_id, tier, manual_pro, created_at, updated_at)
+      values (${userId}, 'PRO', true, now(), now())
+      on conflict (user_id) do update set tier = 'PRO', manual_pro = true, updated_at = now()`;
   },
 
   // Must run before the users row goes: afterwards audit_events.user_id is null (FK on delete set null).

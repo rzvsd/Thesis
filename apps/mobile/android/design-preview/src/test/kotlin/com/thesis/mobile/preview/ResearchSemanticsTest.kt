@@ -227,12 +227,13 @@ class ResearchSemanticsTest {
         set {
             HistoryScreen(
                 historyItems = F.history, onBack = {}, onOpenReport = {}, filingPeriods = F.filingPeriods,
-                onCompareReports = { _, _ -> }, initialFilter = com.thesis.mobile.ui.screens.HistoryFilter.Pulse, clock = F.clock,
+                notedReportIds = setOf("msft-25"), onCompareReports = { _, _ -> },
+                initialFilter = com.thesis.mobile.ui.screens.HistoryFilter.WithNotes, clock = F.clock,
             )
         }
         rule.onAllNodesWithText("AAPL", substring = true).assertCountEquals(0)
         rule.onNodeWithContentDescription(ResearchCopy.COMPARE_ACTION).performClick()
-        // The chips hide in compare mode, so the Pulse filter must not stay on: the Deep Dives are there to pick.
+        // The chips hide in compare mode, so the With notes filter must not stay on: every Deep Dive is there to pick.
         rule.onNodeWithText(ResearchCopy.COMPARE_BANNER).assertExists()
         assertTrue(rule.onAllNodesWithText("AAPL", substring = true).fetchSemanticsNodes().isNotEmpty())
     }

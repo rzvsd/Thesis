@@ -156,13 +156,16 @@ fun thesisStateTone(state: String?): Tone = when (state?.trim()?.lowercase()?.re
     else -> Tone.Unknown
 }
 
-/** Category square colour for an alert: thesis_drift plum, earnings blue, macro clay, pulse gold, system muted. */
+/**
+ * Category square colour for an alert: thesis_drift plum, earnings blue, macro clay, briefing (and the older pulse
+ * key) gold, system muted.
+ */
 fun alertCategoryColor(category: String?, p: ThesisPalette): Color =
     when (category?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_')) {
         "thesis_drift", "drift" -> p.series[1]
         "earnings" -> p.series[3]
         "macro" -> p.series[4]
-        "pulse" -> p.series[0]
+        "briefing", "pulse" -> p.series[0]
         else -> p.muted
     }
 

@@ -61,6 +61,8 @@ object AppMessages {
     const val NO_PLAN_OFFERED = "No plan is on offer right now."
     const val PURCHASE_DONE = "Purchase complete. Pro is on."
     const val PURCHASES_RESTORED = "Purchases restored."
+    const val NO_STORE_PURCHASE = "No Google Play purchase found for this account."
+    const val NO_STORE_PURCHASE_PRO_KEPT = "No Google Play purchase found. Your Pro plan stays on."
 
     // ---- Errors with no better text from the API
     const val NO_CONNECTION = "No connection. Check your network and try again."

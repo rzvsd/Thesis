@@ -53,10 +53,12 @@ class MacroInboxSemanticsTest {
     private val alerts = MacroInboxFixtures.alerts
     private val drift = alerts.first { it.id == "a1" }
     private val earnings = alerts.first { it.id == "a2" }
+    private val msft = alerts.first { it.id == "a5" }
 
     // The rows' titles: line 1 carries the ticker, so the title drops it (InboxCopy.rowTitle).
     private val driftTitle = InboxCopy.rowTitle(drift.title, drift.ticker)
     private val earningsTitle = InboxCopy.rowTitle(earnings.title, earnings.ticker)
+    private val msftTitle = InboxCopy.rowTitle(msft.title, msft.ticker)
 
     private class Calls {
         val quiet = mutableListOf<String>()
@@ -137,14 +139,16 @@ class MacroInboxSemanticsTest {
     }
 
     @Test
-    fun `a category asked for by another screen stays selected once the request is cleared`() {
-        var request by mutableStateOf<String?>(null)
-        var handled = 0
+    fun `a category asked for by another screen stays selected, even with none of its alerts showing`() {
+        var category by mutableStateOf<String?>(null)
+        var requested by mutableStateOf(false)
+        // The only macro alert is quiet.
+        val list = alerts.map { if (it.id == "a4") it.copy(mutedAt = "2025-11-25T07:00:00Z") else it }
         rule.setContent {
             Fixed {
                 InboxScreen(
                     padding = PaddingValues(),
-                    alerts = alerts,
+                    alerts = list,
                     inboxError = null,
                     onRefresh = {},
                     onOpenAlert = {},
@@ -152,30 +156,40 @@ class MacroInboxSemanticsTest {
                     onSubmitFeedback = { _, _ -> },
                     onQuietAlertType = {},
                     onDisableAlertType = {},
-                    categoryRequest = request,
-                    onCategoryRequestHandled = {
-                        handled++
-                        request = null
+                    selectedCategory = category,
+                    categoryRequested = requested,
+                    onSelectCategory = {
+                        category = it
+                        requested = false
                     },
                     clock = MacroInboxFixtures.clock,
                 )
             }
         }
         earningsChip().assertIsNotSelected()
-        request = "earnings"
+        category = "earnings"
+        requested = true
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
-        assertEquals(1, handled)
-        assertEquals(null, request)
         earningsChip().assertIsSelected()
         rule.onNodeWithText(driftTitle).assertDoesNotExist()
+        // Not a silent All: the requested category says it has nothing to show.
+        category = "macro"
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onNodeWithText(InboxCopy.filteredEmpty("Macro")).assertExists()
+        rule.onNodeWithText(driftTitle).assertDoesNotExist()
+        rule.onNodeWithText(InboxCopy.SHOW_ALL).performClick()
+        rule.waitForIdle()
+        assertEquals(null, category)
+        rule.onNodeWithText(driftTitle).assertExists()
     }
 
     @Test
     fun `see alerts from a Name shows that name's alerts until its chip is removed`() {
-        var request by mutableStateOf<String?>(null)
-        var handled = 0
+        var ticker by mutableStateOf<String?>(null)
         rule.setContent {
             Fixed {
                 InboxScreen(
@@ -188,21 +202,18 @@ class MacroInboxSemanticsTest {
                     onSubmitFeedback = { _, _ -> },
                     onQuietAlertType = {},
                     onDisableAlertType = {},
-                    tickerRequest = request,
-                    onTickerRequestHandled = {
-                        handled++
-                        request = null
-                    },
+                    selectedTicker = ticker,
+                    onSelectCategory = {},
+                    onClearTicker = { ticker = null },
                     clock = MacroInboxFixtures.clock,
                 )
             }
         }
         rule.onNodeWithText(driftTitle).assertExists()
-        request = "aapl"
+        ticker = "aapl"
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
-        assertEquals(1, handled)
         // NVDA's drift alert is not about AAPL: hidden while the AAPL chip is on, back once it is removed.
         rule.onNodeWithText(driftTitle).assertDoesNotExist()
         rule.onNodeWithContentDescription(InboxCopy.removeTickerFilter("AAPL")).performClick()
@@ -250,15 +261,16 @@ class MacroInboxSemanticsTest {
     }
 
     @Test
-    fun `a quieted row leaves the counts at once, and Undo puts it back`() {
+    fun `a quieted row leaves the counts at once with its type, and Undo puts them back`() {
         val host = SnackbarHostState()
         setInbox(host = host)
         rule.onNodeWithText("3 new since your last visit").assertExists()
         rule.quietAction(driftTitle)
         rule.waitForIdle()
-        // The row waits on its Undo, but the lede and the chips no longer count it.
+        // The rows wait on their Undo, but the lede and the chips no longer count them: NVDA's alert and MSFT's,
+        // the other thesis drift alert (the quiet covers the type).
         rule.onNodeWithText("2 new since your last visit").assertExists()
-        rule.onNodeWithText("All", substring = true).assertTextContains("6", substring = true)
+        rule.onNodeWithText("All", substring = true).assertTextContains("5", substring = true)
         rule.runOnIdle { host.currentSnackbarData!!.performAction() }
         rule.waitForIdle()
         rule.onNodeWithText("3 new since your last visit").assertExists()
@@ -289,9 +301,11 @@ class MacroInboxSemanticsTest {
         rule.waitForIdle()
         rule.runOnIdle { host.currentSnackbarData!!.dismiss() }
         rule.waitForIdle()
+        // One call for the type, though both of its rows left the list.
         assertEquals(listOf(drift.id), calls.quiet)
         rule.onNodeWithText(driftTitle).assertDoesNotExist()
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("2 quiet alerts hidden"))
+        rule.onNodeWithText(msftTitle).assertDoesNotExist()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("3 quiet alerts hidden"))
     }
 
     @Test
@@ -309,6 +323,7 @@ class MacroInboxSemanticsTest {
         error = "Couldn’t quiet this alert."
         rule.waitForIdle()
         rule.onNodeWithText(driftTitle).assertExists()
+        rule.onNodeWithText(msftTitle).assertExists()
         rule.quietAction(driftTitle)
         rule.waitForIdle()
         rule.runOnIdle { host.currentSnackbarData!!.dismiss() }

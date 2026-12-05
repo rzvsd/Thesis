@@ -19,12 +19,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -68,6 +73,7 @@ import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.rememberHaptics
 import com.thesis.mobile.ui.motion.thesisPress
+import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
@@ -76,6 +82,9 @@ import com.thesis.mobile.ui.theme.textColor
 import java.net.URI
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * Scenario Stress (DESIGN-DIRECTION 5.20): pick one macro shock, run it across the names you follow, and read which
@@ -143,7 +152,9 @@ private fun ScenarioStressImpactView.toRow(): StressRow {
         ticker = ticker.trim().uppercase(),
         score = score,
         scoreText = Fmt.score(score),
-        rationale = rationale.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim(),
+        // Runs stored before the plain-copy fix end with ", giving a stress score of 0.98": the bar already shows it.
+        rationale = rationale.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+            ?.substringBefore(", giving a stress score of")?.trim()?.ifBlank { null },
         tone = stressTone(impactLevel),
         impact = ResearchCopy.impactWord(impactLevel),
         breakBadge = breakBadge(thesisBreakLikelihood),
@@ -223,8 +234,31 @@ fun ScenarioStressScreen(
     val isPro = userTier.equals("PRO", ignoreCase = true)
     val active = templates.filter { it.active }.ifEmpty { templates }
     val selected = active.firstOrNull { it.scenarioId == selectedScenarioId }
-    val rows = remember(run) { run?.let(::stressRows).orEmpty() }
-    var copied by remember(run) { mutableStateOf(false) }
+    // A re-run clears the run while it loads. During a re-run the user started on the same scenario, the last result
+    // stays on screen until the new one is in, so the page does not shrink to a skeleton and jump up. After a failed
+    // re-run it stays under the "previous result" banner. A result of another scenario is never shown.
+    var lastRun by remember { mutableStateOf(run) }
+    var revealResults by remember { mutableStateOf(false) }
+    LaunchedEffect(run, isRunning, runError) {
+        if (run != null) lastRun = run else if (!isRunning && runError.isNullOrBlank()) lastRun = null
+    }
+    val failed = !isRunning && !runError.isNullOrBlank()
+    val shownRun = run ?: lastRun?.takeIf {
+        it.run.scenarioId == selectedScenarioId && ((isRunning && revealResults) || failed)
+    }
+    val rows = remember(shownRun) { shownRun?.let(::stressRows).orEmpty() }
+    var copied by remember(shownRun) { mutableStateOf(false) }
+    // After a run the user started, the results are brought into view (under the top bar) once they are laid out.
+    var resultsTop by remember { mutableIntStateOf(0) }
+    val reduced = LocalReducedMotion.current
+    LaunchedEffect(isRunning, run?.run?.scenarioRunId) {
+        if (!revealResults || isRunning) return@LaunchedEffect
+        revealResults = false
+        if (run == null) return@LaunchedEffect
+        withTimeoutOrNull(600) { snapshotFlow { scroll.maxValue }.first { it >= resultsTop } }
+        val target = resultsTop.coerceAtMost(scroll.maxValue)
+        if (reduced) scroll.scrollTo(target) else scroll.animateScrollTo(target)
+    }
 
     ResearchBarPage(
         title = ResearchCopy.STRESS_TITLE,
@@ -232,7 +266,7 @@ fun ScenarioStressScreen(
         padding = padding,
         collapsed = collapsed,
         actions = {
-            if (isPro && run != null && rows.isNotEmpty()) {
+            if (isPro && shownRun != null && rows.isNotEmpty()) {
                 ThesisIconButton(
                     icon = if (copied) ThesisIcons.Check else ThesisIcons.Copy,
                     contentDescription = if (copied) ResearchCopy.COPIED else ResearchCopy.COPY_TABLE,
@@ -250,6 +284,8 @@ fun ScenarioStressScreen(
                     label = selected?.let { ResearchCopy.runLabel(it.title, watchlistCount) } ?: ResearchCopy.PICK_SCENARIO,
                     onClick = {
                         haptics.press()
+                        // Only a run that starts brings the results into view (no plan or no scenario starts none).
+                        revealResults = isPro && selected != null
                         onRunScenario(selected?.scenarioId)
                     },
                     // A run reads the names you follow: with none there is nothing to run, and the caption says so.
@@ -315,13 +351,14 @@ fun ScenarioStressScreen(
             }
 
             Spacer(Modifier.height(ThesisSpace.sectionGapData))
+            Spacer(Modifier.onPlaced { resultsTop = it.positionInParent().y.roundToInt() })
             val results: Loadable<ScenarioStressRunView> = when {
-                run != null -> Loadable.Ready(run)
+                shownRun != null -> Loadable.Ready(shownRun)
                 isRunning -> Loadable.Loading
                 !runError.isNullOrBlank() -> Loadable.Failed(runError, retryable = selected != null)
                 else -> Loadable.Empty(ResearchCopy.NO_RUN)
             }
-            if (run != null && !runError.isNullOrBlank() && !isRunning) {
+            if (shownRun != null && failed) {
                 InlineBanner(text = ResearchCopy.RUN_STALE, tone = BannerTone.Attention)
                 Spacer(Modifier.height(ThesisSpace.m))
             }
@@ -340,7 +377,10 @@ fun ScenarioStressScreen(
                     ErrorState(
                         title = ResearchCopy.RUN_FAILED,
                         cause = it.cause,
-                        onRetry = if (it.retryable) ({ onRunScenario(selected?.scenarioId) }) else null,
+                        onRetry = if (it.retryable) ({
+                            revealResults = true
+                            onRunScenario(selected?.scenarioId)
+                        }) else null,
                     )
                 },
             ) { ready ->
@@ -414,8 +454,9 @@ private fun StressResults(
     val impacted = header.impactedNames.coerceAtLeast(0)
     val top = rows.firstOrNull { it.score != null && it.tone != Tone.Neutral }?.ticker
 
-    SectionHeader(kicker = ResearchCopy.RESULTS_KICKER, headline = ResearchCopy.resultsHeadline(top, impacted))
-    if (header.summary.isNotBlank()) {
+    SectionHeader(kicker = ResearchCopy.RESULTS_KICKER, headline = ResearchCopy.resultsHeadline(top, impacted, header.totalNames))
+    // Runs stored before the plain-copy fix carry a summary that only repeats the counts ("followed name(s)").
+    if (header.summary.isNotBlank() && !header.summary.contains("followed name(s)")) {
         Spacer(Modifier.height(ThesisSpace.s))
         Text(header.summary.trim(), style = ThesisType.story, color = p.ink2)
     }
@@ -476,12 +517,9 @@ private fun StressResults(
         SectionHeader(kicker = ResearchCopy.GUARDRAILS_KICKER, headline = ResearchCopy.guardrailsHeadline(guardrails.size))
         Spacer(Modifier.height(ThesisSpace.m))
         Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
+            // The rationale is the same for every suggestion, so it is not drawn under each callout.
             guardrails.forEach { g ->
-                val text = buildString {
-                    append(ResearchCopy.guardrailLine(g.ticker.trim().uppercase(), g.conditionText.trim()))
-                    g.rationale.trim().ifBlank { null }?.let { append("\n").append(it) }
-                }
-                Callout(text)
+                Callout(ResearchCopy.guardrailLine(g.ticker.trim().uppercase(), g.conditionText.trim()))
             }
         }
     }

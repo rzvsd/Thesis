@@ -1067,14 +1067,15 @@ private fun NameBody(
         }
     }
 
-    // ---- Since the last report (item 3)
-    AnchorMark(NameAnchor.Changes, onAnchorPlaced)
+    // ---- Since the last report (item 3). Its anchor is placed only with the block: with no block there is
+    // nowhere to scroll to, and the page opens at the top.
     if (summary != null) {
         val model = remember(summary, notes, fmt) { sinceLastReportModel(summary, notes, fmt, zone) }
         when {
             // The previous line takes its period from the notes trail: hold the block until the trail has arrived,
             // so the line never shows a date alone and then shifts in place.
             model != null && detail.isLoading -> {
+                AnchorMark(NameAnchor.Changes, onAnchorPlaced)
                 Spacer(Modifier.height(ThesisSpace.sectionGapReading))
                 SkeletonCard()
             }
@@ -1082,6 +1083,7 @@ private fun NameBody(
             // which lists an earlier report and offers Compare two: leave the block out then.
             model == null && deepDivesOf(detail.reports, ticker).distinctBy { it.reportId }.size >= 2 -> Unit
             else -> {
+                AnchorMark(NameAnchor.Changes, onAnchorPlaced)
                 Spacer(Modifier.height(ThesisSpace.sectionGapReading))
                 // SinceLastReport carries its own kicker, so no SectionHeader above it.
                 SinceLastReport(model = model, onChangeClick = { onOpenReportChange(summary.reportId, it) })

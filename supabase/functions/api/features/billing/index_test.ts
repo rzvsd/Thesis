@@ -29,6 +29,8 @@ function fakeDeps(snapshot?: { tier: "FREE" | "PRO"; billingPeriodEnd?: string }
         tier: input.tier,
         billingPeriodEnd: input.billingPeriodEnd,
         revenuecatAppUserId: input.revenuecatAppUserId ?? prev?.revenuecatAppUserId,
+        // Like the real SQL: the upsert never writes manual_pro, so the flag stays.
+        ...(prev?.manualPro ? { manualPro: true } : {}),
       };
       rows.set(input.userId, next);
       return Promise.resolve(next);
@@ -168,6 +170,19 @@ Deno.test("sync-tier: reads RevenueCat and returns the profile", async () => {
   assertEquals(res.status, 200);
   assertEquals(res.body.data.tier, "PRO");
   assertEquals(fetched, ["user-a"]);
+});
+
+Deno.test("hand-granted Pro: sync-tier with no RevenueCat purchase and an expiration webhook keep Pro", async () => {
+  const { deps, rows, audits } = fakeDeps({ tier: "FREE" });
+  rows.set("user-a", { userId: "user-a", tier: "PRO", manualPro: true });
+  const res = await post(deps, "/v1/user/sync-tier", {}, {}, "user-a");
+  assertEquals(res.status, 200);
+  assertEquals(res.body.data.tier, "PRO");
+  assertEquals(audits[0].payload.tier, "PRO");
+  assertEquals(audits[0].payload.store_tier, "FREE");
+  await hook(deps, { type: "EXPIRATION", app_user_id: "user-a" });
+  assertEquals(rows.get("user-a")?.tier, "PRO");
+  assertEquals(rows.get("user-a")?.manualPro, true);
 });
 
 Deno.test("sync-tier: another user's RevenueCat id is 403 and the tier stays", async () => {

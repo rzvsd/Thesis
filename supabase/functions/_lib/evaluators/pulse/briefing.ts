@@ -1,6 +1,8 @@
 // Morning Exception Briefing for Pro users, sent with each new Pulse issue.
-// Copied from apps/product-api/src/server.ts (buildMorningExceptionBriefing, truncateMessage, safeParseDateMs,
+// Copied from apps/product-api/src/server.ts (buildMorningExceptionBriefing, safeParseDateMs,
 // contextPulseDate, hasAlertForPulseDate). Keep tested logic.
+// Copy is time-neutral (the issue can be sent at any hour) and has no macro headline.
+// flaggedKey lists every flagged ticker with its state, so notify.ts can skip a briefing identical to the last.
 import type {
   AlertLedgerRecord,
   AlertRouteTarget,
@@ -17,7 +19,9 @@ interface MorningExceptionCandidate {
   priority: number;
   route: AlertRouteTarget;
   reasonCode: string;
-  reasonText: string;
+  // The state behind the flag; a kill switch is keyed by when it fired, so one episode keeps one key.
+  stateKey: string;
+  sentence: string;
   reportId?: string;
 }
 
@@ -33,14 +37,7 @@ export interface MorningExceptionBriefingOutcome {
   leadTicker?: string;
   leadReportId?: string;
   relatedTickers: string[];
-}
-
-export function truncateMessage(value: string, maxLength: number): string {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, Math.max(0, maxLength - 3)).trimEnd()}...`;
+  flaggedKey: string;
 }
 
 function safeParseDateMs(value: string | undefined): number | undefined {
@@ -81,7 +78,6 @@ export function buildMorningExceptionBriefing(input: {
   watchlistTickers: string[];
   snapshots: ThesisMonitorSnapshotRecord[];
   matchedEvaluations: KillSwitchEvaluationRecord[];
-  macroHeadline?: string;
 }): MorningExceptionBriefingOutcome {
   const normalizedWatchlist = input.watchlistTickers
     .map((ticker) => ticker.trim().toUpperCase())
@@ -116,7 +112,8 @@ export function buildMorningExceptionBriefing(input: {
         priority: 1,
         route: "research",
         reasonCode: "morning_exception_kill_switch",
-        reasonText: matchedEvaluation.reasonText,
+        stateKey: `kill_switch@${matchedEvaluation.createdAt}`,
+        sentence: `A kill switch fired for ${ticker}.`,
         reportId: snapshot?.reportId,
       });
       continue;
@@ -128,19 +125,25 @@ export function buildMorningExceptionBriefing(input: {
         priority: 2,
         route: "names",
         reasonCode: "morning_exception_freshness",
-        reasonText: snapshot.freshnessReason,
+        stateKey: `kill_switch@${snapshot.killSwitchTriggeredAt ?? ""}`,
+        sentence: `A kill switch fired for ${ticker} since your last Deep Dive.`,
         reportId: snapshot.reportId,
       });
       continue;
     }
 
     if (snapshot?.freshnessState === "stale") {
+      // The monitor also marks a name with no readable Deep Dive as stale; it has no Deep Dive date.
+      const hasDeepDive = Number.isFinite(Date.parse(snapshot.lastDeepDiveAt ?? ""));
       candidates.push({
         ticker,
         priority: 3,
         route: "names",
         reasonCode: "morning_exception_freshness",
-        reasonText: snapshot.freshnessReason,
+        stateKey: hasDeepDive ? "stale" : "no_deep_dive",
+        sentence: hasDeepDive
+          ? `Your ${ticker} Deep Dive is out of date.`
+          : `${ticker} has no current Deep Dive.`,
         reportId: snapshot.reportId,
       });
       continue;
@@ -152,7 +155,10 @@ export function buildMorningExceptionBriefing(input: {
         priority: 4,
         route: "names",
         reasonCode: "morning_exception_thesis_state",
-        reasonText: snapshot.reason,
+        stateKey: snapshot.state,
+        sentence: snapshot.state === "weakened"
+          ? `New evidence weakens your ${ticker} thesis.`
+          : `The evidence behind your ${ticker} thesis can’t be confirmed.`,
         reportId: snapshot.reportId,
       });
     }
@@ -167,22 +173,22 @@ export function buildMorningExceptionBriefing(input: {
   });
 
   if (candidates.length === 0) {
-    const noChangeBody = normalizedWatchlist.length > 0
-      ? `Nothing changed for your names. Thesis intact across ${normalizedWatchlist.length} name(s).`
-      : "No followed names yet. Add names to unlock personalized morning exceptions.";
-    const macroSuffix = input.macroHeadline?.trim()
-      ? ` Macro context: ${truncateMessage(input.macroHeadline, 92)}.`
-      : "";
+    const noChangeBody = normalizedWatchlist.length === 0
+      ? "You don’t follow any names yet. Follow names to get a briefing on them."
+      : normalizedWatchlist.length === 1
+      ? "Nothing changed on the name you follow."
+      : `Nothing changed on the ${normalizedWatchlist.length} names you follow.`;
     return {
       mode: "no_change",
       watchlistCount: normalizedWatchlist.length,
       exceptionsCount: 0,
       title: notificationTitle("morning_exception_briefing"),
-      body: `${noChangeBody}${macroSuffix}`.trim(),
+      body: noChangeBody,
       reasonCode: "morning_exception_no_change",
       reasonText: noChangeBody,
       leadRoute: normalizedWatchlist.length > 0 ? "today" : "names",
       relatedTickers: [],
+      flaggedKey: "",
     };
   }
 
@@ -191,26 +197,26 @@ export function buildMorningExceptionBriefing(input: {
     .slice(1, 5)
     .map((candidate) => candidate.ticker);
   const remaining = Math.max(0, candidates.length - 1);
-  const headline = remaining > 0
-    ? `${lead.ticker} needs review. ${remaining} more name(s) are flagged.`
-    : `${lead.ticker} needs review this morning.`;
-  const macroSuffix = input.macroHeadline?.trim()
-    ? ` Macro context: ${truncateMessage(input.macroHeadline, 80)}.`
-    : "";
+  const more = remaining === 0
+    ? ""
+    : remaining === 1
+    ? " 1 more name is flagged."
+    : ` ${remaining} more names are flagged.`;
 
   return {
     mode: "exceptions_present",
     watchlistCount: normalizedWatchlist.length,
     exceptionsCount: candidates.length,
     title: candidates.length === 1
-      ? "1 exception needs review"
-      : `${candidates.length} exceptions need review`,
-    body: `${headline}${macroSuffix}`.trim(),
+      ? `${lead.ticker} needs a review`
+      : `${candidates.length} names need a review`,
+    body: `${lead.sentence}${more}`,
     reasonCode: lead.reasonCode,
-    reasonText: lead.reasonText,
+    reasonText: "Sent with each Pulse issue for the names you follow.",
     leadRoute: lead.route,
     leadTicker: lead.ticker,
     leadReportId: lead.reportId,
     relatedTickers,
+    flaggedKey: candidates.map((candidate) => `${candidate.ticker}:${candidate.stateKey}`).join(","),
   };
 }

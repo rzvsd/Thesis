@@ -181,6 +181,7 @@ fun ResearchScreen(
         tickerCheck(symbol, stored != null, watchlist, companyNames, suggestions, suggestionsQuery)
     }
     val action = when {
+        symbol.isEmpty() -> null
         stored != null -> ResearchCopy.OPEN_REPORT
         check == TickerCheck.Missing -> null
         else -> ResearchCopy.BUILD_REPORT

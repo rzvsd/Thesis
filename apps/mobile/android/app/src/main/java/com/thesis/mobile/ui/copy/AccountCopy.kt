@@ -237,7 +237,7 @@ object AccountCopy {
 
     const val SECTION_LEGAL = "Help and legal"
     const val LICENCES = "Open-source licences"
-    const val LICENCES_SUB = "Newsreader typeface, SIL Open Font License 1.1"
+    const val LICENCES_SUB = "Libraries and the Newsreader typeface"
 
     const val SECTION_ACCOUNT = "Account"
     const val LOG_OUT = "Log out"
@@ -252,6 +252,8 @@ object AccountCopy {
         "freshness_decay" -> "Report freshness"
         "morning_exception_briefing" -> "Morning briefing"
         "earnings_war_room" -> "War Room"
+        "filing_change" -> "Filing changes"
+        "cross_name_propagation" -> "Related names"
         "weekly_digest" -> "Weekly digest"
         "market_pulse_ready" -> "Pulse ready"
         "pulse_email" -> "Pulse by email"

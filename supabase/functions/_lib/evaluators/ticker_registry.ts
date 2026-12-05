@@ -10,7 +10,7 @@
 //   download never empties the list.
 // Running it twice is safe. Nothing here starts a report build or any paid work.
 import { logInfo } from "../../_shared/log.ts";
-import { registrySymbol, TICKER_PATTERN } from "../store/tickers.ts";
+import { displayCompanyName, registrySymbol, TICKER_PATTERN } from "../store/tickers.ts";
 import type { EvalMeta, EvalResult } from "./result.ts";
 import { fail, ok, validation } from "./result.ts";
 import { isPlainRecord } from "./util.ts";
@@ -58,7 +58,10 @@ export function parseRegistryRow(value: unknown): RegistryRow | undefined {
   const rawSymbol = typeof value.symbol === "string" ? value.symbol : "";
   const symbol = registrySymbol(rawSymbol);
   if (!REGISTRY_SYMBOL_RE.test(symbol) || !TICKER_PATTERN.test(symbol)) return undefined;
-  const companyName = typeof value.company_name === "string" ? value.company_name.trim() : "";
+  // Names in capitals are recased once, here, so search and followed names read "Microsoft Corp".
+  const companyName = typeof value.company_name === "string"
+    ? displayCompanyName(value.company_name.trim())
+    : "";
   if (!companyName || companyName.length > MAX_COMPANY_NAME) return undefined;
   const exchange = typeof value.exchange === "string"
     ? EXCHANGES[value.exchange.trim().toUpperCase()]

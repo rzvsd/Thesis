@@ -100,6 +100,9 @@ interface OfflineCacheDao {
     )
     suspend fun getSnapshotAtOrBefore(ticker: String, atOrBeforeMs: Long): MonitorSnapshotHistoryEntity?
 
+    @Query("SELECT * FROM monitor_snapshot_history WHERE ticker = :ticker ORDER BY takenAtMs ASC LIMIT 1")
+    suspend fun getOldestSnapshot(ticker: String): MonitorSnapshotHistoryEntity?
+
     @Query("DELETE FROM monitor_snapshot_history WHERE takenAtMs < :olderThanMs")
     suspend fun pruneSnapshotHistory(olderThanMs: Long)
 
