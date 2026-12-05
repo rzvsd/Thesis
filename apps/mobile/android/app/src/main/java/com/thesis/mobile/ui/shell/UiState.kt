@@ -46,6 +46,8 @@ data class UiState(
     val notificationsEnabled: Boolean = true,
     val watchlistFeatureEnabled: Boolean = true,
     val notificationPreferences: List<NotificationPreferenceView> = defaultNotificationPreferences(),
+    /** The server's notification preferences have arrived; until then their quiet times are unknown, not absent. */
+    val notificationPreferencesLoaded: Boolean = false,
     val tokens: AuthTokens? = null,
     val verificationToken: String? = null,
     val registerStatus: String? = null,
@@ -244,9 +246,11 @@ internal fun defaultNotificationPreferences(): List<NotificationPreferenceView> 
     listOf(
         NotificationPreferenceView(type = "earnings_preview", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "earnings_war_room", enabled = true, quietUntil = null),
+        NotificationPreferenceView(type = "filing_change", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "contrarian_alert", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "kill_switch", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "freshness_decay", enabled = true, quietUntil = null),
+        NotificationPreferenceView(type = "cross_name_propagation", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "morning_exception_briefing", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "weekly_digest", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "market_pulse_ready", enabled = true, quietUntil = null),

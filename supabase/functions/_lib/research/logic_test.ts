@@ -70,6 +70,53 @@ Deno.test("scenario run stores impacts linked to the run", async () => {
   assertEquals(store.runs.length, 1);
 });
 
+Deno.test("scenario run text is plain: no score, no raw states, no ticker in the guardrail", async () => {
+  const store = new MemoryResearchStore();
+  store.watchlists.set("u", ["AMD", "NVDA"]);
+  const snapshot = {
+    userId: "u",
+    score: 0,
+    reason: "",
+    materialEventsCount: 0,
+    unreviewedEventsCount: 0,
+    freshnessScore: 0,
+    freshnessReason: "",
+    updatedAt: "2026-11-20T00:00:00.000Z",
+  };
+  store.monitorSnapshots.push(
+    {
+      ...snapshot,
+      ticker: "NVDA",
+      state: "unresolved",
+      freshnessState: "triggered",
+      lastDeepDiveAt: "2026-11-01T00:00:00.000Z",
+    },
+    { ...snapshot, ticker: "AMD", state: "unresolved", freshnessState: "stale" },
+  );
+  const res = await runScenarioStressEvaluation(store, {
+    userId: "u",
+    scenarioId: "ai_hype_burst",
+    asOf: "2026-11-20",
+    nowIso: "2026-11-20T12:00:00.000Z",
+  });
+  const byTicker = new Map(res.impacts.map((i) => [i.ticker, i.rationale]));
+  assertEquals(
+    byTicker.get("NVDA"),
+    "No readable recent report or clear evidence on this name. A kill switch fired recently.",
+  );
+  assertEquals(byTicker.get("AMD"), "No Deep Dive on this name yet, so your thesis is unchecked.");
+  for (const rationale of byTicker.values()) {
+    assert(!/0\.\d|unresolved| \/ |out of date/.test(rationale), rationale);
+  }
+  assert(!/name\(s\)|high\/critical/.test(res.run.summary), res.run.summary);
+  assert(res.suggestions.length > 0);
+  for (const s of res.suggestions) {
+    assert(s.conditionText.startsWith("Watch for signs that "), s.conditionText);
+    assert(!s.conditionText.includes(s.ticker), s.conditionText);
+    assert(!s.rationale.includes("the user"), s.rationale);
+  }
+});
+
 Deno.test("row mappers turn postgres.js Dates and numeric strings into the old values", () => {
   const fg = mapFearGreedSnapshot({
     id: "fg1",

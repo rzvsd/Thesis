@@ -209,7 +209,8 @@ fun SettingsScreen(
                         sub = AccountCopy.NOTIFICATIONS_MASTER_SUB,
                     )
                 }
-                notificationPreferences.forEach { preference ->
+                // The live server sends no Pulse email yet, so its switch would change nothing: hidden until it does.
+                notificationPreferences.filter { it.type != "pulse_email" }.forEach { preference ->
                     row {
                         val quiet = preference.quietUntil?.let { quietUntilLabel(it, fmt, now = clock.instant(), zone = clock.zone) }
                         ToggleRow(
@@ -444,6 +445,14 @@ fun SettingsScreen(
             ) {
                 Text(Licences.NEWSREADER_TITLE, style = ThesisType.rowTitle, color = p.ink)
                 Text(Licences.NEWSREADER_OFL, style = ThesisType.caption, color = p.ink2)
+                Licences.GROUPS.forEach { group ->
+                    Text(group.title, style = ThesisType.rowTitle, color = p.ink)
+                    group.components.forEach { component ->
+                        Text("${component.name}\n${component.notice}", style = ThesisType.caption, color = p.ink)
+                    }
+                    Text(group.text, style = ThesisType.caption, color = p.ink2)
+                }
+                Text(Licences.NOT_OPEN_SOURCE, style = ThesisType.caption, color = p.muted)
             }
         }
     }

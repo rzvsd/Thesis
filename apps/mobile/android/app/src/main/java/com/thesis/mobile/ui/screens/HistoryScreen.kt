@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.ui.components.BannerTone
 import com.thesis.mobile.ui.components.ChipRow
@@ -51,11 +52,12 @@ import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.platform.ThesisBackHandler
 import com.thesis.mobile.ui.theme.ThesisSpace
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** History's filter chips (5.18 item 2). */
-enum class HistoryFilter { All, DeepDives, Pulse, WithNotes }
+/** History's filter chips (5.18 item 2). The Pulse is not listed in History (phone test RS-02), so it has no chip. */
+enum class HistoryFilter { All, DeepDives, WithNotes }
 
 /** One day of History: its header label and its items, newest first. */
 @Immutable
@@ -68,9 +70,9 @@ private const val SKELETON_ROWS = 6
 private const val COMPARE_PICKS = 2
 
 /**
- * History (DESIGN-DIRECTION 5.18): every report and Pulse you have opened (your job history), grouped by day under
- * sticky day headers, with filters (All, Deep Dives, Pulse, With notes) and a local ticker filter. Deep Dive rows
- * open the report (they capture their bounds for the container transform), Pulse rows open that day's Pulse.
+ * History (DESIGN-DIRECTION 5.18): every report you have opened (your job history), one row per filing, grouped by
+ * the day you last opened it under sticky day headers, with filters (All, Deep Dives, With notes) and a local ticker
+ * filter. Rows open the report (they capture their bounds for the container transform). Pulse briefs are not listed.
  *
  * Compare mode (the top bar's `compare_arrows`): pick two Deep Dives of one company from like-for-like filings
  * (10-K with 10-K, or the same fiscal quarter); every other row is disabled and says why; the RunBar opens Compare
@@ -80,7 +82,8 @@ private const val COMPARE_PICKS = 2
  * the shell gives it none (`ShellTopBar.None`, as today). New parameters have defaults; WP-INT wires them
  * (HANDOFF-E): [loaded] (`reportHistoryLoaded`), [refreshing] (`isHistoryLoading`), [error], [onRefresh],
  * [companyNames] and [filingPeriods] (cached report summaries), [notedReportIds] (notes cache),
- * [onCompareReports] (push `CompareReports(older, newer)`), [onReportBounds] (container transform).
+ * [onCompareReports] (push `CompareReports(older, newer)`), [onReportBounds] (container transform), [openedAtMs] and
+ * [continueReading] (this device's opens, as Research reads them; phone test RS-01).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -105,6 +108,8 @@ fun HistoryScreen(
     clock: Clock = Clock.systemDefaultZone(),
     /** Opens a ticker's Name page (5.25), from a Deep Dive row's long-press sheet; the row tap opens the report. */
     onOpenName: ((ticker: String) -> Unit)? = null,
+    openedAtMs: Map<String, Long> = emptyMap(),
+    continueReading: LastViewedReport? = null,
 ) {
     val fmt = LocalFmt.current
     val listState = rememberLazyListState()
@@ -117,15 +122,24 @@ fun HistoryScreen(
     // The report whose context sheet is open (a long press on a Deep Dive row), by id so it survives a rotation.
     var contextFor by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val visible = remember(historyItems, filter, query, notedReportIds, companyNames) {
-        filterHistory(historyItems, filter, query, notedReportIds, companyNames)
+    // Times are the last open on this device, else the build (phone test RS-01), as in Research.
+    val copyOpenedAt = remember(openedAtMs, continueReading) { { item: ReportHistoryItem -> openedAtOf(item, openedAtMs, continueReading) } }
+    // One row per filing: copies of a stored report are not listed twice (phone test RS-07).
+    val rows = remember(historyItems, filingPeriods, notedReportIds, copyOpenedAt) {
+        historyRows(historyItems, filingPeriods, notedReportIds, copyOpenedAt)
     }
-    val days = remember(visible, clock) { historyDays(visible, clock.zone) }
+    // A row's time is the last open of any copy of its filing, so opening a newer copy moves the kept row.
+    val openedAt = remember(historyItems, filingPeriods, copyOpenedAt) { filingOpenedAt(historyItems, filingPeriods, copyOpenedAt) }
+    val visible = remember(rows, filter, query, notedReportIds, companyNames, openedAt) {
+        filterHistory(rows, filter, query, notedReportIds, companyNames, openedAt)
+    }
+    val days = remember(visible, clock, openedAt) { historyDays(visible, clock.zone, openedAt) }
     val today = remember(clock) { LocalDate.now(clock) }
     val byId = remember(historyItems) { historyItems.associateBy { it.reportId } }
     val picks = picked.mapNotNull { byId[it] }
-    // Compare mode only when there is a pair to pick from: not while loading, empty or failed.
-    val canCompare = onCompareReports != null && loaded && historyItems.count { it.type == TYPE_DEEP_DIVE } >= COMPARE_PICKS
+    // Compare mode only when a pair can run: not while loading, empty or failed, nor with no like-for-like pair.
+    val hasPair = remember(rows, filingPeriods) { hasComparablePair(rows, filingPeriods) }
+    val canCompare = onCompareReports != null && loaded && hasPair
     val leaveCompare = {
         compareMode = false
         picked = emptyList()
@@ -202,11 +216,11 @@ fun HistoryScreen(
                     ScreenHeader(
                         title = ResearchCopy.HISTORY_TITLE,
                         deck = ResearchCopy.HISTORY_DECK,
-                        meta = if (loaded && historyItems.isNotEmpty()) {
+                        meta = if (loaded && rows.isNotEmpty()) {
                             ResearchCopy.historyMeta(
-                                historyItems.count { it.type == TYPE_DEEP_DIVE },
-                                historyItems.count { it.type != TYPE_DEEP_DIVE },
-                                historyItems.maxByOrNull { it.createdAt }?.let { parseInstant(it.createdAt) }?.let(fmt::relative),
+                                rows.count { it.type == TYPE_DEEP_DIVE },
+                                rows.count { it.type != TYPE_DEEP_DIVE },
+                                rows.mapNotNull(openedAt).maxOrNull()?.let(fmt::relative),
                             )
                         } else {
                             null
@@ -222,9 +236,9 @@ fun HistoryScreen(
                             text = ResearchCopy.COMPARE_BANNER,
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
-                    } else if (loaded && historyItems.isNotEmpty()) {
+                    } else if (loaded && rows.isNotEmpty()) {
                         HistoryFilters(
-                            items = historyItems,
+                            items = rows,
                             noted = notedReportIds,
                             selected = filter,
                             onSelect = { filter = it },
@@ -280,7 +294,12 @@ fun HistoryScreen(
                     }
                     days.isEmpty() -> item(key = "no-match") {
                         EmptyState(
-                            sentence = if (query.isNotBlank()) ResearchCopy.historyNoMatch(query.trim()) else ResearchCopy.HISTORY_NO_NOTES,
+                            // The sentence follows the filter that left no rows (phone test RS-02).
+                            sentence = when {
+                                query.isNotBlank() -> ResearchCopy.historyNoMatch(query.trim())
+                                filter == HistoryFilter.WithNotes -> ResearchCopy.HISTORY_NO_NOTES
+                                else -> ResearchCopy.HISTORY_EMPTY
+                            },
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
                     }
@@ -294,7 +313,7 @@ fun HistoryScreen(
                             // the occurrence count only matters if the payload ever repeats an id within a day.
                             val n = seen.merge(item.reportId, 1, Int::plus)!! - 1
                             item(key = "row-${item.reportId}-${day.date}-$n", contentType = "row") {
-                                val instant = parseInstant(item.createdAt)
+                                val instant = openedAt(item)
                                 HistoryItemRow(
                                     item = item,
                                     company = item.ticker?.let { companyNames[it.uppercase()] },
@@ -376,7 +395,7 @@ private fun HistoryContextSheet(
     }
 }
 
-/** The four filter chips with their counts, scrolling at 360 dp (ChipRow). */
+/** The three filter chips with their counts, scrolling at 360 dp (ChipRow). */
 @Composable
 private fun HistoryFilters(
     items: List<ReportHistoryItem>,
@@ -402,7 +421,6 @@ private fun HistoryFilters(
 private fun filterLabel(f: HistoryFilter): String = when (f) {
     HistoryFilter.All -> ResearchCopy.FILTER_ALL
     HistoryFilter.DeepDives -> ResearchCopy.FILTER_DEEP_DIVES
-    HistoryFilter.Pulse -> ResearchCopy.FILTER_PULSE
     HistoryFilter.WithNotes -> ResearchCopy.FILTER_NOTES
 }
 
@@ -415,7 +433,7 @@ internal fun dayLabel(date: LocalDate?, today: LocalDate, fmt: Fmt): String = wh
 }
 
 /**
- * The items [filter] and [query] keep, newest first. [query] matches the ticker or the company name (case
+ * The items [filter] and [query] keep, newest [openedAt] first. [query] matches the ticker or the company name (case
  * insensitive); Pulse rows match the word "Pulse".
  */
 internal fun filterHistory(
@@ -424,6 +442,7 @@ internal fun filterHistory(
     query: String,
     noted: Set<String>,
     companyNames: Map<String, String>,
+    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
 ): List<ReportHistoryItem> {
     val q = query.trim()
     return items
@@ -431,7 +450,6 @@ internal fun filterHistory(
             when (filter) {
                 HistoryFilter.All -> true
                 HistoryFilter.DeepDives -> item.type == TYPE_DEEP_DIVE
-                HistoryFilter.Pulse -> item.type != TYPE_DEEP_DIVE
                 HistoryFilter.WithNotes -> item.reportId in noted
             }
         }
@@ -441,15 +459,71 @@ internal fun filterHistory(
                 item.ticker?.let { companyNames[it.uppercase()] }?.contains(q, ignoreCase = true) == true ||
                 (item.type != TYPE_DEEP_DIVE && ResearchCopy.PULSE.contains(q, ignoreCase = true))
         }
-        .sortedByDescending { it.createdAt }
+        .sortedWith(newestOpenedFirst(openedAt))
 }
 
-/** Groups [items] (newest first) by their day in [zone]; unreadable dates go last under one group. */
-internal fun historyDays(items: List<ReportHistoryItem>, zone: ZoneId): List<HistoryDay> =
+/** Groups [items] (newest first) by the day of [openedAt] in [zone]; unreadable dates go last under one group. */
+internal fun historyDays(
+    items: List<ReportHistoryItem>,
+    zone: ZoneId,
+    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
+): List<HistoryDay> =
     items
-        .groupBy { item -> parseInstant(item.createdAt)?.atZone(zone)?.toLocalDate() }
-        .map { (date, list) -> HistoryDay(date, list.sortedByDescending { it.createdAt }) }
+        .groupBy { item -> openedAt(item)?.atZone(zone)?.toLocalDate() }
+        .map { (date, list) -> HistoryDay(date, list.sortedWith(newestOpenedFirst(openedAt))) }
         .sortedWith(compareByDescending<HistoryDay> { it.date != null }.thenByDescending { it.date })
+
+private fun newestOpenedFirst(openedAt: (ReportHistoryItem) -> Instant?): Comparator<ReportHistoryItem> =
+    compareByDescending<ReportHistoryItem> { openedAt(it) ?: Instant.MIN }.thenByDescending { it.createdAt }
+
+/**
+ * History's rows: one Deep Dive per company and filing period (phone test RS-07). Reusing a stored report writes a
+ * copy with its own id and build time, so the same filing came back as two rows that could not be compared. The
+ * copy kept is the one with a note, else the newest opened, else the newest built. Pulse rows, and Deep Dives whose
+ * ticker or period is not known yet, stay as they are. The row's time comes from [filingOpenedAt].
+ */
+internal fun historyRows(
+    items: List<ReportHistoryItem>,
+    periods: Map<String, String>,
+    noted: Set<String>,
+    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
+): List<ReportHistoryItem> {
+    // Pulse is not part of History (owner decision B1, phone test RS-02): only Deep Dives are listed.
+    val (filings, rest) = items.filter { it.type == TYPE_DEEP_DIVE }.partition { filingOf(it, periods) != null }
+    val kept = filings
+        .groupBy { filingOf(it, periods) }
+        .values
+        .map { copies -> copies.maxWith(compareBy<ReportHistoryItem>({ it.reportId in noted }, { openedAt(it) ?: Instant.MIN }, { it.createdAt })) }
+    return rest + kept
+}
+
+/**
+ * [openedAt] for History's rows: a Deep Dive takes the newest [openedAt] of all copies of its filing, so the row
+ * [historyRows] keeps (for example the noted copy) moves when a newer copy is opened (phone tests RS-01, RS-07).
+ */
+internal fun filingOpenedAt(
+    items: List<ReportHistoryItem>,
+    periods: Map<String, String>,
+    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
+): (ReportHistoryItem) -> Instant? {
+    val newest = items.filter { filingOf(it, periods) != null }
+        .groupBy { filingOf(it, periods) }
+        .mapValues { (_, copies) -> copies.mapNotNull(openedAt).maxOrNull() }
+    return { item -> filingOf(item, periods)?.let { newest[it] } ?: openedAt(item) }
+}
+
+/** The company and filing period [historyRows] groups a Deep Dive by, or null when either is not known yet. */
+private fun filingOf(item: ReportHistoryItem, periods: Map<String, String>): Pair<String, FilingKey>? {
+    val ticker = item.ticker?.trim()?.uppercase()?.ifBlank { null } ?: return null
+    if (item.type != TYPE_DEEP_DIVE) return null
+    return filingKeyOf(periods[item.reportId])?.let { ticker to it }
+}
+
+/** True when [items] hold two Deep Dives that Compare reports can run on ([orderedPair] accepts them). */
+internal fun hasComparablePair(items: List<ReportHistoryItem>, periods: Map<String, String>): Boolean {
+    val dives = items.filter { it.type == TYPE_DEEP_DIVE }
+    return dives.indices.any { i -> (i + 1 until dives.size).any { j -> orderedPair(listOf(dives[i], dives[j]), periods) != null } }
+}
 
 /**
  * Why [item] cannot be picked next in compare mode, or null when it can (5.18 item 4): only Deep Dives, at most

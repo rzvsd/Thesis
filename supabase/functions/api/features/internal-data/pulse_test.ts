@@ -34,7 +34,11 @@ Deno.test("pulse: fresh build stores the artifact and the reports row, then answ
   const { store, jobs, artifacts } = pulseSetup({ push });
   addUser(store, "free1", { device: true });
   addUser(store, "pro1", { tier: "PRO", device: true, tickers: ["AAPL"] });
-  store.snapshots.push(snapshot("pro1", "AAPL", { freshnessState: "stale", freshnessReason: "Old." }));
+  store.snapshots.push(snapshot("pro1", "AAPL", {
+    freshnessState: "stale",
+    freshnessReason: "Old.",
+    lastDeepDiveAt: "2026-01-02T00:00:00.000Z",
+  }));
 
   const res = await post(ROUTE, { ...CYCLE, inputs });
   assertEquals(res.status, 202);
@@ -63,7 +67,9 @@ Deno.test("pulse: fresh build stores the artifact and the reports row, then answ
   assertEquals(types, ["free1:market_pulse_ready", "pro1:morning_exception_briefing"]);
   for (const alert of store.alerts) assertEquals(alert.context.pulse_date, "2026-03-27");
   const briefing = store.alerts.find((a) => a.userId === "pro1")!;
-  assertEquals(briefing.title, "1 exception needs review");
+  assertEquals(briefing.title, "AAPL needs a review");
+  assertEquals(briefing.body, "Your AAPL Deep Dive is out of date.");
+  assertEquals(store.alerts.find((a) => a.userId === "free1")!.title, "Your Pulse is ready");
   assertEquals(push.sent.length, 2);
   assert(store.audit.some((a) => a.eventType === "market_pulse.push_delivery"));
 });
@@ -182,6 +188,37 @@ Deno.test("pulse: alerts are sent once per user and pulse date, and the next iss
   assertEquals(artifacts.reads, [jobs.reports[0].artifactKey]);
   const latest = artifacts.objects.get(jobs.reports[1].artifactKey) as { editorial_issue?: unknown };
   assertExists(latest.editorial_issue);
+});
+
+Deno.test("pulse: a briefing identical to the last one is not sent again; a change is", async () => {
+  const { store } = pulseSetup();
+  addUser(store, "pro1", { tier: "PRO", tickers: ["AAPL", "MSFT"] });
+  store.snapshots.push(
+    snapshot("pro1", "AAPL", { freshnessState: "stale", lastDeepDiveAt: "2026-01-02T00:00:00.000Z" }),
+  );
+  await post(ROUTE, { ...CYCLE, inputs });
+  assertEquals(store.alerts.length, 1);
+
+  // Next issue, same flagged name in the same state: no briefing.
+  await post(ROUTE, {
+    cycle_start: "2026-03-27T10:30:00.000Z",
+    cycle_end: "2026-03-28T10:30:00.000Z",
+    inputs,
+  });
+  assertEquals(store.alerts.length, 1);
+  const audit = store.audit.filter((a) => a.eventType === "market_pulse.push_delivery");
+  assertEquals([audit[1].payload.pro_sent, audit[1].payload.pro_unchanged], [0, 1]);
+
+  // A second name is flagged: the briefing is sent.
+  store.snapshots.push(snapshot("pro1", "MSFT", { state: "weakened" }));
+  await post(ROUTE, {
+    cycle_start: "2026-03-28T10:30:00.000Z",
+    cycle_end: "2026-03-29T10:30:00.000Z",
+    inputs,
+  });
+  assertEquals(store.alerts.length, 2);
+  assertEquals(store.alerts[1].title, "2 names need a review");
+  assertEquals(store.alerts[1].body, "Your AAPL Deep Dive is out of date. 1 more name is flagged.");
 });
 
 Deno.test("pulse: bad bodies are 422 and the route needs the internal token", async () => {

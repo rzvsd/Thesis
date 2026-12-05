@@ -126,6 +126,8 @@ class AccountRulesTest {
     fun `notification families read in sentence case`() {
         assertEquals("Earnings preview", AccountCopy.notificationFamily("earnings_preview"))
         assertEquals("War Room", AccountCopy.notificationFamily("earnings_war_room"))
+        assertEquals("Filing changes", AccountCopy.notificationFamily("filing_change"))
+        assertEquals("Related names", AccountCopy.notificationFamily("cross_name_propagation"))
         assertEquals("Some new family", AccountCopy.notificationFamily("SOME_NEW_FAMILY"))
     }
 

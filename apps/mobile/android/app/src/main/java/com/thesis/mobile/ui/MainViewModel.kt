@@ -369,6 +369,7 @@ class MainViewModel(
                 publish(
                     state.copy(
                         notificationPreferences = mergeNotificationPreferences(preferences),
+                        notificationPreferencesLoaded = true,
                         // The Inbox confirms its own "turn off" with its snackbar (one message per action, 5.21).
                         message = if (announce) AppMessages.NOTIFICATIONS_SAVED else state.message
                     )
@@ -747,7 +748,19 @@ class MainViewModel(
                 )
                 // No success snackbar: the Inbox already said "Alerts like this are quiet for 24 hours" with Undo, and
                 // calls this only once that snackbar went without Undo (5.21, one message per action).
-                publish(state.copy(alertLedger = replaceAlertLedgerItem(updated), inboxError = null))
+                // The type is quiet for 24 hours on the server. Apply it here too, so the Inbox does not depend on the
+                // preferences refresh below succeeding (phone test IN-07).
+                val quietUntil = java.time.Instant.now().plus(java.time.Duration.ofHours(24)).toString()
+                val type = updated.notificationType.trim().lowercase()
+                publish(
+                    state.copy(
+                        alertLedger = replaceAlertLedgerItem(updated),
+                        inboxError = null,
+                        notificationPreferences = state.notificationPreferences.map {
+                            if (it.type.trim().lowercase() == type) it.copy(quietUntil = quietUntil) else it
+                        },
+                    )
+                )
                 refreshNotificationPreferences()
                 trackEvent(
                     "notification_family_quieted",
@@ -1308,11 +1321,16 @@ class MainViewModel(
                     requireTokens().accessToken,
                     customerInfo.originalAppUserId
                 )
+                val restoreMessage = when {
+                    customerInfo.entitlements.active.isNotEmpty() -> AppMessages.PURCHASES_RESTORED
+                    profile.tier.equals("PRO", ignoreCase = true) -> AppMessages.NO_STORE_PURCHASE_PRO_KEPT
+                    else -> AppMessages.NO_STORE_PURCHASE
+                }
                 publish(
                     state.copy(
                         userProfile = profile,
                         paywallFeature = null,
-                        message = AppMessages.PURCHASES_RESTORED
+                        message = restoreMessage
                     )
                 )
                 trackEvent(
@@ -2333,8 +2351,10 @@ class MainViewModel(
                 // 5.5: every board refresh appends to the 90-day history; deltas compare to the last Names visit.
                 runCatchingNonCancellation { cacheStore.appendSnapshotHistory(snapshots) }
                 publish(state.copy(snapshotDeltas = computeSnapshotDeltas(snapshots, state.lastNamesVisitAtMs)))
-                // The weekly digest's state changes: each reading against the one at or before a week ago.
-                val weekly = computeSnapshotDeltas(snapshots, System.currentTimeMillis() - WEEK_MS).values
+                // The weekly digest's state changes: each reading against the one at or before a week ago, else against
+                // this phone's first reading when it is from an earlier day (the digest then says "since" its day).
+                val startOfToday = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val weekly = computeSnapshotDeltas(snapshots, System.currentTimeMillis() - WEEK_MS, oldestBeforeMs = startOfToday).values
                 publish(state.copy(weeklyStateChanges = weekly.toList().takeIf { list -> list.any { it.previous != null } }))
                 refreshHeldNameDetail()
                 // Prices are extra: a failed or missing price list never fails the board (rows just show no price).
@@ -2606,6 +2626,7 @@ class MainViewModel(
                 watchlistRemoveFailure = null,
                 watchlistAddFailure = null,
                 notificationPreferences = defaultNotificationPreferences(),
+                notificationPreferencesLoaded = false,
                 lastViewedReport = null,
                 reportOpenedAtMs = emptyMap(),
                 jobStatus = null,
@@ -2664,7 +2685,12 @@ class MainViewModel(
                     state.apiBaseUrl,
                     tokens.accessToken
                 )
-                publish(state.copy(notificationPreferences = mergeNotificationPreferences(preferences)))
+                publish(
+                    state.copy(
+                        notificationPreferences = mergeNotificationPreferences(preferences),
+                        notificationPreferencesLoaded = true
+                    )
+                )
             }
 
             if (error != null) {
@@ -2851,9 +2877,7 @@ class MainViewModel(
         fetched: List<NotificationPreferenceView>
     ): List<NotificationPreferenceView> {
         val byType = fetched.associateBy { it.type.trim() }
-        return notificationPreferenceTypes.map { type ->
-            byType[type] ?: NotificationPreferenceView(type = type, enabled = true, quietUntil = null)
-        }
+        return defaultNotificationPreferences().map { default -> byType[default.type] ?: default }
     }
 
     private fun normalizeMacroStressRange(days: Int): Int =
@@ -3408,7 +3432,9 @@ class MainViewModel(
 
     private suspend fun computeSnapshotDeltas(
         snapshots: List<ThesisMonitorSnapshotView>,
-        sinceMs: Long
+        sinceMs: Long,
+        /** With no reading at or before [sinceMs]: the first reading this phone holds, if taken before this time. */
+        oldestBeforeMs: Long? = null
     ): Map<String, SnapshotDelta> {
         if (sinceMs <= 0L) return emptyMap()
         val takenAt = System.currentTimeMillis()
@@ -3416,7 +3442,12 @@ class MainViewModel(
             val ticker = snapshot.ticker.trim().uppercase().ifBlank { return@mapNotNull null }
             val current = SnapshotPoint(ticker, takenAt, snapshot.state, snapshot.score, snapshot.freshnessScore, snapshot.reportId)
             val previous = runCatchingNonCancellation { cacheStore.getSnapshotAtOrBefore(ticker, sinceMs) }.getOrNull()
-            ticker to snapshotDeltaSince(current, listOfNotNull(previous), sinceMs)
+            val oldest = if (previous == null && oldestBeforeMs != null) {
+                runCatchingNonCancellation { cacheStore.getOldestSnapshot(ticker) }.getOrNull()?.takeIf { it.takenAtMs < oldestBeforeMs }
+            } else {
+                null
+            }
+            ticker to (oldest?.let { SnapshotDelta(ticker, current, it) } ?: snapshotDeltaSince(current, listOfNotNull(previous), sinceMs))
         }.toMap()
     }
 
@@ -3639,17 +3670,6 @@ class MainViewModel(
         private const val DEEP_DIVE_READY_MESSAGE = AppMessages.DEEP_DIVE_READY
         private const val DEEP_DIVE_MAX_POLLS = 180 // 6 minutes at 2 s
         private const val DEEP_DIVE_MAX_WAIT_MS = 6 * 60 * 1000L
-        private val notificationPreferenceTypes = listOf(
-            "earnings_preview",
-            "earnings_war_room",
-            "contrarian_alert",
-            "kill_switch",
-            "freshness_decay",
-            "morning_exception_briefing",
-            "weekly_digest",
-            "market_pulse_ready",
-            "pulse_email"
-        )
     }
 }
 

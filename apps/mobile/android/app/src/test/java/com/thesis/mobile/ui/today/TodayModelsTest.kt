@@ -126,6 +126,21 @@ class TodayModelsTest {
         assertNull(MacroModel.summary(null, emptyList(), fmt))
     }
 
+    @Test
+    fun macroUsesTheMacroPagesBasisAndTheDigestStaysInsideItsWeek() {
+        // Readings on 20 Nov, 1, 2 and 3 Dec (the job missed the days between): none 7 to 9 days before 3 Dec.
+        val history = listOf(reading("2026-11-20", 55.0), reading("2026-12-01", 55.0), reading("2026-12-02", 55.0))
+        val today = MacroModel.summary(reading("2026-12-03", 55.0), history, fmt)!!
+        assertEquals("since Wed 2 Dec", today.deltaReference)
+        assertEquals("0 pts", today.deltaValue)
+        // The digest of 27 Nov to 3 Dec compares with its own week's first reading, never 20 Nov.
+        val digest = MacroModel.summary(reading("2026-12-03", 55.0), history, fmt, windowDays = 7, weekStart = LocalDate.of(2026, 11, 27))!!
+        assertEquals("since Tue 1 Dec", digest.deltaReference)
+        // No reading inside the week and none a week back: no change.
+        val none = MacroModel.summary(reading("2026-12-03", 55.0), listOf(reading("2026-11-20", 50.0)), fmt, weekStart = LocalDate.of(2026, 11, 27))!!
+        assertNull(none.deltaValue)
+    }
+
     // ---- weekly digest -------------------------------------------------------------------------------------------
 
     private fun alert(id: String, category: String, at: String) = AlertLedgerItemView(
@@ -160,11 +175,37 @@ class TodayModelsTest {
         assertEquals(LocalDate.of(2026, 11, 18), d.start)
         assertEquals(listOf("AAPL"), d.filings.map { it.ticker })
         assertEquals(listOf("MSFT"), d.stateChanges!!.map { it.ticker })
-        assertEquals("Intact → Watch, yesterday", d.stateChanges!!.single().line2)
+        assertEquals("Intact → Watch, since Tue 17 Nov", d.stateChanges!!.single().line2)
         assertEquals(3, d.alertsTotal)
-        assertEquals(listOf("Thesis drift" to 2, "Earnings" to 1), d.alerts.map { it.label to it.count })
+        assertEquals(listOf("Thesis" to 2, "Earnings" to 1), d.alerts.map { it.label to it.count })
+        assertEquals("Thesis", d.topAlertLabel)
+        // The phone's readings cover the whole week: no "since".
+        assertNull(d.stateChangesSince)
         assertEquals("Macro stress rose 6 points; 1 of your names has a new report; 1 name changed state; 3 alerts.", d.lede)
         assertFalse(d.isEmpty)
+    }
+
+    @Test
+    fun aTieForTheMostAlertsNamesNoCategoryAndPartialHistorySaysSince() {
+        val d = DigestBuilder.build(
+            digestDate = "2026-11-24", clock = clock, fmt = fmt,
+            watchlist = listOf("MSFT"),
+            monitorSnapshots = emptyList(),
+            sentimentCurrent = null, sentimentHistory = emptyList(),
+            alerts = listOf(
+                alert("a", "macro", "2026-11-23T14:00:00Z"), alert("b", "macro", "2026-11-22T14:00:00Z"),
+                alert("c", "thesis_drift", "2026-11-20T14:00:00Z"), alert("d", "thesis_drift", "2026-11-19T14:00:00Z"),
+            ),
+            // This phone's first reading is from Sat 21 Nov, inside the week of 18 to 24 Nov.
+            weeklyDeltas = listOf(
+                SnapshotDelta("MSFT", point("MSFT", "watch", 61.0, "2026-11-24T11:00:00Z"), point("MSFT", "intact", 66.0, "2026-11-21T15:00:00Z")),
+            ),
+            reportSummaries = emptyMap(), pulseLine = null, pulseDate = null,
+        )
+        assertNull(d.topAlertLabel)
+        assertEquals("4 alerts this week", TodayCopy.alertsHeadline(d.alertsTotal, d.topAlertLabel))
+        assertEquals("Sat 21 Nov", d.stateChangesSince)
+        assertEquals("1 name changed state since Sat 21 Nov", TodayCopy.stateChangesHeadline(d.stateChanges?.size, d.stateChangesSince))
     }
 
     @Test

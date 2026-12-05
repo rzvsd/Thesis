@@ -7,6 +7,7 @@ import com.thesis.mobile.model.TickerSearchItem
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.format.Fmt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,7 +67,6 @@ class ResearchHistoryModelTest {
     fun filtersMatchTypeNotesAndCompanyNewestFirst() {
         val noted = setOf("r2")
         assertEquals(listOf("r1", "p1", "r3", "r4", "r2"), filterHistory(history, HistoryFilter.All, "", noted, emptyMap()).map { it.reportId })
-        assertEquals(listOf("p1"), filterHistory(history, HistoryFilter.Pulse, "", noted, emptyMap()).map { it.reportId })
         assertEquals(listOf("r2"), filterHistory(history, HistoryFilter.WithNotes, "", noted, emptyMap()).map { it.reportId })
         assertEquals(
             listOf("r3"),
@@ -83,6 +83,55 @@ class ResearchHistoryModelTest {
         assertEquals(ResearchCopy.TODAY, dayLabel(days[0].date, today, fmt))
         assertEquals(ResearchCopy.YESTERDAY, dayLabel(days[1].date, today, fmt))
         assertEquals(fmt.marketDate(LocalDate.of(2026, 8, 1)), dayLabel(LocalDate.of(2026, 8, 1), today, fmt))
+    }
+
+    @Test
+    fun historyOrdersAndGroupsByTheLastOpen() {
+        // Phone test RS-01: r3, built yesterday and opened just now, is listed first under today.
+        val opens = mapOf("r3" to now.minusMinutes(2).toInstant().toEpochMilli())
+        val openedAt = { item: ReportHistoryItem -> openedAtOf(item, opens, null) }
+        val listed = filterHistory(history, HistoryFilter.All, "", emptySet(), emptyMap(), openedAt)
+        assertEquals(listOf("r3", "r1", "p1", "r4", "r2"), listed.map { it.reportId })
+        val days = historyDays(listed, zone, openedAt)
+        assertEquals(LocalDate.of(2026, 11, 24), days[0].date)
+        assertEquals(listOf("r3", "r1", "p1"), days[0].items.map { it.reportId })
+    }
+
+    @Test
+    fun historyListsOneRowPerFiling() {
+        // Phone test RS-07: a stored report reused twice came back as two rows of one filing.
+        val copy = dd("r1b", "AAPL", "2026-11-24T03:00:00Z")
+        val both = history + copy
+        val withCopy = periods + ("r1b" to "2026-FY")
+        assertEquals(setOf("r1", "r2", "r3", "r4"), historyRows(both, withCopy, emptySet()).map { it.reportId }.toSet())
+        // The copy with a note is kept, else the newest opened.
+        assertTrue(historyRows(both, withCopy, setOf("r1b")).any { it.reportId == "r1b" })
+        val opens = mapOf("r1b" to now.minusMinutes(1).toInstant().toEpochMilli())
+        assertTrue(historyRows(both, withCopy, emptySet()) { item -> openedAtOf(item, opens, null) }.any { it.reportId == "r1b" })
+        // A report whose period is not known yet stays listed.
+        assertEquals(5, historyRows(both, periods, emptySet()).size)
+        // An older noted copy stays the row, but a newer copy opened just now dates it today (RS-01).
+        val noted = dd("r1a", "AAPL", "2026-11-20T06:00:00Z")
+        val withNoted = history + noted
+        val notedPeriods = periods + ("r1a" to "2026-FY")
+        val justNow = now.minusMinutes(1).toInstant()
+        val own = { item: ReportHistoryItem -> openedAtOf(item, mapOf("r1" to justNow.toEpochMilli()), null) }
+        val rows = historyRows(withNoted, notedPeriods, setOf("r1a"), own)
+        assertTrue(rows.any { it.reportId == "r1a" } && rows.none { it.reportId == "r1" })
+        val rowOpenedAt = filingOpenedAt(withNoted, notedPeriods, own)
+        assertEquals(justNow, rowOpenedAt(noted))
+        val firstDay = historyDays(rows, zone, rowOpenedAt).first()
+        assertEquals(now.toLocalDate(), firstDay.date)
+        assertEquals("r1a", firstDay.items.first().reportId)
+    }
+
+    @Test
+    fun compareShowsOnlyWhenAPairCanRun() {
+        assertTrue(hasComparablePair(history, periods))
+        // Two copies of one filing, and another company: no pair can run.
+        val copies = listOf(history[0], dd("r1b", "AAPL", "2026-11-20T06:00:00Z"), history[2])
+        assertFalse(hasComparablePair(copies, periods + ("r1b" to "2026-FY")))
+        assertFalse(hasComparablePair(listOf(history[0], history[4]), periods))
     }
 
     @Test

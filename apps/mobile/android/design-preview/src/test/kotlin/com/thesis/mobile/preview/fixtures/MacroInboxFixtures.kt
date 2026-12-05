@@ -143,13 +143,13 @@ object MacroInboxFixtures {
             warRoomId = "wr-aapl", locked = true,
         ),
         alert(
-            "a3", "market_pulse_ready", "pulse",
+            "a3", "market_pulse_ready", "macro",
             "Today’s Pulse is ready",
             "Rates led the session; 3 of your names moved more than 2%.",
             "2025-11-25T06:30:00Z", "Daily Pulse", pulseDate = "2025-11-25",
         ),
         alert(
-            "a4", "freshness_decay", "macro",
+            "a4", "cross_name_propagation", "macro",
             "Macro stress rose 6 points to 55",
             "The Treasury 10-year yield moved into high pressure.",
             "2025-11-24T21:40:00Z", "Macro stress changed by 5 points or more", feedback = "useful",
@@ -162,7 +162,7 @@ object MacroInboxFixtures {
             detail = "Azure and other cloud services growth: 35% in Q4 FY25, 33% in Q1 FY26.",
         ),
         alert(
-            "a6", "kill_switch", "system",
+            "a6", "system_notice", "system",
             "Report refresh paused for TSLA",
             "The latest 10-Q is not in the filing index yet; the report keeps its last version.",
             "2025-11-24T09:15:00Z", "A report you follow could not refresh", ticker = "TSLA",
@@ -174,7 +174,7 @@ object MacroInboxFixtures {
             "2025-11-21T22:10:00Z", "You follow AMZN", ticker = "AMZN", reportId = "r-amzn",
         ),
         alert(
-            "a8", "weekly_digest", "system",
+            "a8", "weekly_digest", "macro",
             "Your weekly digest",
             "4 names changed this week; NVDA moved the most.",
             "2025-11-21T07:00:00Z", "Weekly digest",

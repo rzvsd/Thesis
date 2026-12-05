@@ -70,12 +70,18 @@ class AppNavigator(private val store: NavigatorStateStore? = null) {
     var namesOpenImport: Boolean by mutableStateOf(false)
         private set
 
-    /** One-shot Inbox category filter (the weekly digest's alert rows), cleared once the Inbox has read it. */
+    /**
+     * The Inbox filter: its category chip and its name scope (Name's "See alerts"). Held here, not by the screen, so
+     * a filter asked for by another screen (the weekly digest's alert rows) outlives the switch to the Inbox tab.
+     * Not persisted; [reset] clears it.
+     */
     var inboxCategory: String? by mutableStateOf(null)
         private set
-
-    /** One-shot Inbox ticker scope (Name's "See alerts"), cleared once the Inbox has read it. */
     var inboxTicker: String? by mutableStateOf(null)
+        private set
+
+    /** The category came from another screen: it stays selected even while none of its alerts shows. */
+    var inboxCategoryRequested: Boolean by mutableStateOf(false)
         private set
 
     private var nextId = 0L
@@ -388,16 +394,26 @@ class AppNavigator(private val store: NavigatorStateStore? = null) {
         namesOpenImport = false
     }
 
+    /**
+     * Another screen asks for [category] (null keeps the current filter). It ends a name scope, which would hide
+     * the category's other names.
+     */
     fun requestInboxCategory(category: String?) {
-        inboxCategory = category?.trim()?.ifBlank { null }
+        inboxCategory = category?.trim()?.ifBlank { null } ?: return
+        inboxCategoryRequested = true
+        inboxTicker = null
     }
 
-    fun clearInboxCategory() {
-        inboxCategory = null
+    /** The Inbox's own chips (null for All). */
+    fun selectInboxCategory(category: String?) {
+        inboxCategory = category
+        inboxCategoryRequested = false
     }
 
+    /** A name's alerts in every category: the category filter would hide some of them. */
     fun requestInboxTicker(ticker: String?) {
         inboxTicker = ticker?.trim()?.uppercase()?.ifBlank { null }
+        selectInboxCategory(null)
     }
 
     fun clearInboxTicker() {
@@ -418,7 +434,7 @@ class AppNavigator(private val store: NavigatorStateStore? = null) {
         currentTab = ShellTab.Today
         namesFocusTicker = null
         clearNamesRequests()
-        inboxCategory = null
+        selectInboxCategory(null)
         inboxTicker = null
         // A new session opens Home as a first open again.
         entranceRegistry.retainOnly(emptyList())

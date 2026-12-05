@@ -50,7 +50,7 @@ object ResearchCopy {
     /** The typed ticker is no listed company's (T-06): nothing to build, and a pointer to what will work. */
     fun noSuchTicker(ticker: String, hasSuggestions: Boolean): String =
         if (hasSuggestions) {
-            "No NYSE or Nasdaq company has the ticker $ticker. Pick one of the companies above."
+            "Pick a company above to use its ticker."
         } else {
             "No NYSE or Nasdaq company has the ticker $ticker. Check the spelling, or type the company’s name."
         }
@@ -97,7 +97,7 @@ object ResearchCopy {
     const val TOOL_DIGEST = "Weekly digest"
     const val TOOL_DIGEST_CAPTION = "What changed across your names this week"
     const val TOOL_HISTORY = "History"
-    const val TOOL_HISTORY_CAPTION = "Every report and Pulse you have opened"
+    const val TOOL_HISTORY_CAPTION = "Every report you have opened"
 
     // ---- History (5.18)
 
@@ -113,7 +113,6 @@ object ResearchCopy {
 
     const val FILTER_ALL = "All"
     const val FILTER_DEEP_DIVES = "Deep Dives"
-    const val FILTER_PULSE = "Pulse"
     const val FILTER_NOTES = "With notes"
     const val FILTER_FIELD = "Filter by ticker"
     const val HISTORY_EMPTY = "Reports you open will appear here."
@@ -459,8 +458,9 @@ object ResearchCopy {
     fun runLabel(title: String, namesCount: Int): String = "Run ‘$title’ on ${names(namesCount)}"
     const val RUN_NEEDS_NAMES = "Follow at least one name to run a scenario."
     const val RESULTS_KICKER = "Results"
-    fun resultsHeadline(topTicker: String?, impacted: Int): String = when {
+    fun resultsHeadline(topTicker: String?, impacted: Int, total: Int): String = when {
         impacted == 0 || topTicker == null -> "None of your names is under stress in this scenario"
+        total == 1 -> "$topTicker is under stress in this scenario"
         else -> "$topTicker is the most exposed of your names"
     }
     const val NO_RUN = "No run yet."
@@ -503,7 +503,8 @@ object ResearchCopy {
         "none" -> "Not touched"
         else -> humanize(raw) ?: "Not rated"
     }
-    fun guardrailLine(ticker: String, condition: String): String = "$ticker: $condition"
+    /** Older runs put the ticker in the condition too; it is said once. */
+    fun guardrailLine(ticker: String, condition: String): String = "$ticker: ${condition.removePrefix("$ticker:").trim()}"
     const val RUNNING = "Running the scenario on your names"
 
     /** A raw enum word ("thesis_drift", "AT_RISK") as sentence-case text ("Thesis drift", "At risk"). */

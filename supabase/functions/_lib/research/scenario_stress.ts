@@ -31,8 +31,8 @@ const scenarioStressTemplateProfiles: Record<ScenarioStressTemplateId, ScenarioS
     direction: "above",
     baseSensitivity: 0.27,
     stressLeaders: ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "META", "GOOG"],
-    rationaleLead: "Long-duration valuation assumptions become fragile when rates remain elevated.",
-    conditionFragment: "rate regime pressure persists and valuation support weakens",
+    rationaleLead: "When rates stay high, shares priced on far-off growth fall more easily.",
+    conditionFragment: "rates stay high and valuation support weakens",
   },
   recession_in_6m: {
     scenarioId: "recession_in_6m",
@@ -40,8 +40,8 @@ const scenarioStressTemplateProfiles: Record<ScenarioStressTemplateId, ScenarioS
     direction: "below",
     baseSensitivity: 0.31,
     stressLeaders: ["DIS", "NKE", "TGT", "HD", "LOW", "F", "GM", "AMZN"],
-    rationaleLead: "Demand compression can invalidate growth and margin assumptions faster than expected.",
-    conditionFragment: "demand softness persists and thesis confidence drops",
+    rationaleLead: "A recession cuts demand, which can hurt growth and margins faster than expected.",
+    conditionFragment: "demand stays soft and your confidence in the thesis drops",
   },
   usd_up_10: {
     scenarioId: "usd_up_10",
@@ -49,8 +49,8 @@ const scenarioStressTemplateProfiles: Record<ScenarioStressTemplateId, ScenarioS
     direction: "above",
     baseSensitivity: 0.24,
     stressLeaders: ["AAPL", "MSFT", "NVDA", "KO", "PG", "MCD", "GOOG"],
-    rationaleLead: "FX translation pressure can erode internationally exposed assumptions.",
-    conditionFragment: "FX headwinds continue and international thesis assumptions deteriorate",
+    rationaleLead: "A strong dollar shrinks what companies earn abroad.",
+    conditionFragment: "the dollar stays strong and overseas assumptions weaken",
   },
   ai_hype_burst: {
     scenarioId: "ai_hype_burst",
@@ -58,8 +58,8 @@ const scenarioStressTemplateProfiles: Record<ScenarioStressTemplateId, ScenarioS
     direction: "below",
     baseSensitivity: 0.34,
     stressLeaders: ["NVDA", "AMD", "MSFT", "GOOG", "META", "AAPL", "TSLA"],
-    rationaleLead: "AI narrative resets can pressure both growth expectations and multiple support.",
-    conditionFragment: "AI sentiment deteriorates and execution evidence turns mixed",
+    rationaleLead: "If AI excitement fades, high growth hopes and high share prices both come under pressure.",
+    conditionFragment: "AI sentiment sours and results start to disappoint",
   },
   oil_120_spike: {
     scenarioId: "oil_120_spike",
@@ -67,8 +67,8 @@ const scenarioStressTemplateProfiles: Record<ScenarioStressTemplateId, ScenarioS
     direction: "above",
     baseSensitivity: 0.22,
     stressLeaders: ["DAL", "UAL", "AAL", "AMZN", "WMT", "TSLA", "F", "GM"],
-    rationaleLead: "Energy cost shocks can quickly pressure margin and demand resilience assumptions.",
-    conditionFragment: "energy-cost pressure persists and margin assumptions weaken",
+    rationaleLead: "High energy costs squeeze margins and can cut demand.",
+    conditionFragment: "energy costs stay high and margin assumptions weaken",
   },
 };
 
@@ -135,6 +135,20 @@ export function scenarioStressScoreForTicker(input: {
   return roundTo(clampNumber(score, 0, 1), 4);
 }
 
+// The line under a name's bar: what its thesis check says, in plain words. No score (the bar shows it) and no
+// ticker (the bar's label shows it). "unresolved" mostly means there is no readable report or clear evidence.
+function nameStressLine(snapshot?: ThesisMonitorSnapshotRecord): string {
+  if (!snapshot) return "No thesis check on this name yet.";
+  const line = !snapshot.lastDeepDiveAt
+    ? "No Deep Dive on this name yet, so your thesis is unchecked."
+    : snapshot.state === "intact" || snapshot.state === "improved"
+    ? "Your thesis still holds."
+    : snapshot.state === "weakened"
+    ? "Recent evidence weakens your thesis."
+    : "No readable recent report or clear evidence on this name.";
+  return snapshot.freshnessState === "triggered" ? `${line} A kill switch fired recently.` : line;
+}
+
 export async function runScenarioStressEvaluation(store: ResearchStore, input: {
   userId: string;
   scenarioId: ScenarioStressTemplateId;
@@ -169,13 +183,7 @@ export async function runScenarioStressEvaluation(store: ResearchStore, input: {
     const impactLevel = scenarioStressImpactLevelFromScore(stressScore);
     if (impactLevel === "none") continue;
     const thesisBreakLikelihood = scenarioStressThesisBreakLikelihoodFromScore(stressScore);
-    const monitorStateText = snapshot
-      ? `${snapshot.state} / ${snapshot.freshnessState}`
-      : "no monitor snapshot";
-    const rationale =
-      `${profile.rationaleLead} ${ticker} currently reads ${monitorStateText}, giving a stress score of ${
-        roundTo(stressScore, 2)
-      }.`;
+    const rationale = nameStressLine(snapshot);
     const evidenceRefs = snapshot
       ? [
         `monitor_state:${snapshot.state}`,
@@ -205,9 +213,10 @@ export async function runScenarioStressEvaluation(store: ResearchStore, input: {
         ticker,
         signalType: profile.signalType,
         direction: profile.direction,
-        conditionText: `${ticker}: Add a scenario guardrail for ${profile.conditionFragment}.`,
-        rationale:
-          `${profile.rationaleLead} Suggested as review-only until the user confirms the condition wording.`,
+        conditionText: `Watch for signs that ${profile.conditionFragment}.`,
+        // The app adds the ticker, and the scenario's lead is said once, in the run summary. A suggestion never
+        // becomes a rule by itself, so the line says so.
+        rationale: "This is not set as an alert.",
         confidence: roundTo(clampNumber(stressScore * 0.88 + 0.08, 0, 1), 4),
         createdAt: input.nowIso,
       });
@@ -218,12 +227,8 @@ export async function runScenarioStressEvaluation(store: ResearchStore, input: {
   const impactsWithRun = impacts.map((impact) => ({ ...impact, scenarioRunId: runId }));
   const suggestionsWithRun = suggestions.map((suggestion) => ({ ...suggestion, scenarioRunId: runId }));
   const criticalCount = impactsWithRun.filter((impact) => impact.impactLevel === "critical").length;
-  const highOrCriticalCount = impactsWithRun.filter(
-    (impact) => impact.impactLevel === "high" || impact.impactLevel === "critical",
-  ).length;
-  const summary = impactsWithRun.length === 0
-    ? `No critical scenario stress detected across ${watchlist.length} followed name(s).`
-    : `${impactsWithRun.length} of ${watchlist.length} followed name(s) show stress under this scenario (${highOrCriticalCount} high/critical).`;
+  // The counts are in the run's fields (the app shows them as KPIs), so the summary says what the scenario does.
+  const summary = profile.rationaleLead;
 
   const run = await store.createScenarioStressRun({
     id: runId,

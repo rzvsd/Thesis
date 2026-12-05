@@ -115,7 +115,7 @@ object DeepLinkRouter {
             }
             "names" -> {
                 val own = normalizeTicker(ticker)
-                // As the Inbox's own route (InboxModels.route): drift by type or by category, on the alert's ticker.
+                // As the Inbox's own route (InboxModels.route): drift by type, on the alert's ticker.
                 val drift = own != null && briefing == null && isDriftAlert(alert)
                 if (drift) {
                     namesRoute(own, drift = true, extra = emptyList())
@@ -173,11 +173,12 @@ object DeepLinkRouter {
         actions = extra
     )
 
-    private fun isDriftAlert(alert: AlertLedgerItemView): Boolean {
-        val type = alert.notificationType.trim().lowercase()
-        val category = alert.category.trim().lowercase().replace(' ', '_').replace('-', '_')
-        return type in DRIFT_TYPES || category == "thesis_drift" || category == "drift" || category == "thesisdrift"
-    }
+    /**
+     * By type only, as the push ([route]): the server files freshness, kill switch and related-name alerts under
+     * the thesis_drift category too, and those do not open at "Since the last report".
+     */
+    private fun isDriftAlert(alert: AlertLedgerItemView): Boolean =
+        alert.notificationType.trim().lowercase() in DRIFT_TYPES
 
     private val DRIFT_TYPES = setOf("thesis_drift", "contrarian_alert")
 

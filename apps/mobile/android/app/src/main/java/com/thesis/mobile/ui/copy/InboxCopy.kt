@@ -46,27 +46,20 @@ object InboxCopy {
 
     /** Category labels, keyed by the alert's category key (never by English labels). */
     fun category(key: String): String = when (key) {
-        "thesis_drift" -> "Thesis drift"
+        "thesis_drift" -> "Thesis"
         "earnings" -> "Earnings"
+        "briefing" -> "Briefings"
         "macro" -> "Macro"
         "pulse" -> "Pulse"
         "system" -> "System"
         else -> humanize(key)
     }
 
-    /** Notification families, as the Turn off dialog and snackbar name them. */
-    fun family(type: String): String = when (type.trim().lowercase()) {
-        "earnings_preview" -> "Earnings preview"
-        "contrarian_alert", "thesis_drift" -> "Thesis drift"
-        "kill_switch" -> "Kill switch"
-        "freshness_decay" -> "Freshness"
-        "morning_exception_briefing" -> "Morning briefing"
-        "earnings_war_room" -> "War Room"
-        "weekly_digest" -> "Weekly digest"
-        "market_pulse_ready" -> "Pulse"
-        "pulse_email" -> "Pulse email"
-        else -> humanize(type)
-    }
+    /**
+     * Notification families, as the rows, the Turn off dialog and the snackbar name them: the same words as the
+     * toggles in You, Notifications, so a quiet or a turned-off type is found there under its own name.
+     */
+    fun family(type: String): String = AccountCopy.notificationFamily(type.trim().lowercase())
 
     // ---- Day headers (the eyebrow sets them in capitals)
 
@@ -102,12 +95,15 @@ object InboxCopy {
 
     fun quietSince(relative: String): String = "Quiet since $relative"
 
+    /** The type's quiet end, as You shows it ("14:30, 26 Nov"). */
+    fun quietUntil(formatted: String): String = "Quiet until $formatted"
+
     // ---- Quiet and turn off (undo snackbar)
 
     const val QUIETED = "Alerts like this are quiet for 24 hours"
     const val UNDO = "Undo"
-    fun turnedOff(family: String): String = "$family alerts are off"
-    fun turnOffTitle(family: String): String = "Turn off $family alerts?"
+    fun turnedOff(family: String): String = "Alerts for $family are off"
+    fun turnOffTitle(family: String): String = "Turn off alerts for $family?"
     const val TURN_OFF_BODY = "Thesis won’t send alerts of this type. You can turn them on again in You, Notifications."
     const val TURN_OFF_CONFIRM = "Turn off"
     const val CANCEL = "Cancel"
@@ -181,20 +177,32 @@ object MacroStressCopy {
     val RANGES: List<String> = listOf("7D", "14D", "30D", "90D")
     fun rangeSpoken(days: Int): String = "Last $days days"
 
+    /** The history starts inside the range: "since 20 Nov, 4 readings" (readings, not days: there can be gaps). */
+    fun dataSince(date: String, readings: Int): String = "since $date, ${Fmt.count(readings, "reading", "readings")}"
+    fun rangeSpokenSince(date: String, readings: Int): String = dataSince(date, readings).replaceFirstChar { it.uppercase() }
+
     // ---- Trend chart
 
-    fun chartTitle(from: Double, to: Double, days: Int): String {
+    fun chartTitle(from: Double, to: Double, days: Int): String = chartTitleOver(from, to, "over $days days")
+
+    /** "Stress held at 55 since 20 Nov, 4 readings". */
+    fun chartTitleSince(from: Double, to: Double, date: String, readings: Int): String =
+        chartTitleOver(from, to, dataSince(date, readings))
+
+    private fun chartTitleOver(from: Double, to: Double, span: String): String {
         val a = Fmt.score(from)
         val b = Fmt.score(to)
         return when {
-            kotlin.math.abs(to - from) < 0.5 -> "Stress held at $b over $days days"
-            to > from -> "Stress rose from $a to $b over $days days"
-            else -> "Stress fell from $a to $b over $days days"
+            kotlin.math.abs(to - from) < 0.5 -> "Stress held at $b $span"
+            to > from -> "Stress rose from $a to $b $span"
+            else -> "Stress fell from $a to $b $span"
         }
     }
 
     fun chartTitleOne(value: Double): String = "One reading so far: ${Fmt.score(value)}"
     fun chartSubtitle(days: Int): String = "Score 0 to 100, higher is more pressure, last $days days"
+    fun chartSubtitleSince(date: String, readings: Int): String =
+        "Score 0 to 100, higher is more pressure, ${dataSince(date, readings)}"
     const val CHART_SOURCE = "Thesis macro model on official releases"
     const val SERIES = "Macro stress"
     const val TABLE_DATE = "Date"
@@ -215,6 +223,11 @@ object MacroStressCopy {
     fun didMostOfTheRise(label: String): String = "$label did most of the rise"
     fun didMostOfTheFall(label: String): String = "$label did most of the fall"
     fun carriesMost(label: String): String = "$label carries the most pressure"
+    fun carryMost(labels: String): String = "$labels carry the most pressure"
+
+    /** Inputs that tie: "Treasury 2-year yield and Consumer prices, CPI-U", or "3 inputs" for more than two. */
+    fun jointly(labels: List<String>): String =
+        if (labels.size == 2) "${labels[0]} and ${labels[1]}" else Fmt.count(labels.size, "input", "inputs")
     const val EVEN_PRESSURE = "Pressure is spread evenly across the inputs"
     const val NO_FACTORS = "No input readings yet"
     fun changeSince(date: String): String = "Change since $date"

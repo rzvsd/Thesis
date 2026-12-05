@@ -110,14 +110,15 @@ import java.time.ZoneId
  *    offers Undo. The server call is made only when the snackbar goes without Undo, so Undo needs no unmute.
  * 4. A tap expands the row in place: the change (or the Pro lock), the reason, Open (route), Useful / Not useful
  *    (single-select, kept), and More actions: Quiet for 24 hours, Turn off this type (dialog, then Undo).
- * 5. Routing: thesis drift opens the Name at "Since the last report", earnings with a War Room open the War Room.
+ * 5. Routing: thesis drift opens the Name at "Since the last report", kill switch and freshness the Name at its top,
+ *    earnings with a War Room open the War Room.
  *
  * States: skeleton rows on first load, pull to refresh bound to isInboxRefreshing, action errors never wipe the
  * list (the ViewModel's snackbar reports them), a refresh failure with alerts loaded is a banner over the list.
  */
 
 /** Category keys in their filter order; any other key follows, alphabetically. */
-private val CategoryOrder = listOf("thesis_drift", "earnings", "macro", "pulse", "system")
+private val CategoryOrder = listOf("thesis_drift", "earnings", "briefing", "macro", "pulse", "system")
 
 /** How long a quiet lasts (the server's mute window). */
 private val QuietWindow: Duration = Duration.ofHours(24)
@@ -126,6 +127,9 @@ private val QuietWindow: Duration = Duration.ofHours(24)
 internal sealed interface InboxRoute {
     /** Thesis drift: the Name page at its "Since the last report" block. */
     data class NameChanges(val ticker: String) : InboxRoute
+
+    /** Kill switch and report freshness: the Name page at its top. */
+    data class Name(val ticker: String) : InboxRoute
 
     /** An earnings alert with a War Room. */
     data class WarRoom(val id: String) : InboxRoute
@@ -145,10 +149,20 @@ internal data class InboxFilter(val key: String?, val label: String, val count: 
 /** The screen's pure logic (see InboxModelTest). */
 internal object InboxModels {
 
-    /** The alert's category key: "thesis_drift", "earnings", "macro", "pulse", "system" or the server's own key. */
-    fun categoryKey(alert: AlertLedgerItemView): String {
-        val key = alert.category.trim().lowercase().replace(' ', '_').replace('-', '_')
-        return when (key) {
+    /** The alert's notification type ("freshness_decay"): what Quiet, Turn off and the You toggles act on. */
+    fun typeKey(alert: AlertLedgerItemView): String = alert.notificationType.trim().lowercase()
+
+    /**
+     * The alert's group, by its notification type, so each family sits in one group: "thesis_drift" (Thesis),
+     * "earnings", "briefing", "macro" (Related names). Unknown types take the server's category: "macro",
+     * "thesis_drift", "system" or the server's own key.
+     */
+    fun categoryKey(alert: AlertLedgerItemView): String = when (typeKey(alert)) {
+        "contrarian_alert", "thesis_drift", "kill_switch", "freshness_decay" -> "thesis_drift"
+        "earnings_preview", "earnings_war_room", "filing_change" -> "earnings"
+        "morning_exception_briefing", "weekly_digest", "market_pulse_ready", "pulse_email" -> "briefing"
+        "cross_name_propagation" -> "macro"
+        else -> when (val key = alert.category.trim().lowercase().replace(' ', '_').replace('-', '_')) {
             "", "other" -> "system"
             "drift", "thesisdrift" -> "thesis_drift"
             else -> key
@@ -177,8 +191,17 @@ internal object InboxModels {
             ?: runCatching { OffsetDateTime.parse(s).toInstant() }.getOrNull()
     }
 
-    /** Whether the alert is quiet now: muted less than 24 hours ago (an unreadable mute time counts as quiet). */
-    fun isQuiet(alert: AlertLedgerItemView, now: Instant): Boolean {
+    /**
+     * Whether the alert is quiet now. A quiet covers the alert's whole type (the server's quiet time, which You
+     * shows): with [quietUntilByType] (null until the preferences have loaded), a listed type is quiet until its
+     * time. Otherwise the alert's own mute decides: muted less than 24 hours ago. An unreadable time counts as quiet.
+     */
+    fun isQuiet(alert: AlertLedgerItemView, now: Instant, quietUntilByType: Map<String, String?>? = null): Boolean {
+        val type = typeKey(alert)
+        if (quietUntilByType != null && type in quietUntilByType) {
+            val until = quietUntilByType[type]?.takeIf { it.isNotBlank() } ?: return false
+            return now.isBefore(instant(until) ?: return true)
+        }
         val raw = alert.mutedAt?.takeIf { it.isNotBlank() } ?: return false
         val at = instant(raw) ?: return true
         return now.isBefore(at.plus(QuietWindow))
@@ -218,8 +241,9 @@ internal object InboxModels {
     }
 
     /**
-     * Where Open goes: thesis drift with a ticker to the Name at its changes; earnings with a War Room to the War
-     * Room; otherwise the alert's own route when it has somewhere to go ([canOpen]); else nowhere (no Open).
+     * Where Open goes, by the alert's type: thesis drift with a ticker to the Name at its changes; kill switch and
+     * report freshness with a ticker to the Name at its top; earnings with a War Room to the War Room; otherwise
+     * the alert's own route when it has somewhere to go ([canOpen]); else nowhere (no Open).
      * [canOpenName] / [canOpenWarRoom] say whether the screen can open those directly; without that, the special
      * routes are offered only when the alert's own route ([canOpen], the fallback) goes somewhere, so Open never
      * lands back on the Inbox.
@@ -231,13 +255,14 @@ internal object InboxModels {
         canOpenWarRoom: Boolean = true,
     ): InboxRoute? {
         val key = categoryKey(alert)
-        val type = alert.notificationType.trim().lowercase()
+        val type = typeKey(alert)
         val ticker = alert.ticker?.trim()?.takeIf { it.isNotEmpty() }
         val warRoom = alert.warRoomId?.trim()?.takeIf { it.isNotEmpty() }
         return when {
-            ticker != null && (canOpenName || canOpen) &&
-                (key == "thesis_drift" || type == "thesis_drift" || type == "contrarian_alert") ->
+            ticker != null && (canOpenName || canOpen) && (type == "thesis_drift" || type == "contrarian_alert") ->
                 InboxRoute.NameChanges(ticker)
+            ticker != null && (canOpenName || canOpen) && (type == "kill_switch" || type == "freshness_decay") ->
+                InboxRoute.Name(ticker)
             warRoom != null && (canOpenWarRoom || canOpen) && (key == "earnings" || type.startsWith("earnings")) ->
                 InboxRoute.WarRoom(warRoom)
             canOpen -> InboxRoute.Alert
@@ -248,6 +273,7 @@ internal object InboxModels {
     /** The Open action's label: names what it opens. */
     fun openLabel(alert: AlertLedgerItemView, route: InboxRoute): String = when (route) {
         is InboxRoute.NameChanges -> InboxCopy.openName(route.ticker)
+        is InboxRoute.Name -> InboxCopy.openName(route.ticker)
         is InboxRoute.WarRoom -> InboxCopy.OPEN_WAR_ROOM
         InboxRoute.Alert -> {
             val type = alert.notificationType.trim().lowercase()
@@ -268,8 +294,10 @@ private enum class RowExit { Collapsing, Collapsed }
  * The Inbox tab. [padding] is the shell's: its top clears the root bar (the list starts under it, so the day
  * headers stick below the bar), its bottom the navigation bar.
  *
- * [onQuietAlertType] takes the alert id (24 hour mute), [onDisableAlertType] the notification type; both are
- * called only once the Undo snackbar has gone (or the screen leaves). [snackbarHostState] is the shell's host;
+ * [onQuietAlertType] takes the alert id (24 hour mute of its type: every row of the type goes, and Undo brings
+ * them all back), [onDisableAlertType] the notification type; both are called only once the Undo snackbar has
+ * gone (or the screen leaves). [quietUntilByType] is each type's quiet end from the preferences (null until they
+ * have loaded: each alert's own mute decides then). [snackbarHostState] is the shell's host;
  * without one the screen draws its own above [padding]'s bottom. [refreshError] is a failed reload with alerts
  * already shown; [inboxError] (load or action) only replaces the list when there is no list to show.
  * [inboxErrorKey] changes with every error the ViewModel reports (HANDOFF-F item 4), so a second failure with the
@@ -299,20 +327,21 @@ fun InboxScreen(
     onOpenNameAtChanges: ((String) -> Unit)? = null,
     onOpenWarRoom: ((String) -> Unit)? = null,
     initialCategory: String? = null,
-    /**
-     * A category asked for by another screen (the weekly digest's alert rows), applied when it changes; then
-     * [onCategoryRequestHandled] is called so the caller clears it. Clearing it keeps the selection.
-     */
-    categoryRequest: String? = null,
-    onCategoryRequestHandled: () -> Unit = {},
     /** Only the alerts about this ticker (its own or a related one), until its chip is removed. */
     initialTicker: String? = null,
     /**
-     * A ticker asked for by another screen (Name's "See alerts", 5.11 item 3): the list shows that name's alerts
-     * under a removable chip ("AAPL ×"); then [onTickerRequestHandled] is called so the caller clears it.
+     * The filter held by the caller (AppNavigator), so a filter asked for by another screen (the weekly digest's
+     * alert rows, Name's "See alerts" under a removable "AAPL ×" chip) outlives the tab switch. With
+     * [onSelectCategory] the screen shows [selectedCategory] and [selectedTicker] and reports the user's changes;
+     * without it the screen keeps its own, from [initialCategory] and [initialTicker].
      */
-    tickerRequest: String? = null,
-    onTickerRequestHandled: () -> Unit = {},
+    selectedCategory: String? = null,
+    selectedTicker: String? = null,
+    /** [selectedCategory] came from another screen: it stays selected even while none of its alerts shows. */
+    categoryRequested: Boolean = false,
+    onSelectCategory: ((String?) -> Unit)? = null,
+    onClearTicker: () -> Unit = {},
+    quietUntilByType: Map<String, String?>? = null,
     /** The alert to open expanded (a notification tap that lands on the Inbox). */
     initialExpandedId: String? = null,
     refreshError: String? = null,
@@ -327,33 +356,20 @@ fun InboxScreen(
     val host = snackbarHostState ?: localHost
     val layoutDirection = LocalLayoutDirection.current
 
-    var category by rememberSaveable { mutableStateOf(initialCategory) }
-    // Declared before the category request reads it: a category asked for ends a name's scope.
-    var ticker by rememberSaveable { mutableStateOf(initialTicker?.trim()?.uppercase()?.ifBlank { null }) }
-    LaunchedEffect(categoryRequest) {
-        if (categoryRequest != null) {
-            category = categoryRequest
-            // Weekly digest > Alerts by category after Name > See alerts: the scope would hide the category's
-            // other names (and drop the category when none of the scoped alerts has it), so the request ends it.
-            ticker = null
-            onCategoryRequestHandled()
-        }
-    }
-    LaunchedEffect(tickerRequest) {
-        if (tickerRequest != null) {
-            // A name's alerts in every category: the category filter would hide some of them.
-            ticker = tickerRequest.trim().uppercase().ifBlank { null }
-            category = null
-            onTickerRequestHandled()
-        }
-    }
+    var ownCategory by rememberSaveable { mutableStateOf(initialCategory) }
+    var ownTicker by rememberSaveable { mutableStateOf(initialTicker?.trim()?.uppercase()?.ifBlank { null }) }
+    val category = if (onSelectCategory != null) selectedCategory else ownCategory
+    val ticker = if (onSelectCategory != null) selectedTicker?.trim()?.uppercase()?.ifBlank { null } else ownTicker
+    val selectCategory: (String?) -> Unit = { key -> onSelectCategory?.invoke(key) ?: run { ownCategory = key } }
+    val clearTicker: () -> Unit = { if (onSelectCategory != null) onClearTicker() else run { ownTicker = null } }
     var expandedId by rememberSaveable { mutableStateOf(initialExpandedId) }
     var showQuiet by rememberSaveable { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<AlertLedgerItemView?>(null) }
     var confirmTurnOff by remember { mutableStateOf<AlertLedgerItemView?>(null) }
     // Rows quieted on this screen: collapsing / collapsed while their Undo snackbar shows, then committed.
     val exits = remember { mutableStateMapOf<String, RowExit>() }
-    val committed = remember { mutableStateMapOf<String, Boolean>() }
+    // Committed quiets: each row's id to the id of the alert whose quiet took it out (the one sent to the server).
+    val committed = remember { mutableStateMapOf<String, String>() }
     // The height of each row on its way out (px), and those already shorter than the card's corner radius.
     val exitHeights = remember { mutableStateMapOf<String, Int>() }
     val cornerPx = with(LocalDensity.current) { ThesisShape.CardRadius.roundToPx() }
@@ -368,9 +384,20 @@ fun InboxScreen(
     LaunchedEffect(inboxError, inboxErrorKey) {
         if (!inboxError.isNullOrBlank()) {
             feedback.clear()
-            // A quiet the server did not take (no mutedAt): bring the row back, so it can be quieted again.
-            committed.keys.removeAll { id -> currentAlerts.none { it.id == id && !it.mutedAt.isNullOrBlank() } }
+            // A quiet the server did not take (its alert has no mutedAt): bring back every row it took out, so they
+            // can be quieted again.
+            val refused = committed.filterValues { sent -> currentAlerts.none { it.id == sent && !it.mutedAt.isNullOrBlank() } }.keys
+            committed.keys.removeAll { it in refused }
         }
+    }
+
+    // Once the preferences carry a type's quiet time, they hide its rows: a later clear in You brings them back.
+    LaunchedEffect(quietUntilByType) {
+        val types = quietUntilByType ?: return@LaunchedEffect
+        val confirmed = currentAlerts.filter {
+            InboxModels.typeKey(it) in types && InboxModels.isQuiet(it, clock.instant(), types)
+        }.map { it.id }.toSet()
+        committed.keys.removeAll { it in confirmed }
     }
 
     val quietCall by rememberUpdatedState(onQuietAlertType)
@@ -380,12 +407,12 @@ fun InboxScreen(
     val today = LocalDate.now(clock)
     // Name's "See alerts": that name's alerts only; the rest of the Inbox (chips, lede, counts) reads within them.
     val scoped = ticker?.let { t -> alerts.filter { it.concerns(t) } } ?: alerts
-    val quietIds = scoped.filter { committed[it.id] == true || (InboxModels.isQuiet(it, now) && it.id !in exits) }.map { it.id }.toSet()
+    val quietIds = scoped.filter { it.id in committed || (InboxModels.isQuiet(it, now, quietUntilByType) && it.id !in exits) }.map { it.id }.toSet()
     // The rows in the list: a row quieted here stays composed while its Undo shows (it comes back in place)...
     val visible = scoped.filter { it.id !in quietIds }
     // ...but no longer counts: the chips, the lede and the new count drop it at once, and Undo puts it back.
     val counted = visible.filter { it.id !in exits }
-    val selected = category?.takeIf { key -> visible.any { InboxModels.categoryKey(it) == key } }
+    val selected = category?.takeIf { key -> categoryRequested || visible.any { InboxModels.categoryKey(it) == key } }
     val filters = remember(counted, selected) { InboxModels.filters(counted, keep = selected) }
     val shown = InboxModels.filter(if (showQuiet) scoped else visible, selected)
     val days = remember(shown, today, fmt) { InboxModels.groupByDay(shown, clock.zone, today, fmt) }
@@ -394,24 +421,27 @@ fun InboxScreen(
 
     val quiet: (AlertLedgerItemView) -> Unit = { alert ->
         if (alert.id !in exits) {
-            if (expandedId == alert.id) expandedId = null
-            exits[alert.id] = RowExit.Collapsing
+            // The server quiets the alert's whole type: every row of the type still shown goes with it.
+            val type = InboxModels.typeKey(alert)
+            val ids = listOf(alert.id) + alerts.filter { other ->
+                other.id != alert.id && other.id !in exits && other.id !in committed &&
+                    InboxModels.typeKey(other) == type && !InboxModels.isQuiet(other, now, quietUntilByType)
+            }.map { it.id }
+            if (expandedId in ids) expandedId = null
+            ids.forEach { exits[it] = RowExit.Collapsing }
             scope.launch {
                 host.currentSnackbarData?.dismiss()
                 var undone = false
                 try {
                     undone = host.showThesisSnackbar(InboxCopy.QUIETED, InboxCopy.UNDO) == SnackbarResult.ActionPerformed
                 } finally {
-                    if (undone) {
-                        exits.remove(alert.id)
-                        exitHeights.remove(alert.id)
-                        restores[alert.id] = (restores[alert.id] ?: 0) + 1
-                    } else {
-                        committed[alert.id] = true
-                        exits.remove(alert.id)
-                        exitHeights.remove(alert.id)
-                        quietCall(alert.id)
+                    ids.forEach { id ->
+                        if (!undone) committed[id] = alert.id
+                        exits.remove(id)
+                        exitHeights.remove(id)
+                        if (undone) restores[id] = (restores[id] ?: 0) + 1
                     }
+                    if (!undone) quietCall(alert.id)
                 }
             }
         }
@@ -431,6 +461,7 @@ fun InboxScreen(
     val open: (AlertLedgerItemView, InboxRoute) -> Unit = { alert, route ->
         when (route) {
             is InboxRoute.NameChanges -> (onOpenNameAtChanges ?: onOpenName)?.invoke(route.ticker) ?: onOpenAlert(alert)
+            is InboxRoute.Name -> onOpenName?.invoke(route.ticker) ?: onOpenAlert(alert)
             is InboxRoute.WarRoom -> onOpenWarRoom?.invoke(route.id) ?: onOpenAlert(alert)
             InboxRoute.Alert -> onOpenAlert(alert)
         }
@@ -489,7 +520,7 @@ fun InboxScreen(
                                     ThesisChip(
                                         label = scopeTicker,
                                         selected = true,
-                                        onClick = { ticker = null },
+                                        onClick = clearTicker,
                                         modifier = Modifier.semantics { contentDescription = remove },
                                         leadingIcon = ThesisIcons.Small.Close,
                                         role = Role.Button,
@@ -501,7 +532,7 @@ fun InboxScreen(
                                 ThesisChip(
                                     label = f.label,
                                     selected = f.key == selected,
-                                    onClick = { category = f.key },
+                                    onClick = { selectCategory(f.key) },
                                     count = f.count,
                                 )
                             }
@@ -524,7 +555,7 @@ fun InboxScreen(
                             sentence = InboxCopy.noAlertsFor(scopeTicker),
                             how = InboxCopy.NO_ALERTS_FOR_HOW,
                             actionLabel = InboxCopy.SHOW_ALL,
-                            onAction = { ticker = null },
+                            onAction = clearTicker,
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
                     }
@@ -549,7 +580,7 @@ fun InboxScreen(
                             sentence = InboxCopy.filteredEmpty(selected?.let(InboxCopy::category) ?: InboxCopy.ALL),
                             how = InboxCopy.FILTERED_EMPTY_HOW,
                             actionLabel = InboxCopy.SHOW_ALL,
-                            onAction = { category = null },
+                            onAction = { selectCategory(null) },
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
                     }
@@ -581,14 +612,21 @@ fun InboxScreen(
                                     canOpenName = onOpenNameAtChanges != null || onOpenName != null,
                                     canOpenWarRoom = onOpenWarRoom != null,
                                 )
-                                val quietNow = InboxModels.isQuiet(alert, now) || committed[alert.id] == true
+                                val quietNow = InboxModels.isQuiet(alert, now, quietUntilByType) || alert.id in committed
+                                // The type's quiet end, as You shows it; the alert's own mute time without one.
+                                val quietUntil = quietUntilByType?.get(InboxModels.typeKey(alert))
+                                    ?.let { quietUntilLabel(it, fmt, now = now, zone = clock.zone) }
                                 InboxRow(
                                     alert = alert,
                                     categoryKey = InboxModels.categoryKey(alert),
                                     time = InboxModels.instant(alert.createdAt)?.let(fmt::time).orEmpty(),
                                     isNew = InboxModels.isNew(alert, lastInboxVisitAtMs),
                                     expanded = expandedId == alert.id,
-                                    quietSince = if (quietNow) InboxModels.instant(alert.mutedAt)?.let(fmt::relative) else null,
+                                    quietCaption = when {
+                                        !quietNow -> null
+                                        quietUntil != null -> InboxCopy.quietUntil(quietUntil)
+                                        else -> InboxModels.instant(alert.mutedAt)?.let { InboxCopy.quietSince(fmt.relative(it)) }
+                                    },
                                     openLabel = route?.let { InboxModels.openLabel(alert, it) },
                                     feedback = feedback[alert.id] ?: alert.feedbackState,
                                     swipeEnabled = !quietNow,
@@ -638,7 +676,7 @@ fun InboxScreen(
 
     menuFor?.let { alert ->
         ThesisSheet(onDismissRequest = { menuFor = null }, title = alert.title) {
-            if (!InboxModels.isQuiet(alert, now) && committed[alert.id] != true) {
+            if (!InboxModels.isQuiet(alert, now, quietUntilByType) && alert.id !in committed) {
                 SheetActionRow(
                     icon = ThesisIcons.Quiet,
                     label = InboxCopy.QUIET_24H,
@@ -768,7 +806,7 @@ private fun InboxRow(
     time: String,
     isNew: Boolean,
     expanded: Boolean,
-    quietSince: String?,
+    quietCaption: String?,
     openLabel: String?,
     feedback: String?,
     swipeEnabled: Boolean,
@@ -781,7 +819,8 @@ private fun InboxRow(
     onMore: () -> Unit,
 ) {
     val ticker = alert.ticker?.trim()?.takeIf { it.isNotEmpty() }
-    val category = InboxCopy.category(categoryKey)
+    // The family, as You names its toggle ("Morning briefing"); the square's colour stays the group's.
+    val family = InboxCopy.family(alert.notificationType)
     SwipeToQuiet(onQuiet = onQuiet, enabled = swipeEnabled, actionLabel = InboxCopy.QUIET_24H) {
         AlertRow(
             categoryColor = alertCategoryColor(categoryKey),
@@ -792,17 +831,17 @@ private fun InboxRow(
             onClick = onToggle,
             // Opaque, so the swipe's Quiet background shows only where the row has moved away.
             modifier = Modifier.background(LocalThesisPalette.current.surface),
-            // Line 1 is never empty: an alert without a ticker (Pulse, Macro, system) carries its category there,
-            // muted and not tappable, so every row has the same rhythm. TalkBack then hears the category once.
-            ticker = ticker ?: category,
+            // Line 1 is never empty: an alert without a ticker (Pulse, Macro, system) carries its family there,
+            // muted and not tappable, so every row has the same rhythm. TalkBack then hears the family once.
+            ticker = ticker ?: family,
             onTickerClick = if (ticker != null && onOpenName != null) ({ onOpenName(ticker) }) else null,
             isNew = isNew,
             expanded = expanded,
-            categoryLabel = if (ticker != null) category else null,
+            categoryLabel = if (ticker != null) family else null,
         ) {
             AlertDetail(
                 alert = alert,
-                quietSince = quietSince,
+                quietCaption = quietCaption,
                 openLabel = openLabel,
                 feedback = feedback,
                 onOpen = onOpen,
@@ -818,7 +857,7 @@ private fun InboxRow(
 @Composable
 private fun AlertDetail(
     alert: AlertLedgerItemView,
-    quietSince: String?,
+    quietCaption: String?,
     openLabel: String?,
     feedback: String?,
     onOpen: () -> Unit,
@@ -853,8 +892,8 @@ private fun AlertDetail(
                 modifier = Modifier.semantics { contentDescription = "${InboxCopy.REASON}: $reason" },
             )
         }
-        if (quietSince != null) {
-            Text(InboxCopy.quietSince(quietSince), style = ThesisType.caption, color = p.muted)
+        if (quietCaption != null) {
+            Text(quietCaption, style = ThesisType.caption, color = p.muted)
         }
         // One line of 48 dp targets: the feedback pair, then Open and More actions at the end. Two stacked lines of
         // 48 dp targets left about 40 dp of air between them; a narrow row or a large font wraps Open to a line

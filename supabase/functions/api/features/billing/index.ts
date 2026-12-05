@@ -14,6 +14,7 @@ import {
   type RevenueCatConfig,
   type RevenueCatSubscriberSnapshot,
   type SubscriptionRecord,
+  tierAfterRevenueCat,
   verifyRevenueCatWebhookSecret,
 } from "../../../_lib/billing/revenuecat.ts";
 import * as subs from "../../../_lib/billing/store.ts";
@@ -88,7 +89,7 @@ export function billingRoutes(deps: BillingDeps = pgBillingDeps): Route[] {
     const next = applyWebhookEventToSubscription(current, event.eventType, event.billingPeriodEnd);
     const updated = await deps.upsertSubscription({
       userId,
-      tier: next.tier,
+      tier: tierAfterRevenueCat(current, next.tier),
       billingPeriodEnd: next.billingPeriodEnd,
       revenuecatAppUserId: event.appUserId,
       updatedAt: deps.now(),
@@ -130,7 +131,7 @@ export function billingRoutes(deps: BillingDeps = pgBillingDeps): Route[] {
 
     const updated = await deps.upsertSubscription({
       userId,
-      tier: snapshot.tier,
+      tier: tierAfterRevenueCat(existing, snapshot.tier),
       billingPeriodEnd: snapshot.billingPeriodEnd,
       revenuecatAppUserId: snapshot.appUserId,
       updatedAt: deps.now(),
@@ -141,6 +142,7 @@ export function billingRoutes(deps: BillingDeps = pgBillingDeps): Route[] {
       request_id: requestId(req),
       route: path,
       tier: updated.tier,
+      store_tier: snapshot.tier,
       billing_period_end: updated.billingPeriodEnd,
       revenuecat_user_id_hash: await hashRevenueCatAppUserId(snapshot.appUserId),
     }, userId);

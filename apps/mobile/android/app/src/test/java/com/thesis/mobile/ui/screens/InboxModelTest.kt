@@ -74,8 +74,25 @@ class InboxModelTest {
         )
         val filters = InboxModels.filters(alerts)
         assertEquals(listOf(null, "thesis_drift", "earnings", "macro", "system"), filters.map { it.key })
-        assertEquals(listOf(InboxCopy.ALL, "Thesis drift", "Earnings", "Macro", "System"), filters.map { it.label })
+        assertEquals(listOf(InboxCopy.ALL, "Thesis", "Earnings", "Macro", "System"), filters.map { it.label })
         assertEquals(listOf(5, 1, 2, 1, 1), filters.map { it.count })
+    }
+
+    @Test
+    fun `each notification family sits in one group, whatever the server's category`() {
+        // The server files freshness and kill switch under thesis_drift and the briefings under macro.
+        assertEquals("thesis_drift", InboxModels.categoryKey(alert("a", category = "thesis_drift", type = "freshness_decay")))
+        assertEquals("thesis_drift", InboxModels.categoryKey(alert("b", category = "thesis_drift", type = "kill_switch")))
+        assertEquals("earnings", InboxModels.categoryKey(alert("c", category = "earnings", type = "filing_change")))
+        assertEquals("briefing", InboxModels.categoryKey(alert("d", category = "macro", type = "morning_exception_briefing")))
+        assertEquals("briefing", InboxModels.categoryKey(alert("e", category = "macro", type = "market_pulse_ready")))
+        // Related names always sit under Macro, whichever category the server sends.
+        assertEquals("macro", InboxModels.categoryKey(alert("f", category = "macro", type = "cross_name_propagation")))
+        assertEquals("macro", InboxModels.categoryKey(alert("g", category = "thesis_drift", type = "cross_name_propagation")))
+        assertEquals("Briefings", InboxCopy.category("briefing"))
+        // The row names the family, as the You toggle does.
+        assertEquals("Morning briefing", InboxCopy.family("morning_exception_briefing"))
+        assertEquals("Report freshness", InboxCopy.family("freshness_decay"))
     }
 
     @Test
@@ -118,6 +135,18 @@ class InboxModelTest {
         assertEquals("Open NVDA", InboxModels.openLabel(drift, InboxRoute.NameChanges("NVDA")))
         // Without a ticker there is no Name to open.
         assertEquals(InboxRoute.Alert, InboxModels.route(alert("b", category = "thesis_drift"), canOpen = true))
+    }
+
+    @Test
+    fun `kill switch and freshness alerts open the Name at its top, not at its changes`() {
+        val freshness = alert("a", category = "thesis_drift", type = "freshness_decay", ticker = "AAPL")
+        assertEquals(InboxRoute.Name("AAPL"), InboxModels.route(freshness, canOpen = true))
+        assertEquals("Open AAPL", InboxModels.openLabel(freshness, InboxRoute.Name("AAPL")))
+        val kill = alert("b", category = "thesis_drift", type = "kill_switch", ticker = "TSLA")
+        assertEquals(InboxRoute.Name("TSLA"), InboxModels.route(kill, canOpen = false))
+        // A thesis_drift category alone no longer opens at the changes.
+        val related = alert("c", category = "thesis_drift", type = "cross_name_propagation", ticker = "MSFT")
+        assertEquals(InboxRoute.Alert, InboxModels.route(related, canOpen = true))
     }
 
     @Test
@@ -174,6 +203,19 @@ class InboxModelTest {
         assertFalse(InboxModels.isQuiet(alert("b", mutedAt = "2025-11-24T08:00:00Z"), now))
         assertFalse(InboxModels.isQuiet(alert("c"), now))
         assertTrue(InboxModels.isQuiet(alert("d", mutedAt = "yes"), now))
+    }
+
+    @Test
+    fun `once the preferences have loaded, a quiet covers the whole type until its end`() {
+        val quiet = mapOf("weekly_digest" to "2025-11-26T08:00:00Z", "system_notice" to null)
+        // Every copy of the type, muted or not.
+        assertTrue(InboxModels.isQuiet(alert("a", type = "weekly_digest"), now, quiet))
+        assertTrue(InboxModels.isQuiet(alert("b", type = "weekly_digest", mutedAt = "2025-11-25T08:00:00Z"), now, quiet))
+        // The quiet was cleared in You: the muted row is back at once.
+        assertFalse(InboxModels.isQuiet(alert("c", mutedAt = "2025-11-25T08:00:00Z"), now, quiet))
+        // A type the preferences do not list keeps the row's own mute.
+        assertTrue(InboxModels.isQuiet(alert("d", type = "other_type", mutedAt = "2025-11-25T08:00:00Z"), now, quiet))
+        assertFalse(InboxModels.isQuiet(alert("e", type = "weekly_digest"), Instant.parse("2025-11-26T09:00:00Z"), quiet))
     }
 
     @Test

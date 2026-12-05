@@ -103,7 +103,14 @@ class MacroStressModelTest {
         val month = build(history, range = 30)
         assertEquals(listOf("10 Nov", "17 Nov", "20 Nov", "24 Nov").map(MacroStressModels::nb), month.chart.xLabels)
         assertEquals(listOf(38.0, 40.0, 43.0, 46.0), month.chart.series.single().values)
-        assertEquals("Stress rose from 38 to 46 over 30 days", month.chartTitle)
+        // 15 days of history in a 30-day range: the text names where the readings start and how many there are.
+        assertEquals("Stress rose from 38 to 46 since ${MacroStressModels.nb("10 Nov")}, 4 readings", month.chartTitle)
+        assertEquals("Score 0 to 100, higher is more pressure, since ${MacroStressModels.nb("10 Nov")}, 4 readings", month.chartSubtitle)
+        assertTrue(month.chartSummary.contains("Since ${MacroStressModels.nb("10 Nov")}, 4 readings"))
+        // History that covers the whole range keeps the range's days.
+        val week = build(listOf(snap("2025-11-17", 40.0), snap("2025-11-20", 43.0), snap("2025-11-24", 46.0)), range = 7)
+        assertEquals("Stress rose from 43 to 46 over 7 days", week.chartTitle)
+        assertEquals(MacroStressCopy.chartSubtitle(7), week.chartSubtitle)
     }
 
     @Test
@@ -115,7 +122,7 @@ class MacroStressModelTest {
         val m = build(listOf(snap("2025-11-17", 32.82), snap("2025-11-24", 38.40)))
         assertEquals(5.0, m.delta!!, 0.0)
         assertEquals("and rose 5 points this week.", m.changeClause)
-        assertEquals("Stress rose from 33 to 38 over 30 days", m.chartTitle)
+        assertEquals("Stress rose from 33 to 38 since ${MacroStressModels.nb("17 Nov")}, 2 readings", m.chartTitle)
         assertEquals("+5", m.table!!.rows.first().delta)
     }
 
@@ -189,6 +196,27 @@ class MacroStressModelTest {
             build(listOf(snap("2025-11-24", 55.0, listOf(sub("BLS_CPI_U_ALL_ITEMS", 55.0), sub("BEA_REAL_GDP", 55.0))))).factorHeadline,
         )
         assertEquals(MacroStressCopy.NO_FACTORS, build(listOf(snap("2025-11-24", 55.0))).factorHeadline)
+    }
+
+    @Test
+    fun `inputs are listed by pressure and a tie at the top names both`() {
+        val m = build(
+            listOf(
+                snap(
+                    "2025-11-24",
+                    55.0,
+                    listOf(
+                        sub("TREASURY_DAILY_10Y", 55.0), sub("TREASURY_DAILY_2Y", 85.0), sub("BLS_CPI_U_ALL_ITEMS", 85.0),
+                        sub("BLS_UNEMPLOYMENT_RATE", 55.0), sub("BEA_REAL_GDP", 25.0), sub("EIA_WTI_SPOT", 25.0),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf("TREASURY_DAILY_2Y", "BLS_CPI_U_ALL_ITEMS", "TREASURY_DAILY_10Y", "BLS_UNEMPLOYMENT_RATE", "BEA_REAL_GDP", "EIA_WTI_SPOT"),
+            m.factors.map { it.key },
+        )
+        assertEquals("Treasury 2-year yield and Consumer prices, CPI-U carry the most pressure", m.factorHeadline)
     }
 
     @Test

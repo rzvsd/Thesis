@@ -3,6 +3,7 @@ import {
   fetchRevenueCatSubscriberSnapshot,
   hashRevenueCatAppUserId,
   parseRevenueCatWebhookEvent,
+  tierAfterRevenueCat,
   verifyRevenueCatWebhookSecret,
 } from "./revenuecat.ts";
 
@@ -68,6 +69,12 @@ Deno.test("snapshot: missing config or HTTP error throws", async () => {
   await assertRejects(() =>
     fetchRevenueCatSubscriberSnapshot(config, "u", () => Promise.resolve(new Response("no", { status: 500 })))
   );
+});
+
+Deno.test("tierAfterRevenueCat: a hand-granted Pro stays Pro, otherwise RevenueCat's tier wins", () => {
+  assertEquals(tierAfterRevenueCat({ manualPro: true }, "FREE"), "PRO");
+  assertEquals(tierAfterRevenueCat({ manualPro: false }, "FREE"), "FREE");
+  assertEquals(tierAfterRevenueCat({}, "PRO"), "PRO");
 });
 
 Deno.test("hash is 16 hex chars and stable", async () => {

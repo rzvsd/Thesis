@@ -26,6 +26,36 @@ Deno.test("kill switch: inbox row with push disabled, rerun adds nothing", async
   assertEquals(store.evaluations.length, 1);
 });
 
+Deno.test("kill switch: alerts once per episode, and again after the condition clears", async () => {
+  let now = new Date("2026-11-20T15:00:00.000Z");
+  const { store } = setup({ now: () => now });
+  addUser(store, "u1");
+  store.rules.push(rule("r1", "u1", "AAPL"));
+  store.prices.push(price("AAPL", 90));
+  await post(KS, { as_of: "2026-11-20" });
+  assertEquals(store.alerts.length, 1);
+  assertEquals(store.alerts[0].title, "AAPL kill switch fired");
+  assertEquals(store.alerts[0].body, "AAPL moved 10.0% since your Deep Dive.");
+  assertEquals(store.alerts[0].reasonText, "Price moved 10.0%, past the 5.0% limit.");
+
+  // Still met on the next day: no new alert, recorded as still met (not as a match).
+  now = new Date("2026-11-23T15:00:00.000Z");
+  const still = await post(KS, { as_of: "2026-11-23" });
+  assertEquals([still.body.matched, still.body.skipped, still.body.still_met], [0, 0, 1]);
+  assertEquals(store.alerts.length, 1);
+  assertEquals(store.evaluations.at(-1)?.outcome, "skipped");
+  assertEquals(store.evaluations.at(-1)?.reasonCode, "kill_switch_still_met");
+
+  // The price recovers, then falls again: a new episode alerts again.
+  now = new Date("2026-11-24T15:00:00.000Z");
+  store.prices.push(price("AAPL", 99, "2026-11-24"));
+  assertEquals((await post(KS, { as_of: "2026-11-24" })).body.matched, 0);
+  now = new Date("2026-11-25T15:00:00.000Z");
+  store.prices.push(price("AAPL", 90, "2026-11-25"));
+  assertEquals((await post(KS, { as_of: "2026-11-25" })).body.matched, 1);
+  assertEquals(store.alerts.length, 2);
+});
+
 Deno.test("kill switch: no price means skipped, fixtures match other signal types", async () => {
   const { store } = setup();
   addUser(store, "u1");
@@ -37,6 +67,19 @@ Deno.test("kill switch: no price means skipped, fixtures match other signal type
   });
   assertEquals([res.body.evaluated, res.body.matched, res.body.skipped], [2, 1, 1]);
   assertEquals(store.alerts[0].reasonText, "Bad news.");
+});
+
+Deno.test("kill switch: an unresolved thesis on its first day gives the Deep Dive age", async () => {
+  const { store } = setup();
+  addUser(store, "u1");
+  store.rules.push(rule("r1", "u1", "AAPL", { signalType: "thesis_state", anchorPrice: undefined }));
+  // 14.08 days before 2026-11-20 12:00Z: the first day the monitor calls it unresolved.
+  store.snapshots.push(
+    snapshot("u1", "AAPL", { state: "unresolved", lastDeepDiveAt: "2026-11-06T10:00:00.000Z" }),
+  );
+  const res = await post(KS, { as_of: "2026-11-20" });
+  assertEquals(res.body.matched, 1);
+  assertEquals(store.alerts[0].reasonText, "Your Deep Dive is 14 days old.");
 });
 
 Deno.test("kill switch: pages by user with next_cursor", async () => {
@@ -91,20 +134,34 @@ Deno.test("contrarian: fires once per anchor, deactivates it, expires old anchor
   assertEquals(store.alerts.length, 1);
 });
 
-Deno.test("freshness decay: one alert per user and date, cooldown, empty user_ids means everyone", async () => {
+Deno.test("freshness decay: stale names only, once per state, empty user_ids means everyone", async () => {
   const { store } = setup();
   addUser(store, "u1");
   addUser(store, "u2");
-  store.snapshots.push(snapshot("u1", "AAPL", { freshnessState: "stale", freshnessScore: 0.3 }));
+  addUser(store, "u3");
+  store.snapshots.push(
+    snapshot("u1", "AAPL", {
+      freshnessState: "stale",
+      freshnessScore: 0.3,
+      lastDeepDiveAt: "2026-10-01T12:00:00.000Z",
+    }),
+  );
   store.snapshots.push(snapshot("u1", "MSFT", { freshnessState: "triggered", freshnessScore: 0.2 }));
+  // A fired kill switch has its own alert, so a user with only a triggered name gets no freshness alert.
+  store.snapshots.push(snapshot("u3", "TSLA", { freshnessState: "triggered", freshnessScore: 0.2 }));
   const url = "/internal/notifications/freshness-decay";
   const res = await post(url, { as_of: "2026-11-20", user_ids: [] });
-  assertEquals([res.body.evaluated, res.body.fired], [2, 1]);
-  assertEquals(store.alerts[0].context.ticker, "MSFT");
+  assertEquals([res.body.evaluated, res.body.fired], [3, 1]);
+  assertEquals(store.alerts[0].context.ticker, "AAPL");
+  assertEquals(store.alerts[0].title, "Your AAPL Deep Dive is 50 days old");
+  assertEquals(store.alerts[0].body, "Run a new Deep Dive to bring it up to date.");
   const again = await post(url, { as_of: "2026-11-20" });
   assertEquals(again.body.fired, 0);
+  // The next days, with the same state and the same Deep Dive: no reminder.
+  assertEquals((await post(url, { as_of: "2026-11-21" })).body.fired, 0);
+  assertEquals((await post(url, { as_of: "2026-11-25" })).body.fired, 0);
   assertEquals(store.alerts.length, 1);
-  const filtered = await post(url, { as_of: "2026-11-21", user_ids: ["u2"] });
+  const filtered = await post(url, { as_of: "2026-11-26", user_ids: ["u2"] });
   assertEquals(filtered.body.evaluated, 0);
 });
 

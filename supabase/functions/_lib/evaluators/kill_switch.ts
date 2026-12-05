@@ -1,5 +1,7 @@
 // POST /internal/notifications/kill-switch/evaluate. Copied from server.ts.
 // Retry safe: a rule is evaluated once per (rule, signal_source, trigger_key); the alert id is stable too.
+// Edge trigger: a rule alerts when its condition starts to hold. While it still holds, later runs record
+// "skipped" with kill_switch_still_met and send nothing; it alerts again after a not_matched run.
 // Batched by user: { limit?, cursor? } -> { ..., next_cursor }.
 import { logError } from "../../_shared/log.ts";
 import { addTally, deliverAlert, emptyTally } from "./alerts.ts";
@@ -23,12 +25,13 @@ import {
   normalizeDateInput,
   normalizeKillSwitchSignalType,
   notificationRoute,
-  notificationTitle,
   pageLimit,
   stableId,
 } from "./util.ts";
 
 const defaultThresholdPct = 5;
+const stillMetCode = "kill_switch_still_met";
+const dayMs = 24 * 60 * 60 * 1000;
 export const killSwitchPageSize = 200;
 
 interface Fixture {
@@ -82,9 +85,7 @@ export function evaluatePriceMoveRule(rule: KillSwitchRuleRecord, currentPrice: 
     return {
       outcome: "matched",
       reasonCode: "kill_switch_price_move",
-      reasonText: `Price moved ${Math.abs(movePct).toFixed(1)}% and crossed kill-switch threshold ${
-        threshold.toFixed(1)
-      }%.`,
+      reasonText: `Price moved ${Math.abs(movePct).toFixed(1)}%, past the ${threshold.toFixed(1)}% limit.`,
       observedValue: Number(movePct.toFixed(4)),
     };
   }
@@ -139,9 +140,25 @@ export async function evaluateKillSwitch(
     }
   }
 
+  // Was each rule's condition met at its last informative run? Rows come newest first.
+  const metBefore = new Map<string, boolean>();
+  for (const userId of new Set(rules.map((r) => r.userId))) {
+    const rows = await deps.store.listKillSwitchEvaluations({
+      userId,
+      outcomes: ["matched", "not_matched", "skipped"],
+      limit: 2000,
+    });
+    for (const e of rows) {
+      if (metBefore.has(e.ruleId)) continue;
+      if (e.outcome === "not_matched") metBefore.set(e.ruleId, false);
+      else if (e.outcome === "matched" || e.reasonCode === stillMetCode) metBefore.set(e.ruleId, true);
+    }
+  }
+
   let evaluated = 0;
   let matched = 0;
   let skipped = 0;
+  let stillMet = 0;
   const tally = emptyTally();
   for (const rule of rules) {
     if (await deps.store.getKillSwitchEvaluation({ ruleId: rule.id, signalSource, triggerKey })) {
@@ -154,22 +171,37 @@ export async function evaluateKillSwitch(
     let reasonCode = "kill_switch_no_match";
     let reasonText = "No material signal crossed this kill-switch condition.";
     let observedValue: number | undefined;
+    let alertBody = rule.conditionText;
 
     if (rule.signalType === "price_move_pct") {
       ({ outcome, reasonCode, reasonText, observedValue } = evaluatePriceMoveRule(
         rule,
         prices.get(rule.ticker),
       ));
+      if (observedValue !== undefined) {
+        alertBody = `${rule.ticker} moved ${Math.abs(observedValue).toFixed(1)}% since your Deep Dive.`;
+      }
     } else if (rule.signalType === "thesis_state") {
       const snapshot = snapshots.get(`${rule.userId}:${rule.ticker}`);
       if (!snapshot) {
         outcome = "skipped";
         reasonCode = "snapshot_unavailable";
         reasonText = "Thesis monitor snapshot is unavailable for this rule.";
-      } else if (snapshot.state === "weakened" || snapshot.state === "unresolved") {
+      } else if (snapshot.state === "weakened") {
         outcome = "matched";
         reasonCode = "kill_switch_thesis_state";
-        reasonText = `Monitor state is ${snapshot.state}: ${snapshot.reason}`;
+        reasonText = "The latest evidence points against the thesis.";
+        alertBody = `New evidence weakens your ${rule.ticker} thesis.`;
+        observedValue = snapshot.score;
+      } else if (snapshot.state === "unresolved") {
+        outcome = "matched";
+        reasonCode = "kill_switch_thesis_state";
+        const lastMs = snapshot.lastDeepDiveAt ? Date.parse(snapshot.lastDeepDiveAt) : NaN;
+        const age = Math.floor((Date.parse(`${asOf}T12:00:00.000Z`) - lastMs) / dayMs);
+        reasonText = Number.isFinite(age) && age >= 14
+          ? `Your Deep Dive is ${age} days old.`
+          : "The evidence in your Deep Dive is too thin or conflicting to confirm the thesis.";
+        alertBody = `The evidence behind your ${rule.ticker} thesis can’t be confirmed.`;
         observedValue = snapshot.score;
       } else {
         reasonText = `Monitor state is ${snapshot.state}; threshold state not reached.`;
@@ -184,7 +216,12 @@ export async function evaluateKillSwitch(
     }
 
     let alertId: string | undefined;
-    if (outcome === "matched") {
+    if (outcome === "matched" && metBefore.get(rule.id)) {
+      // Same episode: the condition still holds since the last alert.
+      outcome = "skipped";
+      reasonCode = stillMetCode;
+      stillMet += 1;
+    } else if (outcome === "matched") {
       matched += 1;
       alertId = await stableId(`kill_switch:${rule.id}:${signalSource}:${triggerKey}`);
       const route = notificationRoute("kill_switch");
@@ -194,8 +231,8 @@ export async function evaluateKillSwitch(
         targets: targetsByUser.get(rule.userId) ?? [],
         notificationType: "kill_switch",
         route,
-        title: notificationTitle("kill_switch", rule.ticker),
-        body: `Kill-switch triggered for ${rule.ticker}: ${rule.conditionText}`,
+        title: `${rule.ticker} kill switch fired`,
+        body: alertBody,
         reasonCode,
         reasonText,
         pushData: {
@@ -243,7 +280,7 @@ export async function evaluateKillSwitch(
   }
 
   if (tally.failed > 0) logError("Kill-switch notification delivery partially failed", { ...tally, matched });
-  const counts = { evaluated, matched, skipped, ...tally };
+  const counts = { evaluated, matched, skipped, still_met: stillMet, ...tally };
   await appendAudit(deps.store, "kill_switch.rules_evaluated", {
     request_id: meta.requestId,
     route: meta.route,

@@ -284,21 +284,47 @@ class AppNavigatorTest {
             createdAt = "2026-11-24T07:00:00Z", updatedAt = "2026-11-24T07:00:00Z"
         )
         assertEquals(changes, DeepLinkRouter.routeAlert(alert).push)
+        // The server files freshness under thesis_drift too: by type, it lands as its push does, on the Names row.
+        val freshness = DeepLinkRouter.routeAlert(alert.copy(notificationType = "freshness_decay"))
+        assertNull(freshness.push)
+        assertEquals("NVDA", freshness.namesFocusTicker)
         val nav = AppNavigator()
         nav.apply(push)
         assertEquals(listOf(Destination.Names, changes), destinations(nav, ShellTab.Names))
     }
 
     @Test
-    fun inboxTickerRequestIsOneShotAndResetClearsIt() {
+    fun inboxTickerScopeHoldsUntilClearedAndResetClearsIt() {
         val nav = AppNavigator()
+        nav.selectInboxCategory("earnings")
         nav.requestInboxTicker(" aapl ")
         assertEquals("AAPL", nav.inboxTicker)
+        assertNull("a name's alerts in every category", nav.inboxCategory)
         nav.clearInboxTicker()
         assertNull(nav.inboxTicker)
         nav.requestInboxTicker("msft")
         nav.reset()
         assertNull(nav.inboxTicker)
+    }
+
+    @Test
+    fun inboxCategoryAskedForByAnotherScreenHoldsUntilAChipChangesIt() {
+        val nav = AppNavigator()
+        nav.requestInboxTicker("aapl")
+        nav.requestInboxCategory(" macro ")
+        assertEquals("macro", nav.inboxCategory)
+        assertTrue(nav.inboxCategoryRequested)
+        assertNull("the request ends the name scope", nav.inboxTicker)
+        // Opening the Inbox without a category keeps the filter.
+        nav.requestInboxCategory(null)
+        assertEquals("macro", nav.inboxCategory)
+        nav.selectInboxCategory("earnings")
+        assertEquals("earnings", nav.inboxCategory)
+        assertFalse(nav.inboxCategoryRequested)
+        nav.requestInboxCategory("macro")
+        nav.reset()
+        assertNull(nav.inboxCategory)
+        assertFalse(nav.inboxCategoryRequested)
     }
 
     @Test

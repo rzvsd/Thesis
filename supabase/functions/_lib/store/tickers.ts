@@ -10,6 +10,44 @@ export function registrySymbol(value: string): string {
   return value.trim().toUpperCase().replaceAll("-", ".");
 }
 
+// Short forms that stay in capitals when a name is recased.
+const CAPS_WORDS = new Set([
+  "LLC",
+  "LP",
+  "PLC",
+  "SA",
+  "NV",
+  "AG",
+  "SE",
+  "ADR",
+  "REIT",
+  "II",
+  "III",
+  "IV",
+  "USA",
+  "US",
+]);
+
+// Small connector words, lower-cased when not the first word ("BANK OF AMERICA" -> "Bank of America").
+const SMALL_WORDS = new Set(["OF", "AND", "THE", "FOR", "DE"]);
+
+// The SEC writes most company names in capitals ("MICROSOFT CORP") and some in mixed case ("Apple Inc.").
+// A name in capitals gets each word and each hyphen part capitalised ("COCA-COLA CO" -> "Coca-Cola Co"). A name
+// with a lower-case letter is kept as written. Words with a digit, "&" or "/", dotted initials ("U.S.") and the
+// short forms in CAPS_WORDS stay as they are ("3M", "AT&T", "/DE/", "PLC"). A heuristic: brand casing such as
+// "NVIDIA" becomes "Nvidia".
+export function displayCompanyName(name: string): string {
+  if (/[a-z]/.test(name)) return name;
+  return name.split(" ").map((word, index) => {
+    if (index > 0 && SMALL_WORDS.has(word)) return word.toLowerCase();
+    if (/[0-9&/]/.test(word) || /^(?:[A-Z]\.){2,},?$/.test(word)) return word;
+    if (CAPS_WORDS.has(word.replace(/[.,]+$/, ""))) return word;
+    return word.split("-").map((part) =>
+      part.toLowerCase().replace(/[a-z]/, (letter) => letter.toUpperCase())
+    ).join("-");
+  }).join(" ");
+}
+
 // Trim, upper-case, write class shares with a dot and check against the US symbol pattern. Undefined when
 // not valid.
 export function normalizeTicker(value: unknown): string | undefined {

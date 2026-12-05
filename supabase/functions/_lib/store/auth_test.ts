@@ -144,6 +144,8 @@ Deno.test({
     try {
       await s.setProTier(u.id);
       assertEquals(await s.getUserTier(u.id), "PRO");
+      const sub = await db()`select manual_pro from subscriptions where user_id = ${u.id}`;
+      assertEquals(sub[0].manual_pro, true);
       await s.appendAudit("auth.test", { email: "x@example.test", route: "/t" }, u.id);
       await s.stripAuditEmails(u.id);
       const audit = await db()`select payload from audit_events where user_id = ${u.id}`;

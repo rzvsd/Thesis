@@ -233,7 +233,11 @@ private fun LazyListScope.digest(
             KpiSpec(
                 label = TodayCopy.KPI_STATE_CHANGES,
                 value = model.stateChanges?.let { Fmt.number(it.size.toLong()) } ?: Fmt.NOT_COMPUTED,
-                reference = TodayCopy.LAST_7_DAYS,
+                reference = when {
+                    model.stateChanges == null -> TodayCopy.NO_EARLIER_READING
+                    model.stateChangesSince != null -> TodayCopy.since(model.stateChangesSince)
+                    else -> TodayCopy.LAST_7_DAYS
+                },
             ),
             KpiSpec(
                 label = TodayCopy.KPI_ALERTS,
@@ -308,7 +312,7 @@ private fun LazyListScope.digest(
 
     item(key = "states") {
         Section {
-            SectionHeader(kicker = TodayCopy.STATE_KICKER, headline = TodayCopy.stateChangesHeadline(model.stateChanges?.size))
+            SectionHeader(kicker = TodayCopy.STATE_KICKER, headline = TodayCopy.stateChangesHeadline(model.stateChanges?.size, model.stateChangesSince))
             val rows = model.stateChanges.orEmpty()
             if (rows.isNotEmpty()) {
                 RowGroup {
@@ -332,7 +336,7 @@ private fun LazyListScope.digest(
         Section {
             SectionHeader(
                 kicker = TodayCopy.ALERTS_KICKER,
-                headline = TodayCopy.alertsHeadline(model.alertsTotal, model.alerts.firstOrNull()?.label),
+                headline = TodayCopy.alertsHeadline(model.alertsTotal, model.topAlertLabel),
             )
             if (model.alerts.isNotEmpty()) {
                 RowGroup {

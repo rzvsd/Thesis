@@ -877,13 +877,17 @@ class ProductApiClient {
             pulseDate = context?.optNullableString("pulse_date"),
             digestDate = context?.optNullableString("digest_date"),
             briefingContext = parseBriefingContext(notificationType, context),
-            relatedTickers = if (relatedTickers == null) {
-                emptyList()
-            } else {
-                (0 until relatedTickers.length()).mapNotNull { index ->
-                    relatedTickers.optString(index)?.takeIf { it.isNotBlank() }
+            // A morning briefing names its lead in lead_ticker and only the other flagged names in related_tickers:
+            // the lead goes first, so the briefing counts as an alert of every name it flags (See alerts, Names).
+            relatedTickers = listOfNotNull(context?.optNullableString("lead_ticker")).plus(
+                if (relatedTickers == null) {
+                    emptyList()
+                } else {
+                    (0 until relatedTickers.length()).mapNotNull { index ->
+                        relatedTickers.optString(index)?.takeIf { it.isNotBlank() }
+                    }
                 }
-            },
+            ).distinct(),
             createdAt = row.optString("created_at").ifBlank { "" },
             updatedAt = row.optString("updated_at").ifBlank { "" },
             warRoomId = context?.optNullableString("war_room_id"),

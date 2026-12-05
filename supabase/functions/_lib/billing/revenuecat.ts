@@ -21,6 +21,7 @@ export interface SubscriptionRecord {
   tier: Tier;
   billingPeriodEnd?: string;
   revenuecatAppUserId?: string;
+  manualPro?: boolean;
 }
 
 export interface RevenueCatConfig {
@@ -117,6 +118,11 @@ export function applyWebhookEventToSubscription(
   }
   if (EXPIRE_EVENTS.includes(eventType)) return { tier: "FREE", billingPeriodEnd: undefined };
   return { tier: current.tier, billingPeriodEnd: current.billingPeriodEnd };
+}
+
+// A Pro granted by hand (seed_admin / setProTier) is not RevenueCat's to remove.
+export function tierAfterRevenueCat(current: Pick<SubscriptionRecord, "manualPro">, tier: Tier): Tier {
+  return current.manualPro ? "PRO" : tier;
 }
 
 function pickEntitlement(

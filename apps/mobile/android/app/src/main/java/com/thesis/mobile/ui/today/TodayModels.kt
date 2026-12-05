@@ -9,6 +9,8 @@ import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.ui.copy.TodayCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.screens.InboxModels
+import com.thesis.mobile.ui.screens.MacroReading
+import com.thesis.mobile.ui.screens.MacroStressModels
 import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.macroStressDeltaTone
 import com.thesis.mobile.ui.theme.macroStressLabel
@@ -223,15 +225,16 @@ data class MacroSummary(
 object MacroModel {
 
     /**
-     * Macro stress now against the reading [compareDays] earlier: the latest reading on or before that day, else
-     * the earliest one there is ("since" its date). The sparkline covers the last [windowDays] days.
+     * Macro stress now against the Macro Stress page's basis ([MacroStressModels.comparison]): a reading 7 to 9 days
+     * earlier, else the previous one ("since" its date). With [weekStart] (the digest) the fallback stays inside the
+     * week: the earliest reading on or after it, else no change. The sparkline covers the last [windowDays] days.
      */
     fun summary(
         current: SentimentSnapshotView?,
         history: List<SentimentSnapshotView>,
         fmt: Fmt,
         windowDays: Int = 30,
-        compareDays: Long = 7,
+        weekStart: LocalDate? = null,
     ): MacroSummary? {
         if (current == null || current.score.isNaN()) return null
         val day = parseDay(current.marketDate)
@@ -239,11 +242,20 @@ object MacroModel {
             .mapNotNull { s -> parseDay(s.marketDate)?.let { it to s } }
             .filter { day == null || it.first.isBefore(day) }
             .sortedBy { it.first }
-        val target = day?.minusDays(compareDays)
-        val exact = target?.let { t -> dated.lastOrNull { !it.first.isAfter(t) } }
-        val reference = exact ?: dated.firstOrNull()
-        val delta = reference?.let { current.score - it.second.score }
-        val refText = reference?.let { (d, _) -> if (d == target) TodayCopy.VS_7_DAYS else TodayCopy.since(fmt.marketDate(d)) }
+        // [current] stays the latest: a history row of the same date never replaces it.
+        val readings = day?.takeIf { current.score.isFinite() }?.let { d ->
+            MacroStressModels.readings(null, history).filter { it.date.isBefore(d) } + MacroReading(d, current.score, current)
+        }.orEmpty()
+        val comparison = MacroStressModels.comparison(readings)
+        val reference = when {
+            comparison == null -> null
+            comparison.second || weekStart == null -> comparison.first
+            else -> readings.dropLast(1).firstOrNull { !it.date.isBefore(weekStart) }
+        }
+        val delta = reference?.let { MacroStressModels.shownChange(it.score, current.score) }
+        val refText = reference?.let { r ->
+            if (comparison?.second == true && r.date == day?.minusDays(7)) TodayCopy.VS_7_DAYS else TodayCopy.since(fmt.marketDate(r.date))
+        }
         val trend = delta?.let {
             when {
                 it >= 0.5 -> TodayCopy.TREND_RISING
@@ -290,6 +302,8 @@ data class DigestModel(
     val filings: List<FilingRowModel>,
     /** Null when the snapshot history is not available. */
     val stateChanges: List<StateChangeRowModel>?,
+    /** The day ("Tue 1 Dec") of the earliest reading [stateChanges] compare with, when later than [start]; else null. */
+    val stateChangesSince: String?,
     val alerts: List<CategoryCount>,
     val alertsTotal: Int,
     val pulseLine: String?,
@@ -297,6 +311,10 @@ data class DigestModel(
 ) {
     val lede: String
         get() = TodayCopy.digestLede(macro?.delta, filings.size, stateChanges?.size, alertsTotal, total)
+
+    /** The category with the most alerts; null when none, or when two share the most. */
+    val topAlertLabel: String?
+        get() = alerts.firstOrNull()?.takeIf { it.count > (alerts.getOrNull(1)?.count ?: 0) }?.label
 
     /** Nothing to sum up: no names, no macro reading, no alerts and no Pulse. */
     val isEmpty: Boolean get() = total == 0 && macro == null && alertsTotal == 0 && pulseLine == null
@@ -351,12 +369,18 @@ object DigestBuilder {
                 line2 = TodayCopy.stateChange(
                     TodayCopy.stateWord(prev.state),
                     TodayCopy.stateWord(d.current.state),
-                    dayWord(Instant.ofEpochMilli(d.current.takenAtMs), clock, fmt),
+                    // Dated from the reading compared with: the refresh time is not when the state changed.
+                    TodayCopy.since(fmt.marketDate(Instant.ofEpochMilli(prev.takenAtMs).atZone(zone).toLocalDate())),
                 ),
                 tone = thesisStateTone(d.current.state),
                 stateLabel = TodayCopy.stateWord(d.current.state),
             )
         }
+        // This phone's readings can start inside the week: the count then runs from the earliest one compared with.
+        val stateChangesSince = weeklyDeltas?.mapNotNull { it.previous?.takenAtMs }?.minOrNull()
+            ?.let { ms -> Instant.ofEpochMilli(ms).atZone(zone).toLocalDate() }
+            ?.takeIf { it.isAfter(start) }
+            ?.let { fmt.marketDate(it) }
 
         val weekAlerts = alerts.filter { inWeek(parseInstant(it.createdAt)) }
         val byCategory = weekAlerts
@@ -370,9 +394,10 @@ object DigestBuilder {
             start = start,
             end = end,
             total = tickers.size,
-            macro = MacroModel.summary(sentimentCurrent, sentimentHistory, fmt, windowDays = 7),
+            macro = MacroModel.summary(sentimentCurrent, sentimentHistory, fmt, windowDays = 7, weekStart = start),
             filings = filings,
             stateChanges = stateChanges,
+            stateChangesSince = stateChangesSince,
             alerts = byCategory,
             alertsTotal = weekAlerts.size,
             pulseLine = pulseLine?.ifBlank { null },

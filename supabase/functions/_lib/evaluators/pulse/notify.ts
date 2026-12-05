@@ -1,13 +1,14 @@
 // Alerts sent when a new Pulse issue is stored. Copied from processMarketPulseJob in apps/product-api/src/server.ts:
-// Free users with market_pulse_ready on get "Your Morning Pulse is ready"; Pro users with
-// morning_exception_briefing on get the Morning Exception Briefing.
+// Free users with market_pulse_ready on get "Your Pulse is ready"; Pro users with
+// morning_exception_briefing on get the Morning briefing.
 // Changes: push goes through the PushSender port (disabled until M4) and the inbox row is written either way;
 // users come from listAudience (devices may be empty) in pages; the alert id is stable per user, type and
 // pulse date, so a retried run never sends twice. The old "already has an alert for this pulse date" check stays.
+// A briefing with the same flagged names and states as the user's last one is not sent again (pro_unchanged).
 import { addTally, deliverAlert, emptyTally, type PushTally } from "../alerts.ts";
 import type { EvaluatorDeps } from "../deps.ts";
 import type { AlertLedgerRecord, AudienceMember, NotificationType, SubscriptionTier } from "../types.ts";
-import { notificationRoute, notificationTitle, stableId } from "../util.ts";
+import { notificationRoute, stableId } from "../util.ts";
 import { buildMorningExceptionBriefing, hasAlertForPulseDate } from "./briefing.ts";
 import type { MarketPulseReport } from "./contracts.ts";
 
@@ -21,16 +22,7 @@ export interface PulseNotifyResult extends PushTally {
   pro_deduped: number;
   pro_no_change: number;
   pro_exceptions: number;
-}
-
-// The headline the old code used for the push title and the briefing's macro context.
-export function pulseHeadline(report: MarketPulseReport): string | undefined {
-  const firstHeadlineCandidate = report.sections.bounded_context.evidence?.[0]?.excerpt ??
-    report.sections.canonical_events.evidence?.[0]?.excerpt ??
-    report.sections.news_summary?.evidence?.[0]?.excerpt;
-  return typeof firstHeadlineCandidate === "string" && firstHeadlineCandidate.trim().length > 0
-    ? firstHeadlineCandidate.trim()
-    : undefined;
+  pro_unchanged: number;
 }
 
 // Every user of the audience, page by page.
@@ -56,7 +48,6 @@ export async function notifyPulseReady(
   deps: EvaluatorDeps,
   report: MarketPulseReport,
 ): Promise<PulseNotifyResult> {
-  const headline = pulseHeadline(report);
   const pulseDate = report.cycle_end.slice(0, 10);
   const cycleStartIso = report.cycle_start && Number.isFinite(Date.parse(report.cycle_start))
     ? report.cycle_start
@@ -69,6 +60,7 @@ export async function notifyPulseReady(
     pro_deduped: 0,
     pro_no_change: 0,
     pro_exceptions: 0,
+    pro_unchanged: 0,
   };
 
   const recentAlerts = (userId: string): Promise<AlertLedgerRecord[]> =>
@@ -81,7 +73,7 @@ export async function notifyPulseReady(
       out.free_deduped += 1;
       continue;
     }
-    const reasonText = "Your latest market pulse is ready with the current regime and overnight movers.";
+    const reasonText = "Your latest Pulse is ready with the market regime and the biggest movers.";
     const route = notificationRoute("market_pulse_ready");
     const result = await deliverAlert(deps, {
       alertId: await stableId(`market_pulse_ready:${userId}:${pulseDate}`),
@@ -89,8 +81,8 @@ export async function notifyPulseReady(
       targets,
       notificationType: "market_pulse_ready",
       route,
-      title: headline ?? notificationTitle("market_pulse_ready"),
-      body: "Your Morning Pulse is ready. Here is what moved overnight.",
+      title: "Your Pulse is ready",
+      body: "Here is what moved since the last issue.",
       reasonCode: "market_pulse_ready",
       reasonText,
       pushData: {
@@ -107,8 +99,9 @@ export async function notifyPulseReady(
   }
 
   for await (const { userId, targets } of audiencePages(deps, "morning_exception_briefing", "PRO")) {
+    const alerts = await recentAlerts(userId);
     if (
-      hasAlertForPulseDate(await recentAlerts(userId), {
+      hasAlertForPulseDate(alerts, {
         notificationType: "morning_exception_briefing",
         pulseDate,
       })
@@ -128,8 +121,14 @@ export async function notifyPulseReady(
       watchlistTickers,
       snapshots,
       matchedEvaluations,
-      macroHeadline: headline,
     });
+    const previous = alerts
+      .filter((alert) => alert.notificationType === "morning_exception_briefing")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (briefing.mode === "exceptions_present" && previous?.context.flagged_key === briefing.flaggedKey) {
+      out.pro_unchanged += 1;
+      continue;
+    }
     const route = notificationRoute("morning_exception_briefing");
     const data = {
       report_date: pulseDate,
@@ -154,7 +153,7 @@ export async function notifyPulseReady(
       reasonCode: briefing.reasonCode,
       reasonText: briefing.reasonText,
       pushData: { ...data, reason_code: briefing.reasonCode, reason_text: briefing.reasonText },
-      ledgerData: data,
+      ledgerData: { ...data, flagged_key: briefing.flaggedKey },
     });
     addTally(tally, result.push);
     if (result.duplicate) {

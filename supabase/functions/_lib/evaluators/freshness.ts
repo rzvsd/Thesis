@@ -2,6 +2,8 @@
 // Retry fix: the old code could fire a second alert (for the next ticker) when run twice on one date.
 // Now each user gets at most one freshness alert per as_of date (stable alert id per user and date).
 // Batched by user: { as_of?, user_ids?, limit?, cursor? } -> { ..., next_cursor }.
+// Only "stale" names alert: a fired kill switch ("triggered") has its own alert. A name alerts again only
+// when its freshness state or its Deep Dive changes.
 import { logError } from "../../_shared/log.ts";
 import { addTally, deliverAlert, emptyTally } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
@@ -14,14 +16,14 @@ import {
   nextCursor,
   normalizeDateInput,
   notificationRoute,
-  notificationTitle,
   pageLimit,
   stableId,
   stringList,
 } from "./util.ts";
 
-const cooldownHours = 72;
 export const freshnessPageSize = 200;
+const staleDays = 45;
+const dayMs = 24 * 60 * 60 * 1000;
 
 function severity(state: ThesisFreshnessState): number {
   return state === "triggered" ? 4 : state === "stale" ? 3 : state === "aging" ? 2 : 1;
@@ -33,12 +35,6 @@ function parseState(value: unknown): ThesisFreshnessState | undefined {
   return v === "current" || v === "aging" || v === "stale" || v === "triggered" ? v : undefined;
 }
 
-function num(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && Number.isFinite(Number(value))) return Number(value);
-  return undefined;
-}
-
 export function shouldDispatchFreshnessAlert(input: {
   previous?: AlertLedgerRecord;
   candidate: ThesisMonitorSnapshotRecord;
@@ -47,17 +43,32 @@ export function shouldDispatchFreshnessAlert(input: {
   const previous = input.previous;
   if (!previous) return true;
   const prevState = parseState(previous.context.freshness_state);
-  const prevUnreviewed = num(previous.context.unreviewed_events_count);
-  const prevScore = num(previous.context.freshness_score);
   if (previous.context.report_date === input.asOfDate) return false;
   if (prevState && prevState !== input.candidate.freshnessState) return true;
   if (prevState && severity(input.candidate.freshnessState) > severity(prevState)) return true;
-  if (prevUnreviewed !== undefined && input.candidate.unreviewedEventsCount > prevUnreviewed) return true;
-  if (prevScore !== undefined && input.candidate.freshnessScore < prevScore - 0.05) return true;
-  const prevCreated = Date.parse(previous.createdAt);
-  const asOfMidday = Date.parse(`${input.asOfDate}T12:00:00.000Z`);
-  if (!Number.isFinite(prevCreated) || !Number.isFinite(asOfMidday)) return true;
-  return asOfMidday - prevCreated >= cooldownHours * 60 * 60 * 1000;
+  // A new Deep Dive is a new baseline.
+  return (previous.context.last_deep_dive_at ?? "") !== (input.candidate.lastDeepDiveAt ?? "");
+}
+
+// Title, body and reason from the Deep Dive age and the new events, not from the monitor's reason text.
+function freshnessCopy(lead: ThesisMonitorSnapshotRecord, asOf: string) {
+  const lastMs = lead.lastDeepDiveAt ? Date.parse(lead.lastDeepDiveAt) : NaN;
+  const age = Math.floor((Date.parse(`${asOf}T12:00:00.000Z`) - lastMs) / dayMs);
+  const events = lead.unreviewedEventsCount;
+  if (!Number.isFinite(age)) {
+    return {
+      title: `${lead.ticker} has no current Deep Dive`,
+      body: "Run a Deep Dive to check the thesis.",
+      reason: "You get this when a company you follow has no readable Deep Dive.",
+    };
+  }
+  const reason =
+    `You get this when a Deep Dive is over ${staleDays} days old or 3 new events arrive after it.`;
+  const body = "Run a new Deep Dive to bring it up to date.";
+  if (age > staleDays || events < 3) {
+    return { title: `Your ${lead.ticker} Deep Dive is ${age} days old`, body, reason };
+  }
+  return { title: `${events} new events since your ${lead.ticker} Deep Dive`, body, reason };
 }
 
 export async function dispatchFreshnessDecay(
@@ -94,7 +105,7 @@ export async function dispatchFreshnessDecay(
     evaluated += snapshots.length;
 
     const candidates = snapshots
-      .filter((s) => s.freshnessState === "stale" || s.freshnessState === "triggered")
+      .filter((s) => s.freshnessState === "stale")
       .sort((a, b) =>
         severity(b.freshnessState) - severity(a.freshnessState) ||
         b.unreviewedEventsCount - a.unreviewedEventsCount ||
@@ -112,9 +123,7 @@ export async function dispatchFreshnessDecay(
 
     const route = notificationRoute("freshness_decay");
     const remaining = candidates.filter((c) => c.ticker !== lead.ticker);
-    const body = remaining.length > 0
-      ? `${lead.ticker} is ${lead.freshnessState}. ${remaining.length} more name(s) also need review.`
-      : `${lead.ticker} is ${lead.freshnessState}. Open Names to review what changed.`;
+    const copy = freshnessCopy(lead, asOf);
     const related = remaining.slice(0, 4).map((r) => r.ticker).join(",");
     const shared = {
       ticker: lead.ticker,
@@ -132,14 +141,14 @@ export async function dispatchFreshnessDecay(
       targets,
       notificationType: "freshness_decay",
       route,
-      title: notificationTitle("freshness_decay", lead.ticker),
-      body,
+      title: copy.title,
+      body: copy.body,
       reasonCode: "freshness_decay_review_needed",
-      reasonText: lead.freshnessReason,
+      reasonText: copy.reason,
       pushData: {
         ...shared,
         reason_code: "freshness_decay_review_needed",
-        reason_text: lead.freshnessReason,
+        reason_text: copy.reason,
         deep_link_target: route,
       },
       ledgerData: { ...shared, report_date: asOf, deep_link_target: route },
