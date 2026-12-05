@@ -58,7 +58,8 @@ const scenarioStressTemplateProfiles: Record<ScenarioStressTemplateId, ScenarioS
     direction: "below",
     baseSensitivity: 0.34,
     stressLeaders: ["NVDA", "AMD", "MSFT", "GOOG", "META", "AAPL", "TSLA"],
-    rationaleLead: "If AI excitement fades, high growth hopes and high share prices both come under pressure.",
+    rationaleLead:
+      "If AI excitement fades, high growth hopes and high share prices both come under pressure.",
     conditionFragment: "AI sentiment sours and results start to disappoint",
   },
   oil_120_spike: {
