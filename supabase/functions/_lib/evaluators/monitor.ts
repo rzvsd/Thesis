@@ -26,6 +26,11 @@ import {
   stringList,
 } from "./util.ts";
 
+// "1 new event" / "3 new events" (plain-copy pass after the phone test).
+function newEvents(n: number): string {
+  return n === 1 ? "1 new event" : `${n} new events`;
+}
+
 const monitorFreshnessWindowDays = 14;
 const freshnessAgingDays = 14;
 const freshnessStaleDays = 45;
@@ -76,29 +81,29 @@ export function computeMonitorFreshness(input: {
   let reason: string;
   if (isTriggered) {
     state = "triggered";
-    reason = `Kill-switch conditions fired recently and ${
-      Math.max(1, unreviewed)
-    } material event(s) require review.`;
+    reason = `A kill switch fired recently, and ${
+      newEvents(Math.max(1, unreviewed))
+    } arrived since your Deep Dive.`;
   } else if (age === undefined) {
     state = "stale";
-    reason = input.fallbackReason ?? "No Deep Dive baseline is available yet.";
+    reason = input.fallbackReason ?? "No Deep Dive yet.";
   } else if (age > freshnessStaleDays || unreviewed >= 3) {
     state = "stale";
     reason = age > freshnessStaleDays && unreviewed >= 3
-      ? `Deep Dive is ${age} days old with ${unreviewed} unreviewed material event(s).`
+      ? `Your Deep Dive is ${age} days old and ${newEvents(unreviewed)} arrived since.`
       : age > freshnessStaleDays
-      ? `Deep Dive is ${age} days old and now stale.`
-      : `${unreviewed} material event(s) remain unreviewed.`;
+      ? `Your Deep Dive is ${age} days old and out of date.`
+      : `${newEvents(unreviewed)} arrived since your Deep Dive.`;
   } else if (age >= freshnessAgingDays || unreviewed >= 1) {
     state = "aging";
     reason = age >= freshnessAgingDays && unreviewed >= 1
-      ? `Deep Dive is ${age} days old with ${unreviewed} unreviewed material event(s).`
+      ? `Your Deep Dive is ${age} days old and ${newEvents(unreviewed)} arrived since.`
       : age >= freshnessAgingDays
-      ? `Deep Dive is ${age} days old and should be reviewed soon.`
-      : `${unreviewed} new material event(s) arrived since your last review.`;
+      ? `Your Deep Dive is ${age} days old. Check it soon.`
+      : `${newEvents(unreviewed)} arrived since your Deep Dive.`;
   } else {
     state = "current";
-    reason = "Deep Dive is fresh and no material events are waiting for review.";
+    reason = "Your Deep Dive is up to date.";
   }
 
   const agePenalty = age === undefined
@@ -137,8 +142,8 @@ export function summarizeMonitorState(
     return {
       state: "unresolved",
       reason: contradiction
-        ? "Evidence is conflicting and needs review."
-        : "Evidence is stale or insufficient to confirm thesis state.",
+        ? "The evidence points both ways."
+        : "The evidence is too old or too thin to confirm the thesis.",
       score,
     };
   }
@@ -146,25 +151,25 @@ export function summarizeMonitorState(
     drift.includes("weaken") || drift.includes("deteriorat") || drift.includes("risk") ||
     report.signal?.value === "negative"
   ) {
-    return { state: "weakened", reason: "Latest evidence weakens the prior thesis.", score };
+    return { state: "weakened", reason: "New evidence weakens the thesis.", score };
   }
   if (drift.includes("improv") || drift.includes("strengthen")) {
     return {
       state: "improved",
-      reason: "Latest evidence strengthens conviction versus the prior thesis.",
+      reason: "New evidence supports the thesis more strongly.",
       score,
     };
   }
   if (report.signal?.value === "positive" && !driftUnavailable) {
     return {
       state: "improved",
-      reason: "Signal and drift are both supportive of the thesis direction.",
+      reason: "Recent signals support the thesis.",
       score,
     };
   }
   return {
     state: "intact",
-    reason: "Latest evidence remains broadly consistent with the prior thesis.",
+    reason: "New evidence still fits the thesis.",
     score,
   };
 }
@@ -268,7 +273,7 @@ export async function recomputeMonitor(
         record = unresolved(
           entry.userId,
           ticker,
-          "No completed Deep Dive exists yet for this name.",
+          "No Deep Dive yet for this name.",
           asOfIso,
           updatedAt,
         );
@@ -290,7 +295,7 @@ export async function recomputeMonitor(
           userId: entry.userId,
           ticker,
           state: prev?.state ?? "unresolved",
-          reason: prev?.reason ?? "Report body is not readable yet; thesis state is pending.",
+          reason: prev?.reason ?? "The report can’t be read yet.",
           score: prev?.score ?? 0,
           reportId: prev?.reportId ?? latest.id,
           reportGeneratedAt: prev?.reportGeneratedAt,
@@ -309,7 +314,7 @@ export async function recomputeMonitor(
           record = unresolved(
             entry.userId,
             ticker,
-            "Report artifact is unavailable and cannot be evaluated.",
+            "The report file is missing.",
             asOfIso,
             updatedAt,
           );
@@ -317,7 +322,7 @@ export async function recomputeMonitor(
           record = unresolved(
             entry.userId,
             ticker,
-            "Latest Deep Dive is not readable in monitor format.",
+            "The latest Deep Dive can’t be read.",
             asOfIso,
             updatedAt,
           );

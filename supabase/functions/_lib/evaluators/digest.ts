@@ -23,6 +23,17 @@ import {
 } from "./util.ts";
 
 const lookaheadDays = 7;
+
+// The app's bands for a macro stress score (SentimentDashboardScreen: 45 and 75).
+function macroBand(score: number): string {
+  if (score >= 75) return "elevated";
+  if (score >= 45) return "balanced";
+  return "contained";
+}
+
+function countNames(n: number): string {
+  return n === 1 ? "1 name" : `${n} names`;
+}
 export const digestPageSize = 200;
 
 export async function dispatchWeeklyDigest(
@@ -68,20 +79,23 @@ export async function dispatchWeeklyDigest(
         eventType: "earnings",
       })
       : [];
+    // Plain sentences, in the app's words (phone test: "Macro Stress: mixed ... cross-currents", "1 watchlist names").
     const parts = [
-      macro
-        ? `Macro Stress: ${macro.state.replaceAll("_", " ")}. ${macro.summary}`
-        : "Macro Stress data is not ready yet.",
+      legacy && Number.isFinite(legacy.score)
+        ? `Macro stress is ${macroBand(legacy.score)} at ${Math.round(legacy.score)} of 100.`
+        : "Macro stress is not ready yet.",
       watchlist.length > 0
-        ? `${watchlist.length} watchlist names matter this week.`
-        : "Your watchlist is empty.",
-      upcoming.length > 0
-        ? `${upcoming.length} watchlist names report soon.`
-        : "No watchlist earnings are due soon.",
-    ];
-    const reasonText = watchlist.length > 0
-      ? `${watchlist.length} followed names and ${upcoming.length} upcoming earnings were summarized.`
-      : "Your weekly market summary was prepared.";
+        ? `You follow ${countNames(watchlist.length)}.`
+        : "You don’t follow any names yet.",
+      watchlist.length === 0
+        ? ""
+        : upcoming.length > 0
+        ? `${countNames(upcoming.length)} ${
+          upcoming.length === 1 ? "reports" : "report"
+        } earnings in the next ${lookaheadDays} days.`
+        : `None of them report earnings in the next ${lookaheadDays} days.`,
+    ].filter((part) => part !== "");
+    const reasonText = "Your weekly summary of the names you follow.";
 
     const push = await sendPush(deps, targets, {
       notificationType: "weekly_digest",
