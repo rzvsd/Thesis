@@ -249,5 +249,7 @@ async function main() {
 main().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(message);
+  // The parent reads this to log how many times a failed call was retried (run log).
+  process.stdout.write(JSON.stringify({ error: message.slice(0, 500), retries: retryCount }));
   process.exitCode = 1;
 });

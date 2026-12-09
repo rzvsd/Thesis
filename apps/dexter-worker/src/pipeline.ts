@@ -3211,7 +3211,6 @@ export async function runAnalysisPipeline(
   });
 
   const executedSections: ReportSection[] = [];
-  const sectionsStartedAt = new Date();
   const sectionOutcomes = await mapWithConcurrency(
     plannedExecutableSections,
     config.fixtureMode ? plannedExecutableSections.length : config.maxParallelSections,
@@ -3238,6 +3237,14 @@ export async function runAnalysisPipeline(
     if (sectionTrace) {
       await sectionTrace.postRun();
     }
+
+    // Run log: this section's own start and its whole time, retries included (sections queue behind the
+    // concurrency limit, so the batch start would be wrong).
+    const sectionStartedAt = new Date();
+    const sectionTiming = () => ({
+      startedAt: sectionStartedAt.toISOString(),
+      elapsedMs: Date.now() - sectionStartedAt.getTime()
+    });
 
     try {
       const result = await executeSectionWithRetry(
@@ -3270,7 +3277,8 @@ export async function runAnalysisPipeline(
         definition,
         section: result.section,
         latencyMs: result.latencyMs,
-        tokenCount: result.tokenCount
+        tokenCount: result.tokenCount,
+        timing: sectionTiming()
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -3308,7 +3316,8 @@ export async function runAnalysisPipeline(
         section: failedSection,
         latencyMs: config.sectionTimeoutMs,
         tokenCount: 0,
-        errorMessage: message
+        errorMessage: message,
+        timing: sectionTiming()
       };
     }
     }
@@ -3320,8 +3329,8 @@ export async function runAnalysisPipeline(
     totalTokenCount += outcome.tokenCount;
     recordRunStep({
       step: `section:${outcome.definition.id}`,
-      started_at: sectionsStartedAt.toISOString(),
-      duration_ms: outcome.latencyMs,
+      started_at: outcome.timing.startedAt,
+      duration_ms: outcome.timing.elapsedMs,
       status: "errorMessage" in outcome ? "failed" : outcome.section.status,
       detail: "errorMessage" in outcome ? outcome.errorMessage : undefined
     });

@@ -26,6 +26,16 @@ export interface LiveDexterResult {
   }>;
 }
 
+// A failed live-runner call prints {"error", "retries"} on stdout; anything else counts as no retries.
+export function retriesFromFailedRun(stdout: string): number {
+  try {
+    const retries = Number((JSON.parse(stdout) as { retries?: unknown }).retries);
+    return Number.isFinite(retries) && retries > 0 ? retries : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function runLiveDexterAttempt(
   query: string,
   config: DexterConfig,
@@ -73,11 +83,11 @@ function runLiveDexterAttempt(
       }
 
       if (code !== 0) {
-        reject(
-          new Error(
-            stderr || `Dexter live runner exited with code ${code} for provider ${modelProvider}`
-          )
-        );
+        const error = new Error(
+          stderr || `Dexter live runner exited with code ${code} for provider ${modelProvider}`
+        ) as Error & { retries?: number };
+        error.retries = retriesFromFailedRun(stdout);
+        reject(error);
         return;
       }
 
@@ -166,7 +176,12 @@ export function runLiveDexterQuery(
         recordLlmCallFailure(
           attempt.provider,
           attempt.model,
-          { label, startedAt: startedAt.toISOString(), latencyMs: Date.now() - startedAt.getTime() },
+          {
+            label,
+            startedAt: startedAt.toISOString(),
+            latencyMs: Date.now() - startedAt.getTime(),
+            retries: (error as { retries?: number } | undefined)?.retries
+          },
           error
         );
         lastError = error;

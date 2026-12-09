@@ -492,3 +492,10 @@ test("langsmith prompt mode falls back to the local prompt manifest when remote 
   assert.equal(prompts.planner.version, "m2-planner-fixture-v1");
   assert.equal(prompts.sectionExecutor.version, "m2-section-fixture-v1");
 });
+
+test("a failed live call keeps its retry count for the run log", async () => {
+  const { retriesFromFailedRun } = await import("../src/live-dexter");
+  assert.equal(retriesFromFailedRun('{"error":"HTTP 429: slow","retries":2}'), 2);
+  assert.equal(retriesFromFailedRun(""), 0);
+  assert.equal(retriesFromFailedRun("not json"), 0);
+});
