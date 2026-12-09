@@ -25,6 +25,33 @@ function normalizeOpenRouterModel(model) {
   return model.replace(/^openrouter:/, "");
 }
 
+// Reasoning models spend part of max_tokens on hidden thinking before they write; 1200 left free models
+// with nothing (owner's first live run, 2026-12-09). DEXTER_LLM_MAX_TOKENS overrides.
+function maxTokens() {
+  const parsed = Number.parseInt(process.env.DEXTER_LLM_MAX_TOKENS ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 4000;
+}
+
+// OpenRouter only: ask reasoning models to think briefly (ignored by models without reasoning).
+// DEXTER_LLM_REASONING_EFFORT = low (default) | medium | high | none (sends nothing).
+function openRouterReasoning() {
+  const effort = (process.env.DEXTER_LLM_REASONING_EFFORT ?? "low").trim().toLowerCase();
+  return ["low", "medium", "high"].includes(effort) ? { reasoning: { effort } } : {};
+}
+
+// An empty answer is a failed call, with the reason in the run log (e.g. "finish_reason length").
+function assertAnswer(answer, payload) {
+  if (answer.trim().length > 0) {
+    return answer;
+  }
+  const choice = payload?.choices?.[0];
+  const finish = choice?.finish_reason ?? payload?.stop_reason ?? "unknown";
+  const thought = typeof choice?.message?.reasoning === "string" && choice.message.reasoning.length > 0;
+  throw new Error(
+    `Empty answer from the model (finish_reason ${finish}${thought ? ", tokens spent on reasoning" : ""})`
+  );
+}
+
 function extractOpenAiText(payload) {
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content === "string") {
@@ -172,12 +199,13 @@ async function callOpenAiCompatibleProvider(input, provider) {
         }
       ],
       temperature: 0.2,
-      max_tokens: 1200
+      max_tokens: maxTokens(),
+      ...(isOpenRouter ? openRouterReasoning() : {})
     }
   );
 
   return {
-    answer: extractOpenAiText(payload),
+    answer: assertAnswer(extractOpenAiText(payload), payload),
     token_count: tokenCountFromPayload(provider, payload),
     usage: usageFromPayload(provider, payload)
   };
@@ -192,7 +220,7 @@ async function callAnthropicProvider(input) {
     },
     {
       model: input.model,
-      max_tokens: 1200,
+      max_tokens: maxTokens(),
       temperature: 0.2,
       system:
         "You are Dexter inside Thesis. Produce concise, evidence-aware financial research copy. Do not give trading instructions, price targets, or buy/sell/hold recommendations.",
@@ -206,7 +234,7 @@ async function callAnthropicProvider(input) {
   );
 
   return {
-    answer: extractAnthropicText(payload),
+    answer: assertAnswer(extractAnthropicText(payload), payload),
     token_count: tokenCountFromPayload("anthropic", payload),
     usage: usageFromPayload("anthropic", payload)
   };

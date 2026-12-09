@@ -3029,9 +3029,13 @@ async function executeSectionWithRetry(
 ): Promise<ExecutedSection> {
   let attempt = 0;
   const maxAttempts = config.maxSectionRetries + 1;
-  const firstAttemptTimeoutMs = definition.liveTimeoutMs ?? config.sectionTimeoutMs;
-  const retryAttemptTimeoutMs =
-    definition.liveRetryTimeoutMs ?? config.retrySectionTimeoutMs;
+  // A section's own timeout can only raise the configured one: free engines need longer than the
+  // per-section defaults (owner's test engine, DEXTER_SECTION_TIMEOUT_MS / DEXTER_RETRY_SECTION_TIMEOUT_MS).
+  const firstAttemptTimeoutMs = Math.max(definition.liveTimeoutMs ?? 0, config.sectionTimeoutMs);
+  const retryAttemptTimeoutMs = Math.max(
+    definition.liveRetryTimeoutMs ?? 0,
+    config.retrySectionTimeoutMs
+  );
 
   while (attempt < maxAttempts) {
     const timeoutMs = attempt === 0 ? firstAttemptTimeoutMs : retryAttemptTimeoutMs;
@@ -3341,7 +3345,7 @@ export async function runAnalysisPipeline(
         ticker,
         section_id: outcome.definition.id,
         error_message: outcome.errorMessage,
-        timeout_ms: outcome.definition.liveTimeoutMs ?? config.sectionTimeoutMs
+        timeout_ms: Math.max(outcome.definition.liveTimeoutMs ?? 0, config.sectionTimeoutMs)
       });
       continue;
     }

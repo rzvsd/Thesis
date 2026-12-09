@@ -30,7 +30,7 @@ Tuning variables (defaults in `.github/workflows/rebuild-deep-dive.yml`): `DEXTE
 `DEXTER_SECTION_TIMEOUT_MS` (90000), `DEXTER_RETRY_SECTION_TIMEOUT_MS` (60000),
 `DEXTER_MIN_SCORED_CLAIM_EVIDENCE_COUNT` (0; the one-shot engine returns no tool evidence, and 1 would mark every
 AI section "data_unavailable"). A rate-limited call (429) waits for the provider's Retry-After (at most 20 s) and is
-retried twice (`DEXTER_LLM_MAX_RETRIES`).
+retried twice (`DEXTER_LLM_MAX_RETRIES`). Each answer may use up to 4000 tokens (`DEXTER_LLM_MAX_TOKENS`), and OpenRouter reasoning models are asked to think briefly (`DEXTER_LLM_REASONING_EFFORT`, default `low`). An empty answer is logged as a failed call with its finish reason.
 
 ## 2. Start test runs
 
