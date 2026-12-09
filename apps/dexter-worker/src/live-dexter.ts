@@ -26,13 +26,29 @@ export interface LiveDexterResult {
   }>;
 }
 
-// A failed live-runner call prints {"error", "retries"} on stdout; anything else counts as no retries.
+// A failed live-runner call prints {"error", "retries", "usage"?} on stdout; anything else counts as no retries.
 export function retriesFromFailedRun(stdout: string): number {
   try {
     const retries = Number((JSON.parse(stdout) as { retries?: unknown }).retries);
     return Number.isFinite(retries) && retries > 0 ? retries : 0;
   } catch {
     return 0;
+  }
+}
+
+// Tokens a failed call still used (an empty answer after reasoning), else undefined.
+export function usageFromFailedRun(stdout: string): LlmTokenUsage | undefined {
+  try {
+    const usage = (JSON.parse(stdout) as { usage?: Partial<LlmTokenUsage> }).usage;
+    if (!usage || typeof usage !== "object") return undefined;
+    const n = (value: unknown) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0);
+    return {
+      input_tokens: n(usage.input_tokens),
+      cached_input_tokens: n(usage.cached_input_tokens),
+      output_tokens: n(usage.output_tokens)
+    };
+  } catch {
+    return undefined;
   }
 }
 
@@ -85,8 +101,9 @@ function runLiveDexterAttempt(
       if (code !== 0) {
         const error = new Error(
           stderr || `Dexter live runner exited with code ${code} for provider ${modelProvider}`
-        ) as Error & { retries?: number };
+        ) as Error & { retries?: number; usage?: LlmTokenUsage };
         error.retries = retriesFromFailedRun(stdout);
+        error.usage = usageFromFailedRun(stdout);
         reject(error);
         return;
       }
@@ -182,7 +199,8 @@ export function runLiveDexterQuery(
             latencyMs: Date.now() - startedAt.getTime(),
             retries: (error as { retries?: number } | undefined)?.retries
           },
-          error
+          error,
+          (error as { usage?: LlmTokenUsage } | undefined)?.usage
         );
         lastError = error;
       }
