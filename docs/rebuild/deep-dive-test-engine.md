@@ -1,0 +1,55 @@
+# Deep Dive test engine and run log
+
+For the owner's testing only, not for customers (2026-12-09). Deep Dive runs on a real AI engine instead of fixture
+text, the engine can be swapped with settings, and every run is logged so many runs can be audited.
+
+## 1. Pick an engine (free by default)
+
+Paid engines are blocked unless the repository variable `DEXTER_ALLOW_PAID_MODELS` is `true`. With it off, the
+runner only calls:
+
+- **OpenRouter free models** (recommended start). Create a key at openrouter.ai (Keys page, no card needed), then:
+  - secret `OPENROUTER_API_KEY` = the key
+  - variable `DEXTER_OPENROUTER_MODEL` = a model whose id ends in `:free`, e.g. `openai/gpt-oss-120b:free`
+    (list: openrouter.ai/models, filter "free")
+  - Limits on an account that never bought credits: 20 requests a minute, 50 a day. One Deep Dive makes about
+    10 AI calls, so about 5 Deep Dives a day.
+- **Any OpenAI-compatible endpoint** (Groq, Gemini's OpenAI endpoint, Cerebras...). It goes first when set:
+  - variable `DEXTER_LLM_BASE_URL`, e.g. `https://api.groq.com/openai/v1` (https only)
+  - variable `DEXTER_LLM_MODEL`, e.g. `openai/gpt-oss-120b`
+  - secret `DEXTER_LLM_API_KEY`
+  - Only point it at a free tier: the runner cannot tell whether that endpoint charges.
+
+Then set the variable `DEXTER_FIXTURE_MODE` = `false`. Setting it back to `true` (or deleting it) returns to fixture
+text at once. `DEXTER_PROVIDER_ORDER` (e.g. `compatible,openrouter`) sets the fallback order when both are set.
+
+Settings live in GitHub: Settings, Secrets and variables, Actions. The repository is public, so keys go only in
+**Secrets**, never in Variables.
+
+Tuning variables (defaults in `.github/workflows/rebuild-deep-dive.yml`): `DEXTER_MAX_PARALLEL_SECTIONS` (2),
+`DEXTER_SECTION_TIMEOUT_MS` (90000), `DEXTER_RETRY_SECTION_TIMEOUT_MS` (60000),
+`DEXTER_MIN_SCORED_CLAIM_EVIDENCE_COUNT` (0; the one-shot engine returns no tool evidence, and 1 would mark every
+AI section "data_unavailable"). A rate-limited call (429) waits for the provider's Retry-After (at most 20 s) and is
+retried twice (`DEXTER_LLM_MAX_RETRIES`).
+
+## 2. Start test runs
+
+Workflow **rebuild-deep-dive-test**, action `start`, tickers `AAPL,MSFT,NVDA` (up to 10). Route:
+`POST /internal/deep-dive/test-runs`. Each ticker gets a fresh job with no user: no reuse of a stored report, no
+following, no per-user limit. Each run still counts against the global daily cap (`DEEP_DIVE_DAILY_CAP`, 15).
+A finished test run stores its report like any run, so the app may then show that report for the ticker.
+
+## 3. Audit
+
+Every runner run (test or customer) writes one row to `app.deep_dive_runs`: start and end time, engine and model that
+answered, each step's time and status (company context, fact pack, each section, kill switches, relationships,
+filing intelligence, financial indicators), each AI call (what for, engine, time, retries, tokens, error), outcome
+and error.
+
+- Workflow **rebuild-deep-dive-test**, action `report`: a table of the newest runs in the run summary.
+- Each rebuild-deep-dive run's own summary page has that run's steps and AI calls.
+- SQL editor: `select * from app.deep_dive_run_audit limit 50;` (queue wait, runner time, total time, sections
+  done, AI calls, errors) or `select steps, llm_calls from app.deep_dive_runs where job_id = '...';`
+
+What the AI changes today: the Classic view sections, kill switches, relationships and the filing memo. The
+Deep Dive 2.0 page's story text is built by fixed rules from the SEC fact pack, so it looks the same either way.

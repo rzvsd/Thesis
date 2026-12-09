@@ -1016,7 +1016,7 @@ async function maybeRewriteMemo(
   ].join("\n\n");
 
   try {
-    const result = await runLiveDexterQuery(prompt, config, 20_000, 1);
+    const result = await runLiveDexterQuery(prompt, config, 20_000, 1, "financial_indicators");
     const parsed = JSON.parse(result.answer) as Record<string, unknown>;
     const memo = validateMemoCandidate(parsed);
     if (!memo) {

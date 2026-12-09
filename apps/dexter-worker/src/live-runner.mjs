@@ -78,15 +78,38 @@ function usageFromPayload(provider, payload) {
   };
 }
 
+// Free tiers answer 429 when a per-minute limit is hit. Wait (Retry-After, capped) and try again a few times;
+// the section timeout in live-dexter.ts still bounds the whole call.
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const MAX_RETRIES = Number.parseInt(process.env.DEXTER_LLM_MAX_RETRIES ?? "2", 10);
+const MAX_RETRY_WAIT_MS = 20_000;
+
+function retryWaitMs(response, attempt) {
+  const header = Number.parseFloat(response.headers.get("retry-after") ?? "");
+  const fromHeader = Number.isFinite(header) && header >= 0 ? header * 1000 : 2000 * 2 ** attempt;
+  return Math.min(MAX_RETRY_WAIT_MS, fromHeader);
+}
+
+let retryCount = 0;
+
 async function postJson(url, headers, body) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...headers
-    },
-    body: JSON.stringify(body)
-  });
+  let response;
+  for (let attempt = 0; ; attempt += 1) {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...headers
+      },
+      body: JSON.stringify(body)
+    });
+    if (!RETRYABLE_STATUS.has(response.status) || attempt >= Math.max(0, MAX_RETRIES)) {
+      break;
+    }
+    retryCount += 1;
+    await response.body?.cancel();
+    await new Promise((resolveWait) => setTimeout(resolveWait, retryWaitMs(response, attempt)));
+  }
 
   const text = await response.text();
   let payload;
@@ -102,19 +125,30 @@ async function postJson(url, headers, body) {
       payload?.message ??
       text.slice(0, 500) ??
       `provider request failed with status ${response.status}`;
-    throw new Error(message);
+    // The status leads the message so the run log can tell a rate limit (429) from a bad key (401).
+    throw new Error(`HTTP ${response.status}: ${String(message).slice(0, 400)}`);
   }
 
   return payload;
 }
 
+function compatibleEndpoint() {
+  const base = requiredEnv("DEXTER_LLM_BASE_URL").trim().replace(/\/+$/, "");
+  return `${base}/chat/completions`;
+}
+
 async function callOpenAiCompatibleProvider(input, provider) {
   const isOpenRouter = provider === "openrouter";
-  const apiKey = requiredEnv(isOpenRouter ? "OPENROUTER_API_KEY" : "OPENAI_API_KEY");
+  const isCompatible = provider === "compatible";
+  const apiKey = requiredEnv(
+    isOpenRouter ? "OPENROUTER_API_KEY" : isCompatible ? "DEXTER_LLM_API_KEY" : "OPENAI_API_KEY"
+  );
   const payload = await postJson(
     isOpenRouter
       ? "https://openrouter.ai/api/v1/chat/completions"
-      : "https://api.openai.com/v1/chat/completions",
+      : isCompatible
+        ? compatibleEndpoint()
+        : "https://api.openai.com/v1/chat/completions",
     {
       authorization: `Bearer ${apiKey}`,
       ...(isOpenRouter
@@ -185,6 +219,9 @@ async function runDirectProvider(input) {
   if (input.modelProvider === "openai") {
     return callOpenAiCompatibleProvider(input, "openai");
   }
+  if (input.modelProvider === "compatible") {
+    return callOpenAiCompatibleProvider(input, "compatible");
+  }
   if (input.modelProvider === "anthropic") {
     return callAnthropicProvider(input);
   }
@@ -203,6 +240,7 @@ async function main() {
       iterations: 1,
       token_count: result.token_count,
       usage: result.usage,
+      retries: retryCount,
       tool_calls: []
     })
   );

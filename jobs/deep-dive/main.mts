@@ -1,14 +1,18 @@
 // Step 2 of the runner: run the existing Dexter pipeline (apps/dexter-worker, built to dist/) for the
 // claimed job, then call complete or fail. Usage: node jobs/deep-dive/main.mts <claim.json>
 // The Redis queue consumer of the old worker is not used.
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import process from "node:process";
 import {
   type AnalysisRequest,
+  buildRunLog,
   jsonLogger,
+  postRunLog,
   reportFailure,
-  runClaimed,
+  runClaimedDetailed,
+  runLogMarkdown,
+  type RunOutcome,
 } from "./runner.mts";
 
 const require = createRequire(import.meta.url);
@@ -22,37 +26,77 @@ const api = {
   token: process.env.THESIS_INTERNAL_TOKEN ?? "",
 };
 
-let outcome: "complete" | "failed";
+const startedAt = new Date();
+let result: RunOutcome;
+let usage: unknown;
+let fixtureMode = (process.env.DEXTER_FIXTURE_MODE ?? "true").trim().toLowerCase() !== "false";
+let configured: { provider: string; model: string } | undefined;
 try {
-  const { loadConfig, validateLiveModeConfig } = require(`${dist}/config.js`);
+  const { loadConfig, validateLiveModeConfig, resolveLiveProviderAttempts } = require(`${dist}/config.js`);
   const { runAnalysisPipeline } = require(`${dist}/pipeline.js`);
-  const { trackDeepDiveLlmUsage } = require(`${dist}/llm-usage.js`);
+  const { trackDeepDiveLlmUsage, runUsageFromError } = require(`${dist}/llm-usage.js`);
   const config = loadConfig({
     ...process.env,
     PRODUCT_API_INTERNAL_BASE_URL: api.baseUrl,
     INTERNAL_WORKER_TOKEN: api.token,
   });
+  fixtureMode = config.fixtureMode;
+  configured = resolveLiveProviderAttempts(config)[0];
   const errors: string[] = validateLiveModeConfig(config);
   if (errors.length > 0) {
     throw new Error(`Invalid runner configuration: ${errors.join("; ")}`);
   }
+  jsonLogger.info("Deep Dive engine", {
+    job_id: request.job_id,
+    fixture_mode: config.fixtureMode,
+    provider: configured?.provider,
+    model: configured?.model,
+  });
 
-  outcome = await runClaimed(api, request, async (req) => {
-    const { result, usage } = await trackDeepDiveLlmUsage(
-      config,
-      { job_id: req.job_id, ticker: req.ticker },
-      () => runAnalysisPipeline(req, config),
-    );
-    return { report: result, usage };
+  result = await runClaimedDetailed(api, request, async (req) => {
+    try {
+      const tracked = await trackDeepDiveLlmUsage(
+        config,
+        { job_id: req.job_id, ticker: req.ticker },
+        () => runAnalysisPipeline(req, config),
+      );
+      usage = tracked.usage;
+      return { report: tracked.result, usage: tracked.usage };
+    } catch (err) {
+      usage = runUsageFromError(err);
+      throw err;
+    }
   });
 } catch (err) {
   jsonLogger.error("Runner setup failed", { job_id: request.job_id });
-  await reportFailure(
-    api,
-    request.job_id,
-    err instanceof Error ? err.message : String(err),
-  );
-  outcome = "failed";
+  const message = err instanceof Error ? err.message : String(err);
+  await reportFailure(api, request.job_id, message);
+  result = { outcome: "failed", error_message: message };
+}
+
+const runLog = buildRunLog({
+  request,
+  outcome: result,
+  startedAt,
+  finishedAt: new Date(),
+  fixtureMode,
+  configured,
+  usage,
+  runUrl: process.env.RUN_URL,
+});
+await postRunLog(api, runLog);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  try {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, runLogMarkdown(runLog));
+  } catch {
+    jsonLogger.error("Run summary not written", { job_id: request.job_id });
+  }
 }
 // A failed Deep Dive is a normal outcome, not a broken run: exit 0 either way so Actions does not retry.
-jsonLogger.info("Runner finished", { job_id: request.job_id, outcome });
+jsonLogger.info("Runner finished", {
+  job_id: request.job_id,
+  outcome: result.outcome,
+  duration_ms: runLog.duration_ms,
+  provider: runLog.provider,
+  model: runLog.model,
+});

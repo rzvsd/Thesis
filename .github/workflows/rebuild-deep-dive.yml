@@ -89,6 +89,22 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           DEXTER_ANTHROPIC_MODEL: ${{ vars.DEXTER_ANTHROPIC_MODEL }}
+          # Engine choice, all optional (docs/rebuild/deep-dive-test-engine.md). Paid models stay off unless
+          # DEXTER_ALLOW_PAID_MODELS is "true": only OpenRouter ":free" models and the compatible endpoint run.
+          DEXTER_PROVIDER_ORDER: ${{ vars.DEXTER_PROVIDER_ORDER }}
+          DEXTER_OPENROUTER_MODEL: ${{ vars.DEXTER_OPENROUTER_MODEL }}
+          DEXTER_LLM_BASE_URL: ${{ vars.DEXTER_LLM_BASE_URL }}
+          DEXTER_LLM_MODEL: ${{ vars.DEXTER_LLM_MODEL }}
+          DEXTER_LLM_API_KEY: ${{ secrets.DEXTER_LLM_API_KEY }}
+          DEXTER_ALLOW_PAID_MODELS: ${{ vars.DEXTER_ALLOW_PAID_MODELS || 'false' }}
+          # Free tiers are slower and rate-limited: fewer parallel sections and longer timeouts. The job's
+          # 10-minute limit still bounds the whole run.
+          DEXTER_MAX_PARALLEL_SECTIONS: ${{ vars.DEXTER_MAX_PARALLEL_SECTIONS || '2' }}
+          DEXTER_SECTION_TIMEOUT_MS: ${{ vars.DEXTER_SECTION_TIMEOUT_MS || '90000' }}
+          DEXTER_RETRY_SECTION_TIMEOUT_MS: ${{ vars.DEXTER_RETRY_SECTION_TIMEOUT_MS || '60000' }}
+          # The one-shot engine returns no tool evidence, so with the default of 1 every live section is marked
+          # "data_unavailable". 0 keeps the AI text for the owner's review.
+          DEXTER_MIN_SCORED_CLAIM_EVIDENCE_COUNT: ${{ vars.DEXTER_MIN_SCORED_CLAIM_EVIDENCE_COUNT || '0' }}
           # The live runner script (apps/dexter-worker/src/live-runner.mjs) is plain Node ESM; no Bun on the runner.
           DEXTER_BUN_BIN: node
           # SEC asks every client to name itself (fact pack, apps/dexter-worker/src/fact-pack).

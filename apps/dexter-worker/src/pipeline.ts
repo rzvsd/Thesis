@@ -49,6 +49,7 @@ import {
   type ComparableDeepDiveSummary
 } from "./historical-context";
 import { runLiveDexterQuery } from "./live-dexter";
+import { recordRunStep, timeRunStep } from "./llm-usage";
 import { logError, logInfo, logWarn } from "./logging";
 import { loadRuntimePrompts, renderPrompt, type LoadedPrompts } from "./prompt-store";
 import { validateAnalysisReport } from "./schema-validation";
@@ -2382,7 +2383,8 @@ async function extractKillSwitchConditions(input: {
       query,
       input.config,
       input.config.retrySectionTimeoutMs,
-      1
+      1,
+      "kill_switches"
     );
     const parsed = parsePromptKillSwitchConditions({
       answer: result.answer,
@@ -2777,7 +2779,8 @@ async function extractNameRelationships(input: {
       query,
       input.config,
       input.config.retrySectionTimeoutMs,
-      1
+      1,
+      "relationships"
     );
     const parsed = parsePromptNameRelationships({
       answer: result.answer,
@@ -2976,7 +2979,8 @@ async function executeLiveSection(
     query,
     config,
     timeoutMs,
-    definition.liveMaxIterations ?? config.maxAgentIterations
+    definition.liveMaxIterations ?? config.maxAgentIterations,
+    `section:${definition.id}`
   );
   const body = result.answer.trim();
   const evidence = buildEvidenceFromToolCalls(result.toolCalls);
@@ -3099,10 +3103,10 @@ export async function runAnalysisPipeline(
   }
 
   // SEC fact pack (Deep Dive 2.0), built while the sections run. Time-boxed; never throws; null = no pack.
-  const factPackPromise: Promise<FactPack | null> = runFactPackStep(
-    { ticker: normalizedTicker, jobId: request.job_id },
-    config,
-    deps.factPack
+  const factPackPromise: Promise<FactPack | null> = timeRunStep(
+    "fact_pack",
+    () => runFactPackStep({ ticker: normalizedTicker, jobId: request.job_id }, config, deps.factPack),
+    (pack) => (pack ? "ok" : "unavailable")
   );
 
   const scenario = config.fixtureMode ? getFixtureScenario(ticker) : undefined;
@@ -3113,7 +3117,7 @@ export async function runAnalysisPipeline(
       (left, right) => (right.executionPriority ?? 0) - (left.executionPriority ?? 0)
     );
   const model = config.fixtureMode ? scenario?.model ?? "fixture-dexter-m3" : config.model;
-  const m2Context = await resolveM2SectionContext(request, config);
+  const m2Context = await timeRunStep("company_context", () => resolveM2SectionContext(request, config));
   const issuer = issuerForTicker(ticker);
   const toolContext: DexterEvidenceToolContext = {};
   toolContext.financialAnalysis = await runFinancialAnalysisTool(
@@ -3207,6 +3211,7 @@ export async function runAnalysisPipeline(
   });
 
   const executedSections: ReportSection[] = [];
+  const sectionsStartedAt = new Date();
   const sectionOutcomes = await mapWithConcurrency(
     plannedExecutableSections,
     config.fixtureMode ? plannedExecutableSections.length : config.maxParallelSections,
@@ -3313,6 +3318,13 @@ export async function runAnalysisPipeline(
   for (const outcome of sectionOutcomes) {
     executedSections.push(outcome.section);
     totalTokenCount += outcome.tokenCount;
+    recordRunStep({
+      step: `section:${outcome.definition.id}`,
+      started_at: sectionsStartedAt.toISOString(),
+      duration_ms: outcome.latencyMs,
+      status: "errorMessage" in outcome ? "failed" : outcome.section.status,
+      detail: "errorMessage" in outcome ? outcome.errorMessage : undefined
+    });
 
     if ("errorMessage" in outcome) {
       logError("Section executor failed / timed out", {
@@ -3423,7 +3435,7 @@ export async function runAnalysisPipeline(
     valuation: valuationSection.valuation,
     thesisStatement
   });
-  const killSwitchExtraction = await extractKillSwitchConditions({
+  const killSwitchExtraction = await timeRunStep("kill_switches", () => extractKillSwitchConditions({
     request,
     config,
     prompts,
@@ -3432,9 +3444,9 @@ export async function runAnalysisPipeline(
     thesisStatement,
     rootTrace,
     model
-  });
+  }));
   totalTokenCount += killSwitchExtraction.tokenCount;
-  const relationshipExtraction = await extractNameRelationships({
+  const relationshipExtraction = await timeRunStep("relationships", () => extractNameRelationships({
     request,
     config,
     prompts,
@@ -3442,7 +3454,7 @@ export async function runAnalysisPipeline(
     thesisStatement,
     rootTrace,
     model
-  });
+  }));
   totalTokenCount += relationshipExtraction.tokenCount;
   const topChanges = buildTopChanges(m2Context, trustMetadata);
   const storyHeader = buildStoryHeader({
@@ -3520,7 +3532,7 @@ export async function runAnalysisPipeline(
     financialAnalysis,
     valueDiscipline
   });
-  const filingIntelligence = await buildFilingIntelligence(
+  const filingIntelligence = await timeRunStep("filing_intelligence", () => buildFilingIntelligence(
     {
       ticker,
       generatedAt,
@@ -3533,8 +3545,8 @@ export async function runAnalysisPipeline(
       fixtureMode: config.fixtureMode
     },
     config
-  );
-  const financialIndicators = await buildFinancialIndicators(
+  ));
+  const financialIndicators = await timeRunStep("financial_indicators", () => buildFinancialIndicators(
     {
       ticker,
       generatedAt,
@@ -3544,7 +3556,7 @@ export async function runAnalysisPipeline(
       fixtureMode: config.fixtureMode
     },
     config
-  );
+  ));
 
   const factPack = await factPackPromise;
   const report: AnalysisReport & { fact_pack?: FactPack } = {

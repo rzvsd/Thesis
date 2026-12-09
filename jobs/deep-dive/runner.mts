@@ -2,8 +2,7 @@
 // It talks to the API's internal routes only (H5). It holds the internal token and LLM keys, never a
 // database password (D5). Swapping the runner host (D1) reuses this file as is.
 
-export const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface ApiConfig {
   baseUrl: string; // e.g. https://<ref>.supabase.co/functions/v1/api
@@ -26,10 +25,8 @@ export interface Logger {
 }
 
 export const jsonLogger: Logger = {
-  info: (message, fields = {}) =>
-    console.log(JSON.stringify({ level: "info", message, ...fields })),
-  error: (message, fields = {}) =>
-    console.error(JSON.stringify({ level: "error", message, ...fields })),
+  info: (message, fields = {}) => console.log(JSON.stringify({ level: "info", message, ...fields })),
+  error: (message, fields = {}) => console.error(JSON.stringify({ level: "error", message, ...fields })),
 };
 
 function post(api: ApiConfig, path: string, body: unknown): Promise<Response> {
@@ -103,6 +100,11 @@ export interface PipelineResult {
 
 export type Pipeline = (request: AnalysisRequest) => Promise<PipelineResult>;
 
+export interface RunOutcome {
+  outcome: "complete" | "failed";
+  error_message?: string;
+}
+
 // Runs the pipeline for a claimed job, then reports complete or fail. Returns the final outcome.
 export async function runClaimed(
   api: ApiConfig,
@@ -110,6 +112,16 @@ export async function runClaimed(
   pipeline: Pipeline,
   log: Logger = jsonLogger,
 ): Promise<"complete" | "failed"> {
+  return (await runClaimedDetailed(api, request, pipeline, log)).outcome;
+}
+
+// Same as runClaimed, plus the error message of a failed run (for the run log).
+export async function runClaimedDetailed(
+  api: ApiConfig,
+  request: AnalysisRequest,
+  pipeline: Pipeline,
+  log: Logger = jsonLogger,
+): Promise<RunOutcome> {
   const jobId = request.job_id;
   let result: PipelineResult;
   try {
@@ -118,7 +130,7 @@ export async function runClaimed(
     const message = err instanceof Error ? err.message : String(err);
     log.error("Pipeline failed", { job_id: jobId });
     await reportFailure(api, jobId, message, log);
-    return "failed";
+    return { outcome: "failed", error_message: message.slice(0, 2000) };
   }
   const res = await postWithRetry(api, `/internal/jobs/${jobId}/complete`, {
     report: result.report,
@@ -127,17 +139,164 @@ export async function runClaimed(
   if (res.ok) {
     await res.body?.cancel();
     log.info("Job complete", { job_id: jobId });
-    return "complete";
+    return { outcome: "complete" };
   }
   const text = (await res.text()).slice(0, 500);
   log.error("Completion rejected", { job_id: jobId, status: res.status });
-  await reportFailure(
-    api,
-    jobId,
-    `Completion callback failed (${res.status}): ${text}`,
-    log,
-  );
-  return "failed";
+  const message = `Completion callback failed (${res.status}): ${text}`;
+  await reportFailure(api, jobId, message, log);
+  return { outcome: "failed", error_message: message };
+}
+
+// ---- Run log (owner's Deep Dive audit) ----
+// One record per runner run: when it ran, which engine, how long each step and AI call took, how it ended.
+// Stored by the API in app.deep_dive_runs, and written as a table to the Actions run summary.
+
+export interface RunStepLog {
+  step: string;
+  started_at: string;
+  duration_ms: number;
+  status: string;
+  detail?: string;
+}
+
+export interface LlmCallLog {
+  provider: string;
+  model: string;
+  label?: string;
+  started_at?: string;
+  latency_ms?: number;
+  status?: string;
+  error?: string;
+  retries?: number;
+  input_tokens: number;
+  cached_input_tokens: number;
+  output_tokens: number;
+}
+
+export interface RunLog {
+  job_id: string;
+  ticker?: string;
+  run_url?: string;
+  outcome: "complete" | "failed";
+  error_message?: string;
+  started_at: string;
+  finished_at: string;
+  duration_ms: number;
+  fixture_mode: boolean;
+  // The engine that answered (first successful call), else the first one configured.
+  provider?: string;
+  model?: string;
+  llm_call_count: number;
+  llm_failed_call_count: number;
+  llm_retry_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_usd: number;
+  steps: RunStepLog[];
+  llm_calls: LlmCallLog[];
+}
+
+// The usage object from apps/dexter-worker/src/llm-usage.ts (LlmRunUsage), read defensively.
+interface UsageLike {
+  calls?: LlmCallLog[];
+  steps?: RunStepLog[];
+  failed_call_count?: number;
+  input_tokens?: number;
+  cached_input_tokens?: number;
+  output_tokens?: number;
+  estimated_cost_usd?: number;
+}
+
+export function buildRunLog(input: {
+  request: AnalysisRequest;
+  outcome: RunOutcome;
+  startedAt: Date;
+  finishedAt: Date;
+  fixtureMode: boolean;
+  configured?: { provider: string; model: string };
+  usage?: unknown;
+  runUrl?: string;
+}): RunLog {
+  const usage = (input.usage && typeof input.usage === "object" ? input.usage : {}) as UsageLike;
+  const calls = Array.isArray(usage.calls) ? usage.calls.slice(0, 100) : [];
+  const answered = calls.find((call) => call.status !== "error");
+  const engine = answered ?? input.configured;
+  return {
+    job_id: input.request.job_id,
+    ticker: input.request.ticker,
+    run_url: input.runUrl,
+    outcome: input.outcome.outcome,
+    error_message: input.outcome.error_message?.slice(0, 2000),
+    started_at: input.startedAt.toISOString(),
+    finished_at: input.finishedAt.toISOString(),
+    duration_ms: input.finishedAt.getTime() - input.startedAt.getTime(),
+    fixture_mode: input.fixtureMode,
+    provider: input.fixtureMode ? "fixture" : engine?.provider,
+    model: input.fixtureMode ? undefined : engine?.model,
+    llm_call_count: calls.length,
+    llm_failed_call_count: Number(usage.failed_call_count ?? 0),
+    llm_retry_count: calls.reduce((sum, call) => sum + Number(call.retries ?? 0), 0),
+    input_tokens: Number(usage.input_tokens ?? 0) + Number(usage.cached_input_tokens ?? 0),
+    output_tokens: Number(usage.output_tokens ?? 0),
+    estimated_cost_usd: Number(usage.estimated_cost_usd ?? 0),
+    steps: Array.isArray(usage.steps) ? usage.steps.slice(0, 100) : [],
+    llm_calls: calls,
+  };
+}
+
+const seconds = (ms: number | undefined) => ms === undefined ? "" : `${(ms / 1000).toFixed(1)} s`;
+const cell = (value: unknown) => String(value ?? "").replace(/[|\r\n]+/g, " ").slice(0, 160);
+
+// Markdown for the Actions run summary ($GITHUB_STEP_SUMMARY). No secrets: ticker, engine, timings, errors.
+export function runLogMarkdown(log: RunLog): string {
+  const lines = [
+    `## Deep Dive ${cell(log.ticker)}: ${log.outcome}`,
+    "",
+    `| | |`,
+    `| --- | --- |`,
+    `| Job | \`${log.job_id}\` |`,
+    `| Engine | ${cell(log.provider)}${log.model ? ` · ${cell(log.model)}` : ""} |`,
+    `| Started | ${log.started_at} |`,
+    `| Duration | ${seconds(log.duration_ms)} |`,
+    `| AI calls | ${log.llm_call_count} (${log.llm_failed_call_count} failed, ${log.llm_retry_count} retries) |`,
+    `| Tokens | ${log.input_tokens} in · ${log.output_tokens} out |`,
+  ];
+  if (log.error_message) lines.push(`| Error | ${cell(log.error_message)} |`);
+  if (log.steps.length > 0) {
+    lines.push("", "### Steps", "", "| Step | Status | Time | Note |", "| --- | --- | --- | --- |");
+    for (const step of log.steps) {
+      lines.push(
+        `| ${cell(step.step)} | ${cell(step.status)} | ${seconds(step.duration_ms)} | ${cell(step.detail)} |`,
+      );
+    }
+  }
+  if (log.llm_calls.length > 0) {
+    lines.push("", "### AI calls", "", "| For | Engine | Status | Time | Retries | Tokens out | Error |");
+    lines.push("| --- | --- | --- | --- | --- | --- | --- |");
+    for (const call of log.llm_calls) {
+      lines.push(
+        `| ${cell(call.label)} | ${cell(call.provider)} · ${cell(call.model)} | ${cell(call.status)} | ` +
+          `${seconds(call.latency_ms)} | ${call.retries ?? 0} | ${call.output_tokens} | ${
+            cell(call.error)
+          } |`,
+      );
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+// Best effort: a lost run log must never change the job's outcome.
+export async function postRunLog(api: ApiConfig, log: RunLog, logger: Logger = jsonLogger): Promise<boolean> {
+  try {
+    const res = await postWithRetry(api, `/internal/jobs/${log.job_id}/run-log`, log, 2);
+    await res.body?.cancel();
+    if (!res.ok) logger.error("Run log rejected", { job_id: log.job_id, status: res.status });
+    return res.ok;
+  } catch {
+    logger.error("Run log not sent", { job_id: log.job_id });
+    return false;
+  }
 }
 
 export async function reportFailure(

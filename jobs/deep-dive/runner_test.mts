@@ -1,9 +1,13 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import {
   type AnalysisRequest,
+  buildRunLog,
   claim,
   type Logger,
+  postRunLog,
   runClaimed,
+  runClaimedDetailed,
+  runLogMarkdown,
   UUID_RE,
 } from "./runner.mts";
 
@@ -62,9 +66,7 @@ Deno.test("claim sends the token and run url and returns the request", async () 
 });
 
 Deno.test("claim of a taken job is not_claimable", async () => {
-  const { api } = fakeApi(() =>
-    Response.json({ error: "job_not_claimable" }, { status: 409 })
-  );
+  const { api } = fakeApi(() => Response.json({ error: "job_not_claimable" }, { status: 409 }));
   assertEquals(await claim(api, JOB), {
     ok: false,
     reason: "not_claimable",
@@ -118,4 +120,90 @@ Deno.test("a rejected report posts fail", async () => {
   );
   assertEquals(out, "failed");
   assertEquals(calls.map((c) => c.path.split("/").pop()), ["complete", "fail"]);
+});
+
+Deno.test("runClaimedDetailed returns the pipeline error for the run log", async () => {
+  const { api } = fakeApi(() => new Response("{}", { status: 200 }));
+  const r = await runClaimedDetailed(
+    api,
+    request,
+    () => Promise.reject(new Error("HTTP 429: slow down")),
+    quiet,
+  );
+  assertEquals(r, { outcome: "failed", error_message: "HTTP 429: slow down" });
+});
+
+Deno.test("run log: engine from the first answered call, totals, markdown and post", async () => {
+  const usage = {
+    calls: [
+      {
+        provider: "compatible",
+        model: "m1",
+        label: "section:a",
+        status: "error",
+        error: "HTTP 429: x",
+        latency_ms: 900,
+        input_tokens: 0,
+        cached_input_tokens: 0,
+        output_tokens: 0,
+      },
+      {
+        provider: "openrouter",
+        model: "x:free",
+        label: "section:a",
+        status: "ok",
+        latency_ms: 12000,
+        retries: 1,
+        input_tokens: 100,
+        cached_input_tokens: 0,
+        output_tokens: 50,
+      },
+    ],
+    steps: [{ step: "fact_pack", started_at: "2026-12-09T18:00:00Z", duration_ms: 3000, status: "ok" }],
+    failed_call_count: 1,
+    input_tokens: 100,
+    cached_input_tokens: 20,
+    output_tokens: 50,
+    estimated_cost_usd: 0,
+  };
+  const log = buildRunLog({
+    request,
+    outcome: { outcome: "complete" },
+    startedAt: new Date("2026-12-09T18:00:00Z"),
+    finishedAt: new Date("2026-12-09T18:01:00Z"),
+    fixtureMode: false,
+    configured: { provider: "compatible", model: "m1" },
+    usage,
+    runUrl: "https://github.com/o/r/actions/runs/1",
+  });
+  assertEquals(log.provider, "openrouter");
+  assertEquals(log.model, "x:free");
+  assertEquals(log.duration_ms, 60_000);
+  assertEquals(log.llm_call_count, 2);
+  assertEquals(log.llm_failed_call_count, 1);
+  assertEquals(log.llm_retry_count, 1);
+  assertEquals(log.input_tokens, 120);
+  const md = runLogMarkdown(log);
+  assertEquals(md.includes("## Deep Dive AAPL: complete"), true);
+  assertEquals(md.includes("| fact_pack | ok | 3.0 s |"), true);
+  assertEquals(md.includes("HTTP 429: x"), true);
+
+  const { api, calls } = fakeApi(() => new Response("{}", { status: 201 }));
+  assertEquals(await postRunLog(api, log, quiet), true);
+  assertEquals(calls[0].path, `/internal/jobs/${JOB}/run-log`);
+  assertEquals(calls[0].body.outcome, "complete");
+});
+
+Deno.test("run log: fixture runs name the fixture engine; a failed post never throws", async () => {
+  const log = buildRunLog({
+    request,
+    outcome: { outcome: "failed", error_message: "boom" },
+    startedAt: new Date(0),
+    finishedAt: new Date(1000),
+    fixtureMode: true,
+  });
+  assertEquals(log.provider, "fixture");
+  assertEquals(log.steps, []);
+  const { api } = fakeApi(() => new Response("no", { status: 500 }));
+  assertEquals(await postRunLog(api, log, quiet), false);
 });
