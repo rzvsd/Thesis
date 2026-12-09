@@ -499,3 +499,12 @@ test("a failed live call keeps its retry count for the run log", async () => {
   assert.equal(retriesFromFailedRun(""), 0);
   assert.equal(retriesFromFailedRun("not json"), 0);
 });
+
+test("a failed live call keeps the tokens it used", async () => {
+  const { usageFromFailedRun } = await import("../src/live-dexter");
+  assert.deepEqual(
+    usageFromFailedRun('{"error":"Empty answer","retries":0,"usage":{"input_tokens":100,"cached_input_tokens":0,"output_tokens":4000}}'),
+    { input_tokens: 100, cached_input_tokens: 0, output_tokens: 4000 }
+  );
+  assert.equal(usageFromFailedRun('{"error":"x","retries":0}'), undefined);
+});

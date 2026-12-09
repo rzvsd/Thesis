@@ -171,20 +171,34 @@ export function recordLlmCallFailure(
   provider: string,
   model: string,
   timing: LlmCallTiming,
-  error: unknown
+  error: unknown,
+  // Tokens a failed call still used (e.g. reasoning with an empty answer). They count like any other.
+  tokens?: LlmTokenUsage
 ): void {
   const state = runStorage.getStore();
   if (!state) {
     return;
   }
-  state.usage.failed_call_count += 1;
-  state.usage.calls.push({
+  const used = tokens ?? { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 };
+  const cost = tokens ? estimateCost(used, state.prices[model]) : 0;
+  const usage = state.usage;
+  usage.failed_call_count += 1;
+  usage.input_tokens += used.input_tokens;
+  usage.cached_input_tokens += used.cached_input_tokens;
+  usage.output_tokens += used.output_tokens;
+  if (cost === null) {
+    usage.unpriced_call_count += 1;
+  } else {
+    usage.estimated_cost_usd += cost;
+  }
+  if (usage.budget_usd !== null && usage.estimated_cost_usd >= usage.budget_usd) {
+    usage.budget_exceeded = true;
+  }
+  usage.calls.push({
     provider,
     model,
-    input_tokens: 0,
-    cached_input_tokens: 0,
-    output_tokens: 0,
-    estimated_cost_usd: 0,
+    ...used,
+    estimated_cost_usd: cost,
     ...callTimingFields(timing),
     status: "error",
     error: (error instanceof Error ? error.message : String(error)).slice(0, 300)

@@ -39,13 +39,17 @@ function openRouterReasoning() {
   return ["low", "medium", "high"].includes(effort) ? { reasoning: { effort } } : {};
 }
 
-// An empty answer is a failed call, with the reason in the run log (e.g. "finish_reason length").
-function assertAnswer(answer, payload) {
+let failedUsage;
+
+// An empty answer is a failed call, with the reason in the run log (e.g. "finish_reason length"). Its tokens
+// still count (usage and budget), so they go out with the error.
+function assertAnswer(answer, payload, provider) {
   if (answer.trim().length > 0) {
     return answer;
   }
   const choice = payload?.choices?.[0];
   const finish = choice?.finish_reason ?? payload?.stop_reason ?? "unknown";
+  failedUsage = usageFromPayload(provider, payload);
   const thought = typeof choice?.message?.reasoning === "string" && choice.message.reasoning.length > 0;
   throw new Error(
     `Empty answer from the model (finish_reason ${finish}${thought ? ", tokens spent on reasoning" : ""})`
@@ -205,7 +209,7 @@ async function callOpenAiCompatibleProvider(input, provider) {
   );
 
   return {
-    answer: assertAnswer(extractOpenAiText(payload), payload),
+    answer: assertAnswer(extractOpenAiText(payload), payload, provider),
     token_count: tokenCountFromPayload(provider, payload),
     usage: usageFromPayload(provider, payload)
   };
@@ -234,7 +238,7 @@ async function callAnthropicProvider(input) {
   );
 
   return {
-    answer: assertAnswer(extractAnthropicText(payload), payload),
+    answer: assertAnswer(extractAnthropicText(payload), payload, "anthropic"),
     token_count: tokenCountFromPayload("anthropic", payload),
     usage: usageFromPayload("anthropic", payload)
   };
@@ -278,6 +282,8 @@ main().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(message);
   // The parent reads this to log how many times a failed call was retried (run log).
-  process.stdout.write(JSON.stringify({ error: message.slice(0, 500), retries: retryCount }));
+  process.stdout.write(
+    JSON.stringify({ error: message.slice(0, 500), retries: retryCount, usage: failedUsage })
+  );
   process.exitCode = 1;
 });
