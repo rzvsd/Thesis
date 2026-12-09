@@ -3,7 +3,12 @@ import { resolve } from "node:path";
 
 import { resolveLiveProviderAttempts, type DexterConfig } from "./config";
 import { appRoot } from "./fs-roots";
-import { assertLlmBudgetAvailable, recordLlmCall, type LlmTokenUsage } from "./llm-usage";
+import {
+  assertLlmBudgetAvailable,
+  recordLlmCall,
+  recordLlmCallFailure,
+  type LlmTokenUsage
+} from "./llm-usage";
 
 export interface LiveDexterResult {
   answer: string;
@@ -12,12 +17,23 @@ export interface LiveDexterResult {
   usage?: LlmTokenUsage;
   provider?: string;
   model?: string;
+  retries?: number;
   toolCalls: Array<{
     tool: string;
     args: Record<string, unknown>;
     result: string;
     duration?: number;
   }>;
+}
+
+// A failed live-runner call prints {"error", "retries"} on stdout; anything else counts as no retries.
+export function retriesFromFailedRun(stdout: string): number {
+  try {
+    const retries = Number((JSON.parse(stdout) as { retries?: unknown }).retries);
+    return Number.isFinite(retries) && retries > 0 ? retries : 0;
+  } catch {
+    return 0;
+  }
 }
 
 function runLiveDexterAttempt(
@@ -67,11 +83,11 @@ function runLiveDexterAttempt(
       }
 
       if (code !== 0) {
-        reject(
-          new Error(
-            stderr || `Dexter live runner exited with code ${code} for provider ${modelProvider}`
-          )
-        );
+        const error = new Error(
+          stderr || `Dexter live runner exited with code ${code} for provider ${modelProvider}`
+        ) as Error & { retries?: number };
+        error.retries = retriesFromFailedRun(stdout);
+        reject(error);
         return;
       }
 
@@ -81,6 +97,7 @@ function runLiveDexterAttempt(
           iterations: number;
           token_count: number;
           usage?: LlmTokenUsage;
+          retries?: number;
           tool_calls?: Array<{
             tool: string;
             args: Record<string, unknown>;
@@ -96,6 +113,7 @@ function runLiveDexterAttempt(
           usage: parsed.usage,
           provider: modelProvider,
           model,
+          retries: parsed.retries ?? 0,
           toolCalls: parsed.tool_calls ?? []
         });
       } catch (error) {
@@ -119,7 +137,9 @@ export function runLiveDexterQuery(
   query: string,
   config: DexterConfig,
   timeoutMs: number = config.sectionTimeoutMs,
-  maxIterations: number = config.maxAgentIterations
+  maxIterations: number = config.maxAgentIterations,
+  // What the call is for (section id, "kill_switch", ...). Shown in the run log only.
+  label?: string
 ): Promise<LiveDexterResult> {
   const attempts = resolveLiveProviderAttempts(config);
   if (attempts.length === 0) {
@@ -135,6 +155,7 @@ export function runLiveDexterQuery(
 
     for (const attempt of attempts) {
       attemptedProviders.push(`${attempt.provider}:${attempt.model}`);
+      const startedAt = new Date();
       try {
         const result = await runLiveDexterAttempt(
           query,
@@ -144,9 +165,25 @@ export function runLiveDexterQuery(
           timeoutMs,
           maxIterations
         );
-        recordLlmCall(attempt.provider, attempt.model, result.usage);
+        recordLlmCall(attempt.provider, attempt.model, result.usage, {
+          label,
+          startedAt: startedAt.toISOString(),
+          latencyMs: Date.now() - startedAt.getTime(),
+          retries: result.retries
+        });
         return result;
       } catch (error) {
+        recordLlmCallFailure(
+          attempt.provider,
+          attempt.model,
+          {
+            label,
+            startedAt: startedAt.toISOString(),
+            latencyMs: Date.now() - startedAt.getTime(),
+            retries: (error as { retries?: number } | undefined)?.retries
+          },
+          error
+        );
         lastError = error;
       }
     }

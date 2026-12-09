@@ -356,6 +356,7 @@ test("live mode validation accepts an openrouter-first config without paid data 
     DEXTER_PROVIDER_ORDER: "openrouter,anthropic,openai",
     DEXTER_OPENROUTER_MODEL: "openrouter:openai/gpt-5.4-mini",
     OPENROUTER_API_KEY: "test-openrouter-key",
+    DEXTER_ALLOW_PAID_MODELS: "true",
     LANGSMITH_TRACING: "false",
     LANGSMITH_PROJECT: "",
     LANGSMITH_API_KEY: ""
@@ -382,7 +383,8 @@ test("live mode validation fails when no provider credential is configured", () 
     DEXTER_ANTHROPIC_MODEL: "claude-sonnet-4-5-20250929",
     OPENROUTER_API_KEY: "",
     OPENAI_API_KEY: "",
-    ANTHROPIC_API_KEY: ""
+    ANTHROPIC_API_KEY: "",
+    DEXTER_ALLOW_PAID_MODELS: "true"
   });
 
   const errors = validateLiveModeConfig(config);
@@ -392,6 +394,65 @@ test("live mode validation fails when no provider credential is configured", () 
       error.includes("At least one live provider is required when DEXTER_FIXTURE_MODE=false")
     )
   );
+});
+
+test("free-only default skips paid engines even when their keys are set", () => {
+  const config = loadConfig({
+    DEXTER_FIXTURE_MODE: "false",
+    DEXTER_PROVIDER_ORDER: "openrouter,anthropic,openai",
+    DEXTER_OPENROUTER_MODEL: "openai/gpt-5.4-mini",
+    DEXTER_ANTHROPIC_MODEL: "claude-haiku-5-5",
+    OPENROUTER_API_KEY: "k",
+    ANTHROPIC_API_KEY: "k",
+    OPENAI_API_KEY: "k"
+  });
+
+  assert.deepEqual(resolveLiveProviderAttempts(config), []);
+  assert.ok(validateLiveModeConfig(config).some((error) => error.includes("No free live engine")));
+});
+
+test("free-only default allows an OpenRouter :free model", () => {
+  const config = loadConfig({
+    DEXTER_FIXTURE_MODE: "false",
+    DEXTER_OPENROUTER_MODEL: "openai/gpt-oss-120b:free",
+    OPENROUTER_API_KEY: "k"
+  });
+
+  assert.deepEqual(validateLiveModeConfig(config), []);
+  assert.deepEqual(resolveLiveProviderAttempts(config), [
+    { provider: "openrouter", model: "openai/gpt-oss-120b:free" }
+  ]);
+  assert.equal(config.model, "openai/gpt-oss-120b:free");
+});
+
+test("an OpenAI-compatible endpoint goes first when its base URL is set", () => {
+  const config = loadConfig({
+    DEXTER_FIXTURE_MODE: "false",
+    DEXTER_LLM_BASE_URL: "https://api.groq.com/openai/v1/",
+    DEXTER_LLM_API_KEY: "k",
+    DEXTER_LLM_MODEL: "openai/gpt-oss-120b",
+    DEXTER_OPENROUTER_MODEL: "openai/gpt-oss-120b:free",
+    OPENROUTER_API_KEY: "k"
+  });
+
+  assert.equal(config.compatibleBaseUrl, "https://api.groq.com/openai/v1");
+  assert.deepEqual(validateLiveModeConfig(config), []);
+  assert.deepEqual(resolveLiveProviderAttempts(config), [
+    { provider: "compatible", model: "openai/gpt-oss-120b" },
+    { provider: "openrouter", model: "openai/gpt-oss-120b:free" }
+  ]);
+});
+
+test("an OpenAI-compatible endpoint must use https", () => {
+  const config = loadConfig({
+    DEXTER_FIXTURE_MODE: "false",
+    DEXTER_LLM_BASE_URL: "http://example.com/v1",
+    DEXTER_LLM_API_KEY: "k",
+    DEXTER_LLM_MODEL: "m"
+  });
+
+  assert.deepEqual(resolveLiveProviderAttempts(config), []);
+  assert.ok(validateLiveModeConfig(config).includes("DEXTER_LLM_BASE_URL must be an https URL"));
 });
 
 test("production validation rejects fixture mode and local internal token", () => {
@@ -430,4 +491,11 @@ test("langsmith prompt mode falls back to the local prompt manifest when remote 
 
   assert.equal(prompts.planner.version, "m2-planner-fixture-v1");
   assert.equal(prompts.sectionExecutor.version, "m2-section-fixture-v1");
+});
+
+test("a failed live call keeps its retry count for the run log", async () => {
+  const { retriesFromFailedRun } = await import("../src/live-dexter");
+  assert.equal(retriesFromFailedRun('{"error":"HTTP 429: slow","retries":2}'), 2);
+  assert.equal(retriesFromFailedRun(""), 0);
+  assert.equal(retriesFromFailedRun("not json"), 0);
 });

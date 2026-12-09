@@ -21,6 +21,29 @@ interface LlmCallUsage extends LlmTokenUsage {
   provider: string;
   model: string;
   estimated_cost_usd: number | null;
+  // Run log (owner's Deep Dive audit): what the call was for, when it started, how long it took, how it ended.
+  label?: string;
+  started_at?: string;
+  latency_ms?: number;
+  status?: "ok" | "error";
+  error?: string;
+  retries?: number;
+}
+
+export interface LlmCallTiming {
+  label?: string;
+  startedAt: string;
+  latencyMs: number;
+  retries?: number;
+}
+
+// One timed step of a Deep Dive run (fact pack, each section, kill switches, ...).
+export interface RunStep {
+  step: string;
+  started_at: string;
+  duration_ms: number;
+  status: string;
+  detail?: string;
 }
 
 export interface LlmRunUsage extends LlmTokenUsage {
@@ -30,6 +53,8 @@ export interface LlmRunUsage extends LlmTokenUsage {
   unpriced_call_count: number;
   budget_usd: number | null;
   budget_exceeded: boolean;
+  failed_call_count: number;
+  steps: RunStep[];
 }
 
 interface RunState {
@@ -85,14 +110,40 @@ export function assertLlmBudgetAvailable(): void {
 }
 
 /** Called after each successful LLM call. No-op outside a tracked run. */
-export function recordLlmCall(provider: string, model: string, tokens: LlmTokenUsage | undefined): void {
+export function recordLlmCall(
+  provider: string,
+  model: string,
+  tokens: LlmTokenUsage | undefined,
+  timing?: LlmCallTiming
+): void {
   const state = runStorage.getStore();
-  if (!state || !tokens) {
+  if (!state) {
+    return;
+  }
+  if (!tokens) {
+    if (timing) {
+      state.usage.calls.push({
+        provider,
+        model,
+        input_tokens: 0,
+        cached_input_tokens: 0,
+        output_tokens: 0,
+        estimated_cost_usd: null,
+        ...callTimingFields(timing),
+        status: "ok"
+      });
+    }
     return;
   }
   const cost = estimateCost(tokens, state.prices[model]);
   const usage = state.usage;
-  usage.calls.push({ provider, model, ...tokens, estimated_cost_usd: cost });
+  usage.calls.push({
+    provider,
+    model,
+    ...tokens,
+    estimated_cost_usd: cost,
+    ...(timing ? { ...callTimingFields(timing), status: "ok" as const } : {})
+  });
   usage.input_tokens += tokens.input_tokens;
   usage.cached_input_tokens += tokens.cached_input_tokens;
   usage.output_tokens += tokens.output_tokens;
@@ -104,6 +155,84 @@ export function recordLlmCall(provider: string, model: string, tokens: LlmTokenU
   if (usage.budget_usd !== null && usage.estimated_cost_usd >= usage.budget_usd) {
     usage.budget_exceeded = true;
   }
+}
+
+function callTimingFields(timing: LlmCallTiming) {
+  return {
+    label: timing.label,
+    started_at: timing.startedAt,
+    latency_ms: Math.round(timing.latencyMs),
+    retries: timing.retries ?? 0
+  };
+}
+
+/** Called after a failed LLM call (timeout, 429, bad key...). Costs nothing; kept for the run log. */
+export function recordLlmCallFailure(
+  provider: string,
+  model: string,
+  timing: LlmCallTiming,
+  error: unknown
+): void {
+  const state = runStorage.getStore();
+  if (!state) {
+    return;
+  }
+  state.usage.failed_call_count += 1;
+  state.usage.calls.push({
+    provider,
+    model,
+    input_tokens: 0,
+    cached_input_tokens: 0,
+    output_tokens: 0,
+    estimated_cost_usd: 0,
+    ...callTimingFields(timing),
+    status: "error",
+    error: (error instanceof Error ? error.message : String(error)).slice(0, 300)
+  });
+}
+
+/** Adds one timed step to the run log. No-op outside a tracked run. */
+export function recordRunStep(step: RunStep): void {
+  runStorage.getStore()?.usage.steps.push({
+    ...step,
+    duration_ms: Math.round(step.duration_ms),
+    detail: step.detail?.slice(0, 300)
+  });
+}
+
+/** Times one step of the run and records it; the step's own result and errors pass through unchanged. */
+export async function timeRunStep<T>(
+  step: string,
+  run: () => Promise<T>,
+  statusOf: (result: T) => string = () => "ok"
+): Promise<T> {
+  const startedAt = new Date();
+  try {
+    const result = await run();
+    recordRunStep({
+      step,
+      started_at: startedAt.toISOString(),
+      duration_ms: Date.now() - startedAt.getTime(),
+      status: statusOf(result)
+    });
+    return result;
+  } catch (error) {
+    recordRunStep({
+      step,
+      started_at: startedAt.toISOString(),
+      duration_ms: Date.now() - startedAt.getTime(),
+      status: "error",
+      detail: error instanceof Error ? error.message : String(error)
+    });
+    throw error;
+  }
+}
+
+/** The run log of a Deep Dive that threw, if trackDeepDiveLlmUsage attached one. */
+export function runUsageFromError(error: unknown): LlmRunUsage | undefined {
+  return error && typeof error === "object" && "runUsage" in error
+    ? (error as { runUsage?: LlmRunUsage }).runUsage
+    : undefined;
 }
 
 /**
@@ -126,7 +255,9 @@ export async function trackDeepDiveLlmUsage<T>(
       estimated_cost_usd: 0,
       unpriced_call_count: 0,
       budget_usd: config.maxDeepDiveCostUsd ?? null,
-      budget_exceeded: false
+      budget_exceeded: false,
+      failed_call_count: 0,
+      steps: []
     }
   };
 
@@ -136,6 +267,7 @@ export async function trackDeepDiveLlmUsage<T>(
       job_id: context.job_id,
       ticker: context.ticker,
       llm_call_count: usage.calls.length,
+      failed_call_count: usage.failed_call_count,
       input_tokens: usage.input_tokens,
       cached_input_tokens: usage.cached_input_tokens,
       output_tokens: usage.output_tokens,
@@ -152,6 +284,9 @@ export async function trackDeepDiveLlmUsage<T>(
     result = await runStorage.run(state, run);
   } catch (error) {
     logUsage();
+    if (error && typeof error === "object") {
+      (error as { runUsage?: LlmRunUsage }).runUsage = state.usage;
+    }
     throw error;
   }
   logUsage();
@@ -163,7 +298,9 @@ export async function trackDeepDiveLlmUsage<T>(
       estimated_cost_usd: Number(state.usage.estimated_cost_usd.toFixed(6)),
       budget_usd: state.usage.budget_usd ?? undefined
     });
-    throw new LlmBudgetExceededError(budgetMessage(state.usage));
+    const error = new LlmBudgetExceededError(budgetMessage(state.usage));
+    (error as { runUsage?: LlmRunUsage }).runUsage = state.usage;
+    throw error;
   }
 
   return { result, usage: state.usage };

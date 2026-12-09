@@ -16,7 +16,9 @@ const defaultOpenRouterModel = "openrouter:openai/gpt-5.4-mini";
 const defaultOpenAiModel = "gpt-5.4-mini";
 const devInternalWorkerToken = "dev-internal-worker-token";
 
-export type DexterLiveProvider = "openrouter" | "anthropic" | "openai";
+// "compatible" is any OpenAI-compatible chat endpoint (Groq, Gemini's OpenAI endpoint, Cerebras, a local server):
+// DEXTER_LLM_BASE_URL + DEXTER_LLM_API_KEY + DEXTER_LLM_MODEL. It lets the owner swap engines with settings only.
+export type DexterLiveProvider = "openrouter" | "anthropic" | "openai" | "compatible";
 
 export interface LiveProviderAttempt {
   provider: DexterLiveProvider;
@@ -68,13 +70,29 @@ function parseTickerSet(value: string | undefined): Set<string> {
 }
 
 function parseProviderOrder(value: string | undefined): DexterLiveProvider[] {
-  const allowed = new Set<DexterLiveProvider>(["openrouter", "anthropic", "openai"]);
+  const allowed = new Set<DexterLiveProvider>(["openrouter", "anthropic", "openai", "compatible"]);
   const parsed = (value ?? "")
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
     .filter((entry): entry is DexterLiveProvider => allowed.has(entry as DexterLiveProvider));
 
   return parsed.length > 0 ? parsed : ["openrouter", "anthropic", "openai"];
+}
+
+// Only https endpoints (keys must never travel in clear text), except a local server on this machine.
+export function isAllowedCompatibleBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:") return true;
+    return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+// OpenRouter marks its no-cost models with a ":free" suffix (e.g. openai/gpt-oss-120b:free).
+export function isFreeOpenRouterModel(model: string): boolean {
+  return model.trim().endsWith(":free");
 }
 
 export interface DexterConfig {
@@ -88,6 +106,13 @@ export interface DexterConfig {
   openrouterModel: string;
   openaiModel: string;
   anthropicModel?: string;
+  compatibleBaseUrl: string;
+  compatibleModel: string;
+  compatibleApiKeyPresent: boolean;
+  // Off (default): only free engines are called — OpenRouter ":free" models and the compatible endpoint, which the
+  // owner points at a free tier. Anthropic, OpenAI and paid OpenRouter models need DEXTER_ALLOW_PAID_MODELS=true
+  // (owner's rule: nothing paid without asking).
+  allowPaidModels: boolean;
   bunBin: string;
   anthropicApiKeyPresent: boolean;
   openrouterApiKeyPresent: boolean;
@@ -148,10 +173,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DexterConfig {
   const nodeEnv = env.NODE_ENV?.trim().toLowerCase() || "development";
   const fixtureMode = parseBoolean(env.DEXTER_FIXTURE_MODE, true);
   const legacyModel = env.DEXTER_MODEL?.trim() ?? "";
+  const compatibleBaseUrl = (env.DEXTER_LLM_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  const compatibleModel = (env.DEXTER_LLM_MODEL ?? "").trim();
   const providerOrder: DexterLiveProvider[] =
     env.DEXTER_PROVIDER_ORDER && env.DEXTER_PROVIDER_ORDER.trim().length > 0
       ? parseProviderOrder(env.DEXTER_PROVIDER_ORDER)
-      : legacyModel.startsWith("claude-")
+      : compatibleBaseUrl.length > 0
+        ? (["compatible", "openrouter", "anthropic", "openai"] as DexterLiveProvider[])
+        : legacyModel.startsWith("claude-")
         ? (["anthropic", "openrouter", "openai"] as DexterLiveProvider[])
         : legacyModel.startsWith("openrouter:")
           ? (["openrouter", "anthropic", "openai"] as DexterLiveProvider[])
@@ -173,7 +202,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DexterConfig {
   const primaryModelByProvider: Record<DexterLiveProvider, string> = {
     openrouter: openrouterModel,
     anthropic: anthropicModel,
-    openai: openaiModel
+    openai: openaiModel,
+    compatible: compatibleModel
   };
   const primaryProvider: DexterLiveProvider = providerOrder[0] ?? "openrouter";
 
@@ -188,6 +218,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DexterConfig {
     openrouterModel,
     openaiModel,
     anthropicModel: anthropicModel || undefined,
+    compatibleBaseUrl,
+    compatibleModel,
+    compatibleApiKeyPresent: Boolean(env.DEXTER_LLM_API_KEY),
+    allowPaidModels: parseBoolean(env.DEXTER_ALLOW_PAID_MODELS, false),
     bunBin: env.DEXTER_BUN_BIN ?? "bun",
     anthropicApiKeyPresent: Boolean(env.ANTHROPIC_API_KEY),
     openrouterApiKeyPresent: Boolean(env.OPENROUTER_API_KEY),
@@ -297,10 +331,16 @@ export function validateLiveModeConfig(config: DexterConfig): string[] {
     return errors;
   }
 
+  if (config.compatibleBaseUrl.length > 0 && !isAllowedCompatibleBaseUrl(config.compatibleBaseUrl)) {
+    errors.push("DEXTER_LLM_BASE_URL must be an https URL");
+  }
+
   const attempts = resolveLiveProviderAttempts(config);
   if (attempts.length === 0) {
     errors.push(
-      "At least one live provider is required when DEXTER_FIXTURE_MODE=false (set OPENROUTER_API_KEY, ANTHROPIC_API_KEY, or OPENAI_API_KEY with a matching model configuration)"
+      config.allowPaidModels
+        ? "At least one live provider is required when DEXTER_FIXTURE_MODE=false (set OPENROUTER_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY or DEXTER_LLM_API_KEY with a matching model configuration)"
+        : "No free live engine is configured (DEXTER_FIXTURE_MODE=false, paid models off): set OPENROUTER_API_KEY with a \":free\" DEXTER_OPENROUTER_MODEL, or DEXTER_LLM_BASE_URL + DEXTER_LLM_API_KEY + DEXTER_LLM_MODEL. DEXTER_ALLOW_PAID_MODELS=true allows paid models."
     );
   }
 
@@ -319,15 +359,26 @@ export function resolveLiveProviderAttempts(config: DexterConfig): LiveProviderA
   const attempts: LiveProviderAttempt[] = [];
   for (const provider of config.providerOrder) {
     if (
+      provider === "compatible" &&
+      config.compatibleApiKeyPresent &&
+      config.compatibleModel.length > 0 &&
+      isAllowedCompatibleBaseUrl(config.compatibleBaseUrl)
+    ) {
+      attempts.push({ provider, model: config.compatibleModel });
+    }
+
+    if (
       provider === "openrouter" &&
       config.openrouterApiKeyPresent &&
-      config.openrouterModel.trim().length > 0
+      config.openrouterModel.trim().length > 0 &&
+      (config.allowPaidModels || isFreeOpenRouterModel(config.openrouterModel))
     ) {
       attempts.push({ provider, model: config.openrouterModel });
     }
 
     if (
       provider === "anthropic" &&
+      config.allowPaidModels &&
       config.anthropicApiKeyPresent &&
       (config.anthropicModel ?? "").trim().length > 0
     ) {
@@ -336,6 +387,7 @@ export function resolveLiveProviderAttempts(config: DexterConfig): LiveProviderA
 
     if (
       provider === "openai" &&
+      config.allowPaidModels &&
       config.openaiApiKeyPresent &&
       config.openaiModel.trim().length > 0
     ) {
