@@ -1805,9 +1805,13 @@ class MainViewModel(
 
     override fun onRefreshToday() = refreshToday()
 
-    override fun onOpenTodayCalendar() = navigator.push(Destination.TodayCalendar)
+    override fun onOpenTodayCalendar() {
+        navigator.push(Destination.TodayCalendar)
+    }
 
-    override fun onOpenTodayStory() = navigator.push(Destination.TodayStory)
+    override fun onOpenTodayStory() {
+        navigator.push(Destination.TodayStory)
+    }
 
     override fun onSetReminder(reminder: TodayReminder, on: Boolean) {
         val context = getApplication<Application>()
