@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
+import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { freeTickers } from "../billing/deep_dive_sales.ts";
 import { completeJob, createDeepDiveJob, failJob } from "./service.ts";
 import { fakeDeps, FakePurchases } from "./testdata/fakes.ts";
@@ -97,10 +97,9 @@ Deno.test("on sale: a Deep Dive that fails gives the payment back", async () => 
 Deno.test("on sale: a payment another request used first starts nothing", async () => {
   const t = onSale();
   await t.pay("u1", "MSFT");
-  t.purchases.use = () => Promise.resolve(false);
+  t.purchases.createPaidJob = () => Promise.resolve(undefined);
   assertEquals((await t.start("u1", "MSFT")).status, 503);
-  assertEquals(t.runner.dispatched.length, 0);
-  assert([...t.store.jobs.values()].every((j) => j.status === "failed"));
+  assertEquals([t.runner.dispatched.length, t.store.jobs.size], [0, 0]);
 });
 
 Deno.test("free companies: Apple unless told otherwise", () => {

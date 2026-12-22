@@ -37,7 +37,7 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
         return Promise.resolve(known ? "known" : "saved");
       },
       findUnused: () => Promise.resolve(undefined),
-      use: () => Promise.resolve(false),
+      createPaidJob: () => Promise.resolve(undefined),
       findPaidJob: () => Promise.resolve(undefined),
     }),
   };

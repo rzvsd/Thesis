@@ -202,7 +202,8 @@ export async function createDeepDiveJob(
     }
     purchaseId = await purchases.findUnused(userId, ticker);
     if (!purchaseId) {
-      // Never ask for money for a Deep Dive that cannot be made.
+      // Never ask for money for a Deep Dive that cannot be made. Another customer's open run does not count: it can
+      // still fail, and then nothing could be made for this payment.
       return reusable || isBuildAllowed(deps.config.buildTickers, ticker)
         ? paymentRequired(ticker)
         : apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
@@ -348,17 +349,14 @@ function paymentRequired(ticker: string): Response {
   return apiError(402, "payment_required", `The ${ticker} Deep Dive has not been paid for yet.`);
 }
 
-// Creates the job and ties the payment to it. A job that fails later gives its payment back by itself
-// (PurchaseStore.findUnused). Undefined when an overlapping request was first.
-async function createJobFor(
+// Undefined when an overlapping request was first. A paid job that fails later gives its payment back by itself
+// (PurchaseStore.findUnused).
+function createJobFor(
   deps: JobsDeps,
   purchaseId: string | undefined,
   input: Parameters<JobsStore["createJob"]>[0],
 ): Promise<JobRecord | undefined> {
-  const job = await deps.store.createJob(input);
-  if (!job || !purchaseId || await deps.sales.purchases.use(purchaseId, job.id)) return job;
-  await deps.store.markJobFailed(job.id, stamp(deps), "Payment already used.");
-  return undefined;
+  return purchaseId ? deps.sales.purchases.createPaidJob(purchaseId, input) : deps.store.createJob(input);
 }
 
 function queueUnavailable(): Response {

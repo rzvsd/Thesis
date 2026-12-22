@@ -3,7 +3,7 @@
 import type { Sql } from "../../_shared/db.ts";
 import { env } from "../../_shared/env.ts";
 import { type JobRecord } from "../jobs/types.ts";
-import { mapJob } from "../jobs/store.ts";
+import { isOpenJobClash, type JobsStore, mapJob, postgresJobsStore } from "../jobs/store.ts";
 
 // The one product in Google Play. It can be bought again for another company.
 export const DEEP_DIVE_PRODUCT_ID = "deep_dive";
@@ -28,6 +28,8 @@ export interface Purchase {
   purchasedAt: string;
 }
 
+type NewJob = Parameters<JobsStore["createJob"]>[0];
+
 export interface PaidDeepDive {
   job: JobRecord;
   fingerprint?: string;
@@ -38,8 +40,8 @@ export interface PurchaseStore {
   save(purchase: Purchase): Promise<"saved" | "known" | "other_user">;
   // A payment for this company that has not given a Deep Dive yet.
   findUnused(userId: string, ticker: string): Promise<string | undefined>;
-  // Ties the payment to the job. False when another request used it first.
-  use(purchaseId: string, jobId: string): Promise<boolean>;
+  // Creates the job and ties the payment to it, both or neither. Undefined when another request was first.
+  createPaidJob(purchaseId: string, job: NewJob): Promise<JobRecord | undefined>;
   // The newest finished Deep Dive the user paid for, and the fingerprint (company, format, filing) of its report.
   findPaidJob(userId: string, ticker: string): Promise<PaidDeepDive | undefined>;
 }
@@ -64,13 +66,25 @@ export function postgresPurchaseStore(sql: Sql): PurchaseStore {
          order by p.purchased_at asc limit 1`;
       return rows[0] ? String(rows[0].id) : undefined;
     },
-    async use(purchaseId, jobId) {
-      const rows = await sql`
-        update deep_dive_purchases p set job_id = ${jobId}
-         where p.id = ${purchaseId} and p.state = 'paid'
-           and not exists (select 1 from jobs j where j.id = p.job_id and j.status <> 'failed')
-        returning p.id`;
-      return rows.length > 0;
+    async createPaidJob(purchaseId, job) {
+      try {
+        return await sql.begin(async (tx) => {
+          // Lock first, look second: an overlapping request waits here and then sees that the payment is used.
+          await tx`select 1 from deep_dive_purchases where id = ${purchaseId} for update`;
+          const free = await tx`
+            select 1 from deep_dive_purchases p left join jobs j on j.id = p.job_id
+             where p.id = ${purchaseId} and p.state = 'paid' and (j.id is null or j.status = 'failed')`;
+          if (!free.length) return undefined;
+          const created = await postgresJobsStore(tx as unknown as Sql).createJob(job);
+          if (created) {
+            await tx`update deep_dive_purchases set job_id = ${created.id} where id = ${purchaseId}`;
+          }
+          return created;
+        }) as JobRecord | undefined;
+      } catch (err) {
+        if (isOpenJobClash(err)) return undefined;
+        throw err;
+      }
     },
     async findPaidJob(userId, ticker) {
       const rows = await sql`

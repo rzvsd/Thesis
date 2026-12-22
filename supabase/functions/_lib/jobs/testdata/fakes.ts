@@ -202,10 +202,11 @@ export class FakePurchases implements PurchaseStore {
       this.rows.find((p) => p.userId === userId && p.ticker === ticker && this.unused(p))?.id,
     );
   }
-  use(purchaseId: string, jobId: string) {
+  async createPaidJob(purchaseId: string, input: Parameters<JobsStore["createJob"]>[0]) {
     const row = this.rows.find((p) => p.id === purchaseId && this.unused(p));
-    if (row) row.jobId = jobId;
-    return Promise.resolve(!!row);
+    const job = row && await this.store.createJob(input);
+    if (job) row.jobId = job.id;
+    return job;
   }
   findPaidJob(userId: string, ticker: string) {
     const job = this.rows.filter((p) => p.userId === userId && p.ticker === ticker && p.jobId)

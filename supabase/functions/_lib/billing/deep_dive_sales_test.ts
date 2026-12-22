@@ -27,10 +27,10 @@ Deno.test({
       isTest: true,
       purchasedAt: now,
     };
-    const addJob = async (status: string, reportId: string | null = null) => {
+    const addJob = async (status: string) => {
       const id = crypto.randomUUID();
-      await sql`insert into jobs (id, type, user_id, ticker, status, created_at, report_id)
-                values (${id}, 'deep_dive', ${userId}, 'MSFT', ${status}, now(), ${reportId})`;
+      await sql`insert into jobs (id, type, user_id, ticker, status, created_at)
+                values (${id}, 'deep_dive', ${userId}, 'MSFT', ${status}, now())`;
       return id;
     };
     try {
@@ -47,21 +47,39 @@ Deno.test({
       assertEquals(await store.findUnused(userId, "AAPL"), undefined);
       assertEquals(await store.findUnused(otherId, "MSFT"), undefined);
 
-      const failed = await addJob("queued");
-      assertEquals(await store.use(purchase.id, failed), true);
+      const newJob = () => ({
+        id: crypto.randomUUID(),
+        type: "deep_dive" as const,
+        userId,
+        ticker: "MSFT",
+        createdAt: new Date().toISOString(),
+      });
+      const jobCount = async () =>
+        Number((await sql`select count(*) as n from jobs where user_id = ${userId}`)[0].n);
+      // Two requests at once: one job, one payment used.
+      const both = await Promise.all([
+        store.createPaidJob(purchase.id, newJob()),
+        store.createPaidJob(purchase.id, newJob()),
+      ]);
+      const failed = both.filter(Boolean)[0]!.id;
+      assertEquals([both.filter(Boolean).length, await jobCount()], [1, 1]);
       assertEquals(await store.findUnused(userId, "MSFT"), undefined);
-      assertEquals(await store.use(purchase.id, crypto.randomUUID()), false);
       await sql`update jobs set status = 'failed' where id = ${failed}`;
       assertEquals(await store.findUnused(userId, "MSFT"), purchase.id);
 
+      // An open job without a payment is in the way: nothing is created and the payment stays unused.
+      const open = await addJob("queued");
+      assertEquals(await store.createPaidJob(purchase.id, newJob()), undefined);
+      assertEquals([await store.findUnused(userId, "MSFT"), await jobCount()], [purchase.id, 2]);
+      await sql`update jobs set status = 'failed' where id = ${open}`;
+
       const reportId = crypto.randomUUID();
-      const done = await addJob("complete");
+      const done = (await store.createPaidJob(purchase.id, newJob()))!.id;
       await sql`insert into reports (id, job_id, type, ticker, schema_version, artifact_key, created_at, fingerprint)
                 values (${reportId}, ${done}, 'deep_dive', 'MSFT', '2.1', ${
         "test/" + reportId
       }, now(), 'fp-1')`;
-      await sql`update jobs set report_id = ${reportId} where id = ${done}`;
-      assertEquals(await store.use(purchase.id, done), true);
+      await sql`update jobs set report_id = ${reportId}, status = 'complete' where id = ${done}`;
       const paid = await store.findPaidJob(userId, "MSFT");
       assertEquals([paid?.job.id, paid?.fingerprint], [done, "fp-1"]);
       assertEquals(await store.findPaidJob(userId, "AAPL"), undefined);
