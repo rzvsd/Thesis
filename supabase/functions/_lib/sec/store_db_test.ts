@@ -47,6 +47,7 @@ Deno.test({
         keyNumbers: null,
         numbersAccession: null,
         numbersFetchedAt: null,
+        resultsDates: [now],
       };
       await pgCompanySecStore.save(row);
       assertEquals(await pgCompanySecStore.get("ZZSEC"), row);
