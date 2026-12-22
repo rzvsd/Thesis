@@ -1,7 +1,14 @@
 // SQL for auth and account deletion. Owner: M1. Copied from apps/product-api/src/store.ts (PostgresStore).
 // Supabase Auth owns passwords and sessions (D6), so app.sessions and app.verification_tokens are no longer written.
 import { db, newId, nowIso } from "./common.ts";
-import { findUserByEmail, findUserById, getUserTier, mapUser, type Tier, type UserRow } from "./users.ts";
+import {
+  findUserByEmail,
+  findUserById,
+  getSubscribedTier,
+  mapUser,
+  type Tier,
+  type UserRow,
+} from "./users.ts";
 
 export type AccountActionPurpose = "password_reset" | "account_deletion";
 
@@ -13,6 +20,8 @@ export interface AuthStore {
     UserRow | undefined
   >;
   markUserVerified(userId: string, verifiedAt: string): Promise<UserRow | undefined>;
+  // Replaces the address on the row (an email account becoming a phone ID, api/features/auth/device.ts).
+  setUserEmail(userId: string, email: string): Promise<void>;
   recordFailedLoginAttempt(input: {
     userId: string;
     attemptedAt: string;
@@ -33,6 +42,7 @@ export interface AuthStore {
     tokenHash: string,
     consumedAt: string,
   ): Promise<{ userId: string } | undefined>;
+  // The stored subscription (is there a store subscription to warn about?), not what the user may use.
   getUserTier(userId: string): Promise<Tier>;
   setProTier(userId: string): Promise<void>;
   stripAuditEmails(userId: string): Promise<void>;
@@ -51,7 +61,7 @@ function quoteIdent(name: string): string {
 export const pgAuthStore: AuthStore = {
   findUserByEmail,
   findUserById,
-  getUserTier,
+  getUserTier: getSubscribedTier,
 
   async insertUser(input) {
     const rows = await db()`
@@ -66,6 +76,12 @@ export const pgAuthStore: AuthStore = {
   async markUserVerified(userId, verifiedAt) {
     const rows = await db()`update users set verified_at = ${verifiedAt} where id = ${userId} returning *`;
     return rows[0] ? mapUser(rows[0]) : undefined;
+  },
+
+  async setUserEmail(userId, email) {
+    await db()`
+      update users set email = ${email.toLowerCase()}, verified_at = coalesce(verified_at, ${nowIso()})
+       where id = ${userId}`;
   },
 
   async recordFailedLoginAttempt(input) {

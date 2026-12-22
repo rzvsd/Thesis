@@ -1,6 +1,7 @@
 // Postgres implementation of EffectsStore. SQL copied from PostgresStore in apps/product-api/src/store.ts.
 // The connection's search_path is "app", so table names are unqualified.
 import type { Sql } from "../../../_shared/db.ts";
+import { accessTier } from "../../store/access.ts";
 import type { ReportRecord } from "../types.ts";
 import type { EffectsStore, ThesisMonitorSnapshotRecord } from "./types.ts";
 
@@ -208,7 +209,7 @@ export function postgresEffectsStore(sql: Sql): EffectsStore {
         values (${userId}, 'FREE', ${new Date().toISOString()})
         on conflict (user_id) do nothing`;
       const rows = await sql<Row[]>`select tier from subscriptions where user_id = ${userId} limit 1`;
-      return rows[0]?.tier === "PRO" ? "PRO" : "FREE";
+      return accessTier(rows[0]?.tier === "PRO" ? "PRO" : "FREE");
     },
 
     async upsertConvictionJournalEntry(input) {
@@ -318,6 +319,7 @@ export function postgresEffectsStore(sql: Sql): EffectsStore {
            and np.notification_type = ${input.notificationType}
          where u.verified_at is not null
            and length(trim(u.email)) > 0
+           and u.email not like '%.invalid'
            and coalesce(np.enabled, true) = true
            and (np.quiet_until is null or np.quiet_until <= now())
            and (${textArray(userIds)}::text[] is null or u.id = any(${textArray(userIds)}::text[]))

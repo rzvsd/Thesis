@@ -2,7 +2,7 @@
 // One change: supported tickers are looked up in one query instead of one query per row.
 import { registrySymbol, TICKER_PATTERN } from "../../../_lib/store/tickers.ts";
 import { parseAmount, parseHoldingsCsv } from "../../../_lib/store/holdings_csv.ts";
-import { watchlistLimitForTier } from "../../../_lib/store/profile_limits.ts";
+import { nameLimitMessage, watchlistLimitForTier } from "../../../_lib/store/profile_limits.ts";
 import type { HoldingsDeps } from "./index.ts";
 
 export interface RowError {
@@ -110,8 +110,7 @@ export async function importHoldingsCsv(
           line,
           ticker,
           error: "name_limit_reached",
-          error_message:
-            `Name limit reached for ${tier} tier (${nameLimit}). Holdings must be followed names.`,
+          error_message: `${nameLimitMessage(tier, nameLimit, "Name")} Holdings must be followed names.`,
         });
         continue;
       }

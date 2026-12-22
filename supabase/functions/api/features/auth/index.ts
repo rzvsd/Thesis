@@ -4,12 +4,15 @@ import { withClientIp } from "../../../_lib/auth/gotrue.ts";
 import { clientIp } from "../../../_lib/store/rate_limit.ts";
 import type { FeatureModule, Route } from "../../router.ts";
 import { type AuthDeps, lazyDeps } from "./deps.ts";
+import { device, linkDevice } from "./device.ts";
 import { googleOff, login, logout, refresh, register, verify } from "./handlers.ts";
 import { resetConfirm, resetRequest } from "./reset.ts";
 
 export function authRoutes(deps?: AuthDeps): Route[] {
   const get = lazyDeps(deps);
   return [
+    { method: "POST", path: "/auth/device", auth: "none", handler: device(get) },
+    { method: "POST", path: "/auth/device/link", auth: "user", handler: linkDevice(get) },
     { method: "POST", path: "/auth/register", auth: "none", handler: register(get) },
     { method: "POST", path: "/auth/verify", auth: "none", handler: verify(get) },
     { method: "POST", path: "/auth/login", auth: "none", handler: login(get) },

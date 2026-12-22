@@ -12,7 +12,11 @@ import {
   removeWatchlistTicker,
   type WatchlistPrice,
 } from "../../../_lib/store/watchlist.ts";
-import { upgradeRequiredBody, watchlistLimitForTier } from "../../../_lib/store/profile_limits.ts";
+import {
+  nameLimitMessage,
+  upgradeRequiredBody,
+  watchlistLimitForTier,
+} from "../../../_lib/store/profile_limits.ts";
 import { generalLimit, type Limiter, readJsonBody, validationFailed } from "../user/http.ts";
 
 export interface WatchlistDeps {
@@ -76,7 +80,7 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
     const cap = watchlistLimitForTier(tier);
     if (!current.includes(ticker) && current.length >= cap) {
       return json(
-        upgradeRequiredBody("watchlist_cap", `Watchlist limit reached for ${tier} tier (${cap}).`),
+        upgradeRequiredBody("watchlist_cap", nameLimitMessage(tier, cap, "Watchlist")),
         403,
       );
     }

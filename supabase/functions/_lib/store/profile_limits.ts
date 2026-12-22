@@ -9,6 +9,13 @@ export function watchlistLimitForTier(tier: Tier): number {
   return tier === "PRO" ? 50 : 3;
 }
 
+// The PRO number is the ceiling everyone gets while Thesis is free, so its message names no plan.
+export function nameLimitMessage(tier: Tier, limit: number, what: "Watchlist" | "Name"): string {
+  return tier === "PRO"
+    ? `You can follow up to ${limit} companies.`
+    : `${what} limit reached for ${tier} tier (${limit}).`;
+}
+
 // Limit for on-demand Deep Dive generation only. -1 = no limit (no tier uses it now).
 // Audit S8: Pro had no limit, so one account could use up the shared daily cap. Pro gets 5 a day by default,
 // DEEP_DIVE_PRO_DAILY_LIMIT changes it. A reused report never counts.

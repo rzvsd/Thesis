@@ -144,6 +144,9 @@ export class FakeGoTrue {
       const u = this.users.get(decodeURIComponent(adminUser[1]));
       if (!u) return err(404, "user_not_found", "User not found");
       if (method === "PUT") {
+        const taken = body.email !== undefined ? this.byEmail(body.email) : undefined;
+        if (taken && taken.id !== u.id) return err(422, "email_exists", "already been registered");
+        if (body.email !== undefined) u.email = body.email;
         if (body.password !== undefined) u.password = body.password;
         if (body.email_confirm === true) u.confirmed = true;
         if (body.app_metadata) u.appMetadata = { ...u.appMetadata, ...body.app_metadata };
@@ -317,6 +320,14 @@ export class MemoryAuthStore implements AuthStore {
     const u = this.users.get(userId);
     if (u) u.verifiedAt = verifiedAt;
     return Promise.resolve(u ? { ...u } : undefined);
+  }
+  setUserEmail(userId: string, email: string) {
+    const u = this.users.get(userId);
+    if (u) {
+      u.email = email;
+      u.verifiedAt ??= new Date().toISOString();
+    }
+    return Promise.resolve();
   }
   recordFailedLoginAttempt(input: {
     userId: string;

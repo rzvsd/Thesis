@@ -31,6 +31,7 @@ export function setup(opts: {
   config?: Partial<AuthConfig>;
   rateLimit?: AuthDeps["rateLimit"];
   emailAllowed?: AuthDeps["emailAllowed"];
+  newDeviceAllowed?: AuthDeps["newDeviceAllowed"];
 } = {}) {
   const fake = new FakeGoTrue();
   const gotrue = fake.client();
@@ -58,6 +59,7 @@ export function setup(opts: {
     config: () => ({ ...DEFAULT_CONFIG, ...opts.config }),
     rateLimit: opts.rateLimit ?? (() => Promise.resolve(null)),
     emailAllowed: opts.emailAllowed ?? (() => Promise.resolve(true)),
+    newDeviceAllowed: opts.newDeviceAllowed ?? (() => Promise.resolve(true)),
     defer: (p) => void deferred.push(p),
     now: () => new Date(nowMs),
     deleteUserFiles: (id) => {

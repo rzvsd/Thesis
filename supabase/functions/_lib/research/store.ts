@@ -3,6 +3,7 @@
 // sql.unsafe(text, params) in schema "app". Handlers only see the ResearchStore interface, so tests
 // can use the in-memory fake in memory_store.ts.
 import type { Sql } from "../../_shared/db.ts";
+import { accessTier } from "../store/access.ts";
 import type { FearGreedSnapshot } from "./macro_stress.ts";
 import {
   mapAlertLedgerRecord,
@@ -152,7 +153,7 @@ export class PostgresResearchStore implements ResearchStore {
 
   async getSubscriptionTier(userId: string): Promise<SubscriptionTier> {
     const rows = await this.q(`select tier from subscriptions where user_id = $1 limit 1`, [userId]);
-    return mapSubscriptionTier(rows[0]);
+    return accessTier(mapSubscriptionTier(rows[0]));
   }
 
   async listWatchlistTickersByUser(userId: string): Promise<string[]> {

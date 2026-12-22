@@ -58,6 +58,7 @@ interface ApiError {
   job?: JobStatusResponse;  // 503 queue_unavailable on POST /jobs
 }
 // Pro gate (403): { error: "upgrade_required", feature: string, error_message: string }
+// Since 2026-12-22 everyone has PRO access (DECISIONS D8), so no "Pro only" route below answers this 403.
 //   feature values: watchlist_cap, deep_dive_daily_limit, conviction_intelligence, scenario_stress,
 //   earnings_war_room, report_export, what_if_scenario
 // Unknown path or bad sub-path (404): { status: "not_found" }
@@ -85,6 +86,8 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 
 | Method | Path | Aud | Auth | Kind | Kt | MS | Notes |
 |---|---|---|---|---|---|---|---|
+| POST | /auth/device | app | none | write | next | M1 | Use without an account (D8). Body `{ code, create? }`, code = 26 characters of Crockford base32 made by the app. 201 tokens for a new ID, 200 tokens for a known one. Safe to repeat. `create:false` = restore: 404 `recovery_code_unknown`. 422 for a malformed code. 429 `rate_limited`. Own rate-limit bucket. |
+| POST | /auth/device/link | app | user JWT | write | next | M1 | Body `{ code }`. Turns a signed-in email account into this phone's ID, same user id and data, and removes the email and password. 200 new tokens. 409 `recovery_code_in_use`. 422. |
 | POST | /auth/register | app | none | write | yes | M1 | 201 `verification_sent`. 409 `email_exists`. 422 if the email is invalid or the password is under 8 chars. Sends the verification email inside the request. Own rate-limit bucket. |
 | POST | /auth/verify | app | none | write | yes | M1 | 200 `verified`. 400 `invalid_verification_token`. 404 `user_not_found`. 422. |
 | POST | /auth/login | app | none | write | yes | M1 | 200 tokens. 401 `auth_failed` (also for unverified users). 423 `account_locked` with `locked_until` and `retry_after_seconds`. 422. A failed attempt can lock the account. Admin bootstrap hook runs here. |

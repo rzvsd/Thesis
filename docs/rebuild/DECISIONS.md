@@ -104,6 +104,25 @@ GitHub bills each job in whole minutes, rounded up. A private repo on Free gets 
 and by a `pg_cron` job in Postgres every 10 minutes for jobs nobody polls. Both cost zero minutes.
 **The keep-alive does not use Actions** (H11): the Worker's daily cron calls `GET /health?db=1`.
 
+## D8 Thesis is free, without accounts (owner, 2026-12-22)
+
+**Pick: install and use. No sign-up, no plans. Later the only thing to pay for is a Deep Dive.** Razvan's words: "app is
+free ... just install and use. no accounts", and his answer on the decision card: "Yes, start with the free part".
+This replaces the Free and Pro split and widens D3: the app changes this needs are allowed.
+
+- **Hidden ID.** On first open the app makes a random recovery code (26 characters, 130 bits) and calls
+  `POST /auth/device`. Behind it is a normal Supabase Auth user, so `app.users.id`, tokens and every other route stay
+  as they are (D6). The server works the login out from the code and stores no copy. The address on the row ends in
+  `.invalid`, and email queries skip it: phones get push, never email.
+- **New phone.** The code comes back from the phone's backup, or the user types it (`create: false`).
+- **Old email accounts.** `POST /auth/device/link` turns the signed-in account into the phone's ID. The user id and all
+  data stay; the email address and password go. The old `/auth/*` routes stay until no installed app uses them.
+- **Everything free.** `_lib/store/access.ts` answers PRO for everyone, so no feature gate had to be rewritten and the app
+  already on phones opens up too. `EVERYTHING_FREE=false` on the api brings the split back.
+- **Deep Dives.** The daily limit still follows the stored subscription (1 a day without one) and
+  `DEEP_DIVE_BUILD_TICKERS` still says which companies can be built. Selling Deep Dives is a later owner decision.
+- **Flood guard.** `POST /auth/device`: 30 calls a minute per IP, 60 new IDs an hour per IP, 3,000 new IDs a day.
+
 ## ADR list
 
 The plan's ADRs 1-10 stay, with these changes. M5 writes them as real ADR files.

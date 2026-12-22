@@ -56,6 +56,12 @@ export function rules() {
       max: intEnv("AUTH_RATE_LIMIT_REGISTER_MAX_REQUESTS", 6),
       windowSeconds: auth,
     },
+    // One call per app start without a session. Phones on one mobile network share an IP, so this is roomier.
+    device: {
+      bucket: "auth_device",
+      max: intEnv("AUTH_RATE_LIMIT_DEVICE_MAX_REQUESTS", 30),
+      windowSeconds: auth,
+    },
     refresh: {
       bucket: "auth_refresh",
       max: intEnv("AUTH_RATE_LIMIT_REFRESH_MAX_REQUESTS", 12),
@@ -106,6 +112,14 @@ export async function underKeyedLimit(
   } catch {
     return true;
   }
+}
+
+// New phones per IP per hour, and for the whole app per day (it protects the free database, 500 MB).
+export function newDeviceRules() {
+  return {
+    perIp: { bucket: "device_new_ip", max: intEnv("DEVICE_NEW_PER_IP_HOURLY", 60), windowSeconds: 3600 },
+    total: { bucket: "device_new_all", max: intEnv("DEVICE_NEW_DAILY", 3000), windowSeconds: 86_400 },
+  } satisfies Record<string, LimitRule>;
 }
 
 // At most 3 auth emails (reset codes) per address per hour.

@@ -2,6 +2,7 @@
 // Reads app.subscriptions (M4) and app.deep_dive_daily_usage (M2); never writes them.
 // SQL from PostgresStore in apps/product-api.
 import { db, iso, newId } from "./common.ts";
+import { accessTier } from "./access.ts";
 import { findUserById, type Tier } from "./users.ts";
 import {
   dailyDeepDiveLimitForTier,
@@ -32,7 +33,10 @@ export function isNotificationType(value: string): value is NotificationType {
 }
 
 export interface SubscriptionInfo {
+  // The stored subscription. It sets the daily Deep Dive limit.
   tier: Tier;
+  // What the user may use, when that differs from the subscription (access.ts).
+  accessTier?: Tier;
   billingPeriodEnd?: string;
 }
 
@@ -41,8 +45,8 @@ export async function getSubscription(userId: string): Promise<SubscriptionInfo>
   const rows = await db()`
     select tier, billing_period_end from subscriptions where user_id = ${userId} limit 1`;
   const row = rows[0];
-  if (!row) return { tier: "FREE" };
-  return { tier: row.tier === "PRO" ? "PRO" : "FREE", billingPeriodEnd: iso(row.billing_period_end) };
+  const tier: Tier = row?.tier === "PRO" ? "PRO" : "FREE";
+  return { tier, accessTier: accessTier(tier), billingPeriodEnd: iso(row?.billing_period_end) };
 }
 
 export async function getDailyDeepDiveUsage(userId: string, usageDate: string): Promise<number> {
@@ -84,6 +88,7 @@ export async function buildUserProfile(
   const user = await sources.findUser(userId);
   if (!user) return undefined;
   const subscription = await sources.subscription(userId);
+  const access = subscription.accessTier ?? subscription.tier;
   const deepDiveLimit = dailyDeepDiveLimitForTier(subscription.tier);
   const usedToday = deepDiveLimit < 0
     ? 0
@@ -91,9 +96,9 @@ export async function buildUserProfile(
   return {
     user_id: user.id,
     email: user.email,
-    tier: subscription.tier,
+    tier: access,
     billing_period_end: subscription.billingPeriodEnd,
-    watchlist_limit: watchlistLimitForTier(subscription.tier),
+    watchlist_limit: watchlistLimitForTier(access),
     daily_deep_dive_limit: deepDiveLimit,
     deep_dives_remaining_today: remainingDeepDives(deepDiveLimit, usedToday),
   };
