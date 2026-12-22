@@ -20,6 +20,7 @@ import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.offline.TodayStore
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -86,7 +87,10 @@ class DateReminderWorker(context: Context, params: WorkerParameters) : Worker(co
     override fun doWork(): Result {
         // The saved list decides: a reminder removed or changed since is not sent, or sent as it now reads.
         val reminder = TodayStore(applicationContext).loadReminders().firstOrNull { it.id == inputData.getString(DateReminders.KEY_ID) }
-        if (reminder != null && DateReminders.canNotify(applicationContext)) DateReminders.show(applicationContext, reminder)
+        // A phone that was off on the day runs this later: "Today: ..." would then be wrong, so nothing is sent.
+        if (reminder != null && reminder.day == LocalDate.now() && DateReminders.canNotify(applicationContext)) {
+            DateReminders.show(applicationContext, reminder)
+        }
         return Result.success()
     }
 }
