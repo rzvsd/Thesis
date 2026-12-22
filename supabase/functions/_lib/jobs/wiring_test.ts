@@ -17,6 +17,7 @@ Deno.test({
       connection: { search_path: "app, extensions, public" },
     });
     const ticker = `T${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    Deno.env.set("PRICE_DISPLAY_LICENSED", "true");
     try {
       await sql`insert into market_prices_daily (ticker, market_date, close, provider) values
         (${ticker}, '2026-11-20', 101.5, 'test'), (${ticker}, '2026-11-23', 103.25, 'test'),
@@ -27,6 +28,7 @@ Deno.test({
       assertEquals(await at("2026-12-10T12:00:00Z")(ticker), undefined);
       assertEquals(await at("2026-11-24T12:00:00Z")("NOPE"), undefined);
     } finally {
+      Deno.env.delete("PRICE_DISPLAY_LICENSED");
       await sql`delete from market_prices_daily where ticker = ${ticker}`;
       await sql.end();
     }
@@ -37,5 +39,10 @@ Deno.test("latestClose returns undefined when the query fails", async () => {
   const failing = (() => Promise.reject(new Error("relation does not exist"))) as unknown as Parameters<
     typeof postgresLatestClose
   >[0];
-  assertEquals(await postgresLatestClose(failing)("AAPL"), undefined);
+  Deno.env.set("PRICE_DISPLAY_LICENSED", "true");
+  try {
+    assertEquals(await postgresLatestClose(failing)("AAPL"), undefined);
+  } finally {
+    Deno.env.delete("PRICE_DISPLAY_LICENSED");
+  }
 });

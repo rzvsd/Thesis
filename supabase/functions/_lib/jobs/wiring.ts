@@ -6,6 +6,7 @@ import { supabaseStorageArtifacts } from "./artifacts.ts";
 import { githubActionsRunner } from "./dispatch.ts";
 import { pushSenderFromEnv } from "../push/index.ts";
 import { enrichAnalysisReportIssuer, fetchStructuralContext } from "../reports/issuer.ts";
+import { pricesLicensed } from "../store/price_licence.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
   applyCompletionEffects,
@@ -47,6 +48,7 @@ export function postgresLatestClose(
   now: () => Date = () => new Date(),
 ): (ticker: string) => Promise<number | undefined> {
   return async (ticker) => {
+    if (!pricesLicensed()) return undefined;
     const asOf = now().toISOString().slice(0, 10);
     try {
       const rows = await sql`select close from market_prices_daily

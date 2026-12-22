@@ -183,6 +183,7 @@ function normalizeCategory(
 function pressureFromValue(
   category: MacroStressCategory,
   value: number | undefined,
+  unit?: string,
 ): MacroStressPressureLevel {
   if (!isFiniteNumber(value)) {
     return "unknown";
@@ -193,6 +194,17 @@ function pressureFromValue(
       return "high";
     }
     if (value >= 3.75) {
+      return "medium";
+    }
+    return "low";
+  }
+
+  // Live readings are the change over 12 months; the index level below is only in old and test snapshots.
+  if (category === "inflation" && unit === "percent_yoy") {
+    if (value >= 4) {
+      return "high";
+    }
+    if (value >= 2.5) {
       return "medium";
     }
     return "low";
@@ -412,7 +424,7 @@ export function buildMacroStressSnapshot(
     }
     const category = normalizeCategory(observation.category, registryId);
     const sourceState = sourceStateFromObservation(observation);
-    const pressure = pressureFromValue(category, observation.value);
+    const pressure = pressureFromValue(category, observation.value, observation.unit?.trim());
     const sourceName = observation.retrieval?.source?.source_name;
     const reason = isFiniteNumber(observation.value)
       ? `${labelFromRegistry(registryId)} is ${observation.value} ${observation.unit ?? "value"} (${

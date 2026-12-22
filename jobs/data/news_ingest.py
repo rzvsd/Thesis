@@ -11,7 +11,8 @@ Started as a copy of apps/news-ingest/src/news_ingest/service.py (GET /v1/news?d
   official feeds whose text is free to reuse (Federal Reserve, SEC, ECB, EIA, BEA). Publisher feeds are
   "headline_link_only": the headline is cut to 120 characters, the feed's description is never read, and the app
   shows headline, source name and link. That is the "very short extract" limit of Romanian Law 8/1996 art. 94^1
-  (EU Directive 2019/790 art. 15). Set NEWS_PUBLISHER_HEADLINES=false to leave publisher feeds out.
+  (EU Directive 2019/790 art. 15). They are off until the owner has the
+  publisher's permission and sets NEWS_PUBLISHER_HEADLINES=licensed (DECISIONS.md D8).
 - No article text is sent to the api. body_text is the headline (the schema still needs the field).
 - Fetching (NG9): 10 second timeout, one retry, a size cap, feeds with an entity declaration are refused, and the
   user agent comes from NEWS_USER_AGENT or SEC_USER_AGENT. No HTML parsing, so no extra packages.
@@ -119,12 +120,13 @@ APPROVED_SOURCES: tuple[ApprovedSource, ...] = (
 
 
 def publisher_headlines_enabled(env: Mapping[str, str] | None = None) -> bool:
+    """Only the word "licensed" turns them on. The news workflow still sends its old default "true", which does not."""
     values = os.environ if env is None else env
-    return str(values.get("NEWS_PUBLISHER_HEADLINES", "true")).strip().lower() not in {"false", "0", "no", "off"}
+    return str(values.get("NEWS_PUBLISHER_HEADLINES", "")).strip().lower() == "licensed"
 
 
 def active_sources(env: Mapping[str, str] | None = None) -> tuple[ApprovedSource, ...]:
-    """Official feeds always. Publisher feeds unless NEWS_PUBLISHER_HEADLINES is false."""
+    """Official feeds always. Publisher feeds only with NEWS_PUBLISHER_HEADLINES=licensed."""
     if publisher_headlines_enabled(env):
         return APPROVED_SOURCES
     return tuple(source for source in APPROVED_SOURCES if source.rights == RIGHTS_OFFICIAL)

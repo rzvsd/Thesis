@@ -121,3 +121,18 @@ Deno.test("mixed and stable states match their score bands", () => {
   assertEquals(stable.state, "stable");
   assert(stable.score !== null && stable.score <= 35, `stable ${stable.score}`);
 });
+
+Deno.test("consumer prices as a change over 12 months are judged as a rate, not as an index level", () => {
+  const pressure = (value: number) =>
+    buildMacroStressSnapshot({
+      asOf: "2026-12-22",
+      generatedAt: "2026-12-22T11:30:00Z",
+      observations: [{
+        registry_id: "BLS_CPI_U_ALL_ITEMS",
+        value,
+        unit: "percent_yoy",
+        category: "inflation",
+      }],
+    }).inputs[0]!.pressure;
+  assertEquals([pressure(2.1), pressure(2.8), pressure(4.2)], ["low", "medium", "high"]);
+});

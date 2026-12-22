@@ -64,8 +64,8 @@ They never hold the database password. They only know `THESIS_API_URL` and `THES
 Publisher text is never copied: no summary, no first paragraph, no article page. The 120-character cut is the
 "very short extract" limit of Romanian Law 8/1996 art. 94^1 (EU Directive 2019/790 art. 15); AP v. Meltwater (2013)
 is the US case against showing a headline with the opening sentence in a paid product. Do not add a publisher
-source by reading its web pages, and do not raise the limit. `NEWS_PUBLISHER_HEADLINES=false` (repository
-variable) leaves publisher feeds out. A new publisher feed needs the owner's yes; a paid news licence does too.
+source by reading its web pages, and do not raise the limit. Publisher feeds are off until the
+owner has permission and sets the repository variable `NEWS_PUBLISHER_HEADLINES=licensed`. A new publisher feed needs the owner's yes; a paid news licence does too.
 
 `company_match.py` finds the companies a headline names (names from `fixtures/sp500_universe.csv`).
 

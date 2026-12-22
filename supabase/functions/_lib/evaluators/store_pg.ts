@@ -2,6 +2,7 @@
 // SQL copied from apps/product-api/src/store.ts (PostgresStore). The client is created lazily.
 import type { AuditEventRecord, EvaluatorStore } from "./store.ts";
 import { inList, list, PgStoreBase } from "./store_pg_base.ts";
+import { pricesLicensed } from "../store/price_licence.ts";
 import {
   mapContrarianAnchor,
   mapFeedback,
@@ -377,7 +378,7 @@ export class PostgresEvaluatorStore extends PgStoreBase implements EvaluatorStor
   async latestClosePrices(input: { tickers: string[]; asOfDate: string; maxAgeDays: number }) {
     const out = new Map<string, number>();
     const tickers = list(input.tickers.map((t) => t.toUpperCase()));
-    if (!tickers) return out;
+    if (!tickers || !pricesLicensed()) return out;
     const rows = await this.q(
       `select distinct on (ticker) ticker, close, market_date
          from market_prices_daily

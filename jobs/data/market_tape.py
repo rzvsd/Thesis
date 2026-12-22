@@ -1,20 +1,21 @@
 """Daily market tape: the body of the old data-openbb GET /v1/market/tape?scope=daily&as_of=...
 
 Copied from apps/data-openbb/src/service.py (keep tested logic): MARKET_TAPE_SERIES, _market_tape_move,
-_market_tape_omission, _summarize_market_tape, _market_tape_default_fixture and
-OpenBBLiveClient.fetch_market_tape / _fetch_fred_series_pair. The old fixture file
+_market_tape_omission, _summarize_market_tape and _market_tape_default_fixture. The old fixture file
 (data/golden/data-openbb/market-tape/daily.json) never existed, so fixture mode always used the default fixture.
+
+Live mode shows only what is free to show (docs/rebuild/DECISIONS.md D8): the Treasury's own 2 and 10 year yields.
+The old live source, FRED, forbids storing its data and does not own the index, VIX and credit series, so nothing
+is read from it any more. What we may not show is listed as an omission, never filled in.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any, Callable, Mapping
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 
 from joblog import log
 from official import official_retrieval_metadata, official_source_reference
+from official_live import TREASURY_FIELDS, fetch_text as fetch_official_text, treasury_yields
 from schema_check import validate_schema
 from source_common import (
     fixture_mode,
@@ -26,49 +27,22 @@ from market_time import new_york_today
 
 MARKET_TAPE_PROVIDER = "market_tape"
 
-MARKET_TAPE_SERIES: list[dict[str, Any]] = [
-    {"instrument_id": "SP500", "label": "S&P 500", "family": "core_index", "series_id": "SP500", "unit": "index"},
-    {
-        "instrument_id": "DJIA",
-        "label": "Dow Jones Industrial Average",
-        "family": "core_index",
-        "series_id": "DJIA",
-        "unit": "index",
-    },
-    {
-        "instrument_id": "NASDAQCOM",
-        "label": "Nasdaq Composite",
-        "family": "core_index",
-        "series_id": "NASDAQCOM",
-        "unit": "index",
-    },
-    {"instrument_id": "RUSSELL2000", "label": "Russell 2000", "family": "core_index", "series_id": None, "unit": "index"},
-    {"instrument_id": "VIXCLS", "label": "VIX", "family": "volatility", "series_id": "VIXCLS", "unit": "index"},
-    {"instrument_id": "DGS10", "label": "Treasury 10Y", "family": "rates", "series_id": "DGS10", "unit": "percent"},
-    {"instrument_id": "DGS2", "label": "Treasury 2Y", "family": "rates", "series_id": "DGS2", "unit": "percent"},
-    {
-        "instrument_id": "DCOILWTICO",
-        "label": "WTI",
-        "family": "commodity",
-        "series_id": "DCOILWTICO",
-        "unit": "usd_per_barrel",
-    },
-    {
-        "instrument_id": "DTWEXBGS",
-        "label": "Nominal Broad Dollar Index",
-        "family": "currency",
-        "series_id": "DTWEXBGS",
-        "unit": "index",
-    },
-    {
-        "instrument_id": "BAMLH0A0HYM2",
-        "label": "US High Yield OAS",
-        "family": "credit",
-        "series_id": "BAMLH0A0HYM2",
-        "unit": "percent",
-    },
+# Live rows: (instrument_id, label, registry id in official_live.py).
+TREASURY_ROWS = [
+    ("DGS10", "Treasury 10Y", "TREASURY_DAILY_10Y"),
+    ("DGS2", "Treasury 2Y", "TREASURY_DAILY_2Y"),
 ]
-MARKET_TAPE_HTML_ROW_PATTERN = re.compile(r"#(?P<date>\d{4}-\d{2}-\d{2})\|(?P<value>[^\r\n<]+)")
+# (instrument_id, label, family) of what the tape had and may not show without a licence or a key.
+NOT_LICENSED = [
+    ("SP500", "S&P 500", "core_index"),
+    ("DJIA", "Dow Jones Industrial Average", "core_index"),
+    ("NASDAQCOM", "Nasdaq Composite", "core_index"),
+    ("RUSSELL2000", "Russell 2000", "core_index"),
+    ("VIXCLS", "VIX", "volatility"),
+    ("DCOILWTICO", "WTI", "commodity"),
+    ("DTWEXBGS", "Nominal Broad Dollar Index", "currency"),
+    ("BAMLH0A0HYM2", "US High Yield OAS", "credit"),
+]
 
 FetchText = Callable[[str], str]
 
@@ -105,6 +79,7 @@ def market_tape_move(
     value: float,
     previous_value: float,
     unit: str,
+    retrieval: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     daily_change = round(value - previous_value, 4)
     daily_change_pct = 0.0 if previous_value == 0 else round((daily_change / previous_value) * 100, 4)
@@ -123,7 +98,8 @@ def market_tape_move(
         "daily_change_pct": daily_change_pct,
         "unit": unit,
         "direction": direction,
-        "retrieval": _market_tape_retrieval(
+        "retrieval": retrieval
+        or _market_tape_retrieval(
             instrument_id=instrument_id,
             label=label,
             series_id=series_id,
@@ -289,139 +265,100 @@ def market_tape_default_fixture(*, as_of: str | None = None) -> dict[str, Any]:
     return payload
 
 
-def _fred_text(url: str) -> str:
-    request = Request(
-        url,
-        headers={"user-agent": "Thesis Phase7 market-tape fetch", "accept": "text/html,text/plain"},
+def _treasury_retrieval(registry_id: str, label: str, retrieved_at: str, period: str) -> dict[str, Any]:
+    return official_retrieval_metadata(
+        source=official_source_reference(
+            source_id=registry_id,
+            source_family="treasury",
+            source_name=f"U.S. Treasury {label.removeprefix('Treasury ')} yield",
+            source_url="https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics",
+            agency="U.S. Department of the Treasury",
+            agency_series_id=TREASURY_FIELDS[registry_id],
+        ),
+        retrieved_at=retrieved_at,
+        retrieval_status="fresh",
+        source_period=period,
     )
-    with urlopen(request, timeout=20) as response:  # noqa: S310 - fixed https FRED URL
-        return response.read().decode("utf-8", errors="ignore")
 
 
-def fetch_fred_series_pair(
-    series_id: str, as_of: str, fetch_text: FetchText = _fred_text
-) -> tuple[float | None, float | None, str | None]:
-    body = fetch_text(f"https://fred.stlouisfed.org/data/{series_id}.txt")
-    matches = []
-    for match in MARKET_TAPE_HTML_ROW_PATTERN.finditer(body):
-        date_value = match.group("date")
-        raw_value = match.group("value").strip()
-        if raw_value in {".", ""}:
-            continue
-        try:
-            value = float(raw_value)
-        except ValueError:
-            continue
-        if date_value <= as_of:
-            matches.append((date_value, value))
-
-    if len(matches) < 2:
-        return None, None, None
-
-    matches.sort(key=lambda entry: entry[0])
-    period, current = matches[-1]
-    _, previous = matches[-2]
-    return current, previous, period
+def _live_summary(moves: list[dict[str, Any]]) -> str:
+    if not moves:
+        return "Treasury yields could not be read in this cycle."
+    parts = []
+    for move in moves:
+        change = float(move["daily_change"])
+        step = "unchanged" if move["direction"] == "flat" else f"{move['direction']} {abs(change):.2f} points"
+        parts.append(f"{move['label']} at {move['value']:.2f} percent, {step}")
+    return f"US government bond yields: {'; '.join(parts)}."
 
 
-def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = _fred_text) -> dict[str, Any]:
+def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_official_text) -> dict[str, Any]:
     replay_as_of = resolved_as_of_date(as_of)
     retrieved_at = iso_timestamp()
-    indices: list[dict[str, Any]] = []
-    cross_asset: list[dict[str, Any]] = []
+    moves: list[dict[str, Any]] = []
     omissions: list[dict[str, Any]] = []
+    try:
+        yields = treasury_yields(replay_as_of, fetch_text)
+    except Exception as error:  # network or format: the rows are listed as missing, the Pulse goes on
+        yields = {}
+        log("WARN", "Treasury yields retrieval failed", error_type=type(error).__name__)
 
-    for item in MARKET_TAPE_SERIES:
-        instrument_id = str(item["instrument_id"])
-        label = str(item["label"])
-        family = str(item["family"])
-        series_id = item.get("series_id")
-        if not isinstance(series_id, str) or not series_id.strip():
-            omissions.append(
-                market_tape_omission(
-                    omission_id=f"{instrument_id.lower()}-omitted",
-                    family=family,
-                    instrument_id=instrument_id,
-                    reason_code="source_unavailable",
-                    reason_text=f"{label} is not available in the approved free live path for this run.",
-                    blocking=family == "core_index",
-                )
-            )
-            continue
-
-        try:
-            current, previous, period = fetch_fred_series_pair(series_id, replay_as_of, fetch_text)
-        except (OSError, URLError, TimeoutError) as error:
-            omissions.append(
-                market_tape_omission(
-                    omission_id=f"{instrument_id.lower()}-fetch-failed",
-                    family=family,
-                    instrument_id=instrument_id,
-                    reason_code="source_unavailable",
-                    reason_text=f"FRED retrieval failed for {label}.",
-                    blocking=family == "core_index",
-                )
-            )
-            log("WARN", "Market tape series retrieval failed", instrument_id=instrument_id,
-                error_type=type(error).__name__)
-            continue
-        if current is None or previous is None or period is None:
+    for instrument_id, label, registry_id in TREASURY_ROWS:
+        reading = yields.get(registry_id)
+        if reading is None or reading.previous is None:
             omissions.append(
                 market_tape_omission(
                     omission_id=f"{instrument_id.lower()}-missing",
-                    family=family,
+                    family="rates",
                     instrument_id=instrument_id,
                     reason_code="not_reported",
-                    reason_text=f"FRED returned no usable {label} pair for {replay_as_of}.",
-                    blocking=family == "core_index",
+                    reason_text=f"No usable {label} yield for {replay_as_of}.",
+                    blocking=False,
                 )
             )
             continue
-
-        move = market_tape_move(
-            instrument_id=instrument_id,
-            label=label,
-            family=family,
-            period=period,
-            retrieved_at=retrieved_at,
-            series_id=series_id,
-            value=current,
-            previous_value=previous,
-            unit=str(item["unit"]),
+        moves.append(
+            market_tape_move(
+                instrument_id=instrument_id,
+                label=label,
+                family="rates",
+                period=reading.period,
+                retrieved_at=retrieved_at,
+                series_id=registry_id,
+                value=reading.value,
+                previous_value=reading.previous,
+                unit="percent",
+                retrieval=_treasury_retrieval(registry_id, label, retrieved_at, reading.period),
+            )
         )
-        if family == "core_index":
-            indices.append(move)
-        else:
-            cross_asset.append(move)
 
+    for instrument_id, label, family in NOT_LICENSED:
+        omissions.append(
+            market_tape_omission(
+                omission_id=f"{instrument_id.lower()}-omitted",
+                family=family,
+                instrument_id=instrument_id,
+                reason_code="source_unavailable",
+                reason_text=f"{label} is left out: Thesis has no licence to show it.",
+                blocking=False,
+            )
+        )
     omissions.append(
         market_tape_omission(
             omission_id="sector-basket-free-path-unavailable",
             family="sector",
             reason_code="source_unavailable",
-            reason_text="Sector ETF leadership is not available in the approved free live path for this run.",
+            reason_text="Sector moves are left out: Thesis has no licence to show them.",
             blocking=False,
         )
     )
-
-    coverage_state = "limited"
-    if len(indices) >= 3 and len(cross_asset) >= 2:
-        coverage_state = "partial"
-    if len(indices) >= 4 and len(cross_asset) >= 4 and all(omission["family"] != "sector" for omission in omissions):
-        coverage_state = "full"
-
     payload = {
         "as_of": replay_as_of,
-        "coverage_state": coverage_state,
-        "summary": summarize_market_tape(
-            indices=indices,
-            cross_asset=cross_asset,
-            sector_leadership=None,
-            omissions=omissions,
-        ),
-        "indices": indices,
-        "cross_asset": cross_asset,
-        "retrievals": [entry["retrieval"] for entry in indices + cross_asset],
+        "coverage_state": "limited",
+        "summary": _live_summary(moves),
+        "indices": [],
+        "cross_asset": moves,
+        "retrievals": [entry["retrieval"] for entry in moves],
         "omissions": omissions,
     }
     validate_schema("market-tape", payload)
@@ -429,7 +366,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = _fred_
 
 
 def market_tape_response(
-    *, as_of: str | None = None, env: Mapping[str, str] | None = None, fetch_text: FetchText = _fred_text
+    *, as_of: str | None = None, env: Mapping[str, str] | None = None, fetch_text: FetchText = fetch_official_text
 ) -> dict[str, Any]:
     """The body of the old GET /v1/market/tape?scope=daily&as_of=..."""
     normalized_as_of = normalize_iso_date(as_of)
@@ -438,4 +375,3 @@ def market_tape_response(
     else:
         payload = live_market_tape(as_of=normalized_as_of, fetch_text=fetch_text)
     return success_response(data=payload, provider=MARKET_TAPE_PROVIDER, retrieved_at=iso_timestamp())
-

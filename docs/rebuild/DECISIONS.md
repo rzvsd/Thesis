@@ -125,6 +125,15 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
   hang on the company (`app.company_notes`), and new-filing alerts no longer wait for a Deep Dive. The api reads the
   SEC itself (`_lib/sec`), so opening any company works at once. Optional api secret `SEC_USER_AGENT` (name and contact
   email, which the SEC asks for).
+- **Only data we may show.** A free public app has no private-use excuse, so what has no licence is off by default:
+  - Share prices (Massive's free plan is personal use only): stored, but no feature reads them until the api has
+    `PRICE_DISPLAY_LICENSED=true` (`_lib/store/price_licence.ts`).
+  - Index, VIX, dollar and credit levels (read through FRED, whose terms forbid storing them): gone from the live tape. It
+    now shows the Treasury's own 2 and 10 year yields and names the rest as left out.
+  - Publisher headlines (WSJ): only with `NEWS_PUBLISHER_HEADLINES=licensed`. Official feeds stay.
+  - Macro numbers: live mode reads the Treasury and the BLS (`jobs/data/official_live.py`). It used to send made-up test
+    numbers. Real GDP and the oil price are missing until there are free BEA and EIA keys. None of this runs until
+    the repository variable `THESIS_DATA_LIVE` is `true`; until then the jobs still send test data.
 - **Flood guard.** `POST /auth/device`: 30 calls a minute per IP, 60 new IDs an hour per IP, 3,000 new IDs a day.
 
 ## ADR list

@@ -87,19 +87,24 @@ def test_market_tape_fixture_matches_old_default() -> None:
     assert tape["sector_leadership"]["leaders"][0]["instrument_id"] == "XLE"
 
 
-def test_market_tape_live_reads_fred_pairs() -> None:
-    def fred(url: str) -> str:
-        if "DGS2" in url:
-            raise OSError("down")
-        return "#2026-11-18|100.0\n#2026-11-19|101.0\n#2026-11-20|.\n#2026-11-21|999\n"
+def test_market_tape_live_reads_treasury_pairs() -> None:
+    # The live source was FRED until D8 (2026-12-22). A day without a value (10Y on the 20th) falls back a day.
+    def treasury(url: str) -> str:
+        if "202611" not in url:
+            return "<feed/>"
+        days = [("2026-11-18", "99.0", "100.0"), ("2026-11-19", "98.0", "101.0"), ("2026-11-20", "97.0", ""), ("2026-11-21", "9", "999")]
+        return "<feed>" + "".join(
+            f"<properties><NEW_DATE>{day}T00:00:00</NEW_DATE><BC_2YEAR>{two}</BC_2YEAR><BC_10YEAR>{ten}</BC_10YEAR></properties>"
+            for day, two, ten in days
+        ) + "</feed>"
 
-    tape = live_market_tape(as_of="2026-11-20", fetch_text=fred)
-    assert len(tape["indices"]) == 3  # Russell 2000 has no free series
-    sp500 = tape["indices"][0]
-    assert (sp500["value"], sp500["previous_value"], sp500["period"], sp500["direction"]) == (101.0, 100.0, "2026-11-19", "up")
+    tape = live_market_tape(as_of="2026-11-20", fetch_text=treasury)
+    assert len(tape["cross_asset"]) == 2
+    ten = tape["cross_asset"][0]
+    assert (ten["value"], ten["previous_value"], ten["period"], ten["direction"]) == (101.0, 100.0, "2026-11-19", "up")
     omission_ids = {entry["omission_id"] for entry in tape["omissions"]}
-    assert {"russell2000-omitted", "dgs2-fetch-failed", "sector-basket-free-path-unavailable"} <= omission_ids
-    assert tape["coverage_state"] == "partial"
+    assert {"russell2000-omitted", "sp500-omitted", "sector-basket-free-path-unavailable"} <= omission_ids
+    assert tape["coverage_state"] == "limited"
 
 
 def test_structural_fixture_and_live() -> None:

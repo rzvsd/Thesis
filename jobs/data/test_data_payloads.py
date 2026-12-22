@@ -36,10 +36,15 @@ def test_macro_body_uses_previous_trading_day_and_old_envelope() -> None:
     assert periods["BEA_REAL_GDP"] == "2026-Q4"
 
 
-def test_macro_live_mode_is_deterministic_default() -> None:
-    macro = official_macro_response(as_of="2026-11-20", env=LIVE_ENV)
+def test_macro_live_mode_keeps_every_row_and_makes_nothing_up() -> None:
+    # Real readings are in test_official_live.py. Until 2026-12-22 live mode sent the made-up default numbers.
+    def down(_url: str) -> str:
+        raise OSError("down")
+
+    macro = official_macro_response(as_of="2026-11-20", env=LIVE_ENV, fetch=down)
     assert len(macro["data"]["observations"]) == 6
-    assert len(macro["data"]["canonical_events"]) == 6
+    assert all(item["value"] is None and item["missing_fields"] for item in macro["data"]["observations"])
+    assert macro["data"]["canonical_events"] == []
 
 
 def test_macro_main_posts_dispatch() -> None:
