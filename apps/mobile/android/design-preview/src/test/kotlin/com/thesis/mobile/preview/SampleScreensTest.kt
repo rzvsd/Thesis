@@ -1,7 +1,7 @@
 package com.thesis.mobile.preview
 
-import androidx.compose.foundation.layout.PaddingValues
-import com.thesis.mobile.ui.screens.HomeScreen
+import com.thesis.mobile.preview.fixtures.TodayPageFixtures
+import com.thesis.mobile.preview.fixtures.TodayPagePreview
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,20 +14,7 @@ class SampleScreensTest {
     @Test
     fun homeEmpty() {
         val pngs = renderScreen("home-empty") {
-            HomeScreen(
-                pulse = null,
-                pulseLoadedFromCache = false,
-                sentimentCurrent = null,
-                sentimentHistory = emptyList(),
-                sentimentError = null,
-                watchlist = listOf("AAPL", "MSFT", "NVDA"),
-                monitorSnapshots = emptyList(),
-                padding = PaddingValues(),
-                onManageNames = {},
-                onRetryPulse = {},
-                onOpenMacroStressDashboard = {},
-                onOpenPulseBrief = {},
-            )
+            TodayPagePreview(TodayPageFixtures.noCompanies)
         }
         pngs.forEach { assertTrue(it.length() > 0) }
     }

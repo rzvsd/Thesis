@@ -67,6 +67,7 @@ object ShellFixtures {
         apiBaseUrl = "https://api.example.invalid",
         tokens = AuthTokens("a", "r", "2026-11-25T00:00:00Z", "2026-12-24T00:00:00Z"),
         userProfile = UserProfileView("u1", 50, 10, 9),
+        today = TodayPageFixtures.view,
         pulseReport = pulse,
         sentimentCurrent = SentimentSnapshotView("s1", "2026-11-23", 42.0, "Calm", calculatedAt = "2026-11-24T06:45:00Z"),
         watchlist = listOf("AAPL", "MSFT", "NVDA"),

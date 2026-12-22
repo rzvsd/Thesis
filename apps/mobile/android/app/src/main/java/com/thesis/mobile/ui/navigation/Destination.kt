@@ -45,6 +45,15 @@ sealed interface Destination {
 
     data object MacroStress : Destination { override val tag = "macro_stress" }
 
+    /** The full calendar of Today: six weeks of dates in three lanes. */
+    data object TodayCalendar : Destination { override val tag = "today_calendar" }
+
+    /** Today as a story of five cards. It draws its own frame. */
+    data object TodayStory : Destination {
+        override val tag = "today_story"
+        override val hidesBottomBar = true
+    }
+
     data class WeeklyDigest(val date: String? = null) : Destination {
         override val tag get() = "weekly_digest"
         override val fields get() = listOf(date)
@@ -206,6 +215,8 @@ internal object DestinationCodec {
             Destination.Inbox.tag -> Destination.Inbox
             "pulse" -> Destination.Pulse(opt(0), opt(1))
             Destination.MacroStress.tag -> Destination.MacroStress
+            Destination.TodayCalendar.tag -> Destination.TodayCalendar
+            Destination.TodayStory.tag -> Destination.TodayStory
             "weekly_digest" -> Destination.WeeklyDigest(opt(0))
             "name" -> Destination.Name(req(0), opt(1), opt(2))
             "report" -> Destination.Report(req(0), opt(1), opt(2))

@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.components.BottomBarItem
 import com.thesis.mobile.ui.components.LoadingHairline
@@ -623,7 +624,7 @@ private fun topBarBelowRoot(destination: Destination, state: UiState): ShellTopB
     // These screens draw their own ThesisTopBar (title, subtitle, actions); a shell bar would be a second one.
     is Destination.Pulse, is Destination.WeeklyDigest, Destination.MacroStress, is Destination.History,
     is Destination.WarRoom, is Destination.ScenarioStress, is Destination.CompareReports,
-    is Destination.CompareNames, is Destination.Name -> ShellTopBar.None
+    is Destination.CompareNames, is Destination.Name, Destination.TodayStory -> ShellTopBar.None
     is Destination.Report -> reportTopBar(destination.reportId, destination.ticker, state)
     is Destination.ReportClassic -> reportTopBar(destination.reportId, destination.ticker, state)
     else -> ShellTopBar.Back
@@ -651,6 +652,7 @@ internal fun titleOf(destination: Destination): String = when (destination) {
     // You's page carries its own "You" headline; the bar only closes it (no repeated words, rubric V3).
     Destination.You, is Destination.YouPage -> ""
     Destination.Search -> "Search"
+    Destination.TodayCalendar -> TodayPageCopy.CALENDAR
     else -> ""
 }
 

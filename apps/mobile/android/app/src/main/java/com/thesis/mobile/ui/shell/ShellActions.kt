@@ -4,6 +4,7 @@ import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.MessageAction
 import com.thesis.mobile.ui.navigation.ShellTab
 
@@ -138,6 +139,14 @@ interface ShellActions {
     fun onDismissResumeCard() {}
 
     // ---- Today
+
+    /** `GET /v1/today` again: news, results dates and the calendar. */
+    fun onRefreshToday() {}
+    fun onOpenTodayCalendar() {}
+    fun onOpenTodayStory() {}
+
+    /** Sets or removes the 08:00 message on the day of [reminder]. */
+    fun onSetReminder(reminder: TodayReminder, on: Boolean) {}
 
     fun onRefreshPulse() {}
     fun onSelectMacroRange(days: Int) {}

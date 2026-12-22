@@ -26,10 +26,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.thesis.mobile.preview.fixtures.HomeState
 import com.thesis.mobile.preview.fixtures.PulseState
 import com.thesis.mobile.preview.fixtures.TodayDigest
-import com.thesis.mobile.preview.fixtures.TodayHome
 import com.thesis.mobile.preview.fixtures.TodayPulse
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.TodayCopy
@@ -71,136 +69,6 @@ class TodaySemanticsTest {
         val results = mutableListOf<TextLayoutResult>()
         performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         return results.single()
-    }
-
-    // ---- Home ----------------------------------------------------------------------------------------------------
-
-    @Test
-    fun homeTargetsHeadingsAndRoles() {
-        set { TodayHome(HomeState.Loaded) }
-        rule.assertAllTouchTargetsAtLeast()
-        rule.onNodeWithText("Stocks rose for a third day", substring = true).assertIsHeading()
-        rule.onNodeWithText("1 of your names changed state since your last visit").assertIsHeading()
-        rule.onNodeWithText(TodayCopy.NAMES_ACTION).assertRole(Role.Button)
-        rule.onNodeWithText("NVDA").assertRole(Role.Button)
-    }
-
-    // The morning line at 360 dp, 1.0x and 2.0x (the headline is capped at 1.3x): shortened at a clause, never cut
-    // mid-word, never ellipsized.
-    @Test fun theMorningLineFitsTwoLinesAt360() = assertMorningLineFits(1f)
-
-    @Test fun theMorningLineFitsTwoLinesAt360And2x() = assertMorningLineFits(2f)
-
-    private fun assertMorningLineFits(scale: Float) {
-        set(widthDp = 360, heightDp = 780, fontScale = scale) { TodayHome(HomeState.Loaded) }
-        val node = rule.onNodeWithText("Stocks rose for a third day", substring = true)
-        val text = node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("")
-        assertFalse("\"$text\" overflows at ${scale}x", node.textLayout().hasVisualOverflow)
-        assertTrue("\"$text\" at ${scale}x", text.endsWith("."))
-        assertFalse(text, text.contains("…"))
-    }
-
-    @Test
-    fun theMacroCardRetriesMacroStressAndNotThePulse() {
-        var pulse = 0
-        var macro = 0
-        set { TodayHome(HomeState.Error, onRetryPulse = { pulse++ }, onRetryMacro = { macro++ }) }
-        // The name rows' reasons take up to two lines, so the macro card can start below the test window.
-        rule.onAllNodesWithText(KitCopy.TRY_AGAIN)[0].performScrollTo().performClick()
-        assertEquals(1, macro)
-        assertEquals(0, pulse)
-    }
-
-    @Test
-    fun yourNamesStartsAboveTheFoldOnA360By780Phone() {
-        // As the reader sees it: under the status bar (24 dp) and the shell's root bar.
-        set(widthDp = 360, heightDp = 780) { TodayHome(HomeState.Loaded, padding = PaddingValues(top = 24.dp + ThesisSpace.topBar)) }
-        val headline = rule.onNodeWithText("1 of your names changed state since your last visit").getUnclippedBoundsInRoot()
-        assertTrue("names headline ends at ${headline.bottom}", headline.bottom < 780.dp)
-        val firstRow = rule.onNodeWithText("NVDA").getUnclippedBoundsInRoot()
-        assertTrue("first name row starts at ${firstRow.top}", firstRow.top < 780.dp)
-    }
-
-    // The reason line is the row's content: whole (or cut at a clause) at every size, never ellipsized (rubric A4).
-    @Test fun nameReasonsAreWholeAt412() = assertReasonsWhole(412, 1f)
-
-    @Test fun nameReasonsAreWholeAt360() = assertReasonsWhole(360, 1f)
-
-    // At 1.3x a one-sentence reason does not fit one line beside a two-character caption ("Customer concentration
-    // rose again." needs about 292 dp of 278): Home passes `TickerRow(line2MaxLines = 2)` and measures for two lines.
-    @Test fun nameReasonsAreWholeAt412And1_3x() = assertReasonsWhole(412, 1.3f)
-
-    @Test fun nameReasonsAreWholeAt360And1_3x() = assertReasonsWhole(360, 1.3f)
-
-    private fun assertReasonsWhole(widthDp: Int, scale: Float) {
-        set(widthDp = widthDp, heightDp = 915, fontScale = scale) { TodayHome(HomeState.Loaded) }
-        val starts = listOf("Customer concentration", "Services margin", "Retail operating", "Search revenue")
-        starts.forEach { start ->
-            rule.onNode(vertical).performScrollToNode(hasText(start, substring = true))
-            val node = rule.onNodeWithText(start, substring = true, useUnmergedTree = true)
-            val text = node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("")
-            // The row's Text is ellipsized (1 line up to 1.3x, 2 above): a cut shows as an ellipsized line or lines
-            // that do not fit. (`didOverflowWidth` is not a signal here: a weighted Text reports its layout width.)
-            val layout = node.textLayout()
-            val ellipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
-            assertFalse("\"$text\" is cut at $widthDp dp, ${scale}x", ellipsized || layout.didOverflowHeight)
-            assertTrue("\"$text\" at $widthDp dp, ${scale}x", text.endsWith("."))
-        }
-    }
-
-    @Test
-    fun anEarlierIssueIsNeverLabelledToday() {
-        set { TodayHome(HomeState.PreviousIssue) }
-        // The earlier issue's tape is dated, never captioned as this morning's (the tape is read as one description).
-        rule.onNodeWithContentDescription(TodayCopy.tapeCaption(null, null, "Fri 20 Nov"), substring = true).assertExists()
-        rule.onNodeWithContentDescription("Pre-market tape", substring = true).assertDoesNotExist()
-        val kicker = TodayCopy.datedPulseKicker("Mon 23 Nov").uppercase()
-        rule.onNode(vertical).performScrollToNode(hasText(kicker))
-        rule.onNodeWithText(kicker).assertExists()
-        rule.onNodeWithText(TodayCopy.PULSE_KICKER.uppercase()).assertDoesNotExist()
-    }
-
-    @Test
-    fun aLateIssueSaysSoRatherThanAPassedTime() {
-        // The fixture clock is 07:15 and the issue was due by 06:30.
-        set { TodayHome(HomeState.Empty) }
-        rule.onNode(vertical).performScrollToNode(hasText(TodayCopy.runningLate("06:30")))
-        rule.onNodeWithText(TodayCopy.runningLate("06:30")).assertExists()
-        rule.onNodeWithText(TodayCopy.expectedBy("06:30")).assertDoesNotExist()
-    }
-
-    @Test
-    fun homeTapsOpenTheNameAndThePulseChapter() {
-        var opened: String? = null
-        var chapter: ChapterKind? = null
-        set { TodayHome(HomeState.Loaded, onOpenName = { opened = it }, onOpenPulseAt = { chapter = it }) }
-        rule.onNodeWithText("MSFT").performClick()
-        assertEquals("MSFT", opened)
-        rule.onNode(vertical).performScrollToNode(hasText(TodayCopy.CHAPTER_CHANGED, substring = true))
-        rule.onNodeWithText(TodayCopy.CHAPTER_CHANGED, substring = true).performClick()
-        assertEquals(ChapterKind.Changed, chapter)
-    }
-
-    @Test
-    fun homeEmptyOffersToAddAName() {
-        var manage = 0
-        set { TodayHome(HomeState.Empty, onManageNames = { manage++ }) }
-        rule.assertAllTouchTargetsAtLeast()
-        rule.onNodeWithText(TodayCopy.NO_NAMES).assertExists()
-        rule.onNodeWithText(TodayCopy.ADD_NAME).performClick()
-        assertEquals(1, manage)
-        // 07:15 with the issue due by 06:30: the title says it is late, never "arrives before the open".
-        rule.onNode(vertical).performScrollToNode(hasText(TodayCopy.NO_PULSE_LATE))
-        rule.onNodeWithText(TodayCopy.NO_PULSE_LATE).assertExists()
-        rule.onNodeWithText(TodayCopy.NO_PULSE).assertDoesNotExist()
-    }
-
-    @Test
-    fun homeErrorsAreAnnounced() {
-        set { TodayHome(HomeState.Error) }
-        rule.assertAllTouchTargetsAtLeast()
-        val live = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes()
-        assertTrue("no live region on Home's error states", live.isNotEmpty())
     }
 
     // ---- Pulse ---------------------------------------------------------------------------------------------------
