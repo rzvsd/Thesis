@@ -58,10 +58,10 @@ def test_sources_are_official_feeds_plus_headline_only_publishers() -> None:
         "wsj-world": "headline_link_only",
     }
     assert all(source.url.startswith("https://") for source in news_ingest.APPROVED_SOURCES)
-    # The owner can leave publisher feeds out with one setting.
-    official_only = news_ingest.active_sources({"NEWS_PUBLISHER_HEADLINES": "false"})
-    assert [source.key for source in official_only] == SOURCE_KEYS[:5]
-    assert len(news_ingest.active_sources({})) == 7
+    # Publisher feeds need the owner's word that they are licensed. The workflow's old default "true" is not that.
+    for setting in ({}, {"NEWS_PUBLISHER_HEADLINES": "false"}, {"NEWS_PUBLISHER_HEADLINES": "true"}):
+        assert [source.key for source in news_ingest.active_sources(setting)] == SOURCE_KEYS[:5]
+    assert len(news_ingest.active_sources({"NEWS_PUBLISHER_HEADLINES": "licensed"})) == 7
 
 
 def test_fixture_day_reads_every_source_and_keeps_headlines_only() -> None:

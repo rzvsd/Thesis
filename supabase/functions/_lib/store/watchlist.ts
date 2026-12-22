@@ -1,5 +1,6 @@
 // Watchlist rows (app.watchlists, M1). SQL from PostgresStore in apps/product-api.
 import { db, newId, nowIso } from "./common.ts";
+import { pricesLicensed } from "./price_licence.ts";
 
 export async function listWatchlistTickers(userId: string): Promise<string[]> {
   const rows = await db()`
@@ -40,6 +41,7 @@ export async function listWatchlistPrices(
   userId: string,
   asOf: Date = new Date(),
 ): Promise<WatchlistPrice[]> {
+  if (!pricesLicensed()) return [];
   const day = asOf.toISOString().slice(0, 10);
   const rows = await db()`
     select w.ticker, p.close, p.market_date::text as market_date, p.provider,

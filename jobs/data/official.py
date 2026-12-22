@@ -3,7 +3,7 @@
 Copied from apps/data-openbb/src/service.py (keep tested logic):
 _official_source_reference, _build_canonical_event, the macro registry and default
 fixture, the fixture loaders, and OpenBBLiveClient.fetch_official_company_truth (SEC EDGAR).
-Live official macro was already the deterministic default fixture in the old service.
+Live macro numbers come from official_live.py (Treasury, BLS); the made-up default is for tests and fixture mode.
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from typing import Any, Callable, Mapping
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from official_live import fetch_text as fetch_official_text
+from official_live import official_readings
 from retry import RateLimiter
 from schema_check import validate_schema
 from source_common import (
@@ -276,10 +278,8 @@ def official_company_default_fixture(ticker: str, ciks: Mapping[str, str]) -> di
 
 
 def official_macro_default_fixture(*, as_of: str | None = None) -> dict[str, Any]:
+    """Made-up numbers for tests and fixture mode. Never used live."""
     replay_as_of = _resolved_as_of_date(as_of)
-    retrieved_at = iso_timestamp()
-    observations: list[dict[str, Any]] = []
-    events: list[dict[str, Any]] = []
     values_by_key = {
         "TREASURY_DAILY_10Y": 4.18,
         "TREASURY_DAILY_2Y": 4.83,
@@ -289,10 +289,37 @@ def official_macro_default_fixture(*, as_of: str | None = None) -> dict[str, Any
         "EIA_WTI_SPOT": 79.42,
     }
     period_by_key = {"BEA_REAL_GDP": _quarter_period_for_iso_date(replay_as_of)}
+    return _macro_payload(replay_as_of, values_by_key, period_by_key, {}, fixture=True)
 
+
+def live_official_macro(*, as_of: str | None = None, fetch: Callable[[str], str] = fetch_official_text) -> dict[str, Any]:
+    """The same payload with real numbers (official_live.py). What could not be read is marked missing."""
+    replay_as_of = _resolved_as_of_date(as_of)
+    readings = official_readings(replay_as_of, fetch)
+    return _macro_payload(
+        replay_as_of,
+        {key: reading.value for key, reading in readings.items()},
+        {key: reading.period for key, reading in readings.items()},
+        {key: reading.unit for key, reading in readings.items()},
+        fixture=False,
+    )
+
+
+def _macro_payload(
+    replay_as_of: str,
+    values_by_key: Mapping[str, float],
+    period_by_key: Mapping[str, str],
+    unit_by_key: Mapping[str, str],
+    *,
+    fixture: bool,
+) -> dict[str, Any]:
+    retrieved_at = iso_timestamp()
+    observations: list[dict[str, Any]] = []
+    events: list[dict[str, Any]] = []
     for item in OFFICIAL_MACRO_REGISTRY:
         registry_id = str(item["registry_id"])
         period = period_by_key.get(registry_id, replay_as_of)
+        unit = unit_by_key.get(registry_id, item["unit"])
         source = official_source_reference(
             source_id=registry_id,
             source_family=item["source_family"],
@@ -308,19 +335,21 @@ def official_macro_default_fixture(*, as_of: str | None = None) -> dict[str, Any
         missing_fields = []
         if value is None:
             missing_fields.append(
-                missing_field("value", "source_unavailable", f"{registry_id} has no fixture value.", source_id=registry_id)
+                missing_field("value", "source_unavailable", f"{item['source_name']} could not be read.", source_id=registry_id)
             )
         observations.append(
             {
                 "registry_id": registry_id,
                 "value": value,
-                "unit": item["unit"],
+                "unit": unit,
                 "period": period,
                 "category": item["category"],
                 "retrieval": retrieval,
                 "missing_fields": missing_fields,
             }
         )
+        if value is None and not fixture:
+            continue  # nothing was published as far as we know
         events.append(
             build_canonical_event(
                 event_id=f"official-macro-{registry_id.lower()}-{period.lower()}",
@@ -336,9 +365,9 @@ def official_macro_default_fixture(*, as_of: str | None = None) -> dict[str, Any
                 metadata={
                     "registry_id": registry_id,
                     "category": item["category"],
-                    "unit": item["unit"],
+                    "unit": unit,
                     "period": period,
-                    "fixture": True,
+                    "fixture": fixture,
                 },
             )
         )
@@ -550,13 +579,15 @@ def official_company_response(
     return success_response(data=payload, provider=OFFICIAL_COMPANY_PROVIDER, retrieved_at=str(payload["retrieved_at"]))
 
 
-def official_macro_response(*, as_of: str | None = None, env: Mapping[str, str] | None = None) -> dict[str, Any]:
+def official_macro_response(
+    *, as_of: str | None = None, env: Mapping[str, str] | None = None, fetch: Callable[[str], str] = fetch_official_text
+) -> dict[str, Any]:
     """The body of the old GET /v1/official/macro?scope=daily (&as_of=...)."""
     normalized_as_of = normalize_iso_date(as_of)
     if fixture_mode(env):
         payload = fixture_official_macro_payload(as_of=normalized_as_of)
     else:
-        payload = official_macro_default_fixture(as_of=normalized_as_of)
+        payload = live_official_macro(as_of=normalized_as_of, fetch=fetch)
     return success_response(data=payload, provider=OFFICIAL_MACRO_PROVIDER, retrieved_at=str(payload["retrieved_at"]))
 
 

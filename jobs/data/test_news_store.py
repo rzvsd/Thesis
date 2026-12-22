@@ -18,7 +18,11 @@ from api_client import ApiClient
 from fake_api import make_client
 from retry import RetryPolicy
 
-LIVE_ENV = {"DATA_OPENBB_FIXTURE_MODE": "false", "MARKET_PULSE_TICKERS": "AAPL"}
+LIVE_ENV = {
+    "DATA_OPENBB_FIXTURE_MODE": "false",
+    "MARKET_PULSE_TICKERS": "AAPL",
+    "NEWS_PUBLISHER_HEADLINES": "licensed",
+}
 NOW = datetime(2026, 3, 13, 12, 0, tzinfo=timezone.utc)
 
 

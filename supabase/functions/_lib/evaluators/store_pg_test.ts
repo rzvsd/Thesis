@@ -43,7 +43,9 @@ Deno.test("ticker lists are cast through text", async () => {
   );
   const { sql, queries } = fakeSql([[{ ticker: "AAPL", close: "283.10", market_date: "2026-12-01" }]]);
   const store = new PostgresEvaluatorStore(sql);
-  const out = await store.latestClosePrices({ tickers: ["aapl"], asOfDate: "2026-12-02", maxAgeDays: 7 });
+  Deno.env.set("PRICE_DISPLAY_LICENSED", "true");
+  const out = await store.latestClosePrices({ tickers: ["aapl"], asOfDate: "2026-12-02", maxAgeDays: 7 })
+    .finally(() => Deno.env.delete("PRICE_DISPLAY_LICENSED"));
   assertEquals(out.get("AAPL"), 283.1);
   assertStringIncludes(queries[0]!.text, "jsonb_array_elements_text($1::text::jsonb)");
 });
