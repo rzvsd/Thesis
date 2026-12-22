@@ -44,7 +44,8 @@ val stageAppSources by tasks.registering(Sync::class) {
         include("com/thesis/mobile/ui/**", "com/thesis/mobile/model/**")
         // Pure-Kotlin helpers outside ui/model that the app's JVM unit tests cover.
         include("com/thesis/mobile/offline/OfflineJsonCodec.kt", "com/thesis/mobile/launch/LaunchDestinationResolver.kt",
-            "com/thesis/mobile/data/DeviceIdentity.kt", "com/thesis/mobile/network/ProductApiException.kt")
+            "com/thesis/mobile/data/DeviceIdentity.kt",
+            "com/thesis/mobile/data/SessionTokens.kt", "com/thesis/mobile/network/ProductApiException.kt")
         exclude(*androidOnlyFiles.toTypedArray())
         exclude(*androidOnlyDirs.toTypedArray())
     }

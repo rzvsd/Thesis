@@ -57,7 +57,14 @@ Deno.test({
       };
       await pgCompanySecStore.save(full);
       assertEquals(await pgCompanySecStore.get("ZZSEC"), full);
+      // Read for somebody's screen is not told to the followers: due until the sweep says so, and again later.
+      assertEquals((await pgFollowStore.dueTickers(now, 500)).includes("ZZSEC"), true);
+      await pgFollowStore.markChecked("ZZSEC", now);
       assertEquals((await pgFollowStore.dueTickers(now, 500)).includes("ZZSEC"), false);
+      await pgCompanySecStore.save(full);
+      assertEquals((await pgFollowStore.dueTickers(now, 500)).includes("ZZSEC"), false);
+      const later = new Date(Date.parse(now) + 1000).toISOString();
+      assertEquals((await pgFollowStore.dueTickers(later, 500)).includes("ZZSEC"), true);
 
       await saveCompanyNote(user, "ZZSEC", "one");
       await saveCompanyNote(user, "ZZSEC", "two");

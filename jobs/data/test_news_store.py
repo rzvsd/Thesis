@@ -146,6 +146,20 @@ def test_pulse_window_is_fresh_headlines_plus_what_the_store_holds() -> None:
     news_ingest.validate_response(merged)
 
 
+def test_stored_publisher_headlines_stay_out_of_the_pulse_without_a_licence() -> None:
+    official = article("https://example.test/a", "Fed holds rates", "2026-03-13T08:15:00Z")
+    publisher = {**article("https://example.test/w", "Stocks slip", "2026-03-12T16:00:00Z"), "source_key": "wsj-markets"}
+    fresh = {"ok": True, "data": [], "error_flag": False, "provider": "approved-sources", "sources": []}
+    window = ("2026-03-12T10:30:00.000Z", "2026-03-13T10:31:00.000Z")
+
+    def titles(env: dict[str, str]) -> list[str]:
+        client, _ = make_client(lambda method, path, body: (200, {"stored": 0, "items": [official, publisher]}))
+        return [item["title"] for item in news_store.with_stored_news(client, fresh, *window, env=env)["data"]]
+
+    assert titles({}) == ["Fed holds rates"]
+    assert titles({"NEWS_PUBLISHER_HEADLINES": "licensed"}) == ["Fed holds rates", "Stocks slip"]
+
+
 def test_pulse_uses_stored_headlines_when_the_fresh_read_was_an_outage() -> None:
     earlier = article("https://example.test/b", "Seen at noon yesterday", "2026-03-12T16:00:00Z")
     outage = {"ok": False, "data": [], "error_flag": True, "error_code": "PROVIDER_OUTAGE",

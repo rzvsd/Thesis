@@ -134,7 +134,9 @@ data class NameDetailView(
     val isLoading: Boolean = false,
     /** Key numbers and filings from the SEC, for any company; null until they load. */
     val company: CompanyFactsView? = null,
-    val companyLoad: CompanyLoad = CompanyLoad.Idle
+    val companyLoad: CompanyLoad = CompanyLoad.Idle,
+    /** The user's company note could not be read, so whether there is one is not known: it must not be written over. */
+    val companyNoteUnread: Boolean = false
 )
 
 /** The load of [NameDetailView.company]: Idle also when it is done, or when Thesis does not know the company. */

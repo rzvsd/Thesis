@@ -1,8 +1,8 @@
 // Reads a company from the SEC and keeps the shared copy fresh. Filings are read again after `maxAgeMs`; the numbers
-// (a large file) only when a new annual or quarterly report is out.
+// (a large file) only when a new or corrected annual or quarterly report is out.
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
-import { companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
+import { carriesNumbers, companyNameFrom, filingsFrom } from "./filings.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import type { CompanySecRow, CompanySecStore } from "./store.ts";
 
@@ -52,7 +52,7 @@ export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: numb
       numbersAccession: cached?.numbersAccession ?? null,
       numbersFetchedAt: cached?.numbersFetchedAt ?? null,
     };
-    const report = filings.find((f) => isPeriodic(f.form));
+    const report = filings.find((f) => carriesNumbers(f.form));
     if (numbersNeeded(row, report, nowMs)) {
       try {
         row.keyNumbers = keyNumbersFrom(await d.sec.companyFacts(cik)) ?? row.keyNumbers;

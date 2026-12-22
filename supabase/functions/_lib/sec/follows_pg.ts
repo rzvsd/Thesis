@@ -11,10 +11,13 @@ export const pgFollowStore: FollowStore = {
           on r.symbol = w.ticker and r.is_supported = true and r.listing_status = 'active'
          and r.raw_payload->>'cik' is not null
         left join company_sec c on c.ticker = w.ticker
-       where c.ticker is null or c.filings_fetched_at < ${before}
-       order by c.filings_fetched_at asc nulls first, w.ticker asc
+       where c.alerts_checked_at is null or c.alerts_checked_at < ${before}
+       order by c.alerts_checked_at asc nulls first, w.ticker asc
        limit ${limit}`;
     return rows.map((row) => String(row.ticker));
+  },
+  async markChecked(ticker, at) {
+    await db()`update company_sec set alerts_checked_at = ${at} where ticker = ${ticker}`;
   },
   async followers(ticker) {
     const rows =

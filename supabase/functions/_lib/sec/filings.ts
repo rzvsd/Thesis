@@ -41,19 +41,32 @@ const PERIODIC: Record<string, string> = {
   "20-F": "Annual report (20-F)",
   "40-F": "Annual report (40-F)",
 };
+// A correction to a yearly or quarterly report. It can change the numbers, so it is listed and they are read again.
+const AMENDED: Record<string, string> = {
+  "10-K/A": "Corrected annual report (10-K/A)",
+  "10-Q/A": "Corrected quarterly report (10-Q/A)",
+  "20-F/A": "Corrected annual report (20-F/A)",
+  "40-F/A": "Corrected annual report (40-F/A)",
+};
 const MAX_FILINGS = 30;
 
 export function isPeriodic(form: string): boolean {
   return form in PERIODIC;
 }
 
-// 6-K is listed but never alerted: foreign companies file one for almost anything.
+// The key numbers may differ after this filing.
+export function carriesNumbers(form: string): boolean {
+  return isPeriodic(form) || form in AMENDED;
+}
+
+// 6-K is listed but never alerted: foreign companies file one for almost anything. Nor are corrections: most only add
+// a missing part.
 export function isAlertWorthy(filing: CompanyFiling): boolean {
   return isPeriodic(filing.form) || filing.form === "8-K";
 }
 
 export function filingTitle(form: string, items: string): string | undefined {
-  if (PERIODIC[form]) return PERIODIC[form];
+  if (PERIODIC[form] ?? AMENDED[form]) return PERIODIC[form] ?? AMENDED[form];
   if (form === "6-K") return "Report by a foreign company (6-K)";
   if (form !== "8-K" && form !== "8-K/A") return undefined;
   const labels = items.split(",").map((code) => ITEMS[code.trim()]).filter((label) => label !== undefined);

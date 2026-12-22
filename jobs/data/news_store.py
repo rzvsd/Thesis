@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 
 from api_client import ApiClient, ApiError
 from joblog import log
+from news_ingest import APPROVED_SOURCES, active_sources
 from retry import DeadlineExceeded, RetryableError
 
 INGEST_ROUTE = "/internal/news/ingest"
@@ -42,14 +43,22 @@ def read_news(api: ApiClient, since: str, until: str) -> list[dict[str, Any]]:
     return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
 
+def without_unlicensed(items: list[dict[str, Any]], env: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The items without those of the approved feeds that are switched off now (publisher headlines)."""
+    active = {source.key for source in active_sources(env)}
+    off = {source.key for source in APPROVED_SOURCES} - active
+    return [item for item in items if item.get("source_key") not in off]
+
+
 def with_stored_news(
-    api: ApiClient, fresh: Mapping[str, Any], window_start: str, window_end: str
+    api: ApiClient, fresh: Mapping[str, Any], window_start: str, window_end: str, env: Mapping[str, str] | None = None
 ) -> dict[str, Any]:
     """The news envelope for a Pulse issue: what was just read plus what earlier fetches stored for the window.
 
     A feed shows only its newest items, and the fetch at Pulse time can fail. So the fresh headlines are stored
     first, then the whole window is read back. If the store cannot be reached the fresh envelope is used as is.
     If the fresh read was an outage but the store holds headlines for the window, those are used.
+    A stored headline of a publisher we have no licence for (now) stays out, as in the fresh read.
 
     The store calls run on their own short time budget (STORE_BUDGET_SECONDS). The caller's step budget starts
     again afterwards, whatever happened here.
@@ -62,7 +71,7 @@ def with_stored_news(
     try:
         if fresh_ok or sources:
             post_news(api, fresh_items, sources)
-        stored_items = read_news(api, window_start, window_end)
+        stored_items = without_unlicensed(read_news(api, window_start, window_end), env)
     except (ApiError, RetryableError, DeadlineExceeded) as error:
         log("WARN", "News store unavailable; using the fresh headlines only", error_type=type(error).__name__)
         return envelope

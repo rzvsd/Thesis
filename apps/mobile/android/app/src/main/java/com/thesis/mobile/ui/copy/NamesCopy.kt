@@ -266,7 +266,8 @@ object NamesCopy {
      * The section's conclusion: which report carries the latest note ("Last written on the FY2026 report"), so a
      * newest report without a note reads at a glance: by the report's filing period, else its date.
      */
-    fun notesHeadline(written: Boolean, filing: String?, date: String?, onCompany: Boolean = false): String = when {
+    fun notesHeadline(written: Boolean, filing: String?, date: String?, onCompany: Boolean = false, unread: Boolean = false): String = when {
+        unread -> CompanyCopy.NOTE_UNREAD_TITLE
         !written -> "Nothing written yet"
         onCompany -> CompanyCopy.lastWritten(date)
         filing != null -> "Last written on the $filing report"
