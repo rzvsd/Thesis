@@ -1,0 +1,67 @@
+package com.thesis.mobile.model
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CompanyFactsParserTest {
+
+    private val answer = """
+        {"data":{"ticker":"msft","company_name":"MICROSOFT CORP","exchange":"Nasdaq","sec_unavailable":false,
+        "updated_at":"2026-12-22T09:00:00Z","source":"SEC EDGAR",
+        "key_numbers":{"currency":"USD","years":[
+          {"fiscal_year":2026,"period_end":"2026-06-30","revenue":300,"net_income":100,"operating_income":null,
+           "operating_cash_flow":120,"free_cash_flow":70,"cash":30,"total_assets":600,"equity":400,"eps_diluted":13.5},
+          {"fiscal_year":2025,"period_end":"2025-06-30","revenue":250,"net_income":90}],
+          "quarter":{"period_end":"2026-09-30","revenue":80,"revenue_year_ago":70,"net_income":null,"net_income_year_ago":null}},
+        "filings":[
+          {"accession":"0000789019-26-000001","form":"10-Q","title":"Quarterly report (10-Q)","accepted_at":"2026-10-29T20:05:00.000Z","period_end":"2026-09-30","url":"https://www.sec.gov/Archives/edgar/data/789019/a.htm"},
+          {"accession":"x","form":"8-K","title":"Elsewhere","accepted_at":"2026-10-29T20:05:00.000Z","url":"https://example.com/a.htm"}]}}
+    """
+
+    @Test
+    fun `reads the figures oldest year first and keeps a missing one missing`() {
+        val facts = CompanyFactsParser.parse(JSONObject(answer))!!
+        assertEquals("MSFT", facts.ticker)
+        assertEquals("MICROSOFT CORP", facts.companyName)
+        val numbers = facts.keyNumbers!!
+        assertEquals(listOf(2025, 2026), numbers.years.map { it.fiscalYear })
+        assertEquals(300.0, numbers.years.last().revenue!!, 0.0)
+        assertNull(numbers.years.last().operatingIncome)
+        assertNull(numbers.years.first().cash)
+        assertNull(numbers.quarter!!.netIncome)
+    }
+
+    @Test
+    fun `only filings on the SEC site are kept`() {
+        assertEquals(listOf("10-Q"), CompanyFactsParser.parse(JSONObject(answer))!!.filings.map { it.form })
+    }
+
+    @Test
+    fun `a company with nothing yet reads as empty, not as zero`() {
+        val facts = CompanyFactsParser.parse(
+            JSONObject("""{"data":{"ticker":"ABC","company_name":null,"key_numbers":null,"filings":[],"sec_unavailable":true}}"""),
+        )!!
+        assertNull(facts.companyName)
+        assertNull(facts.keyNumbers)
+        assertTrue(facts.secUnavailable)
+        assertNull(CompanyFactsParser.parse(JSONObject("{}")))
+    }
+
+    @Test
+    fun `company notes are keyed by company, apart from report ids`() {
+        val notes = CompanyFactsParser.parseNotes(
+            JSONObject("""{"data":[{"ticker":"JPM","content":"Watch deposits","updated_at":"2026-12-20T10:00:00Z"}]}"""),
+        )
+        assertEquals(listOf("company:JPM"), notes.map { it.reportId })
+        assertEquals("JPM", companyNoteTicker(notes.single().reportId))
+        assertNull(companyNoteTicker("rep-1"))
+        assertFalse(isCompanyNoteKey("rep-1"))
+        val none = CompanyFactsParser.parseNote(JSONObject("""{"data":{"ticker":"JPM","content":"","updated_at":null}}"""))!!
+        assertEquals("", none.text)
+        assertNull(none.updatedAt)
+    }
+}

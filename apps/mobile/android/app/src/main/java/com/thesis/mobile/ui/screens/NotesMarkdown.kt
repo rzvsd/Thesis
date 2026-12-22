@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.isCompanyNoteKey
 import com.thesis.mobile.ui.format.Fmt
 import java.time.Instant
 import java.time.LocalDate
@@ -76,7 +77,7 @@ object NotesMarkdown {
     /** "FY2025 report · 24 Nov 2026"; without a period "Report · 24 Nov 2026"; without a date the period alone. */
     private fun headingOf(note: NoteTrailEntry, zone: ZoneId): String {
         val period = note.filingPeriod?.trim()?.takeIf { it.isNotEmpty() }
-        val report = if (period != null) "$period report" else "Report"
+        val report = if (isCompanyNoteKey(note.reportId)) "Company note" else if (period != null) "$period report" else "Report"
         val date = instantOf(note)?.atZone(zone)?.toLocalDate()?.format(DateFormat)
         return if (date != null) "$report · $date" else report
     }

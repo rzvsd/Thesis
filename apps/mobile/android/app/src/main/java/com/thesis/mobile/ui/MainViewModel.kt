@@ -23,7 +23,10 @@ import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.NameDetailView
+import com.thesis.mobile.model.CompanyFactsView
+import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.companyNoteTicker
 import com.thesis.mobile.model.NotificationPreferenceView
 import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.RecoveryCode
@@ -135,6 +138,10 @@ class MainViewModel(
 
     /** Report ids whose summary read failed this session; not fetched again on every history refresh. */
     private val summaryRefetchFailed = mutableSetOf<String>()
+
+    /** Key numbers and filings by ticker, read this session; a page opened again shows them while they refresh. */
+    private val companyFacts = mutableMapOf<String, CompanyFactsView>()
+    private val companyLoads = mutableMapOf<String, CompanyLoad>()
     private var tickerSuggestJob: Job? = null
 
     private var observer: ((UiState) -> Unit)? = null
@@ -1152,6 +1159,7 @@ class MainViewModel(
             publish(state.copy(reportHistory = reports, reportHistoryLoaded = true, historyLoadError = null))
             refreshHeldNameDetail()
             loadReportSummaries()
+            syncCompanyNotes()
             allNotes()
         }
     }
@@ -2838,6 +2846,7 @@ class MainViewModel(
      * [UiState.allNotes]. True once the server has it; no snackbar (the block's footer says Saved).
      */
     suspend fun saveNoteFor(reportId: String, text: String): Boolean {
+        companyNoteTicker(reportId)?.let { return saveCompanyNote(it, text) }
         var saved: ReportNoteView? = null
         val error = runAuthorizedWithRefresh {
             saved = client.saveReportNote(state.apiBaseUrl, requireTokens().accessToken, reportId, text)
@@ -2854,6 +2863,25 @@ class MainViewModel(
         }
         // As saveReportNote: a report with a note is kept for offline reading.
         runCatchingNonCancellation { cacheStore.setDeepDiveNotePinned(reportId, note.content.isNotBlank()) }
+        publishCachedNotes(ticker)
+        return true
+    }
+
+    /** [saveNoteFor] for the user's note on the company itself; an empty [text] removes it. */
+    private suspend fun saveCompanyNote(ticker: String, text: String): Boolean {
+        var saved: NoteTrailEntry? = null
+        val error = runAuthorizedWithRefresh {
+            saved = client.saveCompanyNote(state.apiBaseUrl, requireTokens().accessToken, ticker, text)
+        }
+        val note = saved
+        if (error != null || note == null) return false
+        runCatchingNonCancellation { cacheStore.cacheCompanyNote(note) }
+        publishCachedNotes(ticker)
+        return true
+    }
+
+    /** After a note was saved: the trail of [ticker] (on its Name page too) and [UiState.allNotes], from the cache. */
+    private suspend fun publishCachedNotes(ticker: String?) {
         if (ticker != null) {
             val trail = runCatchingNonCancellation { cacheStore.getNotesTrail(ticker) }.getOrNull()
             if (trail != null) {
@@ -2863,7 +2891,13 @@ class MainViewModel(
         }
         val notes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrNull()
         if (notes != null) publish(state.copy(allNotes = notes))
-        return true
+    }
+
+    /** The user's company notes from the server into the cache (a new phone starts without any). */
+    private suspend fun syncCompanyNotes() {
+        runCatchingNonCancellation {
+            cacheStore.replaceCompanyNotes(client.getCompanyNotes(state.apiBaseUrl, requireTokens().accessToken))
+        }
     }
 
     override fun onResumeLastViewed(report: LastViewedReport) {
@@ -2993,6 +3027,7 @@ class MainViewModel(
     /** Fills [UiState.nameDetail] for [ticker]: snapshot, delta, latest report summary, notes trail, alerts. */
     fun openName(ticker: String) {
         val symbol = ticker.trim().uppercase().ifBlank { return }
+        loadCompany(symbol)
         publish(state.copy(nameDetail = nameDetailFor(symbol, null, state.notesTrails[symbol].orEmpty(), loading = true)))
         viewModelScope.launch {
             val reportId = nameReportId(symbol)
@@ -3037,8 +3072,41 @@ class MainViewModel(
                 alert.relatedTickers.any { it.equals(symbol, ignoreCase = true) }
         },
         reports = state.reportHistory.filter { it.ticker.equals(symbol, ignoreCase = true) },
-        isLoading = loading
+        isLoading = loading,
+        company = companyFacts[symbol],
+        companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle
     )
+
+    /** Loads [symbol]'s key numbers and filings and puts them on its Name page. One load at a time per company. */
+    private fun loadCompany(symbol: String) {
+        if (companyLoads[symbol] == CompanyLoad.Loading) return
+        companyLoads[symbol] = CompanyLoad.Loading
+        viewModelScope.launch {
+            var facts: CompanyFactsView? = null
+            val error = runAuthorizedWithRefresh {
+                facts = client.getCompany(state.apiBaseUrl, requireTokens().accessToken, symbol)
+            }
+            facts?.let { companyFacts[symbol] = it }
+            val unknown = error is ProductApiException && error.code == 404
+            companyLoads[symbol] = if (error == null || unknown) CompanyLoad.Idle else CompanyLoad.Failed
+            publishCompany(symbol)
+        }
+    }
+
+    private fun publishCompany(symbol: String) {
+        val held = state.nameDetail?.takeIf { it.ticker == symbol } ?: return
+        publish(
+            state.copy(
+                nameDetail = held.copy(company = companyFacts[symbol], companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle)
+            )
+        )
+    }
+
+    override fun onRetryCompany(ticker: String) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        loadCompany(symbol)
+        publishCompany(symbol)
+    }
 
     /**
      * Rebuilds the held [UiState.nameDetail] after its inputs changed (snapshots, history, alerts): the page reads
@@ -3081,6 +3149,9 @@ class MainViewModel(
                 // The ticker comes from the history row: the report itself may not be cached.
                 cacheStore.cacheReportNote(item.reportId, note, ticker = symbol)
             }
+        }
+        runAuthorizedWithRefresh {
+            cacheStore.cacheCompanyNote(client.getCompanyNote(state.apiBaseUrl, requireTokens().accessToken, symbol))
         }
         val trail = runCatchingNonCancellation { cacheStore.getNotesTrail(symbol) }.getOrDefault(emptyList())
         publish(state.copy(notesTrails = state.notesTrails + (symbol to trail)))

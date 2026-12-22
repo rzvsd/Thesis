@@ -63,11 +63,12 @@ import com.thesis.mobile.model.FinancialHistoryRowView
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportSummaryView
+import com.thesis.mobile.model.companyNoteKey
+import com.thesis.mobile.model.isCompanyNoteKey
 import com.thesis.mobile.ui.charts.kit.Timeline
 import com.thesis.mobile.ui.charts.kit.TimelineItem
 import com.thesis.mobile.ui.charts.kit.TimelineState
 import com.thesis.mobile.ui.components.ActionRow
-import com.thesis.mobile.ui.components.Callout
 import com.thesis.mobile.ui.components.CompareColumn
 import com.thesis.mobile.ui.components.CompareRow
 import com.thesis.mobile.ui.components.CompareTable
@@ -107,6 +108,7 @@ import com.thesis.mobile.ui.components.ThesisTopBar
 import com.thesis.mobile.ui.components.rememberNoteAutosave
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.components.rowGroupSegment
+import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.ScoreCopy
@@ -148,7 +150,10 @@ data class NameNote(
     val atMs: Long?,
     val text: String,
     val verdict: String?,
-)
+) {
+    /** Your note on the company itself, not on a report of it. */
+    val onCompany: Boolean get() = isCompanyNoteKey(reportId)
+}
 
 /** Deep Dives of [ticker] in the job history: other report kinds and reports without a ticker are not this name's. */
 fun deepDivesOf(reports: List<ReportHistoryItem>, ticker: String): List<ReportHistoryItem> =
@@ -172,7 +177,7 @@ fun currentReportId(detail: NameDetailView): String? {
         ?: deepDivesOf(detail.reports, ticker)
             .maxByOrNull { parseMs(it.createdAt) ?: 0L }?.reportId?.ifBlank { null }
         ?: detail.notesTrail
-            .filter { it.reportId.isNotBlank() && (it.ticker == null || it.ticker.trim().equals(ticker, ignoreCase = true)) }
+            .filter { it.reportId.isNotBlank() && !isCompanyNoteKey(it.reportId) && (it.ticker == null || it.ticker.trim().equals(ticker, ignoreCase = true)) }
             .maxByOrNull { parseMs(it.updatedAt) ?: 0L }?.reportId
 }
 
@@ -199,6 +204,7 @@ internal fun sameReportKind(a: String?, b: String?): Boolean = a == null || b ==
  * Every report of the ticker with your note on it (5.11 item 6), newest first: the current report heads the list,
  * then by report date (newest first, undated last, then by id so the order is stable). Reports without a note
  * appear with an empty text, so the newest report always has its editor and older notes can be carried forward.
+ * Without any report the one entry is your note on the company; once a report exists that note joins the older ones.
  */
 fun nameNotes(detail: NameDetailView): List<NameNote> {
     val ticker = detail.ticker.trim().uppercase()
@@ -209,7 +215,8 @@ fun nameNotes(detail: NameDetailView): List<NameNote> {
     val ids = LinkedHashSet<String>().apply {
         current?.let(::add)
         reports.forEach { add(it.reportId) }
-        notes.forEach { add(it.reportId) }
+        notes.forEach { if (!isCompanyNoteKey(it.reportId) || it.text.isNotBlank()) add(it.reportId) }
+        if (isEmpty()) add(companyNoteKey(ticker))
     }.filter { it.isNotBlank() }
     val merged = ids.map { id ->
         val note = notes.firstOrNull { it.reportId == id }
@@ -219,7 +226,7 @@ fun nameNotes(detail: NameDetailView): List<NameNote> {
             reportId = id,
             // The report's own summary first: a note cached under an older reading of the report must not relabel it.
             filing = fromSummary?.filingPeriod?.ifBlank { null } ?: note?.filingPeriod?.ifBlank { null },
-            atMs = parseMs(report?.createdAt) ?: parseMs(fromSummary?.generatedAt) ?: parseMs(note?.updatedAt),
+            atMs = parseMs(report?.createdAt) ?: parseMs(fromSummary?.generatedAt) ?: parseMs(note?.updatedAt)?.takeUnless { isCompanyNoteKey(id) && note?.text.isNullOrBlank() },
             text = note?.text.orEmpty(),
             verdict = if (fromSummary != null) fromSummary.verdict?.ifBlank { null } else note?.verdict?.ifBlank { null },
         )
@@ -630,6 +637,8 @@ fun NameScreen(
     warRoomLive: Boolean = false,
     focusNote: Boolean = false,
     onRetry: () -> Unit = {},
+    /** Loads the company's key numbers and filings again after they failed. */
+    onRetryCompany: () -> Unit = {},
     onFollowChange: (Boolean) -> Unit = {},
     onOpenReport: (reportId: String) -> Unit = {},
     onOpenReportChange: (reportId: String, change: Int) -> Unit = { id, _ -> onOpenReport(id) },
@@ -671,6 +680,7 @@ fun NameScreen(
     val figures = remember(detail?.summary) { detail?.summary?.annualHistory?.let(::filingsFigures) }
     val title = companyName?.trim()?.ifBlank { null }
         ?: detail?.summary?.companyName?.trim()?.ifBlank { null }
+        ?: detail?.company?.companyName
         ?: symbol
     val loading = detail == null && error == null
     val clock = rememberNow(now, detail)
@@ -757,6 +767,7 @@ fun NameScreen(
                     onOpenWarRoom = onOpenWarRoom,
                     onSeeAlerts = onSeeAlerts,
                     onCompareReports = onCompareReports,
+                    onRetryCompany = onRetryCompany,
                 )
             }
         }
@@ -1033,6 +1044,7 @@ private fun NameBody(
     onOpenWarRoom: (String) -> Unit,
     onSeeAlerts: (() -> Unit)?,
     onCompareReports: (String, String) -> Unit,
+    onRetryCompany: () -> Unit,
 ) {
     val fmt = LocalFmt.current
     val zone = ZoneId.systemDefault()
@@ -1112,6 +1124,12 @@ private fun NameBody(
         }
     }
 
+    // ---- Key numbers from the SEC: until a Deep Dive brings its own figures.
+    if (figures == null && showsCompanyNumbers(detail.company, detail.companyLoad)) {
+        Spacer(Modifier.height(ThesisSpace.sectionGapData))
+        CompanyNumbersSection(detail.company, detail.companyLoad, onSource = onSource, onRetry = onRetryCompany)
+    }
+
     // ---- Report card (item 5)
     Spacer(Modifier.height(ThesisSpace.sectionGapData))
     ReportCard(detail = detail, action = action, notes = notes, onOpenReport = onOpenReport, onBuildReport = onBuildReport)
@@ -1122,7 +1140,7 @@ private fun NameBody(
     NotesSection(
         ticker = ticker,
         notes = notes,
-        reportCount = notes.size,
+        reportCount = notes.count { !it.onCompany },
         // The trail arrives after the cached detail (MainViewModel.openName): no editor until it has, so an empty
         // draft never hides, then overwrites, the stored note.
         loading = detail.isLoading,
@@ -1144,6 +1162,13 @@ private fun NameBody(
             live = warRoomLive,
             onClick = { onOpenWarRoom(warRoomId) },
         )
+    }
+
+    // ---- Latest filings
+    val filings = detail.company?.filings.orEmpty()
+    if (filings.isNotEmpty()) {
+        Spacer(Modifier.height(ThesisSpace.sectionGapData))
+        CompanyFilingsSection(filings, zone)
     }
 
     // ---- Conviction journal (item 8)
@@ -1410,19 +1435,16 @@ private fun NotesSection(
             written = lastWritten != null,
             filing = lastWritten?.filing,
             date = lastWritten?.atMs?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) },
+            onCompany = lastWritten?.onCompany == true,
         ),
-        deck = NamesCopy.notesDeck(written, reportCount),
+        deck = if (reportCount == 0) CompanyCopy.NOTE_CAPTION else NamesCopy.notesDeck(written, reportCount),
     )
     Spacer(Modifier.height(ThesisSpace.l))
     if (loading) {
         SkeletonCard()
         return
     }
-    val newest = notes.firstOrNull()
-    if (newest == null) {
-        Callout(NamesCopy.NOTES_NEED_REPORT)
-        return
-    }
+    val newest = notes.firstOrNull() ?: return
     // The draft follows the stored note until the user types: a note that arrives (or changes on the server)
     // while the editor still shows the last stored text replaces it; an edit in progress is never overwritten.
     var draft by rememberSaveable(newest.reportId) { mutableStateOf(newest.text) }
@@ -1451,8 +1473,9 @@ private fun NotesSection(
     val entries = notes.mapIndexed { i, n ->
         NoteEntry(
             key = n.reportId,
-            filing = n.filing ?: NamesCopy.DEEP_DIVE,
-            date = n.atMs?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) } ?: Fmt.NOT_DISCLOSED,
+            filing = if (n.onCompany) CompanyCopy.NOTE else n.filing ?: NamesCopy.DEEP_DIVE,
+            date = n.atMs?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) }
+                ?: if (n.onCompany) CompanyCopy.NOTE_UNDATED else Fmt.NOT_DISCLOSED,
             text = if (i == 0) draft else n.text,
             // The Report card right above carries the current report's verdict (its title): not again here.
             verdict = n.verdict.takeUnless { i == 0 && n.reportId == currentReportId },

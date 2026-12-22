@@ -108,6 +108,9 @@ interface ShellActions {
     /** A `Name(ticker)` entry is on screen but `UiState.nameDetail` holds another ticker (restore, pager, pop). */
     fun onEnsureName(ticker: String) {}
 
+    /** Loads the key numbers and filings of the Name page showing [ticker] again. */
+    fun onRetryCompany(ticker: String) {}
+
     /** Pushes `CompareNames(tickers)` (at most four, the table's limit) and loads each name's latest report. */
     fun onOpenCompareNames(tickers: List<String>) {}
 
@@ -172,7 +175,7 @@ interface ShellActions {
     fun onLoadNotesTrail(ticker: String) {}
 
     /**
-     * Saves [text] as the note of [reportId] (any report, not only the open one): true once the server has it. Name's
+     * Saves [text] as the note of [reportId] (any report, or a company by its `companyNoteKey`): true once the server has it. Name's
      * NoteBlock autosave; no snackbar (the block's footer says Saved).
      */
     suspend fun onSaveNoteFor(reportId: String, text: String): Boolean = false

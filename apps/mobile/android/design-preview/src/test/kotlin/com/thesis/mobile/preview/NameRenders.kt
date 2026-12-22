@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
+import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.preview.fixtures.NamesFixtures
 import com.thesis.mobile.ui.screens.LocalNameSeed
@@ -70,6 +71,21 @@ class NameRenders {
     @Test fun fullReduced() { renderScreen("name-full-reduced", reducedMotion = true) { Name() } }
 
     @Test fun fullPage() { renderScreen("name-full-page", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Name() } }
+
+    /** A company without a Deep Dive: figures and filings from the SEC, and a note of its own. */
+    @Test fun company() { renderScreen("name-company", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Name(NamesFixtures.detailCompany) } }
+
+    @Test fun companyLarge() {
+        renderScreen("name-company-2x", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP, fontScale = 2f, themes = listOf(PreviewTheme.entries.first())) {
+            Name(NamesFixtures.detailCompany)
+        }
+    }
+
+    @Test fun companyFailed() {
+        renderScreen("name-company-failed", themes = listOf(PreviewTheme.entries.first())) {
+            Name(NamesFixtures.detailNoReport.copy(companyLoad = CompanyLoad.Failed))
+        }
+    }
 
     @Test fun fullPageYears() {
         renderScreen("name-full-page-years", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP, themes = listOf(PreviewTheme.entries.first())) {

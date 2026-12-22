@@ -5,7 +5,7 @@ package com.thesis.mobile.model
  * snapshot history and report summaries. Built from data the API already returns; no new backend.
  */
 
-/** One report's note in a ticker's dated trail (newest first). */
+/** A note in a ticker's dated trail (newest first): on one report, or on the company ([companyNoteKey]). */
 data class NoteTrailEntry(
     val reportId: String,
     val ticker: String?,
@@ -131,8 +131,14 @@ data class NameDetailView(
     val notesTrail: List<NoteTrailEntry>,
     val alerts: List<AlertLedgerItemView>,
     val reports: List<ReportHistoryItem>,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    /** Key numbers and filings from the SEC, for any company; null until they load. */
+    val company: CompanyFactsView? = null,
+    val companyLoad: CompanyLoad = CompanyLoad.Idle
 )
+
+/** The load of [NameDetailView.company]: Idle also when it is done, or when Thesis does not know the company. */
+enum class CompanyLoad { Idle, Loading, Failed }
 
 /** Two reports side by side ("then vs now" or two names). */
 data class CompareReportsState(
