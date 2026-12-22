@@ -12,8 +12,8 @@ const DAY = 86_400_000;
 const NEWS_DAYS = 7;
 const MAX_NEWS = 5;
 export const MAX_COMPANIES = 30;
-// The SEC's numbers file is megabytes: a few companies per call, and the app calls again for the rest.
-export const READS_PER_CALL = 4;
+// The SEC's numbers file is megabytes: one part of the list per call, and the app calls again for the next part.
+export const PART_SIZE = 4;
 
 export interface TodayNews {
   kind: NewsKind;
@@ -25,7 +25,7 @@ export interface TodayNews {
 export interface TodayCompany {
   ticker: string;
   name: string;
-  // Not read yet: ask again.
+  // Not read yet: it comes with a later part.
   pending: boolean;
   news: TodayNews[];
   last_results: string | null;
@@ -36,7 +36,8 @@ export interface TodayCompany {
 export interface TodayAnswer {
   as_of: string;
   calendar_until: string;
-  more: boolean;
+  // Companies of a later part are due to be read again: call with ?part= this number. null: all done.
+  next_part: number | null;
   companies: TodayCompany[];
   events: TodayEvent[];
 }
@@ -46,33 +47,28 @@ export interface TodayDeps extends CompanyDeps {
   maxAgeMs: number;
 }
 
-export async function buildToday(d: TodayDeps, userId: string): Promise<TodayAnswer> {
+export async function buildToday(d: TodayDeps, userId: string, part = 0): Promise<TodayAnswer> {
   const now = d.now();
   const tickers = (await d.followed(userId)).slice(0, MAX_COMPANIES);
   const held = await Promise.all(tickers.map((ticker) => d.store.get(ticker)));
-  const age = (row?: CompanySecRow) => row ? now.getTime() - Date.parse(row.filingsFetchedAt) : Infinity;
-  const due = tickers.map((ticker, i) => ({
-    ticker,
-    i,
-    age: held[i]?.resultsDates ? age(held[i]) : Infinity,
-  }))
-    .filter((t) => t.age >= d.maxAgeMs)
-    .sort((a, b) => b.age - a.age);
+  const isDue = (row?: CompanySecRow) =>
+    !row?.resultsDates || now.getTime() - Date.parse(row.filingsFetchedAt) >= d.maxAgeMs;
+  const partOf = (i: number) => Math.floor(i / PART_SIZE);
+  // Parts go by place in the list, so a company the SEC cannot give never keeps the others waiting.
+  const later = tickers.map((_, i) => i).filter((i) => partOf(i) > part && isDue(held[i]));
+  const nextPart = later.length > 0 ? partOf(later[0]) : null;
 
-  // Known names for companies the SEC could not give, or that wait for the next call.
   const names = new Map<string, string>();
-  const waiting = new Set<string>();
-  await Promise.all(due.map(async ({ ticker, i }, order) => {
-    if (order < READS_PER_CALL) {
+  await Promise.all(tickers.map(async (ticker, i) => {
+    if (partOf(i) === part && isDue(held[i])) {
       const read = await readCompany(d, ticker, d.maxAgeMs);
-      if (read.kind === "unknown") return;
-      names.set(ticker, read.name);
-      held[i] = read.row ?? held[i];
-      return;
+      if (read.kind === "found") {
+        names.set(ticker, read.name);
+        held[i] = read.row ?? held[i];
+      }
+    } else if (!held[i]) {
+      names.set(ticker, (await d.store.company(ticker))?.name ?? ticker);
     }
-    if (held[i]?.resultsDates) return;
-    waiting.add(ticker);
-    if (!held[i]) names.set(ticker, (await d.store.company(ticker))?.name ?? ticker);
   }));
 
   const since = new Date(now.getTime() - NEWS_DAYS * DAY).toISOString();
@@ -85,7 +81,7 @@ export async function buildToday(d: TodayDeps, userId: string): Promise<TodayAns
     return {
       ticker,
       name,
-      pending: waiting.has(ticker),
+      pending: partOf(i) > part && !row?.resultsDates,
       news: (row?.filings ?? []).filter((f) => isNews(f) && f.accepted_at >= since).slice(0, MAX_NEWS)
         .map((f) => ({ ...filingWords(f), accepted_at: f.accepted_at, url: f.url })),
       last_results: dates[0] ?? null,
@@ -97,7 +93,7 @@ export async function buildToday(d: TodayDeps, userId: string): Promise<TodayAns
   return {
     as_of: now.toISOString(),
     calendar_until: CALENDAR_UNTIL,
-    more: waiting.size > 0,
+    next_part: nextPart,
     companies,
     events,
   };

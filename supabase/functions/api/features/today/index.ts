@@ -6,7 +6,7 @@ import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
 import { listWatchlistTickers } from "../../../_lib/store/watchlist.ts";
 import { buildToday, type TodayDeps } from "../../../_lib/today/today.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
-import { generalLimit, type Limiter } from "../user/http.ts";
+import { generalLimit, type Limiter, validationFailed } from "../user/http.ts";
 
 const DEFAULT_REFRESH_HOURS = 6;
 
@@ -22,10 +22,12 @@ function pgDeps(): TodayDeps {
 }
 
 export function todayRoutes(given?: TodayDeps, limit: Limiter = generalLimit): Route[] {
-  const today = async ({ req, auth }: RouteContext) => {
+  const today = async ({ req, url, auth }: RouteContext) => {
     const limited = await limit(req, "/v1/today");
     if (limited) return limited;
-    return json({ data: await buildToday(given ?? pgDeps(), auth.userId!) });
+    const part = Number(url.searchParams.get("part") ?? 0);
+    if (!Number.isInteger(part) || part < 0) return validationFailed("part must be a whole number.");
+    return json({ data: await buildToday(given ?? pgDeps(), auth.userId!, part) });
   };
   return [{ method: "GET", path: "/v1/today", auth: "user", handler: today }];
 }

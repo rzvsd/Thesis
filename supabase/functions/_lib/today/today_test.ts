@@ -5,7 +5,7 @@ import type { CompanySecRow } from "../sec/store.ts";
 import { instantIn, sharedEvents } from "./calendar.ts";
 import { CALENDAR, CALENDAR_UNTIL } from "./calendar_data.ts";
 import { filingWords, plainName } from "./company_words.ts";
-import { buildToday, READS_PER_CALL, type TodayDeps } from "./today.ts";
+import { buildToday, PART_SIZE, type TodayDeps } from "./today.ts";
 
 const NOW = new Date("2026-12-22T20:00:00Z");
 
@@ -137,7 +137,7 @@ function setup(tickers: string[]) {
 
 Deno.test("today: news and results of followed companies next to the shared dates", async () => {
   const out = await buildToday(setup(["MSFT"]).deps, "u1");
-  assertEquals(out.more, false);
+  assertEquals(out.next_part, null);
   assertEquals(out.companies[0].name, "Microsoft");
   assertEquals(out.companies[0].news.map((n) => n.did), [
     "told investors about a director or officer change",
@@ -148,18 +148,39 @@ Deno.test("today: news and results of followed companies next to the shared date
   assert(out.events.some((e) => e.id === "fed-notes:2026-12-30"));
 });
 
-Deno.test("today: a long list is read in parts; nothing followed still has dates", async () => {
+Deno.test("today: a long list is read in parts, new and out of date companies alike", async () => {
   const t = setup(["A", "B", "C", "D", "E", "F"]);
   const first = await buildToday(t.deps, "u1");
-  assertEquals([first.more, first.companies.filter((c) => c.pending).length, t.reads()], [
-    true,
-    6 - READS_PER_CALL,
-    READS_PER_CALL,
+  assertEquals([first.next_part, first.companies.filter((c) => c.pending).length, t.reads()], [
+    1,
+    2,
+    PART_SIZE,
   ]);
-  const second = await buildToday(t.deps, "u1");
-  assertEquals([second.more, second.companies.some((c) => c.pending), t.reads()], [false, false, 6]);
+  const second = await buildToday(t.deps, "u1", 1);
+  assertEquals([second.next_part, second.companies.some((c) => c.pending), t.reads()], [null, false, 6]);
+  // All fresh: nothing is read and nothing is left.
+  assertEquals([(await buildToday(t.deps, "u1")).next_part, t.reads()], [null, 6]);
+  // All out of date: shown as they are, and the later part is still asked for.
+  t.deps.maxAgeMs = 0;
+  const old = await buildToday(t.deps, "u1");
+  assertEquals([old.next_part, old.companies.some((c) => c.pending), t.reads()], [1, false, 10]);
+});
+
+Deno.test("today: companies the SEC does not know never keep the others waiting", async () => {
+  const t = setup(["N1", "N2", "N3", "N4", "MSFT"]);
+  const known = t.deps.store.company;
+  t.deps.store.company = async (ticker) => {
+    const found = await known(ticker);
+    return ticker.startsWith("N") && found ? { ...found, cik: undefined } : found;
+  };
+  assertEquals((await buildToday(t.deps, "u1")).next_part, 1);
+  const second = await buildToday(t.deps, "u1", 1);
+  assertEquals([second.next_part, second.companies[4].next_results?.date], [null, "2027-01-27"]);
+});
+
+Deno.test("today: with nothing followed there are still dates", async () => {
   const none = await buildToday(setup([]).deps, "u1");
-  assertEquals([none.companies.length, none.events.length > 0], [0, true]);
+  assertEquals([none.companies.length, none.next_part, none.events.length > 0], [0, null, true]);
 });
 
 Deno.test("today: the SEC being down leaves the page standing", async () => {
@@ -167,5 +188,5 @@ Deno.test("today: the SEC being down leaves the page standing", async () => {
   const { SecError } = await import("../sec/client.ts");
   t.deps.sec.submissions = () => Promise.reject(new SecError(503));
   const out = await buildToday(t.deps, "u1");
-  assertEquals([out.companies[0].pending, out.companies[0].next_results, out.more], [false, null, false]);
+  assertEquals([out.companies[0].pending, out.companies[0].next_results, out.next_part], [false, null, null]);
 });
