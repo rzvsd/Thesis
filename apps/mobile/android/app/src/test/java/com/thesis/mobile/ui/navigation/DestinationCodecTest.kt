@@ -18,6 +18,8 @@ class DestinationCodecTest {
         Destination.Pulse(chapter = "macro"),
         Destination.Pulse("2026-11-24", chapter = "names"),
         Destination.MacroStress,
+        Destination.TodayCalendar,
+        Destination.TodayStory,
         Destination.WeeklyDigest(),
         Destination.WeeklyDigest("2026-11-23"),
         Destination.Name("AAPL"),
@@ -80,6 +82,8 @@ class DestinationCodecTest {
         Destination.Inbox -> "inbox"
         is Destination.Pulse -> "pulse"
         Destination.MacroStress -> "macro"
+        Destination.TodayCalendar -> "today-calendar"
+        Destination.TodayStory -> "today-story"
         is Destination.WeeklyDigest -> "digest"
         is Destination.Name -> "name"
         is Destination.Report -> "report"
@@ -95,7 +99,7 @@ class DestinationCodecTest {
         Destination.Search -> "search"
     }
 
-    private val kindCount = 19
+    private val kindCount = 21
 
     @Test
     fun everyDestinationClassIsCovered() {

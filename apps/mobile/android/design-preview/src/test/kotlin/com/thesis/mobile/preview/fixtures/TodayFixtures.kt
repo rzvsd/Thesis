@@ -1,6 +1,5 @@
 package com.thesis.mobile.preview.fixtures
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -24,7 +23,6 @@ import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.motion.EntranceRegistry
 import com.thesis.mobile.ui.motion.ProvideEntranceScope
-import com.thesis.mobile.ui.screens.HomeScreen
 import com.thesis.mobile.ui.screens.PulseScreen
 import com.thesis.mobile.ui.screens.WeeklyDigestScreen
 import com.thesis.mobile.ui.today.ChapterKind
@@ -313,63 +311,6 @@ private fun FreshEntrances(scope: String, content: @Composable () -> Unit) {
 }
 
 // ---- Screen states ----------------------------------------------------------------------------------------------------
-
-enum class HomeState { Loaded, Loading, Empty, Error, Offline, PreviousIssue }
-
-@Composable
-fun TodayHome(
-    state: HomeState = HomeState.Loaded,
-    padding: PaddingValues = PaddingValues(),
-    onOpenName: (String) -> Unit = {},
-    onManageNames: () -> Unit = {},
-    onOpenPulseAt: (ChapterKind) -> Unit = {},
-    onRetryPulse: () -> Unit = {},
-    onRetryMacro: () -> Unit = {},
-) = TodayLocals {
-    FreshEntrances("today-home") { TodayHomeContent(state, padding, onOpenName, onManageNames, onOpenPulseAt, onRetryPulse, onRetryMacro) }
-}
-
-@Composable
-private fun TodayHomeContent(
-    state: HomeState,
-    padding: PaddingValues,
-    onOpenName: (String) -> Unit,
-    onManageNames: () -> Unit,
-    onOpenPulseAt: (ChapterKind) -> Unit,
-    onRetryPulse: () -> Unit,
-    onRetryMacro: () -> Unit,
-) {
-    val f = TodayFixtures
-    val loaded = state == HomeState.Loaded || state == HomeState.Offline || state == HomeState.PreviousIssue
-    HomeScreen(
-        pulse = when {
-            state == HomeState.PreviousIssue -> f.previousPulse
-            loaded -> f.richPulse
-            else -> null
-        },
-        pulseLoadedFromCache = state == HomeState.Offline,
-        sentimentCurrent = if (loaded) f.sentimentCurrent else null,
-        sentimentHistory = if (loaded) f.sentimentHistory else emptyList(),
-        sentimentError = if (state == HomeState.Error) "HTTP 503" else null,
-        watchlist = if (state == HomeState.Empty) emptyList() else f.watchlist,
-        monitorSnapshots = if (loaded || state == HomeState.Error) f.snapshots else emptyList(),
-        morningBriefing = if (loaded) f.morningBriefing else null,
-        padding = padding,
-        pulseError = if (state == HomeState.Error) "HTTP 503" else null,
-        onManageNames = onManageNames,
-        onRetryPulse = onRetryPulse,
-        onOpenMacroStressDashboard = {},
-        onOpenPulseBrief = {},
-        refreshing = state == HomeState.Loading,
-        snapshotDeltas = if (loaded) f.deltas else emptyMap(),
-        notedTickers = f.noted,
-        onOpenName = onOpenName,
-        onOpenPulseAt = onOpenPulseAt,
-        pulseExpectedAt = if (state == HomeState.Empty) f.pulseDue else null,
-        onRetryMacro = onRetryMacro,
-        pulseFailure = if (state == HomeState.Offline) RefreshFailureKind.OFFLINE else null,
-    )
-}
 
 enum class PulseState { Loaded, Real, Loading, Empty, Error, Exporting, Stale, Offline }
 

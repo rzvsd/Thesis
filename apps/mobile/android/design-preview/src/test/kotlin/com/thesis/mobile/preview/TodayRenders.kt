@@ -1,43 +1,19 @@
 package com.thesis.mobile.preview
 
-import com.thesis.mobile.preview.fixtures.HomeState
 import com.thesis.mobile.preview.fixtures.PulseState
 import com.thesis.mobile.preview.fixtures.TodayDigest
-import com.thesis.mobile.preview.fixtures.TodayHome
 import com.thesis.mobile.preview.fixtures.TodayPulse
 import com.thesis.mobile.ui.today.ChapterKind
 import org.junit.Test
 
 /**
- * Renders of the Today screens (WP-A, section 6.0 rule 6): Home, the Pulse brief and the Weekly digest in every
+ * Renders of the screens behind Today (WP-A, section 6.0 rule 6; Today itself: TodayPageRenders): the Pulse brief and the Weekly digest in every
  * state, dark and light, plus 1.3x, 2.0x, the 360 dp phone and a full page. Fixed clock (Tue 24 Nov 2026, 07:15
  * New York). Run: render.sh '^today-'
  */
 class TodayRenders {
 
     private val full = PhoneSpec.FULL_PAGE_HEIGHT_DP
-
-    // ---- Home --------------------------------------------------------------------------------------------------
-
-    @Test fun homeLoaded() { renderScreen("today-home-loaded") { TodayHome(HomeState.Loaded) } }
-    @Test fun homeLoading() { renderScreen("today-home-loading") { TodayHome(HomeState.Loading) } }
-    @Test fun homeEmpty() { renderScreen("today-home-empty") { TodayHome(HomeState.Empty) } }
-    @Test fun homeError() { renderScreen("today-home-error") { TodayHome(HomeState.Error) } }
-    @Test fun homeOffline() { renderScreen("today-home-offline") { TodayHome(HomeState.Offline) } }
-    @Test fun homePreviousIssue() { renderScreen("today-home-previous-issue", heightDp = full, glow = false) { TodayHome(HomeState.PreviousIssue) } }
-    @Test fun homeScale13() { renderScreen("today-home-1_3x", fontScale = 1.3f, glow = false) { TodayHome() } }
-    @Test fun homeScale20() { renderScreen("today-home-2_0x", fontScale = 2.0f, glow = false) { TodayHome() } }
-    @Test fun homeNarrow() { renderScreen("today-home-360", widthDp = PhoneSpec.NARROW_WIDTH_DP, heightDp = 780, glow = false) { TodayHome() } }
-    @Test fun homeNarrow20() { renderScreen("today-home-360-2_0x", widthDp = PhoneSpec.NARROW_WIDTH_DP, heightDp = 780, fontScale = 2.0f, glow = false) { TodayHome() } }
-    @Test fun homeFull() { renderScreen("today-home-full", heightDp = full, glow = false) { TodayHome() } }
-
-    // Motion (M1, M3): the first-open stagger at 0, 150, 250 and 400 ms (each fixture has its own entrance registry, so
-    // the stagger plays in every render), and reduced motion (no stagger, nothing lost).
-    @Test fun homeStagger0() { renderScreen("today-home-stagger-000", settleMs = 0, themes = listOf(PreviewTheme.DARK), glow = false) { TodayHome() } }
-    @Test fun homeStagger150() { renderScreen("today-home-stagger-150", settleMs = 150, themes = listOf(PreviewTheme.DARK), glow = false) { TodayHome() } }
-    @Test fun homeStagger250() { renderScreen("today-home-stagger-250", settleMs = 250, themes = listOf(PreviewTheme.DARK), glow = false) { TodayHome() } }
-    @Test fun homeStagger400() { renderScreen("today-home-stagger-400", settleMs = 400, themes = listOf(PreviewTheme.DARK), glow = false) { TodayHome() } }
-    @Test fun homeReduced() { renderScreen("today-home-reduced", settleMs = 150, reducedMotion = true, themes = listOf(PreviewTheme.DARK), glow = false) { TodayHome() } }
 
     // ---- Pulse -------------------------------------------------------------------------------------------------
 

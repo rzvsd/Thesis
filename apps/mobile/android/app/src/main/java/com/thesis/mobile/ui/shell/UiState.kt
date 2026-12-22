@@ -28,6 +28,7 @@ import com.thesis.mobile.model.SentimentSnapshotView
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
+import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.ui.screens.AddFailure
@@ -92,6 +93,13 @@ data class UiState(
     val isRunningScenarioStress: Boolean = false,
     val scenarioResult: ScenarioResultView? = null,
     val isRunningScenario: Boolean = false,
+    /** The Today page; the phone's last copy until the server answers. */
+    val today: TodayView? = null,
+    val isTodayRefreshing: Boolean = false,
+    /** The last Today load failed ([today] may still hold an older copy). */
+    val todayFailed: Boolean = false,
+    /** Ids of the dates this phone reminds of. */
+    val todayReminders: Set<String> = emptySet(),
     val pulseReport: PulseReportView? = null,
     val pulseLoadedFromCache: Boolean = false,
     val pulseError: String? = null,

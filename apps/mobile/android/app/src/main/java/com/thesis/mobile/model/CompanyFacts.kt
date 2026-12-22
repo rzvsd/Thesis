@@ -89,7 +89,7 @@ object CompanyFactsParser {
         )
     }
 
-    private fun keyNumbers(o: JSONObject): CompanyKeyNumbersView? {
+    internal fun keyNumbers(o: JSONObject): CompanyKeyNumbersView? {
         val years = o.optJSONArray("years").objects().mapNotNull { y ->
             val year = y.optInt("fiscal_year", 0).takeIf { it > 0 } ?: return@mapNotNull null
             CompanyYearView(

@@ -33,7 +33,9 @@ import com.thesis.mobile.ui.screens.DeepDiveScreen
 import com.thesis.mobile.ui.screens.DeepDiveWebPageAccess
 import com.thesis.mobile.ui.screens.HistoryFilter
 import com.thesis.mobile.ui.screens.HistoryScreen
-import com.thesis.mobile.ui.screens.HomeScreen
+import com.thesis.mobile.ui.screens.TodayCalendarScreen
+import com.thesis.mobile.ui.screens.TodayScreen
+import com.thesis.mobile.ui.screens.TodayStoryScreen
 import com.thesis.mobile.ui.screens.InboxScreen
 import com.thesis.mobile.ui.screens.MacroStressScreen
 import com.thesis.mobile.ui.screens.NameAnchor
@@ -114,6 +116,24 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
                 initialChapter = destination.chapter?.let { name -> ChapterKind.entries.firstOrNull { it.name == name } }
             )
         }
+        Destination.TodayCalendar -> TodayCalendarScreen(
+            view = state.today,
+            failed = state.todayFailed,
+            reminders = state.todayReminders,
+            padding = padding,
+            onRefresh = actions::onRefreshToday,
+            onSetReminder = actions::onSetReminder,
+            onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) },
+        )
+        Destination.TodayStory -> TodayStoryScreen(
+            view = state.today,
+            failed = state.todayFailed,
+            reminders = state.todayReminders,
+            padding = padding,
+            onRefresh = actions::onRefreshToday,
+            onSetReminder = actions::onSetReminder,
+            onClose = { actions.onBack() },
+        )
         Destination.MacroStress -> MacroStressScreen(
             current = state.sentimentCurrent,
             history = state.sentimentHistory,
@@ -693,30 +713,20 @@ private fun ShellContentScope.TodayRoot(padding: PaddingValues) {
 
 @Composable
 private fun ShellContentScope.TodayHome(padding: PaddingValues) {
-    HomeScreen(
-        pulse = state.pulseReport,
-        pulseLoadedFromCache = state.pulseLoadedFromCache,
-        sentimentCurrent = state.sentimentCurrent,
-        sentimentHistory = state.sentimentHistory,
-        sentimentError = state.sentimentError,
-        watchlist = state.watchlist,
-        monitorSnapshots = state.monitorSnapshots,
-        morningBriefing = state.alertLedger.firstOrNull { it.notificationType == "morning_exception_briefing" },
+    TodayScreen(
+        view = state.today,
+        refreshing = state.isTodayRefreshing,
+        failed = state.todayFailed,
+        reminders = state.todayReminders,
         padding = padding,
-        pulseError = state.pulseError,
-        onManageNames = { actions.onSelectTab(com.thesis.mobile.ui.navigation.ShellTab.Names) },
-        onRetryPulse = actions::onRefreshPulse,
-        onOpenMacroStressDashboard = actions::onOpenMacroStress,
-        onOpenPulseBrief = { actions.onOpenPulse(null) },
-        onOpenMorningBriefing = actions::onOpenAlert,
-        refreshing = state.isPulseRefreshing || state.isMacroRefreshing,
-        snapshotDeltas = state.snapshotDeltas,
-        notedTickers = state.allNotes.filter { it.text.isNotBlank() }.mapNotNull { it.ticker?.trim()?.uppercase() }.toSet(),
-        onOpenNameFrom = { ticker, bounds -> navigator.pushFrom(bounds) { actions.onOpenNameIn(ticker, null, null) } },
-        onOpenPulseAt = { chapter -> actions.onOpenPulseAt(chapter.name) },
-        onRetryMacro = actions::onRefreshMacro,
-        pulseFailure = state.pulseFailureKind,
-        onAddName = actions::onOpenNamesToAdd
+        onRefresh = actions::onRefreshToday,
+        onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) },
+        onOpenNames = { actions.onSelectTab(com.thesis.mobile.ui.navigation.ShellTab.Names) },
+        onAddName = actions::onOpenNamesToAdd,
+        onOpenCalendar = actions::onOpenTodayCalendar,
+        onOpenStory = actions::onOpenTodayStory,
+        onOpenPulse = { actions.onOpenPulse(null) },
+        onSetReminder = actions::onSetReminder,
     )
 }
 

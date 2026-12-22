@@ -7,7 +7,8 @@ import com.thesis.mobile.model.SectionView
 import com.thesis.mobile.ui.screens.DeepDiveLoadingScreen
 import com.thesis.mobile.ui.screens.DeepDiveScreen
 import com.thesis.mobile.ui.screens.HistoryScreen
-import com.thesis.mobile.ui.screens.HomeScreen
+import com.thesis.mobile.preview.fixtures.TodayPageFixtures
+import com.thesis.mobile.preview.fixtures.TodayPagePreview
 import com.thesis.mobile.ui.screens.InboxScreen
 import com.thesis.mobile.ui.screens.NamesScreen
 import com.thesis.mobile.ui.screens.OnboardingScreen
@@ -155,11 +156,5 @@ class ScreenSmokeRenders {
 
 @androidx.compose.runtime.Composable
 private fun HomeEmpty() {
-    HomeScreen(
-        pulse = null, pulseLoadedFromCache = false, sentimentCurrent = null,
-        sentimentHistory = emptyList(), sentimentError = null, watchlist = listOf("AAPL", "MSFT", "NVDA"),
-        monitorSnapshots = emptyList(), padding = PaddingValues(),
-        onManageNames = {}, onRetryPulse = {}, onOpenMacroStressDashboard = {},
-        onOpenPulseBrief = {},
-    )
+    TodayPagePreview(TodayPageFixtures.noCompanies)
 }

@@ -58,7 +58,6 @@ import com.thesis.mobile.ui.motion.staggeredEntrance
 import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.preview.fixtures.ShellFixtures
 import com.thesis.mobile.ui.platform.PreviewBack
-import com.thesis.mobile.ui.screens.HomeScreen
 import com.thesis.mobile.ui.copy.TodayCopy
 import com.thesis.mobile.preview.fixtures.TodayFixtures
 import com.thesis.mobile.preview.fixtures.TodayLocals
@@ -594,43 +593,6 @@ class MotionBehaviourTest {
         change { issue = "issue-2" } // and a later refresh never staggers either
         repeat(20) {
             assertEquals("frame $it", red.toArgb(), rule.onNodeWithTag("header").centre().toArgb())
-            rule.mainClock.advanceTimeByFrame()
-        }
-    }
-
-    @Test
-    fun homeKeepsItsBlocksWhenThePulseIssueLoadsAfterTheFirstPaint() {
-        var pulse by mutableStateOf<PulseReportView?>(null)
-        rule.mainClock.autoAdvance = false
-        theme {
-            ProvideEntranceScope(EntranceRegistry(), "home-entry") {
-                // WP-A: Home reads "now" from LocalTodayClock / LocalFmt; the fixed Today clock keeps the eyebrow stable.
-                TodayLocals {
-                HomeScreen(
-                    pulse = pulse, pulseLoadedFromCache = false, sentimentCurrent = null,
-                    sentimentHistory = emptyList(), sentimentError = null, watchlist = listOf("AAPL", "MSFT"),
-                    monitorSnapshots = emptyList(), padding = PaddingValues(), onManageNames = {}, onRetryPulse = {}, onOpenMacroStressDashboard = {}, onOpenPulseBrief = {},
-                )
-                }
-            }
-        }
-        // The header's eyebrow (Tue 24 Nov · Pre-market under the fixed clock) and the macro card's no-reading title.
-        val date = TodayCopy.eyebrow(TodayFixtures.fmt.marketDate(LocalDate.of(2026, 11, 24)), TodayCopy.PHASE_PRE_MARKET).uppercase()
-        rule.mainClock.advanceTimeBy(1_000)
-        // Header (block 0) and the Macro Stress card (block 1) are on screen before the issue.
-        val header = rule.onNodeWithText(date).captureToImage().toPixelMap()
-        val macro = rule.onNodeWithText(TodayCopy.MACRO_NO_READING).captureToImage().toPixelMap()
-        fun sameAs(expected: androidx.compose.ui.graphics.PixelMap, node: SemanticsNodeInteraction): Boolean {
-            val now = node.captureToImage().toPixelMap()
-            if (now.width != expected.width || now.height != expected.height) return false
-            for (x in 0 until now.width) for (y in 0 until now.height) if (now[x, y] != expected[x, y]) return false
-            return true
-        }
-
-        change { pulse = ShellFixtures.pulse }
-        repeat(30) {
-            assertTrue("header blanked at frame $it", sameAs(header, rule.onNodeWithText(date)))
-            assertTrue("macro card blanked at frame $it", sameAs(macro, rule.onNodeWithText(TodayCopy.MACRO_NO_READING)))
             rule.mainClock.advanceTimeByFrame()
         }
     }

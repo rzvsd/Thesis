@@ -27,6 +27,9 @@ import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.TodayParser
+import com.thesis.mobile.model.TodayReminder
+import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.model.companyNoteTicker
 import com.thesis.mobile.model.NotificationPreferenceView
@@ -49,9 +52,12 @@ import com.thesis.mobile.network.ProductApiException
 import com.thesis.mobile.observability.MobileTelemetry
 import com.thesis.mobile.offline.OfflineCacheStore
 import com.thesis.mobile.offline.PrefetchScheduler
+import com.thesis.mobile.offline.TodayStore
+import com.thesis.mobile.push.DateReminders
 import com.thesis.mobile.ui.copy.AccountCopy
 import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.navigation.DeepLinkRouter
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.navigation.LaunchTarget
@@ -71,6 +77,9 @@ import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
 import com.thesis.mobile.ui.shell.pulseEntryNeedsLoad
+import com.thesis.mobile.ui.today.TodayReminders
+import java.time.LocalDate
+import java.time.ZoneId
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URI
@@ -188,6 +197,9 @@ class MainViewModel(
     // Today, refreshTab) asks for the latest again when a past day replaced it.
     private var pulseRequestedDate: String? = null
     private var macroStressRefreshJob: Job? = null
+    private var todayJob: Job? = null
+    private var todayGeneration = 0
+    private val todayStore by lazy { TodayStore(getApplication<Application>()) }
 
     init {
         val tokens = state.tokens
@@ -231,6 +243,8 @@ class MainViewModel(
                 recoveryCode = identity.code,
                 lastViewedReport = sessionStore.getLastViewedReport(),
                 reportOpenedAtMs = sessionStore.getReportOpens(),
+                today = todayStore.loadPage(),
+                todayReminders = TodayReminders.shown(todayStore.loadReminders(), LocalDate.now()),
                 pulseError = null,
                 deepDiveError = null
             )
@@ -241,6 +255,7 @@ class MainViewModel(
         refreshFeatureFlags()
         refreshUserProfile()
         refreshNotificationPreferences()
+        refreshToday()
         refreshPulse()
         refreshMacroStress()
         refreshAlertLedger()
@@ -349,6 +364,7 @@ class MainViewModel(
         }
         when (tab) {
             ShellTab.Today -> {
+                refreshToday()
                 if (!skipPulse) refreshPulse()
                 refreshMacroStress()
                 refreshMonitorSnapshots()
@@ -1737,6 +1753,75 @@ class MainViewModel(
         )
     }
 
+    /**
+     * Loads the Today page. The server reads a few companies from the SEC per call, so a long list arrives in parts and
+     * the page fills in; the whole of it is kept on the phone. A newer refresh replaces an older one.
+     */
+    private fun refreshToday() {
+        if (state.tokens == null) return
+        todayJob?.cancel()
+        val generation = ++todayGeneration
+        publish(state.copy(isTodayRefreshing = true))
+        todayJob = viewModelScope.launch {
+            try {
+                val error = runAuthorizedWithRefresh {
+                    var part: Int? = 0
+                    while (part != null) {
+                        val json = client.getToday(state.apiBaseUrl, requireTokens().accessToken, part)
+                        val view = TodayParser.parse(json)
+                            ?: throw ProductApiException(500, "Today response was missing expected fields.")
+                        publish(state.copy(today = view, todayFailed = false))
+                        val asked = part
+                        part = view.nextPart?.takeIf { it > asked }
+                        if (part == null) {
+                            todayStore.savePage(json)
+                            followReminders(view)
+                        }
+                    }
+                }
+                if (error != null) {
+                    tabFreshness.invalidate(ShellTab.Today)
+                    publish(state.copy(todayFailed = true))
+                }
+            } finally {
+                if (generation == todayGeneration) publish(state.copy(isTodayRefreshing = false))
+            }
+        }
+    }
+
+    /** The saved reminders follow their dates in [view]. */
+    private fun followReminders(view: TodayView) {
+        val context = getApplication<Application>()
+        val saved = todayStore.loadReminders()
+        val next = TodayReminders.follow(saved, view, LocalDate.now(), ZoneId.systemDefault())
+        if (next != saved) {
+            todayStore.saveReminders(next)
+            val kept = next.map { it.id }.toSet()
+            saved.filter { it.id !in kept }.forEach { DateReminders.cancel(context, it.id) }
+            next.filter { it !in saved }.forEach { DateReminders.schedule(context, it) }
+        }
+        publish(state.copy(todayReminders = TodayReminders.shown(next, LocalDate.now())))
+    }
+
+    override fun onRefreshToday() = refreshToday()
+
+    override fun onOpenTodayCalendar() = navigator.push(Destination.TodayCalendar)
+
+    override fun onOpenTodayStory() = navigator.push(Destination.TodayStory)
+
+    override fun onSetReminder(reminder: TodayReminder, on: Boolean) {
+        val context = getApplication<Application>()
+        val next = todayStore.loadReminders().filter { it.id != reminder.id } + listOfNotNull(reminder.takeIf { on })
+        todayStore.saveReminders(next)
+        if (on) DateReminders.schedule(context, reminder) else DateReminders.cancel(context, reminder.id)
+        publish(
+            state.copy(
+                todayReminders = TodayReminders.shown(next, LocalDate.now()),
+                message = if (on && !DateReminders.canNotify(context)) TodayPageCopy.NOTIFICATIONS_OFF else state.message
+            )
+        )
+    }
+
     /** [thenSnapshots]: refresh the board's snapshots after the list (false when the caller refreshes them itself). */
     fun refreshWatchlist(thenSnapshots: Boolean = true) {
         boardStarted()
@@ -1774,6 +1859,7 @@ class MainViewModel(
                 mapOf("ticker" to normalized, "watchlist_size" to items.size)
             )
             refreshMonitorSnapshots()
+            refreshToday()
         }
     }
 
@@ -1787,6 +1873,7 @@ class MainViewModel(
             return Result.failure(IllegalStateException(toMessage(error ?: IllegalStateException(AppMessages.IMPORT_FAILED))))
         }
         publish(state.copy(watchlist = imported.watchlist))
+        refreshToday()
         refreshMonitorSnapshots()
         return Result.success(imported)
     }
@@ -1817,6 +1904,7 @@ class MainViewModel(
                 mapOf("ticker" to normalized, "watchlist_size" to items.size)
             )
             refreshMonitorSnapshots()
+            refreshToday()
         }
     }
 
@@ -1875,6 +1963,7 @@ class MainViewModel(
                         mapOf("ticker" to normalized, "watchlist_size" to result.size)
                     )
                     refreshMonitorSnapshots()
+                    refreshToday()
                     break
                 }
             } finally {
@@ -2166,6 +2255,9 @@ class MainViewModel(
         summaryRefetchJob = null
         summaryRefetchFailed.clear()
         cacheStore.clearAll()
+        todayJob?.cancel()
+        todayStore.clear()
+        DateReminders.cancelAll(getApplication<Application>())
         sessionStore.clearLastViewedReport()
         sessionStore.clearReportOpens()
         sessionStore.clearTokens()
@@ -2208,6 +2300,9 @@ class MainViewModel(
                 isRunningScenarioStress = false,
                 scenarioResult = null,
                 isRunningScenario = false,
+                today = null,
+                todayFailed = false,
+                todayReminders = emptySet(),
                 pulseReport = null,
                 pulseLoadedFromCache = false,
                 pulseError = null,
