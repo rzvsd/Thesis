@@ -1,7 +1,8 @@
 // Feature "billing". Owner: M4 (docs/rebuild/OWNERSHIP.md). Ported from apps/product-api/src/routes/revenuecat-routes.ts.
 //   POST /v1/webhooks/revenuecat  RevenueCat webhook. Secret in the Authorization header (REVENUECAT_WEBHOOK_SECRET).
 //   POST /v1/user/sync-tier       App asks for a fresh tier; reads the RevenueCat REST API (read only).
-// No route here can take money or create a plan: purchases happen in Google Play through RevenueCat's SDK.
+//   POST /v1/purchases/deep-dive  One paid Deep Dive (deep_dive.ts).
+// No route here can take money or create a plan: purchases happen in Google Play.
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { apiError, json } from "../../../_shared/http.ts";
 import { env } from "../../../_shared/env.ts";
@@ -21,6 +22,7 @@ import * as subs from "../../../_lib/billing/store.ts";
 import { buildUserProfile, type UserProfile } from "../../../_lib/store/profile.ts";
 import { findUserById } from "../../../_lib/store/users.ts";
 import { appendAuditEvent } from "../../../_lib/store/reports.ts";
+import { deepDivePurchaseRoutes } from "./deep_dive.ts";
 import { bucketOf, generalLimit, type Limiter, readJsonBody } from "../user/http.ts";
 
 export interface BillingDeps {
@@ -158,5 +160,5 @@ export function billingRoutes(deps: BillingDeps = pgBillingDeps): Route[] {
 export const feature: FeatureModule = {
   name: "billing",
   owner: "M4",
-  routes: billingRoutes(),
+  routes: [...billingRoutes(), ...deepDivePurchaseRoutes()],
 };

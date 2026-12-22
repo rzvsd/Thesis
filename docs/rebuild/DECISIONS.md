@@ -191,3 +191,20 @@ From building `contract.md` (100 server routes, 47 Kotlin calls):
   parser drops it. M3 keeps the shape and reports it; fixing it is an owner decision (server field or app change).
 - About 10 routes have no production caller (for example `/tickers`, `/v1/historical/coverage`, Google auth). They are
   marked "drop?" in `contract.md`. Nothing is dropped without the owner's yes.
+
+## D9 A Deep Dive costs EUR 9.99, once per Deep Dive (owner, 2026-12-22)
+
+Razvan's words: "price = 9.99 per deep dive of company (not per year)". **Built, switched off.** Nothing is for sale until
+`DEEP_DIVE_SALES=on` and `PLAY_SERVICE_ACCOUNT_JSON` are set on the api, which waits for the owner.
+
+- **Google Play Billing**, not Google Pay: Google requires it for digital goods. One product, `deep_dive`, bought again for each
+  company. The price itself lives in the Play Console, not in the code.
+- **The server decides.** The app sends the purchase token to `POST /v1/purchases/deep-dive`; the api asks Google, checks that
+  the purchase was made by this ID (`obfuscatedAccountId` = user id) for this company (`obfuscatedProfileId` = ticker),
+  stores it once (`app.deep_dive_purchases`, only a hash of the token) and then consumes it. In that order: Google
+  forgets a consumed purchase, so a new phone gets it back from the server, through the recovery code.
+- **One payment, one Deep Dive.** Opening the same one again is free. After new company results a new Deep Dive is a new
+  purchase (our reading of "per deep dive"; easy to change in `createDeepDiveJob`).
+- **A failed Deep Dive gives the payment back** to use again. Nobody is asked to pay for a company that cannot be built.
+- **Free example:** Apple. `DEEP_DIVE_FREE_TICKERS` changes the list.
+- **Not built yet:** the buy button in the app, and refunds made in Google Play (`state = 'refunded'` is ready for them).

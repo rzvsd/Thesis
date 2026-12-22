@@ -184,7 +184,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 
 | Method | Path | Aud | Auth | Kind | Kt | MS | Notes |
 |---|---|---|---|---|---|---|---|
-| POST | /jobs | app | user JWT | write | yes | M2 | **202** with `JobStatusResponse` (queued). **200** with a completed job when a fresh report is reused (the reused path copies the artifact and writes several rows). 422 for a bad ticker. 404 `ticker_not_found`. 403 `deep_dive_daily_limit` (only new generation counts). 503 `queue_unavailable` (+`job`). 500. Publishes to `runtime.queue`. |
+| POST | /jobs | app | user JWT | write | yes | M2 | **202** with `JobStatusResponse` (queued). **200** with a completed job when a fresh report is reused (the reused path copies the artifact and writes several rows). 422 for a bad ticker. 404 `ticker_not_found`. 403 `deep_dive_daily_limit` (only new generation counts). 402 `payment_required` for a company on sale (D9, off by default). 503 `queue_unavailable` (+`job`). 500. Publishes to `runtime.queue`. |
 | GET | /jobs/:id | app | user JWT | read | yes | M2 | 404 `job_not_found` for someone else's job too. The app polls this. |
 | POST | /internal/jobs/:id/claim | internal | internal token | write | no | M2 | 200 `{ job, analysis_request }`. **409 `job_not_claimable`**. Called by dexter-worker. |
 | POST | /internal/jobs/:id/complete | internal | internal token | long | no | M2 | Body `{ report, llm_usage? }`. Stores the artifact and report row, then derives contrarian anchors, kill-switch rules, name relationships, monitor snapshots and the conviction journal. Responds 200 `{status:"ok", report_id}`, **then** sends filing-change alerts (push/email) after the response. In an Edge Function that tail needs `waitUntil`. 422 / 404 / 500. |
@@ -227,6 +227,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | Method | Path | Aud | Auth | Kind | Kt | MS | Notes |
 |---|---|---|---|---|---|---|---|
 | POST | /v1/user/sync-tier | app | user JWT | write | yes | M4 | Closest milestone is M4 (RevenueCat). Calls the RevenueCat REST API per request. 403 `forbidden` if `revenuecat_app_user_id` is not bound to this user. 503 `sync_unavailable`. 404. Returns the updated profile. Until M4, the rebuild could return the stored profile unchanged. |
+| POST | /v1/purchases/deep-dive | app | user JWT | write | yes | M4 | `{ticker, purchase_token}` of a Google Play purchase (D9). 200 `{data:{ticker, status:"paid"}}`, safe to repeat. 202 `status:"pending"`. 402 `purchase_not_valid`. 409 `purchase_mismatch` (another ID or company). 422. 503 `sales_closed` or `purchase_check_unavailable`. |
 | POST | /v1/webhooks/revenuecat | webhook | webhook secret (`Authorization` header) | write | no | M4 | 401 for a bad secret. 422 for a bad payload. **202 `{status:"ignored", reason:"user_not_found"}`** for an unknown user. 200 `{status:"ok"}`. |
 
 ### Email and unsubscribe

@@ -4,6 +4,7 @@ import { dailyDeepDiveLimitForTier } from "../store/profile_limits.ts";
 import { apiError, json } from "../../_shared/http.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
 import type { ArtifactStore } from "./artifacts.ts";
+import type { DeepDiveSales, PaidDeepDive } from "../billing/deep_dive_sales.ts";
 import { assertIncomingAnalysisReport } from "../reports/validation.ts";
 import type { JobsStore } from "./store.ts";
 import { attachReportCopy, pollJob, settleFollowers } from "./follow.ts";
@@ -47,6 +48,7 @@ export interface JobsDeps extends SweepDeps {
   artifacts: ArtifactStore;
   effects: CompletionEffects;
   config: JobsConfig;
+  sales: DeepDiveSales;
   // Work after the response (EdgeRuntime.waitUntil in production).
   background: (work: Promise<unknown>) => void;
 }
@@ -188,14 +190,51 @@ export async function createDeepDiveJob(
   const usageDate = dateInTimeZone(now, deps.config.subscriptionTimezone);
 
   const reusable = await findReusable(deps, ticker, now);
+
+  // On sale: each Deep Dive needs its own payment, also when the report already exists. What was paid for opens
+  // again for free until a newer filing makes a new report.
+  let purchaseId: string | undefined;
+  if (deps.sales.priced(ticker)) {
+    const { purchases } = deps.sales;
+    const paid = await purchases.findPaidJob(userId, ticker);
+    if (paid && await isPaidStillCurrent(deps, ticker, paid, reusable, now)) {
+      return json(buildJobStatusResponse(paid.job), 200);
+    }
+    purchaseId = await purchases.findUnused(userId, ticker);
+    if (!purchaseId) {
+      // Never ask for money for a Deep Dive that cannot be made.
+      return reusable || isBuildAllowed(deps.config.buildTickers, ticker)
+        ? paymentRequired(ticker)
+        : apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
+    }
+  }
+
   if (reusable) {
-    return await reuseReport(deps, { userId, ticker, reusable, nowIso, requestId: input.requestId, route });
+    return await reuseReport(deps, {
+      userId,
+      ticker,
+      reusable,
+      nowIso,
+      requestId: input.requestId,
+      route,
+      purchaseId,
+    });
   }
 
   // Another customer's run for this ticker is already open: wait on it instead of starting a second run
   // (one report per company per filing). Like a reused report, this is free and needs no runner.
   const run = await deps.store.findOpenRunForTicker(ticker, userId);
-  if (run) return await followRun(deps, { userId, ticker, run, nowIso, requestId: input.requestId, route });
+  if (run) {
+    return await followRun(deps, {
+      userId,
+      ticker,
+      run,
+      nowIso,
+      requestId: input.requestId,
+      route,
+      purchaseId,
+    });
+  }
 
   // Can follow is not can build: a fresh build starts paid AI work, so it is limited to the build list. Refused
   // before any daily usage is reserved or any runner is dispatched.
@@ -204,9 +243,10 @@ export async function createDeepDiveJob(
     return apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
   }
 
-  // Only on-demand generation counts against the daily limit; a reused report is free to read.
+  // Only on-demand generation counts against the daily limit; a reused report is free to read, and a paid one is not
+  // held back by it.
   let usageReserved = false;
-  if (limit > 0) {
+  if (limit > 0 && !purchaseId) {
     if (!(await deps.store.reserveDailyUsage(userId, usageDate, limit))) {
       return upgradeRequired(
         "deep_dive_daily_limit",
@@ -221,7 +261,7 @@ export async function createDeepDiveJob(
 
   let job: JobRecord | undefined;
   try {
-    job = await deps.store.createJob({
+    job = await createJobFor(deps, purchaseId, {
       id: crypto.randomUUID(),
       type: "deep_dive",
       userId,
@@ -283,6 +323,44 @@ async function openJobResponse(
   return json(buildJobStatusResponse(swept), 202);
 }
 
+// Whether what the user paid for is still the newest there is. Only a newer filing ends that: not the reuse window
+// running out and not a new report format. When a filing period is unknown, unknownCoverageReuseHours decides.
+async function isPaidStillCurrent(
+  deps: JobsDeps,
+  ticker: string,
+  paid: PaidDeepDive,
+  reusable: ReportRecord | undefined,
+  now: Date,
+): Promise<boolean> {
+  const periodOf = (fingerprint?: string) => {
+    const period = fingerprint?.split("|")[2];
+    return period && period !== UNKNOWN_PERIOD ? period : undefined;
+  };
+  const had = periodOf(paid.fingerprint);
+  const newest = (await deps.store.getCoverageLatestPeriod(ticker))?.trim().toUpperCase() ||
+    periodOf(reusable?.fingerprint);
+  if (had && newest) return had === newest;
+  const since = Date.parse(paid.job.completedAt ?? paid.job.createdAt);
+  return now.getTime() - since < deps.config.unknownCoverageReuseHours * 3_600_000;
+}
+
+function paymentRequired(ticker: string): Response {
+  return apiError(402, "payment_required", `The ${ticker} Deep Dive has not been paid for yet.`);
+}
+
+// Creates the job and ties the payment to it. A job that fails later gives its payment back by itself
+// (PurchaseStore.findUnused). Undefined when an overlapping request was first.
+async function createJobFor(
+  deps: JobsDeps,
+  purchaseId: string | undefined,
+  input: Parameters<JobsStore["createJob"]>[0],
+): Promise<JobRecord | undefined> {
+  const job = await deps.store.createJob(input);
+  if (!job || !purchaseId || await deps.sales.purchases.use(purchaseId, job.id)) return job;
+  await deps.store.markJobFailed(job.id, stamp(deps), "Payment already used.");
+  return undefined;
+}
+
 function queueUnavailable(): Response {
   return json({ error: "queue_unavailable", error_message: "Job could not be queued." }, 503);
 }
@@ -296,10 +374,11 @@ async function reuseReport(
     nowIso: string;
     requestId: string;
     route: string;
+    purchaseId?: string;
   },
 ): Promise<Response> {
   const { userId, ticker, reusable, nowIso } = input;
-  const reuseJob = await deps.store.createJob({
+  const reuseJob = await createJobFor(deps, input.purchaseId, {
     id: crypto.randomUUID(),
     type: "deep_dive",
     userId,
@@ -337,10 +416,18 @@ async function reuseReport(
 
 async function followRun(
   deps: JobsDeps,
-  input: { userId: string; ticker: string; run: JobRecord; nowIso: string; requestId: string; route: string },
+  input: {
+    userId: string;
+    ticker: string;
+    run: JobRecord;
+    nowIso: string;
+    requestId: string;
+    route: string;
+    purchaseId?: string;
+  },
 ): Promise<Response> {
   const { userId, ticker, run } = input;
-  const job = await deps.store.createJob({
+  const job = await createJobFor(deps, input.purchaseId, {
     id: crypto.randomUUID(),
     type: "deep_dive",
     userId,
