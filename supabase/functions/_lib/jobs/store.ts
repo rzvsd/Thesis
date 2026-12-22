@@ -129,6 +129,12 @@ export function mapReport(row: Row): ReportRecord {
 
 const one = (rows: Row[]) => rows[0];
 
+// The user already has an open Deep Dive for this ticker.
+export function isOpenJobClash(err: unknown): boolean {
+  const e = err as { code?: string; constraint_name?: string };
+  return e.code === "23505" && e.constraint_name === OPEN_JOB_CONSTRAINT;
+}
+
 export function postgresJobsStore(sql: Sql): JobsStore {
   return {
     async getJob(id) {
@@ -157,8 +163,7 @@ export function postgresJobsStore(sql: Sql): JobsStore {
         );
         return mapJob(row);
       } catch (err) {
-        const e = err as { code?: string; constraint_name?: string };
-        if (e.code === "23505" && e.constraint_name === OPEN_JOB_CONSTRAINT) return undefined;
+        if (isOpenJobClash(err)) return undefined;
         throw err;
       }
     },

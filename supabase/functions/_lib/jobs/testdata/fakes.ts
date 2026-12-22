@@ -1,6 +1,7 @@
 // In-memory fakes for the jobs tests. Behavior mirrors the SQL in ../store.ts.
 import type { ArtifactStore } from "../artifacts.ts";
 import { toArtifactKey } from "../artifacts.ts";
+import type { Purchase, PurchaseStore } from "../../billing/deep_dive_sales.ts";
 import type { Runner, RunState } from "../dispatch.ts";
 import type { CompletionEffects, JobsDeps } from "../service.ts";
 import type { JobsStore, ReusableQuery } from "../store.ts";
@@ -181,6 +182,42 @@ export class FakeStore implements JobsStore {
   }
 }
 
+export class FakePurchases implements PurchaseStore {
+  rows: Array<Purchase & { jobId?: string }> = [];
+  constructor(private store: FakeStore) {}
+  private unused(p: { jobId?: string }) {
+    const job = p.jobId ? this.store.jobs.get(p.jobId) : undefined;
+    return !job || job.status === "failed";
+  }
+  save(purchase: Purchase) {
+    const known = this.rows.find((p) => p.tokenHash === purchase.tokenHash);
+    if (known) {
+      return Promise.resolve(known.userId === purchase.userId ? "known" as const : "other_user" as const);
+    }
+    this.rows.push({ ...purchase });
+    return Promise.resolve("saved" as const);
+  }
+  findUnused(userId: string, ticker: string) {
+    return Promise.resolve(
+      this.rows.find((p) => p.userId === userId && p.ticker === ticker && this.unused(p))?.id,
+    );
+  }
+  async createPaidJob(purchaseId: string, input: Parameters<JobsStore["createJob"]>[0]) {
+    const row = this.rows.find((p) => p.id === purchaseId && this.unused(p));
+    const job = row && await this.store.createJob(input);
+    if (job) row.jobId = job.id;
+    return job;
+  }
+  findPaidJob(userId: string, ticker: string) {
+    const job = this.rows.filter((p) => p.userId === userId && p.ticker === ticker && p.jobId)
+      .map((p) => this.store.jobs.get(p.jobId!)).filter((j) => j?.status === "complete")
+      .sort((a, b) => b!.createdAt.localeCompare(a!.createdAt))[0];
+    return Promise.resolve(
+      job && { job: { ...job }, fingerprint: this.store.reports.get(job.reportId ?? "")?.fingerprint },
+    );
+  }
+}
+
 export class FakeRunner implements Runner {
   dispatched: string[] = [];
   fail = false;
@@ -262,6 +299,7 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
       buildTickers: ["*"],
     },
     background: (p) => pending.push(p),
+    sales: { priced: () => false, purchases: new FakePurchases(store) },
     ...overrides,
   };
   return { deps, store, runner, artifacts, effects, clock, pending };

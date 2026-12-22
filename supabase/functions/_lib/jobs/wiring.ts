@@ -4,6 +4,7 @@ import { env } from "../../_shared/env.ts";
 import { logError } from "../../_shared/log.ts";
 import { supabaseStorageArtifacts } from "./artifacts.ts";
 import { githubActionsRunner } from "./dispatch.ts";
+import { deepDiveSales } from "../billing/deep_dive_sales.ts";
 import { pushSenderFromEnv } from "../push/index.ts";
 import { enrichAnalysisReportIssuer, fetchStructuralContext } from "../reports/issuer.ts";
 import { pricesLicensed } from "../store/price_licence.ts";
@@ -93,6 +94,7 @@ export function jobsDeps(): JobsDeps {
     artifacts,
     runner: githubActionsRunner(),
     effects: completionEffects(effectsDeps),
+    sales: deepDiveSales(sql),
     dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),
     config: {
       dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),

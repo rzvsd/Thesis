@@ -1,4 +1,4 @@
-// Google OAuth access token for FCM, from a service account, with WebCrypto only (no firebase-admin).
+// Google OAuth access token for FCM (and Google Play purchases, _lib/billing/play.ts), from a service account, with WebCrypto only (no firebase-admin).
 // Flow: sign a JWT (RS256) with the service account key, trade it at oauth2.googleapis.com for an access token.
 // The token is cached per isolate until a minute before it expires.
 
@@ -87,12 +87,13 @@ export function serviceAccountTokenSource(
   account: ServiceAccount,
   fetchFn: FetchLike = fetch,
   now: () => number = Date.now,
+  scope = FCM_SCOPE,
 ): AccessTokenSource {
   let cached: { token: string; expiresAt: number } | undefined;
   return {
     async get() {
       if (cached && cached.expiresAt - 60_000 > now()) return cached.token;
-      const assertion = await signServiceAccountJwt(account, Math.floor(now() / 1000));
+      const assertion = await signServiceAccountJwt(account, Math.floor(now() / 1000), scope);
       const res = await fetchFn(account.tokenUri, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
