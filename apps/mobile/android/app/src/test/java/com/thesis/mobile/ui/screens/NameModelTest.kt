@@ -88,7 +88,8 @@ class NameModelTest {
     fun `build is offered only when no report exists`() {
         val none = NameDetailView("JPM", null, null, null, emptyList(), emptyList(), emptyList())
         assertEquals(NameReportAction.Build, nameReportAction(none))
-        assertTrue(nameNotes(none).isEmpty())
+        // Notes no longer need a report (free app, 2026-12-22): the one entry is the empty note on the company.
+        assertEquals(listOf("company:JPM" to ""), nameNotes(none).map { it.reportId to it.text })
     }
 
     /** Margins in percent, as live reports store them (`percent()` in the worker's fact-pack ingest: 32.0). */

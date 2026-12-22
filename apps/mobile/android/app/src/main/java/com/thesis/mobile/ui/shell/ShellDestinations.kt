@@ -584,6 +584,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         },
         noteKey = Destination.Name.noteEntryOf(destination.anchor),
         onRetry = { actions.onEnsureName(ticker) },
+        onRetryCompany = { actions.onRetryCompany(ticker) },
         onFollowChange = { on -> if (on) actions.onAddName(ticker) else actions.onUnfollowName(ticker) },
         onOpenReport = { reportId -> actions.onOpenReport(reportId, ticker) },
         onBuildReport = { actions.onRunDeepDive(ticker) },

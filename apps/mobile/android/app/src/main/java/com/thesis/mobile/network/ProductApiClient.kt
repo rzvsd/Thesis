@@ -2,6 +2,8 @@ package com.thesis.mobile.network
 
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.CompanyFactsParser
+import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.ConvictionEvidenceRefView
 import com.thesis.mobile.model.ConvictionInsightCardView
 import com.thesis.mobile.model.ConvictionInsightFindingView
@@ -12,6 +14,7 @@ import com.thesis.mobile.model.EvidenceView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.HoldingsImportRowErrorView
 import com.thesis.mobile.model.JobStatus
+import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.NotificationPreferenceView
 import com.thesis.mobile.model.BriefingContextView
 import com.thesis.mobile.model.OppositeCasePointView
@@ -285,6 +288,35 @@ class ProductApiClient {
         ReportViewMapper.mapReportNote(json)
             ?: throw ProductApiException(500, "Note response was missing expected fields.")
     }
+
+    /** Key numbers and filings of any company the server knows (404 `ticker_not_found` otherwise). */
+    suspend fun getCompany(baseUrl: String, accessToken: String, ticker: String): CompanyFactsView =
+        withContext(Dispatchers.IO) {
+            CompanyFactsParser.parse(requestJson(baseUrl, "GET", "/v1/companies/$ticker", accessToken = accessToken))
+                ?: throw ProductApiException(500, "Company response was missing expected fields.")
+        }
+
+    /** The user's note on the company; its text is empty when there is none. */
+    suspend fun getCompanyNote(baseUrl: String, accessToken: String, ticker: String): NoteTrailEntry =
+        withContext(Dispatchers.IO) {
+            companyNote(requestJson(baseUrl, "GET", "/v1/companies/$ticker/note", accessToken = accessToken))
+        }
+
+    /** Saves the user's note on the company; an empty [content] removes it. */
+    suspend fun saveCompanyNote(baseUrl: String, accessToken: String, ticker: String, content: String): NoteTrailEntry =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("content", content)
+            companyNote(requestJson(baseUrl, "PUT", "/v1/companies/$ticker/note", accessToken = accessToken, body = body))
+        }
+
+    /** Every company note of the user, newest first. */
+    suspend fun getCompanyNotes(baseUrl: String, accessToken: String): List<NoteTrailEntry> =
+        withContext(Dispatchers.IO) {
+            CompanyFactsParser.parseNotes(requestJson(baseUrl, "GET", "/v1/notes", accessToken = accessToken))
+        }
+
+    private fun companyNote(json: JSONObject): NoteTrailEntry =
+        CompanyFactsParser.parseNote(json) ?: throw ProductApiException(500, "Note response was missing expected fields.")
 
     suspend fun submitReportFeedback(
         baseUrl: String,

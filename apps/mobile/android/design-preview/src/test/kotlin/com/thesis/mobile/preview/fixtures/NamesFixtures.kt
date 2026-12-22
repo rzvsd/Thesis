@@ -2,6 +2,12 @@ package com.thesis.mobile.preview.fixtures
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.thesis.mobile.model.CompanyFactsView
+import com.thesis.mobile.model.CompanyFilingView
+import com.thesis.mobile.model.CompanyKeyNumbersView
+import com.thesis.mobile.model.CompanyQuarterView
+import com.thesis.mobile.model.CompanyYearView
+import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.ConvictionJournalEntryView
 import com.thesis.mobile.model.ConvictionThesisSnapshotView
@@ -274,6 +280,28 @@ object NamesFixtures {
     val detailNoReport = NameDetailView(
         ticker = "JPM", snapshot = null, delta = null, summary = null, notesTrail = emptyList(),
         alerts = alerts.filter { it.ticker == "JPM" }, reports = emptyList(),
+    )
+
+    /** JPM without a Deep Dive: key numbers, filings and a note of its own. Made-up figures for renders only. */
+    val detailCompany = detailNoReport.copy(
+        notesTrail = listOf(NoteTrailEntry(companyNoteKey("JPM"), "JPM", "Watch deposits and the card book.", "2026-11-22T10:00:00Z", null, null)),
+        company = CompanyFactsView(
+            ticker = "JPM",
+            companyName = "JPMORGAN CHASE & CO",
+            keyNumbers = CompanyKeyNumbersView(
+                currency = "USD",
+                years = listOf(
+                    CompanyYearView(2023, "2023-12-31", 158.1e9, 49.6e9, 61.6e9, 13.0e9, 29.1e9, 16.23),
+                    CompanyYearView(2024, "2024-12-31", 177.6e9, 58.5e9, 75.1e9, 11.0e9, 23.4e9, 19.75),
+                    CompanyYearView(2025, "2025-12-31", 182.4e9, 57.0e9, 72.6e9, null, 21.7e9, 20.02),
+                ),
+                quarter = CompanyQuarterView("2026-09-30", 47.1e9, 42.7e9, 14.4e9, 12.9e9),
+            ),
+            filings = listOf("10-Q" to "Quarterly report (10-Q)", "8-K" to "Company news (8-K): results of operations and exhibits")
+                .flatMap { (form, title) -> (1..4).map { CompanyFilingView("$form-$it", form, title, "2026-11-0${it}T21:00:00Z", "https://www.sec.gov/$form-$it") } }
+                .sortedByDescending { it.acceptedAt },
+            secUnavailable = false,
+        ),
     )
 
     /** GOOGL: intact, with a stored report but no cached summary, a War Room in its window and an earnings date (3 Dec). */

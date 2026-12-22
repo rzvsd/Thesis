@@ -164,7 +164,7 @@ object NamesCopy {
     fun notesLede(tickers: Int, notes: Int): String =
         if (notes == 0) "No notes yet" else "${Fmt.count(notes, "note", "notes")} on ${Fmt.count(tickers, "name", "names")}"
     const val NOTES_FILTER = "Filter notes"
-    const val NOTES_EMPTY = "Notes you write on a report will collect here, one per filing."
+    const val NOTES_EMPTY = "Notes you write on a company or a report will collect here."
     const val NOTES_EMPTY_HOW = "Open a name and write under Your notes."
     fun notesNoMatch(query: String): String = "No notes match “${query.trim()}”"
     const val NOTES_NO_MATCH_HOW = "Try a ticker or another word from the note."
@@ -266,8 +266,9 @@ object NamesCopy {
      * The section's conclusion: which report carries the latest note ("Last written on the FY2026 report"), so a
      * newest report without a note reads at a glance: by the report's filing period, else its date.
      */
-    fun notesHeadline(written: Boolean, filing: String?, date: String?): String = when {
+    fun notesHeadline(written: Boolean, filing: String?, date: String?, onCompany: Boolean = false): String = when {
         !written -> "Nothing written yet"
+        onCompany -> CompanyCopy.lastWritten(date)
         filing != null -> "Last written on the $filing report"
         date != null -> "Last written on the report of $date"
         else -> "Last written on an earlier report"
@@ -279,7 +280,6 @@ object NamesCopy {
         return listOfNotNull(count?.let { "$it." }, NOTES_CAPTION).joinToString(" ")
     }
     const val NOTES_CAPTION = "One note per filing; earlier notes stay here."
-    const val NOTES_NEED_REPORT = "Notes belong to a report. Build or open one to start your note."
 
     // Earnings (5.11 item 7).
     fun earningsOn(date: String): String = "Earnings on $date"

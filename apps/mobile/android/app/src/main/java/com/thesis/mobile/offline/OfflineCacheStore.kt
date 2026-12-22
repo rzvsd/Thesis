@@ -12,6 +12,7 @@ import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.latestFilingPeriod
 import com.thesis.mobile.model.toReportSummary
 import com.thesis.mobile.model.verdictSentence
+import com.thesis.mobile.model.isCompanyNoteKey
 
 class OfflineCacheStore private constructor(
     private val dao: OfflineCacheDao
@@ -119,6 +120,28 @@ class OfflineCacheStore private constructor(
                 cachedAtMs = System.currentTimeMillis()
             )
         )
+    }
+
+    /** Stores the user's note on a company, in the same table under its `companyNoteKey`. */
+    suspend fun cacheCompanyNote(note: NoteTrailEntry) = dao.upsertReportNote(
+        ReportNoteEntity(
+            reportId = note.reportId,
+            ticker = note.ticker,
+            text = note.text,
+            updatedAt = note.updatedAt,
+            filingPeriod = null,
+            verdict = null,
+            cachedAtMs = System.currentTimeMillis()
+        )
+    )
+
+    /** Makes the cached company notes those of the server ([notes] is its whole list): one removed there goes here. */
+    suspend fun replaceCompanyNotes(notes: List<NoteTrailEntry>) {
+        val kept = notes.map { it.reportId }.toSet()
+        getAllNotes()
+            .filter { isCompanyNoteKey(it.reportId) && it.reportId !in kept }
+            .forEach { cacheCompanyNote(it.copy(text = "", updatedAt = null)) }
+        notes.forEach { cacheCompanyNote(it) }
     }
 
     suspend fun getCachedReportNote(reportId: String): NoteTrailEntry? = dao.getReportNote(reportId)?.toTrailEntry()

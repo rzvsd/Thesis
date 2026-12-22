@@ -1,7 +1,6 @@
 package com.thesis.mobile.preview
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +23,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.preview.fixtures.NamesFixtures
+import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.platform.HapticKind
 import com.thesis.mobile.ui.platform.PreviewBack
@@ -304,6 +304,17 @@ class NamesSemanticsTest {
         rule.onNodeWithText(NamesCopy.OPEN_REPORT).assertDoesNotExistCompat()
         rule.onNodeWithText(NamesCopy.BUILD_REPORT).performScrollTo().performClick()
         assertEquals(1, builds)
+    }
+
+    @Test
+    fun companyWithoutReportShowsFiguresFilingsAndItsNote() {
+        name(NamesFixtures.detailCompany)
+        rule.onNodeWithText("Revenue grew 2.7% to $182B in FY2025").performScrollTo().assertExists()
+        rule.onNodeWithText("Watch deposits and the card book.").performScrollTo().assertExists()
+        rule.onNodeWithText(CompanyCopy.showAll(8)).performScrollTo().performClick()
+        rule.onNodeWithText(CompanyCopy.SHOW_FEWER).performScrollTo().assertExists()
+        rule.onNodeWithText(NamesCopy.BUILD_REPORT).performScrollTo().assertExists()
+        rule.assertAllTouchTargetsAtLeast()
     }
 
     @Test
