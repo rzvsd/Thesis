@@ -45,6 +45,8 @@ Deno.test("profile counts only today's usage in the subscription time zone", asy
 
 dbTest("profile reads app.users, subscriptions and deep_dive_daily_usage", async () => {
   const user = await insertUser();
+  // The numbers of the Free and Pro split, which access.ts keeps behind this switch.
+  Deno.env.set("EVERYTHING_FREE", "false");
   try {
     const free = await buildUserProfile(user);
     assertEquals(free, {
@@ -80,6 +82,7 @@ dbTest("profile reads app.users, subscriptions and deep_dive_daily_usage", async
     ]);
     assertEquals(await buildUserProfile("m1-test-missing-user"), undefined);
   } finally {
+    Deno.env.delete("EVERYTHING_FREE");
     await cleanup([user], []);
   }
 });

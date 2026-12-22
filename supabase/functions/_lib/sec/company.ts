@@ -1,0 +1,89 @@
+// Reads a company from the SEC and keeps the shared copy fresh. Filings are read again after `maxAgeMs`; the numbers
+// (a large file) only when a new annual or quarterly report is out.
+import { logInfo } from "../../_shared/log.ts";
+import { cik10, type SecClient, SecError } from "./client.ts";
+import { companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
+import { keyNumbersFrom } from "./key_numbers.ts";
+import type { CompanySecRow, CompanySecStore } from "./store.ts";
+
+export interface CompanyDeps {
+  store: CompanySecStore;
+  sec: SecClient;
+  now: () => Date;
+}
+
+// The numbers of a brand-new report can reach the facts file a little after the report itself.
+const NUMBERS_SETTLE_MS = 24 * 3600_000;
+
+export type CompanyResult =
+  | { kind: "unknown" }
+  | {
+    kind: "found";
+    name: string;
+    exchange: string;
+    row?: CompanySecRow;
+    // The SEC could not be read just now: `row` is the older copy, or missing.
+    stale: boolean;
+  };
+
+export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: number): Promise<CompanyResult> {
+  const known = await d.store.company(ticker);
+  if (!known) return { kind: "unknown" };
+  const cached = await d.store.get(ticker);
+  const found = { kind: "found" as const, name: known.name, exchange: known.exchange };
+  const nowMs = d.now().getTime();
+  if (cached && nowMs - Date.parse(cached.filingsFetchedAt) < maxAgeMs) {
+    return { ...found, row: cached, stale: false };
+  }
+  const cik = cik10(known.cik ?? cached?.cik);
+  if (!cik) return { ...found, row: cached, stale: false };
+
+  try {
+    const submissions = await d.sec.submissions(cik);
+    const filings = filingsFrom(submissions, cik);
+    const fetchedAt = d.now().toISOString();
+    const row: CompanySecRow = {
+      ticker,
+      cik,
+      companyName: companyNameFrom(submissions) ?? known.name,
+      filings,
+      filingsFetchedAt: fetchedAt,
+      keyNumbers: cached?.keyNumbers ?? null,
+      numbersAccession: cached?.numbersAccession ?? null,
+      numbersFetchedAt: cached?.numbersFetchedAt ?? null,
+    };
+    const report = filings.find((f) => isPeriodic(f.form));
+    if (numbersNeeded(row, report, nowMs)) {
+      try {
+        row.keyNumbers = keyNumbersFrom(await d.sec.companyFacts(cik)) ?? row.keyNumbers;
+        row.numbersAccession = report?.accession ?? null;
+        row.numbersFetchedAt = fetchedAt;
+      } catch (err) {
+        // The filings are still worth keeping. numbersAccession is unchanged, so the next read tries again.
+        logInfo("SEC company facts unavailable", {
+          ticker,
+          status: err instanceof SecError ? err.status : -1,
+        });
+      }
+    }
+    await d.store.save(row);
+    return { ...found, row, stale: false };
+  } catch (err) {
+    if (!(err instanceof SecError)) throw err;
+    logInfo("SEC filings unavailable", { ticker, status: err.status });
+    return { ...found, row: cached, stale: true };
+  }
+}
+
+function numbersNeeded(
+  row: CompanySecRow,
+  report: { accession: string; accepted_at: string } | undefined,
+  nowMs: number,
+): boolean {
+  if (!row.numbersFetchedAt) return true;
+  if (!report) return false;
+  if (report.accession !== row.numbersAccession) return true;
+  // Read within a day of the report: read once more after that day.
+  const settled = Date.parse(report.accepted_at) + NUMBERS_SETTLE_MS;
+  return Date.parse(row.numbersFetchedAt) < settled && nowMs >= settled;
+}

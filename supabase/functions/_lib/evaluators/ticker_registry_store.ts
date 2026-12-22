@@ -30,7 +30,11 @@ export function postgresTickerRegistryStore(sql: Sql): TickerRegistryStore {
              then excluded.source_updated_at else ticker_registry.source_updated_at end,
            last_synced_at = excluded.last_synced_at,
            raw_payload = case when ticker_registry.source_feed = $2
-             then excluded.raw_payload else ticker_registry.raw_payload end
+             then excluded.raw_payload
+             -- The company page and filing alerts need the SEC number, also for a row seeded by hand.
+             when jsonb_typeof(ticker_registry.raw_payload) = 'object' and not ticker_registry.raw_payload ? 'cik'
+             then ticker_registry.raw_payload || jsonb_build_object('cik', excluded.raw_payload->'cik')
+             else ticker_registry.raw_payload end
          returning symbol`,
         [
           JSON.stringify(rows.map((row) => ({
