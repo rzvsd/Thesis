@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
 import { type CompanyDeps, readCompany } from "./company.ts";
-import { filingsFrom, filingTitle } from "./filings.ts";
+import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
 import type { CompanySecRow } from "./store.ts";
 import { type FollowStore, sweepFilings } from "./sweep.ts";
 import { makeDeps } from "../evaluators/deps.ts";
@@ -134,6 +134,25 @@ Deno.test("company: read once, then from the copy; numbers only again after a ne
   assertEquals(t.calls.slice(5), ["submissions", "facts", "submissions"]);
 });
 
+Deno.test("company: a corrected report is listed, read for its numbers, and not alerted", async () => {
+  const t = setup();
+  await readCompany(t.deps, "AAPL", HOUR);
+  t.advance(48 * HOUR);
+  const fix = "0000320193-26-000030";
+  t.state.submissions = submissions([[fix, "10-K/A", "", "2026-12-24T08:00:00.000Z"], [
+    K,
+    "10-K",
+    "",
+    "2026-11-03T08:00:00.000Z",
+  ]]);
+  t.state.facts = facts(90);
+  const res = await readCompany(t.deps, "AAPL", HOUR);
+  const row = res.kind === "found" ? res.row : undefined;
+  assertEquals(row?.filings[0].title, "Corrected annual report (10-K/A)");
+  assertEquals([row?.numbersAccession, row?.keyNumbers?.years[0].revenue], [fix, 90]);
+  assertEquals(row?.filings.map(isAlertWorthy), [false, true]);
+});
+
 Deno.test("company: the SEC being down keeps the older copy, or says there is nothing yet", async () => {
   const t = setup();
   t.state.down = true;
@@ -213,8 +232,13 @@ function sweepSetup() {
     store.devices.push({ userId: id, installationId: `i-${id}`, deviceToken: `t-${id}` });
   }
   store.preferences.push({ userId: "off", type: "filing_change", enabled: false } as never);
+  const checked: string[] = [];
   const follows: FollowStore = {
     dueTickers: (_before, limit) => Promise.resolve(["AAPL"].slice(0, limit)),
+    markChecked: (ticker) => {
+      checked.push(ticker);
+      return Promise.resolve();
+    },
     followers: () =>
       Promise.resolve([
         { userId: "early", since: "2026-12-01T00:00:00.000Z" },
@@ -228,7 +252,7 @@ function sweepSetup() {
     alerts: makeDeps(store, { push, now: t.deps.now }),
     pause: () => Promise.resolve(),
   };
-  return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows };
+  return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows, checked };
 }
 
 Deno.test("sweep: followers hear of a new filing once; not those who followed later or turned it off", async () => {
@@ -238,6 +262,7 @@ Deno.test("sweep: followers hear of a new filing once; not those who followed la
   assertEquals(t.pushed, ["early: AAPL: Company news (8-K): results of operations"]);
   assertEquals(t.store.alerts.length, 1);
   assertEquals(t.store.alerts[0].context.ticker, "AAPL");
+  assertEquals(t.checked, ["AAPL"]);
   // The November annual report is too old to alert, and a second sweep repeats nothing.
   t.advance(3 * HOUR);
   assertEquals((await t.sweep()).alerts, 0);
@@ -249,4 +274,12 @@ Deno.test("sweep: stops early when the SEC refuses every call", async () => {
   t.state.down = true;
   t.follows.dueTickers = () => Promise.resolve(Array.from({ length: 41 }, () => "MSFT"));
   assertEquals(await t.sweep(), { companies: 0, unavailable: 5, alerts: 0, more: false });
+  assertEquals(t.checked, []);
+});
+
+Deno.test("sweep: a filing somebody already opened in the app is still told to the followers", async () => {
+  const t = sweepSetup();
+  await readCompany(t.deps, "AAPL", HOUR);
+  assertEquals((await t.sweep()).alerts, 1);
+  assertEquals(t.checked, ["AAPL"]);
 });

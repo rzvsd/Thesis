@@ -10,8 +10,10 @@ import { type CompanyDeps, readCompany } from "./company.ts";
 import { type CompanyFiling, isAlertWorthy } from "./filings.ts";
 
 export interface FollowStore {
-  // Followed companies whose filings were last read before `before` (or never), the longest waiting first.
+  // Followed companies whose followers were last told before `before` (or never), the longest waiting first. Not the
+  // time the filings were read: somebody opening the company reads them too, and tells nobody.
   dueTickers(before: string, limit: number): Promise<string[]>;
+  markChecked(ticker: string, at: string): Promise<void>;
   followers(ticker: string): Promise<Array<{ userId: string; since: string }>>;
 }
 
@@ -67,6 +69,7 @@ export async function sweepFilings(d: SweepDeps): Promise<SweepResult> {
       failuresInARow = 0;
       out.companies += 1;
       out.alerts += await alertFollowers(d, ticker, company.row.companyName, company.row.filings);
+      await d.follows.markChecked(ticker, d.now().toISOString());
     } catch (err) {
       out.unavailable += 1;
       logError("Filing sweep failed for a company", {

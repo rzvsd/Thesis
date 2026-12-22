@@ -92,3 +92,16 @@ Deno.test("link: a code that already has data is refused and changes nothing", a
   assertEquals([res.status, res.json.error], [409, "recovery_code_in_use"]);
   assert(t.fake.byEmail("old@example.com"));
 });
+
+Deno.test("link: broken off before our own row changed, the next call still removes the old email", async () => {
+  const t = setup();
+  const email = "old@example.com";
+  const id = await registeredVerifiedUser(t, email);
+  const device = await deviceCredentials(CODE);
+  await t.fake.client().adminUpdateUser(id, { ...device, email_confirm: true });
+
+  assertEquals((await t.call("POST", "/auth/device", { code: CODE })).status, 200);
+  assertEquals(await t.store.findUserByEmail(email), undefined);
+  assertEquals([...t.store.users.values()].map((u) => [u.id, u.email]), [[id, device.email]]);
+  assert(t.store.strippedUserIds.includes(id));
+});

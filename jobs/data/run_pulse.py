@@ -146,7 +146,7 @@ def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapp
         # Store what was just read and take the whole window back from the news store (audit NG8), so the
         # issue also has the headlines the earlier fetches of the day saw. Fixtures never reach the store.
         news_start, news_end = news_window(body["cycle_start"], body["cycle_end"])
-        inputs["news"] = with_stored_news(api, inputs["news"], news_start, news_end)
+        inputs["news"] = with_stored_news(api, inputs["news"], news_start, news_end, env=env)
     failed_inputs = sorted(
         name for name, value in inputs.items() if isinstance(value, dict) and value.get("ok") is False
     )

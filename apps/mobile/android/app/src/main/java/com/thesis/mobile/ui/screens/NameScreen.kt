@@ -69,6 +69,7 @@ import com.thesis.mobile.ui.charts.kit.Timeline
 import com.thesis.mobile.ui.charts.kit.TimelineItem
 import com.thesis.mobile.ui.charts.kit.TimelineState
 import com.thesis.mobile.ui.components.ActionRow
+import com.thesis.mobile.ui.components.Callout
 import com.thesis.mobile.ui.components.CompareColumn
 import com.thesis.mobile.ui.components.CompareRow
 import com.thesis.mobile.ui.components.CompareTable
@@ -637,7 +638,7 @@ fun NameScreen(
     warRoomLive: Boolean = false,
     focusNote: Boolean = false,
     onRetry: () -> Unit = {},
-    /** Loads the company's key numbers and filings again after they failed. */
+    /** Loads the company's key numbers, filings and note again after one failed. */
     onRetryCompany: () -> Unit = {},
     onFollowChange: (Boolean) -> Unit = {},
     onOpenReport: (reportId: String) -> Unit = {},
@@ -1147,6 +1148,8 @@ private fun NameBody(
         focus = focusNote,
         focusKey = focusNoteKey,
         onEntryPlaced = onNoteEntryPlaced,
+        unread = detail.companyNoteUnread,
+        onRetry = onRetryCompany,
         currentReportId = (action as? NameReportAction.Open)?.reportId,
         onSaveNote = onSaveNote,
         onLeaveNote = onLeaveNote,
@@ -1418,6 +1421,9 @@ private fun NotesSection(
     focus: Boolean,
     focusKey: String?,
     onEntryPlaced: (Int) -> Unit,
+    /** The company note could not be read: no editor, as typing would replace the note the server has. */
+    unread: Boolean,
+    onRetry: () -> Unit,
     currentReportId: String?,
     onSaveNote: suspend (String, String) -> Boolean,
     onLeaveNote: (String, String) -> Unit,
@@ -1433,6 +1439,7 @@ private fun NotesSection(
         kicker = NamesCopy.NOTES_KICKER,
         headline = NamesCopy.notesHeadline(
             written = lastWritten != null,
+            unread = unread && lastWritten == null,
             filing = lastWritten?.filing,
             date = lastWritten?.atMs?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) },
             onCompany = lastWritten?.onCompany == true,
@@ -1445,6 +1452,11 @@ private fun NotesSection(
         return
     }
     val newest = notes.firstOrNull() ?: return
+    if (newest.onCompany && unread) {
+        Callout(CompanyCopy.NOTE_UNREAD)
+        TextAction(CompanyCopy.TRY_AGAIN, onRetry)
+        return
+    }
     // The draft follows the stored note until the user types: a note that arrives (or changes on the server)
     // while the editor still shows the last stored text replaces it; an edit in progress is never overwritten.
     var draft by rememberSaveable(newest.reportId) { mutableStateOf(newest.text) }

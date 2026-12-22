@@ -15,6 +15,7 @@ import com.thesis.mobile.data.BlockStoreBackup
 import com.thesis.mobile.data.DeviceIdentity
 import com.thesis.mobile.data.IdentityServer
 import com.thesis.mobile.data.SessionStore
+import com.thesis.mobile.data.SessionTokens
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.CompareNamesState
@@ -26,6 +27,7 @@ import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.model.companyNoteTicker
 import com.thesis.mobile.model.NotificationPreferenceView
 import com.thesis.mobile.model.PulseReportView
@@ -74,16 +76,12 @@ import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 data class PulsePdfDownload(
     val bytes: ByteArray,
@@ -142,6 +140,9 @@ class MainViewModel(
     /** Key numbers and filings by ticker, read this session; a page opened again shows them while they refresh. */
     private val companyFacts = mutableMapOf<String, CompanyFactsView>()
     private val companyLoads = mutableMapOf<String, CompanyLoad>()
+
+    /** Companies whose note could not be read and is not on this phone either: no editor until it is. */
+    private val companyNotesUnread = mutableSetOf<String>()
     private var tickerSuggestJob: Job? = null
 
     private var observer: ((UiState) -> Unit)? = null
@@ -159,8 +160,15 @@ class MainViewModel(
         }
     )
     private var identityJob: Job? = null
-    // Screens load in parallel and their tokens expire together: one renews, the others wait and use its result.
-    private val renewLock = Mutex()
+    private val sessionTokens = SessionTokens(
+        identity = identity,
+        held = { state.tokens },
+        keep = { tokens ->
+            sessionStore.saveTokens(tokens)
+            publish(state.copy(tokens = tokens))
+            refreshNotificationPreferences()
+        }
+    )
 
     // Deep Dive resume (rebuild M2, DECISIONS.md D3): the in-flight job id survives the screen closing,
     // so polling picks up again when the app reopens. Kept in this file's own small preferences file.
@@ -262,14 +270,14 @@ class MainViewModel(
         }
         viewModelScope.launch {
             val old = state.tokens
-            runCatchingNonCancellation { identity.use(code) }
-                .onSuccess { tokens ->
-                    // With the code, at once: a phone that stops here must not wake with the code of one ID and the
-                    // session of the other.
-                    sessionStore.saveTokens(tokens)
+            val self = currentCoroutineContext()[Job]
+            runCatchingNonCancellation {
+                sessionTokens.switchTo(code) {
                     // Loads still running would bring the old names back after the clear.
-                    val self = currentCoroutineContext()[Job]
                     viewModelScope.coroutineContext[Job]?.children?.forEach { if (it !== self) it.cancel() }
+                }
+            }
+                .onSuccess { tokens ->
                     // The names and notes left behind must not send this phone alerts any more.
                     if (old != null) runCatchingNonCancellation { unregisterPush(old) }
                     onResult(null)
@@ -2258,23 +2266,10 @@ class MainViewModel(
     /**
      * New tokens after a 401: true when the session goes on, false when this phone's ID is gone. No connection or a
      * busy server is thrown, never false: the session and what the phone holds stay.
-     *
-     * NonCancellable: refresh tokens rotate, so a token refresh that started must finish and save the new tokens even
-     * if the refresh that asked for it is cancelled (for example by a newer Pulse refresh).
      */
     private suspend fun tryRefreshToken(): Boolean {
         val expired = state.tokens ?: return false
-        return withContext(NonCancellable) {
-            renewLock.withLock {
-                val current = state.tokens ?: return@withLock false
-                if (current != expired) return@withLock true
-                val renewed = identity.renew(current) ?: return@withLock false
-                sessionStore.saveTokens(renewed)
-                publish(state.copy(tokens = renewed))
-                refreshNotificationPreferences()
-                true
-            }
-        }
+        return sessionTokens.renew(expired)
     }
 
     private fun refreshNotificationPreferences() {
@@ -3074,7 +3069,8 @@ class MainViewModel(
         reports = state.reportHistory.filter { it.ticker.equals(symbol, ignoreCase = true) },
         isLoading = loading,
         company = companyFacts[symbol],
-        companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle
+        companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle,
+        companyNoteUnread = symbol in companyNotesUnread
     )
 
     /** Loads [symbol]'s key numbers and filings and puts them on its Name page. One load at a time per company. */
@@ -3106,6 +3102,11 @@ class MainViewModel(
         val symbol = ticker.trim().uppercase().ifBlank { return }
         loadCompany(symbol)
         publishCompany(symbol)
+        viewModelScope.launch {
+            val trail = loadNotesTrail(symbol)
+            val held = state.nameDetail?.takeIf { it.ticker == symbol } ?: return@launch
+            publish(state.copy(nameDetail = nameDetailFor(symbol, held.summary, trail, held.isLoading)))
+        }
     }
 
     /**
@@ -3150,9 +3151,12 @@ class MainViewModel(
                 cacheStore.cacheReportNote(item.reportId, note, ticker = symbol)
             }
         }
-        runAuthorizedWithRefresh {
+        val noteError = runAuthorizedWithRefresh {
             cacheStore.cacheCompanyNote(client.getCompanyNote(state.apiBaseUrl, requireTokens().accessToken, symbol))
         }
+        val unread = noteError != null &&
+            runCatchingNonCancellation { cacheStore.getCachedReportNote(companyNoteKey(symbol)) }.getOrNull() == null
+        if (unread) companyNotesUnread += symbol else companyNotesUnread -= symbol
         val trail = runCatchingNonCancellation { cacheStore.getNotesTrail(symbol) }.getOrDefault(emptyList())
         publish(state.copy(notesTrails = state.notesTrails + (symbol to trail)))
         return trail

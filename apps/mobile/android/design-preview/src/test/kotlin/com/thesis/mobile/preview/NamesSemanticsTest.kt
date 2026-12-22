@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -55,6 +56,7 @@ class NamesSemanticsTest {
     private val removed = mutableListOf<String>()
     private val opened = mutableListOf<String>()
     private var builds = 0
+    private var companyRetries = 0
 
     private fun board(
         seed: BoardSeed = BoardSeed(),
@@ -116,6 +118,7 @@ class NamesSemanticsTest {
                             onFollowChange = onFollow,
                             onOpenReport = { opened += it },
                             onBuildReport = { builds++ },
+                            onRetryCompany = { companyRetries++ },
                             onPrevious = onPrevious,
                             onNext = onNext,
                         )
@@ -315,6 +318,15 @@ class NamesSemanticsTest {
         rule.onNodeWithText(CompanyCopy.SHOW_FEWER).performScrollTo().assertExists()
         rule.onNodeWithText(NamesCopy.BUILD_REPORT).performScrollTo().assertExists()
         rule.assertAllTouchTargetsAtLeast()
+    }
+
+    @Test
+    fun aCompanyNoteThatDidNotLoadHasNoEditorToWriteOverIt() {
+        name(NamesFixtures.detailNoReport.copy(companyNoteUnread = true))
+        rule.onNodeWithText(CompanyCopy.NOTE_UNREAD).performScrollTo().assertExists()
+        assertEquals(0, rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+        rule.onNodeWithText(CompanyCopy.TRY_AGAIN).performScrollTo().performClick()
+        assertEquals(1, companyRetries)
     }
 
     @Test

@@ -51,6 +51,8 @@ object CompanyCopy {
     // The user's own note on the company, with or without a Deep Dive.
     const val NOTE = "Company note"
     const val NOTE_UNDATED = "Not written yet"
+    const val NOTE_UNREAD_TITLE = "Could not read your note"
+    const val NOTE_UNREAD = "Your note did not load. Thesis keeps the page closed so nothing you wrote before is replaced."
     const val NOTE_CAPTION = "Saved as you type. It stays here when you build a Deep Dive."
     fun lastWritten(date: String?): String = if (date == null) "Your note on the company" else "Last written on $date"
 }

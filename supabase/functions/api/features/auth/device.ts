@@ -62,9 +62,19 @@ export function device(get: () => AuthDeps): Handler {
 async function ensureUserRow(d: AuthDeps, session: GoTrueSession, email: string): Promise<boolean> {
   const id = session.user?.id;
   if (!id) return false;
-  if (await d.store.findUserById(id)) return true;
+  const known = await d.store.findUserById(id);
+  if (known) {
+    // A link that broke off half way: the login is already the phone's, our own row still has the old address.
+    if (known.email !== email) await forgetEmail(d, id, email);
+    return true;
+  }
   const row = await d.store.insertUser({ id, email, authUserId: id, verifiedAt: d.now().toISOString() });
   return !!row || !!(await d.store.findUserById(id));
+}
+
+async function forgetEmail(d: AuthDeps, userId: string, deviceEmail: string): Promise<void> {
+  await d.store.stripAuditEmails(userId);
+  await d.store.setUserEmail(userId, deviceEmail);
 }
 
 // body: { code }. For a phone still signed in with an old email account: the account becomes this phone's ID, keeps
@@ -97,8 +107,7 @@ export function linkDevice(get: () => AuthDeps): Handler {
       }
       return unavailable();
     }
-    await d.store.stripAuditEmails(user.id);
-    await d.store.setUserEmail(user.id, email);
+    await forgetEmail(d, user.id, email);
     await audit(d, "auth.device_linked", { route: path }, user.id);
     const grant = await d.gotrue.passwordGrant(email, password);
     if (!grant.ok) return unavailable();
