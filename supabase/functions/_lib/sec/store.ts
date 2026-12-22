@@ -12,6 +12,8 @@ export interface CompanySecRow {
   keyNumbers: KeyNumbers | null;
   numbersAccession: string | null;
   numbersFetchedAt: string | null;
+  // When it published its results, newest first (results_dates.ts). null: read before this was kept.
+  resultsDates: string[] | null;
 }
 
 export interface CompanySecStore {
@@ -34,6 +36,7 @@ export const pgCompanySecStore: CompanySecStore = {
       keyNumbers: (row.key_numbers as KeyNumbers | null) ?? null,
       numbersAccession: row.numbers_accession ? String(row.numbers_accession) : null,
       numbersFetchedAt: iso(row.numbers_fetched_at) ?? null,
+      resultsDates: Array.isArray(row.results_dates) ? row.results_dates as string[] : null,
     };
   },
 
@@ -52,16 +55,17 @@ export const pgCompanySecStore: CompanySecStore = {
   async save(row) {
     // JSON goes in as text cast to jsonb: a jsonb parameter would be encoded twice (financials_store.ts).
     const numbers = row.keyNumbers ? JSON.stringify(row.keyNumbers) : null;
+    const dates = row.resultsDates ? JSON.stringify(row.resultsDates) : null;
     await db()`
       insert into company_sec (ticker, cik, company_name, filings, filings_fetched_at, key_numbers,
-                               numbers_accession, numbers_fetched_at, updated_at)
+                               numbers_accession, numbers_fetched_at, results_dates, updated_at)
       values (${row.ticker}, ${row.cik}, ${row.companyName}, ${JSON.stringify(row.filings)}::text::jsonb,
               ${row.filingsFetchedAt}, ${numbers}::text::jsonb, ${row.numbersAccession},
-              ${row.numbersFetchedAt}, now())
+              ${row.numbersFetchedAt}, ${dates}::text::jsonb, now())
       on conflict (ticker) do update set
         cik = excluded.cik, company_name = excluded.company_name, filings = excluded.filings,
         filings_fetched_at = excluded.filings_fetched_at, key_numbers = excluded.key_numbers,
         numbers_accession = excluded.numbers_accession, numbers_fetched_at = excluded.numbers_fetched_at,
-        updated_at = now()`;
+        results_dates = excluded.results_dates, updated_at = now()`;
   },
 };

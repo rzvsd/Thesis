@@ -208,3 +208,15 @@ Razvan's words: "price = 9.99 per deep dive of company (not per year)". **Built,
 - **A failed Deep Dive gives the payment back** to use again. Nobody is asked to pay for a company that cannot be built.
 - **Free example:** Apple. `DEEP_DIVE_FREE_TICKERS` changes the list.
 - **Not built yet:** the buy button in the app, and refunds made in Google Play (`state = 'refunded'` is ready for them).
+
+## D9 The new Today page (owner, 2026-12-22)
+
+**Pick: one page with a short letter, the followed companies, and two weeks of dates that open a calendar, plus a
+one-minute story of the same content.** Razvan chose it from mock-ups ("Start implementing").
+
+- `GET /v1/today` answers the whole page. It uses only what we may show: SEC filings and numbers, and dates.
+- **Results dates are expected, not known.** No free official source lists them. `_lib/sec/results_dates.ts` takes the
+  same quarter last year plus 52 weeks and marks it `confirmed: false`. The app says so on every such date.
+- **Economy, world and market dates are kept by hand** in `_lib/today/calendar_data.ts`, checked at the Fed, BLS, BEA,
+  ECB and NYSE. They run to `CALENDAR_UNTIL` (30 June 2027). Add the next half year before the end of May 2027.
+- The letter is put together by fixed rules from that data. No AI text and no news headlines.

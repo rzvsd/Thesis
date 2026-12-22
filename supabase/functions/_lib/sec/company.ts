@@ -4,6 +4,7 @@ import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
 import { carriesNumbers, companyNameFrom, filingsFrom } from "./filings.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
+import { resultsDatesFrom } from "./results_dates.ts";
 import type { CompanySecRow, CompanySecStore } from "./store.ts";
 
 export interface CompanyDeps {
@@ -32,7 +33,7 @@ export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: numb
   const cached = await d.store.get(ticker);
   const found = { kind: "found" as const, name: known.name, exchange: known.exchange };
   const nowMs = d.now().getTime();
-  if (cached && nowMs - Date.parse(cached.filingsFetchedAt) < maxAgeMs) {
+  if (cached?.resultsDates && nowMs - Date.parse(cached.filingsFetchedAt) < maxAgeMs) {
     return { ...found, row: cached, stale: false };
   }
   const cik = cik10(known.cik ?? cached?.cik);
@@ -51,6 +52,7 @@ export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: numb
       keyNumbers: cached?.keyNumbers ?? null,
       numbersAccession: cached?.numbersAccession ?? null,
       numbersFetchedAt: cached?.numbersFetchedAt ?? null,
+      resultsDates: resultsDatesFrom(submissions),
     };
     const report = filings.find((f) => carriesNumbers(f.form));
     if (numbersNeeded(row, report, nowMs)) {
