@@ -134,7 +134,12 @@ export class GoTrueClient {
 
   adminUpdateUser(
     id: string,
-    attrs: { password?: string; email_confirm?: boolean; app_metadata?: Record<string, unknown> },
+    attrs: {
+      email?: string;
+      password?: string;
+      email_confirm?: boolean;
+      app_metadata?: Record<string, unknown>;
+    },
   ): Promise<GoTrueResult<GoTrueUser>> {
     return this.call("PUT", `/admin/users/${encodeURIComponent(id)}`, "service", attrs);
   }

@@ -3,6 +3,7 @@
 // The client is created lazily on the first query, never at import.
 import type { Sql } from "../../_shared/db.ts";
 import type { FearGreedSnapshot } from "../research/macro_stress.ts";
+import { accessTier, audienceTier } from "../store/access.ts";
 import type { EmailTarget } from "./push_port.ts";
 import type { UserPage } from "./store.ts";
 import {
@@ -352,6 +353,8 @@ export class PgStoreBase {
     page?: UserPage;
   }): Promise<AudienceMember[]> {
     if (input.userIds && list(input.userIds) === null) return [];
+    const audience = audienceTier(input.tier);
+    if (audience.none) return [];
     const rows = await this.q(
       `with aud as (
          select u.id as user_id
@@ -373,7 +376,7 @@ export class PgStoreBase {
         order by aud.user_id asc, ud.installation_id asc`,
       [
         input.notificationType,
-        input.tier ?? null,
+        audience.tier ?? null,
         list(input.userIds),
         input.page?.afterUserId ?? null,
         input.page?.limit ?? null,
@@ -401,7 +404,8 @@ export class PgStoreBase {
     userIds: string[];
   }): Promise<EmailTarget[]> {
     const ids = list(input.userIds);
-    if (!ids) return [];
+    const audience = audienceTier(input.tier);
+    if (!ids || audience.none) return [];
     const rows = await this.q(
       `select u.id as user_id, lower(trim(u.email)) as email
          from users u
@@ -409,13 +413,14 @@ export class PgStoreBase {
          left join subscriptions s on s.user_id = u.id
         where u.verified_at is not null
           and length(trim(u.email)) > 0
+          and u.email not like '%.invalid'
           and coalesce(np.enabled, true) = true
           and (np.quiet_until is null or np.quiet_until <= now())
           and ($2::text is null or coalesce(s.tier, 'FREE') = $2::text)
           and ${inList("u.id", "$3")}
           and not exists (select 1 from user_email_preferences ep where ep.user_id = u.id and ep.email_opt_out = true)
         order by u.id asc`,
-      [input.notificationType, input.tier ?? null, ids],
+      [input.notificationType, audience.tier ?? null, ids],
     );
     return rows.map((r) => ({ userId: String(r.user_id), email: String(r.email) }));
   }
@@ -431,7 +436,7 @@ export class PgStoreBase {
   // Read only. A user without a subscriptions row is FREE (the old code inserted that row).
   async getUserTier(userId: string): Promise<SubscriptionTier> {
     const rows = await this.q(`select tier from subscriptions where user_id = $1 limit 1`, [userId]);
-    return rows[0]?.tier === "PRO" ? "PRO" : "FREE";
+    return accessTier(rows[0]?.tier === "PRO" ? "PRO" : "FREE");
   }
 
   async listWatchlistTickers(userId: string): Promise<string[]> {

@@ -8,8 +8,10 @@ import { deleteUserReportFiles } from "../../../_lib/store/user_files.ts";
 import { hashOpaqueToken } from "../../../_lib/auth/tokens.ts";
 import {
   checkRateLimit,
+  clientIp,
   EMAIL_SEND_RULE,
   type LimitRule,
+  newDeviceRules,
   underKeyedLimit,
 } from "../../../_lib/store/rate_limit.ts";
 
@@ -21,6 +23,8 @@ export interface AuthDeps {
   rateLimit: (req: Request, rule: LimitRule, keyPart: string) => Promise<Response | null>;
   // True while this address may get another auth email this hour (audit S2). Keyed by a hash of the email.
   emailAllowed: (email: string) => Promise<boolean>;
+  // True while one more new phone ID may be made from this caller and today (device.ts).
+  newDeviceAllowed: (req: Request) => Promise<boolean>;
   // Runs work after the response (EdgeRuntime.waitUntil), like the old un-awaited email sends.
   defer: (work: Promise<unknown>) => void;
   now: () => Date;
@@ -47,6 +51,10 @@ export function defaultAuthDeps(): AuthDeps {
       config: authConfig,
       rateLimit: (req, rule, key) => checkRateLimit(req, rule, key),
       emailAllowed: async (email) => underKeyedLimit(EMAIL_SEND_RULE, await hashOpaqueToken(email)),
+      newDeviceAllowed: async (req) => {
+        const { perIp, total } = newDeviceRules();
+        return await underKeyedLimit(perIp, clientIp(req)) && await underKeyedLimit(total, "all");
+      },
       defer: edgeDefer,
       now: () => new Date(),
       deleteUserFiles: async (userId) => {

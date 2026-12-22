@@ -1,4 +1,5 @@
 // Users and tiers. Owner: M1. app.users.id holds the Supabase auth user id as text (DECISIONS D6).
+import { accessTier } from "./access.ts";
 import { db, iso } from "./common.ts";
 
 export type Tier = "FREE" | "PRO";
@@ -37,8 +38,13 @@ export async function findUserByEmail(email: string): Promise<UserRow | undefine
   return rows[0] ? mapUser(rows[0]) : undefined;
 }
 
-// Read-only tier lookup. app.subscriptions belongs to M4; a missing row means FREE.
+// What this user may use: everyone is PRO while Thesis is free (access.ts).
 export async function getUserTier(userId: string): Promise<Tier> {
+  return accessTier(await getSubscribedTier(userId));
+}
+
+// The stored subscription. Read only: app.subscriptions belongs to M4; a missing row means FREE.
+export async function getSubscribedTier(userId: string): Promise<Tier> {
   const rows = await db()`select tier from subscriptions where user_id = ${userId} limit 1`;
   return rows[0]?.tier === "PRO" ? "PRO" : "FREE";
 }
