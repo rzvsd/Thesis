@@ -47,7 +47,6 @@ import com.thesis.mobile.model.filingPeriod
 import com.thesis.mobile.ui.charts.kit.RangeBar
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.BannerTone
-import com.thesis.mobile.ui.components.Callout
 import com.thesis.mobile.ui.components.ChapterPills
 import com.thesis.mobile.ui.components.ChipRow
 import com.thesis.mobile.ui.components.DataRow
@@ -69,7 +68,6 @@ import com.thesis.mobile.ui.components.SheetActionRow
 import com.thesis.mobile.ui.components.SkeletonCard
 import com.thesis.mobile.ui.components.SkeletonHero
 import com.thesis.mobile.ui.components.StateCrossfade
-import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisChip
 import com.thesis.mobile.ui.components.ThesisSheet
 import com.thesis.mobile.ui.components.ThesisTextField
@@ -109,7 +107,6 @@ fun DeepDiveScreen(
     report: DeepDiveReportView?,
     isLoading: Boolean,
     errorMessage: String?,
-    userTier: String?,
     reportNoteDraft: String,
     noteUpdatedAt: String?,
     isSavingNote: Boolean,
@@ -125,7 +122,6 @@ fun DeepDiveScreen(
     scenarioResult: ScenarioResultView?,
     isRunningScenario: Boolean,
     onRunScenario: (Int?, Double?, Double?) -> Unit,
-    onRequireUpgrade: (String) -> Unit,
     onSubmitReportFeedback: (String, String) -> Unit,
     onNotify: (String) -> Unit,
     watchlist: List<String>,
@@ -185,7 +181,6 @@ fun DeepDiveScreen(
         failed = { DeepDiveFailedState(errorMessage = errorMessage, onRetry = onRetry, retryLabel = retryLabel, padding = padding) },
     ) { shown ->
         val tools = DeepDiveNativeTools(
-            isPro = userTier.equals("PRO", ignoreCase = true),
             reportNoteDraft = reportNoteDraft,
             noteUpdatedAt = noteUpdatedAt,
             isSavingNote = isSavingNote,
@@ -201,7 +196,6 @@ fun DeepDiveScreen(
             onGenerateOppositeCase = onGenerateOppositeCase,
             onRefreshConvictionTimeline = onRefreshConvictionTimeline,
             onRunScenario = onRunScenario,
-            onRequireUpgrade = onRequireUpgrade,
             onSubmitReportFeedback = onSubmitReportFeedback,
             onNotify = onNotify,
             onOpenScenarioStress = onOpenScenarioStress,
@@ -306,41 +300,30 @@ internal fun DeepDiveClassic(
     val plan = remember(report, fiveYear) { classicPlan(report, fiveYear, withDesk = true) }
     val kpis = remember(report, plan) { heroKpis(report, plan.fiveYear) }
 
-    // The entries and their lambdas are built once per report (and per Pro state, which changes which blocks
-    // exist), so a sheet, a note keystroke or a running scenario does not hand every list item new lambdas. The
+    // The entries and their lambdas are built once per report and never
+    // again, so a sheet, a note keystroke or a running scenario does not hand every list item new lambdas. The
     // blocks read the tools through this state, so each recomposes only when what it reads changes.
     val current by rememberUpdatedState(tools)
     // Exports lay out and write a whole PDF or bitmap: off the main thread (P1, 5.13), shared on it after.
     val exporter = rememberReportExporter { current.onNotify(DeepDiveCopy.exportFailed) }
 
-    fun requirePro(action: () -> Unit) {
-        if (!tools.isPro) {
-            tools.onRequireUpgrade("report_export")
-            return
-        }
-        action()
-    }
-    val exportPdf = { requirePro { exporter.fullReport(report) } }
-    val exportCard = { requirePro { exporter.shareCard(report) } }
-    val exportMemo = { requirePro { exporter.memo(report) } }
+    val exportPdf = { exporter.fullReport(report) }
+    val exportCard = { exporter.shareCard(report) }
+    val exportMemo = { exporter.memo(report) }
     val hasStress = tools.onOpenScenarioStress != null
-    val items = remember(report, plan, tools.isPro, hasStress) {
-        // Free users see one Pro upsell on the page (5.15): the desk's, which names the what-if model too.
-        val whatIf = report.valuation?.takeIf { tools.isPro }
+    val items = remember(report, plan, hasStress) {
         val ctx = ClassicContext(
             ticker = report.ticker,
             filing = filing,
             onQuote = { source, text -> sheet = ClassicSheet.Quote(source, text) },
             onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
-            whatIf = whatIf?.let { valuation ->
+            whatIf = report.valuation?.let { valuation ->
                 @Composable {
                     ScenarioSection(
-                        isPro = current.isPro,
                         valuation = valuation,
                         isRunning = current.isRunningScenario,
                         scenarioResult = current.scenarioResult,
                         onRunScenario = current.onRunScenario,
-                        onRequireUpgrade = current.onRequireUpgrade,
                     )
                 }
             },
@@ -452,7 +435,7 @@ private const val QUOTE_PREVIEW_LINES = 6
 /** The list entry of the desk's feedback block (the overflow's "Report feedback" lands on it, not on the note). */
 private const val FEEDBACK_ENTRY = "desk-feedback"
 
-/** What the export rows run (the Pro gate is ExportSection's). */
+/** What the export rows run. */
 private class DeskExports(val pdf: () -> Unit, val card: () -> Unit, val memo: () -> Unit)
 
 /** The "Your notes" chapter's blocks; each reads the tools through [tools] when it composes. */
@@ -480,7 +463,6 @@ private fun deskBlocks(
         "conviction" to @Composable {
             val t = tools()
             DeepDiveConvictionSection(
-                isPro = t.isPro,
                 timeline = t.convictionTimeline,
                 timelineError = t.convictionTimelineError,
                 oppositeCase = t.oppositeCase,
@@ -488,8 +470,6 @@ private fun deskBlocks(
                 isGeneratingOppositeCase = t.isGeneratingOppositeCase,
                 onGenerateOppositeCase = t.onGenerateOppositeCase,
                 onRefreshTimeline = t.onRefreshConvictionTimeline,
-                onRequireUpgrade = t.onRequireUpgrade,
-                upsell = if (report.valuation != null) DeepDiveCopy.deskPro else DeepDiveCopy.convictionPro,
             )
         },
     )
@@ -510,8 +490,6 @@ private fun deskBlocks(
         "export" to @Composable {
             val t = tools()
             ExportSection(
-                isPro = t.isPro,
-                onRequireUpgrade = t.onRequireUpgrade,
                 onNotify = t.onNotify,
                 onExportPdf = exports.pdf,
                 onExportCard = exports.card,
@@ -783,12 +761,10 @@ internal object ScenarioInput {
  */
 @Composable
 internal fun ScenarioSection(
-    isPro: Boolean,
     valuation: ValuationDisplayView?,
     isRunning: Boolean,
     scenarioResult: ScenarioResultView?,
     onRunScenario: (Int?, Double?, Double?) -> Unit,
-    onRequireUpgrade: (String) -> Unit,
 ) {
     val p = LocalThesisPalette.current
     val haptics = rememberHaptics()
@@ -796,11 +772,6 @@ internal fun ScenarioSection(
         SectionHeader(kicker = DeepDiveCopy.whatIfKicker, headline = DeepDiveCopy.whatIfTitle, deck = DeepDiveCopy.whatIfDeck)
         if (valuation == null) {
             Text(DeepDiveCopy.noValuation, style = ThesisType.bodySmall, color = p.muted)
-            return@Column
-        }
-        if (!isPro) {
-            Callout(DeepDiveCopy.proOnlyWhatIf)
-            TextAction(DeepDiveCopy.seePro, onClick = { onRequireUpgrade("what_if_scenario") }, trailing = true)
             return@Column
         }
         val a = valuation.assumptions
@@ -939,21 +910,15 @@ internal fun ReportFeedbackSection(onSubmit: (String, String) -> Unit) {
     }
 }
 
-/** Export: the full report as a PDF, the share card, the memo text; Pro only, failures said plainly. */
+/** Export: the full report as a PDF, the share card, the memo text; failures said plainly. */
 @Composable
 internal fun ExportSection(
-    isPro: Boolean,
-    onRequireUpgrade: (String) -> Unit,
     onNotify: (String) -> Unit,
     onExportPdf: () -> Unit,
     onExportCard: () -> Unit,
     onExportMemo: () -> Unit,
 ) {
     fun runExport(action: () -> Unit) {
-        if (!isPro) {
-            onRequireUpgrade("report_export")
-            return
-        }
         runCatching(action).onFailure { onNotify(DeepDiveCopy.exportFailed) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {

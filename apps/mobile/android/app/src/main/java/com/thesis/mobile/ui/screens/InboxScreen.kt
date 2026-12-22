@@ -51,7 +51,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.ui.components.BannerTone
-import com.thesis.mobile.ui.components.Callout
 import com.thesis.mobile.ui.components.ChipRow
 import com.thesis.mobile.ui.components.DayHeader
 import com.thesis.mobile.ui.components.DialogAction
@@ -66,7 +65,6 @@ import com.thesis.mobile.ui.components.SheetActionRow
 import com.thesis.mobile.ui.components.SkeletonRow
 import com.thesis.mobile.ui.components.SwipeToQuiet
 import com.thesis.mobile.ui.components.TextAction
-import com.thesis.mobile.ui.components.TextActionImpl
 import com.thesis.mobile.ui.components.ThesisChip
 import com.thesis.mobile.ui.components.ThesisDialog
 import com.thesis.mobile.ui.components.ThesisIconButton
@@ -108,7 +106,7 @@ import java.time.ZoneId
  * 3. Day-grouped list: sticky DayHeaders (Today, Yesterday, then dates), AlertRows on rowGroupSegment cards.
  *    Swipe toward the start quiets the alert for 24 hours: the row collapses (DismissibleItem) and a snackbar
  *    offers Undo. The server call is made only when the snackbar goes without Undo, so Undo needs no unmute.
- * 4. A tap expands the row in place: the change (or the Pro lock), the reason, Open (route), Useful / Not useful
+ * 4. A tap expands the row in place: the change, the reason, Open (route), Useful / Not useful
  *    (single-select, kept), and More actions: Quiet for 24 hours, Turn off this type (dialog, then Undo).
  * 5. Routing: thesis drift opens the Name at "Since the last report", kill switch and freshness the Name at its top,
  *    earnings with a War Room open the War Room.
@@ -311,7 +309,6 @@ fun InboxScreen(
     inboxError: String?,
     onRefresh: () -> Unit,
     onOpenAlert: (AlertLedgerItemView) -> Unit,
-    onUnlockDetail: () -> Unit,
     onSubmitFeedback: (String, String) -> Unit,
     onQuietAlertType: (String) -> Unit,
     onDisableAlertType: (String) -> Unit,
@@ -633,7 +630,6 @@ fun InboxScreen(
                                     onToggle = { expandedId = if (expandedId == alert.id) null else alert.id },
                                     onOpen = { route?.let { open(alert, it) } },
                                     onOpenName = onOpenName,
-                                    onUnlockDetail = onUnlockDetail,
                                     onFeedback = { value ->
                                         if ((feedback[alert.id] ?: alert.feedbackState) != value) {
                                             feedback[alert.id] = value
@@ -813,7 +809,6 @@ private fun InboxRow(
     onToggle: () -> Unit,
     onOpen: () -> Unit,
     onOpenName: ((String) -> Unit)?,
-    onUnlockDetail: () -> Unit,
     onFeedback: (String) -> Unit,
     onQuiet: () -> Unit,
     onMore: () -> Unit,
@@ -845,7 +840,6 @@ private fun InboxRow(
                 openLabel = openLabel,
                 feedback = feedback,
                 onOpen = onOpen,
-                onUnlockDetail = onUnlockDetail,
                 onFeedback = onFeedback,
                 onMore = onMore,
             )
@@ -861,7 +855,6 @@ private fun AlertDetail(
     openLabel: String?,
     feedback: String?,
     onOpen: () -> Unit,
-    onUnlockDetail: () -> Unit,
     onFeedback: (String) -> Unit,
     onMore: () -> Unit,
 ) {
@@ -871,18 +864,6 @@ private fun AlertDetail(
         when {
             // The summary's size, set apart by colour only (V3: three sizes a card).
             detail != null -> Text(detail, style = ThesisType.bodySmall, color = p.ink)
-            // The Pro lock, set apart from the detail text (5.21.4); its action follows the callout.
-            alert.detailLocked -> Column {
-                Callout(InboxCopy.PRO_LOCKED)
-                // The card foot's inline action: its 48 dp target overhangs the line, so the action sits on the
-                // card's 8 dp rhythm instead of opening a 40 dp gap (HANDOFF-F 9f asks to make this public).
-                TextActionImpl(
-                    InboxCopy.UNLOCK,
-                    onClick = onUnlockDetail,
-                    modifier = Modifier.padding(top = ThesisSpace.s),
-                    inlineTouch = true,
-                )
-            }
         }
         alert.reasonText.trim().takeIf { it.isNotEmpty() }?.let { reason ->
             Text(

@@ -61,7 +61,6 @@ import com.thesis.mobile.ui.components.SkeletonCard
 import com.thesis.mobile.ui.components.SkeletonKpiGrid
 import com.thesis.mobile.ui.components.StateCrossfade
 import com.thesis.mobile.ui.components.StatusBadge
-import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisCard
 import com.thesis.mobile.ui.components.ThesisDivider
 import com.thesis.mobile.ui.components.ThesisIconButton
@@ -78,7 +77,6 @@ import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
 import com.thesis.mobile.ui.theme.Tone
-import com.thesis.mobile.ui.theme.textColor
 import java.net.URI
 import java.time.LocalDate
 import java.time.ZoneId
@@ -208,7 +206,6 @@ private fun hostOf(url: String): String = runCatching { URI(url).host?.removePre
  */
 @Composable
 fun ScenarioStressScreen(
-    userTier: String?,
     templates: List<ScenarioStressTemplateView>,
     selectedScenarioId: String?,
     run: ScenarioStressRunView?,
@@ -220,7 +217,6 @@ fun ScenarioStressScreen(
     onRefreshTemplates: () -> Unit,
     onSelectTemplate: (String) -> Unit,
     onRunScenario: (String?) -> Unit,
-    onRequireUpgrade: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(),
     onOpenName: ((ticker: String) -> Unit)? = null,
@@ -231,7 +227,6 @@ fun ScenarioStressScreen(
     val clipboard = LocalClipboardManager.current
     val scroll = rememberScrollState()
     val collapsed by rememberTopBarCollapsed(scroll)
-    val isPro = userTier.equals("PRO", ignoreCase = true)
     val active = templates.filter { it.active }.ifEmpty { templates }
     val selected = active.firstOrNull { it.scenarioId == selectedScenarioId }
     // A re-run clears the run while it loads. During a re-run the user started on the same scenario, the last result
@@ -266,7 +261,7 @@ fun ScenarioStressScreen(
         padding = padding,
         collapsed = collapsed,
         actions = {
-            if (isPro && shownRun != null && rows.isNotEmpty()) {
+            if (shownRun != null && rows.isNotEmpty()) {
                 ThesisIconButton(
                     icon = if (copied) ThesisIcons.Check else ThesisIcons.Copy,
                     contentDescription = if (copied) ResearchCopy.COPIED else ResearchCopy.COPY_TABLE,
@@ -278,14 +273,14 @@ fun ScenarioStressScreen(
                 )
             }
         },
-        bottomBar = if (isPro && active.isNotEmpty()) {
+        bottomBar = if (active.isNotEmpty()) {
             {
                 RunBar(
                     label = selected?.let { ResearchCopy.runLabel(it.title, watchlistCount) } ?: ResearchCopy.PICK_SCENARIO,
                     onClick = {
                         haptics.press()
-                        // Only a run that starts brings the results into view (no plan or no scenario starts none).
-                        revealResults = isPro && selected != null
+                        // Only a run that starts brings the results into view (no scenario starts none).
+                        revealResults = selected != null
                         onRunScenario(selected?.scenarioId)
                     },
                     // A run reads the names you follow: with none there is nothing to run, and the caption says so.
@@ -307,14 +302,6 @@ fun ScenarioStressScreen(
                 .padding(horizontal = ThesisSpace.gutter),
         ) {
             ScreenHeader(title = ResearchCopy.STRESS_TITLE, deck = ResearchCopy.stressDeck(watchlistCount))
-            if (!isPro) {
-                Spacer(Modifier.height(ThesisSpace.headerToSection))
-                Callout(ResearchCopy.STRESS_PRO)
-                Spacer(Modifier.height(ThesisSpace.s))
-                TextAction(ResearchCopy.SEE_PRO, onClick = { onRequireUpgrade("scenario_stress") })
-                return@Column
-            }
-
             Spacer(Modifier.height(ThesisSpace.headerToSection))
             SectionHeader(
                 kicker = ResearchCopy.SCENARIOS_KICKER,

@@ -7,12 +7,6 @@ data class AuthTokens(
     val refreshTokenExpiresAt: String
 )
 
-data class RegisterResult(
-    val status: String,
-    val email: String?,
-    val verificationToken: String?
-)
-
 data class TickerSearchItem(
     val symbol: String,
     val companyName: String,
@@ -609,7 +603,7 @@ data class AlertLedgerItemView(
     val route: String,
     val title: String,
     val body: String,
-    // Full "what changed" text (Pro). detailLocked = the server withheld it for a Free user.
+    // Full "what changed" text. detailLocked = the server withheld it.
     val detailBody: String? = null,
     val detailLocked: Boolean = false,
     val reasonCode: String,
@@ -735,9 +729,6 @@ data class LastViewedReport(
 
 data class UserProfileView(
     val userId: String,
-    val email: String,
-    val tier: String,
-    val billingPeriodEnd: String?,
     val watchlistLimit: Int,
     val dailyDeepDiveLimit: Int,
     val deepDivesRemainingToday: Int
@@ -747,13 +738,6 @@ data class NotificationPreferenceView(
     val type: String,
     val enabled: Boolean,
     val quietUntil: String? = null
-)
-
-data class SubscriptionOfferView(
-    val packageType: String,
-    val identifier: String,
-    val title: String,
-    val price: String = ""
 )
 
 data class HoldingsImportRowErrorView(

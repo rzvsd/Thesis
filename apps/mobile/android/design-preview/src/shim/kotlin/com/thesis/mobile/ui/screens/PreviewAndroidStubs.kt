@@ -53,6 +53,7 @@ internal class DeepDivePagePrinter {
     // As the real one: loading until the page reports it has finished.
     internal var isLoading: Boolean = true
     fun print(context: Context, ticker: String?): Boolean = false
+    suspend fun writePdf(context: Context, ticker: String?, asOf: String?): File? = null
 }
 
 internal fun isDeviceOnline(context: Context): Boolean =

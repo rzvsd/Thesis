@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.thesis.mobile.preview.fixtures.AccountFixtures
-import com.thesis.mobile.ui.screens.AuthScreen
+import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.screens.DeleteAccountControl
 import com.thesis.mobile.ui.screens.OnboardingScreen
-import com.thesis.mobile.ui.screens.PAYWALL_OFFERS_WAIT_MILLIS
-import com.thesis.mobile.ui.screens.PasswordResetContent
-import com.thesis.mobile.ui.screens.PaywallScreen
+import com.thesis.mobile.ui.screens.RecoveryCodeSection
+import com.thesis.mobile.ui.screens.SetupScreen
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.UpDownScheme
@@ -50,89 +50,59 @@ class AccountRenders {
 
     // ---- Onboarding (5.2) -----------------------------------------------------------------------------------------
 
-    @Test fun onboardingDesk() = render("account-onboarding-1-desk") { OnboardingScreen(onComplete = {}) }
-    @Test fun onboardingPulse() = render("account-onboarding-2-pulse") { OnboardingScreen(onComplete = {}, initialPage = 1) }
-    @Test fun onboardingDeepDive() = render("account-onboarding-3-deep-dive") { OnboardingScreen(onComplete = {}, initialPage = 2) }
-    @Test fun onboardingNames() = render("account-onboarding-4-names") { OnboardingScreen(onComplete = {}, initialPage = 3) }
-    @Test fun onboardingAdvice() = render("account-onboarding-5-advice") { OnboardingScreen(onComplete = {}, initialPage = 4) }
+    @Test fun onboardingDesk() = render("account-onboarding-1-desk") { OnboardingScreen(AccountFixtures.API, onComplete = {}) }
+    @Test fun onboardingPulse() = render("account-onboarding-2-pulse") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 1) }
+    @Test fun onboardingDeepDive() = render("account-onboarding-3-deep-dive") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 2) }
+    @Test fun onboardingNames() = render("account-onboarding-4-names") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 3) }
+    @Test fun onboardingAdvice() = render("account-onboarding-5-advice") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 4) }
 
     @Test fun onboardingScale13() =
-        render("account-onboarding-3-deep-dive-scale1.3", fontScale = 1.3f) { OnboardingScreen(onComplete = {}, initialPage = 2) }
+        render("account-onboarding-3-deep-dive-scale1.3", fontScale = 1.3f) { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 2) }
 
     @Test fun onboardingScale20() =
-        render("account-onboarding-4-names-scale2.0", fontScale = 2f) { OnboardingScreen(onComplete = {}, initialPage = 3) }
+        render("account-onboarding-4-names-scale2.0", fontScale = 2f) { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 3) }
 
     @Test fun onboarding360Scale20() =
         render("account-onboarding-2-pulse-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
-            OnboardingScreen(onComplete = {}, initialPage = 1)
+            OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 1)
         }
 
     /** Mid-cascade (120 ms in): the fragment is further along than the title, the lede has not started. */
-    @Test fun onboardingCascade() = render("account-onboarding-1-cascade-120ms", settleMs = 120) { OnboardingScreen(onComplete = {}) }
+    @Test fun onboardingCascade() = render("account-onboarding-1-cascade-120ms", settleMs = 120) { OnboardingScreen(AccountFixtures.API, onComplete = {}) }
 
     /** Reduced motion: the first frame is the settled page. */
     @Test fun onboardingReduced() =
-        render("account-onboarding-1-reduced-first-frame", settleMs = 0, reducedMotion = true) { OnboardingScreen(onComplete = {}) }
+        render("account-onboarding-1-reduced-first-frame", settleMs = 0, reducedMotion = true) { OnboardingScreen(AccountFixtures.API, onComplete = {}) }
 
-    // ---- Auth (5.3) -----------------------------------------------------------------------------------------------
+    // ---- Setup ------------------------------------------------------------------------------------------------------
+
+    @Test fun setupWorking() = render("account-setup-working") { SetupScreen(SetupState.Working, onContinue = {}) }
+    @Test fun setupFailed() = render("account-setup-failed") { SetupScreen(SetupState.Failed(AppMessages.NO_CONNECTION), onContinue = {}) }
+    @Test fun setupDeleted() = render("account-setup-deleted") { SetupScreen(SetupState.Deleted, onContinue = {}) }
+    @Test fun setupDeleted360Scale20() = render("account-setup-deleted-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
+        SetupScreen(SetupState.Deleted, onContinue = {})
+    }
+
+    // ---- Recovery code ----------------------------------------------------------------------------------------------
 
     @Composable
-    private fun Auth(
-        message: String? = null,
-        registerStatus: String? = null,
-        createMode: Boolean = false,
-        showDeveloperOptions: Boolean = false,
-    ) = AuthScreen(
-        isLoading = false,
-        currentApiBaseUrl = AccountFixtures.API,
-        verificationToken = null,
-        registerStatus = registerStatus,
-        message = message,
-        onSaveApiBaseUrl = {},
-        onRegister = { _, _ -> },
-        onVerify = { _, _ -> },
-        onLogin = { _, _ -> },
-        onForgotPassword = {},
-        showDeveloperOptions = showDeveloperOptions,
-        initialCreateMode = createMode,
-    )
+    private fun Code(shown: Boolean = false, typing: Boolean = false, backedUp: Boolean = true) =
+        Box(Modifier.fillMaxSize().padding(ThesisSpace.gutter)) {
+            RecoveryCodeSection(AccountFixtures.CODE, backedUp, onUse = { _, _ -> }, initiallyShown = shown, initiallyTyping = typing)
+        }
 
-    @Test fun authLogIn() = render("account-auth-log-in") { Auth() }
-    @Test fun authCreate() = render("account-auth-create") { Auth(createMode = true) }
-    @Test fun authError() = render("account-auth-error") { Auth(message = "Invalid email or password") }
-    @Test fun authVerify() = render("account-auth-verify") { Auth(message = "Registration created. Verify the code sent to you.", registerStatus = "created") }
-    @Test fun authVerified() = render("account-auth-verified") { Auth(message = "Account verified. You can login now.") }
-    @Test fun authDeveloper() = render("account-auth-developer", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP / 2) { Auth(showDeveloperOptions = true) }
-    @Test fun authScale13() = render("account-auth-scale1.3", fontScale = 1.3f) { Auth() }
-    @Test fun auth360Scale20() = render("account-auth-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) { Auth(createMode = true) }
-
-    // ---- Password reset (5.4) -------------------------------------------------------------------------------------
-
-    @Test fun resetEmail() = render("account-reset-1-email") {
-        PasswordResetContent(onBack = {}, onRequestCode = { _, _ -> }, onConfirm = { _, _, _, _ -> }, initialEmail = AccountFixtures.EMAIL)
-    }
-
-    @Test fun resetCode() = render("account-reset-2-code") {
-        PasswordResetContent(
-            onBack = {}, onRequestCode = { _, _ -> }, onConfirm = { _, _, _, _ -> },
-            initialEmail = AccountFixtures.EMAIL, initialCodeSent = true,
-        )
-    }
-
-    @Test fun resetCode360Scale20() = render("account-reset-2-code-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
-        PasswordResetContent(
-            onBack = {}, onRequestCode = { _, _ -> }, onConfirm = { _, _, _, _ -> },
-            initialEmail = AccountFixtures.EMAIL, initialCodeSent = true,
-        )
-    }
+    @Test fun codeHidden() = render("account-code-not-backed-up") { Code(backedUp = false) }
+    @Test fun codeShown() = render("account-code-shown") { Code(shown = true) }
+    @Test fun codeTyping() = render("account-code-typing") { Code(typing = true) }
+    @Test fun codeShown360Scale20() = render("account-code-shown-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) { Code(shown = true) }
 
     // ---- You (5.22) -----------------------------------------------------------------------------------------------
 
     private val youPage = PhoneSpec.FULL_PAGE_HEIGHT_DP + PhoneSpec.FULL_PAGE_HEIGHT_DP / 3
 
-    @Test fun youFree() = render("account-you-free") { AccountFixtures.You() }
-    @Test fun youFreeFullPage() = render("account-you-free-full", heightDp = youPage) { AccountFixtures.You() }
-    @Test fun youProFullPage() = render("account-you-pro-full", heightDp = youPage) { AccountFixtures.You(pro = true, showDeveloperOptions = true) }
+    @Test fun you() = render("account-you") { AccountFixtures.You() }
+    @Test fun youFullPage() = render("account-you-full", heightDp = youPage) { AccountFixtures.You() }
+    @Test fun youReviewFullPage() = render("account-you-review-full", heightDp = youPage) { AccountFixtures.You(withReview = true, showDeveloperOptions = true) }
 
     /**
      * The settings drive the palette (5.22): each render runs in the opposite harness theme, and the frame follows
@@ -160,7 +130,7 @@ class AccountRenders {
 
     @Test fun you360Scale20() =
         render("account-you-360-scale2.0-full", widthDp = PhoneSpec.NARROW_WIDTH_DP, heightDp = youPage * 2, fontScale = 2f) {
-            AccountFixtures.You(pro = true)
+            AccountFixtures.You(withReview = true)
         }
 
     @Test fun deleteDialog() = render("account-delete-dialog") {
@@ -176,47 +146,4 @@ class AccountRenders {
     @Test fun deleteDialog360Scale20() = render("account-delete-dialog-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
         Box(Modifier.fillMaxSize().padding(ThesisSpace.gutter)) { DeleteAccountControl(onDelete = {}, initiallyOpen = true) }
     }
-
-    // ---- Paywall (5.23) -------------------------------------------------------------------------------------------
-
-    @Composable
-    private fun Paywall(
-        billing: Boolean = true,
-        offers: Boolean = true,
-        ownAlert: Boolean = false,
-        inFlight: Boolean = false,
-        waitMillis: Long = PAYWALL_OFFERS_WAIT_MILLIS,
-    ) = PaywallScreen(
-        alerts = if (ownAlert) listOf(AccountFixtures.filingAlert) else emptyList(),
-        watchlist = listOf("NVDA", "AAPL"),
-        offers = if (offers) AccountFixtures.offers else emptyList(),
-        actionInFlight = inFlight,
-        onPurchase = {},
-        onRestore = {},
-        onRefreshOffers = {},
-        onDismiss = {},
-        apiBaseUrl = AccountFixtures.API,
-        billingEnabled = billing,
-        offersWaitMillis = waitMillis,
-    )
-
-    @Test fun paywallPlans() = render("account-paywall-plans") { Paywall() }
-    @Test fun paywallPlansFull() = render("account-paywall-plans-full", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Paywall(ownAlert = true) }
-    @Test fun paywallLoading() = render("account-paywall-loading-full", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Paywall(offers = false) }
-
-    /**
-     * No plans after the wait: the skeletons give way to an error banner with Try again. The wait is a real-time
-     * timeout the harness's virtual frame clock never reaches, so the render waits zero: `withTimeoutOrNull(0)`
-     * gives up at once and the first settled frame is the stalled state.
-     */
-    @Test fun paywallStalled() =
-        render("account-paywall-stalled-full", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Paywall(offers = false, waitMillis = 0) }
-    @Test fun paywallUnavailable() = render("account-paywall-unavailable-full", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Paywall(billing = false, offers = false) }
-    @Test fun paywallPurchasing() = render("account-paywall-purchasing", settleMs = 600) { Paywall(inFlight = true) }
-    @Test fun paywallScale13() = render("account-paywall-scale1.3", fontScale = 1.3f) { Paywall() }
-
-    @Test fun paywall360Scale20() =
-        render("account-paywall-360-scale2.0-full", widthDp = PhoneSpec.NARROW_WIDTH_DP, heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP * 2, fontScale = 2f) {
-            Paywall(ownAlert = true)
-        }
 }

@@ -65,19 +65,19 @@ class DeepDiveSemanticsTest {
         }
     }
 
-    private fun setReport(report: DeepDiveReportView = DeepDiveFixtures.structured, tier: String = "PRO") {
+    private fun setReport(report: DeepDiveReportView = DeepDiveFixtures.structured) {
         rule.setContent {
             ThesisTheme(mode = ThemeMode.Light) {
                 CompositionLocalProvider(LocalUriHandler provides uriHandler) {
                     Column(Modifier.width(PhoneSpec.WIDTH_DP.dp).height(PhoneSpec.HEIGHT_DP.dp)) {
                         DeepDiveScreen(
-                            report = report, isLoading = false, errorMessage = null, userTier = tier,
+                            report = report, isLoading = false, errorMessage = null,
                             reportNoteDraft = "", noteUpdatedAt = null, isSavingNote = false,
                             convictionTimeline = DeepDiveFixtures.journal, convictionTimelineError = null,
                             oppositeCase = null, oppositeCaseError = null, isGeneratingOppositeCase = false,
                             onReportNoteChange = { note += it }, onSaveReportNote = {}, onGenerateOppositeCase = {},
                             onRefreshConvictionTimeline = {}, scenarioResult = null, isRunningScenario = false,
-                            onRunScenario = { y, g, w -> runs += Triple(y, g, w) }, onRequireUpgrade = {},
+                            onRunScenario = { y, g, w -> runs += Triple(y, g, w) },
                             onSubmitReportFeedback = { _, _ -> }, onNotify = {}, watchlist = listOf("AAPL"),
                             onRetry = {}, onBack = {}, padding = PaddingValues(), webPage = null,
                         )
@@ -192,7 +192,7 @@ class DeepDiveSemanticsTest {
     fun whatIfChecksInputsAndSendsFractions() {
         rule.setContent {
             Tools {
-                ScenarioSection(true, DeepDiveFixtures.structured.valuation, false, null, { y, g, w -> runs += Triple(y, g, w) }, {})
+                ScenarioSection(DeepDiveFixtures.structured.valuation, false, null, { y, g, w -> runs += Triple(y, g, w) })
             }
         }
         rule.onNodeWithText(DeepDiveCopy.runScenario).performClick()
@@ -206,13 +206,11 @@ class DeepDiveSemanticsTest {
     }
 
     @Test
-    fun exportRowsAreButtonsAndAskForProFirst() {
-        val upgrades = mutableListOf<String>()
+    fun exportRowsAreButtons() {
         var exported = 0
-        rule.setContent { Tools { ExportSection(false, { upgrades += it }, {}, { exported++ }, {}, {}) } }
+        rule.setContent { Tools { ExportSection({}, { exported++ }, {}, {}) } }
         rule.onNodeWithText(DeepDiveCopy.exportPdf).performClick()
-        assertEquals(listOf("report_export"), upgrades)
-        assertEquals(0, exported)
+        assertEquals(1, exported)
         rule.assertAllTouchTargetsAtLeast()
     }
 }

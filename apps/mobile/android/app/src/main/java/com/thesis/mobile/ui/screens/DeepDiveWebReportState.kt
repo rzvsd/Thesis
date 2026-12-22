@@ -77,7 +77,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * classic tools (follow, compare, the notes trail); its defaults keep callers compiling until they pass it.
  */
 data class DeepDiveNativeTools(
-    val isPro: Boolean,
     val reportNoteDraft: String,
     val noteUpdatedAt: String?,
     val isSavingNote: Boolean,
@@ -93,7 +92,6 @@ data class DeepDiveNativeTools(
     val onGenerateOppositeCase: () -> Unit,
     val onRefreshConvictionTimeline: () -> Unit,
     val onRunScenario: (Int?, Double?, Double?) -> Unit,
-    val onRequireUpgrade: (String) -> Unit,
     val onSubmitReportFeedback: (String, String) -> Unit,
     val onNotify: (String) -> Unit,
     val onOpenScenarioStress: (() -> Unit)?,
@@ -108,9 +106,6 @@ internal object DeepDiveWebCopy {
     const val needsConnection = ReportCopy.NEEDS_CONNECTION
 }
 
-/** Paywall feature keys the host asks for (the same as the classic view's). */
-private const val FEATURE_EXPORT = "report_export"
-private const val FEATURE_CONVICTION = "conviction_intelligence"
 
 /** How long a note save may take to start before the host stops waiting for it. */
 private const val NOTE_SAVE_START_MS = 2_000L
@@ -262,13 +257,6 @@ private fun ReportWebHost(
     var pageLoaded by remember(report.reportId, attempt, refreshedToken, pageUrl) { mutableStateOf(false) }
     var progress by remember(report.reportId, attempt, refreshedToken, pageUrl) { mutableIntStateOf(PAGE_PROGRESS_UNKNOWN) }
 
-    // The paywall is drawn in the activity window, under a sheet's window, so an open sheet or panel closes when
-    // the paywall opens (also when the server, not the host, asked for the upgrade).
-    val isPaywallOpen = webPage.isPaywallOpen
-    LaunchedEffect(isPaywallOpen) {
-        if (isPaywallOpen) panel = ReportPanel.None
-    }
-
     val headers = DeepDiveWebPolicy.headersFor(pageUrl, webPage.apiBaseUrl, refreshedToken ?: webPage.accessToken)
     val onMainFrameFailed: (Int?) -> Unit = { status ->
         val refresh = webPage.refreshAccessToken
@@ -303,13 +291,6 @@ private fun ReportWebHost(
         scrollNoteToEnd += 1
     }
 
-    val requirePro: (String) -> Boolean = { feature ->
-        if (!currentTools.isPro) {
-            panel = ReportPanel.None
-            currentTools.onRequireUpgrade(feature)
-        }
-        currentTools.isPro
-    }
     // [confirm]: a file exists (the app's PDF or the card), so the confirm haptic is a completed result (4.7, H1).
     // The print dialog only opens the system's save step, which the person can still cancel: no haptic there.
     val finishExport: (ok: Boolean, confirm: Boolean) -> Unit = { ok, confirm ->
@@ -323,7 +304,7 @@ private fun ReportWebHost(
         }
     }
     val exportPdf: () -> Unit = {
-        if (exporting == ExportJob.None && requirePro(FEATURE_EXPORT)) {
+        if (exporting == ExportJob.None) {
             exporting = ExportJob.Pdf
             scope.launch {
                 // One frame for the arc before the print framework takes the main thread.
@@ -354,7 +335,7 @@ private fun ReportWebHost(
         }
     }
     val shareCard: () -> Unit = {
-        if (exporting == ExportJob.None && requirePro(FEATURE_EXPORT)) {
+        if (exporting == ExportJob.None) {
             exporting = ExportJob.Card
             scope.launch {
                 val ok = try {
@@ -390,9 +371,7 @@ private fun ReportWebHost(
         add(
             DockItem(
                 label = ReportCopy.DOCK_CONVICTION,
-                onClick = { if (requirePro(FEATURE_CONVICTION)) panel = ReportPanel.Conviction },
-                // 5.13 item 3, "Conviction (Pro)": a free account sees the gate before it taps.
-                badge = ReportCopy.PRO_BADGE.takeIf { !tools.isPro },
+                onClick = { panel = ReportPanel.Conviction },
             )
         )
     }
@@ -515,9 +494,7 @@ private fun ReportWebHost(
             )
         }
         ReportPanel.Conviction -> ThesisSheet(onDismissRequest = { panel = ReportPanel.None }) {
-            // The paywall opens behind this sheet's window, so the sheet closes before asking for an upgrade.
             ReportConvictionContent(
-                isPro = tools.isPro,
                 timeline = tools.convictionTimeline,
                 timelineError = tools.convictionTimelineError,
                 oppositeCase = tools.oppositeCase,
@@ -525,10 +502,6 @@ private fun ReportWebHost(
                 isGeneratingOppositeCase = tools.isGeneratingOppositeCase,
                 onGenerateOppositeCase = tools.onGenerateOppositeCase,
                 onRefreshTimeline = tools.onRefreshConvictionTimeline,
-                onRequireUpgrade = { feature ->
-                    panel = ReportPanel.None
-                    tools.onRequireUpgrade(feature)
-                },
             )
         }
         else -> Unit

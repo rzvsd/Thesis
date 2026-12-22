@@ -410,7 +410,8 @@ internal object MacroStressModels {
         val id = s.inputName.trim().uppercase()
         val value = when {
             id.startsWith("TREASURY") -> Fmt.pct(raw, dp = 2)
-            id.startsWith("BLS_CPI") -> "index ${Fmt.number(raw, 1)}"
+            // Since 2026-12-22 the change over a year in percent; older days hold the index itself (about 300).
+            id.startsWith("BLS_CPI") -> if (raw < CPI_INDEX_MIN) Fmt.pct(raw, dp = 1) else "index ${Fmt.number(raw, 1)}"
             id.startsWith("BLS_UNEMPLOYMENT") || id.startsWith("BEA_") -> Fmt.pct(raw, dp = 1)
             id.startsWith("EIA") -> Fmt.money(raw)
             else -> Fmt.number(raw, 2)
@@ -419,6 +420,7 @@ internal object MacroStressModels {
         return if (period == null) value else "$value, $period"
     }
 
+    private const val CPI_INDEX_MIN = 50.0
     private val PeriodInReason = Regex("\\(([^()]+)\\)\\.?\\s*$")
     private val YearMonth = Regex("^(\\d{4})-(\\d{2})$")
     private val YearQuarter = Regex("^(\\d{4})-?Q([1-4])$", RegexOption.IGNORE_CASE)

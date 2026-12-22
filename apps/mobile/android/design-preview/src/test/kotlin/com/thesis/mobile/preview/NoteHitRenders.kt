@@ -25,7 +25,6 @@ class NoteHitRenders {
                 following = true,
                 companyName = NamesFixtures.companyNames["AAPL"],
                 lastVisitAtMs = NamesFixtures.lastVisitAtMs,
-                isPro = true,
                 journal = NamesFixtures.journal,
                 now = NamesFixtures.now,
                 scrollTo = NameAnchor.Notes,

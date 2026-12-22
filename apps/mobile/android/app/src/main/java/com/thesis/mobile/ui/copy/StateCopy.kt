@@ -18,7 +18,7 @@ object StateCopy {
     /** Today or Names with no followed names. */
     const val NO_NAMES = "No names yet."
     val noNamesHow: String = "Names you follow appear across Thesis in your morning pulse and company research. " +
-        "Follow ${ProductCopy.freeWatchlistLimit} free, up to ${ProductCopy.proWatchlistLimit} with Pro."
+        "You can follow up to ${ProductCopy.watchlistLimit}, free."
     const val NO_NAMES_ACTION = "Add your first name"
 
     /** No connection. */

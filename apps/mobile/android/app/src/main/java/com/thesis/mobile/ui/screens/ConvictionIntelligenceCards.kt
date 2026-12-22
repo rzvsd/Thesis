@@ -81,22 +81,9 @@ internal fun coherencePeriod(start: String?, end: String?, fmt: Fmt): String? {
     }
 }
 
-/** The Pro upsell, once: what the feature is, and the way to Pro. */
-@Composable
-private fun ProUpsell(text: String, onUpgrade: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-        Callout(text)
-        TextAction(DeepDiveCopy.seePro, onClick = onUpgrade, trailing = true)
-    }
-}
-
-/**
- * The conviction tools: the journal and the opposite case, or for a free user the one Pro upsell ([upsell]: the
- * classic page passes [DeepDiveCopy.deskPro] so the what-if model needs no upsell of its own).
- */
+/** The conviction tools: the journal and the opposite case. */
 @Composable
 fun DeepDiveConvictionSection(
-    isPro: Boolean,
     timeline: List<ConvictionJournalEntryView>,
     timelineError: String?,
     oppositeCase: OppositeCaseReportView?,
@@ -104,8 +91,6 @@ fun DeepDiveConvictionSection(
     isGeneratingOppositeCase: Boolean,
     onGenerateOppositeCase: () -> Unit,
     onRefreshTimeline: () -> Unit,
-    onRequireUpgrade: (String) -> Unit,
-    upsell: String = DeepDiveCopy.convictionPro,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.l)) {
         SectionHeader(
@@ -113,10 +98,6 @@ fun DeepDiveConvictionSection(
             headline = DeepDiveCopy.convictionTitle,
             deck = DeepDiveCopy.convictionDeck,
         )
-        if (!isPro) {
-            ProUpsell(upsell) { onRequireUpgrade("conviction_intelligence") }
-            return@Column
-        }
         JournalCard(timeline, timelineError, onRefreshTimeline)
         OppositeCaseCard(oppositeCase, oppositeCaseError, isGeneratingOppositeCase, onGenerateOppositeCase)
     }
@@ -199,11 +180,9 @@ private fun OppositeCaseCard(
 
 @Composable
 fun MonthlyCoherenceSection(
-    isPro: Boolean,
     insights: List<ConvictionInsightCardView>,
     errorMessage: String?,
     onRefresh: () -> Unit,
-    onRequireUpgrade: (String) -> Unit,
 ) {
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
@@ -213,10 +192,6 @@ fun MonthlyCoherenceSection(
             headline = DeepDiveCopy.coherenceTitle,
             deck = DeepDiveCopy.coherenceDeck,
         )
-        if (!isPro) {
-            ProUpsell(DeepDiveCopy.coherencePro) { onRequireUpgrade("conviction_intelligence") }
-            return@Column
-        }
         errorMessage?.takeIf { it.isNotBlank() }?.let {
             InlineBanner(it, tone = BannerTone.Error, actionLabel = DeepDiveCopy.refresh, onAction = onRefresh)
         }

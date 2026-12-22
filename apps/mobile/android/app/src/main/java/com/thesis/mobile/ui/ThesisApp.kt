@@ -8,7 +8,6 @@ import android.text.format.DateFormat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,11 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,21 +36,17 @@ import com.thesis.mobile.ui.components.showThesisSnackbar
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.motion.ThesisMotion
-import com.thesis.mobile.ui.platform.ThesisBackHandler
-import com.thesis.mobile.ui.screens.AuthScreen
 import com.thesis.mobile.ui.screens.DeleteAccountSection
 import com.thesis.mobile.ui.screens.OnboardingScreen
-import com.thesis.mobile.ui.screens.PasswordResetScreen
 import com.thesis.mobile.ui.screens.SampleDeepDiveScreen
+import com.thesis.mobile.ui.screens.SetupScreen
 import com.thesis.mobile.ui.screens.writePulsePdfExport
 import com.thesis.mobile.ui.screens.shareExport
 import com.thesis.mobile.ui.shell.LocalScreenChrome
-import com.thesis.mobile.ui.shell.SHARED_AXIS_SHIFT
 import com.thesis.mobile.ui.shell.ScreenChrome
 import com.thesis.mobile.ui.shell.ShellPlatform
 import com.thesis.mobile.ui.shell.ThesisShell
 import com.thesis.mobile.ui.shell.rememberScreenChrome
-import com.thesis.mobile.ui.shell.sharedAxisX
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisTheme
@@ -61,15 +54,15 @@ import java.time.Clock
 import java.time.ZoneId
 
 /**
- * Which top-level surface is showing: the app shell needs a session, Onboarding and sign-in do not. Sign-in
- * covers Auth and Password reset, which move between each other on the shared X axis (4.5).
+ * Which top-level surface is showing: the app shell needs a session, Onboarding and Setup (this phone
+ * getting its ID, [SetupScreen]) do not.
  */
-private enum class AppSurface { Onboarding, SignIn, Shell }
+private enum class AppSurface { Onboarding, Setup, Shell }
 
 /**
  * The Activity's content (DESIGN-DIRECTION 5.5): collects [UiState], applies launch targets, provides the
- * theme from the stored appearance, and hands the logged-in app to [ThesisShell] with the Android-only pieces.
- * Navigation lives in `MainViewModel.navigator`; this file holds no screen state beyond the auth sub-flow.
+ * theme from the stored appearance, and hands the app to [ThesisShell] with the Android-only pieces.
+ * Navigation lives in `MainViewModel.navigator`; this file holds no screen state .
  */
 @Composable
 fun ThesisApp(
@@ -80,9 +73,8 @@ fun ThesisApp(
     var uiState by remember { mutableStateOf(mainViewModel.state) }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var showPasswordReset by rememberSaveable { mutableStateOf(false) }
-    // Status bar icons over a HeroBand at rest (2.7): the shell reports its visible page; Onboarding, Auth and
-    // Password reset report through their own ScreenChrome (HeroUnderBars), by surface key.
+    // Status bar icons over a HeroBand at rest (2.7): the shell reports its visible page; Onboarding
+    // reports through its own ScreenChrome (HeroUnderBars), by surface key.
     var shellOverHero by remember { mutableStateOf(false) }
     val surfaceChromes = remember { mutableStateMapOf<String, ScreenChrome>() }
 
@@ -117,19 +109,19 @@ fun ThesisApp(
     }
     val surface = when {
         uiState.showWelcome -> AppSurface.Onboarding
-        uiState.tokens == null -> AppSurface.SignIn
+        uiState.tokens == null -> AppSurface.Setup
         else -> AppSurface.Shell
     }
     // Status bar icons (2.7, 5.1): light over a HeroBand at rest in both themes, else the theme's. The shell
     // reports its page in front; Onboarding, Auth and Password reset report through their own ScreenChrome.
     val surfaceKey = when (surface) {
         AppSurface.Onboarding -> SURFACE_ONBOARDING
-        AppSurface.SignIn -> if (showPasswordReset) SURFACE_PASSWORD_RESET else SURFACE_AUTH
+        AppSurface.Setup -> SURFACE_SETUP
         AppSurface.Shell -> null
     }
     // A surface's chrome registers after its first composition (SurfaceChrome's DisposableEffect), so the first
-    // composition after a switch (Auth → Password reset, Onboarding → Auth) finds no entry: keep the last value
-    // until it registers, so a switch between two HeroBand surfaces never turns the icons dark for one frame.
+    // composition after a switch (Onboarding → Setup) finds no entry: keep the last value
+    // until it registers, so a switch  never turns the icons dark for one frame.
     // Not state: only this composition reads it, and writing it must not recompose.
     val lastSurfaceOverHero = remember { BooleanArray(1) }
     val overHero = if (surfaceKey == null) {
@@ -149,7 +141,7 @@ fun ThesisApp(
         CompositionLocalProvider(LocalFmt provides fmt) {
             ProvidePageBackground {
                 Box(Modifier.fillMaxSize().pageBackground(LocalThesisPalette.current)) {
-                    // Onboarding → Auth → App: 300 ms crossfade, no slide (4.5); 150 ms under reduced motion (4.8).
+                    // Onboarding → Setup → App: 300 ms crossfade, no slide (4.5); 150 ms under reduced motion (4.8).
                     val reducedMotion = LocalReducedMotion.current
                     Crossfade(
                         targetState = surface,
@@ -160,21 +152,16 @@ fun ThesisApp(
                         label = "surface"
                     ) { current ->
                         when (current) {
-                            // Onboarding, Auth and Password reset own their insets (the HeroBand runs under the
-                            // status bar, 2.7; the form keeps clear of the navigation bar and the keyboard).
+                            // Onboarding and Setup own their insets (Onboarding's HeroBand runs under the status bar).
                             AppSurface.Onboarding -> SurfaceChrome(SURFACE_ONBOARDING, surfaceChromes) {
-                                OnboardingScreen(onComplete = mainViewModel::completeWelcome)
+                                OnboardingScreen(apiBaseUrl = uiState.apiBaseUrl, onComplete = mainViewModel::completeWelcome)
                             }
-                            AppSurface.SignIn -> SignInFlow(
-                                showPasswordReset = showPasswordReset,
-                                onShowPasswordReset = { showPasswordReset = it },
-                                uiState = uiState,
-                                mainViewModel = mainViewModel,
-                                surfaceChromes = surfaceChromes
-                            )
+                            AppSurface.Setup -> SurfaceChrome(SURFACE_SETUP, surfaceChromes) {
+                                SetupScreen(state = uiState.setup, onContinue = mainViewModel::ensureIdentity)
+                            }
                             // The shell applies its own insets (each entry's Scaffold padding, consumeWindowInsets,
-                            // imePadding) and its own back handling (predictive back, paywall).
-                            AppSurface.Shell -> LoggedInApp(
+                            // imePadding) and its own back handling (predictive back).
+                            AppSurface.Shell -> ShellApp(
                                 uiState = uiState,
                                 mainViewModel = mainViewModel,
                                 snackbarHostState = snackbarHostState,
@@ -189,54 +176,8 @@ fun ThesisApp(
     }
 }
 
-/** Auth ↔ Password reset: shared-axis X, the same spec as a push and a pop in the shell (4.5). */
-@Composable
-private fun SignInFlow(
-    showPasswordReset: Boolean,
-    onShowPasswordReset: (Boolean) -> Unit,
-    uiState: UiState,
-    mainViewModel: MainViewModel,
-    surfaceChromes: MutableMap<String, ScreenChrome>
-) {
-    val reducedMotion = LocalReducedMotion.current
-    val shiftPx = with(LocalDensity.current) { SHARED_AXIS_SHIFT.roundToPx() }
-    AnimatedContent(
-        targetState = showPasswordReset,
-        modifier = Modifier.fillMaxSize(),
-        transitionSpec = { sharedAxisX(forward = targetState, reducedMotion = reducedMotion, shiftPx = shiftPx) },
-        label = "sign-in"
-    ) { reset ->
-        if (reset) {
-            SurfaceChrome(SURFACE_PASSWORD_RESET, surfaceChromes) {
-                // Only the visible Password reset handles back (not one that is leaving).
-                ThesisBackHandler(enabled = showPasswordReset) { onShowPasswordReset(false) }
-                PasswordResetScreen(onDone = { onShowPasswordReset(false) }, mainViewModel = mainViewModel)
-            }
-        } else {
-            SurfaceChrome(SURFACE_AUTH, surfaceChromes) {
-                AuthScreen(
-                    isLoading = uiState.authBusy,
-                    currentApiBaseUrl = uiState.apiBaseUrl,
-                    verificationToken = uiState.verificationToken,
-                    registerStatus = uiState.registerStatus,
-                    message = uiState.message,
-                    onSaveApiBaseUrl = mainViewModel::updateApiBaseUrl,
-                    onRegister = mainViewModel::register,
-                    onVerify = mainViewModel::verify,
-                    onLogin = mainViewModel::login,
-                    onForgotPassword = { onShowPasswordReset(true) },
-                    showDeveloperOptions = BuildConfig.DEBUG,
-                    // The ViewModel's typed result (5.3), never a guess from the message's words.
-                    status = uiState.authStatus
-                )
-            }
-        }
-    }
-}
-
 private const val SURFACE_ONBOARDING = "onboarding"
-private const val SURFACE_AUTH = "auth"
-private const val SURFACE_PASSWORD_RESET = "password-reset"
+private const val SURFACE_SETUP = "setup"
 
 /**
  * Gives a surface outside the shell its own [ScreenChrome] (registered under [key] in [chromes]), so a screen that
@@ -253,7 +194,7 @@ private fun SurfaceChrome(key: String, chromes: MutableMap<String, ScreenChrome>
 }
 
 @Composable
-private fun LoggedInApp(
+private fun ShellApp(
     uiState: UiState,
     mainViewModel: MainViewModel,
     snackbarHostState: SnackbarHostState,
@@ -261,9 +202,7 @@ private fun LoggedInApp(
     onStatusBarOverHero: (Boolean) -> Unit
 ) {
     val navigator = mainViewModel.navigator
-    val activity = context as? Activity
     val platform = ShellPlatform(
-        startPurchase = activity?.let { host -> { preferredType -> mainViewModel.startPurchase(host, preferredType) } },
         exportPulsePdf = {
             // The file is written on Dispatchers.IO; the share sheet opens back on the main thread.
             mainViewModel.exportPulsePdf { download ->
@@ -315,7 +254,7 @@ private fun rememberIsResumed(): Boolean {
  * Back handlers inside [content] register with the Activity's dispatcher only while [covered] is false; while it
  * is true they register with a detached dispatcher that nothing calls. The shell wraps the report base layer in
  * this, so the report WebView's "back within the page" handler (registered after the shell's own) cannot take a
- * system back meant for a screen, modal or paywall drawn over the report. Always the same provider node, so
+ * system back meant for a screen or modal drawn over the report. Always the same provider node, so
  * toggling [covered] moves the handlers between dispatchers without rebuilding the WebView.
  */
 @Composable

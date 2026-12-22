@@ -40,7 +40,6 @@ class DestinationCodecTest {
         Destination.ScenarioStress(runId = "sr_1", scenarioId = "rates_higher_for_longer", ticker = "AAPL"),
         Destination.You,
         Destination.YouPage("appearance"),
-        Destination.Paywall("filing_change_detail"),
         Destination.Search,
     )
 
@@ -93,11 +92,10 @@ class DestinationCodecTest {
         is Destination.ScenarioStress -> "scenario"
         Destination.You -> "you"
         is Destination.YouPage -> "you_page"
-        is Destination.Paywall -> "paywall"
         Destination.Search -> "search"
     }
 
-    private val kindCount = 20
+    private val kindCount = 19
 
     @Test
     fun everyDestinationClassIsCovered() {
@@ -128,7 +126,7 @@ class DestinationCodecTest {
 
     @Test
     fun modalAndBottomBarFlags() {
-        listOf(Destination.You, Destination.YouPage("legal"), Destination.Paywall("x"), Destination.Search)
+        listOf(Destination.You, Destination.YouPage("legal"), Destination.Search)
             .forEach { assertTrue(it.isModal); assertTrue(it.hidesBottomBar) }
         listOf(Destination.Report("r"), Destination.ReportClassic("r"), Destination.DeepDiveRunning("AAPL"))
             .forEach { assertTrue(!it.isModal && it.hidesBottomBar) }

@@ -33,7 +33,6 @@ class NameRenders {
         ticker: String = detail?.ticker ?: "AAPL",
         following: Boolean = true,
         error: String? = null,
-        isPro: Boolean = true,
         warRoomId: String? = null,
         warRoomLive: Boolean = false,
         pager: NamePager? = NamePager(4, 8),
@@ -51,7 +50,6 @@ class NameRenders {
                     lastVisitAtMs = NamesFixtures.lastVisitAtMs,
                     warRoomId = warRoomId,
                     warRoomLive = warRoomLive,
-                    isPro = isPro,
                     journal = NamesFixtures.journal,
                     pager = pager,
                     now = NamesFixtures.now,
@@ -102,7 +100,7 @@ class NameRenders {
     @Test fun font20() { renderScreen("name-font200", fontScale = 2.0f) { Name() } }
 
     @Test fun firstReport() {
-        renderScreen("name-first-report", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Name(detail = NamesFixtures.detailFirstReport, isPro = false) }
+        renderScreen("name-first-report", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Name(detail = NamesFixtures.detailFirstReport) }
     }
 
     @Test fun carryForward() {
@@ -110,24 +108,24 @@ class NameRenders {
     }
 
     @Test fun noReport() {
-        renderScreen("name-no-report", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Name(detail = NamesFixtures.detailNoReport, isPro = false) }
+        renderScreen("name-no-report", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Name(detail = NamesFixtures.detailNoReport) }
     }
 
     @Test fun warRoom() {
         renderScreen("name-war-room", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) {
-            Name(detail = NamesFixtures.detailWarRoom, warRoomId = "wr-googl", isPro = false)
+            Name(detail = NamesFixtures.detailWarRoom, warRoomId = "wr-googl")
         }
     }
 
     @Test fun warRoomLive() {
         renderScreen("name-war-room-live", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) {
-            Name(detail = NamesFixtures.detailWarRoomLive, warRoomId = "wr-googl", warRoomLive = true, isPro = false)
+            Name(detail = NamesFixtures.detailWarRoomLive, warRoomId = "wr-googl", warRoomLive = true)
         }
     }
 
     @Test fun warRoomLiveReduced() {
         renderScreen("name-war-room-live-reduced", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP, reducedMotion = true) {
-            Name(detail = NamesFixtures.detailWarRoomLive, warRoomId = "wr-googl", warRoomLive = true, isPro = false)
+            Name(detail = NamesFixtures.detailWarRoomLive, warRoomId = "wr-googl", warRoomLive = true)
         }
     }
 
@@ -137,7 +135,7 @@ class NameRenders {
             val short = NamesFixtures.detail.copy(
                 summary = NamesFixtures.detail.summary?.copy(changeSummary = null, annualHistory = emptyList()),
             )
-            Name(detail = short, isPro = false, seed = NameSeed(selectReports = listOf("rep-aapl")))
+            Name(detail = short, seed = NameSeed(selectReports = listOf("rep-aapl")))
         }
     }
 

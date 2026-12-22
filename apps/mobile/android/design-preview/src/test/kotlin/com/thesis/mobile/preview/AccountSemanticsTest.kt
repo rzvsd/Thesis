@@ -24,21 +24,20 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.thesis.mobile.preview.fixtures.AccountFixtures
+import com.thesis.mobile.model.RecoveryCode
 import com.thesis.mobile.ui.copy.AccountCopy
-import com.thesis.mobile.ui.screens.AuthScreen
+import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.screens.DeleteAccountControl
 import com.thesis.mobile.ui.screens.OnboardingScreen
-import com.thesis.mobile.ui.screens.PasswordResetContent
-import com.thesis.mobile.ui.screens.PaywallScreen
+import com.thesis.mobile.ui.screens.RecoveryCodeSection
+import com.thesis.mobile.ui.screens.SetupScreen
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.theme.InkDark
 import com.thesis.mobile.ui.theme.PaperLight
 import com.thesis.mobile.ui.theme.ThemeMode
@@ -53,9 +52,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Account and entry semantics (WP-G; section 6.0 rule 7, rubric A1 to A3): 48 dp targets, labelled fields, the
- * described password toggle, headings, announced status lines, switch and radio roles, and the gates that protect
- * auth, deletion and purchase (disabled until the rule holds).
+ * Account and entry semantics (WP-G; section 6.0 rule 7, rubric A1 to A3): 48 dp targets, labelled fields, headings, announced status lines, switch and radio roles, and the gates that protect
+ * deletion and a typed recovery code (disabled until the rule holds).
  */
 class AccountSemanticsTest {
 
@@ -68,56 +66,18 @@ class AccountSemanticsTest {
 
     /**
      * A text field by its label. Matched on EditableText, not on the SetText action: since Compose 1.7 (PR-4a,
-     * compose-bom 2025.04.00) a disabled or read-only field no longer exposes SetText, so `hasSetTextAction()` missed
-     * the locked email field on reset step 2.
+     * compose-bom 2025.04.00) a disabled or read-only field no longer exposes SetText.
      */
     private fun field(label: String) =
         rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText) and hasText(label, substring = true))
 
-    // ---- Auth -----------------------------------------------------------------------------------------------------
-
-    @Composable
-    private fun Auth(message: String? = null, onLogin: (String, String) -> Unit = { _, _ -> }) = AuthScreen(
-        isLoading = false,
-        currentApiBaseUrl = AccountFixtures.API,
-        verificationToken = null,
-        registerStatus = null,
-        message = message,
-        onSaveApiBaseUrl = {},
-        onRegister = { _, _ -> },
-        onVerify = { _, _ -> },
-        onLogin = onLogin,
-        onForgotPassword = {},
-    )
-
-    @Test
-    fun `auth fields are labelled, the password toggle is described and log in waits for both fields`() {
-        var login: Pair<String, String>? = null
-        set { Auth(onLogin = { e, p -> login = e to p }) }
-        rule.assertAllTouchTargetsAtLeast()
-        rule.onNodeWithText(AccountCopy.BRAND).assertIsHeading()
-        rule.onNode(hasText(AccountCopy.AUTH_MODE_LOG_IN) and hasRadio()).assertIsSelected()
-        rule.onNodeWithContentDescription("Show password").assertTouchTargetAtLeast()
-
-        val logIn = rule.onNode(hasClickAction() and hasText(AccountCopy.AUTH_MODE_LOG_IN) and !hasRadio())
-        logIn.assertIsNotEnabled()
-        field(AccountCopy.EMAIL).performTextInput(AccountFixtures.EMAIL)
-        field(AccountCopy.PASSWORD).performTextInput("correct horse")
-        logIn.assertIsEnabled().performClick()
-        assertEquals(AccountFixtures.EMAIL to "correct horse", login)
-    }
-
-    @Test
-    fun `auth error is announced and legal links are 48 dp`() {
-        set { Auth(message = "Invalid email or password") }
-        rule.onNodeWithText("Invalid email or password", substring = true).assertIsLiveRegion()
-        rule.onNodeWithText(AccountCopy.TERMS).assertTouchTargetAtLeast()
-        rule.onNodeWithText(AccountCopy.PRIVACY).assertTouchTargetAtLeast()
-    }
+    // ---- Legal -----------------------------------------------------------------------------------------------------
 
     @Test
     fun `the legal lead is one TalkBack stop before the two links`() {
-        set { Auth() }
+        set { OnboardingScreen(AccountFixtures.API, onComplete = {}) }
+        rule.onNodeWithText(AccountCopy.TERMS).assertTouchTargetAtLeast()
+        rule.onNodeWithText(AccountCopy.PRIVACY).assertTouchTargetAtLeast()
         // A3: the lead flows word by word on screen, but reads as one sentence, not one stop per word.
         rule.onAllNodesWithText(AccountCopy.LEGAL_LEAD).assertCountEquals(1)
         AccountCopy.LEGAL_LEAD.split(' ').forEach { word -> rule.onAllNodesWithText(word).assertCountEquals(0) }
@@ -151,7 +111,7 @@ class AccountSemanticsTest {
             var page by mutableStateOf(0)
             setContent {
                 ThesisTheme(mode = ThemeMode.Light) {
-                    androidx.compose.runtime.key(page) { OnboardingScreen(onComplete = {}, initialPage = page) }
+                    androidx.compose.runtime.key(page) { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = page) }
                 }
             }
             listOf(
@@ -177,30 +137,46 @@ class AccountSemanticsTest {
         }
     }
 
-    // ---- Password reset -------------------------------------------------------------------------------------------
+    // ---- Setup and recovery code ----------------------------------------------------------------------------------
 
     @Test
-    fun `reset shows the rule as it is typed and enables set only once it holds`() {
-        var confirmed: Triple<String, String, String>? = null
-        set {
-            PasswordResetContent(
-                onBack = {},
-                onRequestCode = { _, _ -> },
-                onConfirm = { email, code, pw, _ -> confirmed = Triple(email, code, pw) },
-                initialEmail = AccountFixtures.EMAIL,
-                initialCodeSent = true,
-            )
-        }
+    fun `setup says why it failed and tries again`() {
+        var tries = 0
+        set { SetupScreen(SetupState.Failed(AppMessages.NO_CONNECTION), onContinue = { tries++ }) }
+        rule.onNodeWithText(AppMessages.NO_CONNECTION).assertIsLiveRegion()
+        rule.onNodeWithText(AccountCopy.SETUP_RETRY).assertTouchTargetAtLeast().performClick()
+        assertEquals(1, tries)
+    }
+
+    @Test
+    fun `the recovery code shows only after a tap`() {
+        set { RecoveryCodeSection(AccountFixtures.CODE, backedUp = false, onUse = { _, _ -> }) }
+        val shown = RecoveryCode.display(AccountFixtures.CODE)
+        rule.onAllNodesWithText(shown).assertCountEquals(0)
+        rule.onNodeWithText(AccountCopy.CODE_NOT_BACKED_UP, substring = true).assertExists()
+        rule.onNodeWithText(AccountCopy.CODE_SHOW, substring = true).performClick()
+        rule.onNodeWithText(shown).assertExists()
         rule.assertAllTouchTargetsAtLeast()
-        val set = rule.onNode(hasClickAction() and hasText(AccountCopy.RESET_SET))
-        set.assertIsNotEnabled()
-        field(AccountCopy.RESET_CODE).performTextInput("123456")
-        field(AccountCopy.RESET_NEW_PASSWORD).performTextInput("abcdef")
-        rule.onNodeWithText(AccountCopy.passwordHelper(6), substring = true).assertExists()
-        set.assertIsNotEnabled()
-        field(AccountCopy.RESET_NEW_PASSWORD).performTextInput("ghijkl")
-        set.assertIsEnabled().performClick()
-        assertEquals(Triple(AccountFixtures.EMAIL, "123456", "abcdefghijkl"), confirmed)
+    }
+
+    @Test
+    fun `another code is sent only when complete, and a refusal is said in place`() {
+        val used = mutableListOf<String>()
+        set {
+            RecoveryCodeSection(AccountFixtures.CODE, backedUp = true, onUse = { typed, done ->
+                used += typed
+                done("We do not know that code.")
+            }, initiallyTyping = true)
+        }
+        val confirm = rule.onNode(hasClickAction() and hasText(AccountCopy.CODE_USE_CONFIRM))
+        confirm.assertIsNotEnabled()
+        field(AccountCopy.CODE_FIELD).performTextInput("7k2m-9qxa")
+        confirm.assertIsNotEnabled()
+        field(AccountCopy.CODE_FIELD).performTextInput("-0123-4567-89ab-cdef-gh")
+        confirm.assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(1, used.size)
+        rule.onNodeWithText("We do not know that code.", substring = true).assertExists()
     }
 
     // ---- Delete account -------------------------------------------------------------------------------------------
@@ -262,7 +238,7 @@ class AccountSemanticsTest {
     @Test
     fun `onboarding pages forward, skips, and completes from the last page`() {
         var completed = 0
-        set { OnboardingScreen(onComplete = { completed++ }) }
+        set { OnboardingScreen(AccountFixtures.API, onComplete = { completed++ }) }
         rule.assertAllTouchTargetsAtLeast()
         rule.onNodeWithText(AccountCopy.ONBOARDING_DESK_TITLE).assertIsHeading()
         rule.onNodeWithContentDescription("Page 1 of 5").assertExists()
@@ -276,61 +252,20 @@ class AccountSemanticsTest {
     @Test
     fun `last onboarding page offers get started and the disclaimer, and the names picture takes no taps`() {
         var completed = 0
-        set { OnboardingScreen(onComplete = { completed++ }, initialPage = 4) }
+        set { OnboardingScreen(AccountFixtures.API, onComplete = { completed++ }, initialPage = 4) }
         rule.onNodeWithText(AccountCopy.DISCLAIMER).assertExists()
         rule.onNodeWithText(AccountCopy.ONBOARDING_START).performClick()
         assertEquals(1, completed)
     }
 
-    // ---- Paywall --------------------------------------------------------------------------------------------------
-
-    @Test
-    fun `paywall defaults to yearly, plans are radios and continue buys the selected plan`() {
-        val bought = mutableListOf<String>()
-        set {
-            PaywallScreen(
-                alerts = emptyList(), watchlist = emptyList(), offers = AccountFixtures.offers, actionInFlight = false,
-                onPurchase = { bought += it }, onRestore = {}, onRefreshOffers = {}, onDismiss = {},
-                billingEnabled = true,
-            )
-        }
-        rule.assertAllTouchTargetsAtLeast()
-        rule.onNodeWithText(AccountCopy.PAYWALL_TITLE).assertIsHeading()
-        rule.onNodeWithContentDescription("Back").assertTouchTargetAtLeast()
-        rule.onNodeWithText(AccountCopy.PAYWALL_CONTINUE).performClick()
-        rule.onNode(hasText(AccountCopy.PAYWALL_YEARLY, substring = true) and hasRadio()).assertIsSelected()
-        rule.onNode(hasText(AccountCopy.PAYWALL_MONTHLY, substring = true) and hasRadio())
-            // The RunBar sits over the bottom of the viewport: invoke the card's click action, not a tap.
-            .performScrollTo().performSemanticsAction(SemanticsActions.OnClick).assertIsSelected()
-        rule.onNodeWithText(AccountCopy.PAYWALL_CONTINUE).performClick()
-        assertEquals(listOf("YEARLY", "MONTHLY"), bought)
-        rule.onNodeWithText(AccountCopy.paywallSaving("37%"), substring = true).assertExists()
-    }
-
     // ---- You ------------------------------------------------------------------------------------------------------
-
-    @Test
-    fun `restore purchases is disabled and says why while a store action runs`() {
-        var restores = 0
-        var busy by mutableStateOf(true)
-        set { AccountFixtures.You(actionInFlight = busy, onRestorePurchases = { restores++ }) }
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(AccountCopy.RESTORE_PURCHASES))
-        rule.onNodeWithText(AccountCopy.RESTORE_PURCHASES).assertIsNotEnabled().performClick()
-        rule.onAllNodesWithText(AccountCopy.STORE_BUSY).assertCountEquals(2)
-        assertEquals(0, restores)
-        busy = false
-        rule.waitForIdle()
-        rule.onNodeWithText(AccountCopy.RESTORE_PURCHASES).assertIsEnabled().performClick()
-        assertEquals(1, restores)
-        rule.onAllNodesWithText(AccountCopy.STORE_BUSY).assertCountEquals(0)
-    }
 
     @Test
     fun `your notes stays hidden until the export is wired`() {
         set { AccountFixtures.You(onExportNotes = null) }
-        // Portfolio and Subscription are its neighbours: with them composed, Your notes would be too.
+        // Portfolio and Your data on a new phone are its neighbours: with them composed, Your notes would be too.
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(AccountCopy.SECTION_PORTFOLIO.uppercase()))
-        rule.onNodeWithText(AccountCopy.SECTION_SUBSCRIPTION.uppercase()).assertExists()
+        rule.onNodeWithText(AccountCopy.SECTION_CODE.uppercase()).assertExists()
         rule.onAllNodesWithText(AccountCopy.SECTION_NOTES.uppercase()).assertCountEquals(0)
         rule.onAllNodesWithText(AccountCopy.NOTES_NONE).assertCountEquals(0)
     }
@@ -374,15 +309,6 @@ class AccountSemanticsTest {
     }
 
     @Test
-    fun `see pro opens the paywall for a free account`() {
-        var feature: String? = null
-        set { AccountFixtures.You(onRequireUpgrade = { feature = it }) }
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(AccountCopy.SEE_PRO_SUB))
-        rule.onNodeWithText(AccountCopy.SEE_PRO_SUB, substring = true).performClick()
-        assertEquals("settings_subscription", feature)
-    }
-
-    @Test
     fun `the theme and up-down settings change the palette the screen is drawn with`() {
         val palettes = mutableListOf<ThesisPalette>()
         set { AccountFixtures.YouWithAppearance(AppearancePrefs(themeMode = ThemeMode.Dark), onPalette = { palettes += it }) }
@@ -396,51 +322,6 @@ class AccountSemanticsTest {
         rule.waitForIdle()
         assertEquals(PaperLight.withUpDown(UpDownScheme.ColourBlind).upText, palettes.last().upText)
         assertTrue(classicUp != palettes.last().upText)
-    }
-
-    @Test
-    fun `reset can go back to correct the email after a code was sent`() {
-        val requested = mutableListOf<String>()
-        set {
-            PasswordResetContent(
-                onBack = {},
-                onRequestCode = { email, done ->
-                    requested += email
-                    done(null, null)
-                },
-                onConfirm = { _, _, _, _ -> },
-                initialEmail = AccountFixtures.EMAIL,
-                initialCodeSent = true,
-            )
-        }
-        field(AccountCopy.EMAIL).assertIsNotEnabled()
-        rule.onNodeWithText(AccountCopy.RESET_SEND_AGAIN).assertTouchTargetAtLeast().performClick()
-        assertEquals(listOf(AccountFixtures.EMAIL), requested)
-        rule.onNodeWithText(AccountCopy.RESET_OTHER_EMAIL).assertTouchTargetAtLeast().performClick()
-        rule.waitForIdle()
-        field(AccountCopy.EMAIL).assertIsEnabled()
-        rule.onNode(hasClickAction() and hasText(AccountCopy.RESET_SEND)).assertExists()
-    }
-
-    @Test
-    fun `paywall plans that never arrive end in an error with try again`() {
-        var refreshes = 0
-        set {
-            PaywallScreen(
-                alerts = emptyList(), watchlist = emptyList(), offers = emptyList(), actionInFlight = false,
-                onPurchase = {}, onRestore = {}, onRefreshOffers = { refreshes++ }, onDismiss = {},
-                billingEnabled = true, offersWaitMillis = 300,
-            )
-        }
-        // The wait runs on the effect's own timer (not the test clock): poll for the banner.
-        rule.waitUntil(timeoutMillis = 5_000) {
-            rule.onAllNodesWithText(AccountCopy.PAYWALL_PLANS_STALLED, substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText(AccountCopy.PAYWALL_PLANS_STALLED, substring = true).assertIsLiveRegion()
-        val before = refreshes
-        rule.onNodeWithText(AccountCopy.PAYWALL_PLANS_RETRY).performScrollTo().performClick()
-        rule.waitForIdle()
-        assertEquals(before + 1, refreshes)
     }
 
     private companion object {

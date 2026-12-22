@@ -365,7 +365,7 @@ fun RunBar(
     }
 }
 
-/** One ReportDock segment; [badge] marks a Pro tool ("Pro"). */
+/** One ReportDock segment; [badge] is a short mark after the label. */
 @Immutable
 data class DockItem(val label: String, val onClick: () -> Unit, val badge: String? = null)
 

@@ -6,20 +6,19 @@ import java.net.URLEncoder
 /**
  * What the in-app Deep Dive page needs from the app: the API base URL and the current access token
  * (null, or a blank token, means the page cannot be shown and the native report screen is used), whether
- * the open report is the offline copy the app fell back to, whether the paywall is showing, and a way to
+ * the open report is the offline copy the app fell back to and a way to
  * refresh the access token after the page answers 401 (it calls back with the new token, or null).
  */
 data class DeepDiveWebPageAccess(
     val apiBaseUrl: String,
     val accessToken: String?,
     val reportLoadedFromCache: Boolean = false,
-    val isPaywallOpen: Boolean = false,
     val refreshAccessToken: (((String?) -> Unit) -> Unit)? = null
 ) {
     // Never print the token (for example in a crash report or a log line).
     override fun toString(): String =
         "DeepDiveWebPageAccess(apiBaseUrl=$apiBaseUrl, hasToken=${!accessToken.isNullOrBlank()}, " +
-            "reportLoadedFromCache=$reportLoadedFromCache, isPaywallOpen=$isPaywallOpen)"
+            "reportLoadedFromCache=$reportLoadedFromCache)"
 }
 
 enum class DeepDiveWebTheme(val query: String) {

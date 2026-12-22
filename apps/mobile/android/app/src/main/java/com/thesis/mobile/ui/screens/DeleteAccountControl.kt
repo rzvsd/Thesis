@@ -33,8 +33,8 @@ import com.thesis.mobile.ui.theme.ThesisType
 fun deleteConfirmed(typed: String): Boolean = typed.trim() == AccountCopy.DELETE_CONFIRM_WORD
 
 /**
- * You > Account > "Delete account" (DESIGN-DIRECTION 5.22): a [DestructiveButton] that opens a [ThesisDialog]. The
- * dialog says what is deleted and that a Google Play subscription is not cancelled, and its "Delete permanently"
+ * You > Your data > "Delete my data" (DESIGN-DIRECTION 5.22): a [DestructiveButton] that opens a [ThesisDialog]. The
+ * dialog says what is deleted, and its "Delete permanently"
  * stays disabled (visibly muted) until the user types DELETE. On confirm the dialog closes (`reject()` haptic, 4.7),
  * the button shows its loading state while [onDelete] runs, and an error comes back as an announced banner under
  * it. On success the caller ends the session, so nothing more happens here.
@@ -96,7 +96,7 @@ fun DeleteAccountControl(
             ),
             dismiss = DialogAction(AccountCopy.DELETE_CANCEL, { showDialog = false }),
         ) {
-            // Only the body and the Play note scroll; the DELETE field sits below them with the actions, so it is
+            // Only the body scrolls; the DELETE field sits below them with the actions, so it is
             // always on screen next to the button it unlocks (A4: at 2.0x on a 360 dp phone, or with the keyboard
             // open, a scrolling field would leave the window and "Delete permanently" would stay disabled for no
             // visible reason). The body fades at its foot while more of it is below. It is drawn here, not through
@@ -115,7 +115,6 @@ fun DeleteAccountControl(
                     style = ThesisType.body,
                     color = p.ink2,
                 )
-                Text(AccountCopy.DELETE_PLAY_NOTE, style = ThesisType.bodySmall, color = p.ink2)
             }
             ThesisTextField(
                 value = confirmText,

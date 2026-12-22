@@ -20,7 +20,6 @@ import com.thesis.mobile.model.MarketTapeParser
 import com.thesis.mobile.model.NamePriceBoard
 import com.thesis.mobile.model.NamePriceParser
 import com.thesis.mobile.model.PulseReportView
-import com.thesis.mobile.model.RegisterResult
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ScenarioOverridesView
@@ -55,70 +54,32 @@ class ProductApiClient {
     private val client = OkHttpClient()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun register(baseUrl: String, email: String, password: String): RegisterResult =
+    /**
+     * A session for this phone's recovery code. [create] makes the ID when the server does not know the code; without
+     * it an unknown code is a 404 (`recovery_code_unknown`), so a mistyped code never opens an empty desk.
+     */
+    suspend fun deviceSession(baseUrl: String, code: String, create: Boolean): AuthTokens =
         withContext(Dispatchers.IO) {
-            val body = JSONObject()
-                .put("email", email)
-                .put("password", password)
-            val json = requestJson(baseUrl, "POST", "/auth/register", body = body)
-            RegisterResult(
-                status = json.optString("status"),
-                email = json.optNullableString("email"),
-                verificationToken = json.optNullableString("verification_token")
-            )
+            val body = JSONObject().put("code", code).put("create", create)
+            parseTokens(requestJson(baseUrl, "POST", "/auth/device", body = body))
         }
 
-    /** The email goes with the code: the short code from the email only works with its address. */
-    suspend fun verify(baseUrl: String, email: String, token: String) = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("token", token)
-        if (email.isNotBlank()) body.put("email", email)
-        requestJson(baseUrl, "POST", "/auth/verify", body = body)
+    /** Turns the signed-in email account into the ID behind [code]: same data, no email. Answers new tokens. */
+    suspend fun linkDevice(baseUrl: String, accessToken: String, code: String): AuthTokens =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("code", code)
+            parseTokens(requestJson(baseUrl, "POST", "/auth/device/link", accessToken = accessToken, body = body))
+        }
+
+    /** Deletes everything the server holds for this phone's ID, and the ID. */
+    suspend fun deleteAccount(baseUrl: String, accessToken: String) {
+        withContext(Dispatchers.IO) { requestJson(baseUrl, "DELETE", "/v1/account", accessToken = accessToken) }
     }
-
-    suspend fun login(baseUrl: String, email: String, password: String): AuthTokens =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject()
-                .put("email", email)
-                .put("password", password)
-            parseTokens(requestJson(baseUrl, "POST", "/auth/login", body = body))
-        }
-
-    suspend fun requestPasswordReset(baseUrl: String, email: String): String =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject().put("email", email)
-            requestJson(baseUrl, "POST", "/auth/password-reset/request", body = body)
-                .optString("message")
-        }
-
-    suspend fun confirmPasswordReset(baseUrl: String, email: String, token: String, newPassword: String) =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject()
-                .put("token", token)
-                .put("new_password", newPassword)
-            if (email.isNotBlank()) body.put("email", email)
-            requestJson(baseUrl, "POST", "/auth/password-reset/confirm", body = body)
-        }
-
-    /** Returns the store subscription notice when the account had a paid tier. */
-    suspend fun deleteAccount(baseUrl: String, accessToken: String): String? =
-        withContext(Dispatchers.IO) {
-            requestJson(baseUrl, "DELETE", "/v1/account", accessToken = accessToken)
-                .optNullableString("store_subscription_notice")
-        }
 
     suspend fun refresh(baseUrl: String, refreshToken: String): AuthTokens =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("refresh_token", refreshToken)
             parseTokens(requestJson(baseUrl, "POST", "/auth/refresh", body = body))
-        }
-
-    suspend fun logout(baseUrl: String, accessToken: String, refreshToken: String?) =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject()
-            if (!refreshToken.isNullOrBlank()) {
-                body.put("refresh_token", refreshToken)
-            }
-            requestJson(baseUrl, "POST", "/auth/logout", accessToken = accessToken, body = body)
         }
 
     suspend fun updateDeviceToken(
@@ -351,32 +312,6 @@ class ProductApiClient {
             baseUrl,
             "POST",
             "/v1/feedback/report",
-            accessToken = accessToken,
-            body = body
-        )
-        json.optJSONObject("data")?.optString("feedback_id").orEmpty()
-    }
-
-    suspend fun submitSubscriptionFeedback(
-        baseUrl: String,
-        accessToken: String,
-        code: String,
-        sourceSurface: String,
-        message: String? = null,
-        severity: String = "normal"
-    ): String = withContext(Dispatchers.IO) {
-        val body = JSONObject()
-            .put("code", code)
-            .put("source_surface", sourceSurface)
-            .put("severity", severity)
-        if (!message.isNullOrBlank()) {
-            body.put("message", message.trim())
-        }
-
-        val json = requestJson(
-            baseUrl,
-            "POST",
-            "/v1/feedback/subscription",
             accessToken = accessToken,
             body = body
         )
@@ -784,26 +719,6 @@ class ProductApiClient {
             val data = json.optJSONObject("data") ?: JSONObject()
             parseUserProfile(data)
         }
-
-    suspend fun syncUserTier(
-        baseUrl: String,
-        accessToken: String,
-        revenuecatAppUserId: String?
-    ): UserProfileView = withContext(Dispatchers.IO) {
-        val body = JSONObject()
-        if (!revenuecatAppUserId.isNullOrBlank()) {
-            body.put("revenuecat_app_user_id", revenuecatAppUserId.trim())
-        }
-        val json = requestJson(
-            baseUrl,
-            "POST",
-            "/v1/user/sync-tier",
-            accessToken = accessToken,
-            body = body
-        )
-        val data = json.optJSONObject("data") ?: JSONObject()
-        parseUserProfile(data)
-    }
 
     private fun parsePulseReport(json: JSONObject): PulseReportView {
         val sectionsObj = json.optJSONObject("sections") ?: JSONObject()
@@ -1296,10 +1211,7 @@ class ProductApiClient {
     private fun parseUserProfile(data: JSONObject): UserProfileView =
         UserProfileView(
             userId = data.optString("user_id"),
-            email = data.optString("email"),
-            tier = data.optString("tier", "FREE"),
-            billingPeriodEnd = data.optNullableString("billing_period_end"),
-            watchlistLimit = data.optInt("watchlist_limit", ProductCopy.freeWatchlistLimit),
+            watchlistLimit = data.optInt("watchlist_limit", ProductCopy.watchlistLimit),
             dailyDeepDiveLimit = data.optInt("daily_deep_dive_limit", 1),
             deepDivesRemainingToday = data.optInt("deep_dives_remaining_today", 0)
         )
@@ -1609,10 +1521,3 @@ class ProductApiClient {
         return null
     }
 }
-
-class ProductApiException(
-    val code: Int,
-    override val message: String,
-    val errorCode: String? = null,
-    val feature: String? = null
-) : RuntimeException(message)

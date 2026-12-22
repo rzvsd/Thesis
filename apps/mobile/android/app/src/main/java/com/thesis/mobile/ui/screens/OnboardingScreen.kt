@@ -53,6 +53,7 @@ import com.thesis.mobile.ui.components.ChapterHeader
 import com.thesis.mobile.ui.components.Eyebrow
 import com.thesis.mobile.ui.components.HeroBand
 import com.thesis.mobile.ui.components.PagerDots
+import com.thesis.mobile.ui.components.LegalLinks
 import com.thesis.mobile.ui.components.PrimaryButton
 import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.TertiaryButton
@@ -104,6 +105,7 @@ private const val CASCADE_STEPS = 3
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OnboardingScreen(
+    apiBaseUrl: String,
     onComplete: () -> Unit,
     initialPage: Int = 0,
 ) {
@@ -152,6 +154,7 @@ fun OnboardingScreen(
                 val page = pages[index]
                 val showing = pagerState.currentPage == index || pagerState.targetPage == index
                 OnboardingPageContent(
+                    apiBaseUrl = apiBaseUrl,
                     page = page,
                     showing = showing,
                     played = reduced || played and (1 shl index) != 0,
@@ -159,6 +162,7 @@ fun OnboardingScreen(
                 )
             }
             OnboardingControls(
+                apiBaseUrl = apiBaseUrl,
                 pagerState = pagerState,
                 isLast = isLast,
                 onNext = { if (isLast) onComplete() else goTo(pagerState.currentPage + 1) },
@@ -170,7 +174,13 @@ fun OnboardingScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OnboardingControls(pagerState: PagerState, isLast: Boolean, onNext: () -> Unit, onSkip: () -> Unit) {
+private fun OnboardingControls(
+    apiBaseUrl: String,
+    pagerState: PagerState,
+    isLast: Boolean,
+    onNext: () -> Unit,
+    onSkip: () -> Unit,
+) {
     val p = LocalThesisPalette.current
     Column(
         Modifier
@@ -207,17 +217,30 @@ private fun OnboardingControls(pagerState: PagerState, isLast: Boolean, onNext: 
             )
             TertiaryButton(AccountCopy.ONBOARDING_SKIP, onSkip, modifier = Modifier.shownIf(!isLast), enabled = !isLast)
         }
+        // On every page, as Skip starts the app too: with no sign-up, this is the only place the terms are agreed to.
+        // At large text sizes it would push the words off the page, so it follows the lede there (legalInPage).
+        if (!legalInPage()) LegalLinks(apiBaseUrl = apiBaseUrl, leadText = AccountCopy.LEGAL_LEAD)
         Spacer(Modifier.height(ThesisSpace.s))
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
     }
 }
+
+/** Above the display-text cap the terms line scrolls with the page, right under the lede, instead of sitting fixed. */
+@Composable
+private fun legalInPage(): Boolean = LocalDensity.current.fontScale > ThesisType.MAX_DISPLAY_SCALE
 
 /** Kept in the layout either way; drawn, announced and tappable only while [shown]. */
 private fun Modifier.shownIf(shown: Boolean): Modifier =
     if (shown) this else this.alpha(0f).clearAndSetSemantics { }
 
 @Composable
-private fun OnboardingPageContent(page: OnboardingPage, showing: Boolean, played: Boolean, onPlayed: () -> Unit) {
+private fun OnboardingPageContent(
+    apiBaseUrl: String,
+    page: OnboardingPage,
+    showing: Boolean,
+    played: Boolean,
+    onPlayed: () -> Unit,
+) {
     val p = LocalThesisPalette.current
     val progress = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(showing, played) {
@@ -265,6 +288,10 @@ private fun OnboardingPageContent(page: OnboardingPage, showing: Boolean, played
                     )
                     Spacer(Modifier.height(ThesisSpace.m))
                     Text(page.lede, modifier = Modifier.step(2), style = ThesisType.lede, color = p.ink2)
+                    if (legalInPage()) {
+                        Spacer(Modifier.height(ThesisSpace.l))
+                        LegalLinks(apiBaseUrl = apiBaseUrl, leadText = AccountCopy.LEGAL_LEAD)
+                    }
                 }
             },
             modifier = Modifier

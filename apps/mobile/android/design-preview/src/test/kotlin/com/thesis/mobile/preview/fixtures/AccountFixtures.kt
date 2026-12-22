@@ -9,13 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.ConvictionInsightCardView
 import com.thesis.mobile.model.ConvictionInsightFindingView
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.NotificationPreferenceView
-import com.thesis.mobile.model.SubscriptionOfferView
-import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.screens.DeleteAccountControl
@@ -31,7 +28,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 
-/** Fixture data for the account and entry screens (WP-G): You, Paywall, Auth, Password reset, Delete account. */
+/** Fixture data for the account and entry screens (WP-G): You, Setup, Delete my data. */
 object AccountFixtures {
     val zone: ZoneId = ZoneId.of("America/New_York")
     val now: Instant = Instant.parse("2026-11-25T12:30:00Z")
@@ -39,16 +36,7 @@ object AccountFixtures {
     val fmt = Fmt(clock, zone, is24h = true)
 
     const val API = "https://api.example.invalid"
-    const val EMAIL = "maya.chen@example.com"
-
-    val freeProfile = UserProfileView(
-        userId = "u-1", email = EMAIL, tier = "FREE", billingPeriodEnd = null,
-        watchlistLimit = 3, dailyDeepDiveLimit = 1, deepDivesRemainingToday = 1,
-    )
-    val proProfile = freeProfile.copy(
-        tier = "PRO", billingPeriodEnd = "2026-12-24T00:00:00Z",
-        watchlistLimit = 50, dailyDeepDiveLimit = 10, deepDivesRemainingToday = 7,
-    )
+    const val CODE = "7K2M9QXA0123456789ABCDEFGH"
 
     val notificationPreferences = listOf(
         NotificationPreferenceView("earnings_preview", enabled = true),
@@ -80,27 +68,6 @@ object AccountFixtures {
         ),
     )
 
-    val offers = listOf(
-        SubscriptionOfferView(packageType = "MONTHLY", identifier = "pro_monthly", title = "Thesis Pro monthly", price = "$7.99"),
-        SubscriptionOfferView(packageType = "ANNUAL", identifier = "pro_annual", title = "Thesis Pro yearly", price = "$59.99"),
-    )
-
-    val filingAlert = AlertLedgerItemView(
-        id = "a-1",
-        notificationType = "filing_change",
-        category = "filings",
-        route = "report",
-        title = "NVDA filed its 10-Q",
-        body = "4 things changed since your last Deep Dive, including data-centre revenue guidance.",
-        detailLocked = true,
-        reasonCode = "filing_change",
-        reasonText = "You follow NVDA",
-        deliveryState = "delivered",
-        ticker = "NVDA",
-        createdAt = "2026-11-25T11:05:00Z",
-        updatedAt = "2026-11-25T11:05:00Z",
-    )
-
     /** Pins dates and times (LocalFmt) to [now] in New York, so renders and tests do not depend on the clock. */
     @Composable
     fun WithFixedTime(content: @Composable () -> Unit) {
@@ -113,7 +80,7 @@ object AccountFixtures {
      */
     @Composable
     fun You(
-        pro: Boolean = false,
+        withReview: Boolean = false,
         appearance: AppearancePrefs = AppearancePrefs(
             themeMode = if (LocalThesisPalette.current.isLight) ThemeMode.Light else ThemeMode.Dark,
         ),
@@ -122,20 +89,19 @@ object AccountFixtures {
         onExportNotes: ((String, String) -> Unit)? = { _, _ -> },
         onSetNotifications: (Boolean) -> Unit = {},
         notificationsEnabled: Boolean = true,
-        onRequireUpgrade: (String) -> Unit = {},
         showDeveloperOptions: Boolean = false,
         padding: PaddingValues = PaddingValues(),
-        actionInFlight: Boolean = false,
-        onRestorePurchases: () -> Unit = {},
+        backedUp: Boolean = true,
+        onUseRecoveryCode: (String, (String?) -> Unit) -> Unit = { _, _ -> },
     ) {
         WithFixedTime {
             SettingsScreen(
                 padding = padding,
                 currentApiBaseUrl = API,
-                profile = if (pro) proProfile else freeProfile,
-                convictionInsights = if (pro) insights else emptyList(),
+                convictionInsights = if (withReview) insights else emptyList(),
                 convictionInsightsError = null,
-                subscriptionActionInFlight = actionInFlight,
+                recoveryCode = CODE,
+                recoveryCodeBackedUp = backedUp,
                 notificationsEnabled = notificationsEnabled,
                 biometricSupported = true,
                 biometricLockEnabled = false,
@@ -144,12 +110,8 @@ object AccountFixtures {
                 onSetBiometricLockEnabled = {},
                 onSetNotificationPreference = { _, _ -> },
                 onSaveApiBaseUrl = {},
-                onSyncTier = {},
                 onRefreshConvictionInsights = {},
-                onRequireUpgrade = onRequireUpgrade,
-                onRestorePurchases = onRestorePurchases,
-                onSubmitSubscriptionFeedback = { _, _, _, _ -> },
-                onLogout = {},
+                onUseRecoveryCode = onUseRecoveryCode,
                 showDeveloperOptions = showDeveloperOptions,
                 deleteAccountSection = { DeleteAccountControl(onDelete = {}) },
                 appearance = appearance,
@@ -170,14 +132,13 @@ object AccountFixtures {
     @Composable
     fun YouWithAppearance(
         initial: AppearancePrefs,
-        pro: Boolean = false,
         onPalette: (ThesisPalette) -> Unit = {},
     ) {
         var appearance by remember { mutableStateOf(initial) }
         ThesisTheme(mode = appearance.themeMode, upDown = appearance.upDown, reduceMotion = appearance.reduceMotion) {
             onPalette(LocalThesisPalette.current)
             Box(Modifier.fillMaxSize().pageBackground(LocalThesisPalette.current)) {
-                You(pro = pro, appearance = appearance, onSetAppearance = { appearance = it })
+                You(appearance = appearance, onSetAppearance = { appearance = it })
             }
         }
     }

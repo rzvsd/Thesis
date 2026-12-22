@@ -26,15 +26,14 @@ import com.thesis.mobile.model.ScenarioStressTemplateView
 import com.thesis.mobile.model.SearchResultsView
 import com.thesis.mobile.model.SentimentSnapshotView
 import com.thesis.mobile.model.SnapshotDelta
-import com.thesis.mobile.model.SubscriptionOfferView
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
 import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.model.WarRoomView
-import com.thesis.mobile.ui.screens.AuthStatus
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.SetupState
 
 /**
  * Everything the logged-in app renders. One immutable value published by `MainViewModel`; navigation state is
@@ -49,15 +48,9 @@ data class UiState(
     /** The server's notification preferences have arrived; until then their quiet times are unknown, not absent. */
     val notificationPreferencesLoaded: Boolean = false,
     val tokens: AuthTokens? = null,
-    val verificationToken: String? = null,
-    val registerStatus: String? = null,
     val message: String? = null,
     /** The snackbar action for [message]; see [activeMessageAction]. */
     val messageAction: MessageAction? = null,
-    /** Log in, register or verify in flight (Auth's buttons). */
-    val authBusy: Boolean = false,
-    /** The Auth status line (5.3): a typed result, so Auth never guesses tone or mode from [message]'s words. */
-    val authStatus: AuthStatus? = null,
     val tickers: List<TickerSearchItem> = emptyList(),
     /**
      * The query [tickers] answers (trimmed, upper case), or null before any answer. A query the server has no
@@ -156,9 +149,12 @@ data class UiState(
     val biometricSupported: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val userProfile: UserProfileView? = null,
-    val paywallFeature: String? = null,
-    val subscriptionOffers: List<SubscriptionOfferView> = emptyList(),
-    val subscriptionActionInFlight: Boolean = false,
+    /** This phone's recovery code (`RecoveryCode`), once the server knows it: You shows it. */
+    val recoveryCode: String? = null,
+    /** The code is also in the phone's own backup (Block Store), so a new phone gets it back by itself. */
+    val recoveryCodeBackedUp: Boolean = false,
+    /** What the Setup screen shows while this phone has no session yet. */
+    val setup: SetupState = SetupState.Working,
     // ---- Preferences and "since your last visit" (client-only, SessionStore)
     val appearance: AppearancePrefs = AppearancePrefs(),
     val lastInboxVisitAtMs: Long = 0L,
@@ -253,6 +249,5 @@ internal fun defaultNotificationPreferences(): List<NotificationPreferenceView> 
         NotificationPreferenceView(type = "cross_name_propagation", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "morning_exception_briefing", enabled = true, quietUntil = null),
         NotificationPreferenceView(type = "weekly_digest", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "market_pulse_ready", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "pulse_email", enabled = true, quietUntil = null)
+        NotificationPreferenceView(type = "market_pulse_ready", enabled = true, quietUntil = null)
     )
