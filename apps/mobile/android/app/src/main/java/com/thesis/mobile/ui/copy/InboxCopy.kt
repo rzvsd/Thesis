@@ -78,9 +78,6 @@ object InboxCopy {
     const val OPEN_PULSE = "Open Pulse"
     const val OPEN_DIGEST = "Open Weekly digest"
 
-    /** What a Free user sees in place of the change detail (Pro). */
-    const val PRO_LOCKED = "The full change, before and after, is part of Pro."
-    const val UNLOCK = "See what changed with Pro"
 
     const val USEFUL = "Useful"
     const val NOT_USEFUL = "Not useful"

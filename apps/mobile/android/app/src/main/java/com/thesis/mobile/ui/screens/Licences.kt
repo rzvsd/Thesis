@@ -366,7 +366,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             ),
             APACHE_2_0,
         ),
-        LicenceGroup("MIT License", listOf(Licensed("RevenueCat Purchases", "Copyright (c) RevenueCat, Inc.")), MIT),
         LicenceGroup(
             "BSD 3-Clause License",
             listOf(Licensed("Protocol Buffers, inside Tink", "Copyright 2008 Google Inc. All rights reserved.")),

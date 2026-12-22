@@ -445,9 +445,6 @@ object ResearchCopy {
         } else {
             "Follow a few names to see how a macro shock would touch them."
         }
-    const val STRESS_PRO =
-        "Scenario Stress is part of Pro. It runs one macro shock across every name you follow and ranks what it would touch first."
-    const val SEE_PRO = "See Pro"
     const val SCENARIOS_KICKER = "Scenarios"
     fun scenariosHeadline(n: Int): String = "${Fmt.count(n, "scenario", "scenarios")} ready to run"
     const val SCENARIOS_FAILED = "the scenarios"

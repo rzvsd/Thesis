@@ -86,7 +86,7 @@ interface ShellActions {
 
     /**
      * A `ScenarioStress` entry is on screen (restored after process death, or revisited): loads the templates when
-     * none are held and, for an entry opened on a run, that run when another one (or none) is held. Pro only.
+     * none are held and, for an entry opened on a run, that run when another one (or none) is held.
      */
     fun onEnsureScenarioStress(runId: String?, scenarioId: String?) {}
     fun onOpenName(ticker: String) {}
@@ -206,7 +206,7 @@ interface ShellActions {
     fun onSaveReportNote() {}
     fun onGenerateOppositeCase() {}
     fun onRefreshConviction() {}
-    /** Loads the conviction journal of [ticker] (Name entry and paging; Pro only, a no-op otherwise). */
+    /** Loads the conviction journal of [ticker] (Name entry and paging). */
     fun onRefreshConvictionFor(ticker: String) {}
     fun onRunScenario(years: Int?, growth: Double?, wacc: Double?) {}
     fun onSubmitReportFeedback(code: String, message: String) {}
@@ -214,7 +214,7 @@ interface ShellActions {
     fun onRefreshPageToken(onResult: (String?) -> Unit) { onResult(null) }
     fun onRefreshWarRoom() {}
 
-    /** The open War Room's auto-refresh (5.5/5.19, every 60 s while Live): no "loaded" message, no paywall on failure. */
+    /** The open War Room's auto-refresh (5.5/5.19, every 60 s while Live): no "loaded" message. */
     fun onAutoRefreshWarRoom() {}
     fun onRefreshScenarioTemplates() {}
     fun onSelectScenarioTemplate(scenarioId: String) {}
@@ -230,18 +230,17 @@ interface ShellActions {
     /** The Inbox's "Turn off alerts like this": the preference off, confirmed by the Inbox's own snackbar. */
     fun onDisableAlertType(type: String) { onSetNotificationPreference(type, false) }
     fun onSaveApiBaseUrl(url: String) {}
-    fun onSyncTier() {}
     fun onRefreshConvictionInsights() {}
-    fun onRefreshOffers() {}
-    fun onRestorePurchases() {}
-    fun onSubmitSubscriptionFeedback(code: String, sourceSurface: String, message: String, promptWinBack: Boolean) {}
     fun onSetAppearance(value: AppearancePrefs) {}
-    fun onLogout() {}
 
-    // ---- Paywall and messages
+    /**
+     * Moves this phone to the data behind another recovery code. [onResult] gets null once the phone uses it, else
+     * what went wrong, in words.
+     */
+    fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) { onResult(null) }
 
-    fun onRequireUpgrade(feature: String) {}
-    fun onDismissPaywall() {}
+    // ---- Messages
+
     fun onMessageShown() {}
 
     /** The user tapped the snackbar action published with a message (`UiState.activeMessageAction`). */
@@ -254,8 +253,6 @@ interface ShellActions {
  * defaults, which draw nothing.
  */
 class ShellPlatform(
-    /** Store purchase sheet; null when no Activity is available. */
-    val startPurchase: ((preferredType: String?) -> Unit)? = null,
     val exportPulsePdf: () -> Unit = {},
     val openSystemNotificationSettings: () -> Unit = {},
     /** `BuildConfig.DEBUG`: the API base URL switch in You. */
@@ -276,7 +273,7 @@ class ShellPlatform(
     /**
      * Draws [content] with the system back handlers registered inside it switched off while `covered` is true.
      * The shell wraps the report base layer in it: the report's WebView registers `BackHandler(canGoBack)` (go back
-     * within the page), and while a pushed screen, a modal or the paywall covers the report, system back must
+     * within the page), and while a pushed screen, or a modal covers the report, system back must
      * reach the shell, not rewind the hidden page. Android provides a detached `OnBackPressedDispatcher` while
      * covered; previews have no back dispatcher and just draw [content].
      */

@@ -53,6 +53,7 @@ import com.thesis.mobile.ui.components.ChapterHeader
 import com.thesis.mobile.ui.components.Eyebrow
 import com.thesis.mobile.ui.components.HeroBand
 import com.thesis.mobile.ui.components.PagerDots
+import com.thesis.mobile.ui.components.LegalLinks
 import com.thesis.mobile.ui.components.PrimaryButton
 import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.TertiaryButton
@@ -104,6 +105,7 @@ private const val CASCADE_STEPS = 3
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OnboardingScreen(
+    apiBaseUrl: String,
     onComplete: () -> Unit,
     initialPage: Int = 0,
 ) {
@@ -159,6 +161,7 @@ fun OnboardingScreen(
                 )
             }
             OnboardingControls(
+                apiBaseUrl = apiBaseUrl,
                 pagerState = pagerState,
                 isLast = isLast,
                 onNext = { if (isLast) onComplete() else goTo(pagerState.currentPage + 1) },
@@ -170,7 +173,13 @@ fun OnboardingScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OnboardingControls(pagerState: PagerState, isLast: Boolean, onNext: () -> Unit, onSkip: () -> Unit) {
+private fun OnboardingControls(
+    apiBaseUrl: String,
+    pagerState: PagerState,
+    isLast: Boolean,
+    onNext: () -> Unit,
+    onSkip: () -> Unit,
+) {
     val p = LocalThesisPalette.current
     Column(
         Modifier
@@ -207,6 +216,8 @@ private fun OnboardingControls(pagerState: PagerState, isLast: Boolean, onNext: 
             )
             TertiaryButton(AccountCopy.ONBOARDING_SKIP, onSkip, modifier = Modifier.shownIf(!isLast), enabled = !isLast)
         }
+        // On every page, as Skip starts the app too: with no sign-up, this is the only place the terms are agreed to.
+        LegalLinks(apiBaseUrl = apiBaseUrl, leadText = AccountCopy.LEGAL_LEAD)
         Spacer(Modifier.height(ThesisSpace.s))
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
     }

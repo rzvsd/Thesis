@@ -15,7 +15,7 @@ sealed interface Destination {
     /** Codec fields after the tag, in order. Nulls are written as an empty marker, see [DestinationCodec]. */
     val fields: List<String?> get() = emptyList()
 
-    /** Global modal destinations sit above every tab (You, its sub-pages, Paywall, Search). */
+    /** Global modal destinations sit above every tab (You, its sub-pages, Search). */
     val isModal: Boolean get() = false
 
     /**
@@ -155,12 +155,6 @@ sealed interface Destination {
         override val isModal get() = true
     }
 
-    data class Paywall(val feature: String) : Destination {
-        override val tag get() = "paywall"
-        override val fields get() = listOf(feature)
-        override val isModal get() = true
-    }
-
     data object Search : Destination {
         override val tag = "search"
         override val isModal = true
@@ -226,7 +220,6 @@ internal object DestinationCodec {
             "scenario_stress" -> Destination.ScenarioStress(opt(0), opt(1), opt(2))
             Destination.You.tag -> Destination.You
             "you_page" -> Destination.YouPage(req(0))
-            "paywall" -> Destination.Paywall(req(0))
             Destination.Search.tag -> Destination.Search
             else -> null
         }

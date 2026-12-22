@@ -11,7 +11,6 @@ import com.thesis.mobile.ui.screens.HomeScreen
 import com.thesis.mobile.ui.screens.InboxScreen
 import com.thesis.mobile.ui.screens.NamesScreen
 import com.thesis.mobile.ui.screens.OnboardingScreen
-import com.thesis.mobile.ui.screens.PaywallScreen
 import com.thesis.mobile.ui.screens.PulseScreen
 import com.thesis.mobile.ui.screens.ResearchScreen
 import com.thesis.mobile.ui.screens.ScenarioStressScreen
@@ -29,17 +28,7 @@ class ScreenSmokeRenders {
 
     private val names = listOf("AAPL", "MSFT", "NVDA")
 
-    @Test fun onboarding() { renderScreen("smoke-onboarding") { OnboardingScreen(onComplete = {}) } }
-
-    @Test
-    fun paywall() {
-        renderScreen("smoke-paywall") {
-            PaywallScreen(
-                alerts = emptyList(), watchlist = names, offers = emptyList(), actionInFlight = false,
-                onPurchase = {}, onRestore = {}, onRefreshOffers = {}, onDismiss = {},
-            )
-        }
-    }
+    @Test fun onboarding() { renderScreen("smoke-onboarding") { OnboardingScreen("https://api.example.invalid", onComplete = {}) } }
 
     @Test fun home() { renderScreen("smoke-home") { HomeEmpty() } }
 
@@ -96,12 +85,12 @@ class ScreenSmokeRenders {
         )
         renderScreen("smoke-research-report") {
             DeepDiveScreen(
-                report = report, isLoading = false, errorMessage = null, userTier = "free", reportNoteDraft = "", noteUpdatedAt = null, isSavingNote = false,
+                report = report, isLoading = false, errorMessage = null, reportNoteDraft = "", noteUpdatedAt = null, isSavingNote = false,
                 convictionTimeline = emptyList(), convictionTimelineError = null, oppositeCase = null,
                 oppositeCaseError = null, isGeneratingOppositeCase = false, onReportNoteChange = {},
                 onSaveReportNote = {}, onGenerateOppositeCase = {}, onRefreshConvictionTimeline = {},
                 scenarioResult = null, isRunningScenario = false, onRunScenario = { _, _, _ -> },
-                onRequireUpgrade = {}, onSubmitReportFeedback = { _, _ -> }, onNotify = {}, watchlist = names,
+                onSubmitReportFeedback = { _, _ -> }, onNotify = {}, watchlist = names,
                 onRetry = {}, onBack = {}, padding = PaddingValues(), webPage = null,
             )
         }
@@ -125,10 +114,9 @@ class ScreenSmokeRenders {
     fun scenarioStress() {
         renderScreen("smoke-scenario-stress") {
             ScenarioStressScreen(
-                userTier = "free", templates = emptyList(), selectedScenarioId = null, run = null,
+                templates = emptyList(), selectedScenarioId = null, run = null,
                 templatesError = null, runError = null, isLoadingTemplates = false, isRunning = false,
                 watchlistCount = names.size, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
-                onRequireUpgrade = {},
             )
         }
     }
@@ -138,7 +126,7 @@ class ScreenSmokeRenders {
         renderScreen("smoke-inbox") {
             InboxScreen(
                 padding = PaddingValues(), alerts = emptyList(), inboxError = null, onRefresh = {}, onOpenAlert = {},
-                onUnlockDetail = {}, onSubmitFeedback = { _, _ -> }, onQuietAlertType = {}, onDisableAlertType = {},
+                onSubmitFeedback = { _, _ -> }, onQuietAlertType = {}, onDisableAlertType = {},
             )
         }
     }

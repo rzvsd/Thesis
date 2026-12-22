@@ -138,13 +138,6 @@ if (releaseTaskRequested) {
     ensureSha256Pin(releaseCertPinBackup, "RELEASE_CERT_PIN_BACKUP")
     ensureDistinctPins(releaseCertPinPrimary, releaseCertPinBackup)
 }
-val revenueCatPublicAndroidKey =
-    project.findProperty("REVENUECAT_PUBLIC_ANDROID_KEY")?.toString() ?: ""
-// Play subscription product IDs (optional). Empty = use the RevenueCat offering's MONTHLY / ANNUAL package.
-val revenueCatMonthlyProductId =
-    project.findProperty("REVENUECAT_MONTHLY_PRODUCT_ID")?.toString() ?: ""
-val revenueCatYearlyProductId =
-    project.findProperty("REVENUECAT_YEARLY_PRODUCT_ID")?.toString() ?: ""
 val googleServicesFile = file("google-services.json")
 val googleServicesJsonExists = googleServicesFile.exists()
 val googleServicesMatchesApplicationId =
@@ -170,21 +163,6 @@ android {
             "String",
             "POSTHOG_WATCHLIST_FLAG_KEY",
             "\"${escapeBuildString(posthogWatchlistFlagKey)}\""
-        )
-        buildConfigField(
-            "String",
-            "REVENUECAT_PUBLIC_ANDROID_KEY",
-            "\"${escapeBuildString(revenueCatPublicAndroidKey)}\""
-        )
-        buildConfigField(
-            "String",
-            "REVENUECAT_MONTHLY_PRODUCT_ID",
-            "\"${escapeBuildString(revenueCatMonthlyProductId)}\""
-        )
-        buildConfigField(
-            "String",
-            "REVENUECAT_YEARLY_PRODUCT_ID",
-            "\"${escapeBuildString(revenueCatYearlyProductId)}\""
         )
     }
 
@@ -277,7 +255,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.biometric:biometric:1.1.0")
-    implementation("com.revenuecat.purchases:purchases:9.28.1")
+    // The recovery code in the phone's own backup (data/BlockStoreBackup).
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
     implementation(platform("com.google.firebase:firebase-bom:33.9.0"))
     implementation("com.google.firebase:firebase-messaging-ktx")
 

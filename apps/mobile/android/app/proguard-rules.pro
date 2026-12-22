@@ -10,9 +10,5 @@
 # Keep Firebase Messaging service.
 -keep class com.thesis.mobile.push.ThesisFirebaseMessagingService { *; }
 
-# Keep RevenueCat public APIs.
--keep class com.revenuecat.** { *; }
--dontwarn com.revenuecat.**
-
 # Keep WorkManager workers.
 -keep class * extends androidx.work.ListenableWorker { *; }

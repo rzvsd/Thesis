@@ -18,7 +18,6 @@ import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.components.showThesisSnackbar
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.navigation.ShellTab
-import com.thesis.mobile.ui.screens.AuthScreen
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.ThesisShell
@@ -282,31 +281,6 @@ class ShellRenders {
                 navigator.push(push)
             }
             ThesisShell(state = state, navigator = navigator, actions = actions, snackbarHostState = remember { SnackbarHostState() })
-        }
-        files.forEach { assertTrue("${it.name} was not written", it.isFile && it.length() > 0) }
-    }
-
-    /** Auth, which F3 extracted from ThesisApp (ThesisApp adds the safeDrawing insets around it). */
-    @Test fun auth() = authRender("shell-auth", 1f, PhoneSpec.WIDTH_DP)
-    @Test fun auth360Scale20() = authRender("shell-auth-360-scale2.0", 2f, 360)
-
-    private fun authRender(name: String, fontScale: Float, widthDp: Int) {
-        val files = renderScreen(name, widthDp = widthDp) {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                AuthScreen(
-                    isLoading = false,
-                    currentApiBaseUrl = "https://api.example.invalid",
-                    verificationToken = null,
-                    registerStatus = null,
-                    message = null,
-                    onSaveApiBaseUrl = {},
-                    onRegister = { _, _ -> },
-                    onVerify = { _, _ -> },
-                    onLogin = { _, _ -> },
-                    onForgotPassword = {}
-                )
-            }
         }
         files.forEach { assertTrue("${it.name} was not written", it.isFile && it.length() > 0) }
     }

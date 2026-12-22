@@ -12,7 +12,7 @@ import com.thesis.mobile.ui.shell.AppearancePrefs
 import java.time.Instant
 import java.util.UUID
 
-class SessionStore(context: Context) {
+class SessionStore(context: Context) : CodeStore {
     private val prefs = buildPrefs(context)
 
     private fun buildPrefs(context: Context): SharedPreferences {
@@ -66,6 +66,19 @@ class SessionStore(context: Context) {
             .remove(KEY_ACCESS_EXPIRES_AT)
             .remove(KEY_REFRESH_EXPIRES_AT)
             .apply()
+    }
+
+    override fun loadCode(): String? = prefs.getString(KEY_RECOVERY_CODE, null)
+
+    override fun isCodeLinked(): Boolean = prefs.getBoolean(KEY_RECOVERY_CODE_LINKED, false)
+
+    /** `commit`, not `apply`: the code must be on disk before the server makes an ID only it can open. */
+    override fun saveCode(code: String, linked: Boolean) {
+        prefs.edit().putString(KEY_RECOVERY_CODE, code).putBoolean(KEY_RECOVERY_CODE_LINKED, linked).commit()
+    }
+
+    override fun clearCode() {
+        prefs.edit().remove(KEY_RECOVERY_CODE).remove(KEY_RECOVERY_CODE_LINKED).commit()
     }
 
     fun saveApiBaseUrl(url: String) {
@@ -210,7 +223,7 @@ class SessionStore(context: Context) {
         prefs.edit().putString(KEY_RECENT_SEARCHES, joined).apply()
     }
 
-    /** Log out: the visit markers belong to the account; appearance stays with the device. */
+    /** Another ID on this phone: the visit markers belong to the old one; appearance stays with the device. */
     fun clearVisitMarkers() {
         prefs.edit().remove(KEY_LAST_INBOX_VISIT_AT).remove(KEY_LAST_NAMES_VISIT_AT).apply()
     }
@@ -222,6 +235,8 @@ class SessionStore(context: Context) {
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_ACCESS_EXPIRES_AT = "access_expires_at"
         private const val KEY_REFRESH_EXPIRES_AT = "refresh_expires_at"
+        private const val KEY_RECOVERY_CODE = "recovery_code"
+        private const val KEY_RECOVERY_CODE_LINKED = "recovery_code_linked"
         private const val KEY_API_BASE_URL = "api_base_url"
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         private const val KEY_HAS_SEEN_WELCOME = "has_seen_welcome"

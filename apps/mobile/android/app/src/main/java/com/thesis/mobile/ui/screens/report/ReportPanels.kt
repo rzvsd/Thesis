@@ -546,11 +546,9 @@ private fun Modifier.bleedHorizontally(amount: Dp): Modifier = layout { measurab
 /**
  * The Conviction sheet's body (5.13 dock "Conviction"): the classic conviction section (timeline and opposite
  * case, WP-D's [DeepDiveConvictionSection]) in a scrolling column, so a long timeline scrolls inside the sheet.
- * The host closes the sheet before [onRequireUpgrade]: the paywall opens behind the sheet's window.
  */
 @Composable
 fun ReportConvictionContent(
-    isPro: Boolean,
     timeline: List<ConvictionJournalEntryView>,
     timelineError: String?,
     oppositeCase: OppositeCaseReportView?,
@@ -558,11 +556,9 @@ fun ReportConvictionContent(
     isGeneratingOppositeCase: Boolean,
     onGenerateOppositeCase: () -> Unit,
     onRefreshTimeline: () -> Unit,
-    onRequireUpgrade: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         DeepDiveConvictionSection(
-            isPro = isPro,
             timeline = timeline,
             timelineError = timelineError,
             oppositeCase = oppositeCase,
@@ -570,7 +566,6 @@ fun ReportConvictionContent(
             isGeneratingOppositeCase = isGeneratingOppositeCase,
             onGenerateOppositeCase = onGenerateOppositeCase,
             onRefreshTimeline = onRefreshTimeline,
-            onRequireUpgrade = onRequireUpgrade,
         )
     }
 }

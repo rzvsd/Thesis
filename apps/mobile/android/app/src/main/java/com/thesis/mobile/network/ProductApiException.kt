@@ -1,5 +1,3 @@
-// Mirror of the exception declared in app/.../network/ProductApiClient.kt (that file pulls in OkHttp
-// and Android APIs). Keep the constructor in sync if it changes there.
 package com.thesis.mobile.network
 
 class ProductApiException(

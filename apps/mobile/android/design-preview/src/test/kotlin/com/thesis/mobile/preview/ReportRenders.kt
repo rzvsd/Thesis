@@ -164,10 +164,9 @@ class ReportRenders {
     @Test fun compareReports() { renderScreen("report-compare-reports") { Compare(CompareStep.Reports) } }
 
     @Composable
-    private fun Conviction(isPro: Boolean = true) {
+    private fun Conviction() {
         SheetOver(behind = { Frame() }) {
             ReportConvictionContent(
-                isPro = isPro,
                 timeline = ReportFixtures.convictionTimeline,
                 timelineError = null,
                 oppositeCase = ReportFixtures.oppositeCase,
@@ -175,7 +174,6 @@ class ReportRenders {
                 isGeneratingOppositeCase = false,
                 onGenerateOppositeCase = {},
                 onRefreshTimeline = {},
-                onRequireUpgrade = {},
             )
         }
     }
@@ -185,11 +183,6 @@ class ReportRenders {
     @Test
     fun convictionHugeText() {
         renderScreen("report-conviction-2.0x", fontScale = 2.0f, themes = listOf(PreviewTheme.DARK)) { Conviction() }
-    }
-
-    @Test
-    fun convictionFree() {
-        renderScreen("report-conviction-free", themes = listOf(PreviewTheme.LIGHT)) { Conviction(isPro = false) }
     }
 
     @Test

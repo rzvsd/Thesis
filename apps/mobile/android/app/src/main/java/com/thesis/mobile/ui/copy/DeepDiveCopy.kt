@@ -191,7 +191,6 @@ object DeepDiveCopy {
     const val discountRate = "Discount rate (WACC)"
     const val runScenario = "Run the model"
     const val running = "Running"
-    const val proOnlyWhatIf = "Running the model with your own inputs is part of Thesis Pro."
     const val noValuation = "This report has no model valuation to run with your own inputs."
     const val errYears = "Use a whole number of years from 1 to 30."
     const val errPercent = "Use a percent, for example 2.5."
@@ -300,16 +299,11 @@ object DeepDiveCopy {
     const val oppositeBuild = "Build the opposite case"
     const val oppositeBuilding = "Building the opposite case"
     const val decisiveFactors = "Decisive factors"
-    const val convictionPro = "The conviction journal and the opposite case are part of Thesis Pro."
 
-    /** The page's one Pro upsell when the what-if model would also be locked (5.15 "Pro upsell once"). */
-    const val deskPro = "The what-if model, the conviction journal and the opposite case are part of Thesis Pro."
-    const val seePro = "See Thesis Pro"
     const val coherenceKicker = "Coherence"
     const val coherenceTitle = "Monthly coherence"
     const val coherenceDeck = "Patterns across your names: overlap, contradiction and conviction mismatch."
     const val coherenceEmpty = "No monthly coherence card has been built yet."
-    const val coherencePro = "Monthly coherence is part of Thesis Pro."
     const val refreshCoherence = "Refresh coherence"
     /** A period whose dates did not parse, shown as sent (the caption under a coherence card's title). */
     fun periodRange(start: String, end: String): String = "$start to $end"

@@ -1,6 +1,5 @@
 package com.thesis.mobile.ui
 
-import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
@@ -12,40 +11,30 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
-import com.revenuecat.purchases.PackageType
-import com.thesis.mobile.billing.RevenueCatBilling
+import com.thesis.mobile.data.BlockStoreBackup
+import com.thesis.mobile.data.DeviceIdentity
+import com.thesis.mobile.data.IdentityServer
 import com.thesis.mobile.data.SessionStore
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.model.CompareReportsState
-import com.thesis.mobile.model.ConvictionInsightCardView
-import com.thesis.mobile.model.ConvictionJournalEntryView
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.NotificationPreferenceView
-import com.thesis.mobile.model.OppositeCaseReportView
 import com.thesis.mobile.model.PulseReportView
+import com.thesis.mobile.model.RecoveryCode
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.ScenarioOverridesView
-import com.thesis.mobile.model.ScenarioResultView
-import com.thesis.mobile.model.ScenarioStressRunView
-import com.thesis.mobile.model.ScenarioStressTemplateView
-import com.thesis.mobile.model.SearchResultsView
-import com.thesis.mobile.model.SentimentSnapshotView
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.SnapshotPoint
-import com.thesis.mobile.model.SubscriptionOfferView
-import com.thesis.mobile.model.TAB_DATA_MAX_AGE_MS
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
-import com.thesis.mobile.model.UserProfileView
-import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.model.compareNamesReportId
 import com.thesis.mobile.model.searchLocal
 import com.thesis.mobile.model.snapshotDeltaSince
@@ -64,7 +53,6 @@ import com.thesis.mobile.ui.navigation.LaunchTarget
 import com.thesis.mobile.ui.navigation.NavRoute
 import com.thesis.mobile.ui.navigation.RouteAction
 import com.thesis.mobile.ui.navigation.ShellTab
-import com.thesis.mobile.ui.screens.AuthStatus
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppNavigator
@@ -73,6 +61,7 @@ import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
 import com.thesis.mobile.ui.shell.DeepDiveStartDecision
 import com.thesis.mobile.ui.shell.NavEntry
 import com.thesis.mobile.ui.shell.NavigatorStateStore
+import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
@@ -88,6 +77,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class PulsePdfDownload(
@@ -147,6 +139,22 @@ class MainViewModel(
 
     private var observer: ((UiState) -> Unit)? = null
 
+    // No accounts (DECISIONS D8): this phone's hidden ID and its recovery code. Declared before init, which signs in.
+    private val identity = DeviceIdentity(
+        store = sessionStore,
+        backup = BlockStoreBackup(application),
+        server = object : IdentityServer {
+            override suspend fun deviceSession(code: String, create: Boolean) =
+                client.deviceSession(state.apiBaseUrl, code, create)
+            override suspend fun linkDevice(accessToken: String, code: String) =
+                client.linkDevice(state.apiBaseUrl, accessToken, code)
+            override suspend fun refresh(refreshToken: String) = client.refresh(state.apiBaseUrl, refreshToken)
+        }
+    )
+    private var identityJob: Job? = null
+    // Screens load in parallel and their tokens expire together: one renews, the others wait and use its result.
+    private val renewLock = Mutex()
+
     // Deep Dive resume (rebuild M2, DECISIONS.md D3): the in-flight job id survives the screen closing,
     // so polling picks up again when the app reopens. Kept in this file's own small preferences file.
     private val deepDiveResumePrefs = application.applicationContext
@@ -166,43 +174,112 @@ class MainViewModel(
     private var pulseRequestedDate: String? = null
     private var macroStressRefreshJob: Job? = null
 
-    // You restored on the modal stack after process death (AppNavigator.restore): its Monthly Coherence card loads
-    // only for Pro, and the tier is known only once the profile arrives, so refreshUserProfile loads it then.
-    // Declared before init, which sets it.
-    private var loadYouInsightsWithProfile = false
-
     init {
-        // A Paywall that AppNavigator restored on the modal stack (process death) keeps its request: published
-        // before the first publish, so syncPaywallEntry does not close the restored modal again on arrival.
-        navigator.modalStack.lastOrNull { it.destination is Destination.Paywall }?.let { entry ->
-            val feature = (entry.destination as Destination.Paywall).feature
-            state = state.copy(paywallFeature = feature.ifBlank { GENERAL_UPGRADE_FEATURE })
-        }
-        if (state.tokens != null) {
-            loadYouInsightsWithProfile = navigator.modalStack.any { it.destination.isYouEntry() }
-            PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
-            state = state.copy(lastViewedReport = sessionStore.getLastViewedReport(), reportOpenedAtMs = sessionStore.getReportOpens())
-            // Marked before the loads start, so a load that fails at once still clears its tab's mark.
-            markAllTabsFetched()
-            refreshFeatureFlags()
-            refreshUserProfile()
-            refreshNotificationPreferences()
-            refreshSubscriptionOffers()
-            refreshPulse()
-            refreshMacroStress()
-            refreshAlertLedger()
-            refreshMonitorSnapshots()
-            refreshReportHistory()
-            refreshWatchlist()
-            viewModelScope.launch {
-                syncPushToken()
+        val tokens = state.tokens
+        when {
+            tokens != null && identity.needsLink -> viewModelScope.launch {
+                // An email account from an older version of the app becomes this phone's ID, before anything loads
+                // with its old tokens. No connection: the old session still works, and the next start tries again.
+                val linked = runCatchingNonCancellation { identity.linkOldAccount(tokens) }.getOrDefault(tokens)
+                startSession(linked)
             }
-            resumeDeepDiveIfRunning()
+            tokens != null -> startSession(tokens)
+            sessionStore.hasSeenWelcome() -> ensureIdentity()
         }
     }
 
     /**
-     * After a full load (start, login) the first tab switches do not fetch the same data again. A load that fails
+     * Gets this phone its session when it has none: at start, after the welcome pages, from Setup's button. Setup
+     * shows meanwhile, and says so when it did not work.
+     */
+    fun ensureIdentity() {
+        if (state.tokens != null || identityJob?.isActive == true) return
+        publish(state.copy(setup = SetupState.Working))
+        identityJob = viewModelScope.launch {
+            runCatchingNonCancellation { identity.signIn() }
+                .onSuccess { tokens ->
+                    startSession(tokens)
+                    trackEvent("device_session_started")
+                }
+                .onFailure { error -> publish(state.copy(setup = SetupState.Failed(toMessage(error)))) }
+        }
+    }
+
+    /** Saves [tokens] and loads the whole app with them. [replaceBackup]: the person typed this code themselves. */
+    private fun startSession(tokens: AuthTokens, replaceBackup: Boolean = false) {
+        sessionStore.saveTokens(tokens)
+        sessionStore.setHasSeenWelcome(true)
+        publish(
+            state.copy(
+                showWelcome = false,
+                tokens = tokens,
+                recoveryCode = identity.code,
+                lastViewedReport = sessionStore.getLastViewedReport(),
+                reportOpenedAtMs = sessionStore.getReportOpens(),
+                pulseError = null,
+                deepDiveError = null
+            )
+        )
+        PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
+        // Marked before the loads start, so a load that fails at once still clears its tab's mark.
+        markAllTabsFetched()
+        refreshFeatureFlags()
+        refreshUserProfile()
+        refreshNotificationPreferences()
+        refreshPulse()
+        refreshMacroStress()
+        refreshAlertLedger()
+        refreshMonitorSnapshots()
+        refreshReportHistory()
+        refreshWatchlist()
+        refreshScenarioStressTemplates()
+        // You restored on the modal stack after process death (AppNavigator.restore): its Monthly review loads here.
+        if (navigator.modalStack.any { it.destination.isYouEntry() }) refreshConvictionInsights()
+        viewModelScope.launch { syncPushToken() }
+        viewModelScope.launch {
+            val backedUp = identity.backUp(replaceBackup)
+            publish(state.copy(recoveryCodeBackedUp = backedUp))
+        }
+        resumeDeepDiveIfRunning()
+    }
+
+    override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) {
+        val code = RecoveryCode.normalize(typed)
+        if (code == null) {
+            onResult(AccountCopy.CODE_INCOMPLETE)
+            return
+        }
+        if (code == state.recoveryCode) {
+            onResult(null)
+            return
+        }
+        viewModelScope.launch {
+            val old = state.tokens
+            runCatchingNonCancellation { identity.use(code) }
+                .onSuccess { tokens ->
+                    // With the code, at once: a phone that stops here must not wake with the code of one ID and the
+                    // session of the other.
+                    sessionStore.saveTokens(tokens)
+                    // Loads still running would bring the old names back after the clear.
+                    val self = currentCoroutineContext()[Job]
+                    viewModelScope.coroutineContext[Job]?.children?.forEach { if (it !== self) it.cancel() }
+                    // The names and notes left behind must not send this phone alerts any more.
+                    if (old != null) runCatchingNonCancellation { unregisterPush(old) }
+                    onResult(null)
+                    clearLocalSession(message = null)
+                    startSession(tokens, replaceBackup = true)
+                    publish(state.copy(message = AppMessages.CODE_IN_USE_NOW))
+                }
+                .onFailure { error -> onResult(toMessage(error)) }
+        }
+    }
+
+    private suspend fun unregisterPush(tokens: AuthTokens) {
+        client.updateDeviceToken(state.apiBaseUrl, tokens.accessToken, null, sessionStore.getInstallationId())
+    }
+
+    /**
+     * After a full load (startSession) the first tab switches do not fetch the same data again. A load that fails
      * clears the marks of the tabs it feeds (TabFreshness.invalidate), so an offline start is retried on the next switch.
      */
     private fun markAllTabsFetched() = tabFreshness.markAll(System.currentTimeMillis())
@@ -224,10 +301,9 @@ class MainViewModel(
     }
 
     fun completeWelcome() {
-        if (state.tokens != null) {
-            sessionStore.setHasSeenWelcome(true)
-        }
+        sessionStore.setHasSeenWelcome(true)
         publish(state.copy(showWelcome = false))
+        ensureIdentity()
     }
 
     fun openPulseFromNotification(reportDate: String? = null) {
@@ -287,8 +363,7 @@ class MainViewModel(
         val normalized = normalizeApiBaseUrl(newUrl)
         if (normalized == null) {
             val invalid = "Enter one valid Product API URL, for example http://192.168.1.114:3001"
-            // Auth shows authStatus, not message (pre-login messages are never a snackbar): publish both.
-            publish(state.copy(message = invalid, authStatus = AuthStatus(AuthStatus.Kind.Failed, invalid)))
+            publish(state.copy(message = invalid))
             return
         }
 
@@ -296,8 +371,7 @@ class MainViewModel(
         publish(
             state.copy(
                 apiBaseUrl = normalized,
-                message = AppMessages.API_SAVED,
-                authStatus = AuthStatus(AuthStatus.Kind.ApiSaved, AccountCopy.STATUS_API_SAVED)
+                message = AppMessages.API_SAVED
             )
         )
     }
@@ -386,185 +460,22 @@ class MainViewModel(
         }
     }
 
-    fun register(email: String, password: String) {
-        viewModelScope.launch {
-            publish(state.copy(authBusy = true, message = null, registerStatus = null, authStatus = null))
-            runCatching {
-                client.register(state.apiBaseUrl, email, password)
-            }.onSuccess { result ->
-                publish(
-                    state.copy(
-                        authBusy = false,
-                        registerStatus = result.status,
-                        verificationToken = result.verificationToken,
-                        message = AppMessages.REGISTERED,
-                        authStatus = AuthStatus(AuthStatus.Kind.VerificationSent, AccountCopy.STATUS_VERIFICATION_SENT)
-                    )
-                )
-                trackEvent(
-                    "registration_completed",
-                    mapOf(
-                        "method" to "email_password",
-                        "result" to result.status
-                    )
-                )
-                trackEvent(
-                    "user_registered",
-                    mapOf(
-                        "method" to "email_password",
-                        "result" to result.status
-                    )
-                )
-            }.onFailure { error ->
-                publish(state.copy(authBusy = false, message = toMessage(error), authStatus = authFailure(error)))
-            }
-        }
-    }
-
-    /** The Auth status line for a failed register, verify or log in: the error as written (5.3). */
-    private fun authFailure(error: Throwable): AuthStatus = AuthStatus(AuthStatus.Kind.Failed, toMessage(error))
-
-    fun verify(email: String, token: String) {
-        viewModelScope.launch {
-            publish(state.copy(authBusy = true, message = null, authStatus = null))
-            runCatching {
-                client.verify(state.apiBaseUrl, email.trim(), token.trim())
-            }.onSuccess {
-                publish(
-                    state.copy(
-                        authBusy = false,
-                        message = AppMessages.VERIFIED,
-                        authStatus = AuthStatus(AuthStatus.Kind.Verified, AccountCopy.STATUS_VERIFIED)
-                    )
-                )
-            }.onFailure { error ->
-                publish(state.copy(authBusy = false, message = toMessage(error), authStatus = authFailure(error)))
-            }
-        }
-    }
-
-    fun login(email: String, password: String) {
-        viewModelScope.launch {
-            publish(state.copy(authBusy = true, message = null, authStatus = null))
-            runCatching {
-                client.login(state.apiBaseUrl, email, password)
-            }.onSuccess { tokens ->
-                sessionStore.saveTokens(tokens)
-                sessionStore.setHasSeenWelcome(true)
-                publish(
-                    state.copy(
-                        authBusy = false,
-                        showWelcome = false,
-                        tokens = tokens,
-                        // No message: Today arriving is the feedback, and a stale one (Session expired) must not
-                        // show once signed in.
-                        message = null,
-                        authStatus = null,
-                        pulseError = null,
-                        deepDiveError = null
-                    )
-                )
-                markAllTabsFetched()
-                refreshFeatureFlags()
-                refreshUserProfile()
-                refreshWatchlist()
-                refreshNotificationPreferences()
-                refreshSubscriptionOffers()
-                refreshPulse()
-                refreshMacroStress()
-                refreshAlertLedger()
-                refreshMonitorSnapshots()
-                refreshReportHistory()
-                syncPushToken()
-                PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
-                trackEvent(
-                    "login_completed",
-                    mapOf("method" to "email_password")
-                )
-            }.onFailure { error ->
-                publish(state.copy(authBusy = false, message = toMessage(error), authStatus = authFailure(error)))
-            }
-        }
-    }
-
-    fun logout() {
-        viewModelScope.launch {
-            val current = state.tokens
-            if (current == null) {
-                clearLocalSession(AppMessages.LOGGED_OUT, AuthStatus(AuthStatus.Kind.SignedOut, AccountCopy.STATUS_SIGNED_OUT))
-                return@launch
-            }
-
-            runCatching {
-                // Unregister device before token clear to avoid stale push subscriptions.
-                client.updateDeviceToken(
-                    state.apiBaseUrl,
-                    current.accessToken,
-                    null,
-                    sessionStore.getInstallationId()
-                )
-            }
-            runCatching {
-                client.logout(state.apiBaseUrl, current.accessToken, current.refreshToken)
-            }
-            runCatching {
-                RevenueCatBilling.logOutSafely()
-            }
-            clearLocalSession(AppMessages.LOGGED_OUT, AuthStatus(AuthStatus.Kind.SignedOut, AccountCopy.STATUS_SIGNED_OUT))
-        }
-    }
-
-    fun requestPasswordReset(email: String, onResult: (error: String?, message: String?) -> Unit) {
-        viewModelScope.launch {
-            runCatching { client.requestPasswordReset(state.apiBaseUrl, email.trim()) }
-                .onSuccess { message -> onResult(null, message) }
-                .onFailure { error -> onResult(toMessage(error), null) }
-        }
-    }
-
-    fun confirmPasswordReset(
-        email: String,
-        token: String,
-        newPassword: String,
-        onResult: (error: String?) -> Unit
-    ) {
-        viewModelScope.launch {
-            runCatching {
-                client.confirmPasswordReset(state.apiBaseUrl, email.trim(), token.trim(), newPassword)
-            }
-                .onSuccess {
-                    publish(
-                        state.copy(
-                            message = AppMessages.PASSWORD_RESET,
-                            authStatus = AuthStatus(AuthStatus.Kind.PasswordChanged, AccountCopy.STATUS_PASSWORD_CHANGED)
-                        )
-                    )
-                    onResult(null)
-                }
-                .onFailure { error -> onResult(toMessage(error)) }
-        }
-    }
-
+    /** You > "Delete my data": the server deletes everything, then this phone forgets it and its code. */
     fun deleteAccount(onError: (String) -> Unit) {
         viewModelScope.launch {
-            var storeNotice: String? = null
             val error = runAuthorizedWithRefresh {
-                storeNotice = client.deleteAccount(state.apiBaseUrl, requireTokens().accessToken)
+                client.deleteAccount(state.apiBaseUrl, requireTokens().accessToken)
             }
             if (error != null) {
                 onError(toMessage(error))
                 return@launch
             }
-            runCatching {
-                RevenueCatBilling.logOutSafely()
-            }
-            clearLocalSession(
-                listOfNotNull(AppMessages.ACCOUNT_DELETED, storeNotice).joinToString(" "),
-                AuthStatus(
-                    AuthStatus.Kind.AccountDeleted,
-                    listOfNotNull(AccountCopy.STATUS_ACCOUNT_DELETED, storeNotice?.trim()?.ifBlank { null }).joinToString(" ")
-                )
-            )
+            identity.forget()
+            // Setup says it is done and waits: a new ID is made only when the person starts again. Closing the app
+            // here shows the welcome pages next time, as on a new phone.
+            sessionStore.setHasSeenWelcome(false)
+            clearLocalSession(message = null)
+            publish(state.copy(showWelcome = false, setup = SetupState.Deleted))
         }
     }
 
@@ -575,35 +486,8 @@ class MainViewModel(
      */
     fun refreshAccessTokenForPage(onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            val refreshed = tryRefreshToken()
+            val refreshed = runCatchingNonCancellation { tryRefreshToken() }.getOrDefault(false)
             onResult(if (refreshed) state.tokens?.accessToken else null)
-        }
-    }
-
-    fun dismissPaywall() {
-        publish(state.copy(paywallFeature = null))
-    }
-
-    /**
-     * Opens the Paywall (5.23) on the modal stack for [feature]. The paywall itself is the explanation, so no
-     * snackbar goes with it ([message] is kept only where a screen shows it in place, such as an error line).
-     */
-    private fun showUpgrade(feature: String) {
-        forgetClosedPaywall()
-        publish(state.copy(paywallFeature = feature))
-    }
-
-    fun requestFeatureUpgrade(feature: String) {
-        showUpgrade(feature)
-        trackEvent(
-            "paywall_shown",
-            mapOf("feature" to feature)
-        )
-        if (feature.contains("win_back", ignoreCase = true)) {
-            trackEvent(
-                "win_back_prompt_shown",
-                mapOf("feature" to feature)
-            )
         }
     }
 
@@ -778,43 +662,6 @@ class MainViewModel(
         }
     }
 
-    fun submitSubscriptionFeedback(
-        code: String,
-        sourceSurface: String,
-        message: String = "",
-        promptWinBack: Boolean = false
-    ) {
-        viewModelScope.launch {
-            publish(state.copy(message = null))
-            val error = runAuthorizedWithRefresh {
-                val feedbackId = client.submitSubscriptionFeedback(
-                    baseUrl = state.apiBaseUrl,
-                    accessToken = requireTokens().accessToken,
-                    code = code,
-                    sourceSurface = sourceSurface,
-                    message = message.ifBlank { null },
-                    severity = "normal"
-                )
-                val isDowngrade = sourceSurface.contains("downgrade", ignoreCase = true)
-                trackEvent(
-                    if (isDowngrade) "downgrade_reason_submitted" else "cancel_reason_submitted",
-                    mapOf(
-                        "feedback_id" to feedbackId,
-                        "code" to code,
-                        "source_surface" to sourceSurface
-                    )
-                )
-                publish(state.copy(message = AppMessages.FEEDBACK_SENT))
-                if (promptWinBack) {
-                    requestFeatureUpgrade("win_back_offer")
-                }
-            }
-            if (error != null) {
-                publish(state.copy(message = toMessage(error)))
-            }
-        }
-    }
-
     fun runScenario(
         projectionYears: Int?,
         terminalGrowthRate: Double?,
@@ -859,13 +706,7 @@ class MainViewModel(
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    showUpgrade(upgrade.feature ?: "what_if_scenario")
-                } else {
-                    publish(state.copy(message = toMessage(error)))
-                }
+                publish(state.copy(message = toMessage(error)))
             }
             publish(state.copy(isRunningScenario = false))
         }
@@ -886,18 +727,6 @@ class MainViewModel(
     }
 
     fun refreshScenarioStressTemplates(force: Boolean = false) {
-        if (!isProTier()) {
-            publish(
-                state.copy(
-                    scenarioStressTemplates = emptyList(),
-                    selectedScenarioStressId = null,
-                    scenarioStressTemplatesError = null,
-                    scenarioStressRun = null,
-                    scenarioStressRunError = null
-                )
-            )
-            return
-        }
         if (!force && state.isLoadingScenarioStressTemplates) {
             return
         }
@@ -925,11 +754,7 @@ class MainViewModel(
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade == null) {
-                    publish(state.copy(scenarioStressTemplatesError = toMessage(error)))
-                }
+                publish(state.copy(scenarioStressTemplatesError = toMessage(error)))
             }
             publish(state.copy(isLoadingScenarioStressTemplates = false))
         }
@@ -939,10 +764,6 @@ class MainViewModel(
         val normalizedId = scenarioId?.trim().orEmpty()
         if (normalizedId.isBlank()) {
             publish(state.copy(message = AppMessages.CHOOSE_SCENARIO))
-            return
-        }
-        if (!isProTier()) {
-            requestFeatureUpgrade("scenario_stress")
             return
         }
 
@@ -979,13 +800,7 @@ class MainViewModel(
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    showUpgrade(upgrade.feature ?: "scenario_stress")
-                } else {
-                    publish(state.copy(scenarioStressRunError = toMessage(error)))
-                }
+                publish(state.copy(scenarioStressRunError = toMessage(error)))
             }
             publish(state.copy(isRunningScenarioStress = false))
         }
@@ -995,10 +810,6 @@ class MainViewModel(
         val normalizedRunId = scenarioRunId.trim()
         if (normalizedRunId.isBlank()) {
             publish(state.copy(message = AppMessages.SCENARIO_RUN_MISSING))
-            return
-        }
-        if (!isProTier()) {
-            requestFeatureUpgrade("scenario_stress")
             return
         }
         val normalizedScenarioId = scenarioId?.trim()?.ifBlank { null }
@@ -1035,22 +846,13 @@ class MainViewModel(
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    showUpgrade(upgrade.feature ?: "scenario_stress")
-                } else {
-                    publish(state.copy(scenarioStressRunError = toMessage(error)))
-                }
+                publish(state.copy(scenarioStressRunError = toMessage(error)))
             }
             publish(state.copy(isRunningScenarioStress = false))
         }
     }
 
     fun refreshConvictionTimeline(ticker: String? = state.deepDiveReport?.ticker) {
-        if (!isProTier()) {
-            return
-        }
         val normalizedTicker = ticker?.trim()?.uppercase()?.ifBlank { null }
         viewModelScope.launch {
             val error = runAuthorizedWithRefresh {
@@ -1074,9 +876,6 @@ class MainViewModel(
     }
 
     fun refreshConvictionInsights() {
-        if (!isProTier()) {
-            return
-        }
         viewModelScope.launch {
             val error = runAuthorizedWithRefresh {
                 val insights = client.getConvictionInsights(
@@ -1098,9 +897,6 @@ class MainViewModel(
     }
 
     fun refreshOppositeCase(reportId: String? = state.deepDiveReport?.reportId) {
-        if (!isProTier()) {
-            return
-        }
         val normalizedReportId = reportId?.trim().orEmpty()
         if (normalizedReportId.isBlank()) {
             return
@@ -1136,10 +932,6 @@ class MainViewModel(
             publish(state.copy(message = AppMessages.OPEN_REPORT_FOR_OPPOSITE_CASE))
             return
         }
-        if (!isProTier()) {
-            requestFeatureUpgrade("conviction_intelligence")
-            return
-        }
 
         viewModelScope.launch {
             publish(state.copy(isGeneratingOppositeCase = true, message = null, oppositeCaseError = null))
@@ -1166,190 +958,9 @@ class MainViewModel(
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    publish(state.copy(oppositeCaseError = upgrade.message))
-                    showUpgrade(upgrade.feature ?: "conviction_intelligence")
-                } else {
-                    publish(state.copy(oppositeCaseError = toMessage(error), message = toMessage(error)))
-                }
+                publish(state.copy(oppositeCaseError = toMessage(error), message = toMessage(error)))
             }
             publish(state.copy(isGeneratingOppositeCase = false))
-        }
-    }
-
-    fun syncTierFromServer(revenuecatAppUserId: String? = null) {
-        withAuthorizedCall {
-            val profile = client.syncUserTier(
-                state.apiBaseUrl,
-                requireTokens().accessToken,
-                revenuecatAppUserId
-            )
-            publish(
-                state.copy(
-                    userProfile = profile,
-                    paywallFeature = null,
-                )
-            )
-            refreshConvictionInsights()
-            state.deepDiveReport?.let { refreshConvictionForReport(it) }
-        }
-    }
-
-    fun refreshSubscriptionOffers() {
-        viewModelScope.launch {
-            val appUserId = parseJwtSubject(state.tokens?.accessToken)
-            val configured = runCatching {
-                RevenueCatBilling.configureIfPossible(getApplication(), appUserId)
-            }.getOrDefault(false)
-
-            if (!configured) {
-                publish(state.copy(subscriptionOffers = emptyList()))
-                return@launch
-            }
-
-            val offers = runCatching {
-                val offerings = RevenueCatBilling.getOfferings()
-                // packageType is the paywall slot (MONTHLY / ANNUAL), also when a configured product ID
-                // matched a custom package.
-                listOf(PackageType.MONTHLY, PackageType.ANNUAL)
-                    .mapNotNull { slot ->
-                        RevenueCatBilling.pickPreferredPackage(offerings, slot)?.let { slot to it }
-                    }
-                    .distinctBy { (_, pack) -> pack.identifier }
-                    .map { (slot, pack) ->
-                        SubscriptionOfferView(
-                            packageType = slot.name,
-                            identifier = pack.identifier,
-                            title = pack.product.title.ifBlank { pack.identifier },
-                            price = pack.product.price.formatted
-                        )
-                    }
-            }.getOrElse {
-                emptyList()
-            }
-
-            publish(state.copy(subscriptionOffers = offers))
-        }
-    }
-
-    fun startPurchase(activity: Activity, preferredType: String? = null) {
-        withAuthorizedCall {
-            val appUserId = parseJwtSubject(requireTokens().accessToken)
-            if (!RevenueCatBilling.configureIfPossible(getApplication(), appUserId)) {
-                publish(state.copy(message = AppMessages.PURCHASES_UNAVAILABLE))
-                return@withAuthorizedCall
-            }
-
-            publish(state.copy(subscriptionActionInFlight = true))
-            try {
-                val offerings = RevenueCatBilling.getOfferings()
-                val packageType = when (preferredType?.uppercase()) {
-                    "MONTHLY" -> PackageType.MONTHLY
-                    "ANNUAL", "YEARLY" -> PackageType.ANNUAL
-                    else -> PackageType.MONTHLY
-                }
-                val selected = RevenueCatBilling.pickPreferredPackage(offerings, packageType)
-                    ?: throw IllegalStateException(AppMessages.NO_PLAN_OFFERED)
-                trackEvent(
-                    "paywall_cta_clicked",
-                    mapOf(
-                        "feature" to purchaseFeature(),
-                        "package_type" to selected.packageType.name
-                    )
-                )
-                trackEvent(
-                    "purchase_started",
-                    mapOf(
-                        "package_type" to selected.packageType.name,
-                        "identifier" to selected.identifier
-                    )
-                )
-                val customerInfo = RevenueCatBilling.purchase(activity, selected)
-                val profile = client.syncUserTier(
-                    state.apiBaseUrl,
-                    requireTokens().accessToken,
-                    customerInfo.originalAppUserId
-                )
-                publish(
-                    state.copy(
-                        userProfile = profile,
-                        paywallFeature = null,
-                        message = AppMessages.PURCHASE_DONE
-                    )
-                )
-                trackEvent(
-                    "purchase_completed",
-                    mapOf(
-                        "tier" to profile.tier,
-                        "package_type" to selected.packageType.name,
-                        "period_type" to customerInfo.entitlements.active.values.firstOrNull()?.periodType?.name,
-                        "billing_period_end" to profile.billingPeriodEnd
-                    )
-                )
-                refreshSubscriptionOffers()
-            } catch (error: Throwable) {
-                trackEvent(
-                    "purchase_failed",
-                    mapOf(
-                        "feature" to purchaseFeature(),
-                        "reason" to (error.message ?: error::class.java.simpleName)
-                    )
-                )
-                throw error
-            } finally {
-                publish(state.copy(subscriptionActionInFlight = false))
-            }
-        }
-    }
-
-    fun restorePurchases() {
-        withAuthorizedCall {
-            val appUserId = parseJwtSubject(requireTokens().accessToken)
-            if (!RevenueCatBilling.configureIfPossible(getApplication(), appUserId)) {
-                publish(state.copy(message = AppMessages.PURCHASES_UNAVAILABLE))
-                return@withAuthorizedCall
-            }
-
-            publish(state.copy(subscriptionActionInFlight = true))
-            try {
-                trackEvent("restore_started")
-                val customerInfo = RevenueCatBilling.restorePurchases()
-                val profile = client.syncUserTier(
-                    state.apiBaseUrl,
-                    requireTokens().accessToken,
-                    customerInfo.originalAppUserId
-                )
-                val restoreMessage = when {
-                    customerInfo.entitlements.active.isNotEmpty() -> AppMessages.PURCHASES_RESTORED
-                    profile.tier.equals("PRO", ignoreCase = true) -> AppMessages.NO_STORE_PURCHASE_PRO_KEPT
-                    else -> AppMessages.NO_STORE_PURCHASE
-                }
-                publish(
-                    state.copy(
-                        userProfile = profile,
-                        paywallFeature = null,
-                        message = restoreMessage
-                    )
-                )
-                trackEvent(
-                    "restore_completed",
-                    mapOf(
-                        "tier" to profile.tier,
-                        "billing_period_end" to profile.billingPeriodEnd
-                    )
-                )
-                refreshSubscriptionOffers()
-            } catch (error: Throwable) {
-                trackEvent(
-                    "restore_failed",
-                    mapOf("reason" to (error.message ?: error::class.java.simpleName))
-                )
-                throw error
-            } finally {
-                publish(state.copy(subscriptionActionInFlight = false))
-            }
         }
     }
 
@@ -1534,7 +1145,7 @@ class MainViewModel(
         }, onError = {
             tabFreshness.invalidate(ShellTab.Research)
             // History ends its skeleton on this and shows its failed state with Try again (state.message is the
-            // snackbar text withAuthorizedCall has just published; null for an upgrade prompt).
+            // snackbar text withAuthorizedCall has just published).
             publish(state.copy(historyLoadError = state.message ?: AppMessages.LOAD_FAILED))
         }) {
             val reports = client.listReports(state.apiBaseUrl, requireTokens().accessToken)
@@ -1698,7 +1309,7 @@ class MainViewModel(
     /**
      * Loads a War Room. [announce] = false is the open War Room's background auto-refresh: no message (so no
      * snackbar every minute), no `war_room_viewed` event, and a failure keeps the loaded War Room on screen
-     * without an error or the paywall.
+     * without an error.
      */
     fun openWarRoom(warRoomId: String, announce: Boolean = true) {
         val normalizedWarRoomId = warRoomId.trim()
@@ -1751,11 +1362,6 @@ class MainViewModel(
                         message = message
                     )
                 )
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    requestFeatureUpgrade(upgrade.feature ?: "earnings_war_room")
-                }
                 return@launch
             }
             publish(state.copy(isWarRoomLoading = false))
@@ -1773,21 +1379,13 @@ class MainViewModel(
     }
 
     private fun maybeRefreshScenarioStressTemplates() {
-        if (isProTier()) {
-            refreshScenarioStressTemplates()
-        }
+        refreshScenarioStressTemplates()
     }
 
     private fun refreshConvictionForReport(report: DeepDiveReportView) {
-        if (!isProTier()) {
-            return
-        }
         refreshConvictionTimeline(report.ticker)
         refreshOppositeCase(report.reportId)
     }
-
-    private fun isProTier(): Boolean =
-        state.userProfile?.tier.equals("PRO", ignoreCase = true)
 
     fun resumeLastViewed(lastViewedReport: LastViewedReport) {
         when (lastViewedReport.type) {
@@ -2243,13 +1841,7 @@ class MainViewModel(
                     val result = items
                     if (error != null || result == null) {
                         followWanted.remove(normalized)
-                        val upgrade = (error as? ProductApiException)
-                            ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                        if (upgrade != null) {
-                            showUpgrade(upgrade.feature ?: "pro_features")
-                        } else {
-                            publish(state.copy(message = toMessage(error ?: IllegalStateException(AppMessages.LOAD_FAILED))))
-                        }
+                        publish(state.copy(message = toMessage(error ?: IllegalStateException(AppMessages.LOAD_FAILED))))
                         // The bookmark showed a state the server never took: read back what it holds (signed in only).
                         if (state.tokens != null) refreshWatchlist(thenSnapshots = false)
                         break
@@ -2275,14 +1867,10 @@ class MainViewModel(
         }
     }
 
-    /** The feature a purchase is for, for analytics (init publishes a restored Paywall's feature too). */
-    private fun purchaseFeature(): String = state.paywallFeature ?: GENERAL_UPGRADE_FEATURE
-
-    /** The next [UiState.watchlistAddFailure]: an unknown ticker says so; a paywall shows its own sheet, so no text. */
+    /** The next [UiState.watchlistAddFailure]: an unknown ticker says so. */
     private fun addFailureFor(ticker: String, error: Throwable): AddFailure {
         val api = error as? ProductApiException
         val message = when {
-            api?.code == 403 && api.errorCode == "upgrade_required" -> null
             api?.code == 404 || api?.code == 422 -> NamesCopy.unknownTicker(ticker)
             api != null -> api.message
             error is IOException -> AppMessages.NO_CONNECTION
@@ -2492,7 +2080,7 @@ class MainViewModel(
     }
 
     /**
-     * Runs [block] with a token refresh on 401; errors become a message (or the paywall). No global loading flag:
+     * Runs [block] with a token refresh on 401; errors become a message. No global loading flag:
      * callers set their own ([onDone] runs on success, failure and cancellation; [onError] after a failure).
      */
     private fun withAuthorizedCall(
@@ -2505,13 +2093,7 @@ class MainViewModel(
             publish(state.copy(message = null))
             val error = runAuthorizedWithRefresh(block)
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    showUpgrade(upgrade.feature ?: "pro_features")
-                } else {
-                    publish(state.copy(message = toMessage(error)))
-                }
+                publish(state.copy(message = toMessage(error)))
                 onError(error)
             }
           } finally {
@@ -2531,10 +2113,11 @@ class MainViewModel(
                 if (tryRefreshToken()) {
                     block()
                 } else {
-                    clearLocalSession(
-                        AppMessages.SESSION_EXPIRED,
-                        AuthStatus(AuthStatus.Kind.SessionExpired, AccountCopy.STATUS_SESSION_EXPIRED)
-                    )
+                    // Another load that failed with this one may have cleared the session already.
+                    if (state.tokens != null) {
+                        clearLocalSession(AppMessages.SESSION_EXPIRED)
+                        ensureIdentity()
+                    }
                     throw ProductApiException(401, AppMessages.SESSION_EXPIRED)
                 }
             } else {
@@ -2556,7 +2139,11 @@ class MainViewModel(
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }.getOrDefault(true)
 
-    private suspend fun clearLocalSession(message: String, authStatus: AuthStatus) {
+    /**
+     * Forgets everything this phone holds for its ID (names, notes, reports, tokens). The caller goes on with another
+     * ID, or with none.
+     */
+    private suspend fun clearLocalSession(message: String?) {
         PrefetchScheduler.cancel(getApplication<Application>().applicationContext)
         // Stop a background summary read first, so it can't write the old account's summaries back after the clear.
         summaryRefetchJob?.cancelAndJoin()
@@ -2578,6 +2165,9 @@ class MainViewModel(
             state.copy(
                 showWelcome = !hasSeenWelcome,
                 tokens = null,
+                recoveryCode = null,
+                recoveryCodeBackedUp = false,
+                setup = SetupState.Working,
                 tickers = emptyList(),
                 tickersQuery = null,
                 selectedTicker = null,
@@ -2632,10 +2222,6 @@ class MainViewModel(
                 jobStatus = null,
                 watchlistFeatureEnabled = true,
                 userProfile = null,
-                paywallFeature = null,
-                subscriptionOffers = emptyList(),
-                subscriptionActionInFlight = false,
-                authBusy = false,
                 isDeepDiveRunning = false,
                 deepDiveBuildTicker = null,
                 isOpeningReport = false,
@@ -2656,25 +2242,31 @@ class MainViewModel(
                 reportSummaries = emptyMap(),
                 weeklyStateChanges = null,
                 recentSearches = emptyList(),
-                message = message,
-                authStatus = authStatus
+                message = message
             )
         )
     }
 
-    // NonCancellable: refresh tokens rotate, so a token refresh that started must finish and save the new
-    // tokens even if the refresh that asked for it is cancelled (for example by a newer Pulse refresh).
-    // Otherwise a cancelled refresh would look like a failed one and log the user out.
-    private suspend fun tryRefreshToken(): Boolean = withContext(NonCancellable) {
-        val current = state.tokens ?: return@withContext false
-        runCatching {
-            client.refresh(state.apiBaseUrl, current.refreshToken)
-        }.onSuccess { newTokens ->
-            sessionStore.saveTokens(newTokens)
-            sessionStore.setHasSeenWelcome(true)
-            publish(state.copy(tokens = newTokens))
-            refreshNotificationPreferences()
-        }.isSuccess
+    /**
+     * New tokens after a 401: true when the session goes on, false when this phone's ID is gone. No connection or a
+     * busy server is thrown, never false: the session and what the phone holds stay.
+     *
+     * NonCancellable: refresh tokens rotate, so a token refresh that started must finish and save the new tokens even
+     * if the refresh that asked for it is cancelled (for example by a newer Pulse refresh).
+     */
+    private suspend fun tryRefreshToken(): Boolean {
+        val expired = state.tokens ?: return false
+        return withContext(NonCancellable) {
+            renewLock.withLock {
+                val current = state.tokens ?: return@withLock false
+                if (current != expired) return@withLock true
+                val renewed = identity.renew(current) ?: return@withLock false
+                sessionStore.saveTokens(renewed)
+                publish(state.copy(tokens = renewed))
+                refreshNotificationPreferences()
+                true
+            }
+        }
     }
 
     private fun refreshNotificationPreferences() {
@@ -2734,26 +2326,9 @@ class MainViewModel(
     private fun refreshUserProfile() {
         withAuthorizedCall {
             val profile = client.getUserProfile(state.apiBaseUrl, requireTokens().accessToken)
-            // Links pre-login events (installation id) to the signed-in user for retention.
+            // Links events from before the ID (installation id) to it, for retention.
             trackEvent("\$identify", mapOf("\$anon_distinct_id" to installationDistinctId))
-            val isPro = profile.tier.equals("PRO", ignoreCase = true)
-            publish(
-                state.copy(
-                    userProfile = profile,
-                    scenarioStressTemplates = if (isPro) state.scenarioStressTemplates else emptyList(),
-                    selectedScenarioStressId = if (isPro) state.selectedScenarioStressId else null,
-                    scenarioStressRun = if (isPro) state.scenarioStressRun else null,
-                    scenarioStressTemplatesError = if (isPro) state.scenarioStressTemplatesError else null,
-                    scenarioStressRunError = if (isPro) state.scenarioStressRunError else null
-                )
-            )
-            if (isPro) {
-                refreshScenarioStressTemplates()
-            }
-            if (loadYouInsightsWithProfile) {
-                loadYouInsightsWithProfile = false
-                refreshConvictionInsights()
-            }
+            publish(state.copy(userProfile = profile))
         }
     }
 
@@ -2828,39 +2403,8 @@ class MainViewModel(
     }
 
     private fun publish(newState: UiState) {
-        val paywallBefore = state.paywallFeature
         state = newState
-        syncPaywallEntry(paywallBefore, newState.paywallFeature)
         observer?.invoke(state)
-    }
-
-    /**
-     * The Paywall is a modal-stack destination (5.23): a new upgrade request opens it, a cleared one (dismiss, a
-     * purchase or restore that made the user Pro) closes it. A Paywall closed by navigation (back, a tab, a route)
-     * clears the request in [forgetClosedPaywall].
-     */
-    private fun syncPaywallEntry(before: String?, after: String?) {
-        val open = navigator.modalStack.any { it.destination is Destination.Paywall }
-        when {
-            !after.isNullOrBlank() && after != before && !open -> navigator.openModal(Destination.Paywall(after))
-            after.isNullOrBlank() && open -> navigator.closeModals { it is Destination.Paywall }
-        }
-    }
-
-    /**
-     * Closes every modal for a navigation that opens a page under them (a report, a name, Pulse, a compare). A
-     * Paywall closed this way clears its request too, as one closed by its own button does.
-     */
-    private fun closeModalsAndForget() {
-        navigator.closeModals()
-        forgetClosedPaywall()
-    }
-
-    /** The Paywall left the modal stack by navigation: the request it showed is over. */
-    private fun forgetClosedPaywall() {
-        if (state.paywallFeature != null && navigator.modalStack.none { it.destination is Destination.Paywall }) {
-            publish(state.copy(paywallFeature = null))
-        }
     }
 
     private fun replaceAlertLedgerItem(updated: AlertLedgerItemView): List<AlertLedgerItemView> {
@@ -2937,7 +2481,6 @@ class MainViewModel(
         navigator.apply(route, onRemoved = { removed ->
             if (!opensPulse || removed.destination !is Destination.Pulse) onEntryPopped(removed)
         })
-        forgetClosedPaywall()
         noteTabLeft(previousTab, navigator.currentTab)
         route.tab?.let { refreshTab(it, force = forceRefresh, skipPulse = opensPulse) }
         if (route.modal is Destination.You) refreshYou()
@@ -2992,7 +2535,6 @@ class MainViewModel(
     override fun onSelectTab(tab: ShellTab) {
         val previous = navigator.currentTab
         navigator.selectTab(tab, ::onEntryPopped)
-        forgetClosedPaywall()
         noteTabLeft(previous, tab)
         refreshTab(tab, force = false)
     }
@@ -3001,7 +2543,6 @@ class MainViewModel(
         // Back from another tab's root switches to Today: that leaves Names or Inbox, so move its marker.
         val previousTab = navigator.currentTab
         val handled = navigator.back(::onEntryPopped)
-        forgetClosedPaywall()
         noteTabLeft(previousTab, navigator.currentTab)
         return handled
     }
@@ -3016,7 +2557,7 @@ class MainViewModel(
     }
 
     override fun onCloseModal() {
-        closeModalsAndForget()
+        navigator.closeModals()
     }
 
     override fun onOpenAlert(alert: AlertLedgerItemView) {
@@ -3024,7 +2565,7 @@ class MainViewModel(
     }
 
     override fun onOpenReport(reportId: String, ticker: String?) {
-        closeModalsAndForget()
+        navigator.closeModals()
         // Phone test D-11: fast taps on "Open report" stacked 2-3 copies. A second tap while that report is already
         // the tab's top entry is ignored (no second push, no second load).
         if (isReportOnTop(reportId)) return
@@ -3099,7 +2640,7 @@ class MainViewModel(
      * start a second job. [showEntry] puts the new build's running entry on screen before it starts.
      */
     private fun startOrShowDeepDive(ticker: String, showEntry: (String) -> Unit) {
-        closeModalsAndForget()
+        navigator.closeModals()
         val decision = decideDeepDiveStart(
             requested = ticker,
             isRunning = state.isDeepDiveRunning,
@@ -3141,7 +2682,7 @@ class MainViewModel(
 
     override fun onOpenPulse(date: String?) {
         val day = date?.trim()?.ifBlank { null }
-        closeModalsAndForget()
+        navigator.closeModals()
         navigator.push(Destination.Pulse(day))
         if (day != null) loadPulseByDate(day, rememberAsLastViewed = true)
     }
@@ -3171,7 +2712,6 @@ class MainViewModel(
     }
 
     override fun onEnsureScenarioStress(runId: String?, scenarioId: String?) {
-        if (!isProTier()) return
         if (state.scenarioStressTemplates.isEmpty() && !state.isLoadingScenarioStressTemplates) {
             refreshScenarioStressTemplates()
         }
@@ -3185,8 +2725,8 @@ class MainViewModel(
 
     override fun onOpenNameIn(ticker: String, pagerScope: String?, anchor: String?) {
         val symbol = ticker.trim().uppercase().ifBlank { return }
-        // From Search (modal) or the Paywall's caller: the Name opens on the tab under it.
-        closeModalsAndForget()
+        // From Search (modal): the Name opens on the tab under it.
+        navigator.closeModals()
         navigator.push(Destination.Name(symbol, pagerScope, anchor))
         openName(symbol)
     }
@@ -3213,7 +2753,7 @@ class MainViewModel(
     override fun onOpenCompareNames(tickers: List<String>) {
         val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().take(COMPARE_NAMES_MAX)
         if (symbols.isEmpty()) return
-        closeModalsAndForget()
+        navigator.closeModals()
         navigator.push(Destination.CompareNames(symbols))
         loadCompareNames(symbols)
     }
@@ -3226,7 +2766,7 @@ class MainViewModel(
     }
 
     override fun onOpenCompareReports(reportIdA: String, reportIdB: String) {
-        closeModalsAndForget()
+        navigator.closeModals()
         navigator.push(Destination.CompareReports(reportIdA, reportIdB))
         loadCompare(reportIdA, reportIdB)
     }
@@ -3258,14 +2798,14 @@ class MainViewModel(
     }
 
     override fun onOpenHoldingsImport() {
-        closeModalsAndForget()
+        navigator.closeModals()
         navigator.requestNamesImport()
         onSelectTab(ShellTab.Names)
         navigator.popToRoot(ShellTab.Names, ::onEntryPopped)
     }
 
     override fun onOpenPulseAt(chapter: String) {
-        closeModalsAndForget()
+        navigator.closeModals()
         navigator.push(Destination.Pulse(null, chapter))
     }
 
@@ -3392,21 +2932,13 @@ class MainViewModel(
     override fun onSetBiometricLock(enabled: Boolean) = setBiometricLockEnabled(enabled)
     override fun onSetNotificationPreference(type: String, enabled: Boolean) = setNotificationPreference(type, enabled)
     override fun onSaveApiBaseUrl(url: String) = updateApiBaseUrl(url)
-    override fun onSyncTier() = syncTierFromServer()
     override fun onRefreshConvictionInsights() = refreshConvictionInsights()
-    override fun onRefreshOffers() = refreshSubscriptionOffers()
-    override fun onRestorePurchases() = restorePurchases()
-    override fun onSubmitSubscriptionFeedback(code: String, sourceSurface: String, message: String, promptWinBack: Boolean) =
-        submitSubscriptionFeedback(code, sourceSurface, message, promptWinBack)
 
     override fun onSetAppearance(value: AppearancePrefs) {
         sessionStore.saveAppearance(value)
         publish(state.copy(appearance = value))
     }
 
-    override fun onLogout() = logout()
-    override fun onRequireUpgrade(feature: String) = requestFeatureUpgrade(feature)
-    override fun onDismissPaywall() = dismissPaywall()
     override fun onMessageShown() = clearMessage()
 
     override fun onMessageAction(action: MessageAction) {
@@ -3661,8 +3193,6 @@ class MainViewModel(
         /** Reports whose missing summary [refetchMissingSummaries] reads again per history refresh. */
         private const val SUMMARY_REFETCH_LIMIT = 10
         private const val DEEP_DIVE_RESUME_PREFS = "thesis_deep_dive_resume"
-        /** The analytics feature of a purchase made from a Paywall that names none. */
-        private const val GENERAL_UPGRADE_FEATURE = "general_upgrade"
         private const val KEY_RESUME_JOB_ID = "job_id"
         private const val KEY_RESUME_TICKER = "ticker"
         private const val KEY_RESUME_STARTED_AT = "started_at_ms"
@@ -3738,16 +3268,3 @@ private inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> =
     } catch (error: Throwable) {
         Result.failure(error)
     }
-
-/**
- * [list] as a report bookmark wants it (phone test D-02): [ticker] added at the end when [on] and missing, removed
- * (any case) when off. Other names keep their order.
- */
-internal fun withFollow(list: List<String>, ticker: String, on: Boolean): List<String> {
-    val has = list.any { it.equals(ticker, ignoreCase = true) }
-    return when {
-        on && !has -> list + ticker
-        !on && has -> list.filterNot { it.equals(ticker, ignoreCase = true) }
-        else -> list
-    }
-}

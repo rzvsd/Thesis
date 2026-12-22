@@ -13,7 +13,7 @@ val composeCompilerVersion = "1.5.14"
 
 val appSrc = file("../app/src/main/java")
 
-// Files that depend on Android framework / Play / RevenueCat / WebView / ViewModel / Vico APIs.
+// Files that depend on Android framework / Play / WebView / ViewModel / Vico APIs.
 // Everything else under ui/ and model/ is compiled unchanged from the app module; the few symbols the
 // compiled files need from the excluded ones are stubbed in src/shim/kotlin.
 val androidOnlyFiles = listOf(
@@ -24,7 +24,6 @@ val androidOnlyFiles = listOf(
     "com/thesis/mobile/ui/screens/HoldingsCsvImport.kt", // Activity Result API
     "com/thesis/mobile/ui/screens/SampleDeepDiveScreen.kt", // reads app assets via Context
     "com/thesis/mobile/ui/screens/DeleteAccountSection.kt", // viewModel<MainViewModel>()
-    "com/thesis/mobile/ui/screens/PasswordResetScreen.kt", // viewModel<MainViewModel>()
     "com/thesis/mobile/ui/theme/ThesisFonts.kt", // R.font; src/shim loads ../app/src/main/res/font/*.ttf instead
 )
 
@@ -44,7 +43,8 @@ val stageAppSources by tasks.registering(Sync::class) {
     from(appSrc) {
         include("com/thesis/mobile/ui/**", "com/thesis/mobile/model/**")
         // Pure-Kotlin helpers outside ui/model that the app's JVM unit tests cover.
-        include("com/thesis/mobile/offline/OfflineJsonCodec.kt", "com/thesis/mobile/launch/LaunchDestinationResolver.kt")
+        include("com/thesis/mobile/offline/OfflineJsonCodec.kt", "com/thesis/mobile/launch/LaunchDestinationResolver.kt",
+            "com/thesis/mobile/data/DeviceIdentity.kt", "com/thesis/mobile/network/ProductApiException.kt")
         exclude(*androidOnlyFiles.toTypedArray())
         exclude(*androidOnlyDirs.toTypedArray())
     }

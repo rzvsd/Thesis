@@ -40,7 +40,6 @@ import com.thesis.mobile.ui.screens.NameAnchor
 import com.thesis.mobile.ui.screens.NameScreen
 import com.thesis.mobile.ui.screens.NamesScreen
 import com.thesis.mobile.ui.screens.NotesMarkdown
-import com.thesis.mobile.ui.screens.PaywallScreen
 import com.thesis.mobile.ui.screens.PulseScreen
 import com.thesis.mobile.ui.screens.ResearchScreen
 import com.thesis.mobile.ui.screens.ScenarioStressScreen
@@ -204,7 +203,7 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             }
             // Auto-refresh (5.19): every 60 s, only while the room is Live, this entry is the visible top (no
             // modal over it) and the Activity is resumed. Leaving any of those cancels the loop; coming back
-            // starts a new one. Silent: no "loaded" snackbar and no paywall from a background refresh.
+            // starts a new one. Silent: no "loaded" snackbar from a background refresh.
             val refreshing = warRoom?.status.equals(WAR_ROOM_LIVE, ignoreCase = true) &&
                 platform.isResumed &&
                 navigator.tabTop.entryId == entry.entryId &&
@@ -229,16 +228,13 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
         }
         is Destination.ScenarioStress -> {
             // Like WarRoom(id): a restored entry (process death skips the Research tab refresh for 5 minutes)
-            // loads its templates and the run it was opened on. Keyed on the tier as well, because the profile
-            // (and with it Pro) arrives after the restore; a free tier asks for nothing (no paywall from here).
-            val isPro = state.userProfile?.tier.equals(PRO_TIER, ignoreCase = true)
+            // loads its templates and the run it was opened on.
             // Only while it is the top entry, not as the page under a held back gesture.
             val onTop = navigator.tabTop.entryId == entry.entryId
-            LaunchedEffect(entry.entryId, isPro, onTop) {
-                if (isPro && onTop) actions.onEnsureScenarioStress(destination.runId, destination.scenarioId)
+            LaunchedEffect(entry.entryId, onTop) {
+                if (onTop) actions.onEnsureScenarioStress(destination.runId, destination.scenarioId)
             }
             ScenarioStressScreen(
-                userTier = state.userProfile?.tier,
                 templates = state.scenarioStressTemplates,
                 selectedScenarioId = state.selectedScenarioStressId,
                 run = state.scenarioStressRun,
@@ -250,7 +246,6 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
                 onRefreshTemplates = actions::onRefreshScenarioTemplates,
                 onSelectTemplate = actions::onSelectScenarioTemplate,
                 onRunScenario = actions::onRunScenarioStress,
-                onRequireUpgrade = actions::onRequireUpgrade,
                 onBack = { actions.onBack() },
                 padding = padding,
                 onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) }
@@ -259,10 +254,10 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
         Destination.You, is Destination.YouPage -> SettingsScreen(
             padding = padding,
             currentApiBaseUrl = state.apiBaseUrl,
-            profile = state.userProfile,
             convictionInsights = state.convictionInsights,
             convictionInsightsError = state.convictionInsightsError,
-            subscriptionActionInFlight = state.subscriptionActionInFlight,
+            recoveryCode = state.recoveryCode,
+            recoveryCodeBackedUp = state.recoveryCodeBackedUp,
             notificationsEnabled = state.notificationsEnabled,
             biometricSupported = state.biometricSupported,
             biometricLockEnabled = state.biometricLockEnabled,
@@ -271,12 +266,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             onSetBiometricLockEnabled = actions::onSetBiometricLock,
             onSetNotificationPreference = actions::onSetNotificationPreference,
             onSaveApiBaseUrl = actions::onSaveApiBaseUrl,
-            onSyncTier = actions::onSyncTier,
             onRefreshConvictionInsights = actions::onRefreshConvictionInsights,
-            onRequireUpgrade = actions::onRequireUpgrade,
-            onRestorePurchases = actions::onRestorePurchases,
-            onSubmitSubscriptionFeedback = actions::onSubmitSubscriptionFeedback,
-            onLogout = actions::onLogout,
+            onUseRecoveryCode = actions::onUseRecoveryCode,
             onOpenSystemNotificationSettings = platform.openSystemNotificationSettings,
             showDeveloperOptions = platform.showDeveloperOptions,
             deleteAccountSection = platform.deleteAccountSection,
@@ -288,19 +279,6 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             onImportHoldings = actions::onOpenHoldingsImport
         )
         Destination.Search -> SearchEntry(padding)
-        is Destination.Paywall -> PaywallScreen(
-            alerts = state.alertLedger,
-            watchlist = state.watchlist,
-            offers = state.subscriptionOffers,
-            actionInFlight = state.subscriptionActionInFlight,
-            onPurchase = { type -> platform.startPurchase?.invoke(type) },
-            onRestore = actions::onRestorePurchases,
-            onRefreshOffers = actions::onRefreshOffers,
-            onDismiss = { actions.onDismissPaywall() },
-            // On the modal stack (5.23): the frame's back bar is the paywall's bar, the HeroBand runs under it.
-            padding = padding,
-            apiBaseUrl = state.apiBaseUrl
-        )
         is Destination.Name -> NameEntry(entry, destination, padding)
         is Destination.CompareReports -> CompareReportsEntry(entry, destination, padding)
         is Destination.CompareNames -> CompareNamesEntry(entry, destination, padding)
@@ -480,7 +458,6 @@ private fun ShellContentScope.InboxRoot(padding: PaddingValues) {
         onOpenAlert = actions::onOpenAlert,
         // An alert whose route only lands back on Inbox has nothing to open (5.5 race fixes, audit A).
         canOpenAlert = DeepLinkRouter::alertHasDestination,
-        onUnlockDetail = { actions.onRequireUpgrade("filing_change_detail") },
         onSubmitFeedback = actions::onSubmitAlertFeedback,
         onQuietAlertType = actions::onMuteAlert,
         onDisableAlertType = actions::onDisableAlertType,
@@ -560,11 +537,9 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
     LaunchedEffect(ticker, onTop) {
         if (onTop) actions.onEnsureName(ticker)
     }
-    // The journal is one shared list (the last report's ticker), so Name loads its own; keyed on Pro so a profile
-    // that arrives after entry still loads it.
-    val isPro = state.userProfile?.tier.equals(PRO_TIER, ignoreCase = true)
-    LaunchedEffect(ticker, onTop, isPro) {
-        if (onTop && isPro) actions.onRefreshConvictionFor(ticker)
+    // The journal is one shared list (the last report's ticker), so Name loads its own.
+    LaunchedEffect(ticker, onTop) {
+        if (onTop) actions.onRefreshConvictionFor(ticker)
     }
     val warRooms = warRoomsInEarningsWindow(state.alertLedger)
     val live = liveWarRoomTickers()
@@ -597,7 +572,6 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         companyName = state.companyNames[ticker],
         lastVisitAtMs = state.lastNamesVisitAtMs,
         warRoomId = warRooms[ticker],
-        isPro = isPro,
         journal = state.convictionTimeline,
         pager = namePagerOf(order, ticker),
         warRoomLive = ticker in live,
@@ -618,7 +592,6 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         onShareNote = { text -> platform.shareText("$ticker note", text) },
         onOpenWarRoom = actions::onOpenWarRoom,
         onSeeAlerts = { actions.onOpenInboxFor(ticker) },
-        onSeePro = { actions.onRequireUpgrade(FEATURE_CONVICTION) },
         onCompareReports = actions::onOpenCompareReports,
         onCompareWith = { compareWith = ticker },
         onPrevious = previous?.let { neighbour -> { actions.onPageName(neighbour, destination.pagerScope) } },
@@ -792,12 +765,6 @@ private fun ShellContentScope.ReportEntry(
 internal fun reportEntryLoading(reportId: String, state: UiState): Boolean =
     state.deepDiveReport?.reportId != reportId && (state.isOpeningReport || state.deepDiveError == null)
 
-/** `UserProfileView.tier` of a Pro subscriber (as `MainViewModel.isProTier`). */
-private const val PRO_TIER = "PRO"
-
-/** The paywall feature key of Conviction Intelligence (Name's journal "See Pro"). */
-private const val FEATURE_CONVICTION = "conviction_intelligence"
-
 /** A `DeepDiveRunning(ticker)` entry whose own build is not the one running or last run. */
 private fun buildEndedMessage(ticker: String): String = "The ${ticker.uppercase()} Deep Dive is no longer running."
 
@@ -833,7 +800,6 @@ private fun ShellContentScope.DeepDiveScreenFor(
         watchlist = state.watchlist,
         onRetry = onRetry,
         retryLabel = retryLabel,
-        userTier = state.userProfile?.tier,
         reportNoteDraft = state.reportNoteDraft,
         noteUpdatedAt = state.reportNote?.updatedAt,
         isSavingNote = state.isSavingNote,
@@ -849,7 +815,6 @@ private fun ShellContentScope.DeepDiveScreenFor(
         scenarioResult = state.scenarioResult,
         isRunningScenario = state.isRunningScenario,
         onRunScenario = actions::onRunScenario,
-        onRequireUpgrade = actions::onRequireUpgrade,
         onSubmitReportFeedback = actions::onSubmitReportFeedback,
         onNotify = actions::onNotify,
         onOpenScenarioStress = actions::onOpenScenarioStress,
@@ -857,7 +822,6 @@ private fun ShellContentScope.DeepDiveScreenFor(
             apiBaseUrl = state.apiBaseUrl,
             accessToken = state.tokens?.accessToken,
             reportLoadedFromCache = state.deepDiveLoadedFromCache,
-            isPaywallOpen = navigator.modalStack.any { it.destination is Destination.Paywall },
             refreshAccessToken = actions::onRefreshPageToken
         ),
         onBack = { actions.onBack() },

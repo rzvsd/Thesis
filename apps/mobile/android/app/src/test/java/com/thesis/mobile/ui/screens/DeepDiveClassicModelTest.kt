@@ -218,7 +218,7 @@ class DeepDiveClassicModelTest {
         val banned = Regex("""\b(buy|sell|hold|upside|downside|target|cheap|expensive|attractive|entry|exit|stop)\b""", RegexOption.IGNORE_CASE)
         val strings = listOf(
             DeepDiveCopy.modelRange, DeepDiveCopy.modelRangeCaption, DeepDiveCopy.priceInReport, DeepDiveCopy.yourValueGap("+3.9%"),
-            DeepDiveCopy.convictionPro, DeepDiveCopy.deskPro, DeepDiveCopy.sampleNote, DeepDiveCopy.disclaimer,
+            DeepDiveCopy.sampleNote, DeepDiveCopy.disclaimer,
             DeepDiveCopy.valueClassOther,
         ) + DeepDiveCopy.feedbackOptions.map { it.second }
         strings.forEach { assertFalse(it, banned.containsMatchIn(it)) }

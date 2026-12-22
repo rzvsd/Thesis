@@ -624,7 +624,6 @@ fun NameScreen(
     companyName: String? = null,
     lastVisitAtMs: Long = 0L,
     warRoomId: String? = null,
-    isPro: Boolean = false,
     journal: List<ConvictionJournalEntryView> = emptyList(),
     pager: NamePager? = null,
     now: Instant? = null,
@@ -640,7 +639,6 @@ fun NameScreen(
     onShareNote: ((String) -> Unit)? = null,
     onOpenWarRoom: (String) -> Unit = {},
     onSeeAlerts: (() -> Unit)? = null,
-    onSeePro: () -> Unit = {},
     onCompareWith: (() -> Unit)? = null,
     onCompareReports: (String, String) -> Unit = { _, _ -> },
     onPrevious: (() -> Unit)? = null,
@@ -737,7 +735,6 @@ fun NameScreen(
                     onNoteEntryPlaced = { y -> if (noteEntryY != y) noteEntryY = y },
                     lastVisitAtMs = lastVisitAtMs,
                     warRoomId = warRoomId,
-                    isPro = isPro,
                     journal = journal,
                     showYears = showYears,
                     copied = copied,
@@ -759,7 +756,6 @@ fun NameScreen(
                     onShareNote = onShareNote,
                     onOpenWarRoom = onOpenWarRoom,
                     onSeeAlerts = onSeeAlerts,
-                    onSeePro = onSeePro,
                     onCompareReports = onCompareReports,
                 )
             }
@@ -1022,7 +1018,6 @@ private fun NameBody(
     onNoteEntryPlaced: (Int) -> Unit,
     lastVisitAtMs: Long,
     warRoomId: String?,
-    isPro: Boolean,
     journal: List<ConvictionJournalEntryView>,
     showYears: Boolean,
     copied: Boolean,
@@ -1037,7 +1032,6 @@ private fun NameBody(
     onShareNote: ((String) -> Unit)?,
     onOpenWarRoom: (String) -> Unit,
     onSeeAlerts: (() -> Unit)?,
-    onSeePro: () -> Unit,
     onCompareReports: (String, String) -> Unit,
 ) {
     val fmt = LocalFmt.current
@@ -1154,7 +1148,7 @@ private fun NameBody(
 
     // ---- Conviction journal (item 8)
     Spacer(Modifier.height(ThesisSpace.sectionGapData))
-    JournalSection(isPro = isPro, journal = journal.filter { it.ticker.equals(ticker, ignoreCase = true) }, zone = zone, onSeePro = onSeePro)
+    JournalSection(journal = journal.filter { it.ticker.equals(ticker, ignoreCase = true) }, zone = zone)
 
     // ---- Reports (item 9)
     Spacer(Modifier.height(ThesisSpace.sectionGapData))
@@ -1500,17 +1494,10 @@ private fun NotesSection(
     }
 }
 
-/** Conviction journal (5.11 item 8): the Timeline for Pro, one Callout with See Pro otherwise. */
+/** Conviction journal (5.11 item 8): a Timeline. */
 @Composable
-private fun JournalSection(isPro: Boolean, journal: List<ConvictionJournalEntryView>, zone: ZoneId, onSeePro: () -> Unit) {
+private fun JournalSection(journal: List<ConvictionJournalEntryView>, zone: ZoneId) {
     val fmt = LocalFmt.current
-    if (!isPro) {
-        SectionHeader(kicker = NamesCopy.JOURNAL_KICKER, headline = NamesCopy.JOURNAL_PRO_HEADLINE)
-        Spacer(Modifier.height(ThesisSpace.m))
-        Callout(NamesCopy.JOURNAL_PRO)
-        TextAction(NamesCopy.SEE_PRO, onSeePro)
-        return
-    }
     if (journal.isEmpty()) {
         SectionHeader(kicker = NamesCopy.JOURNAL_KICKER, headline = NamesCopy.JOURNAL_EMPTY)
         return

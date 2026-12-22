@@ -39,31 +39,30 @@ class DeepDiveRenders {
         report: DeepDiveReportView?,
         isLoading: Boolean = false,
         error: String? = null,
-        tier: String = "PRO",
         note: String = "",
         scenario: ScenarioResultView? = null,
         generating: Boolean = false,
         retryLabel: String? = null,
     ) {
         DeepDiveScreen(
-            report = report, isLoading = isLoading, errorMessage = error, userTier = tier,
+            report = report, isLoading = isLoading, errorMessage = error,
             reportNoteDraft = note, noteUpdatedAt = "2025-11-03T13:58:00Z", isSavingNote = false,
             convictionTimeline = DeepDiveFixtures.journal, convictionTimelineError = null, oppositeCase = null,
             oppositeCaseError = null, isGeneratingOppositeCase = generating, onReportNoteChange = {},
             onSaveReportNote = {}, onGenerateOppositeCase = {}, onRefreshConvictionTimeline = {},
             scenarioResult = scenario, isRunningScenario = false, onRunScenario = { _, _, _ -> },
-            onRequireUpgrade = {}, onSubmitReportFeedback = { _, _ -> }, onNotify = {}, watchlist = listOf("AAPL"),
+            onSubmitReportFeedback = { _, _ -> }, onNotify = {}, watchlist = listOf("AAPL"),
             onRetry = {}, onBack = {}, padding = PaddingValues(), onOpenScenarioStress = {}, webPage = null,
             onFollowChange = {}, retryLabel = retryLabel,
         )
     }
 
     private val tools = DeepDiveNativeTools(
-        isPro = true, reportNoteDraft = "", noteUpdatedAt = null, isSavingNote = false,
+        reportNoteDraft = "", noteUpdatedAt = null, isSavingNote = false,
         convictionTimeline = DeepDiveFixtures.journal, convictionTimelineError = null, oppositeCase = null,
         oppositeCaseError = null, isGeneratingOppositeCase = false, scenarioResult = null, isRunningScenario = false,
         onReportNoteChange = {}, onSaveReportNote = {}, onGenerateOppositeCase = {}, onRefreshConvictionTimeline = {},
-        onRunScenario = { _, _, _ -> }, onRequireUpgrade = {}, onSubmitReportFeedback = { _, _ -> }, onNotify = {},
+        onRunScenario = { _, _, _ -> }, onSubmitReportFeedback = { _, _ -> }, onNotify = {},
         onOpenScenarioStress = null,
     )
 
@@ -96,13 +95,6 @@ class DeepDiveRenders {
             glow = false, themes = listOf(PreviewTheme.DARK),
         ) {
             Classic(DeepDiveFixtures.structured, scenario = DeepDiveFixtures.scenario)
-        },
-    )
-
-    @Test
-    fun classicWholePageFree() = check(
-        renderScreen("dd-classic-whole-free", heightDp = WHOLE_PAGE_DP, density = 1.0f, glow = false, themes = listOf(PreviewTheme.LIGHT)) {
-            Classic(DeepDiveFixtures.structured, tier = "free")
         },
     )
 
@@ -213,35 +205,30 @@ class DeepDiveRenders {
         renderScreen("dd-desk-tools", heightDp = DESK_HEIGHT_DP, fitHeight = true) {
             Column(Modifier.padding(ThesisSpace.gutter), verticalArrangement = Arrangement.spacedBy(ThesisSpace.x3)) {
                 NotesSection("What I believe\n\nServices keep compounding.", "2025-11-03T13:58:00Z", false, {}, {}, filing = "AAPL 10-K FY2025")
-                ScenarioSection(true, DeepDiveFixtures.structured.valuation, false, DeepDiveFixtures.scenario, { _, _, _ -> }, {})
+                ScenarioSection(DeepDiveFixtures.structured.valuation, false, DeepDiveFixtures.scenario, { _, _, _ -> })
                 ReportFeedbackSection { _, _ -> }
-                ExportSection(true, {}, {}, {}, {}, {})
+                ExportSection({}, {}, {}, {})
                 DeepDiveConvictionSection(
-                    isPro = true, timeline = DeepDiveFixtures.journal, timelineError = null,
+                    timeline = DeepDiveFixtures.journal, timelineError = null,
                     oppositeCase = opposite, oppositeCaseError = null, isGeneratingOppositeCase = false,
-                    onGenerateOppositeCase = {}, onRefreshTimeline = {}, onRequireUpgrade = {},
+                    onGenerateOppositeCase = {}, onRefreshTimeline = {},
                 )
-                MonthlyCoherenceSection(true, listOf(coherence), null, {}, {})
+                MonthlyCoherenceSection(listOf(coherence), null, {})
             }
         },
     )
 
     @Test
-    fun deskToolsFree() = check(
-        renderScreen("dd-desk-tools-free", heightDp = DESK_HEIGHT_DP, fitHeight = true) {
+    fun deskToolsEdge() = check(
+        renderScreen("dd-desk-tools-edge", heightDp = DESK_HEIGHT_DP, fitHeight = true) {
             Column(Modifier.padding(ThesisSpace.gutter), verticalArrangement = Arrangement.spacedBy(ThesisSpace.x3)) {
-                ScenarioSection(false, DeepDiveFixtures.structured.valuation, false, null, { _, _, _ -> }, {})
-                ScenarioSection(true, DeepDiveFixtures.structured.valuation.let { it!!.copy(assumptions = it.assumptions!!.copy(wacc = 0.02)) }, false, null, { _, _, _ -> }, {})
+                ScenarioSection(DeepDiveFixtures.structured.valuation.let { it!!.copy(assumptions = it.assumptions!!.copy(wacc = 0.02)) }, false, null, { _, _, _ -> })
                 DeepDiveConvictionSection(
-                    isPro = false, timeline = emptyList(), timelineError = null, oppositeCase = null, oppositeCaseError = null,
-                    isGeneratingOppositeCase = false, onGenerateOppositeCase = {}, onRefreshTimeline = {}, onRequireUpgrade = {},
-                )
-                DeepDiveConvictionSection(
-                    isPro = true, timeline = emptyList(), timelineError = "The journal did not load.", oppositeCase = null,
+                    timeline = emptyList(), timelineError = "The journal did not load.", oppositeCase = null,
                     oppositeCaseError = null, isGeneratingOppositeCase = true, onGenerateOppositeCase = {},
-                    onRefreshTimeline = {}, onRequireUpgrade = {},
+                    onRefreshTimeline = {},
                 )
-                MonthlyCoherenceSection(false, emptyList(), null, {}, {})
+                MonthlyCoherenceSection(emptyList(), null, {})
             }
         },
     )

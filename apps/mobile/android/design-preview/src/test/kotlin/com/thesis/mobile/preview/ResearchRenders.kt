@@ -201,7 +201,6 @@ class ResearchRenders {
 
     @Composable
     private fun Stress(
-        tier: String? = "PRO",
         run: com.thesis.mobile.model.ScenarioStressRunView? = F.stressRun,
         templates: Boolean = true,
         templatesError: String? = null,
@@ -212,7 +211,6 @@ class ResearchRenders {
         names: Int = F.watchlist.size,
     ) = F.Fixed {
         ScenarioStressScreen(
-            userTier = tier,
             templates = if (templates) F.templates else emptyList(),
             selectedScenarioId = selected,
             run = run,
@@ -221,7 +219,7 @@ class ResearchRenders {
             isLoadingTemplates = loadingTemplates,
             isRunning = running,
             watchlistCount = names,
-            onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {}, onRequireUpgrade = {},
+            onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
             onBack = {}, onOpenName = {},
             zone = F.zone,
         )
@@ -235,7 +233,6 @@ class ResearchRenders {
     @Test fun stressTemplatesError() { renderScreen("research-stress-templates-error", glow = false) { Stress(run = null, templates = false, templatesError = "No connection.", selected = null) } }
     // No names followed: the run bar is disabled and says why.
     @Test fun stressNoNames() { renderScreen("research-stress-no-names", glow = false) { Stress(run = null, names = 0) } }
-    @Test fun stressFree() { renderScreen("research-stress-free") { Stress(tier = "FREE", run = null, selected = null) } }
     @Test fun stressFont13() { renderScreen("research-stress-font13", fontScale = 1.3f, glow = false) { Stress() } }
     @Test fun stressFont20() { renderScreen("research-stress-font20", fontScale = 2.0f, glow = false) { Stress() } }
     @Test fun stress360() { renderScreen("research-stress-360", widthDp = 360, glow = false) { Stress() } }

@@ -3,8 +3,6 @@ package com.thesis.mobile.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,9 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -46,7 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import com.thesis.mobile.model.ConvictionInsightCardView
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.NotificationPreferenceView
-import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.BannerTone
 import com.thesis.mobile.ui.components.CardFooter
@@ -58,9 +52,7 @@ import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.ScreenHeader
 import com.thesis.mobile.ui.components.SecondaryButton
 import com.thesis.mobile.ui.components.SegmentedControl
-import com.thesis.mobile.ui.components.StatusBadge
 import com.thesis.mobile.ui.components.ThesisCard
-import com.thesis.mobile.ui.components.ThesisChip
 import com.thesis.mobile.ui.components.ThesisSheet
 import com.thesis.mobile.ui.components.ThesisTextField
 import com.thesis.mobile.ui.components.ToggleRow
@@ -87,23 +79,18 @@ private val ThemeModeOrder = listOf(ThemeMode.System, ThemeMode.Light, ThemeMode
 /** Segment order of the up/down colours control. */
 private val UpDownOrder = listOf(UpDownScheme.Classic, UpDownScheme.ColourBlind)
 
-/** Feedback flows the API accepts (`settings_subscription_<flow>`), in the order of [AccountCopy.FEEDBACK_FLOWS]. */
-private val FeedbackFlowCodes = listOf("cancel", "downgrade")
-private const val FEEDBACK_FLOW_FREE = "free"
-
 /**
- * You (DESIGN-DIRECTION 5.22), on the global modal stack: the ScreenHeader "You" with the account email and the plan
- * badge, then grouped rows under kickers: Appearance (theme, up/down colours with a two-swatch preview, reduce
+ * You (DESIGN-DIRECTION 5.22), on the global modal stack: the ScreenHeader "You", then grouped rows under kickers: Appearance (theme, up/down colours with a two-swatch preview, reduce
  * motion), Notifications (master and per-family toggles, quiet-until captions, system settings), Security (app
- * lock), Portfolio (import holdings), Your notes (export as Markdown), Subscription (plan, Deep Dives, See Pro or
- * Manage, restore, refresh, cancellation feedback), Monthly review, Help and legal (terms, privacy, licences),
- * Account (log out, delete account) and, in debug builds, Developer.
+ * lock), Portfolio (import holdings), Your notes (export as Markdown), Your data on a new
+ * phone (the recovery code, [RecoveryCodeSection]), Monthly review, Help and legal (terms, privacy, licences),
+ * Your data (delete) and, in debug builds, Developer.
  *
- * Pure: the caller passes purchases, the system notification settings Intent, the notes export (share sheet or
+ * Pure: the caller passes the system notification settings Intent, the notes export (share sheet or
  * `CreateDocument`), the import panel and the Android-only delete-account section, so design-preview renders it.
  * [onExportNotes] receives the file name and the Markdown ([NotesMarkdown]); [onLoadNotes] asks for the cached notes.
- * Plans are chosen on the Paywall, which "See Pro" opens through [onRequireUpgrade]. [clock] dates the notes export and
- * decides whether a quiet-until time has passed (its zone also dates the billing period end), so renders and tests
+ * [clock] dates the notes export and
+ * decides whether a quiet-until time has passed, so renders and tests
  * pass a fixed one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,10 +98,10 @@ private const val FEEDBACK_FLOW_FREE = "free"
 fun SettingsScreen(
     padding: PaddingValues,
     currentApiBaseUrl: String,
-    profile: UserProfileView?,
     convictionInsights: List<ConvictionInsightCardView>,
     convictionInsightsError: String?,
-    subscriptionActionInFlight: Boolean,
+    recoveryCode: String?,
+    recoveryCodeBackedUp: Boolean,
     notificationsEnabled: Boolean,
     biometricSupported: Boolean,
     biometricLockEnabled: Boolean,
@@ -123,17 +110,13 @@ fun SettingsScreen(
     onSetBiometricLockEnabled: (Boolean) -> Unit,
     onSetNotificationPreference: (String, Boolean) -> Unit,
     onSaveApiBaseUrl: (String) -> Unit,
-    onSyncTier: () -> Unit,
     onRefreshConvictionInsights: () -> Unit,
-    onRequireUpgrade: (String) -> Unit,
-    onRestorePurchases: () -> Unit,
-    onSubmitSubscriptionFeedback: (String, String, String, Boolean) -> Unit,
-    onLogout: () -> Unit,
+    onUseRecoveryCode: (typed: String, onResult: (error: String?) -> Unit) -> Unit,
     /** Opens the system notification settings for the app (an Intent; the caller owns it). */
     onOpenSystemNotificationSettings: () -> Unit = {},
     /** `BuildConfig.DEBUG`: shows the API base URL switch. */
     showDeveloperOptions: Boolean = false,
-    /** The delete-account button and dialog (`DeleteAccountSection`, Android-only). */
+    /** The "Delete my data" button and dialog (`DeleteAccountSection`, Android-only). */
     deleteAccountSection: @Composable () -> Unit = {},
     /** You > Appearance (spec Q2: the Auto / Light / Dark setting, Dark by default). */
     appearance: AppearancePrefs = AppearancePrefs(),
@@ -150,8 +133,6 @@ fun SettingsScreen(
     val fmt = LocalFmt.current
     val uriHandler = LocalUriHandler.current
     val dir = LocalLayoutDirection.current
-    val isPro = profile?.tier.equals("PRO", ignoreCase = true)
-    var feedbackOpen by rememberSaveable { mutableStateOf(false) }
     var licencesOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { onLoadNotes() }
@@ -167,13 +148,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(ThesisSpace.xxl),
     ) {
         item(key = "header", contentType = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                ScreenHeader(title = AccountCopy.YOU_TITLE, deck = profile?.email?.takeIf { it.isNotBlank() })
-                StatusBadge(
-                    text = if (isPro) AccountCopy.PLAN_PRO else AccountCopy.PLAN_FREE,
-                    color = if (isPro) p.accent else p.muted,
-                )
-            }
+            ScreenHeader(title = AccountCopy.YOU_TITLE)
         }
 
         section("appearance", AccountCopy.SECTION_APPEARANCE) {
@@ -209,8 +184,7 @@ fun SettingsScreen(
                         sub = AccountCopy.NOTIFICATIONS_MASTER_SUB,
                     )
                 }
-                // The live server sends no Pulse email yet, so its switch would change nothing: hidden until it does.
-                notificationPreferences.filter { it.type != "pulse_email" }.forEach { preference ->
+                notificationPreferences.forEach { preference ->
                     row {
                         val quiet = preference.quietUntil?.let { quietUntilLabel(it, fmt, now = clock.instant(), zone = clock.zone) }
                         ToggleRow(
@@ -295,93 +269,15 @@ fun SettingsScreen(
             }
         }
 
-        section("subscription", AccountCopy.SECTION_SUBSCRIPTION) {
-            Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                RowGroup {
-                    row {
-                        DataRow(
-                            label = AccountCopy.PLAN,
-                            value = if (isPro) AccountCopy.PLAN_VALUE_PRO else AccountCopy.PLAN_VALUE_FREE,
-                            sub = profile?.billingPeriodEnd?.let { periodEndLabel(it, fmt, clock.zone) }?.let(AccountCopy::periodEnds),
-                        )
-                    }
-                    if (profile != null) {
-                        row {
-                            DataRow(
-                                label = AccountCopy.DEEP_DIVES_TODAY,
-                                value = if (profile.dailyDeepDiveLimit < 0) {
-                                    AccountCopy.UNLIMITED
-                                } else {
-                                    AccountCopy.deepDivesLeft(profile.deepDivesRemainingToday, profile.dailyDeepDiveLimit)
-                                },
-                            )
-                        }
-                        row { DataRow(label = AccountCopy.NAMES_LIMIT, value = Fmt.number(profile.watchlistLimit.toLong())) }
-                    }
-                    row {
-                        if (isPro) {
-                            ActionRow(
-                                icon = null,
-                                title = AccountCopy.MANAGE_SUBSCRIPTION,
-                                onClick = { uriHandler.openUri(AccountCopy.GOOGLE_PLAY_SUBSCRIPTIONS) },
-                                caption = AccountCopy.MANAGE_SUBSCRIPTION_SUB,
-                                external = true,
-                            )
-                        } else {
-                            ActionRow(
-                                icon = null,
-                                title = AccountCopy.SEE_PRO,
-                                onClick = { onRequireUpgrade("settings_subscription") },
-                                caption = AccountCopy.SEE_PRO_SUB,
-                            )
-                        }
-                    }
-                    row {
-                        BusyAwareActionRow(
-                            title = AccountCopy.RESTORE_PURCHASES,
-                            onClick = onRestorePurchases,
-                            busy = subscriptionActionInFlight,
-                        )
-                    }
-                    row {
-                        BusyAwareActionRow(
-                            title = AccountCopy.REFRESH_PLAN,
-                            onClick = onSyncTier,
-                            busy = subscriptionActionInFlight,
-                        )
-                    }
-                    // Every tier, as before the redesign: the only feedback channel the app has (HANDOFF-G 14). A Free
-                    // account is asked why it has not moved to Pro, without the cancel or downgrade choice.
-                    row {
-                        ActionRow(
-                            icon = null,
-                            title = if (isPro) AccountCopy.FEEDBACK else AccountCopy.FEEDBACK_FREE,
-                            onClick = { feedbackOpen = !feedbackOpen },
-                            caption = if (isPro) AccountCopy.FEEDBACK_SUB else AccountCopy.FEEDBACK_FREE_SUB,
-                        )
-                    }
-                }
-                if (feedbackOpen) {
-                    SubscriptionFeedbackCard(
-                        busy = subscriptionActionInFlight,
-                        isPro = isPro,
-                        onSubmit = { code, flow, message ->
-                            // The win-back offer is for someone leaving Pro, not for a Free account.
-                            onSubmitSubscriptionFeedback(code, "settings_subscription_$flow", message, isPro)
-                            feedbackOpen = false
-                        },
-                    )
-                }
-            }
+        section("code", AccountCopy.SECTION_CODE) {
+            RecoveryCodeSection(code = recoveryCode, backedUp = recoveryCodeBackedUp, onUse = onUseRecoveryCode)
         }
 
         section("review", AccountCopy.SECTION_REVIEW) {
             MonthlyReview(
-                isPro = isPro,
                 insights = convictionInsights,
                 error = convictionInsightsError,
                 onRefresh = onRefreshConvictionInsights,
-                onSeePro = { onRequireUpgrade("conviction_intelligence") },
             )
         }
 
@@ -414,15 +310,7 @@ fun SettingsScreen(
             }
         }
 
-        section("account", AccountCopy.SECTION_ACCOUNT) {
-            Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                // A row like every other You action: its card and the delete button below share the text edge.
-                RowGroup {
-                    row { ActionRow(icon = ThesisIcons.SignOut, title = AccountCopy.LOG_OUT, onClick = onLogout) }
-                }
-                deleteAccountSection()
-            }
-        }
+        section("data", AccountCopy.SECTION_DATA) { deleteAccountSection() }
 
         if (showDeveloperOptions) {
             section("developer", AccountCopy.SECTION_DEVELOPER) {
@@ -455,29 +343,6 @@ fun SettingsScreen(
                 Text(Licences.NOT_OPEN_SOURCE, style = ThesisType.caption, color = p.muted)
             }
         }
-    }
-}
-
-/**
- * An [ActionRow] that stands down while a store action runs ([busy]): its title and caption turn `muted` (the
- * disabled ToggleRow's colour), TalkBack hears it as disabled, a caption says why and a tap does nothing. The kit
- * row has no `enabled` yet (HANDOFF-G 23).
- */
-@Composable
-private fun BusyAwareActionRow(title: String, onClick: () -> Unit, busy: Boolean) {
-    if (!busy) {
-        ActionRow(icon = null, title = title, onClick = onClick)
-        return
-    }
-    val p = LocalThesisPalette.current
-    CompositionLocalProvider(LocalThesisPalette provides p.copy(ink = p.muted, ink2 = p.muted)) {
-        ActionRow(
-            icon = null,
-            title = title,
-            onClick = {},
-            modifier = Modifier.semantics { disabled() },
-            caption = AccountCopy.STORE_BUSY,
-        )
     }
 }
 
@@ -572,69 +437,15 @@ private fun Swatch(icon: androidx.compose.ui.graphics.vector.ImageVector, text: 
     }
 }
 
-/**
- * "Thinking of cancelling?" (Pro: flow, reason and an optional note) or "Not on Pro yet?" (Free: reason and note,
- * flow `free`), sent to the API with the reason code.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SubscriptionFeedbackCard(
-    busy: Boolean,
-    isPro: Boolean,
-    onSubmit: (code: String, flow: String, message: String) -> Unit,
-) {
-    var flow by rememberSaveable { mutableStateOf(0) }
-    var reason by rememberSaveable { mutableStateOf(AccountCopy.FEEDBACK_REASONS.first().first) }
-    var message by rememberSaveable { mutableStateOf("") }
-    ThesisCard(title = if (isPro) AccountCopy.FEEDBACK else AccountCopy.FEEDBACK_FREE) {
-        Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-            if (isPro) SegmentedControl(options = AccountCopy.FEEDBACK_FLOWS, selectedIndex = flow, onSelect = { flow = it })
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
-                verticalArrangement = Arrangement.spacedBy(ThesisSpace.s),
-            ) {
-                AccountCopy.FEEDBACK_REASONS.forEach { (code, label) ->
-                    ThesisChip(label = label, selected = reason == code, onClick = { reason = code }, role = Role.RadioButton)
-                }
-            }
-            ThesisTextField(
-                value = message,
-                onValueChange = { message = it },
-                label = AccountCopy.FEEDBACK_MESSAGE,
-                singleLine = false,
-            )
-            SecondaryButton(
-                text = AccountCopy.FEEDBACK_SEND,
-                onClick = { onSubmit(reason, if (isPro) FeedbackFlowCodes[flow] else FEEDBACK_FLOW_FREE, message.trim()) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !busy,
-                loading = busy,
-            )
-        }
-    }
-}
-
-/** The monthly review (Conviction intelligence): a Pro card for Free, else the latest review or its empty state. */
+/** The monthly review (Conviction intelligence): the latest review or its empty state. */
 @Composable
 private fun MonthlyReview(
-    isPro: Boolean,
     insights: List<ConvictionInsightCardView>,
     error: String?,
     onRefresh: () -> Unit,
-    onSeePro: () -> Unit,
 ) {
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
-    if (!isPro) {
-        ThesisCard(
-            title = AccountCopy.REVIEW_PRO_TITLE,
-            // Names what it opens: "See Pro" is already the Subscription row's action a few rows up (V3).
-            footer = CardFooter(actionLabel = AccountCopy.REVIEW_PRO_ACTION, onAction = onSeePro),
-        ) {
-            Text(AccountCopy.REVIEW_PRO_BODY, style = ThesisType.body, color = p.ink2)
-        }
-        return
-    }
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
         if (!error.isNullOrBlank()) {
             InlineBanner(text = error, tone = BannerTone.Error, actionLabel = AccountCopy.REVIEW_REFRESH, onAction = onRefresh)
@@ -694,12 +505,4 @@ internal fun quietUntilLabel(raw: String, fmt: Fmt, now: Instant, zone: ZoneId):
     val until = runCatching { Instant.parse(raw) }.getOrNull() ?: return null
     if (!until.isAfter(now)) return null
     return "${fmt.time(until)}, ${fmt.shortDate(until.atZone(zone).toLocalDate())}"
-}
-
-/** The billing period end as a short date ("24 Dec"); the raw value when it is not a date the app can read. */
-internal fun periodEndLabel(raw: String, fmt: Fmt, zone: ZoneId): String? {
-    val trimmed = raw.trim().takeIf { it.isNotEmpty() } ?: return null
-    val date = runCatching { Instant.parse(trimmed).atZone(zone).toLocalDate() }.getOrNull()
-        ?: runCatching { LocalDate.parse(trimmed.take(10)) }.getOrNull()
-    return date?.let(fmt::shortDate) ?: trimmed
 }

@@ -72,7 +72,6 @@ import com.thesis.mobile.ui.platform.ThesisPredictiveBackHandler
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 /**
  * The logged-in app (DESIGN-DIRECTION 5.5). Pure: it takes the published [state], the [navigator] (snapshot
@@ -491,7 +490,7 @@ private fun ShellContentScope.EntryTopBar(entry: NavEntry, bar: ShellTopBar, chr
             if (!shared && rootBarShared) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier
         ) {
             ShellRootTopBar(
-                initials = initialsOf(state.userProfile?.email),
+                initials = YOU_INITIAL,
                 onOpenSearch = actions::onOpenSearch,
                 onOpenProfile = actions::onOpenYou,
                 collapsed = chrome.collapsed,
@@ -652,24 +651,14 @@ internal fun titleOf(destination: Destination): String = when (destination) {
     // You's page carries its own "You" headline; the bar only closes it (no repeated words, rubric V3).
     Destination.You, is Destination.YouPage -> ""
     Destination.Search -> "Search"
-    is Destination.Paywall -> "Thesis Pro"
     else -> ""
 }
 
 /** Whether the tab roots' bar was shared in the last composition ([ThesisShell]). Not snapshot state. */
 private class HeldFlag(var value: Boolean = false)
 
-/** Two-letter initials for the You avatar from the account email ("ana.pop@x.com" → "AP"); "Y" with none. */
-internal fun initialsOf(email: String?): String {
-    val local = email?.substringBefore('@')?.trim().orEmpty()
-    val parts = local.split('.', '_', '-', '+').filter { it.isNotBlank() }
-    val letters = when {
-        parts.size >= 2 -> "${parts[0].first()}${parts[1].first()}"
-        parts.size == 1 -> parts[0].take(1)
-        else -> "Y"
-    }
-    return letters.uppercase()
-}
+/** The You avatar's letter: there is no account name to take initials from. */
+private const val YOU_INITIAL = "Y"
 
 /** Shared by every destination's content; see [ShellContentScope.Content] in ShellDestinations.kt. */
 internal class ShellContentScope(

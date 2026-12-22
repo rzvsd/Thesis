@@ -28,7 +28,6 @@ import com.thesis.mobile.ui.charts.kit.LocalChartDrawOn
 import com.thesis.mobile.ui.components.LocalPageBackgroundCache
 import com.thesis.mobile.ui.components.PageBackgroundCache
 import com.thesis.mobile.ui.components.pageBackground
-import com.thesis.mobile.ui.copy.InboxCopy
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.screens.InboxScreen
 import com.thesis.mobile.ui.screens.MacroStressScreen
@@ -235,7 +234,6 @@ class MacroInboxRenders {
             inboxError = error,
             onRefresh = {},
             onOpenAlert = {},
-            onUnlockDetail = {},
             onSubmitFeedback = { _, _ -> },
             onQuietAlertType = {},
             onDisableAlertType = {},

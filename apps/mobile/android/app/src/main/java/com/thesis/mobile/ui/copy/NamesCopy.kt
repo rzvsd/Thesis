@@ -299,9 +299,6 @@ object NamesCopy {
         if (since == null) "${Fmt.count(n, "dated event", "dated events")}." else
             "Latest of ${Fmt.count(n, "dated event", "dated events")} since $since."
     fun journalHeldDeck(n: Int, latest: String): String = "${Fmt.count(n, "dated event", "dated events")}, the latest $latest."
-    const val JOURNAL_PRO_HEADLINE = "A dated record of this name"
-    const val JOURNAL_PRO = "Pro keeps a dated journal of every report, alert and War Room for this name."
-    const val SEE_PRO = "See Pro"
     fun journalEvent(type: String): String = when (type.trim().lowercase()) {
         "report", "deep_dive", "report_generated" -> "Report"
         "alert", "alert_created" -> "Alert"
