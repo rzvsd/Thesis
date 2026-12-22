@@ -46,7 +46,12 @@ export async function getSubscription(userId: string): Promise<SubscriptionInfo>
     select tier, billing_period_end from subscriptions where user_id = ${userId} limit 1`;
   const row = rows[0];
   const tier: Tier = row?.tier === "PRO" ? "PRO" : "FREE";
-  return { tier, accessTier: accessTier(tier), billingPeriodEnd: iso(row?.billing_period_end) };
+  const access = accessTier(tier);
+  return {
+    tier,
+    ...(access !== tier ? { accessTier: access } : {}),
+    billingPeriodEnd: iso(row?.billing_period_end),
+  };
 }
 
 export async function getDailyDeepDiveUsage(userId: string, usageDate: string): Promise<number> {

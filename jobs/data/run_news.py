@@ -9,6 +9,9 @@ feed only shows its newest items or the fetch at Pulse time fails.
 3. POST /internal/news/ingest {items, sources}.
 
 Fixture mode stores nothing: fixtures are test data. The step fails when no source could be read.
+
+Run as a script (the news workflow's step), it first asks the api to look for new filings of followed companies
+(filings_sweep.py), so that needs no workflow change. A failure of either part fails the step; the other still runs.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
+import filings_sweep
 from api_client import ApiClient
 from company_filings import filings_reader
 from joblog import log
@@ -93,4 +97,5 @@ def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapp
 
 
 if __name__ == "__main__":
-    sys.exit(run("news", main))
+    filings_code = run("filings-sweep", filings_sweep.main)
+    sys.exit(run("news", main) or filings_code)

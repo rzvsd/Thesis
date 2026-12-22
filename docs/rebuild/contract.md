@@ -125,6 +125,16 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | POST | /watchlist | app | user JWT | write | yes | M1 | 422 for a bad ticker. 404 `ticker_not_found`. 403 `upgrade_required` with feature `watchlist_cap`. Adding a ticker that is already there is fine. |
 | DELETE | /watchlist/:ticker | app | user JWT | write | yes | M1 | 422 for a bad ticker. Returns the updated list. |
 
+### Companies and notes (free app, D8)
+
+| Method | Path | Aud | Auth | Kind | Kt | MS | Notes |
+|---|---|---|---|---|---|---|---|
+| GET | /v1/companies/:ticker | app | user JWT | read | next | M1 | Any listed US company, no Deep Dive needed. `{ data: { ticker, company_name, exchange, key_numbers, filings, sec_unavailable, updated_at, source } }`. `key_numbers`: `{ currency, years (up to 5, oldest first), quarter }` or null. `filings`: newest 30, `{ accession, form, title, accepted_at, period_end, url }`. Reads the SEC when the shared copy is over 6 hours old (`COMPANY_REFRESH_HOURS`). `sec_unavailable: true` = older copy, or nothing yet. 404 `ticker_not_found`. |
+| GET | /v1/companies/:ticker/note | app | user JWT | read | next | M1 | `{ data: { ticker, content, updated_at } }`. No note = empty content, `updated_at` null. |
+| PUT | /v1/companies/:ticker/note | app | user JWT | write | next | M1 | Body `{ content }`, at most 10000 characters. Empty content removes the note. 404 `ticker_not_found`. 422. |
+| GET | /v1/notes | app | user JWT | read | next | M1 | All of the user's company notes, newest first. |
+| POST | /internal/filings/sweep | internal | internal token | write | no | M1 | Reads the SEC for followed companies (40 or 30 seconds a call) and sends `filing_change` alerts for 8-K, 10-Q, 10-K, 20-F and 40-F filed after the user followed the company, at most 3 days old, once per filing. `{ companies, unavailable, alerts, more }`; `more: true` = call again. Called by `jobs/data/filings_sweep.py`. |
+
 ### Holdings
 
 | Method | Path | Aud | Auth | Kind | Kt | MS | Notes |

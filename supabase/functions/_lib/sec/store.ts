@@ -1,0 +1,67 @@
+// app.company_sec: what the SEC says about a company, one shared row per ticker (a cache, never user data).
+import { db, iso } from "../store/common.ts";
+import type { CompanyFiling } from "./filings.ts";
+import type { KeyNumbers } from "./key_numbers.ts";
+
+export interface CompanySecRow {
+  ticker: string;
+  cik: string;
+  companyName: string;
+  filings: CompanyFiling[];
+  filingsFetchedAt: string;
+  keyNumbers: KeyNumbers | null;
+  numbersAccession: string | null;
+  numbersFetchedAt: string | null;
+}
+
+export interface CompanySecStore {
+  get(ticker: string): Promise<CompanySecRow | undefined>;
+  // From the ticker registry. undefined: not a company Thesis knows. cik undefined: known, but not at the SEC.
+  company(ticker: string): Promise<{ name: string; exchange: string; cik?: string } | undefined>;
+  save(row: CompanySecRow): Promise<void>;
+}
+
+export const pgCompanySecStore: CompanySecStore = {
+  async get(ticker) {
+    const [row] = await db()`select * from company_sec where ticker = ${ticker}`;
+    if (!row) return undefined;
+    return {
+      ticker,
+      cik: String(row.cik),
+      companyName: String(row.company_name),
+      filings: Array.isArray(row.filings) ? row.filings as CompanyFiling[] : [],
+      filingsFetchedAt: iso(row.filings_fetched_at) ?? new Date(0).toISOString(),
+      keyNumbers: (row.key_numbers as KeyNumbers | null) ?? null,
+      numbersAccession: row.numbers_accession ? String(row.numbers_accession) : null,
+      numbersFetchedAt: iso(row.numbers_fetched_at) ?? null,
+    };
+  },
+
+  async company(ticker) {
+    const [row] = await db()`
+      select company_name, exchange, raw_payload->>'cik' as cik from ticker_registry
+       where symbol = ${ticker} and is_supported = true and listing_status = 'active'`;
+    if (!row) return undefined;
+    return {
+      name: String(row.company_name),
+      exchange: String(row.exchange),
+      cik: row.cik ? String(row.cik) : undefined,
+    };
+  },
+
+  async save(row) {
+    // JSON goes in as text cast to jsonb: a jsonb parameter would be encoded twice (financials_store.ts).
+    const numbers = row.keyNumbers ? JSON.stringify(row.keyNumbers) : null;
+    await db()`
+      insert into company_sec (ticker, cik, company_name, filings, filings_fetched_at, key_numbers,
+                               numbers_accession, numbers_fetched_at, updated_at)
+      values (${row.ticker}, ${row.cik}, ${row.companyName}, ${JSON.stringify(row.filings)}::text::jsonb,
+              ${row.filingsFetchedAt}, ${numbers}::text::jsonb, ${row.numbersAccession},
+              ${row.numbersFetchedAt}, now())
+      on conflict (ticker) do update set
+        cik = excluded.cik, company_name = excluded.company_name, filings = excluded.filings,
+        filings_fetched_at = excluded.filings_fetched_at, key_numbers = excluded.key_numbers,
+        numbers_accession = excluded.numbers_accession, numbers_fetched_at = excluded.numbers_fetched_at,
+        updated_at = now()`;
+  },
+};

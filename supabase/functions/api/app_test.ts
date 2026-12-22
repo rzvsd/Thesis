@@ -45,7 +45,7 @@ Deno.test("unknown route is 404 with the old body", async () => {
 });
 
 Deno.test("registry has every planned feature and no duplicate routes", () => {
-  assertEquals(features.length, 20);
+  assertEquals(features.length, 21);
   const r = new Router(features);
   assert(r.size >= 1);
 });

@@ -121,6 +121,10 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
   already on phones opens up too. `EVERYTHING_FREE=false` on the api brings the split back.
 - **Deep Dives.** The daily limit still follows the stored subscription (1 a day without one) and
   `DEEP_DIVE_BUILD_TICKERS` still says which companies can be built. Selling Deep Dives is a later owner decision.
+- **Useful without a Deep Dive.** `GET /v1/companies/:ticker` shows key numbers and filings read straight from the SEC, notes
+  hang on the company (`app.company_notes`), and new-filing alerts no longer wait for a Deep Dive. The api reads the
+  SEC itself (`_lib/sec`), so opening any company works at once. Optional api secret `SEC_USER_AGENT` (name and contact
+  email, which the SEC asks for).
 - **Flood guard.** `POST /auth/device`: 30 calls a minute per IP, 60 new IDs an hour per IP, 3,000 new IDs a day.
 
 ## ADR list
