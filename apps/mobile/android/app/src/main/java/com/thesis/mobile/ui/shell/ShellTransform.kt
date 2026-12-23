@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.lerp
 import com.thesis.mobile.ui.components.drawHeroBackground
@@ -296,10 +297,19 @@ internal fun DrawScope.drawReportCover(palette: ThesisPalette, hero: ThesisPalet
     if (rowVeil > 0f) drawRect(palette.surface, alpha = rowVeil.coerceAtMost(1f))
 }
 
-/** The clip of a page in transform: the card radius at the row, square at rest ([progress] read at draw time). */
-internal class TransformClip(private val progress: () -> Float) : Shape {
+/**
+ * The container of a page that grows out of a filled button (Today's story): it has the button's own colour and shape,
+ * so it covers it at once and hands over to it only at the very end. A half-transparent one would show both.
+ */
+internal fun transformButtonAlpha(progress: Float, clock: Float, out: Boolean): Float =
+    ((if (out) clock else progress) / BUTTON_HAND_OVER).coerceIn(0f, 1f)
+
+private const val BUTTON_HAND_OVER = 0.08f
+
+/** The clip of a page in transform: [corner] at the row or button, square at rest ([progress] read at draw time). */
+internal class TransformClip(private val corner: Dp = ThesisShape.CardRadius, private val progress: () -> Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val radius = with(density) { lerp(ThesisShape.CardRadius.toPx(), 0f, progress().coerceIn(0f, 1f)) }
+        val radius = with(density) { lerp(corner.toPx(), 0f, progress().coerceIn(0f, 1f)) }
         return if (radius <= 0f) {
             Outline.Rectangle(Rect(Offset.Zero, size))
         } else {

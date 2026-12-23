@@ -73,5 +73,8 @@ object TodayStoryCopy {
 
     // ---- Done
     const val UP_TO_DATE = "You are up to date."
+    /** Something is missing: a company is still being read, or could not be. */
+    const val ALL_FOR_NOW = "That is all we have for now."
+    fun stillReading(name: String?) = if (name == null) "We are still reading what some of your companies published." else "We are still reading what $name published."
     fun reminders(n: Int) = if (n == 1) "We will remind you of 1 date." else "We will remind you of $n dates."
 }

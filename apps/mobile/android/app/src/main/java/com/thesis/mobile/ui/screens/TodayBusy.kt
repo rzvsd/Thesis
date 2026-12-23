@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +43,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.thesisPress
@@ -54,7 +57,7 @@ import com.thesis.mobile.ui.theme.TodayPageTokens
 import com.thesis.mobile.ui.today.BusyWeek
 import com.thesis.mobile.ui.today.DayTile
 import com.thesis.mobile.ui.today.TodayLand
-import com.thesis.mobile.ui.today.tagOf
+import com.thesis.mobile.ui.today.namesOn
 import com.thesis.mobile.ui.today.weightOf
 import kotlinx.coroutines.launch
 
@@ -84,9 +87,10 @@ internal fun BusyDays(week: BusyWeek, onShow: () -> Unit, modifier: Modifier = M
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
             // A name may reach into the gap beside its column, but never into the next name; the sentence has them all.
-            val isNamed = remember(week, column, density) {
-                val room = with(density) { (column + TodayPageTokens.dayGap).toPx() }
-                week.days.flatMap(::namesOn).all { measurer.measure(it, style, softWrap = false).size.width <= room }
+            val room = column + TodayPageTokens.dayGap
+            val isNamed = remember(week, room, density) {
+                week.days.flatMap(::namesOn).flatMap { it.second.split(' ') }
+                    .all { measurer.measure(it, style, softWrap = false).size.width <= with(density) { room.toPx() } }
             }
             val grown = rememberGrowth(week.days.size)
             Row(
@@ -97,17 +101,15 @@ internal fun BusyDays(week: BusyWeek, onShow: () -> Unit, modifier: Modifier = M
                 verticalAlignment = Alignment.Bottom,
             ) {
                 week.days.forEachIndexed { i, day ->
-                    Day(day, week.share(day), if (isNamed) namesOn(day) else emptyList(), { grown.of(i) }, Modifier.weight(1f))
+                    Day(day, week.share(day), if (isNamed) namesOn(day).map { it.second } else emptyList(), room, { grown.of(i) }, Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
-private fun namesOn(day: DayTile): List<String> = day.events.sortedBy(::weightOf).mapNotNull(::tagOf).distinct()
-
 @Composable
-private fun Day(day: DayTile, share: Float, names: List<String>, grown: () -> Float, modifier: Modifier) {
+private fun Day(day: DayTile, share: Float, names: List<String>, room: Dp, grown: () -> Float, modifier: Modifier) {
     val p = LocalThesisPalette.current
     val t = TodayPageTokens
     val isBusy = day.events.isNotEmpty()
@@ -121,8 +123,8 @@ private fun Day(day: DayTile, share: Float, names: List<String>, grown: () -> Fl
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         names.forEach {
             Text(
-                it, Modifier.wrapContentWidth(unbounded = true), style = ThesisType.bodySmall, color = p.ink2,
-                softWrap = false, maxLines = 1,
+                it, Modifier.wrapContentWidth(unbounded = true).widthIn(max = room), style = ThesisType.bodySmall, color = p.ink2,
+                textAlign = TextAlign.Center,
             )
         }
         Spacer(

@@ -54,8 +54,8 @@ sealed interface StoryArt {
     /** The five weekdays of the busiest week. */
     data class Week(val columns: List<WeekColumn>) : StoryArt
 
-    /** A seal that turns into place, and a tick. */
-    data object Done : StoryArt
+    /** A seal that turns into place, and a tick when nothing is missing. */
+    data class Done(val isWhole: Boolean) : StoryArt
 }
 
 /**
@@ -247,19 +247,16 @@ private const val COLUMN_NAMES = 3
 /** [told] is the date the page before was about: a week with nothing else in it has nothing to add. */
 private fun TodayPage.aheadPage(told: TodayEventView?): StoryPage? {
     val week = busyWeek()?.takeIf { w -> w.days.any { d -> d.events.any { it.id != told?.id } } } ?: return null
-    val names = week.names.ifEmpty { BusyWeek.joined(week.days.flatMap { it.events }.map { it.title }.distinct().take(2)) }
-        .replaceFirstChar { it.uppercase() }
+    val names = week.names.replaceFirstChar { it.uppercase() }
     val full = week.days.indices.filter { week.days[it].events.isNotEmpty() }
-    // True only when the days follow each other and each of them has one of the names on it.
-    val inARow = full.size in 2..3 && full.last() - full.first() == full.size - 1 &&
-        full.all { i -> week.days[i].events.any { tagOf(it) != null } }
+    val inARow = full.size in 2..3 && full.last() - full.first() == full.size - 1
     return StoryPage(
         StoryKind.Ahead, TodayStoryCopy.AHEAD, week.title,
         text = if (inARow) TodayStoryCopy.inARow(names, full.size) else names.sentence(),
         art = StoryArt.Week(
             week.days.map { d ->
-                val tags = d.events.sortedWith(compareBy({ it.kind != TodayEventKind.Company }, { -weightOf(it) }))
-                    .mapNotNull { tagOf(it) }.distinct().map(TodayStoryCopy::columnName)
+                val tags = namesOn(d).sortedWith(compareBy({ it.first.kind != TodayEventKind.Company }, { -weightOf(it.first) }))
+                    .map { TodayStoryCopy.columnName(it.second) }
                 val shown = if (tags.size > COLUMN_NAMES) tags.take(COLUMN_NAMES - 1) + TodayStoryCopy.moreNames(tags.size - COLUMN_NAMES + 1) else tags
                 WeekColumn(TodayPageCopy.weekday(d.day), d.day.dayOfMonth.toString(), week.share(d), shown)
             },
@@ -272,9 +269,15 @@ private fun TodayPage.aheadPage(told: TodayEventView?): StoryPage? {
 
 private fun TodayPage.donePage(reminders: Set<String>): StoryPage {
     val set = remindersAhead(reminders)
+    val reading = view.companies.filter { it.pending }
+    val unchecked = view.companies.filter { it.stale }
+    val missing = listOfNotNull(
+        TodayStoryCopy.stillReading(reading.singleOrNull()?.name).takeIf { reading.isNotEmpty() },
+        TodayPageCopy.couldNotCheck(unchecked.singleOrNull()?.name).takeIf { unchecked.isNotEmpty() },
+    )
     return StoryPage(
-        StoryKind.Done, TodayStoryCopy.DONE, TodayStoryCopy.UP_TO_DATE,
-        text = listOfNotNull(ending(), TodayStoryCopy.reminders(set).takeIf { set > 0 }).joinToString(" "),
-        art = StoryArt.Done,
+        StoryKind.Done, TodayStoryCopy.DONE, if (missing.isEmpty()) TodayStoryCopy.UP_TO_DATE else TodayStoryCopy.ALL_FOR_NOW,
+        text = (missing + listOfNotNull(ending(), TodayStoryCopy.reminders(set).takeIf { set > 0 })).joinToString(" "),
+        art = StoryArt.Done(isWhole = missing.isEmpty()),
     )
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,8 +83,11 @@ object TodayStorySize {
     val button: Dp = 56.dp
     /** Round ends as long as its words fit on one line; more lines make it a rounded box, not a balloon. */
     val buttonShape: RoundedCornerShape = RoundedCornerShape(28.dp)
-    /** In a window lower than this (a phone on its side, a split screen) the words and the room between things are smaller. */
-    val low: Dp = 480.dp
+    /**
+     * In a window lower than this at normal text (a phone on its side, a small phone, large words) the headline and the
+     * room between things are smaller, so that the drawing stays in sight.
+     */
+    val low: Dp = 640.dp
     /** Where a page that scrolls inside itself goes on, its words fade over this. */
     val fade: Dp = 28.dp
     /** The room a drawing keeps to the words above and below it. */
@@ -91,7 +95,7 @@ object TodayStorySize {
     /** Below this a drawing that only decorates gives way to the words. */
     val artMin: Dp = 150.dp
     /** A drawing that says something never gets less than this; the page scrolls instead. */
-    val artSays: Dp = 300.dp
+    val artSays: Dp = 220.dp
     /** From this width on, a page that is wider than high puts its drawing beside the words. */
     val wide: Dp = 560.dp
     /** How much further a drawing travels than its page. */
@@ -123,7 +127,7 @@ object TodayStoryMotion {
 object TodayStoryType {
     val headline = ThesisType.display.copy(fontSize = 44.sp, lineHeight = 46.sp)
     val headlineLow = ThesisType.title
-    val text = ThesisType.subhead.copy(lineHeight = 28.sp)
+    val text = ThesisType.subhead.copy(lineHeight = 28.sp, lineBreak = LineBreak.Paragraph)
 
     val button = ThesisType.rowTitle.copy(fontSize = 16.sp, lineHeight = 21.sp)
 

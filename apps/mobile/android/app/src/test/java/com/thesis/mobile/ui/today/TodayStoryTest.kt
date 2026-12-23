@@ -63,6 +63,17 @@ class TodayStoryTest {
     }
 
     @Test
+    fun nobodyIsUpToDateWhileSomethingIsMissing() {
+        fun last(vararg more: TodayCompanyView) = story(listOf(company("Apple")) + more).of(StoryKind.Done)
+        assertEquals("You are up to date.", last().headline)
+        assertTrue((last().art as StoryArt.Done).isWhole)
+        val missing = last(company("Nike").copy(pending = true), company("Shell").copy(stale = true))
+        assertEquals("That is all we have for now.", missing.headline)
+        assertTrue(missing.text, missing.text.startsWith("We are still reading what Nike published. We could not check Shell just now."))
+        assertFalse((missing.art as StoryArt.Done).isWhole)
+    }
+
+    @Test
     fun theButtonAsksWhatTheNextPageAnswers() {
         val pages = story(listOf(company("Apple", 30), company("Nike", 40)), listOf(event("Fed", 7), event("Prices", 15), event("Jobs", 16)))
         assertEquals(
@@ -190,10 +201,13 @@ class TodayStoryTest {
     @Test
     fun daysInARowAreOnlyToldWhenTheyAre() {
         // 23 December is a Wednesday, so 12 to 16 days later is Monday to Friday.
-        assertEquals("The Fed and Jobs, on two days in a row.", week(event("Fed", 14, weight = 1.0), event("Jobs", 15, weight = 0.9)).text)
+        assertEquals("The Fed and the US jobs report, on two days in a row.", week(event("Fed", 14, weight = 1.0), event("Jobs", 15, weight = 0.9)).text)
         assertFalse("in a row" in week(event("Fed", 13, weight = 1.0), event("Jobs", 16, weight = 0.9)).text)
         assertFalse("in a row" in week(event("Fed", 14, weight = 1.0)).text)
-        assertFalse("in a row" in week(event("Fed", 14, weight = 1.0), event("Jobs", 15, weight = 0.9), event("Small", 16, weight = 0.2, tag = null)).text)
+        // A day without a famous name still says what is on it, in the words and over its column.
+        val three = week(event("Fed", 14, weight = 1.0), event("Jobs", 15, weight = 0.9), event("Small", 16, weight = 0.2, tag = null))
+        assertEquals("The Fed, the US jobs report and Small, on three days in a row.", three.text)
+        assertEquals(listOf("The Fed", "Jobs", "Small"), (three.art as StoryArt.Week).columns.flatMap { it.names })
     }
 
     @Test

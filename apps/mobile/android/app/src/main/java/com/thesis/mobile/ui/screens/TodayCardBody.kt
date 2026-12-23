@@ -4,17 +4,21 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.copy.TodayCardCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
+import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.rememberHaptics
 import com.thesis.mobile.ui.motion.thesisPress
@@ -87,9 +92,12 @@ internal fun CardBody(
     val inner = width - t.side * 2
     Column(modifier.fillMaxWidth().padding(start = t.side, end = t.side, top = t.bodyTop, bottom = t.bodyFoot)) {
         Lead(card.lead, if (besideSeal) inner + t.side - centre - t.sealClear else inner, inner)
-        if (card.bars.isNotEmpty()) SalesBars(card.bars, grow, Modifier.padding(top = ThesisSpace.m))
+        if (card.bars.isNotEmpty()) {
+            card.barsTitle?.let { Text(it, Modifier.padding(top = ThesisSpace.m), style = t.small, color = t.inkSoft) }
+            SalesBars(card.bars, grow, Modifier.padding(top = if (card.barsTitle == null) ThesisSpace.m else ThesisSpace.xs))
+        }
         card.guess?.let { guess ->
-            Section { Guess(guess, inner, t.tonesOf(card.hue).deep) { more -> onGuess(TodayGuess(card.ticker, guess.quarterEnd, more, guess.baseline)) } }
+            Section { Guess(guess, inner) { more -> onGuess(TodayGuess(card.ticker, guess.quarterEnd, more, guess.baseline)) } }
         }
         card.outcome?.let { outcome ->
             Section {
@@ -223,7 +231,7 @@ private fun SalesBars(bars: List<SalesBar>, grow: (Int) -> Float, modifier: Modi
 
 /** The question and its two answers. For a screen reader the question names the pair. */
 @Composable
-private fun Guess(guess: GuessCard, width: Dp, deep: Color, onPick: (Boolean) -> Unit) {
+private fun Guess(guess: GuessCard, width: Dp, onPick: (Boolean) -> Unit) {
     val t = TodayCardTokens
     val haptics = rememberHaptics()
     fun pick(more: Boolean) {
@@ -235,8 +243,8 @@ private fun Guess(guess: GuessCard, width: Dp, deep: Color, onPick: (Boolean) ->
         Column(Modifier.selectableGroup().semantics { contentDescription = guess.question }) {
             Balanced(guess.question, ThesisType.capped(t.question), t.ink, width, Modifier.padding(bottom = ThesisSpace.m).clearAndSetSemantics {})
             Pair {
-                Answer(guess.more, guess.picked == true, deep) { pick(true) }
-                Answer(guess.less, guess.picked == false, deep) { pick(false) }
+                Answer(guess.more, guess.picked == true) { pick(true) }
+                Answer(guess.less, guess.picked == false) { pick(false) }
             }
         }
         Text(
@@ -247,25 +255,27 @@ private fun Guess(guess: GuessCard, width: Dp, deep: Color, onPick: (Boolean) ->
 }
 
 @Composable
-private fun Answer(text: String, picked: Boolean, deep: Color, onPick: () -> Unit) {
+private fun Answer(text: String, picked: Boolean, onPick: () -> Unit) {
     val t = TodayCardTokens
     val source = remember { MutableInteractionSource() }
     val spec = ThesisMotion.timed<Color>(LocalReducedMotion.current, ThesisMotion.Quick)
-    val fill by animateColorAsState(if (picked) t.ink else t.unpicked, spec, label = "answer")
-    val ink by animateColorAsState(if (picked) deep else t.ink, spec, label = "answer ink")
-    Box(
+    val fill by animateColorAsState(if (picked) t.picked else t.unpicked, spec, label = "answer")
+    Row(
         Modifier
             .thesisPress(source, scale = true, shape = ThesisShape.pill, tint = t.press)
             .clip(ThesisShape.pill)
             .background(fill)
-            .border(ThesisSpace.border, if (picked) t.ink else t.outline, ThesisShape.pill)
+            .border(if (picked) t.pickedLine else ThesisSpace.border, if (picked) t.ink else t.outline, ThesisShape.pill)
             .selectable(picked, source, indication = null, role = Role.RadioButton, onClick = onPick)
             .padding(horizontal = ThesisSpace.m, vertical = ThesisSpace.s),
-        contentAlignment = Alignment.Center,
+        horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Your answer has a tick; only the way on is solid white.
+        if (picked) Icon(ThesisIcons.Small.Check, contentDescription = null, modifier = Modifier.size(t.tick), tint = t.ink)
         Text(
-            lastWordsTogether(text), Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
-            style = ThesisType.rowTitle, color = ink, textAlign = TextAlign.Center,
+            lastWordsTogether(text), Modifier.weight(1f, fill = false).clearAndSetSemantics { this.text = AnnotatedString(text) },
+            style = ThesisType.rowTitle, color = t.ink, textAlign = TextAlign.Center,
         )
     }
 }

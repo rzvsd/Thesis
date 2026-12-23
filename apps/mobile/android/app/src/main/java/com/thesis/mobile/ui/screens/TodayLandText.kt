@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisIconButton
@@ -106,8 +108,10 @@ internal fun LandReadout(
                 Arrow(LandGlyphs.previous, TodayLandCopy.PREVIOUS, enabled = state.goal > land.stops.first()) { onStep(-1) }
                 Arrow(LandGlyphs.next, TodayLandCopy.NEXT, enabled = state.goal < land.stops.last()) { onStep(1) }
             }
-            Story(words, fit, fade) { words.event?.let { onOpenDate(OpenDate(it.id, land.scene.date(day))) } }
-            Actions(words, fit, fade, reduced, reminders, onSetReminder) { pick++ }
+            // With nothing to press under it the text takes that room too: the page below never moves from day to day.
+            val hasActions = words.reminder != null || words.also.isNotEmpty()
+            Story(words, fit, fade, more = if (hasActions) 0.dp else ThesisSpace.touchMin) { words.event?.let { onOpenDate(OpenDate(it.id, land.scene.date(day))) } }
+            if (hasActions) Actions(words, fit, fade, reduced, reminders, onSetReminder) { pick++ }
         }
     }
 }
@@ -138,23 +142,27 @@ private fun Arrow(icon: ImageVector, name: String, enabled: Boolean, onClick: ()
     ThesisIconButton(icon, name, onClick, Modifier.alpha(if (enabled) 1f else DISABLED), enabled, tint = LocalThesisPalette.current.ink)
 }
 
-/** The title and two lines of what it means; the whole of it opens the date when there is more to read. */
+/**
+ * The title and two lines of what it means, or as many as fit when it has [more] room; the whole of it opens the date
+ * when there is more to read.
+ */
 @Composable
-private fun Story(words: LandText, fit: Fitting, fade: Modifier, onOpen: () -> Unit) {
+private fun Story(words: LandText, fit: Fitting, fade: Modifier, more: Dp, onOpen: () -> Unit) {
     val p = LocalThesisPalette.current
     val density = LocalDensity.current
     val title = ThesisType.capped(ThesisType.headline)
     val style = ThesisType.body
-    val lines = if (density.fontScale > ThesisType.MAX_DISPLAY_SCALE) LINES_LARGE else LINES
-    val (text, more) = remember(words, fit, lines) {
+    val line = with(density) { style.lineHeight.toDp() }
+    val lines = (if (density.fontScale > ThesisType.MAX_DISPLAY_SCALE) LINES_LARGE else LINES) + (more / line).toInt()
+    val (text, opens) = remember(words, fit, lines) {
         fit.cut(words.text, words.hasMore, style, lines, SpanStyle(color = p.accent, fontWeight = FontWeight.Medium))
     }
     val source = remember { MutableInteractionSource() }
     Column(
         Modifier
             .fillMaxWidth()
-            .then(if (more) Modifier.clickable(source, indication = null, onClickLabel = TodayLandCopy.READ_MORE, role = Role.Button, onClick = onOpen) else Modifier)
-            .thesisPress(source, enabled = more)
+            .then(if (opens) Modifier.clickable(source, indication = null, onClickLabel = TodayLandCopy.READ_MORE, role = Role.Button, onClick = onOpen) else Modifier)
+            .thesisPress(source, enabled = opens)
             .padding(horizontal = ThesisSpace.xl)
             .padding(top = ThesisSpace.xs)
             .then(fade),
@@ -162,7 +170,7 @@ private fun Story(words: LandText, fit: Fitting, fade: Modifier, onOpen: () -> U
     ) {
         Text(fit.first(words.titles, title), Modifier.semantics { heading() }, style = title, color = p.ink)
         // The room of all its lines, also when it needs fewer: the page below must not move from day to day.
-        Text(text, Modifier.heightIn(min = with(density) { style.lineHeight.toDp() * LINES }), style = style, color = p.ink2)
+        Text(text, Modifier.heightIn(min = line * LINES + more), style = style, color = p.ink2)
     }
 }
 

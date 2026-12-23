@@ -96,7 +96,7 @@ fun TodayStoryScreen(
     LaunchedEffect(Unit) { if (view == null) onRefresh() }
     val pages = remember(page, reminders) { page?.story(reminders) }
     BoxWithConstraints(Modifier.fillMaxSize().background(TodayStoryColors.frame)) {
-        val room = StoryRoom.of(maxWidth, maxHeight, padding, LocalLayoutDirection.current)
+        val room = StoryRoom.of(maxWidth, maxHeight, padding, LocalLayoutDirection.current, LocalDensity.current.fontScale)
         if (pages == null) StoryWaiting(failed, room, onClose)
         else Story(pages, reminders, room, startAt, onSetReminder, onClose)
     }

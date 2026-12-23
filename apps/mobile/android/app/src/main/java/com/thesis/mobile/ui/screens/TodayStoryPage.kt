@@ -101,14 +101,14 @@ internal fun lookOf(page: StoryPage): StoryLook = page.hue?.let(TodayStoryColors
 @Immutable
 internal data class StoryRoom(val start: Dp, val end: Dp, val top: Dp, val bottom: Dp, val text: Dp, val beside: Boolean, val low: Boolean) {
     companion object {
-        fun of(width: Dp, height: Dp, bars: PaddingValues, direction: LayoutDirection): StoryRoom {
+        fun of(width: Dp, height: Dp, bars: PaddingValues, direction: LayoutDirection, fontScale: Float): StoryRoom {
             val start = bars.calculateStartPadding(direction) + TodayStorySize.side
             val end = bars.calculateEndPadding(direction) + TodayStorySize.side
             val beside = width >= TodayStorySize.wide && width > height
             val text = if (beside) width / 2 - start - ThesisSpace.l else width - start - end
             return StoryRoom(
                 start, end, bars.calculateTopPadding(), bars.calculateBottomPadding(),
-                text.coerceAtMost(ThesisSpace.contentMaxWidth), beside, low = height < TodayStorySize.low,
+                text.coerceAtMost(ThesisSpace.contentMaxWidth), beside, low = height / fontScale < TodayStorySize.low,
             )
         }
     }
@@ -276,7 +276,7 @@ private fun StoryBody(page: StoryPage, look: StoryLook, reminded: Boolean, onSet
     val ink = TodayStoryColors.ink
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
         page.moment?.let { Text(it, style = ThesisType.rowTitle, color = ink) }
-        if (page.text.isNotEmpty()) Text(page.text, style = TodayStoryType.text, color = ink)
+        if (page.text.isNotEmpty()) Text(TodayPageCopy.held(page.text), style = TodayStoryType.text, color = ink)
         page.reminder?.let { reminder ->
             PillButton(
                 if (reminded) TodayPageCopy.REMINDED else TodayPageCopy.REMIND,

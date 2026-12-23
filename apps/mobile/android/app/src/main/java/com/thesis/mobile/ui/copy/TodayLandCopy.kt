@@ -7,7 +7,7 @@ import java.util.Locale
 
 /** The words of the landscape of dates on Today. Everyday words, short sentences. */
 object TodayLandCopy {
-    const val CAPTION = "Each hill is a date. The taller, the bigger."
+    const val CAPTION = "Each hill is a date. The taller the hill, the more it matters."
     /** For a screen reader: the landscape as one thing that can be moved. */
     const val LAND = "Your dates, day by day"
     const val NEXT = "Next date"

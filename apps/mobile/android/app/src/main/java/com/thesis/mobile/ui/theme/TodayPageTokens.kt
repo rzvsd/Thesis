@@ -4,6 +4,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,7 +19,7 @@ object TodayPageTokens {
     /** The day's headline, on a page of this [width]. */
     fun headline(width: Dp): TextStyle = if (width < narrow) headlineNarrow else headline
     val section: TextStyle = ThesisType.headline.copy(fontSize = 27.sp, lineHeight = 30.sp)
-    val sentence: TextStyle = ThesisType.lede.copy(lineHeight = 26.sp)
+    val sentence: TextStyle = ThesisType.lede.copy(lineHeight = 26.sp, lineBreak = LineBreak.Paragraph)
     val dayNumber: TextStyle = ThesisType.kpiValue.copy(fontSize = 21.sp, lineHeight = 23.sp)
 
     // ---- The five marks on the story's button

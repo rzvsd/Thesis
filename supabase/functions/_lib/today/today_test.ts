@@ -131,7 +131,7 @@ Deno.test("plain words: names and filings", () => {
   assertEquals(did("8-K", "Company news (8-K): other events"), "published an announcement");
   assertEquals(
     did("8-K", "Company news (8-K): a director or officer change and other events"),
-    "told investors about a director or officer change",
+    "told investors about a change among its directors or top managers",
   );
   assertEquals(did("10-Q", "Quarterly report (10-Q)"), "published its full quarterly report");
 });
@@ -173,7 +173,7 @@ Deno.test("today: news and results of followed companies next to the shared date
   assertEquals(out.next_part, null);
   assertEquals(out.companies[0].name, "Microsoft");
   assertEquals(out.companies[0].news.map((n) => n.did), [
-    "told investors about a director or officer change",
+    "told investors about a change among its directors or top managers",
   ]);
   assertEquals(out.companies[0].next_results, { date: "2027-01-27", confirmed: false });
   const results = out.events.find((e) => e.id === "results:MSFT")!;

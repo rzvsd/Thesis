@@ -292,7 +292,7 @@ internal class LandArt(
             val edge = (min(x, w - x) / px(LandSize.fadeLeft)).coerceIn(0f, 1f)
             if (edge == 0f) continue
             val day = rulerDay(d)
-            val alpha = edge * if (d < 0) 0.6f else 1f
+            val alpha = edge
             val near = (1f - abs(d - at) * 1.4f).coerceIn(0f, 1f)
             // The number under the bead grows and turns gold; halfway the two weights change over.
             val gold = ((near - 0.25f) * 2f).coerceIn(0f, 1f)

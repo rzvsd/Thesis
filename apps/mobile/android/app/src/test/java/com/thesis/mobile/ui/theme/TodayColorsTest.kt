@@ -40,8 +40,8 @@ class TodayColorsTest {
     @Test
     fun lanesReadInBothThemes() = with(TodayColors) {
         listOf("companies" to companies, "economy" to economy, "world" to world, "market" to market).forEach { (name, lane) ->
-            reads("$name box", lane.box.ink, lane.box.fill)
             listOf(InkDark, PaperLight).forEach { p ->
+                reads("$name box", lane.box(p).ink, lane.box(p).fill)
                 reads("$name on page", lane.text(p), p.bg)
                 reads("$name on sheet", lane.text(p), p.surface)
             }

@@ -69,7 +69,7 @@ object TodayPageFixtures {
         "next":{${quarter(c.next, c.nextAgo, c.nextBefore)}},"awaiting":$awaiting,"growth":[${c.growth}]}"""
 
     private fun news(kind: String, did: String, at: String) = """{"kind":"$kind","did":"$did","accepted_at":"$at","url":"https://www.sec.gov/n"}"""
-    private val nvidiaNews = news("news", "told investors about a director or officer change", "2026-12-22T21:20:00Z")
+    private val nvidiaNews = news("news", "told investors about a change among its directors or top managers", "2026-12-22T21:20:00Z")
 
     private fun event(id: String, kind: String, start: String, short: String, title: String, text: String, weight: Double, tag: String? = null, extra: String = "") =
         """{"id":"$id","kind":"$kind","start":"$start","short":"$short","title":"$title","text":"$text","confirmed":true,"weight":$weight,"tag":${tag?.let { "\"$it\"" }}$extra}"""

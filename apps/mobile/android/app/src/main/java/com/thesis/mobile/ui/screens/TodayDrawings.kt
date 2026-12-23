@@ -60,7 +60,7 @@ internal fun Modifier.storyArt(art: StoryArt, room: ArtRoom, drawn: () -> Float)
             is StoryArt.Numeral -> numeral(art.text, measurer, r, drawn)
             is StoryArt.Orbit -> orbit(art.bodies, measurer, words, r, drawn)
             is StoryArt.Week -> week(art.columns, measurer, words, r, drawn)
-            StoryArt.Done -> done(r, drawn)
+            is StoryArt.Done -> done(r, art.isWhole, drawn)
         }
     }
 }
@@ -204,7 +204,7 @@ private fun hatch(box: Rect, u: Float) = Path().apply {
 
 private const val DONE = 280f
 
-private fun CacheDrawScope.done(r: Rect, drawn: () -> Float): DrawResult {
+private fun CacheDrawScope.done(r: Rect, isWhole: Boolean, drawn: () -> Float): DrawResult {
     val across = min(DONE * density, min(r.width, r.height))
     val u = across / DONE
     val tick = Stroke(7f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -216,6 +216,7 @@ private fun CacheDrawScope.done(r: Rect, drawn: () -> Float): DrawResult {
         rotate(Math.toDegrees((1f - artEase(t)) * -0.9).toFloat(), c) {
             drawSeal(PageSeal, c, across, gold, alpha = 0.85f, turn = t, edge = SealEdge.New(artEase(t)))
         }
+        if (!isWhole) return@onDrawBehind
         drawCircle(TodayStoryColors.hub, 44f * u * artEase(t * 3f - 1.2f), c)
         val e = artPart(t * 2.4f - 1.3f) * 2.6f
         if (e > 0f) {

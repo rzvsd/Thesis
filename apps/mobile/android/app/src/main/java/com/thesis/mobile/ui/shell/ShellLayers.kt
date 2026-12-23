@@ -36,6 +36,7 @@ import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.platform.RenderFlags
 import com.thesis.mobile.ui.theme.LocalThesisPalette
+import com.thesis.mobile.ui.theme.ThesisShape
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.TodayColors
 import com.thesis.mobile.ui.theme.TodayStoryColors
@@ -168,13 +169,18 @@ internal fun TabLayer(
                 Box(
                     if (canTransform && shared != null) {
                         val state = with(shared) { rememberSharedContentState(TransformKey(entry.entryId)) }
-                        val clip = remember { TransformClip { reveal.value } }
+                        val fromButton = entry.destination == Destination.TodayStory
+                        val clip = remember { TransformClip(if (fromButton) ThesisSpace.touchMin / 2 else ThesisShape.CardRadius) { reveal.value } }
                         Modifier
                             .fillMaxSize()
                             .transformBounds(shared, this, state, clip)
                             // At the row the container fades with the row's content under it (no pop at either end).
                             .graphicsLayer {
-                                alpha = if (transforming) transformContainerAlpha(reveal.value, clock.value, out = leaving) else 1f
+                                alpha = when {
+                                    !transforming -> 1f
+                                    fromButton -> transformButtonAlpha(reveal.value, clock.value, out = leaving)
+                                    else -> transformContainerAlpha(reveal.value, clock.value, out = leaving)
+                                }
                             }
                     } else {
                         Modifier.fillMaxSize()

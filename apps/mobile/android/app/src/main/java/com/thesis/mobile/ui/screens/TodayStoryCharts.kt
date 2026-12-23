@@ -209,14 +209,17 @@ private fun CacheDrawScope.fitting(texts: List<String>, style: TextStyle, width:
 /** A hair less than the room, or rounding would still break a word. */
 private const val SNUG = 0.98f
 
-/** [name] on two lines at most. A longer one keeps its first words ("Mitsubishi UFJ"): the page's text has all of it. */
+/**
+ * [name] on two lines at most. A longer one keeps its first words ("Mitsubishi UFJ"), at least two, or
+ * ends in dots: "Taiwan" alone is a country. The page's text has all of it.
+ */
 private fun shortened(name: String, style: TextStyle, width: Float, measurer: TextMeasurer): TextLayoutResult {
     val centred = style.copy(textAlign = TextAlign.Center)
     val room = Constraints(maxWidth = width.roundToInt())
     val words = name.split(' ')
-    for (n in words.size downTo 1) {
+    for (n in words.size downTo minOf(2, words.size)) {
         val shown = measurer.measure(words.take(n).joinToString(" ").trimEnd(' ', '&', ','), centred, constraints = room)
         if (shown.lineCount <= 2 && shown.multiParagraph.minIntrinsicWidth <= width) return shown
     }
-    return measurer.measure(words.first(), centred, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = room)
+    return measurer.measure(words.first() + if (words.size > 1) "…" else "", centred, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = room)
 }

@@ -216,7 +216,7 @@ internal fun ColumnScope.TodayDateDetail(
 /** Columns side by side whose heights follow their values: "4.00%" before, "4.25%" after. A guess is an outline. */
 @Composable
 internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, value: Color) {
-    // The columns start below the smallest value: from zero, 4.00% and 4.25% would look the same.
+    // Not from zero, or 4.00% and 4.25% would look the same; the lowest one is still most of the highest.
     val max = figures.rows.maxOf { it.value }
     val min = figures.rows.minOf { it.value }
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
@@ -245,7 +245,7 @@ internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, valu
     }
 }
 
-private const val LOWEST_COLUMN = 0.6f
+private const val LOWEST_COLUMN = 0.8f
 
 /** The page's rounded button in its own colours (the kit's buttons follow the theme; these sit on coloured cards). */
 @Composable

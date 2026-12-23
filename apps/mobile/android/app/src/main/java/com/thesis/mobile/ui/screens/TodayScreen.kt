@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,6 +90,7 @@ import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
 import com.thesis.mobile.ui.theme.TodayCardTokens
 import com.thesis.mobile.ui.theme.TodayColors
+import com.thesis.mobile.ui.theme.TodayFill
 import com.thesis.mobile.ui.theme.TodayPageTokens
 import com.thesis.mobile.ui.today.CompanyCard
 import com.thesis.mobile.ui.today.LetterPart
@@ -200,7 +203,7 @@ private fun TodayList(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item(key = PagePart.Letter) {
-                TodayLetterPart(page, if (failed) view.asOf else null, onOpenStory, onOpenDate) { ticker ->
+                TodayLetterPart(page, if (failed) view.asOf else null, onOpenStory, onOpenDate, onAddName) { ticker ->
                     if (cards.none { it.ticker == ticker }) {
                         onOpenName(ticker)
                     } else {
@@ -214,9 +217,7 @@ private fun TodayList(
                 TodayLandscape(page, land, reminders, onSetReminder, onOpenDate, column(), lift)
             }
             item(key = PagePart.Companies) {
-                if (cards.isEmpty()) {
-                    PrimaryButton(TodayPageCopy.ADD_COMPANY, onAddName, column().padding(horizontal = ThesisSpace.xl).padding(top = ThesisSpace.xxl))
-                } else {
+                if (cards.isNotEmpty()) {
                     CompaniesPart(
                         cards, all.size, openCard, asked, reminders, engraving, top,
                         onToggle = { openCard = if (openCard == it) null else it },
@@ -254,6 +255,7 @@ private fun TodayLetterPart(
     olderFrom: Instant?,
     onOpenStory: (Rect?) -> Unit,
     onOpenDate: (OpenDate) -> Unit,
+    onAddName: () -> Unit,
     onOpenCompany: (String) -> Unit,
 ) {
     val p = LocalThesisPalette.current
@@ -272,7 +274,9 @@ private fun TodayLetterPart(
                 InlineBanner(TodayPageCopy.older(fmt.stamp(olderFrom)), Modifier.padding(top = ThesisSpace.m), tone = BannerTone.Neutral)
             }
             LetterText(letter.body, Modifier.padding(top = ThesisSpace.m), onOpenCompany) { id -> onOpenDate(OpenDate(id, null)) }
-            StoryButton(onOpenStory, Modifier.padding(top = ThesisSpace.l))
+            val isNew = page.view.companies.isEmpty()
+            if (isNew) PrimaryButton(TodayPageCopy.ADD_COMPANY, onAddName, Modifier.fillMaxWidth().padding(top = ThesisSpace.l))
+            StoryButton(onOpenStory, isQuiet = isNew, Modifier.padding(top = if (isNew) ThesisSpace.m else ThesisSpace.l))
         }
     }
 }
@@ -287,7 +291,7 @@ private fun LetterText(parts: List<LetterPart>, modifier: Modifier, onOpenCompan
             parts.forEach { part ->
                 val link = part.ticker?.let { t -> LinkAnnotation.Clickable("name:$t", styles) { onOpenCompany(t) } }
                     ?: part.eventId?.let { id -> LinkAnnotation.Clickable("date:$id", styles) { onOpenEvent(id) } }
-                if (link == null) append(part.text) else withLink(link) { append(part.text) }
+                if (link == null) append(TodayPageCopy.held(part.text)) else withLink(link) { append(part.text) }
             }
         },
         modifier,
@@ -296,19 +300,21 @@ private fun LetterText(parts: List<LetterPart>, modifier: Modifier, onOpenCompan
     )
 }
 
-/** Opens the one-minute story, whose five pages are the five marks. */
+/** Opens the one-minute story, whose five pages are the five marks. [isQuiet]: another button comes first. */
 @Composable
-private fun StoryButton(onOpen: (Rect?) -> Unit, modifier: Modifier) {
-    val look = TodayColors.story(LocalThesisPalette.current)
+private fun StoryButton(onOpen: (Rect?) -> Unit, isQuiet: Boolean, modifier: Modifier) {
+    val p = LocalThesisPalette.current
+    val look = if (isQuiet) TodayFill(Color.Transparent, p.accent) else TodayColors.story(p)
     val t = TodayPageTokens
     val source = remember { MutableInteractionSource() }
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Row(
         modifier
             .onGloballyPositioned { place[0] = it }
-            .thesisPress(source, scale = true, shape = ThesisShape.pill, tint = ThesisMotion.pressTintOnInk(LocalThesisPalette.current))
+            .thesisPress(source, scale = true, shape = ThesisShape.pill, tint = if (isQuiet) Color.Unspecified else ThesisMotion.pressTintOnInk(p))
             .clip(ThesisShape.pill)
             .background(look.fill)
+            .then(if (isQuiet) Modifier.border(ThesisSpace.border, p.accent, ThesisShape.pill) else Modifier)
             .clickable(source, indication = null, role = Role.Button) { onOpen(place[0]?.takeIf { it.isAttached }?.boundsInWindow()) }
             .heightIn(min = ThesisSpace.touchMin)
             .padding(horizontal = t.storySide, vertical = ThesisSpace.s),
@@ -392,7 +398,7 @@ private fun EndPart(page: TodayPage, onOpenCalendar: () -> Unit, onOpenPulse: ()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawBehind { drawSeal(PageSeal, center, size.width, p.accent) },
         )
-        Text(page.ending(), style = ThesisType.heroLine, color = p.ink2, textAlign = TextAlign.Center)
+        Text(TodayPageCopy.held(page.ending()), style = ThesisType.heroLine, color = p.ink2, textAlign = TextAlign.Center)
     }
 }
 

@@ -40,6 +40,10 @@ object TodayCardTokens {
     val divider: Color = ink.copy(alpha = 0.3f)
     /** The fill of an answer that is not picked. */
     val unpicked: Color = ink.copy(alpha = 0f)
+    /** The answer you gave: a light tint, a firmer line and a tick. */
+    val picked: Color = ink.copy(alpha = 0.14f)
+    val pickedLine: Dp = 2.dp
+    val tick: Dp = 18.dp
     val outline: Color = ink.copy(alpha = 0.63f)
     val barBefore: Color = ink.copy(alpha = 0.5f)
     /** The light that catches the upper edge of the paper. */

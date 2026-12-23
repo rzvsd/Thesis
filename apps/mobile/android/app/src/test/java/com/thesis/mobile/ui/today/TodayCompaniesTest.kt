@@ -102,8 +102,8 @@ class TodayCompaniesTest {
         assertEquals(Triple("45", "days", false), count("2027-02-06"))
         assertEquals(Triple("Feb", "results", true), count("2027-02-07"))
         assertEquals(Triple("Today", "results", true), count("2026-12-23"))
-        assertEquals(Triple(null, null, false), count(null))
-        assertEquals("a day that has passed is no date", Triple(null, null, false), count("2026-12-22"))
+        assertEquals(Triple("No", "date yet", true), count(null))
+        assertEquals("a day that has passed is no date", Triple("No", "date yet", true), count("2026-12-22"))
     }
 
     @Test
@@ -115,6 +115,12 @@ class TodayCompaniesTest {
     }
 
     @Test
+    fun onTheDayItselfTheSealSaysThatTheResultsAreOut() {
+        val today = company("JPM", "JPMorgan", sales(awaiting = true), "2027-04-13", out = "2027-01-28T12:00:00Z")
+        assertEquals("Out" to "today", card(today, after).run { count to countCaption })
+    }
+
+    @Test
     fun aBankWaitsForItsFullReport() {
         val bank = company("JPM", "JPMorgan", sales(awaiting = true), "2027-04-13", out = "2027-01-14T12:00:00Z")
         val card = card(bank, after)
@@ -122,6 +128,7 @@ class TodayCompaniesTest {
         assertEquals(SalesLine("Sales, Oct to Dec", null), card.line)
         assertEquals("Results out on 14 January", card.under)
         assertEquals("Apr" to "next", card.count to card.countCaption)
+        assertEquals("the growth is of the months before", "Before that, from Jul to Sep: its sales grew 19% in a year.", card.lead)
         assertEquals("Its results came out on 14 January.", card.outcome?.title)
         assertEquals(TodayCardCopy.WAITING_FOR_REPORT, card.outcome?.text)
         assertNull(card.guess)
@@ -187,7 +194,7 @@ class TodayCompaniesTest {
         assertEquals(TodayPageCopy.CARD_READING, card.under)
         assertNull(card.line)
         assertTrue(card.bars.isEmpty() && card.seal.growth.isEmpty())
-        assertEquals("Microsoft. Reading its filings.", card.spoken)
+        assertEquals("Microsoft. Reading its reports.", card.spoken)
     }
 
     @Test
@@ -258,14 +265,14 @@ class TodayCompaniesTest {
         assertEquals("It sold $92.3B from Jul to Sep.", last(null).lead)
         assertNull("nothing to compare a guess with", last(null).guess)
         fun options(growth: Double) = last(growth).guess!!.run { listOf(question.substringBefore(". "), more, less) }
-        assertEquals(listOf("Last time, sales were 3% lower than a year earlier", "Better than −3%", "Worse than −3%"), options(-3.2))
+        assertEquals(listOf("Last time, sales were 3% lower than a year earlier", "A smaller drop, or growth", "A bigger drop"), options(-3.2))
         assertEquals(listOf("Last time, sales were about the same as a year earlier", "Higher sales", "Lower sales"), options(0.0))
     }
 
     @Test
     fun theOutcomeReadsWellAboveBelowAndAtZero() {
         fun title(more: Boolean, baseline: Double, growth: Double?) = TodayCardCopy.expected(more, baseline, growth)
-        assertEquals("You expected better than −3%. It was 2%.", title(true, -3.2, 2.0))
+        assertEquals("You expected a smaller drop, or growth. It was 2%.", title(true, -3.2, 2.0))
         assertEquals("You expected higher sales. They were 4% lower than a year earlier.", title(true, 0.0, -4.0))
         assertEquals("You expected lower sales. They were about the same as a year earlier.", title(false, 0.2, 0.1))
         assertEquals("You expected less than 19%.", title(false, 18.8, null))

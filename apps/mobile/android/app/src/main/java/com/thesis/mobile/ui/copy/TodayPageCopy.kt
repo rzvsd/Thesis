@@ -30,6 +30,23 @@ object TodayPageCopy {
     fun othersQuiet(n: Int) = if (n == 1) "Your other company is quiet." else "Your other ${countWord(n)} companies are quiet."
     fun nothingSinceYouLooked(whenText: String) = "Nothing new since you last looked, $whenText."
     fun couldNotCheck(name: String?) = if (name == null) "We could not check some of your companies just now." else "We could not check $name just now."
+    /** A date's short name inside a sentence: whole words for somebody who does not know the names. */
+    fun inSentence(name: String): String = when (name) {
+        "Fed" -> "the Fed"
+        "Fed notes" -> "the notes of the Fed"
+        "Jobs" -> "the US jobs report"
+        "Inflation" -> "US prices"
+        "ECB" -> "the European Central Bank"
+        "CES" -> "the CES tech show"
+        "Davos" -> "the Davos meeting"
+        "MWC" -> "the MWC phone show"
+        else -> name
+    }
+
+    /** [text] with its dates and times held together, so that "22 days" or "27 January" never ends up on two lines. */
+    fun held(text: String): String = Held.replace(text) { it.value.replace(' ', '\u00A0') }
+    private val Held = Regex("\\b\\d+ (days?|(January|February|March|April|May|June|July|August|September|October|November|December)\\b)|\\bat \\d{1,2}:\\d{2}")
+
     const val TRY_AGAIN_LATER = "We try again the next time you open this page."
     fun nextToShow(confirmed: Boolean) = if (confirmed) "The next to show its results is " else "The next to show its results should be "
     fun itsNext(confirmed: Boolean) = if (confirmed) "The next results are those of " else "The next results should be those of "
@@ -56,7 +73,7 @@ object TodayPageCopy {
     const val NEWS_YESTERDAY = "News yesterday"
     fun newsOn(day: String) = "News on $day"
     const val NOTHING_NEW = "Nothing new"
-    const val CARD_READING = "Reading its filings"
+    const val CARD_READING = "Reading its reports"
     const val TODAY = "Today"
     const val RESULTS_DUE = "results"
     fun nothingSince(day: String) = "Nothing new since its last results on $day."

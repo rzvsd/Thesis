@@ -16,6 +16,11 @@ object TodayCardCopy {
     const val RESULTS_OUT = "Results are out"
     const val NOT_CHECKED = "Could not check just now"
     const val NEXT = "next"
+    const val OUT = "Out"
+    const val OUT_TODAY = "today"
+    /** In the seal of a company without a next date. */
+    const val NO_DATE = "No"
+    const val NO_DATE_YET = "date yet"
     fun days(n: Long) = if (n == 1L) "day" else "days"
 
     // ---- Opened
@@ -29,6 +34,10 @@ object TodayCardCopy {
         }
     }
     fun sold(money: String, months: String) = "It sold $money from $months."
+    /** The newest results are out, but not their sales: these are the ones before. */
+    fun before(months: String, growth: Double) = "Before that, from $months: ${grew(growth).replaceFirstChar { it.lowercase() }}"
+    /** Over the two bars when the sentence above them is about something else. */
+    const val BARS = "Its sales"
     const val STILL_READING = "Its sales show up here once we have read its reports."
     const val COULD_NOT_READ = "We could not read its reports just now. We will try again."
     fun dueToday(confirmed: Boolean) =
@@ -47,11 +56,11 @@ object TodayCardCopy {
     }
 
     /** The two answers. Around zero and below it "more than" would be hard to read. */
-    fun more(baseline: Double) = option(baseline, "More than", "Higher sales", "Better than")
-    fun less(baseline: Double) = option(baseline, "Less than", "Lower sales", "Worse than")
+    fun more(baseline: Double) = option(baseline, "More than", "Higher sales", "A smaller drop, or growth")
+    fun less(baseline: Double) = option(baseline, "Less than", "Lower sales", "A bigger drop")
     private fun option(baseline: Double, above: String, zero: String, below: String): String {
         val n = whole(baseline)
-        return if (n == 0) zero else "${if (n > 0) above else below} ${pct(baseline)}"
+        return if (n > 0) "$above ${pct(baseline)}" else if (n == 0) zero else below
     }
 
     fun saved(day: String?, confirmed: Boolean): String {

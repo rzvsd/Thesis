@@ -20,6 +20,13 @@ fun weightOf(event: TodayEventView): Float = event.weight?.toFloat() ?: when (ev
 fun tagOf(event: TodayEventView): String? =
     event.tag ?: event.short.removeSuffix(" results").takeIf { event.kind == TodayEventKind.Company }
 
+/** What a day is named after: its events with a short name, or else the biggest one. From the top of its bar to the ground. */
+fun namesOn(day: DayTile): List<Pair<TodayEventView, String>> {
+    val named = day.events.mapNotNull { e -> tagOf(e)?.let { e to it } }
+        .ifEmpty { listOfNotNull(day.events.maxByOrNull(::weightOf)?.let { it to it.short }) }
+    return named.sortedWith(compareBy({ TodayLand.laneIndex(it.first.kind) }, { weightOf(it.first) })).distinctBy { it.second }
+}
+
 /** The busiest of the coming weeks: five weekdays and what is on them (closed markets left out). */
 data class BusyWeek(val days: List<DayTile>) {
     val monday: LocalDate get() = days.first().day
@@ -40,12 +47,12 @@ data class BusyWeek(val days: List<DayTile>) {
             }
         }
 
-    /** "Microsoft, Apple and the Fed": what makes it busy, the biggest first. Empty when nothing on it has a name. */
+    /** "Microsoft, Apple and the Fed": what makes it busy, the biggest first. */
     val names: String
         get() = joined(
-            days.flatMap { d -> d.events.map { it } }.distinctBy { it.id }
-                .sortedWith(compareBy({ it.kind != TodayEventKind.Company }, { -weightOf(it) }))
-                .mapNotNull { e -> tagOf(e)?.let { if (it == "Fed") "the Fed" else it } }.distinct(),
+            days.flatMap(::namesOn)
+                .sortedWith(compareBy({ it.first.kind != TodayEventKind.Company }, { -weightOf(it.first) }))
+                .map { TodayPageCopy.inSentence(it.second) }.distinct(),
         )
 
     /** The height of a day's bar, 0 to 1 against the busiest day. */

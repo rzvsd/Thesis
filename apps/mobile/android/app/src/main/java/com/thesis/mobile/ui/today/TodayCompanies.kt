@@ -70,6 +70,8 @@ data class CompanyCard(
     val under: String,
     // ---- Opened
     val lead: String,
+    /** What the bars are, when [lead] is about something else. */
+    val barsTitle: String?,
     val bars: List<SalesBar>,
     val guess: GuessCard?,
     /** How the guess turned out, or what the card is waiting for. */
@@ -157,14 +159,17 @@ internal class TodayCompanies(
             else -> TodayPageCopy.NOTHING_NEW
         }
         val justOut = state == CardState.Arrived || state == CardState.Awaiting
+        val growth = c.sales?.growth?.takeIf { g -> g.any { it != null } }.orEmpty()
         val count = when {
+            justOut && out == today -> TodayCardCopy.OUT
             days == 0L -> TodayPageCopy.TODAY
-            days == null -> null
+            days == null -> TodayCardCopy.NO_DATE.takeIf { growth.isNotEmpty() }
             justOut || days > COUNT_DAYS -> TodayPageCopy.month(due.date)
             else -> days.toString()
         }
         val caption = when {
-            days == null -> null
+            justOut && out == today -> TodayCardCopy.OUT_TODAY
+            days == null -> TodayCardCopy.NO_DATE_YET.takeIf { growth.isNotEmpty() }
             days == 0L -> TodayPageCopy.RESULTS_DUE
             justOut -> TodayCardCopy.NEXT
             days > COUNT_DAYS -> TodayPageCopy.RESULTS_DUE
@@ -174,7 +179,7 @@ internal class TodayCompanies(
             ticker = c.ticker,
             name = c.name,
             hue = companies.indexOf(c),
-            seal = SealSpec(c.sales?.growth?.takeIf { g -> g.any { it != null } }.orEmpty(), petals(c.ticker)),
+            seal = SealSpec(growth, petals(c.ticker)),
             state = state,
             hasNews = newest != null,
             count = count,
@@ -183,6 +188,7 @@ internal class TodayCompanies(
             line = line,
             under = under,
             lead = lead(c, state),
+            barsTitle = TodayCardCopy.BARS.takeIf { last == null || leadNews(c, state) != null },
             bars = last?.let { q -> bars(q, ::money) } ?: yearBars(c),
             guess = if (state == CardState.Waiting && days != 0L) guess(c, due) else null,
             outcome = outcome(c, state, out, days),
@@ -213,6 +219,7 @@ internal class TodayCompanies(
         return when {
             state == CardState.Reading -> TodayCardCopy.STILL_READING
             news != null -> TodayCardCopy.itDid(whenAt(news.at), news.did)
+            last?.growth != null && state == CardState.Awaiting -> TodayCardCopy.before(months(last.start, last.end), last.growth)
             last?.growth != null -> TodayCardCopy.grew(last.growth)
             last != null -> TodayCardCopy.sold(Fmt.money(last.sales, c.sales.currency), months(last.start, last.end))
             c.stale -> TodayCardCopy.COULD_NOT_READ
