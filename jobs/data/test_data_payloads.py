@@ -8,11 +8,12 @@ import run_calendar
 import run_macro
 import run_official_refresh
 import run_prices
-from earnings_calendar import normalize_earnings_calendar_rows
+from earnings_calendar import calendar_earnings_response, calendar_licensed, normalize_earnings_calendar_rows
 from eod_prices import EodPrice
 from fake_api import make_client
 from official import official_company_response, official_macro_response
 from schema_check import validate_schema
+from source_common import ProviderIntegrationError
 
 FIXTURE_ENV: dict[str, str] = {}
 LIVE_ENV = {"DATA_OPENBB_FIXTURE_MODE": "false"}
@@ -80,6 +81,18 @@ def test_calendar_live_rows_are_normalized_and_filtered() -> None:
     assert events[0]["event_time"] == "before_market"
     assert events[1]["event_time"] == "after_market"
     assert all(event["event_type"] == "earnings" and event["provider"] == "yfinance" for event in events)
+
+
+def test_calendar_live_mode_reads_no_calendar_without_display_rights() -> None:
+    # Yahoo allows personal use only (DECISIONS.md D8). The daily step passes and posts nothing; the Pulse calls the
+    # calendar unavailable instead of saying that nobody reports this week.
+    client, transport = make_client(lambda method, path, body: (200, {}))
+    assert run_calendar.main(client, MONDAY_MORNING, LIVE_ENV) == 0
+    assert transport.calls == []
+    with pytest.raises(ProviderIntegrationError):
+        calendar_earnings_response(start_date="2026-11-23", env=LIVE_ENV)
+    assert not calendar_licensed({"EARNINGS_CALENDAR_LICENSED": "yes"})
+    assert calendar_licensed({"EARNINGS_CALENDAR_LICENSED": " True "})
 
 
 def test_calendar_normalizer_keeps_rows_without_time() -> None:
