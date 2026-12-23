@@ -14,6 +14,11 @@ import type {
   ThesisMonitorState,
 } from "./types.ts";
 
+// "1 new event" / "3 new events" (plain-copy pass after the phone test).
+function newEvents(n: number): string {
+  return n === 1 ? "1 new event" : `${n} new events`;
+}
+
 export interface MonitorStateSummary {
   state: ThesisMonitorState;
   reason: string;
@@ -85,35 +90,37 @@ export function computeMonitorFreshness(input: {
 
   if (isTriggered) {
     freshnessState = "triggered";
-    freshnessReason = `Kill-switch conditions fired recently and ${
-      Math.max(1, unreviewedEventsCount)
-    } material event(s) require review.`;
+    freshnessReason = `A kill switch fired recently, and ${
+      newEvents(Math.max(1, unreviewedEventsCount))
+    } arrived since your Deep Dive.`;
   } else if (ageDays === undefined) {
     freshnessState = "stale";
-    freshnessReason = input.fallbackReason ?? "No Deep Dive baseline is available yet.";
+    freshnessReason = input.fallbackReason ?? "No Deep Dive yet.";
   } else if (ageDays > freshnessStaleDays || unreviewedEventsCount >= 3) {
     freshnessState = "stale";
     if (ageDays > freshnessStaleDays && unreviewedEventsCount >= 3) {
-      freshnessReason =
-        `Deep Dive is ${ageDays} days old with ${unreviewedEventsCount} unreviewed material event(s).`;
+      freshnessReason = `Your Deep Dive is ${ageDays} days old and ${
+        newEvents(unreviewedEventsCount)
+      } arrived since.`;
     } else if (ageDays > freshnessStaleDays) {
-      freshnessReason = `Deep Dive is ${ageDays} days old and now stale.`;
+      freshnessReason = `Your Deep Dive is ${ageDays} days old and out of date.`;
     } else {
-      freshnessReason = `${unreviewedEventsCount} material event(s) remain unreviewed.`;
+      freshnessReason = `${newEvents(unreviewedEventsCount)} arrived since your Deep Dive.`;
     }
   } else if (ageDays >= freshnessAgingDays || unreviewedEventsCount >= 1) {
     freshnessState = "aging";
     if (ageDays >= freshnessAgingDays && unreviewedEventsCount >= 1) {
-      freshnessReason =
-        `Deep Dive is ${ageDays} days old with ${unreviewedEventsCount} unreviewed material event(s).`;
+      freshnessReason = `Your Deep Dive is ${ageDays} days old and ${
+        newEvents(unreviewedEventsCount)
+      } arrived since.`;
     } else if (ageDays >= freshnessAgingDays) {
-      freshnessReason = `Deep Dive is ${ageDays} days old and should be reviewed soon.`;
+      freshnessReason = `Your Deep Dive is ${ageDays} days old. Check it soon.`;
     } else {
-      freshnessReason = `${unreviewedEventsCount} new material event(s) arrived since your last review.`;
+      freshnessReason = `${newEvents(unreviewedEventsCount)} arrived since your Deep Dive.`;
     }
   } else {
     freshnessState = "current";
-    freshnessReason = "Deep Dive is fresh and no material events are waiting for review.";
+    freshnessReason = "Your Deep Dive is up to date.";
   }
 
   const agePenalty = ageDays === undefined
@@ -154,8 +161,8 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
     return {
       state: "unresolved",
       reason: contradictionPresent
-        ? "Evidence is conflicting and needs review."
-        : "Evidence is stale or insufficient to confirm thesis state.",
+        ? "The evidence points both ways."
+        : "The evidence is too old or too thin to confirm the thesis.",
       score,
     };
   }
@@ -166,13 +173,13 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
     driftSummary.includes("risk") ||
     report.signal?.value === "negative"
   ) {
-    return { state: "weakened", reason: "Latest evidence weakens the prior thesis.", score };
+    return { state: "weakened", reason: "New evidence weakens the thesis.", score };
   }
 
   if (driftSummary.includes("improv") || driftSummary.includes("strengthen")) {
     return {
       state: "improved",
-      reason: "Latest evidence strengthens conviction versus the prior thesis.",
+      reason: "New evidence supports the thesis more strongly.",
       score,
     };
   }
@@ -180,14 +187,14 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
   if (report.signal?.value === "positive" && !driftUnavailable) {
     return {
       state: "improved",
-      reason: "Signal and drift are both supportive of the thesis direction.",
+      reason: "Recent signals support the thesis.",
       score,
     };
   }
 
   return {
     state: "intact",
-    reason: "Latest evidence remains broadly consistent with the prior thesis.",
+    reason: "New evidence still fits the thesis.",
     score,
   };
 }

@@ -4,7 +4,11 @@
 // Retry fix: the old code sent push, email and a new inbox row on every run. Now the alert id is stable
 // per user and digest date, and a user that already has it is skipped (no push, no email, no row).
 import { logError } from "../../_shared/log.ts";
-import { legacySnapshotToMacroStress } from "../research/macro_stress.ts";
+import {
+  legacySnapshotToMacroStress,
+  type MacroStressSnapshot,
+  stressScore,
+} from "../research/macro_stress.ts";
 import { recordAlertLedgerItem, sendPush } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
@@ -23,6 +27,19 @@ import {
 } from "./util.ts";
 
 const lookaheadDays = 7;
+
+// The macro sentence in the app's words and with the app's number: the stress score (high = stressed), not the
+// stored fear and greed score, which runs the other way. The state uses the same bands as the app (35 and 69).
+export function macroSentence(macro: MacroStressSnapshot | undefined): string {
+  const score = macro ? stressScore(macro) : null;
+  if (!macro || score === null) return "Macro stress is not ready yet.";
+  const word = macro.state === "elevated" ? "elevated" : macro.state === "stable" ? "contained" : "balanced";
+  return `Macro stress is ${word} at ${Math.round(score)} of 100.`;
+}
+
+function countNames(n: number): string {
+  return n === 1 ? "1 name" : `${n} names`;
+}
 export const digestPageSize = 200;
 
 export async function dispatchWeeklyDigest(
@@ -68,20 +85,21 @@ export async function dispatchWeeklyDigest(
         eventType: "earnings",
       })
       : [];
+    // Plain sentences, in the app's words (phone test: "Macro Stress: mixed ... cross-currents", "1 watchlist names").
     const parts = [
-      macro
-        ? `Macro Stress: ${macro.state.replaceAll("_", " ")}. ${macro.summary}`
-        : "Macro Stress data is not ready yet.",
+      macroSentence(macro),
       watchlist.length > 0
-        ? `${watchlist.length} watchlist names matter this week.`
-        : "Your watchlist is empty.",
-      upcoming.length > 0
-        ? `${upcoming.length} watchlist names report soon.`
-        : "No watchlist earnings are due soon.",
-    ];
-    const reasonText = watchlist.length > 0
-      ? `${watchlist.length} followed names and ${upcoming.length} upcoming earnings were summarized.`
-      : "Your weekly market summary was prepared.";
+        ? `You follow ${countNames(watchlist.length)}.`
+        : "You don’t follow any names yet.",
+      watchlist.length === 0
+        ? ""
+        : upcoming.length > 0
+        ? `${countNames(upcoming.length)} ${
+          upcoming.length === 1 ? "reports" : "report"
+        } earnings in the next ${lookaheadDays} days.`
+        : `None of them report earnings in the next ${lookaheadDays} days.`,
+    ].filter((part) => part !== "");
+    const reasonText = "Your weekly summary of the names you follow.";
 
     const push = await sendPush(deps, targets, {
       notificationType: "weekly_digest",

@@ -10,6 +10,8 @@ class InboxRowTitleTest {
     fun `a leading ticker goes and the title starts with a capital`() {
         assertEquals("Thesis drifted on data center margin", InboxCopy.rowTitle("NVDA thesis drifted on data center margin", "NVDA"))
         assertEquals("Reports Thursday after the close", InboxCopy.rowTitle("AAPL reports Thursday after the close", "aapl"))
+        // Titles made by notificationTitle(type, ticker) end in ": TICKER".
+        assertEquals("Contrarian signal", InboxCopy.rowTitle("Contrarian signal: AAPL", "AAPL"))
         assertEquals("Earnings preview", InboxCopy.rowTitle("MSFT: earnings preview", "MSFT"))
     }
 

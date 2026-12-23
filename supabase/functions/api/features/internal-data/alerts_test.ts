@@ -270,5 +270,5 @@ Deno.test("weekly digest: disabled email and push still write the inbox row", as
   assertEquals([res.body.total_attempted, res.body.total_failed], [0, 0]);
   assertEquals(res.body.next_cursor, "pro");
   assertEquals(store.alerts.length, 1);
-  assert(String(store.alerts[0].body).includes("Macro Stress data is not ready yet."));
+  assert(String(store.alerts[0].body).includes("Macro stress is not ready yet."));
 });

@@ -34,7 +34,8 @@ object InboxCopy {
     fun rowTitle(title: String, ticker: String?): String {
         val symbol = ticker?.trim()?.ifBlank { null } ?: return title
         val escaped = Regex.escape(symbol)
-        val trailing = Regex("\\s+(?:for|on)\\s+$escaped\\.?$", RegexOption.IGNORE_CASE)
+        // "… for AAPL", "… on AAPL", and "…: AAPL" (titles made by notificationTitle(type, ticker)).
+        val trailing = Regex("(?:\\s+(?:for|on)\\s+|\\s*:\\s*)$escaped\\.?$", RegexOption.IGNORE_CASE)
         val leading = Regex("^$escaped(?:\\s*[:\u00B7-])?\\s+", RegexOption.IGNORE_CASE)
         var out = title.trim().replace(trailing, "")
         leading.find(out)?.let { match -> out = out.substring(match.range.last + 1).replaceFirstChar { it.uppercase() } }
