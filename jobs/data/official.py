@@ -465,7 +465,8 @@ def live_official_company_truth(
         return official_company_default_fixture(ticker, ciks)
 
     headers = {
-        "user-agent": os.environ.get("SEC_USER_AGENT", "Thesis Phase6 official-source smoke contact@example.com"),
+        # The workflows pass an empty value when the secret is not set, and the SEC refuses an empty name.
+        "user-agent": os.environ.get("SEC_USER_AGENT", "").strip() or "Thesis official-source contact@example.com",
         "accept": "application/json",
     }
     retrieved_at = iso_timestamp()

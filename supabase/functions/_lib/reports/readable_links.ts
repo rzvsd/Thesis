@@ -12,8 +12,12 @@ export function filingPage(cik: string, accession: string): string {
   }/${accession}-index.htm`;
 }
 
-/** The page for people behind a machine address of an official source. Any other link is returned as it is. */
-export function readableLink(link: string): string {
+/**
+ * The page for people behind a machine address of an official source. Any other link is returned as it is. Undefined
+ * for FRED: we read nothing from it (docs/rebuild/DECISIONS.md D8). Only the jobs' test numbers name it, so its page
+ * shows other numbers than the report, or does not exist (phone test, 2026-12-23: the source of XLV).
+ */
+export function readableLink(link: string): string | undefined {
   const url = URL.canParse(link) ? new URL(link) : undefined;
   if (!url) return link;
   const path = url.pathname;
@@ -45,6 +49,8 @@ export function readableLink(link: string): string {
         place.length === 2 ? `?locations=${place}` : ""
       }`;
     }
+    case "fred.stlouisfed.org":
+      return undefined;
     case "home.treasury.gov":
       return path.endsWith("/interest-rates/pages/xml")
         ? "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
@@ -54,15 +60,17 @@ export function readableLink(link: string): string {
   }
 }
 
-/** A copy of [body] in which every `url` and `source_url` opens a page for people. */
+/** A copy of [body] in which every `url` and `source_url` opens a page for people, or is left out. */
 export function withReadableLinks(body: unknown): unknown {
   if (Array.isArray(body)) return body.map(withReadableLinks);
   if (typeof body !== "object" || body === null) return body;
   return Object.fromEntries(
-    Object.entries(body).map(([key, value]) => [
-      key,
-      typeof value === "string" && LINK_FIELDS.has(key) ? readableLink(value) : withReadableLinks(value),
-    ]),
+    Object.entries(body)
+      .map(([key, value]) => [
+        key,
+        typeof value === "string" && LINK_FIELDS.has(key) ? readableLink(value) : withReadableLinks(value),
+      ])
+      .filter(([, value]) => value !== undefined),
   );
 }
 

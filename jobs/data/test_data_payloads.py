@@ -199,6 +199,19 @@ def test_official_company_live_with_fake_sec() -> None:
     assert event["occurred_at"] == "2026-10-31T00:00:00.000Z"
 
 
+def test_official_company_live_names_itself_when_the_secret_is_blank(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A workflow passes an empty value for a secret that is not set, and the SEC refuses an empty name.
+    monkeypatch.setenv("SEC_USER_AGENT", " ")
+    agents: list[str] = []
+
+    def fake_fetch(url: str, *, headers: dict[str, str]) -> dict[str, Any]:
+        agents.append(headers["user-agent"])
+        return {"name": "Apple Inc.", "entityName": "Apple Inc.", "cik": 320193, "facts": {}}
+
+    official_company_response("AAPL", env=LIVE_ENV, fetch_json=fake_fetch)
+    assert agents and all(agent.startswith("Thesis ") for agent in agents)
+
+
 def test_official_refresh_main_posts_ingest() -> None:
     client, transport = make_client(lambda method, path, body: (200, {"upserted": 5}))
     assert run_official_refresh.main(client, FIXTURE_ENV) == 0
