@@ -1,5 +1,7 @@
 package com.thesis.mobile.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,8 +10,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,12 +34,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,13 +59,16 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.offset
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.copy.TodayStoryCopy
 import com.thesis.mobile.ui.icons.ThesisIcons
+import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.thesisPress
+import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.StoryLook
 import com.thesis.mobile.ui.theme.ThesisShape
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -71,7 +82,6 @@ import com.thesis.mobile.ui.today.StoryPage
 import com.thesis.mobile.ui.today.questionFor
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /* One page of the story (its colour, words and drawing), and the bars above and below the pages. */
@@ -84,14 +94,22 @@ internal fun lookOf(page: StoryPage): StoryLook = page.hue?.let(TodayStoryColors
     StoryKind.Done -> TodayStoryColors.done
 }
 
-/** How the words of a page are laid out in the window: [text] is their width; [beside] puts the drawing next to them. */
+/**
+ * How a page uses its window. [start], [end], [top] and [bottom] are kept free; [text] is the width of its words;
+ * [beside] puts the drawing next to them, and in a [low] window everything is a little smaller.
+ */
 @Immutable
-internal data class StoryRoom(val text: Dp, val beside: Boolean) {
+internal data class StoryRoom(val start: Dp, val end: Dp, val top: Dp, val bottom: Dp, val text: Dp, val beside: Boolean, val low: Boolean) {
     companion object {
-        fun of(width: Dp, height: Dp): StoryRoom {
+        fun of(width: Dp, height: Dp, bars: PaddingValues, direction: LayoutDirection): StoryRoom {
+            val start = bars.calculateStartPadding(direction) + TodayStorySize.side
+            val end = bars.calculateEndPadding(direction) + TodayStorySize.side
             val beside = width >= TodayStorySize.wide && width > height
-            val room = (if (beside) width / 2 else width) - TodayStorySize.side * 2
-            return StoryRoom(room.coerceAtMost(ThesisSpace.contentMaxWidth), beside)
+            val text = if (beside) width / 2 - start - ThesisSpace.l else width - start - end
+            return StoryRoom(
+                start, end, bars.calculateTopPadding(), bars.calculateBottomPadding(),
+                text.coerceAtMost(ThesisSpace.contentMaxWidth), beside, low = height < TodayStorySize.low,
+            )
         }
     }
 }
@@ -129,74 +147,102 @@ internal fun StoryPageView(
             .drawWithCache { look.brush(size).let { brush -> onDrawBehind { drawRect(brush) } } }
             .then(if (current) Modifier else Modifier.clearAndSetSemantics { }),
     ) {
+        val scroll = rememberScrollState()
         Layout(
             content = {
-                Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
+                Column(verticalArrangement = Arrangement.spacedBy(if (room.low) ThesisSpace.xs else ThesisSpace.s)) {
                     Text(page.kicker, Modifier.semantics { contentDescription = spokenPlace }, style = ThesisType.body, color = TodayStoryColors.ink)
                     Text(
                         page.headline,
                         Modifier.focusRequester(headline).focusable().semantics { heading() },
-                        style = fittingHeadline(page.headline, room.text),
+                        style = fittingHeadline(page.headline, room),
                         color = TodayStoryColors.ink,
                     )
                 }
                 StoryBody(page, look, reminded, onSetReminder)
-                Spacer(
-                    Modifier
-                        .graphicsLayer {
-                            // Kept as a picture: a finished drawing is not drawn again while its page moves.
-                            compositingStrategy = CompositingStrategy.Offscreen
-                            translationX = away().coerceIn(-1f, 1f) * TodayStorySize.depth.toPx()
-                        }
-                        .storyArt(page.art, artRoom, drawn)
-                        .clearAndSetSemantics { page.spoken?.let { contentDescription = it } },
-                )
+                if (!room.beside) Picture(page, artRoom, away, drawn)
             },
-            modifier = Modifier.between(insets).fillMaxSize().verticalScroll(rememberScrollState()),
-        ) { (top, body, art), constraints ->
+            modifier = Modifier.between(insets).fillMaxSize().fadingEnds(scroll).verticalScroll(scroll),
+        ) { measurables, constraints ->
             val width = constraints.maxWidth
             val view = constraints.minHeight
-            val side = TodayStorySize.side.roundToPx()
-            val above = TodayStorySize.barToPage.roundToPx()
-            val gap = TodayStorySize.artGap.roundToPx()
-            val bleed = TodayStorySize.depth.roundToPx()
-            val words = Constraints(maxWidth = min(room.text.roundToPx(), width - 2 * side))
-            val head = top.measure(words)
-            val text = body.measure(words)
+            val side = room.start.roundToPx()
+            val above = (if (room.low) ThesisSpace.xs else TodayStorySize.barToPage).roundToPx()
+            val gap = (if (room.low) ThesisSpace.s else TodayStorySize.artGap).roundToPx()
+            val words = Constraints(maxWidth = room.text.roundToPx())
+            val head = measurables[0].measure(words)
+            val text = measurables[1].measure(words)
+            val picture = measurables.getOrNull(2)
+            val start = above + head.height + gap
             val says = page.spoken != null
             val need = (if (says) TodayStorySize.artSays else TodayStorySize.artMin).roundToPx()
-            val free = view - above - head.height - text.height - 2 * gap
-            val height: Int
-            val textY: Int
-            // The drawing's own part of the page, if it gets one.
-            val place: Rect
-            if (room.beside) {
-                height = max(view, above + head.height + gap + text.height)
-                textY = if (height > view) above + head.height + gap else height - text.height
-                place = Rect(width / 2f, 0f, width.toFloat(), view.toFloat())
-            } else if (free >= need) {
-                height = view
-                textY = view - text.height
-                place = Rect(0f, (above + head.height + gap).toFloat(), width.toFloat(), (view - text.height - gap).toFloat())
-            } else {
-                // Not enough room for both: the words come first. A drawing that says something follows them.
-                textY = above + head.height + gap
-                val end = textY + text.height
-                height = max(view, if (says) end + gap + need else end)
-                place = if (says) Rect(0f, (end + gap).toFloat(), width.toFloat(), (end + gap + need).toFloat()) else Rect.Zero
+            val free = view - start - text.height - gap
+            // The words come first. A drawing without enough room gives way, or follows them when it says something.
+            val fits = if (picture == null) free >= 0 else free >= need
+            val textY = if (fits) view - text.height else start
+            val end = textY + text.height
+            val place = when {
+                picture == null -> Rect.Zero
+                fits -> Rect(0f, start.toFloat(), width.toFloat(), (textY - gap).toFloat())
+                says -> Rect(0f, (end + gap).toFloat(), width.toFloat(), (end + gap + need).toFloat())
+                else -> Rect.Zero
             }
-            // The canvas is wider than the page, so its edge never shows while it travels.
-            artRoom.rect = if (place.isEmpty) Rect.Zero else place.translate(bleed.toFloat(), 0f)
-            val picture = art.measure(Constraints.fixed(width + 2 * bleed, height))
+            val height = max(view, max(end, place.bottom.roundToInt()))
+            val bleed = TodayStorySize.depth.roundToPx()
+            if (picture != null) artRoom.rect = if (place.isEmpty) Rect.Zero else place.translate(bleed.toFloat(), 0f)
+            val drawing = picture?.measure(Constraints.fixed(width + 2 * bleed, height))
             layout(width, height) {
-                picture.place(-bleed, 0)
+                drawing?.place(-bleed, 0)
                 head.place(side, above)
                 text.place(side, textY)
             }
         }
+        if (room.beside) {
+            Picture(
+                page, artRoom, away, drawn,
+                Modifier.layout { measurable, constraints ->
+                    val bleed = TodayStorySize.depth.roundToPx()
+                    val (width, height) = constraints.maxWidth to constraints.maxHeight
+                    artRoom.rect = Rect(width / 2f + bleed, insets.top.toFloat(), width + bleed - (room.end - TodayStorySize.side).toPx(), height - (room.bottom + ThesisSpace.l).toPx())
+                    val drawing = measurable.measure(Constraints.fixed(width + 2 * bleed, height))
+                    layout(width, height) { drawing.place(-bleed, 0) }
+                },
+            )
+        }
         Box(Modifier.matchParentSize().graphicsLayer { alpha = abs(away()).coerceIn(0f, 1f) * TodayStoryMotion.AwayDim }.background(TodayStoryColors.frame))
     }
 }
+
+/** The page's drawing. Its canvas is wider than the page, so its edge never shows while it travels further than the page. */
+@Composable
+private fun Picture(page: StoryPage, room: ArtRoom, away: () -> Float, drawn: () -> Float, modifier: Modifier = Modifier) = Spacer(
+    modifier
+        .graphicsLayer {
+            // Kept as a picture: a finished drawing is not drawn again while its page moves.
+            compositingStrategy = CompositingStrategy.Offscreen
+            translationX = away().coerceIn(-1f, 1f) * TodayStorySize.depth.toPx()
+        }
+        .storyArt(page.art, room, drawn)
+        .clearAndSetSemantics { page.spoken?.let { contentDescription = it } },
+)
+
+/** Words that go on above or below the edge fade into the page instead of being cut. */
+private fun Modifier.fadingEnds(scroll: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = if (scroll.maxValue > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+    .drawWithContent {
+        drawContent()
+        if (scroll.maxValue == 0) return@drawWithContent
+        val fade = TodayStorySize.fade.toPx()
+        val ink = TodayStoryColors.ink
+        // Shorter as the end comes near, so the last line is whole when you get there.
+        val above = scroll.value.toFloat().coerceAtMost(fade)
+        val below = (scroll.maxValue - scroll.value).toFloat().coerceAtMost(fade)
+        if (above > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, ink), 0f, above), Offset.Zero, Size(size.width, above), blendMode = BlendMode.DstIn)
+        if (below > 0f) {
+            val top = size.height - below
+            drawRect(Brush.verticalGradient(listOf(ink, Color.Transparent), top, size.height), Offset(0f, top), Size(size.width, below), blendMode = BlendMode.DstIn)
+        }
+    }
 
 /** The room between the bars. Read while measuring, so the bars can grow with their words. */
 private fun Modifier.between(insets: StoryInsets): Modifier = layout { measurable, constraints ->
@@ -207,14 +253,15 @@ private fun Modifier.between(insets: StoryInsets): Modifier = layout { measurabl
 
 /** The headline's style, smaller when its longest word would not fit: a name is never broken in two. */
 @Composable
-private fun fittingHeadline(text: String, width: Dp): TextStyle {
-    val style = ThesisType.capped(TodayStoryType.headline)
+private fun fittingHeadline(text: String, room: StoryRoom): TextStyle {
+    val style = ThesisType.capped(if (room.low) TodayStoryType.headlineLow else TodayStoryType.headline)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(text, width, style, density) {
+    return remember(text, room.text, style, density) {
         val longest = measurer.measure(text, style).multiParagraph.minIntrinsicWidth
-        val room = with(density) { width.toPx() }
-        if (longest <= room) style else TodayStoryType.scaled(style, room / longest)
+        // A hair less than the room, or rounding would still break the word.
+        val width = with(density) { room.text.toPx() } * 0.98f
+        if (longest <= width) style else TodayStoryType.scaled(style, width / longest)
     }
 }
 
@@ -239,10 +286,11 @@ private fun StoryBody(page: StoryPage, look: StoryLook, reminded: Boolean, onSet
 
 /** The dashes, one for each page, that fill as you swipe, and the way out. */
 @Composable
-internal fun StoryBar(count: Int, position: () -> Float, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StoryBar(count: Int, position: () -> Float, room: StoryRoom, onClose: () -> Unit) {
     val ink = TodayStoryColors.ink
     Row(
-        modifier.fillMaxWidth().padding(start = TodayStorySize.side, end = ThesisSpace.m, top = TodayStorySize.barTop),
+        // The cross stands on the page's edge; the free room around it reaches further.
+        Modifier.fillMaxWidth().padding(start = room.start, end = room.end - ThesisSpace.l, top = room.top + TodayStorySize.barTop),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(
@@ -267,21 +315,30 @@ internal fun StoryBar(count: Int, position: () -> Float, onClose: () -> Unit, mo
 
 /** Back, which comes in with the first swipe, and the question that leads on. Both follow the finger. */
 @Composable
-internal fun StoryButtons(pages: List<StoryPage>, at: Int, position: () -> Float, onBack: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StoryButtons(pages: List<StoryPage>, at: Int, position: () -> Float, room: StoryRoom, onBack: () -> Unit, onNext: () -> Unit) {
     val hasBack by remember(position) { derivedStateOf { position() > 0.01f } }
-    Row(modifier.fillMaxWidth().padding(horizontal = TodayStorySize.side).padding(top = ThesisSpace.m, bottom = TodayStorySize.barToPage)) {
+    Row(
+        Modifier.fillMaxWidth().padding(
+            start = room.start,
+            end = if (room.beside) ThesisSpace.l else room.end,
+            top = if (room.low) ThesisSpace.m else TodayStorySize.pageToButtons,
+            bottom = room.bottom + if (room.low) ThesisSpace.xs else TodayStorySize.barToPage,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (hasBack) {
             Box(
                 Modifier.layout { measurable, constraints ->
                     val back = measurable.measure(constraints)
                     val part = position().coerceIn(0f, 1f)
                     layout(((back.width + ThesisSpace.s.roundToPx()) * part).roundToInt(), back.height) {
-                        back.placeWithLayer(0, 0) { alpha = part * part }
+                        // It shows once the other button has made way for it.
+                        back.placeWithLayer(0, 0) { alpha = ((part - 0.5f) * 2f).coerceIn(0f, 1f) }
                     }
                 },
             ) { StoryBack(onBack) }
         }
-        StoryNext(pages, at, position, onNext, Modifier.weight(1f))
+        StoryNext(pages, at, onNext, Modifier.weight(1f))
     }
 }
 
@@ -307,13 +364,15 @@ private fun StoryBack(onBack: () -> Unit) {
 
 /** The filled button. All its questions lie in it, the one in turn visible: its height never jumps from page to page. */
 @Composable
-private fun StoryNext(pages: List<StoryPage>, at: Int, position: () -> Float, onNext: () -> Unit, modifier: Modifier) {
+private fun StoryNext(pages: List<StoryPage>, at: Int, onNext: () -> Unit, modifier: Modifier) {
     StoryButtonBox(onNext, modifier) {
         pages.forEachIndexed { i, page ->
+            // It changes by itself halfway: tied to the finger, two questions would lie over each other in a held swipe.
+            val shown = animateFloatAsState(if (i == at) 1f else 0f, ThesisMotion.timed(LocalReducedMotion.current, ThesisMotion.Quick), label = "question")
             Text(
                 questionFor(pages.getOrNull(i + 1)),
                 Modifier
-                    .graphicsLayer { alpha = (1f - 2.4f * abs(i - position())).coerceIn(0f, 1f) }
+                    .graphicsLayer { alpha = shown.value }
                     .then(if (i == at) Modifier else Modifier.clearAndSetSemantics { }),
                 style = TodayStoryType.button,
                 color = lookOf(page).top,
@@ -332,8 +391,8 @@ private fun StoryButtonBox(onClick: () -> Unit, modifier: Modifier, content: @Co
     val source = remember { MutableInteractionSource() }
     Box(
         modifier
-            .thesisPress(source, scale = true, shape = ThesisShape.pill)
-            .clip(ThesisShape.pill)
+            .thesisPress(source, scale = true, shape = TodayStorySize.buttonShape)
+            .clip(TodayStorySize.buttonShape)
             .background(TodayStoryColors.ink)
             .clickable(source, indication = null, role = Role.Button, onClick = onClick)
             .heightIn(min = TodayStorySize.button)

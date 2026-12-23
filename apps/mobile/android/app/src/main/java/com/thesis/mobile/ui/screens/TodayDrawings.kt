@@ -79,6 +79,8 @@ private val Line get() = TodayStoryColors.line
 private const val SEA_HIGH = 530f
 private const val SUN = 62f
 private const val WAVES = 17
+/** How wide the strokes of light are, line after line, so they do not make a neat triangle. */
+private val Glints = floatArrayOf(1f, 0.55f, 0.85f, 0.4f, 1.1f, 0.6f)
 
 private fun CacheDrawScope.sea(r: Rect, drawn: () -> Float): DrawResult {
     val u = min(density, r.height / SEA_HIGH)
@@ -89,10 +91,9 @@ private fun CacheDrawScope.sea(r: Rect, drawn: () -> Float): DrawResult {
     val sails = boat(u)
     val hatch = List(((2 * sun) / (5f * u)).toInt() + 1) { -sun + it * 5f * u }
     // Light lies on the water under the sun, so the lines are brightest there.
-    val light = Brush.horizontalGradient(
-        0f to Line.copy(alpha = 0.5f), 0.62f to Line, 1f to Line.copy(alpha = 0.5f),
-    )
+    val light = Brush.horizontalGradient(0f to TodayStoryColors.lineFar, 0.62f to Line, 1f to TodayStoryColors.lineFar)
     val waves = List(WAVES) { Stroke((0.9f + it * 0.05f) * u, cap = StrokeCap.Round) }
+    val glints = List(WAVES) { Stroke((1.4f + it * 0.08f) * u) }
     val rim = Stroke(2f * u)
     return onDrawBehind {
         val t = drawn()
@@ -117,6 +118,9 @@ private fun CacheDrawScope.sea(r: Rect, drawn: () -> Float): DrawResult {
                 x += 6f * u
             }
             drawPath(path, light, alpha, waves[l])
+            // The sun's path on the water: short bright strokes, wider and further apart towards you.
+            val glint = (12f + l * 3.6f) * u * Glints[l % Glints.size] * artPart(e * 1.6f - 0.6f)
+            if (glint > 0f) clipRect(sunX - glint, right = sunX + glint) { drawPath(path, Line, 1f - l / 20f, glints[l]) }
         }
         val rest = 1f - t
         withTransform({
@@ -125,6 +129,8 @@ private fun CacheDrawScope.sea(r: Rect, drawn: () -> Float): DrawResult {
         }) {
             drawPath(sails.hull, Line)
             drawPath(sails.main, Line)
+            // The small sail lies in the shade; no wave shows through it.
+            drawPath(sails.fore, Line, blendMode = BlendMode.DstOut)
             drawPath(sails.fore, Line, alpha = 0.7f)
         }
     }
@@ -147,11 +153,7 @@ private fun CacheDrawScope.seal(art: StoryArt.Seal, r: Rect, drawn: () -> Float)
     val across = min(SEAL * density, min(r.width - 2 * 24f * density, r.height))
     return onDrawBehind {
         val t = drawn()
-        val edge = when {
-            art.isNew -> SealEdge.New(artEase(t * 1.6f - 0.6f))
-            art.waits && t >= 1f -> SealEdge.Waiting
-            else -> SealEdge.None
-        }
+        val edge = if (art.isNew) SealEdge.New(artEase(t * 1.6f - 0.6f)) else SealEdge.None
         drawSeal(art.seal, r.center, across, Line, alpha = 0.9f, turn = t, edge = edge)
     }
 }
@@ -191,7 +193,7 @@ private fun hatch(box: Rect, u: Float) = Path().apply {
         fun mid(i: Int): Float { val x = i * step; return y + sin(x / u * 0.03f + y / u * 0.02f) * 5f * u }
         fun half(i: Int): Float {
             val shade = (i * step / box.width + (y - box.top) / box.height) / 2f
-            return (0.65f + 0.75f * artPart(shade)) * u
+            return (0.6f + 0.7f * artPart(shade)) * u
         }
         moveTo(box.left, mid(0) - half(0))
         for (i in 1 until points) lineTo(box.left + i * step, mid(i) - half(i))

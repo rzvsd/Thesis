@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import com.thesis.mobile.ui.today.SealSpec
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -33,14 +35,16 @@ internal fun DrawScope.drawSeal(
     turn: Float = 1f,
     edge: SealEdge = SealEdge.None,
 ) {
-    val hair = Stroke(diameter * 0.0041f)
+    // A large seal has finer lines, not thicker ones, and enough points for its waves to stay round.
+    val hair = Stroke(min(diameter * 0.0041f, density))
+    val points = max(POINTS, (diameter / density).toInt())
     seal.growth.forEachIndexed { q, growth ->
         val part = easeOut((turn * 1.7f - q * 0.1f).coerceIn(0f, 1f))
         if (growth == null || part <= 0f) return@forEachIndexed
         val radius = diameter * (0.2f + q * 0.033f)
         val wave = diameter * (0.004f + 0.046f * sqrt(growth.coerceIn(0.0, 100.0).toFloat() / 100f))
         for (strand in 0 until 3) for (way in intArrayOf(1, -1)) {
-            drawPath(ring(center, radius, wave, seal.petals * way, strand * PI.toFloat() * 0.67f, q * 0.13f, part), color, alpha, hair)
+            drawPath(ring(center, radius, wave, seal.petals * way, strand * PI.toFloat() * 0.67f, q * 0.13f, part, points), color, alpha, hair)
         }
     }
     val rim = diameter * 0.468f
@@ -51,17 +55,17 @@ internal fun DrawScope.drawSeal(
             Stroke(diameter * 0.007f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(diameter * 0.015f, diameter * 0.026f))),
         )
         is SealEdge.New -> for (strand in 0 until 5) for (way in intArrayOf(1, -1)) {
-            drawPath(ring(center, rim, diameter * 0.02f, seal.petals * way, strand * PI.toFloat() * 0.4f, -2.4f, edge.share), color, alpha, hair)
+            drawPath(ring(center, rim, diameter * 0.02f, seal.petals * way, strand * PI.toFloat() * 0.4f, -2.4f, edge.share, points), color, alpha, hair)
         }
     }
 }
 
 private const val POINTS = 150
 
-private fun ring(center: Offset, radius: Float, wave: Float, petals: Int, phase: Float, from: Float, part: Float) = Path().apply {
+private fun ring(center: Offset, radius: Float, wave: Float, petals: Int, phase: Float, from: Float, part: Float, points: Int) = Path().apply {
     val end = 2f * PI.toFloat() * part.coerceIn(0f, 1f)
-    for (i in 0..POINTS) {
-        val a = end * i / POINTS
+    for (i in 0..points) {
+        val a = end * i / points
         val r = radius + wave * sin(petals * a + phase)
         val x = center.x + r * cos(a + from)
         val y = center.y + r * sin(a + from)

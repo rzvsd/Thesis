@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +39,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
@@ -88,9 +88,10 @@ fun TodayStoryScreen(
     val page = rememberTodayPage(view, memory)
     LaunchedEffect(Unit) { if (view == null) onRefresh() }
     val pages = remember(page, reminders) { page?.story(reminders) }
-    Box(Modifier.fillMaxSize().background(TodayStoryColors.frame)) {
-        if (pages == null) StoryWaiting(failed, padding, onClose)
-        else Story(pages, reminders, padding, startAt, onSetReminder, onClose)
+    BoxWithConstraints(Modifier.fillMaxSize().background(TodayStoryColors.frame)) {
+        val room = StoryRoom.of(maxWidth, maxHeight, padding, LocalLayoutDirection.current)
+        if (pages == null) StoryWaiting(failed, room, onClose)
+        else Story(pages, reminders, room, startAt, onSetReminder, onClose)
     }
 }
 
@@ -98,7 +99,7 @@ fun TodayStoryScreen(
 private fun Story(
     pages: List<StoryPage>,
     reminders: Set<String>,
-    padding: PaddingValues,
+    room: StoryRoom,
     startAt: Int,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
     onClose: () -> Unit,
@@ -136,42 +137,36 @@ private fun Story(
     val title = TodayStoryCopy.card(at + 1, pages.size, pages[at].kicker)
     Layout(
         content = {
-            StoryBar(pages.size, position, onClose, Modifier.padding(top = padding.calculateTopPadding()))
-            BoxWithConstraints {
-                val room = StoryRoom.of(maxWidth, maxHeight)
-                HorizontalPager(
-                    state = state,
-                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectTapGestures { turn(if (it.x < size.width / 3f) -1 else 1) }
+            StoryBar(pages.size, position, room, onClose)
+            HorizontalPager(
+                state = state,
+                modifier = Modifier.pointerInput(Unit) { detectTapGestures { turn(if (it.x < size.width / 3f) -1 else 1) } },
+                // The page beside this one is ready before the finger asks for it.
+                beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(state, snapAnimationSpec = if (reduced) ThesisMotion.timed(true, 0) else ThesisMotion.handOpen()),
+                key = { shown[it].kind },
+            ) { i ->
+                val page = shown[i]
+                StoryPageView(
+                    page = page,
+                    spokenPlace = TodayStoryCopy.card(i + 1, shown.size, page.kicker),
+                    current = i == at,
+                    room = room,
+                    insets = insets,
+                    away = if (reduced) StoryAtRest else ({ i - (state.currentPage + state.currentPageOffsetFraction) }),
+                    drawn = { drawn(page.kind) },
+                    headline = headlines[page.kind.ordinal],
+                    reminded = page.reminder?.id in reminders,
+                    onSetReminder = { reminder, on ->
+                        haptics.toggle(on)
+                        onSetReminder(reminder, on)
                     },
-                    // The page beside this one is ready before the finger asks for it.
-                    beyondViewportPageCount = 1,
-                    flingBehavior = PagerDefaults.flingBehavior(state, snapAnimationSpec = ThesisMotion.run { if (reduced) timed(true, 0) else handOpen() }),
-                    key = { shown[it].kind },
-                ) { i ->
-                    val page = shown[i]
-                    StoryPageView(
-                        page = page,
-                        spokenPlace = TodayStoryCopy.card(i + 1, shown.size, page.kicker),
-                        current = i == at,
-                        room = room,
-                        insets = insets,
-                        away = if (reduced) StoryAtRest else ({ i - (state.currentPage + state.currentPageOffsetFraction) }),
-                        drawn = { drawn(page.kind) },
-                        headline = headlines[page.kind.ordinal],
-                        reminded = page.reminder?.id in reminders,
-                        onSetReminder = { reminder, on ->
-                            haptics.toggle(on)
-                            onSetReminder(reminder, on)
-                        },
-                    )
-                }
+                )
             }
             StoryButtons(
-                pages, at, position,
+                pages, at, position, room,
                 onBack = { turn(-1) },
                 onNext = { if (at == pages.lastIndex) onClose() else turn(1) },
-                Modifier.padding(bottom = padding.calculateBottomPadding()),
             )
         },
         modifier = Modifier
@@ -193,7 +188,8 @@ private fun Story(
         // The buttons are as high as their words need; the pages keep that much room free.
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val top = bar.measure(loose)
-        val foot = buttons.measure(loose)
+        // Beside a drawing, the buttons stay under the words.
+        val foot = buttons.measure(if (room.beside) loose.copy(maxWidth = loose.maxWidth / 2) else loose)
         insets.top = top.height
         insets.bottom = foot.height
         val all = pager.measure(constraints)
@@ -286,21 +282,20 @@ private class StoryPull(
 
 /** Before there is anything to tell: the frame, one sentence and the way back. */
 @Composable
-private fun StoryWaiting(failed: Boolean, padding: PaddingValues, onClose: () -> Unit) {
+private fun StoryWaiting(failed: Boolean, room: StoryRoom, onClose: () -> Unit) {
     val look = TodayStoryColors.calm
     Column(Modifier.fillMaxSize().drawBehind { drawRect(look.brush(size)) }) {
-        StoryBar(0, StoryAtRest, onClose, Modifier.padding(top = padding.calculateTopPadding()))
+        StoryBar(0, StoryAtRest, room, onClose)
         Text(
             if (failed) "${TodayPageCopy.LOAD_FAILED} ${TodayPageCopy.LOAD_FAILED_HOW}" else TodayPageCopy.LOADING,
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = TodayStorySize.side)
-                .padding(top = TodayStorySize.barToPage),
+                .padding(start = room.start, end = room.end, top = TodayStorySize.barToPage),
             style = TodayStoryType.text,
             color = TodayStoryColors.ink,
         )
-        StoryButton(TodayStoryCopy.BACK_TO_TODAY, look.top, onClose, Modifier.padding(horizontal = TodayStorySize.side).padding(bottom = padding.calculateBottomPadding() + TodayStorySize.barToPage))
+        StoryButton(TodayStoryCopy.BACK_TO_TODAY, look.top, onClose, Modifier.padding(start = room.start, end = room.end, bottom = room.bottom + TodayStorySize.barToPage))
     }
 }

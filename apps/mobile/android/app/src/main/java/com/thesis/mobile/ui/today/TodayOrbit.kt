@@ -19,16 +19,18 @@ import kotlin.math.sin
 internal data class OrbitPlace(val radius: Float, val angle: Float, val disc: Offset, val name: Rect)
 
 /**
- * Places one disc of radius [disc] for each of [names] (the size of each name) on its own ring, the first one nearest
- * to the middle of [area]. [middle] is the room of the dot in the middle and its word; [gap] stays free between things.
+ * Places one disc of radius [disc] for each of [names] (the size of each name) on its ring in [rings], where 0 is the
+ * one nearest to the middle of [area]. [middle] is the room of the dot in the middle and its word; [gap] stays free
+ * between things, and no ring is wider than [widest].
  */
-internal fun placeOrbit(area: Size, disc: Float, names: List<Size>, middle: Size, gap: Float, widest: Float): List<OrbitPlace> {
+internal fun placeOrbit(area: Size, disc: Float, names: List<Size>, rings: List<Int>, middle: Size, gap: Float, widest: Float): List<OrbitPlace> {
     val centre = Offset(area.width / 2, area.height / 2)
     val outer = min(widest, min(area.width / 2 - disc - gap, area.height / 2 - disc - gap))
     val inner = max(outer * INNER, middle.height / 2 + disc + gap)
-    val taken = mutableListOf(Rect(centre, 0f).inflate(gap).let { Rect(centre.x - middle.width / 2, centre.y - middle.height / 2, centre.x + middle.width / 2, centre.y + middle.height / 2) })
+    val last = rings.max()
+    val taken = mutableListOf(Rect(centre - Offset(middle.width / 2, middle.height / 2), middle))
     return names.mapIndexed { i, name ->
-        val radius = if (names.size == 1) max(inner, outer * ALONE) else inner + (outer - inner) * i / (names.size - 1)
+        val radius = if (last == 0) max(inner, outer * ALONE) else inner + (outer - inner) * rings[i] / last
         val wanted = Angles[i % Angles.size]
         val best = candidates(wanted).flatMap { angle ->
             val at = centre + Offset(radius * cos(angle), radius * sin(angle))
@@ -50,7 +52,7 @@ internal fun placeOrbit(area: Size, disc: Float, names: List<Size>, middle: Size
 }
 
 /** Where the discs like to stand, so that four of them balance; then every place around the ring. */
-private val Angles = floatArrayOf(-2.25f, -0.62f, 2.6f, 0.72f)
+private val Angles = floatArrayOf(-2.42f, -0.52f, 2.6f, 0.72f)
 private const val INNER = 0.41f
 private const val ALONE = 0.7f
 private const val FLIP = 0.4f

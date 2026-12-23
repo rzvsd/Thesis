@@ -43,6 +43,8 @@ object TodayStoryColors {
     val ink = Color(0xFFFFFDF8)
     /** The engraving. */
     val line = Color(0xFFFFF3DC)
+    /** The same, away from the light on the water. */
+    val lineFar = Color(0x80FFF3DC)
     /** The seal and the tick of the last page, and the disc the tick stands on. */
     val gold = Color(0xFFF0CF8F)
     val hub = Color(0xFF0F3D33)
@@ -78,6 +80,12 @@ object TodayStorySize {
     val dashGap: Dp = 5.dp
     val pageToButtons: Dp = 28.dp
     val button: Dp = 56.dp
+    /** Round ends as long as its words fit on one line; more lines make it a rounded box, not a balloon. */
+    val buttonShape: RoundedCornerShape = RoundedCornerShape(28.dp)
+    /** In a window lower than this (a phone on its side, a split screen) the words and the room between things are smaller. */
+    val low: Dp = 480.dp
+    /** Where a page that scrolls inside itself goes on, its words fade over this. */
+    val fade: Dp = 28.dp
     /** The room a drawing keeps to the words above and below it. */
     val artGap: Dp = 20.dp
     /** Below this a drawing that only decorates gives way to the words. */
@@ -114,6 +122,7 @@ object TodayStoryMotion {
 
 object TodayStoryType {
     val headline = ThesisType.display.copy(fontSize = 44.sp, lineHeight = 46.sp)
+    val headlineLow = ThesisType.title
     val text = ThesisType.subhead.copy(lineHeight = 28.sp)
 
     val button = ThesisType.rowTitle.copy(fontSize = 16.sp, lineHeight = 21.sp)

@@ -50,12 +50,13 @@ internal fun rememberArtWords() = ArtWords(
 // ---- The orbit
 
 private const val STRANDS = 3
+private const val FADE = 4
 private const val RING_POINTS = 240
 private const val WIDEST = 156f
 private const val NAME_WIDE = 128f
 
 private class Body(
-    val x: Float, val y: Float, val radius: Float, val angle: Float,
+    val radius: Float, val angle: Float,
     val strands: List<FloatArray>, val mark: TextLayoutResult, val name: TextLayoutResult, val nameBox: Rect, val body: OrbitBody,
 )
 
@@ -63,12 +64,7 @@ internal fun CacheDrawScope.orbit(bodies: List<OrbitBody>, measurer: TextMeasure
     val u = density
     val line = TodayStoryColors.line
     val marks = bodies.map { measurer.measure(it.mark, words.mark) }
-    val names = bodies.map {
-        measurer.measure(
-            it.name, words.name.copy(textAlign = TextAlign.Center), TextOverflow.Ellipsis, maxLines = 2,
-            constraints = Constraints(maxWidth = min(NAME_WIDE * u, r.width * 0.36f).roundToInt()),
-        )
-    }
+    val names = bodies.map { shortened(it.name, words.name, min(NAME_WIDE * u, r.width * 0.36f), measurer) }
     val today = measurer.measure(TodayPageCopy.TODAY, words.name)
     val disc = max(18f * u, marks.maxOf { max(it.size.width, it.size.height) } / 2f + 5f * u)
     val gap = 5f * u
@@ -77,12 +73,13 @@ internal fun CacheDrawScope.orbit(bodies: List<OrbitBody>, measurer: TextMeasure
     val area = Size(r.width - 2 * sideways, r.height)
     // The dot is the middle of the rings; its word hangs under it, so the room around the dot is twice as high as that.
     val middle = Size(today.size.width + 2 * gap, 2 * (dot + gap + today.size.height))
-    val places = placeOrbit(area, disc, names.map { Size(it.size.width.toFloat(), it.size.height.toFloat()) }, middle, gap, WIDEST * u)
+    val places = placeOrbit(area, disc, names.map { Size(it.size.width.toFloat(), it.size.height.toFloat()) }, bodies.map { it.ring }, middle, gap, WIDEST * u)
     val origin = Offset(r.left + sideways, r.top)
     val centre = r.center
     val all = places.mapIndexed { i, p ->
-        val at = origin + p.disc
-        Body(at.x, at.y, p.radius, p.angle, strands(centre, p.radius, p.angle, bodies[i].petals, 2.6f * u), marks[i], names[i], p.name.translate(origin), bodies[i])
+        // Companies on one ring share its lines too.
+        val lines = if (bodies.indexOfFirst { it.ring == bodies[i].ring } == i) strands(centre, p.radius, p.angle, bodies[i].petals, 2.6f * u) else emptyList()
+        Body(p.radius, p.angle, lines, marks[i], names[i], p.name.translate(origin), bodies[i])
     }
     val path = Path()
     val hair = Stroke(0.9f * u)
@@ -115,7 +112,7 @@ internal fun CacheDrawScope.orbit(bodies: List<OrbitBody>, measurer: TextMeasure
             val angle = b.angle - (1f - e) * 1.6f
             val at = Offset(centre.x + b.radius * cos(angle), centre.y + b.radius * sin(angle))
             // The ring stops short of the disc, as a line does at a name on an old map.
-            drawCircle(line, disc + 3f * u, at, alpha = shown, blendMode = BlendMode.DstOut)
+            drawCircle(line, disc + 3f * u, at, alpha = artPart(shown * 4f), blendMode = BlendMode.DstOut)
             drawCircle(TodayStoryColors.card(b.body.hue).foot, disc, at, alpha = shown)
             drawCircle(line, disc, at, alpha = shown, style = if (b.body.confirmed) rim else dashes)
             drawText(b.mark, line, at - Offset(b.mark.size.width / 2f, b.mark.size.height / 2f), alpha = shown)
@@ -135,19 +132,21 @@ private fun strands(c: Offset, radius: Float, from: Float, petals: Int, wave: Fl
     }
 }
 
-/** Takes the engraving away under a word, so no line runs through it. */
+/** Takes the engraving away under a word, fading at the edges, so no line runs through it. */
 private fun DrawScope.erase(box: Rect, alpha: Float) {
-    val side = 3f * density
-    drawRoundRect(
-        TodayStoryColors.line, Offset(box.left - side, box.top), Size(box.width + 2 * side, box.height), CornerRadius(side), alpha = alpha,
-        blendMode = BlendMode.DstOut,
-    )
+    for (ring in 0 until FADE) {
+        val side = (1f + 2f * ring) * density
+        drawRoundRect(
+            TodayStoryColors.line, Offset(box.left - 2f * side, box.top - side), Size(box.width + 4f * side, box.height + 2f * side),
+            CornerRadius(box.height / 2f), alpha = alpha * (1f - ring.toFloat() / FADE), blendMode = BlendMode.DstOut,
+        )
+    }
 }
 
 // ---- The columns
 
 private const val WEEK_WIDE = 560f
-private const val WEEK_HIGH = 270f
+private const val WEEK_HIGH = 215f
 
 internal fun CacheDrawScope.week(columns: List<WeekColumn>, measurer: TextMeasurer, words: ArtWords, r: Rect, drawn: () -> Float): DrawResult {
     val u = density
@@ -156,12 +155,8 @@ internal fun CacheDrawScope.week(columns: List<WeekColumn>, measurer: TextMeasur
     val slot = wide / columns.size
     val left = r.center.x - wide / 2
     val inset = 4f * u
-    val names = fitting(columns.flatMap { it.names }, words.name, slot - 2f * u, measurer)
-    val labels = columns.map { c ->
-        c.names.map {
-            measurer.measure(it, names.copy(textAlign = TextAlign.Center), TextOverflow.Ellipsis, maxLines = 2, constraints = Constraints(maxWidth = slot.roundToInt()))
-        }
-    }
+    val names = fitting(columns.flatMap { it.names }, words.name, slot, measurer)
+    val labels = columns.map { c -> c.names.map { shortened(it, names, slot, measurer) } }
     val weekdays = columns.map { measurer.measure(it.weekday, fitting(columns.map { c -> c.weekday }, words.weekday, slot, measurer)) }
     val days = columns.map { measurer.measure(it.day, words.day) }
     val under = 8f * u + weekdays.maxOf { it.size.height } + days.maxOf { it.size.height }
@@ -202,10 +197,27 @@ internal fun CacheDrawScope.week(columns: List<WeekColumn>, measurer: TextMeasur
     }
 }
 
-private const val SMALLEST = 0.7f
+/** How small the names may get, as a share of their size without the user's font size. */
+private const val SMALLEST = 0.82f
 
-/** [style], smaller when the longest word of [texts] would not fit in [width]: a word is never broken in two. */
-private fun fitting(texts: List<String>, style: TextStyle, width: Float, measurer: TextMeasurer): TextStyle {
+/** [style], smaller when the longest word of [texts] would not fit in [width], as far as it stays easy to read. */
+private fun CacheDrawScope.fitting(texts: List<String>, style: TextStyle, width: Float, measurer: TextMeasurer): TextStyle {
     val longest = texts.maxOfOrNull { measurer.measure(it, style).multiParagraph.minIntrinsicWidth } ?: return style
-    return TodayStoryType.scaled(style, (width / longest).coerceIn(SMALLEST, 1f))
+    val smallest = TodayStoryType.name.fontSize.value * density * SMALLEST / style.fontSize.toPx()
+    return TodayStoryType.scaled(style, (width * SNUG / longest).coerceIn(min(smallest, 1f), 1f))
+}
+
+/** A hair less than the room, or rounding would still break a word. */
+private const val SNUG = 0.98f
+
+/** [name] on two lines at most. A longer one keeps its first words ("Mitsubishi UFJ"): the page's text has all of it. */
+private fun shortened(name: String, style: TextStyle, width: Float, measurer: TextMeasurer): TextLayoutResult {
+    val centred = style.copy(textAlign = TextAlign.Center)
+    val room = Constraints(maxWidth = width.roundToInt())
+    val words = name.split(' ')
+    for (n in words.size downTo 1) {
+        val shown = measurer.measure(words.take(n).joinToString(" ").trimEnd(' ', '&', ','), centred, constraints = room)
+        if (shown.lineCount <= 2 && shown.multiParagraph.minIntrinsicWidth <= width) return shown
+    }
+    return measurer.measure(words.first(), centred, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = room)
 }

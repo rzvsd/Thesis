@@ -42,8 +42,8 @@ sealed interface StoryArt {
     /** A calm sea, the sun coming up and a small boat. */
     data object Sea : StoryArt
 
-    /** A company's seal: with a new ring when its results are out, a dashed one while they are still to come. */
-    data class Seal(val seal: SealSpec, val isNew: Boolean, val waits: Boolean) : StoryArt
+    /** A company's seal, with a new ring when its results are out. */
+    data class Seal(val seal: SealSpec, val isNew: Boolean) : StoryArt
 
     /** A number or a letter, large and hatched. */
     data class Numeral(val text: String) : StoryArt
@@ -58,8 +58,11 @@ sealed interface StoryArt {
     data object Done : StoryArt
 }
 
-/** [mark] is the number of days, or a month when it is far away. */
-data class OrbitBody(val name: String, val mark: String, val hue: Int, val petals: Int, val confirmed: Boolean)
+/**
+ * [mark] is the number of days, or a month when it is far away. [ring] counts from the middle; companies with results
+ * on the same day share one, so "the closer to the middle, the sooner" stays true.
+ */
+data class OrbitBody(val name: String, val mark: String, val ring: Int, val hue: Int, val petals: Int, val confirmed: Boolean)
 
 /** [share] is its height, 0 to 1 against the busiest day; [names] from top to bottom. */
 data class WeekColumn(val weekday: String, val day: String, val share: Float, val names: List<String>)
@@ -107,7 +110,7 @@ private fun TodayPage.todayPage(letter: TodayLetter): StoryPage {
             lead == null -> StoryArt.Sea
             // Its sales are not known by quarter, so it has no seal: its first letter stands for it.
             lead.seal.growth.isEmpty() -> StoryArt.Numeral(lead.name.take(1).uppercase())
-            else -> StoryArt.Seal(lead.seal, isNew = results, waits = lead.reminder != null || letter.mood == LetterMood.Date)
+            else -> StoryArt.Seal(lead.seal, isNew = results)
         },
         hue = lead?.hue,
     )
@@ -147,6 +150,7 @@ private fun TodayPage.companiesPage(letter: TodayLetter): Pair<LocalDate, StoryP
     }.sortedWith(compareBy({ it.days }, { it.company.name }))
     if (due.isEmpty()) return null
     val shown = due.take(ORBITS)
+    val rings = shown.map { it.days }.distinct()
     val alone = view.companies.size == 1
     // The first day that the page before has not told already.
     val (day, headline) = due.groupBy { it.date }.map { (date, group) ->
@@ -164,7 +168,7 @@ private fun TodayPage.companiesPage(letter: TodayLetter): Pair<LocalDate, StoryP
         listOfNotNull(
             TodayStoryCopy.nearest(ORBITS).takeIf { due.size > ORBITS },
             TodayStoryCopy.ORBIT_DAYS.takeIf { shown.first().days <= COUNT_DAYS },
-            TodayStoryCopy.ORBIT_CLOSER.takeIf { shown.size > 1 },
+            TodayStoryCopy.ORBIT_CLOSER.takeIf { rings.size > 1 },
             when {
                 shown.all { it.confirmed } -> null
                 shown.none { it.confirmed } -> TodayStoryCopy.ORBIT_ALL_EXPECTED
@@ -177,7 +181,7 @@ private fun TodayPage.companiesPage(letter: TodayLetter): Pair<LocalDate, StoryP
         art = StoryArt.Orbit(
             shown.map {
                 val mark = if (it.days <= COUNT_DAYS) it.days.toString() else TodayPageCopy.month(it.date)
-                OrbitBody(it.company.name, mark, it.hue, TodayCompanies.petals(it.company.ticker), it.confirmed)
+                OrbitBody(it.company.name, mark, rings.indexOf(it.days), it.hue, TodayCompanies.petals(it.company.ticker), it.confirmed)
             },
         ),
         spoken = shown.joinToString(", ") {
