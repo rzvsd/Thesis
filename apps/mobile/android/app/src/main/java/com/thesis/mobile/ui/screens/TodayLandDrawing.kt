@@ -11,12 +11,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -32,6 +30,7 @@ import com.thesis.mobile.ui.theme.LandSize
 import com.thesis.mobile.ui.theme.LandType
 import com.thesis.mobile.ui.theme.ThesisPalette
 import com.thesis.mobile.ui.theme.ThesisType
+import com.thesis.mobile.ui.theme.share
 import com.thesis.mobile.ui.today.LandNameRows
 import com.thesis.mobile.ui.today.LandScene
 import com.thesis.mobile.ui.today.LandSky
@@ -160,10 +159,7 @@ internal class LandArt(
 
     private val colors = look.sky(scene.sky)
     private val skyFoot = h * LandSize.SKY
-    private val sky = Brush.verticalGradient(
-        0f to colors.high.copy(alpha = 0f), 0.62f to colors.high.copy(alpha = 0.85f), 1f to colors.low.copy(alpha = colors.lowAlpha),
-        endY = skyFoot,
-    )
+    private val sky = Brush.verticalGradient(0f to colors.clear, SKY_HIGH to colors.high, 1f to colors.low, endY = skyFoot)
     private val isNight = scene.sky == LandSky.Night
     private val discR = px(if (isNight) LandSize.moon else LandSize.sun)
     private val disc = when (scene.sky) {
@@ -172,11 +168,8 @@ internal class LandArt(
         LandSky.Night -> Offset(w * 0.6f, h * 0.22f)
     }
     private val glowR = discR * 3.4f
-    private val glowAlpha = if (isNight) look.moonGlow else look.sunGlow
-    private val glow = Brush.radialGradient(
-        0.6f / 3.4f to look.glow.copy(alpha = glowAlpha), 1f to look.glow.copy(alpha = 0f),
-        center = disc, radius = glowR,
-    )
+    private val light = look.light(scene.sky)
+    private val glow = Brush.radialGradient(0.6f / 3.4f to light, 1f to light.share(0f), center = disc, radius = glowR)
     private val moon: Path? = if (!isNight) null else Path().apply {
         val full = Path().apply { addOval(Rect(disc, discR)) }
         val bite = Path().apply { addOval(Rect(disc + Offset(discR * 0.5f, -discR * 0.28f), discR * 0.95f)) }
@@ -271,12 +264,11 @@ internal class LandArt(
     private fun nameAlpha(i: Int): Float =
         names.presence(i) * ((min(nameX[i], w - nameX[i]) / px(LandSize.edge) - 1f) / (NEAR_EDGE - 1f)).coerceIn(0f, 1f)
 
-    /** The colour of the sky around a word: its halo hides the lines behind it, and is not seen itself. */
+    /** The colour of the sky around a word at [x], [y]: its halo hides the lines behind it, and is hardly seen itself. */
     private fun behind(x: Float, y: Float): Color {
-        val high = (y / skyFoot / 0.62f).coerceIn(0f, 1f)
+        val high = (y / skyFoot / SKY_HIGH).coerceIn(0f, 1f)
         val near = 1f - ((Offset(x, y) - disc).getDistance() / glowR).coerceIn(0f, 1f)
-        val air = lerp(look.ground, colors.high.copy(alpha = 0.85f).compositeOver(look.ground), high)
-        return lerp(air, look.glow, near * glowAlpha)
+        return look.behindWords(scene.sky, high, near)
     }
 
     // ---- Ruler
@@ -315,9 +307,9 @@ internal class LandArt(
             }
             if (gold > 0f) {
                 val layout = under.getOrPut(day.number) { measure(day.number.toString(), LandType.dayUnderBead) }
-                number(layout, x, lerp(1f / GROWN, 1f, near), look.lanes[LandScene.COMPANIES], alpha * gold)
+                number(layout, x, lerp(1f / GROWN, 1f, near), look.gold, alpha * gold)
             }
-            if (d == 0) drawCircle(look.lanes[LandScene.COMPANIES], px(LandSize.todayDot), Offset(x, h - px(LandSize.todayDot)), alpha)
+            if (d == 0) drawCircle(look.gold, px(LandSize.todayDot), Offset(x, h - px(LandSize.todayDot)), alpha)
             day.month?.let { month ->
                 val layout = months.getOrPut(month) { measure(month, LandType.month) }
                 val top = groundEnd - px(LandSize.weekendDot) * 4f
@@ -335,11 +327,9 @@ internal class LandArt(
     // ---- Bead
 
     private val lineEnd = groundEnd - px(LandSize.beadLift)
-    private val gold = look.lanes[LandScene.COMPANIES]
-    private val meridian = Brush.verticalGradient(listOf(gold.copy(alpha = 0.95f), gold.copy(alpha = 0.25f)), 0f, h * 0.6f)
+    private val meridian = Brush.verticalGradient(listOf(look.gold.share(0.95f), look.gold.share(0.25f)), 0f, h * 0.6f)
     private val shine = Brush.radialGradient(
-        2f / 24f to look.beadGlow.copy(alpha = look.beadGlowAlpha), 1f to look.beadGlow.copy(alpha = 0f),
-        center = Offset.Zero, radius = px(LandSize.beadGlow),
+        2f / 24f to look.beadGlow, 1f to look.beadGlow.share(0f), center = Offset.Zero, radius = px(LandSize.beadGlow),
     )
     private val ball = Brush.radialGradient(
         0.07f to LandLook.beadLight, 0.45f to LandLook.beadBody, 1f to LandLook.beadShade,
@@ -358,13 +348,15 @@ internal class LandArt(
     private companion object {
         /** Days drawn beyond both ends of the land, for the pull past them. */
         const val SPARE = 8f
+        /** Where the sky is at its strongest, on the way from the top to the horizon. */
+        const val SKY_HIGH = 0.62f
         /** A name this close to the side (in [LandSize.edge]) gives up its place. */
         const val NEAR_EDGE = 1.6f
         /** How high the hills are when their range starts to come up. */
         const val SEED = 0.4f
         /** The number under the bead against the others. */
         const val GROWN = 18f / 13.5f
-        val EDGE = listOf(Color.Black, Color.Transparent)
+        val EDGE = listOf(LandLook.solid, Color.Transparent)
         /** Six stars, as shares of the width and the height. */
         val STARS = floatArrayOf(.12f, .3f, .27f, .16f, .44f, .27f, .55f, .1f, .86f, .36f, .9f, .12f)
     }

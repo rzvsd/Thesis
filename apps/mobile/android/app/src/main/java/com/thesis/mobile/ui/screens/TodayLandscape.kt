@@ -186,7 +186,8 @@ internal class TodayLandState(anchor: Long = NO_DAY, goal: Int = 0, risen: Boole
             // One frame more than needed: the names learn their new place when the frame is drawn.
             var rest = 0
             while (rest < 2) withFrameNanos { now ->
-                val seconds = ((now - time) / 1e9f).takeIf { time != 0L && it in 0f..LONG_FRAME } ?: SHORT_FRAME
+                // Also for two frames at one time: a speed over no time would never be a number again.
+                val seconds = ((now - time) / 1e9f).takeIf { it > 0f && it <= LONG_FRAME } ?: SHORT_FRAME
                 time = now
                 val sliding = art.names.ease(if (reduced) 1f else 1f - exp(-seconds * LandMotion.NAME_RATE))
                 speed += (abs(at - was) / seconds - speed) * (1f - exp(-seconds * 25f))

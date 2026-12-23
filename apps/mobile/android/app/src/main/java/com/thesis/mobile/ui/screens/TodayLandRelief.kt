@@ -10,10 +10,10 @@ import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.VertexMode
 import androidx.compose.ui.graphics.Vertices
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import com.thesis.mobile.ui.theme.LandLook
 import com.thesis.mobile.ui.theme.LandSize
+import com.thesis.mobile.ui.theme.share
 import com.thesis.mobile.ui.today.LandScene
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -61,10 +61,7 @@ internal class LandRelief(
     // The outline lies on this edge, so it needs no soft one of its own; the phone then keeps the shape between frames.
     private val fill = Paint().apply {
         isAntiAlias = false
-        shader = LinearGradientShader(
-            Offset(0f, -amp), Offset(0f, foot),
-            listOf(ink.copy(alpha = look.tint).compositeOver(look.crest), look.ground),
-        )
+        shader = LinearGradientShader(Offset(0f, -amp), Offset(0f, foot), listOf(look.crest(lane), look.ground))
     }
     // Android 8 cannot draw meshes: there a hair line keeps the hills' outline. Everywhere else the outline covers it.
     private val hair = Paint().apply {
@@ -72,8 +69,7 @@ internal class LandRelief(
         style = PaintingStyle.Stroke
         strokeWidth = 0f
     }
-    // White, because a mesh multiplies its own colours with the paint's.
-    private val plain = Paint().apply { color = Color.White }
+    private val plain = Paint().apply { color = LandLook.mesh }
     private val pieces = HashMap<Int, Vertices>()
 
     private fun xAt(point: Int): Float = point * step / POINTS
@@ -116,7 +112,7 @@ internal class LandRelief(
             val flat = 1f - l / LandSize.LINES.toFloat()
             val bend = amp * flat.pow(1.5f)
             if (l * gap - heights.max() * bend > floorAt) continue
-            ribbons.start(ink.copy(alpha = (if (l == 0) OUTLINE_ALPHA else look.cut) * flat.pow(0.8f)), if (l == 0) outline else line)
+            ribbons.start(ink.share((if (l == 0) OUTLINE_ALPHA else look.cut) * flat.pow(0.8f)), if (l == 0) outline else line)
             for (i in at.indices) {
                 ribbons.point(
                     x = xAt(at[i]),
@@ -156,8 +152,8 @@ private class Ribbons {
 
     fun start(color: Color, width: Float) {
         // A line thinner than a pixel stays one pixel wide and gets paler instead.
-        this.color = color.copy(alpha = color.alpha * min(1f, width))
-        clear = color.copy(alpha = 0f)
+        this.color = color.share(min(1f, width))
+        clear = color.share(0f)
         core = max(0f, width / 2f - 0.5f)
         edge = core + 1f
         count = 0

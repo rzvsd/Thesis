@@ -49,7 +49,7 @@ class TodayLandRenders {
 
     @Test fun narrowPhone() { land("360", day = jpmorgan, widthDp = narrow, heightDp = 740) }
     @Test fun narrow13() { land("360-1_3x", day = microsoft, widthDp = narrow, heightDp = 740, fontScale = 1.3f) }
-    @Test fun narrow20() { land("360-2_0x", day = microsoft, widthDp = narrow, heightDp = 740, fontScale = 2f) }
+    @Test fun narrow20() { land("360-2_0x", day = microsoft, widthDp = narrow, heightDp = 960, fontScale = 2f) }
     @Test fun wide() { land("700", day = jpmorgan, widthDp = 700, heightDp = 900) }
     @Test fun reducedMotion() { land("reduced", day = jpmorgan, reducedMotion = true, settleMs = 100) }
 

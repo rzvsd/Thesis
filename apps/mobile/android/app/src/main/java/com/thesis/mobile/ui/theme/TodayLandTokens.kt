@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
@@ -16,11 +18,22 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.thesis.mobile.ui.today.LandScene
 import com.thesis.mobile.ui.today.LandSky
+import kotlin.math.min
 
-/** The sky at one time of day: from nothing at the top through [high] to [low] at the horizon. */
+/** The sky at one time of day: from nothing at the top ([clear]) through [high] to [low] at the horizon. */
 @Immutable
-data class LandSkyColors(val high: Color, val low: Color, val lowAlpha: Float)
+data class LandSkyColors(val high: Color, val low: Color) {
+    val clear: Color get() = high.share(0f)
+
+    internal companion object {
+        fun of(high: Long, low: Long, lowAlpha: Float) = LandSkyColors(Color(high).copy(alpha = 0.85f), Color(low).copy(alpha = lowAlpha))
+    }
+}
+
+/** The same ink at a [share] of its strength. */
+internal fun Color.share(share: Float): Color = copy(alpha = alpha * share)
 
 /** The colours of the landscape of dates in one theme. */
 @Immutable
@@ -37,53 +50,65 @@ data class LandLook(
     val tint: Float,
     /** How strong the engraved lines are below the outline. */
     val cut: Float,
-    /** The sun or the moon, and the light around it. */
+    /** The sun or the moon, and the light around each. */
     val disc: Color,
-    val glow: Color,
-    val sunGlow: Float,
-    val moonGlow: Float,
+    val sunGlow: Color,
+    val moonGlow: Color,
     /** The light around the bead. */
     val beadGlow: Color,
-    val beadGlowAlpha: Float,
 ) {
+    /** The gold of the reader's own companies: also today, the bead's line and the number under it. */
+    val gold: Color get() = lanes[LandScene.COMPANIES]
+
+    /** The top of a range's hills: the page with a breath of the range's ink. */
+    fun crest(lane: Int): Color = lanes[lane].copy(alpha = tint).compositeOver(crest)
+
     fun sky(at: LandSky): LandSkyColors = when (at) {
         LandSky.Morning -> morning
         LandSky.Afternoon -> afternoon
         LandSky.Night -> night
     }
 
+    /** The light around the sun or the moon. */
+    fun light(at: LandSky): Color = if (at == LandSky.Night) moonGlow else sunGlow
+
+    /**
+     * What lies right behind a word on the picture, so that no line runs through it: the sky as it is there, [high] 0 to 1
+     * from the page's colour to the full sky, [near] 0 to 1 towards the sun. In front of the sun it keeps some shade, or the
+     * word could not be read.
+     */
+    fun behindWords(at: LandSky, high: Float, near: Float): Color =
+        light(at).share(min(near, SHADE)).compositeOver(lerp(ground, sky(at).high.compositeOver(ground), high))
+
     companion object {
+        private const val SHADE = 0.35f
         private val Dark = LandLook(
-            morning = LandSkyColors(Color(0xFF3A2A1C), Color(0xFFC98B4E), 0.55f),
-            afternoon = LandSkyColors(Color(0xFF1C2C40), Color(0xFF7FA9D6), 0.55f),
-            night = LandSkyColors(Color(0xFF111827), Color(0xFF5A6B8C), 0.55f),
+            morning = LandSkyColors.of(0xFF3A2A1C, 0xFFC98B4E, 0.55f),
+            afternoon = LandSkyColors.of(0xFF1C2C40, 0xFF7FA9D6, 0.55f),
+            night = LandSkyColors.of(0xFF111827, 0xFF5A6B8C, 0.55f),
             lanes = listOf(Color(0xFFC493CB), Color(0xFF83B1E6), Color(0xFFE0B86C)),
             crest = Color(0xFF14110D),
             ground = Color(0xFF0A0A0A),
             tint = 0.20f,
             cut = 0.62f,
             disc = Color(0xFFE9C98A),
-            glow = Color(0xFFE9C98A),
-            sunGlow = 0.30f,
-            moonGlow = 0.16f,
-            beadGlow = Color(0xFFE0B86C),
-            beadGlowAlpha = 0.55f,
+            sunGlow = Color(0xFFE9C98A).copy(alpha = 0.30f),
+            moonGlow = Color(0xFFE9C98A).copy(alpha = 0.16f),
+            beadGlow = Color(0xFFE0B86C).copy(alpha = 0.55f),
         )
         private val Paper = LandLook(
-            morning = LandSkyColors(Color(0xFFF3DCC0), Color(0xFFD98F4A), 0.50f),
-            afternoon = LandSkyColors(Color(0xFFD5E2EE), Color(0xFF5D8FC0), 0.50f),
-            night = LandSkyColors(Color(0xFFCFD3DE), Color(0xFF59658A), 0.50f),
-            lanes = listOf(Color(0xFF7A3F84), Color(0xFF1F5C99), Color(0xFF7F5612)),
+            morning = LandSkyColors.of(0xFFF3DCC0, 0xFFD98F4A, 0.50f),
+            afternoon = LandSkyColors.of(0xFFD5E2EE, 0xFF5D8FC0, 0.50f),
+            night = LandSkyColors.of(0xFFCFD3DE, 0xFF59658A, 0.50f),
+            lanes = listOf(Color(0xFF7A3F84), Color(0xFF1F5C99), Color(0xFF7A5210)),
             crest = Color(0xFFFBF8F1),
             ground = Color(0xFFF5F1E8),
             tint = 0.20f,
             cut = 0.62f,
             disc = Color(0xFFA8742A),
-            glow = Color(0xFFE79F45),
-            sunGlow = 0.34f,
-            moonGlow = 0.24f,
-            beadGlow = Color(0xFFDE9A33),
-            beadGlowAlpha = 0.60f,
+            sunGlow = Color(0xFFE79F45).copy(alpha = 0.34f),
+            moonGlow = Color(0xFFE79F45).copy(alpha = 0.24f),
+            beadGlow = Color(0xFFDE9A33).copy(alpha = 0.60f),
         )
 
         fun of(p: ThesisPalette): LandLook = if (p.isLight) Paper else Dark
@@ -92,6 +117,10 @@ data class LandLook(
         val beadLight = Color(0xFFFFF6DF)
         val beadBody = Color(0xFFE6BF76)
         val beadShade = Color(0xFF8D6426)
+
+        /** Not colours to look at: a mesh keeps its own inks under [mesh], and an edge is taken away from [solid] to nothing. */
+        val mesh = Color.White
+        val solid = Color.Black
     }
 }
 
@@ -155,7 +184,6 @@ object LandSize {
     val weekendDot: Dp = 1.3.dp
 
     // ---- Text
-    val arrow: Dp = 22.dp
     val bell: Dp = 18.dp
     val focus: Dp = 12.dp
 }
