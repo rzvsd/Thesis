@@ -24,12 +24,22 @@ internal data class OrbitPlace(val radius: Float, val angle: Float, val disc: Of
  * between things, and no ring is wider than [widest].
  */
 internal fun placeOrbit(area: Size, disc: Float, names: List<Size>, rings: List<Int>, middle: Size, gap: Float, widest: Float): List<OrbitPlace> {
+    // The smallest inner ring looks best; several long names on it need a wider one.
+    val tries = Inner.map { share -> place(area, disc, names, rings, middle, gap, widest, share) }
+    return (tries.firstOrNull { it.second == 0f } ?: tries.minBy { it.second }).first
+}
+
+/** The places with the inner ring at [share] of the outer one, and how much lies on something else. */
+private fun place(
+    area: Size, disc: Float, names: List<Size>, rings: List<Int>, middle: Size, gap: Float, widest: Float, share: Float,
+): Pair<List<OrbitPlace>, Float> {
     val centre = Offset(area.width / 2, area.height / 2)
     val outer = min(widest, min(area.width / 2 - disc - gap, area.height / 2 - disc - gap))
-    val inner = max(outer * INNER, middle.height / 2 + disc + gap)
+    val inner = max(outer * share, middle.height / 2 + disc + gap)
     val last = rings.max()
     val taken = mutableListOf(Rect(centre - Offset(middle.width / 2, middle.height / 2), middle))
-    return names.mapIndexed { i, name ->
+    var lost = 0f
+    val places = names.mapIndexed { i, name ->
         val radius = if (last == 0) max(inner, outer * ALONE) else inner + (outer - inner) * rings[i] / last
         val wanted = Angles[i % Angles.size]
         val best = candidates(wanted).flatMap { angle ->
@@ -39,21 +49,26 @@ internal fun placeOrbit(area: Size, disc: Float, names: List<Size>, rings: List<
                 val left = (at.x - name.width / 2).coerceIn(0f, max(0f, area.width - name.width))
                 val box = Rect(left, top, left + name.width, top + name.height)
                 val round = Rect(at, disc)
-                val lost = (taken.sumOf { (overlap(it.inflate(gap), box) + overlap(it.inflate(gap), round)).toDouble() }.toFloat() +
-                    max(0f, -top) * name.width + max(0f, box.bottom - area.height) * name.width)
+                val hidden = taken.sumOf { (overlap(it.inflate(gap), box) + overlap(it.inflate(gap), round)).toDouble() }.toFloat() +
+                    max(0f, -top) * name.width + max(0f, box.bottom - area.height) * name.width
                 val moved = abs(angle - wanted) + flipped * FLIP + abs(left - (at.x - name.width / 2)) / max(1f, name.width)
-                OrbitPlace(radius, angle, at, box) to lost * COLLISION + moved
+                Candidate(OrbitPlace(radius, angle, at, box), hidden, hidden * COLLISION + moved)
             }
-        }.minBy { it.second }.first
-        taken += best.name
-        taken += Rect(best.disc, disc)
-        best
+        }.minBy { it.cost }
+        lost += best.hidden
+        taken += best.place.name
+        taken += Rect(best.place.disc, disc)
+        best.place
     }
+    return places to lost
 }
+
+private class Candidate(val place: OrbitPlace, val hidden: Float, val cost: Float)
 
 /** Where the discs like to stand, so that four of them balance; then every place around the ring. */
 private val Angles = floatArrayOf(-2.42f, -0.52f, 2.6f, 0.72f)
-private const val INNER = 0.41f
+/** The inner ring as a share of the outer one. */
+private val Inner = floatArrayOf(0.41f, 0.55f, 0.7f)
 private const val ALONE = 0.7f
 private const val FLIP = 0.4f
 private const val COLLISION = 100f

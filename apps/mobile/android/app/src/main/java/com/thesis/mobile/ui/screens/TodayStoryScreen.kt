@@ -3,7 +3,9 @@ package com.thesis.mobile.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -36,6 +39,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +69,6 @@ import com.thesis.mobile.ui.today.StoryPage
 import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.story
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -119,12 +126,19 @@ private fun Story(
     fun go(to: Int) {
         if (to !in shown.indices) return
         scope.launch {
-            if (reduced) state.scrollToPage(to) else state.animateScrollToPage(to, animationSpec = ThesisMotion.handOpen())
+            if (reduced) {
+                state.scrollToPage(to)
+            } else {
+                // A tap on a moving page stops the pager first, which then starts to settle; this one comes after that.
+                if (state.isScrollInProgress) withFrameNanos { }
+                state.animateScrollToPage(to, animationSpec = ThesisMotion.handOpen())
+            }
             headlines[shown[to.coerceAtMost(shown.lastIndex)].kind.ordinal].requestFocus()
         }
     }
-    // A second tap while the page is still on its way goes one further.
-    val turn by rememberUpdatedState { by: Int -> go((if (state.isScrollInProgress) state.targetPage else state.currentPage) + by) }
+    // Pressed again while a page is still on its way, it goes one further.
+    fun turn(by: Int) = go((if (state.isScrollInProgress) state.targetPage else state.currentPage) + by)
+    val tap by rememberUpdatedState { left: Boolean, from: Int -> go(if (left) from - 1 else from + 1) }
 
     val close by rememberUpdatedState(onClose)
     val density = LocalDensity.current
@@ -140,7 +154,7 @@ private fun Story(
             StoryBar(pages.size, position, room, onClose)
             HorizontalPager(
                 state = state,
-                modifier = Modifier.pointerInput(Unit) { detectTapGestures { turn(if (it.x < size.width / 3f) -1 else 1) } },
+                modifier = Modifier.pointerInput(state) { detectPageTaps(state) { x, from -> tap(x < size.width / 3f, from) } },
                 // The page beside this one is ready before the finger asks for it.
                 beyondViewportPageCount = 1,
                 flingBehavior = PagerDefaults.flingBehavior(state, snapAnimationSpec = if (reduced) ThesisMotion.timed(true, 0) else ThesisMotion.handOpen()),
@@ -202,6 +216,35 @@ private fun Story(
 }
 
 private val StoryAtRest: () -> Float = { 0f }
+
+/**
+ * Taps on the pages, with the page each is meant for. People tap on fast, so a tap also counts while a page is still
+ * moving, when the pager itself would only take it as a hand that stops the page. Holding is not tapping.
+ */
+private suspend fun PointerInputScope.detectPageTaps(state: PagerState, onTap: (x: Float, from: Int) -> Unit) = awaitEachGesture {
+    val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val moving = state.isScrollInProgress
+    val from = if (moving) state.targetPage else state.currentPage
+    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        if (moving) {
+            upInPlace(first)
+        } else {
+            // Not when something on the page took it, such as the reminder.
+            awaitFirstDown()
+            waitForUpOrCancellation()
+        }
+    }
+    if (up != null) onTap(up.position.x, from)
+}
+
+/** The finger of [down] going up where it came down, whoever else has used the touch; null when it moved away. */
+private suspend fun AwaitPointerEventScope.upInPlace(down: PointerInputChange): PointerInputChange? {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return null
+        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return null
+        if (change.changedToUpIgnoreConsumed()) return change
+    }
+}
 
 /**
  * How far each page's drawing is, 0 to 1. A drawing plays once, when its page is first well in view, and is finished
