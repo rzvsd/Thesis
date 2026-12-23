@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.today
 
+import com.thesis.mobile.model.TodayCompanyView
 import com.thesis.mobile.model.TodayParser
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
@@ -89,6 +90,16 @@ class TodayPageTest {
         val withNews = page(view(listOf(down, company("AAPL", "Apple", news = news("news", "published news", "2026-12-22T15:00:00Z"))))).letter()
         assertEquals("Apple has news.", withNews.headline)
         assertEquals("Apple published news, today at 17:00. We could not check Coca Cola just now.", withNews.text())
+    }
+
+    @Test
+    fun anOldAnswerDoesNotSayThatNothingWasPublished() {
+        // The phone has what was read before, but today's reading failed: something may be out by now.
+        val old = TodayCompanyView("AAPL", "Apple", lastResults = Instant.parse("2026-10-28T20:00:00Z"), stale = true)
+        val all = view(listOf(company("KO", "Coca Cola")))
+        val letter = page(all.copy(companies = all.companies + old)).letter()
+        assertEquals("We could not check Apple just now.", letter.headline)
+        assertEquals(TodayPageCopy.TRY_AGAIN_LATER, letter.text())
     }
 
     @Test
