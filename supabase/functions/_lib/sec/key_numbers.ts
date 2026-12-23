@@ -34,7 +34,7 @@ export interface KeyNumbers {
   quarter: QuarterNumbers | null; // null when the newest report is an annual one
 }
 
-interface Fact {
+export interface Fact {
   start?: string;
   end: string;
   val: number;
@@ -99,30 +99,28 @@ function isFact(raw: unknown): raw is Fact {
     typeof f.accn === "string" && typeof f.form === "string" && typeof f.filed === "string";
 }
 
-function length(f: Fact): number {
+export function length(f: Fact): number {
   return f.start ? (Date.parse(f.end) - Date.parse(f.start)) / DAY : 0;
 }
-const isYear = (f: Fact) => length(f) >= 350 && length(f) <= 380;
+export const isYear = (f: Fact) => length(f) >= 350 && length(f) <= 380;
 const isQuarter = (f: Fact) => length(f) >= 80 && length(f) <= 100;
 
-class Reader {
+export class Reader {
   constructor(
     private taxonomy: Taxonomy,
-    private names: Record<Field, string[]>,
+    readonly names: Record<Field, string[]>,
     readonly currency: string,
   ) {}
 
-  // Facts of each concept of a field, best concept first.
-  private perConcept(field: Field, forms: RegExp): Fact[][] {
-    const unit = field === "eps_diluted" ? `${this.currency}/shares` : this.currency;
-    return this.names[field].map((name) => {
-      const facts = this.taxonomy[name]?.units?.[unit];
-      return Array.isArray(facts) ? facts.filter((f): f is Fact => isFact(f) && forms.test(f.form)) : [];
-    });
+  concept(name: string, forms: RegExp, unit = this.currency): Fact[] {
+    const facts = this.taxonomy[name]?.units?.[unit];
+    return Array.isArray(facts) ? facts.filter((f): f is Fact => isFact(f) && forms.test(f.form)) : [];
   }
 
+  // Facts of each concept of a field, best concept first.
   all(field: Field, forms: RegExp, fits: (f: Fact) => boolean): Fact[] {
-    return this.perConcept(field, forms).flat().filter(fits);
+    const unit = field === "eps_diluted" ? `${this.currency}/shares` : this.currency;
+    return this.names[field].flatMap((name) => this.concept(name, forms, unit)).filter(fits);
   }
 
   value(field: Field, forms: RegExp, fits: (f: Fact) => boolean): number | null {
@@ -135,7 +133,10 @@ class Reader {
   }
 }
 
-function pickReader(facts: Record<string, Taxonomy | undefined>): Reader | undefined {
+// The taxonomy and currency of the company's newest year. undefined: not the file we expect, or no year in it.
+export function readerOf(companyFacts: unknown): Reader | undefined {
+  const facts = (companyFacts as { facts?: Record<string, Taxonomy | undefined> } | null)?.facts;
+  if (!facts || typeof facts !== "object") return undefined;
   let best: { reader: Reader; end: string; count: number } | undefined;
   for (const [key, names] of [["us-gaap", GAAP], ["ifrs-full", IFRS]] as const) {
     const taxonomy = facts[key];
@@ -159,9 +160,7 @@ function pickReader(facts: Record<string, Taxonomy | undefined>): Reader | undef
 }
 
 export function keyNumbersFrom(companyFacts: unknown): KeyNumbers | null {
-  const facts = (companyFacts as { facts?: Record<string, Taxonomy | undefined> } | null)?.facts;
-  if (!facts || typeof facts !== "object") return null;
-  const reader = pickReader(facts);
+  const reader = readerOf(companyFacts);
   if (!reader) return null;
 
   const anchors = [...reader.all("revenue", ANNUAL, isYear), ...reader.all("net_income", ANNUAL, isYear)];
@@ -209,7 +208,7 @@ export function keyNumbersFrom(companyFacts: unknown): KeyNumbers | null {
   return { currency: reader.currency, years, quarter: newestQuarter(reader, newestEnd) };
 }
 
-function daysBetween(from: string, to: string): number {
+export function daysBetween(from: string, to: string): number {
   return (Date.parse(to) - Date.parse(from)) / DAY;
 }
 

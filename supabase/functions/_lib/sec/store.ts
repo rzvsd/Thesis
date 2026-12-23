@@ -2,6 +2,7 @@
 import { db, iso } from "../store/common.ts";
 import type { CompanyFiling } from "./filings.ts";
 import type { KeyNumbers } from "./key_numbers.ts";
+import type { SalesQuarter } from "./sales_quarters.ts";
 
 export interface CompanySecRow {
   ticker: string;
@@ -12,6 +13,8 @@ export interface CompanySecRow {
   keyNumbers: KeyNumbers | null;
   numbersAccession: string | null;
   numbersFetchedAt: string | null;
+  // Its sales by quarter, oldest first; empty when it gives none. Missing: the numbers were read before this was kept.
+  quarters?: SalesQuarter[];
   // When it published its results, newest first (results_dates.ts). null: read before this was kept.
   resultsDates: string[] | null;
 }
@@ -21,6 +24,18 @@ export interface CompanySecStore {
   // From the ticker registry. undefined: not a company Thesis knows. cik undefined: known, but not at the SEC.
   company(ticker: string): Promise<{ name: string; exchange: string; cik?: string } | undefined>;
   save(row: CompanySecRow): Promise<void>;
+}
+
+// The quarters lie inside the key_numbers column (jsonb), and only there: a row keeps them apart, so the answers that
+// send the key numbers stay as they are.
+export function numbersToJson(row: Pick<CompanySecRow, "keyNumbers" | "quarters">): string | null {
+  return row.keyNumbers ? JSON.stringify({ ...row.keyNumbers, quarters: row.quarters }) : null;
+}
+
+export function numbersFromJson(raw: unknown): Pick<CompanySecRow, "keyNumbers" | "quarters"> {
+  if (!raw || typeof raw !== "object") return { keyNumbers: null };
+  const { quarters, ...keyNumbers } = raw as KeyNumbers & { quarters?: unknown };
+  return { keyNumbers, ...(Array.isArray(quarters) ? { quarters: quarters as SalesQuarter[] } : {}) };
 }
 
 export const pgCompanySecStore: CompanySecStore = {
@@ -33,7 +48,7 @@ export const pgCompanySecStore: CompanySecStore = {
       companyName: String(row.company_name),
       filings: Array.isArray(row.filings) ? row.filings as CompanyFiling[] : [],
       filingsFetchedAt: iso(row.filings_fetched_at) ?? new Date(0).toISOString(),
-      keyNumbers: (row.key_numbers as KeyNumbers | null) ?? null,
+      ...numbersFromJson(row.key_numbers),
       numbersAccession: row.numbers_accession ? String(row.numbers_accession) : null,
       numbersFetchedAt: iso(row.numbers_fetched_at) ?? null,
       resultsDates: Array.isArray(row.results_dates) ? row.results_dates as string[] : null,
@@ -54,7 +69,7 @@ export const pgCompanySecStore: CompanySecStore = {
 
   async save(row) {
     // JSON goes in as text cast to jsonb: a jsonb parameter would be encoded twice (financials_store.ts).
-    const numbers = row.keyNumbers ? JSON.stringify(row.keyNumbers) : null;
+    const numbers = numbersToJson(row);
     const dates = row.resultsDates ? JSON.stringify(row.resultsDates) : null;
     await db()`
       insert into company_sec (ticker, cik, company_name, filings, filings_fetched_at, key_numbers,

@@ -58,6 +58,20 @@ Deno.test({
       };
       await pgCompanySecStore.save(full);
       assertEquals(await pgCompanySecStore.get("ZZSEC"), full);
+      const quarter = {
+        start: "2026-07-01",
+        end: "2026-09-30",
+        sales: 5,
+        year_ago: null,
+        year_ago_start: null,
+        year_ago_end: null,
+        filed: "2026-10-30",
+        tag: "Revenues",
+      };
+      for (const quarters of [[], [quarter]]) {
+        await pgCompanySecStore.save({ ...full, quarters });
+        assertEquals(await pgCompanySecStore.get("ZZSEC"), { ...full, quarters });
+      }
       // Read for somebody's screen is not told to the followers: due until the sweep says so, and again later.
       assertEquals((await pgFollowStore.dueTickers(now, 500)).includes("ZZSEC"), true);
       await pgFollowStore.markChecked("ZZSEC", now);

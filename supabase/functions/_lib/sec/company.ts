@@ -1,10 +1,12 @@
 // Reads a company from the SEC and keeps the shared copy fresh. Filings are read again after `maxAgeMs`; the numbers
-// (a large file) only when a new or corrected annual or quarterly report is out.
+// (a large file) only when a new or corrected annual or quarterly report is out, or once more when the copy is from
+// before the sales by quarter were kept.
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
 import { carriesNumbers, companyNameFrom, filingsFrom } from "./filings.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { resultsDatesFrom } from "./results_dates.ts";
+import { salesQuartersFrom } from "./sales_quarters.ts";
 import type { CompanySecRow, CompanySecStore } from "./store.ts";
 
 export interface CompanyDeps {
@@ -52,12 +54,17 @@ export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: numb
       keyNumbers: cached?.keyNumbers ?? null,
       numbersAccession: cached?.numbersAccession ?? null,
       numbersFetchedAt: cached?.numbersFetchedAt ?? null,
+      ...(cached?.quarters ? { quarters: cached.quarters } : {}),
       resultsDates: resultsDatesFrom(submissions),
     };
     const report = filings.find((f) => carriesNumbers(f.form));
     if (numbersNeeded(row, report, nowMs)) {
       try {
-        row.keyNumbers = keyNumbersFrom(await d.sec.companyFacts(cik)) ?? row.keyNumbers;
+        const facts = await d.sec.companyFacts(cik);
+        const numbers = keyNumbersFrom(facts);
+        row.keyNumbers = numbers ?? row.keyNumbers;
+        // Empty is an answer too: it is not asked for again until the next report.
+        row.quarters = numbers ? salesQuartersFrom(facts) : row.quarters ?? [];
         row.numbersAccession = report?.accession ?? null;
         row.numbersFetchedAt = fetchedAt;
       } catch (err) {
@@ -83,6 +90,7 @@ function numbersNeeded(
   nowMs: number,
 ): boolean {
   if (!row.numbersFetchedAt) return true;
+  if (row.keyNumbers && !row.quarters) return true;
   if (!report) return false;
   if (report.accession !== row.numbersAccession) return true;
   // Read within a day of the report: read once more after that day.

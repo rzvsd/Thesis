@@ -31,12 +31,15 @@ const TIME_BUDGET_MS = 30_000;
 // Two requests per company at most, so this stays well under the SEC's 10 a second.
 const PAUSE_MS = 250;
 const MAX_FAILURES_IN_A_ROW = 5;
+// The numbers file is megabytes and a call may use about two seconds of processor time. On a busy day, or after an
+// update that needs every company's numbers again, the rest waits for the next call.
+const MAX_NUMBERS_READ = 8;
 
 export interface SweepResult {
   companies: number;
   unavailable: number;
   alerts: number;
-  // Companies were left over (time or batch size): call again.
+  // Companies were left over (time, batch size or numbers read): call again.
   more: boolean;
 }
 
@@ -49,13 +52,25 @@ export async function sweepFilings(d: SweepDeps): Promise<SweepResult> {
   const batch = tickers.slice(0, SWEEP_BATCH);
   const out: SweepResult = { companies: 0, unavailable: 0, alerts: 0, more: tickers.length > SWEEP_BATCH };
   let failuresInARow = 0;
+  let numbersRead = 0;
+  const reading: CompanyDeps = {
+    store: d.store,
+    now: d.now,
+    sec: {
+      submissions: (cik) => d.sec.submissions(cik),
+      companyFacts: (cik) => {
+        numbersRead += 1;
+        return d.sec.companyFacts(cik);
+      },
+    },
+  };
   for (const ticker of batch) {
-    if (d.now().getTime() - started > TIME_BUDGET_MS) {
+    if (d.now().getTime() - started > TIME_BUDGET_MS || numbersRead >= MAX_NUMBERS_READ) {
       out.more = true;
       break;
     }
     try {
-      const company = await readCompany(d, ticker, REREAD_AFTER_MS);
+      const company = await readCompany(reading, ticker, REREAD_AFTER_MS);
       if (company.kind === "unknown" || !company.row || company.stale) {
         out.unavailable += 1;
         failuresInARow = company.kind === "found" && company.stale ? failuresInARow + 1 : 0;
