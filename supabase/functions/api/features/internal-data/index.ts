@@ -49,6 +49,12 @@ import {
 import { postgresJobsStore } from "../../../_lib/jobs/store.ts";
 import { appendAuditEvent } from "../../../_lib/store/reports.ts";
 import { ingestPrices, listPriceTickers } from "../../../_lib/evaluators/prices.ts";
+import {
+  type FundClosesDeps,
+  ingestFundCloses,
+  listFundCloses,
+  postgresFundClosesStore,
+} from "../../../_lib/evaluators/fund_closes.ts";
 import { refreshResearchState } from "../../../_lib/evaluators/research_state.ts";
 import type { EvalMeta, EvalResult } from "../../../_lib/evaluators/result.ts";
 import { PostgresEvaluatorStore } from "../../../_lib/evaluators/store_pg.ts";
@@ -155,6 +161,18 @@ export function setTickerRegistryDeps(next: TickerRegistryDeps | undefined): voi
   registryBuiltFor = undefined;
 }
 
+// Fund closes from IEX's files: its own small store. db() is read on each call, so a new client is picked up.
+let currentFundCloses: FundClosesDeps | undefined;
+
+function fundClosesDeps(): FundClosesDeps {
+  return currentFundCloses ?? { store: postgresFundClosesStore(db()), now: () => new Date() };
+}
+
+// Tests swap in a memory store. Pass undefined to go back to the real one.
+export function setFundClosesDeps(next: FundClosesDeps | undefined): void {
+  currentFundCloses = next;
+}
+
 // Tests swap in memory stores. Pass undefined to go back to the real ones.
 export function setPulseDeps(next: PulseDeps | undefined): void {
   currentPulse = next;
@@ -227,6 +245,23 @@ export const feature: FeatureModule = {
     post("/internal/calendar/sync", syncCalendar),
     get("/internal/data/price-tickers", (d) => listPriceTickers(d)),
     post("/internal/data/prices/ingest", ingestPrices),
+    // Fund closes from IEX's free files (jobs/data/run_iex.py stores them, the daily job reads them for the Pulse).
+    {
+      method: "GET",
+      path: "/internal/data/fund-closes",
+      auth: "internal",
+      handler: async (ctx) => respond(await listFundCloses(fundClosesDeps(), ctx.url.searchParams)),
+    },
+    {
+      method: "POST",
+      path: "/internal/data/fund-closes/ingest",
+      auth: "internal",
+      handler: async (ctx) => {
+        const parsed = await readBody(ctx.req);
+        if (!parsed.ok) return parsed.res;
+        return respond(await ingestFundCloses(fundClosesDeps(), parsed.body));
+      },
+    },
     // Headlines the news job read; the Pulse job reads its window back (audit NG8).
     post("/internal/news/ingest", ingestNews),
     get("/internal/news", listNews),

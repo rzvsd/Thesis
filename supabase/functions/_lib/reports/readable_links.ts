@@ -1,7 +1,9 @@
 // Links a reader can open. Stored reports name the address the data was read from, and for some sources that is a
 // machine address: it opens as raw data in a browser (phone test, 2026-12-23: the SEC source of the Pulse). What is
 // stored stays as it is; a report on its way to a reader gets the page of the same source for people.
+import { fundPricesOn } from "../store/fund_prices.ts";
 import type { ArtifactReader } from "./artifacts.ts";
+import { withoutFunds } from "./fund_rows.ts";
 
 const LINK_FIELDS = new Set(["url", "source_url"]);
 
@@ -76,5 +78,8 @@ export function withReadableLinks(body: unknown): unknown {
 
 /** Reads a stored report for a reader (app, web page, PDF), never for a job that works with its sources. */
 export function forReaders(read: ArtifactReader): ArtifactReader {
-  return async (artifactKey) => withReadableLinks(await read(artifactKey));
+  return async (artifactKey) => {
+    const body = await read(artifactKey);
+    return withReadableLinks(fundPricesOn() ? body : withoutFunds(body));
+  };
 }

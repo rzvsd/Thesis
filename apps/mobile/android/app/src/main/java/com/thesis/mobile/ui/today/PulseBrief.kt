@@ -54,6 +54,8 @@ data class PulseChapter(
     val partial: Boolean = false,
     val paragraphs: List<Paragraph> = emptyList(),
     val tape: List<TapeLine> = emptyList(),
+    /** The credit line the owner of the fund prices asks for, with a link to its terms (Markets chapter). */
+    val credit: SourceRef? = null,
     val names: List<NameMention> = emptyList(),
     val items: List<String> = emptyList(),
     /** Headlines: the one the chapter headline quotes ([title]) is [leadHeadline]; the rest are rows. */
@@ -140,6 +142,7 @@ data class PulseBrief(
             appendLine("${(i + 1).toString().padStart(2, '0')} ${c.label}")
             appendLine(c.title)
             c.tape.forEach { appendLine("${it.name}\t${it.level}\t${it.delta}") }
+            c.credit?.let { appendLine("${it.label} (${it.url})") }
             c.paragraphs.forEach { appendLine(it.text) }
             c.names.forEach { appendLine(PulseText.tickerLine(it.ticker, it.sentence)) }
             c.items.forEach { appendLine("· $it") }
@@ -206,8 +209,10 @@ data class PulseBrief(
                     label = TodayCopy.CHAPTER_MARKETS,
                     title = story.firstOrNull() ?: TodayCopy.marketsFallback(tapeLines.size),
                     partial = isPartial(tapeSection) || pulse.tape?.coverageState?.lowercase() == "partial",
-                    paragraphs = story.drop(1).take(2).map { Paragraph("", it) },
+                    // Funds, sectors, gold and oil, yields, the dollar and the stress index: one sentence each.
+                    paragraphs = story.drop(1).take(5).map { Paragraph("", it) },
                     tape = tapeLines,
+                    credit = TapeModel.credit(tapeLines),
                 )
             } else {
                 null

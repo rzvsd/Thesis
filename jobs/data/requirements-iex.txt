@@ -1,0 +1,2 @@
+# For jobs/data/run_iex.py only: unpacks the 8 to 24 GB files of IEX more than twice as fast as Python's own zlib.
+isal==1.9.1

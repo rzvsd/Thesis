@@ -30,6 +30,27 @@ class TapeAndTextTest {
         ),
     )
 
+    /** SPY as the server sends it: a fund, priced from IEX's free files. */
+    private val spy = move("SPY", "SPY, 500 large US companies", MarketTapeFamily.CoreIndex, 728.62, 2.18, 0.3001, "usd").copy(
+        sourceName = "Data provided for free by IEX", sourceUrl = "https://www.iex.io/legal/hist-data-terms",
+    )
+
+    @Test
+    fun aFundIsNamedAsAFundAndIexIsCreditedWhereverItsPriceIs() {
+        val funds = tape.copy(indices = listOf(spy))
+        val line = TapeModel.lines(funds).first()
+        assertEquals("SPY, 500 large US companies", line.name)
+        assertEquals("$728.62", line.level)
+        assertEquals("+2.18 · +0.3%", line.delta)
+        val credit = TapeModel.credit(TapeModel.lines(funds))
+        assertEquals("Data provided for free by IEX", credit?.label)
+        assertEquals("https://www.iex.io/legal/hist-data-terms", credit?.url)
+        assertEquals("Data provided for free by IEX\thttps://www.iex.io/legal/hist-data-terms", TapeModel.tsv(funds).lines().last())
+        // Without a price from IEX there is nobody to credit.
+        assertEquals(null, TapeModel.credit(TapeModel.lines(tape)))
+        assertEquals(7, TapeModel.tsv(tape).lines().size)
+    }
+
     @Test
     fun indicesAndCommoditiesAreTonedBySignTheRestStayNeutral() {
         val byId = TapeModel.lines(tape).associateBy { it.id }

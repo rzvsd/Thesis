@@ -132,6 +132,13 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
     what the US offices publish themselves: the Treasury's 2 and 10 year yields, the Federal Reserve's broad dollar index
     (H.10, weekly) and the OFR Financial Stress Index (0 is normal, two days behind), which stands in for the VIX. The rest is
     named as left out.
+  - Fund prices from IEX (owner, 2026-12-23, "Go on without asking IEX"): SPY, QQQ, DIA, IWM, GLD, USO and the eleven
+    sector funds stand in for the share indices, gold, oil and the sectors. They come from the free day files of the IEX
+    exchange (HIST), read by a job on GitHub each night (`jobs/data/run_iex.py`) and kept in `app.fund_closes_daily`.
+    Always shown per fund, never as an index or a mix of our own, and always with "Data provided for free by IEX" and a
+    link to its terms. IEX could still object, so one switch takes them out: the api secret `IEX_FUNDS=off`
+    (`_lib/store/fund_prices.ts`) stops the job, new issues and the funds in stored issues at once. So a sentence that
+    rests on a fund price must name its symbol, IEX or "US shares" (`_lib/reports/fund_rows.ts` finds them that way).
   - The daily job reads real numbers since 2026-12-23 (`THESIS_DATA_LIVE=true`). An issue made of them has its own words
     (`_lib/evaluators/pulse/official_editorial.ts`) and is never compared with an older one, which holds made-up numbers.
   - The earnings calendar (Yahoo, personal use only): off in live mode until there is a source with display rights and

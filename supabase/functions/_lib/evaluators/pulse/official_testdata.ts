@@ -67,6 +67,63 @@ export function officialTape(rows: Rows): MarketTapePack {
   } as unknown as MarketTapePack;
 }
 
+const FUNDS = {
+  SPY: ["SPY, 500 large US companies", "core_index"],
+  QQQ: ["QQQ, mostly technology", "core_index"],
+  GLD: ["GLD, gold", "commodity"],
+  USO: ["USO, oil", "commodity"],
+  XLE: ["XLE, energy", "sector"],
+  XLU: ["XLU, utilities", "sector"],
+} as const;
+
+/** The tape above with IEX's fund prices added, as jobs/data/fund_tape.py does it. */
+export function fundTape(funds: Partial<Record<keyof typeof FUNDS, Row>>, rows: Rows = ROWS): MarketTapePack {
+  const tape = officialTape(rows);
+  const moves = Object.entries(funds).map(([id, [value, previous, period]]) => {
+    const [label, family] = FUNDS[id as keyof typeof FUNDS];
+    const change = Number((value - previous).toFixed(4));
+    return {
+      ...tape.cross_asset[0],
+      instrument_id: id,
+      label,
+      family,
+      period,
+      value,
+      previous_value: previous,
+      daily_change: change,
+      daily_change_pct: (change / previous) * 100,
+      unit: "usd",
+      direction: change > 0 ? "up" : change < 0 ? "down" : "flat",
+      retrieval: {
+        source: {
+          source_id: "IEX_HIST",
+          source_family: "iex",
+          source_name: "Data provided for free by IEX",
+          source_url: "https://www.iex.io/legal/hist-data-terms",
+          agency: "Investors Exchange (IEX)",
+        },
+        retrieved_at: "2026-12-23T12:00:00.000Z",
+        retrieval_status: "fresh",
+      },
+    };
+  }) as MarketTapePack["indices"];
+  const of = (family: string) => moves.filter((move) => move.family === family);
+  return {
+    ...tape,
+    summary: "SPY, a fund of 500 large US companies, moved on 22 December. " +
+      "Of the 11 sector funds, energy (XLE) did best and utilities (XLU) did worst. " + tape.summary,
+    indices: of("core_index"),
+    cross_asset: [...tape.cross_asset, ...of("commodity")],
+    retrievals: [...tape.retrievals, ...moves.map((move) => move.retrieval!)],
+    sector_leadership: {
+      basket_id: "sector_funds",
+      leaders: of("sector").slice(0, 1),
+      laggards: of("sector").slice(1),
+      notable: false,
+    },
+  };
+}
+
 /** The made-up tape of the test mode, which names FRED. */
 export function testTape(): MarketTapePack {
   const tape = structuredClone(officialTape(ROWS));

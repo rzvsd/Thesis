@@ -5,12 +5,14 @@ import { dayWords } from "./official_editorial.ts";
 
 // A row of the official tape as a source quotes it: the level, how far it moved and the day it is from.
 function officialExcerpt(entry: MarketTapePack["cross_asset"][number]): string {
-  const percent = entry.unit === "percent" ? "%" : "";
-  const step = entry.family === "currency" && typeof entry.daily_change_pct === "number"
+  const [dollars, percent] = entry.unit === "usd" ? ["$", ""] : ["", entry.unit === "percent" ? "%" : ""];
+  const step = (entry.family === "currency" || dollars) && typeof entry.daily_change_pct === "number"
     ? `${Math.abs(entry.daily_change_pct).toFixed(2)}%`
     : `${Math.abs(entry.daily_change ?? 0).toFixed(2)}${percent ? " points" : ""}`;
   const moved = entry.direction === "flat" ? "unchanged" : `${entry.direction} ${step}`;
-  return `${entry.label}: ${entry.value?.toFixed(2)}${percent}, ${moved} (${dayWords(entry.period)})`;
+  return `${entry.label}: ${dollars}${entry.value?.toFixed(2)}${percent}, ${moved} (${
+    dayWords(entry.period)
+  })`;
 }
 
 export function summarizeMarketTape(pack: MarketTapePack): string {
