@@ -8,6 +8,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /*
  * What this phone remembers for the Today page: when you last looked and what was there, the sales you have seen, and
@@ -26,7 +27,7 @@ data class TodayNote(val text: String, val changedOn: LocalDate?)
 data class TodayMemory(
     /** When your visit before this one ended; null on the first one. Stays the same during a visit. */
     val lookedAt: Instant? = null,
-    /** The news that was on the page then ([newsKey]). */
+    /** The news that was on the page then ([newsKey]), and a mark for each company that was on it ([readKey]). */
     val seenNews: Set<String> = emptySet(),
     val seenSales: Map<String, SeenSales> = emptyMap(),
     val guesses: List<TodayGuess> = emptyList(),
@@ -34,8 +35,13 @@ data class TodayMemory(
     val notes: Map<String, TodayNote> = emptyMap(),
 ) {
     /** Published since you last looked. False on the first visit: then nothing is "new to you". */
-    fun isUnseen(company: TodayCompanyView, news: TodayNewsView): Boolean =
-        lookedAt != null && newsKey(company.ticker, news) !in seenNews
+    fun isUnseen(company: TodayCompanyView, news: TodayNewsView): Boolean {
+        val looked = lookedAt ?: return false
+        if (newsKey(company.ticker, news) in seenNews) return false
+        // News can reach the page a day late, so its time alone does not decide. But a company that was not on the page
+        // then (you have just added it) brings a week of old news that is not new.
+        return readKey(company.ticker) in seenNews || news.at > looked
+    }
 
     /** The guess on the quarter that ends around [end]; the end of a coming quarter is worked out and can be days off. */
     fun guess(ticker: String, end: LocalDate): TodayGuess? =
@@ -54,22 +60,30 @@ data class TodayMemory(
     fun salesAreNew(company: TodayCompanyView): Boolean {
         val end = company.sales?.last?.end ?: return false
         val seen = seenSales[company.ticker] ?: return false
-        return end > seen.end
+        return isLater(end, seen.end)
     }
 
-    /** The day [company]'s newest sales came to you: the day you first saw them, else the day they were filed. */
+    /**
+     * The day [company]'s newest sales came to you: the day you first saw them, else the day they were filed. After a
+     * long absence sales that are weeks old are not an event any more, unless you made a guess on them.
+     */
     fun salesSince(company: TodayCompanyView, today: LocalDate): LocalDate? {
         val last = company.sales?.last ?: return null
         val seen = seenSales[company.ticker]
+        val isOld = last.filed != null && ChronoUnit.DAYS.between(last.filed, today) > OLD_SALES_DAYS
         return when {
             seen == null -> last.filed
-            last.end > seen.end -> today
-            else -> seen.on
+            !isLater(last.end, seen.end) -> seen.on
+            isOld && guess(company.ticker, last.end) == null -> last.filed
+            else -> today
         }
     }
 
-    fun salesSeen(ticker: String, end: LocalDate, today: LocalDate): TodayMemory =
-        copy(seenSales = seenSales + (ticker to SeenSales(end, today)))
+    /** Keeps the first day: seeing the same sales again changes nothing. */
+    fun salesSeen(ticker: String, end: LocalDate, today: LocalDate): TodayMemory {
+        val seen = seenSales[ticker]
+        return if (seen != null && !isLater(end, seen.end)) this else copy(seenSales = seenSales + (ticker to SeenSales(end, today)))
+    }
 
     /**
      * After [view] arrived: a company seen for the first time starts with the sales it has, and what belongs to a
@@ -88,18 +102,28 @@ data class TodayMemory(
 
     /** The memory a visit starts with: [saved] is what the last one left behind. A short break is the same visit. */
     fun visit(saved: TodayMemory, leftAt: Instant?, now: Instant): TodayMemory =
-        if (leftAt != null && Duration.between(leftAt, now) < SAME_VISIT) this else copy(lookedAt = saved.lookedAt, seenNews = saved.seenNews)
+        if (leftAt != null && Duration.between(leftAt, now).abs() < SAME_VISIT) this else copy(lookedAt = saved.lookedAt, seenNews = saved.seenNews)
 
     /** What a visit that ends at [now] leaves behind for the next one. */
     fun left(view: TodayView?, now: Instant): TodayMemory =
         if (view == null) this
-        else copy(lookedAt = now, seenNews = view.companies.flatMap { c -> c.news.map { newsKey(c.ticker, it) } }.toSet())
+        else copy(
+            lookedAt = now,
+            seenNews = view.companies.filter { !it.pending }.flatMap { c -> c.news.map { newsKey(c.ticker, it) } + readKey(c.ticker) }.toSet(),
+        )
 
     companion object {
         private const val SAME_QUARTER_DAYS = 45L
+        /** Sales filed longer ago than this do not "arrive" any more. */
+        private const val OLD_SALES_DAYS = 45L
         private val SAME_VISIT: Duration = Duration.ofMinutes(30)
 
         fun newsKey(ticker: String, news: TodayNewsView): String = "$ticker|${news.at.toEpochMilli()}"
+
+        private fun readKey(ticker: String): String = "$ticker|"
+
+        /** A later quarter, not the same one with its last day corrected. */
+        private fun isLater(end: LocalDate, than: LocalDate): Boolean = ChronoUnit.DAYS.between(than, end) > SAME_QUARTER_DAYS
     }
 }
 
@@ -107,14 +131,18 @@ data class TodayMemory(
 enum class GuessResult { Right, Wrong, Same, NotComparable }
 
 object TodayGuesses {
-    /** Closer to the number it was compared with than this, in points, is "about the same": neither right nor wrong. */
-    private const val SAME = 1.0
+    /** Closer to the number it was compared with than this, in tenths of a point, is "about the same". */
+    private const val SAME_TENTHS = 10L
 
     /** [growth] is what the quarter turned out to be; null when its days do not match the year before. */
-    fun settle(guess: TodayGuess, growth: Double?): GuessResult = when {
-        growth == null -> GuessResult.NotComparable
-        abs(growth - guess.baseline) < SAME -> GuessResult.Same
-        (growth > guess.baseline) == guess.more -> GuessResult.Right
-        else -> GuessResult.Wrong
+    fun settle(guess: TodayGuess, growth: Double?): GuessResult {
+        if (growth == null) return GuessResult.NotComparable
+        // In whole tenths: 8.2 against 7.2 is one point, which a plain subtraction makes 0.9999999999999991.
+        val apart = ((growth - guess.baseline) * 10).roundToLong()
+        return when {
+            abs(apart) < SAME_TENTHS -> GuessResult.Same
+            (apart > 0) == guess.more -> GuessResult.Right
+            else -> GuessResult.Wrong
+        }
     }
 }

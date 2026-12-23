@@ -1,6 +1,9 @@
 package com.thesis.mobile.ui.today
 
 import com.thesis.mobile.model.TodayCompanyView
+import com.thesis.mobile.model.TodayNewsView
+import com.thesis.mobile.model.TodayNextQuarterView
+import com.thesis.mobile.model.TodayNextResults
 import com.thesis.mobile.model.TodayQuarterView
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.copy.TodayCardCopy
@@ -10,6 +13,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /*
  * The company cards of Today: one unfinished line each ("Sales, Oct to Dec: ____"), filled in when the report with
@@ -75,6 +79,8 @@ data class CompanyCard(
     val next: String,
     /** The results announcement or the newest filing, at the SEC. */
     val link: String?,
+    /** What the card tells is in [link], so reading it matters more than a reminder. */
+    val linkFirst: Boolean,
     /** The reminder this card offers; null when there is no date after today. */
     val reminder: TodayReminder?,
     // ----
@@ -103,7 +109,7 @@ internal class TodayCompanies(
     fun cards(): List<CompanyCard> = ordered.map(::card)
 
     /** News of today or yesterday. */
-    private fun recent(news: com.thesis.mobile.model.TodayNewsView): Boolean = daysAgo(news.at) <= 1L
+    private fun recent(news: TodayNewsView): Boolean = daysAgo(news.at) <= 1L
 
     fun stateOf(c: TodayCompanyView): CardState {
         val sales = c.sales
@@ -112,7 +118,8 @@ internal class TodayCompanies(
             c.pending -> CardState.Reading
             sales?.last == null -> CardState.NoSales
             sales.awaiting -> CardState.Awaiting
-            arrived != null && ChronoUnit.DAYS.between(arrived, today) in 0..ARRIVED_DAYS -> CardState.Arrived
+            // The SEC's day can be ahead of the reader's: then it is negative, and still just arrived.
+            arrived != null && ChronoUnit.DAYS.between(arrived, today) <= ARRIVED_DAYS -> CardState.Arrived
             else -> CardState.Waiting
         }
     }
@@ -133,15 +140,20 @@ internal class TodayCompanies(
             CardState.Waiting, CardState.Awaiting -> next?.let { SalesLine(TodayCardCopy.sales(months(it.start, it.end)), null) }
             CardState.Reading, CardState.NoSales -> null
         }
-        val yearAgo = (if (state == CardState.Arrived) last?.yearAgo else next?.yearAgo)?.takeIf { it > 0 }
+        val yearAgo = when (state) {
+            CardState.Arrived -> last?.yearAgo
+            CardState.Waiting, CardState.Awaiting -> next?.yearAgo
+            CardState.Reading, CardState.NoSales -> null
+        }?.takeIf { it > 0 }
         val under = when {
             state == CardState.Reading -> TodayPageCopy.CARD_READING
             state == CardState.Arrived && yearAgo != null -> TodayCardCopy.yearEarlier(money(yearAgo))
-            state == CardState.Awaiting && out != null -> TodayCardCopy.outOn(TodayPageCopy.dayMonth(out))
+            state == CardState.Awaiting -> out?.let { TodayCardCopy.outOn(TodayPageCopy.dayMonth(it)) } ?: TodayCardCopy.RESULTS_OUT
             newest != null && daysAgo(newest.at) <= 0 -> TodayPageCopy.NEWS_TODAY
             newest != null && daysAgo(newest.at) == 1L -> TodayPageCopy.NEWS_YESTERDAY
             state == CardState.Waiting && yearAgo != null -> TodayCardCopy.yearEarlier(money(yearAgo))
             newest != null -> TodayPageCopy.newsOn(fmt.shortDate(newest.at.atZone(zone).toLocalDate()))
+            c.stale -> TodayCardCopy.NOT_CHECKED
             else -> TodayPageCopy.NOTHING_NEW
         }
         val justOut = state == CardState.Arrived || state == CardState.Awaiting
@@ -170,27 +182,40 @@ internal class TodayCompanies(
             countIsWord = count != null && count.any { !it.isDigit() },
             line = line,
             under = under,
-            lead = lead(c, last),
+            lead = lead(c, state),
             bars = last?.let { q -> bars(q, ::money) } ?: yearBars(c),
-            guess = if (state == CardState.Waiting && days != 0L) guess(c, due?.date, due?.confirmed == true) else null,
-            outcome = outcome(c, state, out),
+            guess = if (state == CardState.Waiting && days != 0L) guess(c, due) else null,
+            outcome = outcome(c, state, out, days),
             note = memory.notes[c.ticker]?.takeIf { it.text.isNotBlank() }?.let { CardText(TodayCardCopy.note(it.changedOn?.let(TodayPageCopy::dayMonth)), it.text.trim()) },
-            next = due?.let { TodayPageCopy.next(TodayPageCopy.longDay(it.date), it.confirmed) } ?: TodayPageCopy.NEXT_UNKNOWN,
+            next = when {
+                due == null -> TodayPageCopy.NEXT_UNKNOWN
+                days == 0L -> TodayCardCopy.dueToday(due.confirmed)
+                else -> TodayPageCopy.next(TodayPageCopy.longDay(due.date), due.confirmed)
+            },
             link = if (justOut) c.resultsUrl ?: newest?.url else newest?.url,
+            linkFirst = justOut || leadNews(c, state) != null,
             reminder = reminderOf(c)?.takeIf { it.day > today },
             engrave = last?.end?.takeIf { state == CardState.Arrived && memory.salesAreNew(c) },
-            spoken = spoken(c, state, days, due?.date, line, under, yearAgo?.let(::money)),
+            spoken = spoken(c, state, due, line, under, yearAgo?.let(::money)),
         )
     }
 
+    /** The news an opened card starts with: fresh and not the results, or anything when it has no sales to tell. */
+    private fun leadNews(c: TodayCompanyView, state: CardState): TodayNewsView? = c.news.firstOrNull()?.takeIf {
+        state != CardState.Reading && state != CardState.Arrived &&
+            (c.sales?.last == null || (!it.isResults && daysAgo(it.at) <= NEWS_LEAD_DAYS))
+    }
+
     /** The first sentence of an opened card: what happened, or how its sales went. */
-    private fun lead(c: TodayCompanyView, last: TodayQuarterView?): String {
-        val newest = c.news.firstOrNull()
+    private fun lead(c: TodayCompanyView, state: CardState): String {
+        val news = leadNews(c, state)
+        val last = c.sales?.last
         return when {
-            c.pending -> TodayPageCopy.CARD_READING + "."
-            newest != null && !newest.isResults && daysAgo(newest.at) <= NEWS_LEAD_DAYS -> TodayCardCopy.itDid(whenAt(newest.at), newest.did)
+            state == CardState.Reading -> TodayPageCopy.CARD_READING + "."
+            news != null -> TodayCardCopy.itDid(whenAt(news.at), news.did)
             last?.growth != null -> TodayCardCopy.grew(last.growth)
-            last != null -> TodayCardCopy.sold(Fmt.money(last.sales, c.sales?.currency ?: "USD"), months(last.start, last.end))
+            last != null -> TodayCardCopy.sold(Fmt.money(last.sales, c.sales.currency), months(last.start, last.end))
+            c.stale -> TodayCardCopy.COULD_NOT_READ
             c.lastResults != null -> TodayPageCopy.nothingSince(TodayPageCopy.dayMonth(c.lastResults.atZone(zone).toLocalDate()))
             else -> TodayPageCopy.NOTHING_THIS_WEEK
         }
@@ -212,9 +237,11 @@ internal class TodayCompanies(
         }
     }
 
-    private fun guess(c: TodayCompanyView, due: LocalDate?, confirmed: Boolean): GuessCard? {
+    private fun guess(c: TodayCompanyView, due: TodayNextResults?): GuessCard? {
         val next = c.sales?.next?.takeIf { (it.yearAgo ?: 0.0) > 0 } ?: return null
         val saved = memory.guess(c.ticker, next.end)
+        // A guess that nobody can check is not offered.
+        if (saved == null && !isComparable(next)) return null
         val baseline = saved?.baseline ?: c.sales.last?.growth ?: return null
         return GuessCard(
             question = TodayCardCopy.question(baseline),
@@ -222,8 +249,8 @@ internal class TodayCompanies(
             less = TodayCardCopy.less(baseline),
             picked = saved?.more,
             how = when {
-                saved != null -> TodayCardCopy.saved(due?.let(TodayPageCopy::dayMonth), confirmed)
-                due != null -> TodayCardCopy.whenResults(TodayPageCopy.longDay(due), confirmed)
+                saved != null -> TodayCardCopy.saved(due?.let { TodayPageCopy.dayMonth(it.date) }, due?.confirmed == true)
+                due != null -> TodayCardCopy.whenResults(TodayPageCopy.longDay(due.date), due.confirmed)
                 else -> TodayCardCopy.WHEN_UNKNOWN
             },
             quarterEnd = next.end,
@@ -231,28 +258,65 @@ internal class TodayCompanies(
         )
     }
 
-    private fun outcome(c: TodayCompanyView, state: CardState, out: LocalDate?): CardText? {
-        if (state == CardState.Awaiting) {
-            return CardText(TodayCardCopy.resultsCameOut(out?.let(TodayPageCopy::dayMonth)), TodayCardCopy.WAITING_FOR_REPORT)
-        }
-        val last = c.sales?.last?.takeIf { state == CardState.Arrived } ?: return null
-        val guess = memory.guess(c.ticker, last.end)
-            ?: return last.growth?.let { CardText(TodayCardCopy.NO_GUESS, TodayCardCopy.NO_GUESS_HOW) }
-        val result = TodayGuesses.settle(guess, last.growth)
-        return CardText(TodayCardCopy.expected(guess.more, guess.baseline, last.growth), TodayCardCopy.verdict(result))
+    /** As many days as the same months a year earlier, give or take a leap day. A 14th week makes sales look bigger. */
+    private fun isComparable(next: TodayNextQuarterView): Boolean {
+        val start = next.yearAgoStart ?: return true
+        val end = next.yearAgoEnd ?: return true
+        return abs(ChronoUnit.DAYS.between(next.start, next.end) - ChronoUnit.DAYS.between(start, end)) <= SAME_LENGTH_DAYS
     }
 
-    private fun spoken(c: TodayCompanyView, state: CardState, days: Long?, due: LocalDate?, line: SalesLine?, under: String, yearAgo: String?): String =
-        listOfNotNull(
+    private fun outcome(c: TodayCompanyView, state: CardState, out: LocalDate?, days: Long?): CardText? {
+        val last = c.sales?.last
+        val next = c.sales?.next
+        return when (state) {
+            CardState.Awaiting -> {
+                val guess = next?.let { memory.guess(c.ticker, it.end) }
+                CardText(
+                    TodayCardCopy.resultsCameOut(out?.let(TodayPageCopy::dayMonth)),
+                    if (guess == null) TodayCardCopy.WAITING_FOR_REPORT else TodayCardCopy.waitingWithGuess(guess.more, guess.baseline),
+                )
+            }
+            CardState.Arrived -> {
+                val guess = memory.guess(c.ticker, last!!.end)
+                if (guess == null) {
+                    last.growth?.let { CardText(TodayCardCopy.NO_GUESS, TodayCardCopy.noGuess(growthBefore(c), it)) }
+                } else {
+                    CardText(
+                        TodayCardCopy.expected(guess.more, guess.baseline, last.growth),
+                        TodayCardCopy.verdict(TodayGuesses.settle(guess, last.growth)),
+                    )
+                }
+            }
+            // Everything a guess needs is there, only the weeks do not match: say why this card has none.
+            CardState.Waiting -> CardText(TodayCardCopy.NO_GUESS_POSSIBLE, TodayCardCopy.NO_GUESS_POSSIBLE_HOW).takeIf {
+                days != 0L && last?.growth != null && next != null && (next.yearAgo ?: 0.0) > 0 && !isComparable(next) &&
+                    memory.guess(c.ticker, next.end) == null
+            }
+            CardState.Reading, CardState.NoSales -> null
+        }
+    }
+
+    /** The growth of the quarter before the newest one. */
+    private fun growthBefore(c: TodayCompanyView): Double? = c.sales?.growth?.let { it.getOrNull(it.size - 2) }
+
+    private fun spoken(c: TodayCompanyView, state: CardState, due: TodayNextResults?, line: SalesLine?, under: String, yearAgo: String?): String {
+        val next = c.sales?.next
+        val last = c.sales?.last
+        val isOut = state == CardState.Arrived || state == CardState.Awaiting
+        return listOfNotNull(
             c.name,
+            due?.takeIf { !isOut }?.let { TodayCardCopy.spokenDays(ChronoUnit.DAYS.between(today, it.date), it.date, it.confirmed) },
             when (state) {
-                CardState.Arrived -> line?.value?.let { "${line.label}: $it" }
-                CardState.Awaiting -> TodayCardCopy.SPOKEN_AWAITING
-                else -> if (days != null && due != null) TodayCardCopy.spokenDays(days, TodayPageCopy.dayMonth(due)) else null
+                CardState.Arrived -> TodayCardCopy.spokenSales(first(last!!.start), final(last.end), line!!.value!!)
+                CardState.Waiting -> next?.let { TodayCardCopy.spokenEmpty(first(it.start), final(it.end)) }
+                else -> null
             },
-            yearAgo?.let(TodayCardCopy::yearEarlier),
             under.takeIf { yearAgo == null || it != TodayCardCopy.yearEarlier(yearAgo) },
+            TodayCardCopy.SPOKEN_AWAITING.takeIf { state == CardState.Awaiting },
+            yearAgo?.let(TodayCardCopy::spokenYearEarlier),
+            due?.takeIf { isOut }?.let { TodayCardCopy.spokenNext(it.date) },
         ).joinToString(". ") + "."
+    }
 
     private fun daysAgo(at: Instant): Long = ChronoUnit.DAYS.between(at.atZone(zone).toLocalDate(), today)
 
@@ -271,12 +335,17 @@ internal class TodayCompanies(
         private const val NEWS_LEAD_DAYS = 2L
         /** Company quarters end up to two weeks away from a month's end ("27 December"). */
         private const val EDGE_DAYS = 14L
+        /** Quarters this many days apart in length still compare (90 days against 92). */
+        private const val SAME_LENGTH_DAYS = 3L
+
+        /** A day in the first and in the last month that a quarter is about. */
+        private fun first(start: LocalDate): LocalDate = start.plusDays(EDGE_DAYS)
+        private fun final(end: LocalDate): LocalDate = end.minusDays(EDGE_DAYS)
 
         /** "Oct to Dec" for 28 September to 27 December. */
-        fun months(start: LocalDate, end: LocalDate): String =
-            "${TodayPageCopy.month(start.plusDays(EDGE_DAYS))} to ${TodayPageCopy.month(end.minusDays(EDGE_DAYS))}"
+        fun months(start: LocalDate, end: LocalDate): String = "${TodayPageCopy.month(first(start))} to ${TodayPageCopy.month(final(end))}"
 
-        private fun monthsOfYear(start: LocalDate, end: LocalDate) = "${months(start, end)} ${end.minusDays(EDGE_DAYS).year}"
+        private fun monthsOfYear(start: LocalDate, end: LocalDate) = "${months(start, end)} ${final(end).year}"
 
         /** 7 to 16 waves, always the same for a ticker. */
         fun petals(ticker: String): Int = 7 + ticker.fold(0) { sum, ch -> (sum * 31 + ch.code) and 0xFFFF } % 10
