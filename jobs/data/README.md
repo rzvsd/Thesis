@@ -51,9 +51,18 @@ They never hold the database password. They only know `THESIS_API_URL` and `THES
   Sources: `market_tape.py`, `structural.py`, `news_ingest.py`, `first_party.py` (copies of the old services).
   Live numbers: `official_live.py` reads the Treasury yields, the Federal Reserve's dollar index, the OFR stress index and the
   BLS series. None needs a key. A source that is down is named as missing; the others still arrive.
+  In live mode `fund_tape.py` adds the funds whose closes are stored (`GET /internal/data/fund-closes`).
   In live mode the news input is first stored and then read back from the news store for the whole window.
 - `run_news.py` (three times on weekdays, `rebuild-news.yml`) reads every news source and the SEC filings of the
   tickers people follow, and posts `{items, sources}` to `/internal/news/ingest`. It stores nothing in fixture mode.
+
+- `run_iex.py` (each morning after a trading day, `rebuild-iex.yml`) reads the closes of 17 US funds from the free day
+  file of the IEX exchange and posts `{market_date, closes}` to `/internal/data/fund-closes/ingest`. A file is 8 to 24
+  GB and is read as a stream, two to five minutes with `isal` (`requirements-iex.txt`). It fills the last two trading days, so
+  a run with nothing to do ends at once, and a file that is a trading day late is a failed run. The close is the last
+  regular trade on IEX itself (`iex_hist.py`), so it can differ by a cent or so from the official close.
+  Where the funds are shown, IEX's credit line and a link to its terms must be too. The api secret `IEX_FUNDS=off` stops
+  this job and takes the funds out of every issue (DECISIONS.md D8).
 
 ## News sources and what may be shown
 

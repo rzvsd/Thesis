@@ -1,11 +1,12 @@
-// The words of a Pulse issue that is made of official numbers only: US government yields, the dollar and the stress
-// index. editorial_issue.ts reads share indices, sectors and the VIX, which such an issue does not have, so it would
+// The words of a Pulse issue that is made of official numbers only: US government yields, the dollar, the stress index
+// and, when IEX's free prices are in it, a few funds (official_funds.ts). editorial_issue.ts reads share indices, sectors and the VIX, which such an issue does not have, so it would
 // say things like "the tape is thin". Everything here comes from fixed rules: a number is news when it passes the
 // line in NEWS, everything else is called normal daily movement.
 import { CALENDAR, type CalendarRow } from "../../today/calendar_data.ts";
 import { instantIn } from "../../today/calendar.ts";
-import { isOfficialTape, isTestTape } from "../../pulse/official_tape.ts";
+import { isFundRow, isOfficialTape, isTestTape } from "../../pulse/official_tape.ts";
 import { toEvidence } from "./common.ts";
+import { fundNews, fundQuiet, fundSmallSteps, IEX_NOTE, isFundNews } from "./official_funds.ts";
 import type {
   EvidenceItem,
   MacroStressInput,
@@ -110,11 +111,11 @@ export function macroReadingLines(inputs: MacroStressInput[]): string {
   return lines.join(" ");
 }
 
-interface Change {
+export interface Change {
   move: Move;
   /** Since the last issue, or since the day before when there is no issue to compare with. */
   by: number;
-  /** In percent of the level before; only the dollar is read this way. */
+  /** In percent of the level before; the dollar and the funds are read this way. */
   percent: number;
   before: number;
 }
@@ -122,10 +123,15 @@ interface Change {
 const inFamily = (tape: MarketTapePack | undefined, family: Move["family"]): Move[] =>
   (tape?.cross_asset ?? []).filter((move) => move.family === family);
 
+const rowsOf = (tape: MarketTapePack | undefined): Move[] => [
+  ...(tape?.indices ?? []),
+  ...(tape?.cross_asset ?? []),
+];
+
 /** The numbers that are newer than in the last issue, each with how far it moved. */
 function changesOf(tape: MarketTapePack, previous: MarketTapePack | undefined): Change[] {
-  const old = new Map((previous?.cross_asset ?? []).map((move) => [move.instrument_id, move]));
-  return tape.cross_asset.flatMap((move): Change[] => {
+  const old = new Map(rowsOf(previous).map((move) => [move.instrument_id, move]));
+  return rowsOf(tape).flatMap((move): Change[] => {
     if (typeof move.value !== "number") return [];
     const last = old.get(move.instrument_id);
     if (last && last.period >= move.period) return [];
@@ -141,14 +147,16 @@ const yieldName = (move: Move) => /10/.test(move.label) ? "10-year" : "2-year";
 const yieldStep = ({ move, by }: Change) =>
   `the ${yieldName(move)} by ${Math.abs(by).toFixed(2)} points to ${move.value?.toFixed(2)}%`;
 
-function isNews({ move, by, percent, before }: Change): boolean {
+function isNews(change: Change): boolean {
+  const { move, by, percent, before } = change;
+  if (isFundRow(move)) return isFundNews(change);
   if (move.family === "rates") return Math.abs(by) >= NEWS.rates - 1e-9;
   if (move.family === "currency") return Math.abs(percent) >= NEWS.currency;
   if (move.family !== "stress") return false;
   return Math.abs(by) >= NEWS.stress || Math.sign(before) !== Math.sign(move.value ?? 0);
 }
 
-interface NewsItem {
+export interface NewsItem {
   headline: string;
   body: string;
   title: string;
@@ -278,12 +286,14 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
   // An issue with test numbers, or with no numbers at all, is nothing to compare with.
   const previous = isOfficialTape(input.previousReport?.market_tape) ? input.previousReport : undefined;
   const changes = changesOf(tape, previous?.market_tape);
-  const news = newsItems(changes.filter(isNews));
-  const small = changes.filter((change) => !isNews(change) && Math.abs(change.by) > 0);
+  const funds = changes.filter((change) => isFundRow(change.move));
+  const official = changes.filter((change) => !isFundRow(change.move));
+  const { shares, goods } = fundNews(funds);
+  const news = [...shares, ...newsItems(official.filter(isNews)), ...goods];
+  const small = official.filter((change) => !isNews(change) && Math.abs(change.by) > 0);
   const evidenceOf = (ids: string[]) => {
-    const names = tape.cross_asset.filter((move) => ids.includes(move.instrument_id))
-      .map((move) => move.retrieval?.source?.source_name);
-    return input.tapeEvidence.filter((item) => names.includes(item.source_name));
+    const labels = rowsOf(tape).filter((move) => ids.includes(move.instrument_id)).map((move) => move.label);
+    return input.tapeEvidence.filter((item) => labels.some((label) => item.excerpt.startsWith(`${label}: `)));
   };
 
   const before = previous ? PRESSURE[previous.macro_stress.state] : undefined;
@@ -324,16 +334,20 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
     ...(inFamily(tape, "currency").length > 0 ? ["the dollar"] : []),
     ...(inFamily(tape, "stress").length > 0 ? ["market stress"] : []),
   ]);
-  const quietHeadline = subjects === ""
+  const quietFunds = fundQuiet(funds);
+  const quietHeadline = quietFunds
+    ? `A normal day for US shares${subjects && ` and a quiet one for ${subjects}`}`
+    : subjects === ""
     ? "The market numbers are missing today"
     : changes.length === 0
     ? "No new market numbers since the last issue"
     : `A quiet day for ${subjects}`;
-  const quiet = subjects === ""
+  const quietOfficial = subjects === ""
     ? "The official market numbers could not be read for this issue."
-    : changes.length === 0
+    : official.length === 0
     ? `No new numbers for ${subjects} came out since the last issue.`
     : `${subjects[0].toUpperCase()}${subjects.slice(1)} barely moved.`;
+  const quiet = [quietFunds, quietOfficial].filter(Boolean).join(" ");
   if (news.length === 0) {
     what.unshift({
       kind: "market_tape",
@@ -394,9 +408,12 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
   }));
 
   const signal = news.length > 0 ? news.map((item) => item.body).join(" ") : quiet;
-  const noise = small.length > 0
-    ? `Small steps are normal and say little on their own: ${smallSteps(small)}.`
-    : "One day is not a trend. The next issues will show if these numbers keep going the same way.";
+  const noise = [
+    small.length > 0
+      ? `Small steps are normal and say little on their own: ${smallSteps(small)}.`
+      : "One day is not a trend. The next issues will show if these numbers keep going the same way.",
+    fundSmallSteps(funds.filter((change) => !isNews(change))),
+  ].filter(Boolean).join(" ");
 
   const headline = news[0]?.headline ?? quietHeadline;
   const lead = [
@@ -452,7 +469,10 @@ function firstSentence(text: string): string {
 export function officialCoverage(tape: MarketTapePack): string[] {
   const missing = tape.omissions.filter((entry) => entry.reason_code === "not_reported");
   const licence = tape.omissions.find((entry) => entry.omission_id === "prices-without-licence");
-  return [...(licence ? [licence] : []), ...missing].map((entry) => entry.reason_text).slice(0, 6);
+  return [
+    ...[...(licence ? [licence] : []), ...missing].map((entry) => entry.reason_text).slice(0, 6),
+    ...(rowsOf(tape).some(isFundRow) ? [IEX_NOTE] : []),
+  ];
 }
 
 /** The app reads a numbered list as rows, one for each date. */

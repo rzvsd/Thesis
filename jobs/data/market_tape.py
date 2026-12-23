@@ -9,6 +9,8 @@ the Federal Reserve's broad dollar index and the Financial Stress Index of the O
 The old live source, FRED, forbids storing its data and does not own the index, VIX and credit series, so nothing
 is read from it any more. What we may not show is listed as an omission, never filled in.
 
+US funds then stand in for the share indices, the sectors, gold and oil, when their closes are stored (fund_tape.py).
+
 The live coverage_state is about the rows this tape plans to show: "full" when all were read, "partial" when some are
 missing, "limited" when there are none. What is left out for want of a licence is always in the omissions.
 """
@@ -57,6 +59,7 @@ NOT_LICENSED = [
 ]
 DOLLAR_ID, DOLLAR_LABEL = "DTWEXBGS", "Nominal Broad Dollar Index"
 STRESS_ID, STRESS_LABEL = "OFRFSI", "Financial stress index"
+LICENCE_OMISSION_ID, SECTOR_OMISSION_ID = "prices-without-licence", "sector-basket-free-path-unavailable"
 LEFT_OUT_NOTE = "Share indices, sectors, the VIX, oil and credit are left out, because Thesis has no licence to show them."
 
 FetchText = Callable[[str], str]
@@ -301,7 +304,7 @@ def _treasury_retrieval(registry_id: str, label: str, retrieved_at: str, period:
     )
 
 
-def _agency_retrieval(
+def agency_retrieval(
     *, source_id: str, family: str, name: str, url: str, agency: str, series: str, retrieved_at: str, period: str
 ) -> dict[str, Any]:
     return official_retrieval_metadata(
@@ -315,7 +318,7 @@ def _agency_retrieval(
     )
 
 
-def _day_words(iso: str) -> str:
+def day_words(iso: str) -> str:
     day = date.fromisoformat(iso)
     return f"{day.day} {day:%B}"
 
@@ -341,7 +344,7 @@ def _live_summary(moves: list[dict[str, Any]]) -> str:
         percent = float(dollar["daily_change_pct"])
         moved = "barely moved" if abs(percent) < 0.05 else f"{'rose' if percent > 0 else 'fell'} {abs(percent):.1f}%"
         sentences.append(
-            f"The dollar {moved} on {_day_words(dollar['period'])} against the currencies the US trades with most."
+            f"The dollar {moved} on {day_words(dollar['period'])} against the currencies the US trades with most."
         )
     stress = by_id.get(STRESS_ID)
     if stress:
@@ -349,13 +352,13 @@ def _live_summary(moves: list[dict[str, Any]]) -> str:
         level = "close to normal" if abs(value) < 0.5 else "higher than normal" if value > 0 else "lower than normal"
         since = "the same as the day before" if stress["direction"] == "flat" else f"after {before:.2f} the day before"
         sentences.append(
-            f"Stress in financial markets was {level} on {_day_words(stress['period'])}: "
+            f"Stress in financial markets was {level} on {day_words(stress['period'])}: "
             f"the index is {value:.2f}, {since}, and 0 is normal."
         )
     return " ".join(sentences) or "The official market numbers could not be read for this issue."
 
 
-def _missing_row(instrument_id: str, label: str, family: str, as_of: str) -> dict[str, Any]:
+def missing_row(instrument_id: str, label: str, family: str, as_of: str) -> dict[str, Any]:
     return market_tape_omission(
         omission_id=f"{instrument_id.lower()}-missing",
         family=family,
@@ -383,7 +386,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_
     for instrument_id, label, registry_id in TREASURY_ROWS:
         reading = yields.get(registry_id)
         if reading is None or reading.previous is None:
-            missing.append(_missing_row(instrument_id, f"{label} yield", "rates", replay_as_of))
+            missing.append(missing_row(instrument_id, f"{label} yield", "rates", replay_as_of))
             continue
         moves.append(
             market_tape_move(
@@ -402,7 +405,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_
 
     dollar: Reading | None = read("federal_reserve", lambda: dollar_index(replay_as_of, fetch_text))
     if dollar is None or dollar.previous is None:
-        missing.append(_missing_row(DOLLAR_ID, "dollar index", "currency", replay_as_of))
+        missing.append(missing_row(DOLLAR_ID, "dollar index", "currency", replay_as_of))
     else:
         moves.append(
             market_tape_move(
@@ -415,7 +418,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_
                 value=dollar.value,
                 previous_value=dollar.previous,
                 unit="index",
-                retrieval=_agency_retrieval(
+                retrieval=agency_retrieval(
                     source_id="FED_H10_BROAD_DOLLAR", family="federal_reserve",
                     name="Federal Reserve Board, H.10 broad dollar index", url=DOLLAR_URL,
                     agency="Board of Governors of the Federal Reserve System", series="H10 Broad",
@@ -426,7 +429,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_
 
     stress: Reading | None = read("ofr", lambda: stress_index(replay_as_of, fetch_text))
     if stress is None or stress.previous is None:
-        missing.append(_missing_row(STRESS_ID, "financial stress index", "stress", replay_as_of))
+        missing.append(missing_row(STRESS_ID, "financial stress index", "stress", replay_as_of))
     else:
         moves.append(
             market_tape_move(
@@ -440,7 +443,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_
                 previous_value=stress.previous,
                 unit="index",
                 percent_change=False,
-                retrieval=_agency_retrieval(
+                retrieval=agency_retrieval(
                     source_id="OFR_FSI", family="ofr", name="Office of Financial Research, OFR Financial Stress Index",
                     url="https://www.financialresearch.gov/financial-stress-index/",
                     agency="Office of Financial Research", series="OFR FSI",
@@ -451,7 +454,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_
 
     omissions = [
         market_tape_omission(
-            omission_id="prices-without-licence",
+            omission_id=LICENCE_OMISSION_ID,
             family="registry",
             reason_code="source_unavailable",
             reason_text=LEFT_OUT_NOTE,
@@ -470,7 +473,7 @@ def live_market_tape(*, as_of: str | None = None, fetch_text: FetchText = fetch_
             for instrument_id, label, family in NOT_LICENSED
         ),
         market_tape_omission(
-            omission_id="sector-basket-free-path-unavailable",
+            omission_id=SECTOR_OMISSION_ID,
             family="sector",
             reason_code="source_unavailable",
             reason_text="Sector moves are left out: Thesis has no licence to show them.",

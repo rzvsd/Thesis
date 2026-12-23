@@ -14,6 +14,8 @@ report builder):
   SEC filing headlines of the Pulse tickers (company_filings.py)
 - calendar_events: data.events of POST /internal/calendar/earnings {as_of, as_of + 7 days}  (earnings_calendar.py)
 
+In live mode the market numbers get the fund closes that run_iex.py stored (fund_tape.py).
+
 In live mode the news input is then stored and read back from the news store (news_store.py), so the issue
 also has the headlines the earlier fetches of the day saw.
 
@@ -38,6 +40,7 @@ from company_filings import filings_reader  # noqa: E402
 from daily_steps import pulse_cycle_window  # noqa: E402
 from earnings_calendar import calendar_earnings_response  # noqa: E402
 from first_party import FIRST_PARTY_CONTEXT_SOURCE_BY_TICKER, first_party_context_response  # noqa: E402
+from fund_tape import with_stored_funds  # noqa: E402
 from joblog import log  # noqa: E402
 from market_tape import market_tape_response  # noqa: E402
 from market_time import run_clock  # noqa: E402
@@ -143,6 +146,8 @@ def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapp
     body = build_body(now or run_clock(env), env)
     inputs = body["inputs"]
     if not fixture_mode(env):
+        if "market_tape" in inputs:
+            inputs["market_tape"] = with_stored_funds(api, inputs["market_tape"])
         # Store what was just read and take the whole window back from the news store (audit NG8), so the
         # issue also has the headlines the earlier fetches of the day saw. Fixtures never reach the store.
         news_start, news_end = news_window(body["cycle_start"], body["cycle_end"])

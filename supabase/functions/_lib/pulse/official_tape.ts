@@ -13,7 +13,15 @@ export function isTestTape(tape: Tape): boolean {
   return rows.some((row) => familyOf(row) === "fred");
 }
 
-/** The tape read from official sources: no share indices, because Thesis has no licence to show them. */
+/**
+ * The tape read from official sources. It has no share indices, because Thesis has no licence to show them: only funds
+ * that hold their shares, with prices from IEX (_lib/store/fund_prices.ts).
+ */
 export function isOfficialTape(tape: Tape): boolean {
-  return Boolean(tape) && !isTestTape(tape) && (tape.indices ?? []).length === 0;
+  return Boolean(tape) && !isTestTape(tape) && (tape.indices ?? []).every(isFundRow);
+}
+
+/** A fund priced from IEX's free files. */
+export function isFundRow(row: Loose): boolean {
+  return familyOf(row) === "iex";
 }

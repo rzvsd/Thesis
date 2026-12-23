@@ -134,8 +134,9 @@ function drawTape(
 ): void {
   const moves = [...factPack.tape.indices, ...factPack.tape.cross_asset]
     .filter((move) => typeof move.changePct === "number" || typeof move.change === "number")
-    .sort((a, b) => moveDisplayRank(a) - moveDisplayRank(b))
-    .slice(0, compact ? 6 : 8);
+    // An official tape comes in reading order: funds of shares, yields, the dollar, stress, gold and oil.
+    .sort((a, b) => factPack.official ? 0 : moveDisplayRank(a) - moveDisplayRank(b))
+    .slice(0, factPack.official ? 12 : compact ? 6 : 8);
 
   layout.heading(tapeHeading(factPack, copy), 60);
   if (moves.length > 0) {
@@ -146,7 +147,7 @@ function drawTape(
   layout.gap(4);
   layout.paragraph(copy.tape_narrative, kickerStyle);
   if (!compact) {
-    drawSectorStrip(layout, report);
+    drawSectorStrip(layout, report, Boolean(factPack.official));
     drawSparklines(layout, report);
   }
   if (factPack.official) return;
@@ -175,15 +176,16 @@ function drawMoveGrid(layout: FlowLayout, moves: PulseBriefMove[]): void {
   }
 }
 
-function drawSectorStrip(layout: FlowLayout, report: MarketPulseReport): void {
+function drawSectorStrip(layout: FlowLayout, report: MarketPulseReport, official: boolean): void {
   const leadership = report.market_tape?.sector_leadership;
   const sectors = dedupeMoves([...(leadership?.leaders ?? []), ...(leadership?.laggards ?? [])]).slice(0, 10);
   if (sectors.length === 0) {
     return;
   }
   layout.gap(6);
-  layout.subheading("Sector leadership");
-  const columns = 5;
+  layout.subheading(official ? "The best and the worst sector funds" : "Sector leadership");
+  // Official: the three best in one row, the three worst under them.
+  const columns = official ? 3 : 5;
   const gapX = 6;
   const cellWidth = (width - gapX * (columns - 1)) / columns;
   const cellHeight = 30;
@@ -202,7 +204,12 @@ function drawSectorStrip(layout: FlowLayout, report: MarketPulseReport): void {
       layout.textAt(
         x + 6,
         layout.y + 6,
-        fitText(shortSectorLabel(String(sector.label ?? "")), cellWidth - 12, 8, "bodyBold"),
+        fitText(
+          official ? String(sector.label) : shortSectorLabel(String(sector.label ?? "")),
+          cellWidth - 12,
+          8,
+          "bodyBold",
+        ),
         {
           size: 8,
           font: "bodyBold",
@@ -419,7 +426,7 @@ function drawSources(layout: FlowLayout, factPack: PulseBriefFactPack): void {
   layout.gap(4);
   layout.paragraph(
     factPack.official
-      ? "Method: the numbers come from the offices named above, and fixed rules turn them into sentences. No AI writes them."
+      ? "Method: the numbers come from the sources named above, and fixed rules turn them into sentences. No AI writes them."
       : "Method: Thesis uses official and approved free data where available, compares against stored context when present, and omits unsupported inputs.",
     smallStyle,
   );

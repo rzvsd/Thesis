@@ -66,6 +66,16 @@ object TapeModel {
         return picked.ifEmpty { lines }
     }
 
+    /**
+     * IEX gives its prices out for free, with its credit line and a link to its terms next to them. The server sends
+     * both as the source of each fund. Null when the tape has no price from IEX.
+     */
+    fun credit(lines: List<TapeLine>): SourceRef? {
+        val fund = lines.firstOrNull { PulseText.host(it.sourceUrl)?.endsWith("iex.io") == true } ?: return null
+        val url = fund.sourceUrl ?: return null
+        return SourceRef(fund.sourceName?.trim()?.ifBlank { null } ?: url, url, null)
+    }
+
     /** The kit's tape items for the Home `TapeRow`. */
     fun items(lines: List<TapeLine>): List<TapeItem> = lines.map { TapeItem(it.short, it.level, it.change, it.tone) }
 
@@ -84,7 +94,8 @@ object TapeModel {
                 move?.dailyChangePct?.let { Fmt.signedPct(it) } ?: Fmt.NA,
             ).joinToString("\t")
         }
-        return (listOf(header) + body).joinToString("\n")
+        val credit = credit(rows)?.let { "${it.label}\t${it.url}" }
+        return (listOf(header) + body + listOfNotNull(credit)).joinToString("\n")
     }
 
     fun line(move: MarketTapeMoveView): TapeLine {

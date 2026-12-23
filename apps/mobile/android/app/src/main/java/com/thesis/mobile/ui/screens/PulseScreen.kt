@@ -514,7 +514,12 @@ private fun Chapter(
                             row { DataRow(label = line.name, value = line.level, delta = line.delta, deltaTone = line.tone) }
                         }
                     }
-                    TextAction(TodayCopy.COPY_AS_TABLE, onCopyTable)
+                    Column {
+                        chapter.credit?.let { credit ->
+                            TextAction(credit.label, { onOpenSource(credit.url) }, style = ThesisType.caption)
+                        }
+                        TextAction(TodayCopy.COPY_AS_TABLE, onCopyTable)
+                    }
                 }
                 Paragraphs(chapter)
             }
