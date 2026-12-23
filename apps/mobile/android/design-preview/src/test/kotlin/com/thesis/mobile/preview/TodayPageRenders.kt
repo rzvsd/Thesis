@@ -37,6 +37,11 @@ class TodayPageRenders {
     @Test fun pageError() { renderScreen("page-today-error") { TodayPagePreview(null, failed = true) } }
     @Test fun pageNarrow2x() { renderScreen("page-today-360-2_0x", widthDp = narrow, heightDp = full, fontScale = 2f, glow = false, themes = dark) { TodayPagePreview() } }
 
+    /** The page arriving: the headline rises, the ranges come up, the bead lands. */
+    @Test fun pageArrives() {
+        for (ms in listOf(100L, 300L, 600L, 1_000L)) renderScreen("page-today-arrives-$ms", settleMs = ms, frameMs = 16, themes = dark) { TodayPagePreview() }
+    }
+
     @Test fun calendar() { renderScreen("page-calendar", glow = false) { TodayCalendarPreview() } }
     @Test fun calendarNarrow2x() { renderScreen("page-calendar-360-2_0x", widthDp = narrow, heightDp = full, fontScale = 2f, glow = false, themes = dark) { TodayCalendarPreview() } }
 
