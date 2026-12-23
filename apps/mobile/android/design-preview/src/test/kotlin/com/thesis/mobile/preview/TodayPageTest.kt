@@ -28,17 +28,15 @@ import androidx.compose.ui.unit.dp
 import com.thesis.mobile.preview.fixtures.TodayCalendarPreview
 import com.thesis.mobile.preview.fixtures.TodayPageFixtures
 import com.thesis.mobile.preview.fixtures.TodayPagePreview
-import com.thesis.mobile.preview.fixtures.TodayStoryPreview
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** Taps, targets and headings of the Today page, its calendar and its story. */
+/** Taps, targets and headings of the Today page and its calendar. */
 class TodayPageTest {
 
     @get:Rule
@@ -140,38 +138,5 @@ class TodayPageTest {
     @Test fun theCalendarFitsASmallPhoneWithLargeText() {
         set(widthDp = 360, heightDp = 780, fontScale = 2f) { TodayCalendarPreview() }
         rule.assertAllTouchTargetsAtLeast()
-    }
-
-    @Test
-    fun theStoryRunsThroughItsCardsAndCloses() {
-        var closed = 0
-        set { TodayStoryPreview(reminders = setOf("fed-notes"), onClose = { closed++ }) }
-        rule.assertAllTouchTargetsAtLeast()
-        rule.onNodeWithText("NVIDIA has news.").assertIsHeading()
-        val passed = listOf(
-            TodayPageCopy.TO_COMPANIES to "One of your four companies has news.",
-            TodayPageCopy.TO_COMING to "The date to remember is 30 December.",
-            TodayPageCopy.TO_DATES to TodayPageCopy.STORY_TAP_A_DAY,
-            TodayPageCopy.TO_DONE to TodayPageCopy.STORY_UP_TO_DATE,
-        )
-        passed.forEach { (button, headline) ->
-            rule.onNodeWithText(button).performClick()
-            rule.waitForIdle()
-            rule.onNodeWithText(headline).assertIsHeading()
-        }
-        rule.onNodeWithText("We will remind you of 1 date.", substring = true).assertExists()
-        rule.onNodeWithText(TodayPageCopy.BACK_TO_TODAY).performClick()
-        assertEquals(1, closed)
-    }
-
-    @Test
-    fun theStoryCardsHaveNamesForAScreenReader() {
-        set { TodayStoryPreview() }
-        rule.onNodeWithContentDescription("Card 4 of 5, ${TodayPageCopy.STORY_DATES}").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithContentDescription("Friday 25 December: US market closed").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Christmas Day.").assertExists()
-        assertTrue(rule.onAllNodes(hasText(TodayPageCopy.REMIND)).fetchSemanticsNodes().isNotEmpty())
     }
 }

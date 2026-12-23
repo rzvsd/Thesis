@@ -16,8 +16,8 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /*
- * What the Today page says, from `GET /v1/today` by fixed rules: the letter, the company cards, the days and the
- * one-minute story. Pure, so every sentence can be tested. The screens only draw it.
+ * What the Today page says, from `GET /v1/today` by fixed rules: the letter, the company cards and the days (the
+ * one-minute story is in TodayStory.kt). Pure, so every sentence can be tested. The screens only draw it.
  */
 
 /** A piece of the letter; tapping one with a link opens it. */
@@ -30,7 +30,7 @@ data class TodayLetter(val headline: String, val news: List<LetterPart>, val dat
     val body: List<LetterPart> get() = news + dates
 }
 
-/** One weekday of the page's tiles. */
+/** One weekday and what is on it. */
 data class DayTile(val day: LocalDate, val events: List<TodayEventView>) {
     val lead: TodayEventView? get() = events.firstOrNull()
 }
@@ -42,8 +42,6 @@ data class CalendarRange(val days: List<LocalDate>, val boxes: List<CalendarBox>
     val label: String get() = "${short(days.first())} to ${short(days.last())}"
     private fun short(day: LocalDate) = "${day.dayOfMonth} ${TodayPageCopy.month(day)}"
 }
-
-enum class StoryStep { News, Companies, Coming, Dates, Done }
 
 class TodayPage(
     val view: TodayView,
@@ -63,9 +61,6 @@ class TodayPage(
     fun on(day: LocalDate): List<TodayEventView> =
         view.events.filter { day >= it.firstDay(zone) && day <= it.lastDay(zone) }
             .sortedWith(compareBy({ rank(it.kind) }, { it.at ?: Instant.MAX }, { it.title }))
-
-    /** The next ten weekdays, today first (on a weekend: from Monday). */
-    fun tiles(): List<DayTile> = weekdaysFrom(today).map { DayTile(it, on(it)) }
 
     /** Three times two whole weeks, from this week's Monday (on a weekend: from the next one). */
     fun ranges(): List<CalendarRange> {
@@ -125,7 +120,7 @@ class TodayPage(
         .filter { it.kind != TodayEventKind.Market && isAhead(it) }
         .minWithOrNull(compareBy({ it.firstDay(zone) }, { rank(it.kind) }, { it.at ?: Instant.MAX }))
 
-    private fun isAhead(event: TodayEventView): Boolean =
+    internal fun isAhead(event: TodayEventView): Boolean =
         if (event.at != null) event.at > now else event.firstDay(zone) >= today
 
     /** How many saved reminders still lie ahead. */
@@ -237,38 +232,6 @@ class TodayPage(
         }
     }
 
-    // ---- The story
-
-    fun steps(): List<StoryStep> = StoryStep.entries.filter {
-        when (it) {
-            StoryStep.Companies -> view.companies.isNotEmpty()
-            StoryStep.Coming -> storyEvent() != null
-            else -> true
-        }
-    }
-
-    /** What the story says about the followed companies as a whole. */
-    fun touches(): String {
-        val n = view.companies.count { it.news.isNotEmpty() }
-        return if (n == 0 && view.companies.any { it.pending }) TodayPageCopy.READING
-        else TodayPageCopy.storyTouches(n, view.companies.size)
-    }
-
-    /** "The date to remember is 30 December." */
-    fun remember(event: TodayEventView): String = when (val day = maxOf(event.firstDay(zone), today)) {
-        today -> TodayPageCopy.STORY_REMEMBER_TODAY
-        today.plusDays(1) -> TodayPageCopy.STORY_REMEMBER_TOMORROW
-        else -> TodayPageCopy.storyRemember(TodayPageCopy.dayMonth(day))
-    }
-
-    /** The story's one date: the next one of a followed company or the Fed when it is near, else the next date. */
-    fun storyEvent(): TodayEventView? {
-        val ahead = view.events.filter { it.kind != TodayEventKind.Market && isAhead(it) }
-        val telling = ahead.filter { it.kind == TodayEventKind.Company || it.figures != null }
-            .filter { ChronoUnit.DAYS.between(today, it.firstDay(zone)) <= STORY_DAYS }
-        return telling.minByOrNull { it.firstDay(zone) } ?: nextEvent()
-    }
-
     companion object {
         private const val RANGES = 3
         private const val WEEKDAYS = 10
@@ -281,7 +244,6 @@ class TodayPage(
         private const val LETTER_NEWS = 2
         /** An economy date this heavy leads the page on its day; a smaller one is only in the landscape. */
         private const val BIG_DAY = 0.65f
-        private const val STORY_DAYS = 14L
 
         private fun weekdaysFrom(start: LocalDate): List<LocalDate> =
             generateSequence(start) { it.plusDays(1) }

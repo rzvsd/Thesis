@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The words of the Today page, its calendar and its one-minute story. Everyday words, short sentences. */
+/** The words of the Today page and its calendar (the story's are in TodayStoryCopy). Everyday words, short sentences. */
 object TodayPageCopy {
     // ---- Headlines
     const val NO_COMPANIES_HEADLINE = "The next dates that move markets."
@@ -109,37 +109,6 @@ object TodayPageCopy {
 
     // ---- Story
     const val STORY = "Today in one minute"
-    const val STORY_FOR_YOU = "What it means for you"
-    const val STORY_COMING = "What is coming"
-    const val STORY_DATES = "All the dates"
-    const val STORY_DONE = "Done for today"
-    fun storyTouches(n: Int, of: Int) = when {
-        n == 0 && of == 1 -> "Your company was quiet this week."
-        n == 0 -> "All ${countWord(of)} of your companies were quiet this week."
-        of == 1 -> "Your company has news."
-        n == of -> "All ${countWord(of)} of your companies have news."
-        n == 1 -> "One of your ${countWord(of)} companies has news."
-        else -> "${countWord(n, capital = true)} of your ${countWord(of)} companies have news."
-    }
-    fun storyRemember(day: String) = "The date to remember is $day."
-    const val STORY_REMEMBER_TOMORROW = "The date to remember is tomorrow."
-    const val STORY_REMEMBER_TODAY = "The date to remember is today."
-    const val STORY_TAP_A_DAY = "Your next two weeks. Tap a day."
-    const val STORY_UP_TO_DATE = "You are up to date."
-    const val TAG_NEWS = "News"
-    const val TAG_QUIET = "Quiet"
-    const val TO_COMPANIES = "What about my companies?"
-    const val TO_COMING = "What is coming next?"
-    const val TO_DATES = "Show me all the dates"
-    const val TO_DONE = "Finish"
-    const val BACK_TO_TODAY = "Back to Today"
-    const val BACK = "Back"
-    fun storyCard(i: Int, of: Int, title: String) = "Card $i of $of, $title"
-    fun doneText(reminders: Int) = when (reminders) {
-        0 -> "Nothing else needs you today."
-        1 -> "We will remind you of 1 date."
-        else -> "We will remind you of $reminders dates."
-    } + " The story changes when your companies publish something or a new date comes near."
 
     // ---- Reminders
     const val REMINDER_CHANNEL = "Date reminders"

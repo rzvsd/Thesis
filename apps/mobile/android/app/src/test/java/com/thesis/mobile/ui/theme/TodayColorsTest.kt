@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Every coloured surface of Today reads at 4.5:1 with its ink, and lane words read on both page backgrounds. */
+/** Every coloured surface of Today and its story reads at 4.5:1 with its ink, and lane words read on both page backgrounds. */
 class TodayColorsTest {
 
     private fun ratio(a: Color, b: Color): Float {
@@ -18,9 +18,19 @@ class TodayColorsTest {
 
     @Test
     fun inksReadOnTheirFills() = with(TodayColors) {
-        (cards + listOf(storyNews, storyCompanies, storyComing, storyDates, storyDone, storyDay, storyDayPicked))
-            .forEachIndexed { i, it -> reads("fill $i", it.ink, it.fill) }
-        reads("empty day", storyDayQuiet, storyDates.fill)
+        (cards + storyDates).forEachIndexed { i, it -> reads("fill $i", it.ink, it.fill) }
+    }
+
+    @Test
+    fun theStoryReadsOnBothEndsOfEachPage() = with(TodayStoryColors) {
+        all.forEachIndexed { i, look ->
+            reads("page $i, top", ink, look.top)
+            reads("page $i, foot", ink, look.foot)
+            // The button is pale with the page's dark on it; words and marks in a drawing are in its line colour.
+            reads("page $i, button", look.top, ink)
+            reads("page $i, drawing", line, look.foot)
+        }
+        reads("the tick", gold, hub)
     }
 
     @Test

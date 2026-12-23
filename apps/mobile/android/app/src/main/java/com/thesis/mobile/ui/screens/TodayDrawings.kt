@@ -1,102 +1,233 @@
 package com.thesis.mobile.ui.screens
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import com.thesis.mobile.ui.theme.TodayColors
-import com.thesis.mobile.ui.today.LetterMood
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.thesis.mobile.ui.theme.TodayStoryColors
+import com.thesis.mobile.ui.theme.TodayStoryType
+import com.thesis.mobile.ui.today.SealSpec
+import com.thesis.mobile.ui.today.StoryArt
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-/* The story's simple drawings, in a 350 x 200 box that scales with the card. They only decorate: no semantics. */
+/*
+ * The story's engravings: fine pale lines on a deep colour, as on a share certificate. Each is drawn from a number
+ * between 0 (nothing yet) and 1 (finished) that is read while drawing, so a drawing in motion never recomposes. They
+ * are laid out in units of one dp at the size of the approved picture, and scale with the room they get. The two
+ * drawings with words in them (the orbit and the columns) are in TodayStoryCharts.kt.
+ */
 
-private const val W = 350f
-private const val H = 200f
-
-private fun DrawScope.box(color: Color, x: Float, y: Float, w: Float, h: Float, r: Float = 8f) =
-    drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(r))
-
-private fun DrawScope.stroke(color: Color, width: Float, vararg points: Pair<Float, Float>) {
-    val path = Path().apply {
-        points.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x, y) else lineTo(x, y) }
-    }
-    drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+/** The part of its canvas that a drawing has for itself; the page's layout sets it. */
+@Stable
+internal class ArtRoom {
+    var rect by mutableStateOf(Rect.Zero)
 }
 
+/** Draws [art] in [room]; [drawn] is how far it is, 0 to 1. The layer must be offscreen: some drawings erase in it. */
 @Composable
-internal fun StoryDrawing(mood: LetterMood, modifier: Modifier = Modifier) {
-    val pale = TodayColors.drawingPale
-    val dark = TodayColors.drawingDark
-    val white = TodayColors.storyNews.ink
-    val ground = TodayColors.storyNews.fill
-    Canvas(modifier.aspectRatio(W / H)) {
-        scale(size.width / W, size.width / W, pivot = Offset.Zero) {
-            when (mood) {
-                LetterMood.News -> newspaper(pale, dark, white)
-                LetterMood.Results -> results(pale, dark, white)
-                LetterMood.Date -> calendarPage(pale, dark, white, ground)
-                LetterMood.Quiet -> calmSea(pale, dark, white)
-            }
+internal fun Modifier.storyArt(art: StoryArt, room: ArtRoom, drawn: () -> Float): Modifier {
+    val measurer = rememberTextMeasurer()
+    val words = rememberArtWords()
+    return drawWithCache {
+        val r = room.rect
+        if (r.width <= 0f || r.height <= 0f) return@drawWithCache onDrawBehind { }
+        when (art) {
+            StoryArt.Sea -> sea(r, drawn)
+            is StoryArt.Seal -> seal(art, r, drawn)
+            is StoryArt.Numeral -> numeral(art.text, measurer, r, drawn)
+            is StoryArt.Orbit -> orbit(art.bodies, measurer, words, r, drawn)
+            is StoryArt.Week -> week(art.columns, measurer, words, r, drawn)
+            StoryArt.Done -> done(r, drawn)
         }
     }
 }
 
-private fun DrawScope.newspaper(pale: Color, dark: Color, white: Color) {
-    box(pale, 92f, 18f, 190f, 170f, 10f)
-    box(white, 68f, 10f, 190f, 178f, 10f)
-    box(dark, 86f, 28f, 154f, 20f, 4f)
-    box(pale, 86f, 62f, 70f, 62f, 6f)
-    listOf(66f, 84f, 102f, 120f).forEach { stroke(dark, 5f, 172f to it, 238f to it) }
-    listOf(142f, 160f).forEach { stroke(dark, 5f, 90f to it, 238f to it) }
+internal fun artEase(t: Float): Float = 1f - (1f - t.coerceIn(0f, 1f)).pow(3)
+internal fun artPart(t: Float): Float = t.coerceIn(0f, 1f)
+internal fun artMix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+private val Line get() = TodayStoryColors.line
+
+// ---- The sea
+
+private const val SEA_HIGH = 530f
+private const val SUN = 62f
+private const val WAVES = 17
+
+private fun CacheDrawScope.sea(r: Rect, drawn: () -> Float): DrawResult {
+    val u = min(density, r.height / SEA_HIGH)
+    val horizon = r.top + r.height * 0.56f
+    val sunX = r.left + r.width * 0.62f
+    val sun = SUN * u
+    val path = Path()
+    val sails = boat(u)
+    val hatch = List(((2 * sun) / (5f * u)).toInt() + 1) { -sun + it * 5f * u }
+    // Light lies on the water under the sun, so the lines are brightest there.
+    val light = Brush.horizontalGradient(
+        0f to Line.copy(alpha = 0.5f), 0.62f to Line, 1f to Line.copy(alpha = 0.5f),
+    )
+    val waves = List(WAVES) { Stroke((0.9f + it * 0.05f) * u, cap = StrokeCap.Round) }
+    val rim = Stroke(2f * u)
+    return onDrawBehind {
+        val t = drawn()
+        val e = artEase(t)
+        val sunY = artMix(horizon + 60f * u, horizon - 74f * u, e)
+        clipRect(bottom = horizon) {
+            hatch.forEach { y ->
+                val half = sqrt((sun * sun - y * y).coerceAtLeast(0f))
+                drawLine(Line, Offset(sunX - half, sunY + y), Offset(sunX + half, sunY + y), 1.1f * u, alpha = 0.9f)
+            }
+            drawCircle(Line, sun, Offset(sunX, sunY), alpha = 0.9f, style = rim)
+        }
+        for (l in 0 until WAVES) {
+            val alpha = 0.75f * (1f - l / 19f) * artPart(t * 3f - l * 0.08f)
+            if (alpha <= 0f) continue
+            val y = horizon + (l * l * 0.62f + l * 3.4f) * u
+            path.rewind()
+            var x = 0f
+            while (x <= size.width + 6f * u) {
+                val s = sin(x / u * 0.035f / (1f + l * 0.07f) + l * 1.7f + t * 2.4f) * (1.2f + l * 0.42f) * u
+                if (x == 0f) path.moveTo(x, y + s) else path.lineTo(x, y + s)
+                x += 6f * u
+            }
+            drawPath(path, light, alpha, waves[l])
+        }
+        val rest = 1f - t
+        withTransform({
+            translate(artMix(r.left - 60f * u, r.left + r.width * 0.3f, e), horizon + (22f + sin(t * 7f) * 2f * rest) * u)
+            rotate(Math.toDegrees(sin(t * 6f) * 0.04 * rest).toFloat(), Offset.Zero)
+        }) {
+            drawPath(sails.hull, Line)
+            drawPath(sails.main, Line)
+            drawPath(sails.fore, Line, alpha = 0.7f)
+        }
+    }
 }
 
-private fun DrawScope.results(pale: Color, dark: Color, white: Color) {
-    listOf(56f to 60f, 116f to 84f, 176f to 112f).forEach { (x, h) -> box(pale, x, 180f - h, 44f, h, 6f) }
-    box(white, 236f, 30f, 44f, 150f, 6f)
-    stroke(dark, 7f, 40f to 184f, 300f to 184f)
-    stroke(dark, 6f, 62f to 92f, 138f to 68f, 198f to 42f, 254f to 14f)
+private class Boat(val hull: Path, val main: Path, val fore: Path)
+
+/** A small boat under sail; the origin is on the water line, under its mast. */
+private fun boat(u: Float) = Boat(
+    hull = Path().apply { moveTo(-44f * u, -2f * u); lineTo(38f * u, -2f * u); lineTo(24f * u, 14f * u); lineTo(-32f * u, 14f * u); close() },
+    main = Path().apply { moveTo(0f, -78f * u); quadraticBezierTo(-34f * u, -36f * u, -38f * u, -8f * u); lineTo(0f, -8f * u); close() },
+    fore = Path().apply { moveTo(5f * u, -64f * u); quadraticBezierTo(26f * u, -32f * u, 28f * u, -8f * u); lineTo(5f * u, -8f * u); close() },
+)
+
+// ---- A company's seal
+
+private const val SEAL = 340f
+
+private fun CacheDrawScope.seal(art: StoryArt.Seal, r: Rect, drawn: () -> Float): DrawResult {
+    val across = min(SEAL * density, min(r.width - 2 * 24f * density, r.height))
+    return onDrawBehind {
+        val t = drawn()
+        val edge = when {
+            art.isNew -> SealEdge.New(artEase(t * 1.6f - 0.6f))
+            art.waits && t >= 1f -> SealEdge.Waiting
+            else -> SealEdge.None
+        }
+        drawSeal(art.seal, r.center, across, Line, alpha = 0.9f, turn = t, edge = edge)
+    }
 }
 
-private fun DrawScope.calendarPage(pale: Color, dark: Color, white: Color, ground: Color) {
-    box(white, 85f, 22f, 180f, 166f, 14f)
-    box(dark, 85f, 22f, 180f, 42f, 14f)
-    box(dark, 85f, 44f, 180f, 20f, 0f)
-    listOf(125f, 225f).forEach { stroke(pale, 8f, it to 12f, it to 34f) }
-    for (row in 0..2) for (col in 0..4) box(pale, 101f + col * 31f, 80f + row * 34f, 22f, 22f, 5f)
-    box(ground, 163f, 114f, 22f, 22f, 5f)
-    drawCircle(ground, 24f, Offset(174f, 125f), style = Stroke(5f))
+// ---- A number or a letter
+
+private const val NUMERAL = 250f
+
+private fun CacheDrawScope.numeral(text: String, measurer: TextMeasurer, r: Rect, drawn: () -> Float): DrawResult {
+    val em = min(NUMERAL * density, r.height * 1.15f)
+    val glyphs = measurer.measure(text, TodayStoryType.numeral(em, this))
+    val base = r.center.y + em * 0.33f
+    val at = Offset(r.center.x - glyphs.size.width / 2f, base - glyphs.firstBaseline)
+    val box = Rect(at.x - em * 0.1f, base - em * 0.8f, at.x + glyphs.size.width + em * 0.1f, base + em * 0.15f)
+    val lines = hatch(box, em / NUMERAL)
+    val rim = Stroke(em * 0.0056f, join = StrokeJoin.Round)
+    val mask = Paint().apply { blendMode = BlendMode.DstIn }
+    return onDrawBehind {
+        val t = drawn()
+        clipRect(right = box.left + box.width * artEase(t)) { drawPath(lines, Line) }
+        // Only what lies inside the figure stays.
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(Offset.Zero, size), mask)
+            drawText(glyphs, Line, at)
+            canvas.restore()
+        }
+        drawText(glyphs, Line, at, alpha = artPart(t * 2f), drawStyle = rim)
+    }
 }
 
-private fun DrawScope.calmSea(pale: Color, dark: Color, white: Color) {
-    drawCircle(pale, 46f, Offset(175f, 78f))
-    box(dark, 30f, 122f, 290f, 66f, 14f)
-    stroke(pale, 6f, 140f to 138f, 210f to 138f)
-    stroke(pale, 6f, 154f to 154f, 196f to 154f)
-    stroke(pale, 6f, 164f to 170f, 186f to 170f)
-    // A small sailing boat.
-    drawPath(Path().apply { moveTo(262f, 70f); lineTo(262f, 116f); lineTo(232f, 116f); close() }, white)
-    drawPath(Path().apply { moveTo(268f, 82f); lineTo(268f, 116f); lineTo(290f, 116f); close() }, pale)
-    drawPath(Path().apply { moveTo(226f, 120f); lineTo(298f, 120f); lineTo(286f, 134f); lineTo(238f, 134f); close() }, white)
+/** Waving lines that swell and thin out as a graver's do: heavier to the lower right, as if light came from the left. */
+private fun hatch(box: Rect, u: Float) = Path().apply {
+    val step = 6f * u
+    val points = (box.width / step).toInt() + 2
+    var y = box.top - 6f * u
+    while (y < box.bottom + 6f * u) {
+        fun mid(i: Int): Float { val x = i * step; return y + sin(x / u * 0.03f + y / u * 0.02f) * 5f * u }
+        fun half(i: Int): Float {
+            val shade = (i * step / box.width + (y - box.top) / box.height) / 2f
+            return (0.65f + 0.75f * artPart(shade)) * u
+        }
+        moveTo(box.left, mid(0) - half(0))
+        for (i in 1 until points) lineTo(box.left + i * step, mid(i) - half(i))
+        for (i in points - 1 downTo 0) lineTo(box.left + i * step, mid(i) + half(i))
+        close()
+        y += 5f * u
+    }
 }
 
-/** The tick of the last card. */
-@Composable
-internal fun DoneDrawing(modifier: Modifier = Modifier) {
-    val gold = TodayColors.storyDates.fill
-    val green = TodayColors.storyDone.fill
-    Canvas(modifier) {
-        scale(size.width / 96f, size.width / 96f, pivot = Offset.Zero) {
-            drawCircle(gold, 46f, Offset(48f, 48f))
-            stroke(green, 8f, 28f to 50f, 42f to 64f, 69f to 33f)
+// ---- The end
+
+private const val DONE = 280f
+private val QuietSeal = SealSpec(listOf(3.0, 5.0, 4.0, 6.0, 5.0, 7.0, 6.0, 8.0), petals = 8)
+
+private fun CacheDrawScope.done(r: Rect, drawn: () -> Float): DrawResult {
+    val across = min(DONE * density, min(r.width, r.height))
+    val u = across / DONE
+    val tick = Stroke(7f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val path = Path()
+    val gold = TodayStoryColors.gold
+    return onDrawBehind {
+        val t = drawn()
+        val c = r.center
+        rotate(Math.toDegrees((1f - artEase(t)) * -0.9).toFloat(), c) {
+            drawSeal(QuietSeal, c, across, gold, alpha = 0.85f, turn = t, edge = SealEdge.New(artEase(t)))
+        }
+        drawCircle(TodayStoryColors.hub, 44f * u * artEase(t * 3f - 1.2f), c)
+        val e = artPart(t * 2.4f - 1.3f) * 2.6f
+        if (e > 0f) {
+            val down = artPart(e)
+            val up = artPart((e - 1f) / 1.6f)
+            path.rewind()
+            path.moveTo(c.x - 19f * u, c.y + u)
+            path.lineTo(c.x + artMix(-19f, -5f, down) * u, c.y + artMix(1f, 15f, down) * u)
+            if (up > 0f) path.lineTo(c.x + artMix(-5f, 21f, up) * u, c.y + artMix(15f, -15f, up) * u)
+            drawPath(path, gold, style = tick)
         }
     }
 }
