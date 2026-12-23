@@ -101,7 +101,7 @@ export async function buildToday(d: TodayDeps, userId: string, part = 0): Promis
       last_results: dates[0] ?? null,
       results_url: resultsUrl(row?.filings ?? [], dates[0]),
       next_results: nextResults(ticker, dates, now),
-      key_numbers: row?.keyNumbers ?? null,
+      key_numbers: row ? honestNumbers(row) : null,
       sales: salesOf(row),
     };
   });
@@ -112,6 +112,19 @@ export async function buildToday(d: TodayDeps, userId: string, part = 0): Promis
     next_part: nextPart,
     companies,
     events,
+  };
+}
+
+// A company in the US reports its sales every quarter. When none of them could be its total (a bank tags only its fees),
+// the sales of its years are not a total either: a gap is better.
+function honestNumbers(row: CompanySecRow): KeyNumbers | null {
+  const numbers = row.keyNumbers;
+  const reportsInTheUs = row.filings.some((f) => /^(10-[KQ]|8-K)/.test(f.form));
+  if (!numbers || row.quarters?.length !== 0 || !reportsInTheUs) return numbers;
+  return {
+    ...numbers,
+    years: numbers.years.map((y) => ({ ...y, revenue: null })),
+    quarter: numbers.quarter && { ...numbers.quarter, revenue: null, revenue_year_ago: null },
   };
 }
 

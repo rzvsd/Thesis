@@ -30,6 +30,7 @@ object TodayPageCopy {
     fun othersQuiet(n: Int) = if (n == 1) "Your other company is quiet." else "Your other ${countWord(n)} companies are quiet."
     fun nothingSinceYouLooked(whenText: String) = "Nothing new since you last looked, $whenText."
     fun couldNotCheck(name: String?) = if (name == null) "We could not check some of your companies just now." else "We could not check $name just now."
+    const val TRY_AGAIN_LATER = "We try again the next time you open this page."
     fun nextToShow(confirmed: Boolean) = if (confirmed) "The next to show its results is " else "The next to show its results should be "
     fun itsNext(confirmed: Boolean) = if (confirmed) "The next results are those of " else "The next results should be those of "
     fun inDays(days: Long, confirmed: Boolean) = when {

@@ -36,7 +36,7 @@ class TodayRecordTest {
     fun theFirstVisitHasNoLastOne() {
         val first = TodayRecord().come(monday)
         assertNull(first.memory.lookedAt)
-        assertNull(first.leave(view(), monday).memory.lookedAt)
+        assertNull(first.leave(view(), monday.plusSeconds(60)).memory.lookedAt)
     }
 
     @Test
@@ -48,7 +48,7 @@ class TodayRecordTest {
 
     @Test
     fun aShortBreakIsTheSameVisitAlsoWhenTheAppStartsAnew() {
-        val second = TodayRecord().come(monday).leave(view(), monday).come(tuesday)
+        val second = TodayRecord().come(monday.minusSeconds(60)).leave(view(), monday).come(tuesday)
         val back = saved(second.leave(view(), tuesday.plusSeconds(60))).come(tuesday.plusSeconds(600))
         assertEquals(monday, back.memory.lookedAt)
         // After a longer one, the second visit is the last.
@@ -57,8 +57,21 @@ class TodayRecordTest {
 
     @Test
     fun comingTwiceChangesNothing() {
-        val once = TodayRecord().come(monday).leave(view(), monday).come(tuesday)
+        val once = TodayRecord().come(monday.minusSeconds(60)).leave(view(), monday).come(tuesday)
         assertEquals(once, once.come(tuesday.plusSeconds(1)))
+    }
+
+    @Test
+    fun passingByIsNotALook() {
+        val seen = saved(TodayRecord().come(monday).leave(view(), monday.plusSeconds(60)))
+        // A notification opens another tab: the app starts on Today and is gone from it at once.
+        val news = view("2026-12-22T07:00:00Z")
+        val passed = saved(seen.come(tuesday).leave(news, tuesday.plusMillis(300)))
+        val next = passed.come(tuesday.plusSeconds(3600))
+        assertEquals(monday.plusSeconds(60), next.memory.lookedAt)
+        assertEquals(true, next.memory.isUnseen(news.companies.single(), news.companies.single().news.single()))
+        // Leaving another tab, or the app, without Today on screen changes nothing.
+        assertEquals(passed, passed.leave(news, tuesday.plusSeconds(3600)))
     }
 
     @Test
@@ -67,8 +80,10 @@ class TodayRecordTest {
             seenSales = mapOf("AAPL" to SeenSales(LocalDate.parse("2026-09-26"), LocalDate.parse("2026-10-30"))),
             guesses = listOf(TodayGuess("MSFT", LocalDate.parse("2026-12-31"), more = false, baseline = -3.4)),
         )
-        val record = TodayRecord(memory).leave(view("2026-12-20T20:00:00Z"), monday).come(tuesday)
-        assertEquals(record, saved(record))
+        val record = TodayRecord(memory).come(monday.minusSeconds(60)).leave(view("2026-12-20T20:00:00Z"), monday).come(tuesday)
+        assertEquals(monday, record.memory.lookedAt)
+        // Only when it came on screen is not kept: the app that starts anew has just come.
+        assertEquals(record.copy(since = null), saved(record))
         assertEquals(TodayRecord(), saved(TodayRecord()))
     }
 

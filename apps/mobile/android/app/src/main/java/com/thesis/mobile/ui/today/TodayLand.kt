@@ -221,7 +221,7 @@ class TodayLand(private val page: TodayPage, private val fmt: Fmt) {
 
     companion object {
         /** The land reaches this many days ahead. */
-        const val AHEAD = 44
+        const val AHEAD = 46
         /** How far it glides on: the days it would go in this many seconds. */
         private const val GLIDE = 0.18f
         private const val STRETCH = 0.3f

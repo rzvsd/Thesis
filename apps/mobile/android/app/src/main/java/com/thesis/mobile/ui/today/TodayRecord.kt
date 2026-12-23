@@ -3,6 +3,7 @@ package com.thesis.mobile.ui.today
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.model.isCompanyNoteKey
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -13,13 +14,24 @@ import org.json.JSONObject
  * What the phone keeps for Today between visits: the [memory] of the visit that runs, and what the last one that ended
  * [left] behind. Both are needed: a short break, or the app starting anew within it, is still the same visit.
  */
-data class TodayRecord(val memory: TodayMemory = TodayMemory(), val left: TodayMemory? = null) {
-
+data class TodayRecord(
+    val memory: TodayMemory = TodayMemory(),
+    val left: TodayMemory? = null,
+    /** When Today came on screen; null while it is not there. Not stored. */
+    val since: Instant? = null,
+) {
     /** Today comes on screen at [now]. */
-    fun come(now: Instant): TodayRecord = if (left == null) this else copy(memory = memory.visit(left, left.lookedAt, now))
+    fun come(now: Instant): TodayRecord =
+        copy(memory = if (left == null) memory else memory.visit(left, left.lookedAt, now), since = since ?: now)
 
-    /** Today leaves the screen at [now], with [view] on it. */
-    fun leave(view: TodayView?, now: Instant): TodayRecord = copy(left = memory.left(view, now).let { TodayMemory(it.lookedAt, it.seenNews) })
+    /**
+     * Today leaves the screen at [now], with [view] on it. A notification that opens another tab passes Today by in a
+     * moment: that is not a look at it, and what is new there stays new.
+     */
+    fun leave(view: TodayView?, now: Instant): TodayRecord {
+        val looked = since != null && Duration.between(since, now) >= A_LOOK
+        return copy(left = if (looked) memory.left(view, now).let { TodayMemory(it.lookedAt, it.seenNews) } else left, since = null)
+    }
 
     fun change(block: (TodayMemory) -> TodayMemory): TodayRecord = copy(memory = block(memory))
 
@@ -35,6 +47,8 @@ data class TodayRecord(val memory: TodayMemory = TodayMemory(), val left: TodayM
     private fun look(from: TodayMemory) = JSONObject().put("at", from.lookedAt?.toString()).put("news", JSONArray(from.seenNews))
 
     companion object {
+        private val A_LOOK: Duration = Duration.ofSeconds(2)
+
         fun fromJson(json: JSONObject): TodayRecord {
             val sales = json.getJSONObject("sales")
             val guesses = json.getJSONArray("guesses")

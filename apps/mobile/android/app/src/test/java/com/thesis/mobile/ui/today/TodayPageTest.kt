@@ -81,6 +81,17 @@ class TodayPageTest {
     }
 
     @Test
+    fun aCompanyThatCouldNotBeReadIsNotCalledQuiet() {
+        val down = company("KO", "Coca Cola").replace("""pending":false""", """pending":false,"stale":true""")
+        val alone = page(view(listOf(down))).letter()
+        assertEquals("We could not check Coca Cola just now.", alone.headline)
+        assertEquals(TodayPageCopy.TRY_AGAIN_LATER, alone.text())
+        val withNews = page(view(listOf(down, company("AAPL", "Apple", news = news("news", "published news", "2026-12-22T15:00:00Z"))))).letter()
+        assertEquals("Apple has news.", withNews.headline)
+        assertEquals("Apple published news, today at 17:00. We could not check Coca Cola just now.", withNews.text())
+    }
+
+    @Test
     fun withoutAResultsDateItNamesTheNextDate() {
         val fed = event("Fed", "economy", "2026-12-30", ""","at":"2026-12-30T19:00:00Z"""")
         val letter = page(view(listOf(company("AAPL", "Apple")), listOf(fed))).letter()

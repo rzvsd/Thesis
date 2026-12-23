@@ -33,7 +33,10 @@ data class TodayCompanyView(
     val sales: TodaySalesView? = null,
     /** Its last results announcement, to read. */
     val resultsUrl: String? = null,
-)
+) {
+    /** We know nothing about it yet: it is still to be read, or the SEC could not be read. Nobody can say it is quiet. */
+    val isUnread: Boolean get() = pending || (stale && news.isEmpty() && lastResults == null)
+}
 
 /** A company's sales by quarter, as far as its reports to the SEC give them. */
 data class TodaySalesView(

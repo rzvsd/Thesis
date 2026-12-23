@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -87,6 +88,8 @@ internal fun CompanyCards(
     light: () -> Float = { TodayCardTokens.LIGHT_REST },
     engraving: CardEngraving = rememberCardEngraving(),
     clearTop: Dp = 0.dp,
+    /** Counts how often somebody asked for the card that is already open: it comes into view again. */
+    asked: Int = 0,
 ) {
     if (cards.isEmpty()) return
     val reduced = LocalReducedMotion.current
@@ -100,6 +103,9 @@ internal fun CompanyCards(
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = maxWidth
+        LaunchedEffect(asked) {
+            if (asked > 0 && open != null) reveal.bringIntoView(stack.placeOf(stack.of(open, isOpen = true), width, clearTop, density))
+        }
         Layout(
             modifier = Modifier
                 .bringIntoViewRequester(reveal)

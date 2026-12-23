@@ -54,13 +54,19 @@ export function calendarWindow(now: Date): { from: string; to: string } {
 
 export function sharedEvents(now: Date): TodayEvent[] {
   const { from, to } = calendarWindow(now);
-  return CALENDAR.filter((r) => (r.end ?? r.date) >= from && r.date <= to).map((r) => ({
+  // The Fed meets for two days and decides at a set time on the second: only that day is on the page.
+  const days = (r: CalendarRow) =>
+    r.time && r.end ? { start: r.end, end: null } : { start: r.date, end: r.end ?? null };
+  return CALENDAR.map((r) => ({ ...r, ...days(r) })).filter((r) =>
+    (r.end ?? r.start) >= from && r.start <= to
+  ).map((
+    r,
+  ) => ({
     id: r.id,
     kind: r.kind,
-    start: r.date,
-    end: r.end ?? null,
-    // The Fed meets for two days and decides on the second.
-    at: r.time ? instantIn(r.zone ?? "America/New_York", r.end ?? r.date, r.time) : null,
+    start: r.start,
+    end: r.end,
+    at: r.time ? instantIn(r.zone ?? "America/New_York", r.start, r.time) : null,
     short: r.short,
     title: r.title,
     text: r.text,

@@ -40,7 +40,7 @@ class TodayPageRenders {
     @Test fun calendar() { renderScreen("page-calendar", glow = false) { TodayCalendarPreview() } }
     @Test fun calendarNarrow2x() { renderScreen("page-calendar-360-2_0x", widthDp = narrow, heightDp = full, fontScale = 2f, glow = false, themes = dark) { TodayCalendarPreview() } }
 
-    @Test fun dateFed() { renderScreen("page-date-fed", glow = false) { Sheet("fed-notes") } }
+    @Test fun dateFed() { renderScreen("page-date-fed", glow = false) { Sheet("fed-notes:2026-12-30") } }
     @Test fun dateResults() { renderScreen("page-date-results", glow = false, themes = dark) { Sheet("results:JPM") } }
 
     @Composable

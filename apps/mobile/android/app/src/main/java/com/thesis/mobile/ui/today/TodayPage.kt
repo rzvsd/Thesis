@@ -136,6 +136,7 @@ class TodayPage(
     private val byImportance: List<TodayCompanyView> = companies.ordered
     private val fresh: List<TodayCompanyView> = view.companies.filter { c -> c.news.any { isFresh(c, it) } }
         .sortedByDescending { it.news.first().at }
+    private val unread: List<TodayCompanyView> = view.companies.filter { it.isUnread }
 
     fun cards(): List<CompanyCard> = companies.cards()
 
@@ -157,17 +158,18 @@ class TodayPage(
             fresh.size > 1 -> TodayPageCopy.manyHaveNews(fresh.size) to LetterMood.News
             results != null -> TodayPageCopy.resultsToday(nameOf(results), results.confirmed) to LetterMood.Date
             economy != null && weightOf(economy) >= BIG_DAY -> TodayPageCopy.eventToday(economy.title) to LetterMood.Date
-            // While one is still being read, nobody can say that the day is quiet.
+            // While one is still to be read, nobody can say that the day is quiet.
             view.companies.any { it.pending } -> TodayPageCopy.READING to LetterMood.Quiet
+            unread.isNotEmpty() -> TodayPageCopy.couldNotCheck(unread.singleOrNull()?.name) to LetterMood.Quiet
             weekend -> TodayPageCopy.QUIET_WEEKEND to LetterMood.Quiet
             else -> TodayPageCopy.QUIET_DAY to LetterMood.Quiet
         }
-        return TodayLetter(headline, newsParts(resultsOut), dateParts(), mood)
+        return TodayLetter(headline, newsParts(resultsOut, headline), dateParts(), mood)
     }
 
     private fun nameOf(event: TodayEventView): String = view.companies.firstOrNull { it.ticker == event.ticker }?.name ?: event.short
 
-    private fun newsParts(resultsOut: TodayCompanyView?): List<LetterPart> {
+    private fun newsParts(resultsOut: TodayCompanyView?, headline: String): List<LetterPart> {
         if (view.companies.isEmpty()) return listOf(LetterPart(TodayPageCopy.NO_COMPANIES_BODY + " "))
         val parts = mutableListOf<LetterPart>()
         val told = (listOfNotNull(resultsOut) + fresh).distinct().take(LETTER_NEWS)
@@ -177,10 +179,10 @@ class TodayPage(
             parts += LetterPart(" ${news.did}, ${companies.whenAt(news.at)}. ")
         }
         if (fresh.size > told.size) parts += LetterPart(TodayPageCopy.moreNews(fresh.size - told.size) + " ")
-        val pending = view.companies.any { it.pending }
         val seenAll = view.companies.none { c -> c.news.any { memory.isUnseen(c, it) } }
         when {
-            pending -> if (fresh.isNotEmpty()) parts += LetterPart(TodayPageCopy.STILL_READING + " ")
+            view.companies.any { it.pending } -> if (fresh.isNotEmpty()) parts += LetterPart(TodayPageCopy.STILL_READING + " ")
+            unread.isNotEmpty() -> Unit
             // Only while the server's seven days of news reach back to that visit.
             seenAll && memory.lookedAt != null && ChronoUnit.DAYS.between(memory.lookedAt, now) < NEWS_DAYS ->
                 parts += LetterPart(TodayPageCopy.nothingSinceYouLooked(companies.whenAt(memory.lookedAt)) + " ")
@@ -188,7 +190,8 @@ class TodayPage(
             told.isNotEmpty() && view.companies.size > fresh.size -> parts += LetterPart(TodayPageCopy.othersQuiet(view.companies.size - fresh.size) + " ")
         }
         val stale = view.companies.filter { it.stale }
-        if (stale.isNotEmpty()) parts += LetterPart(TodayPageCopy.couldNotCheck(stale.singleOrNull()?.name) + " ")
+        val said = TodayPageCopy.couldNotCheck(stale.singleOrNull()?.name)
+        if (stale.isNotEmpty()) parts += LetterPart((if (said == headline) TodayPageCopy.TRY_AGAIN_LATER else said) + " ")
         return parts
     }
 

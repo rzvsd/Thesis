@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import type { CompanyFiling } from "../sec/filings.ts";
 import { nextResults, resultsDatesFrom } from "../sec/results_dates.ts";
-import { calendarQuarters, factsFile, reportsOf } from "../sec/sales_testdata.ts";
+import { calendarQuarters, CONTRACTS, factsFile, reportsOf } from "../sec/sales_testdata.ts";
 import type { CompanySecRow } from "../sec/store.ts";
 import { instantIn, sharedEvents } from "./calendar.ts";
 import { CALENDAR, CALENDAR_UNTIL } from "./calendar_data.ts";
@@ -105,9 +105,9 @@ Deno.test("calendar: every date has a weight, the ones worth naming a tag; the F
   const day = (
     { start, end, at }: { start: string; end: string | null; at: string | null },
   ) => [start, end, at];
-  assertEquals(day(of("fed:2027-01-26")), ["2027-01-26", "2027-01-27", "2027-01-27T19:00:00.000Z"]);
+  assertEquals(day(of("fed:2027-01-26")), ["2027-01-27", null, "2027-01-27T19:00:00.000Z"]);
   // Summer time.
-  assertEquals(day(of("fed:2027-03-16")), ["2027-03-16", "2027-03-17", "2027-03-17T18:00:00.000Z"]);
+  assertEquals(day(of("fed:2027-03-16")), ["2027-03-17", null, "2027-03-17T18:00:00.000Z"]);
   assertEquals(day(of("davos:2027-01-18")), ["2027-01-18", "2027-01-22", null]);
   // On the list until its last day has left the window.
   const shown = (now: string) => sharedEvents(new Date(now)).some((e) => e.id === "fed:2027-01-26");
@@ -237,6 +237,17 @@ Deno.test("today: sales by quarter next to the key numbers, which stay as they w
   ]);
   assertEquals(company.sales?.growth, [null, null, null, null, null, null, null, 100]);
   assertEquals(Object.keys(company.key_numbers!), ["currency", "years", "quarter"]);
+  // A bank that tags only its fees: no sales, and its years do not call the fees its sales either.
+  t.deps.sec.companyFacts = () =>
+    Promise.resolve(factsFile({
+      [CONTRACTS]: reportsOf(calendarQuarters(2025, [1, 1, 1, 1, 1])),
+      InterestIncomeExpenseNet: reportsOf(calendarQuarters(2025, [9, 9, 9, 9, 9])),
+      NetIncomeLoss: reportsOf(calendarQuarters(2025, [2, 2, 2, 2, 2])),
+    }));
+  const [bank] = (await buildToday({ ...t.deps, ...setup(["JPM"]).deps, sec: t.deps.sec }, "u1")).companies;
+  const { years, quarter } = bank.key_numbers!;
+  assertEquals([bank.sales, years.map((y) => [y.revenue, y.net_income])], [null, [[null, 8]]]);
+  assertEquals([quarter?.revenue, quarter?.net_income], [null, 2]);
   // No numbers at the SEC.
   assertEquals((await buildToday(setup(["MSFT"]).deps, "u1")).companies[0].sales, null);
 });

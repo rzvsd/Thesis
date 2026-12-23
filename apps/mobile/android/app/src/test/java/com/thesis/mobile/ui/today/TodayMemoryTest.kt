@@ -80,6 +80,9 @@ class TodayMemoryTest {
         listOf("AAPL", "SAP").forEach { assertFalse(it, memory.isUnseen(company(it, news = listOf(old)), old)) }
         val fresh = news("2027-01-28T09:00:00Z")
         assertTrue(memory.isUnseen(company("AAPL", news = listOf(fresh)), fresh))
+        // The SEC was down on the day it was added: nothing was read, so nothing was seen.
+        val down = TodayMemory().left(view(TodayCompanyView("KO", "KO", stale = true)), now)
+        assertFalse(down.isUnseen(company("KO", news = listOf(old)), old))
     }
 
     // ---- Sales
@@ -136,6 +139,10 @@ class TodayMemoryTest {
         val next = memory.follow(view(company("MSFT")))
         assertEquals(setOf("MSFT"), next.seenSales.keys)
         assertEquals(listOf("MSFT"), next.guesses.map { it.ticker })
+        // The server answers for thirty companies at most: one that is missing then can still be followed.
+        val full = memory.follow(view(*Array(30) { company("C$it") }))
+        assertEquals(setOf("MSFT", "NVDA"), full.guesses.map { it.ticker }.toSet())
+        assertTrue("NVDA" in full.seenSales)
     }
 
     // ---- Guesses

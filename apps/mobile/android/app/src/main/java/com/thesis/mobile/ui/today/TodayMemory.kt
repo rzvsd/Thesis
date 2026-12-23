@@ -87,16 +87,18 @@ data class TodayMemory(
 
     /**
      * After [view] arrived: a company seen for the first time starts with the sales it has, and what belongs to a
-     * company that is no longer followed goes. Only for a complete [view] (every part read).
+     * company that is no longer followed goes. Only for a complete [view] (every part read). A full answer says nothing
+     * about the companies it left out, so then nothing goes.
      */
     fun follow(view: TodayView): TodayMemory {
         val followed = view.companies.map { it.ticker }.toSet()
         val started = view.companies.filter { it.ticker !in seenSales }.mapNotNull { c ->
             c.sales?.last?.let { c.ticker to SeenSales(it.end, it.filed ?: it.end) }
         }
+        val isFull = view.companies.size >= SERVER_COMPANIES
         return copy(
-            seenSales = seenSales.filterKeys { it in followed } + started,
-            guesses = guesses.filter { it.ticker in followed },
+            seenSales = seenSales.filterKeys { isFull || it in followed } + started,
+            guesses = guesses.filter { isFull || it.ticker in followed },
         )
     }
 
@@ -109,13 +111,15 @@ data class TodayMemory(
         if (view == null) this
         else copy(
             lookedAt = now,
-            seenNews = view.companies.filter { !it.pending }.flatMap { c -> c.news.map { newsKey(c.ticker, it) } + readKey(c.ticker) }.toSet(),
+            seenNews = view.companies.filter { !it.isUnread }.flatMap { c -> c.news.map { newsKey(c.ticker, it) } + readKey(c.ticker) }.toSet(),
         )
 
     companion object {
         private const val SAME_QUARTER_DAYS = 45L
         /** Sales filed longer ago than this do not "arrive" any more. */
         private const val OLD_SALES_DAYS = 45L
+        /** The server answers for at most this many companies. */
+        private const val SERVER_COMPANIES = 30
         private val SAME_VISIT: Duration = Duration.ofMinutes(30)
 
         fun newsKey(ticker: String, news: TodayNewsView): String = "$ticker|${news.at.toEpochMilli()}"

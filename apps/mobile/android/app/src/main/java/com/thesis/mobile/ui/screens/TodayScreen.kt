@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -181,6 +182,7 @@ private fun TodayList(
     val cards = remember(all) { all.take(MAX_CARDS) }
     val busy = remember(page) { page.busyWeek() }
     var openCard by rememberSaveable { mutableStateOf<String?>(null) }
+    var asked by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val topPx = with(density) { top.toPx() }
     val liftOver = with(density) { TodayPageTokens.liftOver.toPx() }
@@ -205,7 +207,7 @@ private fun TodayList(
                         scope.launch {
                             // An opened card brings itself into view, but only once it is there.
                             if (list.layoutInfo.visibleItemsInfo.none { it.key == PagePart.Companies }) show(PagePart.Companies)
-                            openCard = ticker
+                            if (openCard == ticker) asked++ else openCard = ticker
                         }
                     }
                 }
@@ -216,7 +218,7 @@ private fun TodayList(
                     PrimaryButton(TodayPageCopy.ADD_COMPANY, onAddName, column().padding(horizontal = ThesisSpace.xl).padding(top = ThesisSpace.xxl))
                 } else {
                     CompaniesPart(
-                        cards, all.size, openCard, reminders, engraving, top,
+                        cards, all.size, openCard, asked, reminders, engraving, top,
                         onToggle = { openCard = if (openCard == it) null else it },
                         onOpenName, onOpenNames, onSetReminder, onGuess, onSalesSeen,
                     )
@@ -333,6 +335,7 @@ private fun CompaniesPart(
     cards: List<CompanyCard>,
     followed: Int,
     open: String?,
+    asked: Int,
     reminders: Set<String>,
     engraving: CardEngraving,
     top: Dp,
@@ -360,6 +363,7 @@ private fun CompaniesPart(
             light = { seen },
             engraving = engraving,
             clearTop = top,
+            asked = asked,
         )
         if (followed > cards.size) {
             TextAction(TodayPageCopy.seeAll(followed), onOpenNames, Modifier.padding(horizontal = ThesisSpace.s), trailing = true)

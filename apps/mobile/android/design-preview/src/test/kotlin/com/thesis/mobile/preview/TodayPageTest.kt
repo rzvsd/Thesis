@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -26,10 +27,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.swipeDown
 import com.thesis.mobile.model.TodayNewsView
 import com.thesis.mobile.preview.fixtures.TodayCalendarPreview
 import com.thesis.mobile.preview.fixtures.TodayPageFixtures
@@ -91,6 +94,20 @@ class TodayPageTest {
         rule.onNode(card("JPMorgan")).assertIsDisplayed()
         rule.onNodeWithText(TodayPageCopy.open("JPMorgan")).performScrollTo().performClick()
         assertEquals("JPM", opened)
+    }
+
+    @Test
+    fun aCardThatIsAlreadyOpenComesBackIntoView() {
+        // JPMorgan's card is the second, and only the first shows below the letter on a phone.
+        set { TodayPagePreview() }
+        val open = rule.onNodeWithText(TodayPageCopy.open("JPMorgan"))
+        tapInLetter("name:JPM")
+        open.assertIsDisplayed()
+        rule.onNode(vertical).performTouchInput { swipeDown(startY = top + 200f, endY = bottom - 100f, durationMillis = 600) }
+        rule.waitForIdle()
+        open.assertIsNotDisplayed()
+        tapInLetter("name:JPM")
+        open.assertIsDisplayed()
     }
 
     @Test
