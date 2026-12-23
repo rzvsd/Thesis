@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import type { CompanyFiling } from "../sec/filings.ts";
 import { nextResults, resultsDatesFrom } from "../sec/results_dates.ts";
+import { calendarQuarters, CONTRACTS, factsFile, reportsOf } from "../sec/sales_testdata.ts";
 import type { CompanySecRow } from "../sec/store.ts";
 import { instantIn, sharedEvents } from "./calendar.ts";
 import { CALENDAR, CALENDAR_UNTIL } from "./calendar_data.ts";
@@ -81,6 +82,38 @@ Deno.test("calendar: sorted out by day, unique, inside its own limit; times foll
   assert(sharedEvents(new Date("2027-01-28T12:00:00Z")).some((e) => e.id === "davos:2027-01-18"));
 });
 
+Deno.test("calendar: every date has a weight, the ones worth naming a tag; the Fed decides on its second day", () => {
+  for (const r of CALENDAR) assert(r.weight > 0 && r.weight <= 1, r.id);
+  const events = [...sharedEvents(NOW), ...sharedEvents(new Date("2027-02-25T12:00:00Z"))];
+  const of = (id: string) => events.find((e) => e.id === id)!;
+  const seen = (id: string) => [of(id).weight, of(id).tag];
+  assertEquals(seen("fed:2027-01-26"), [1, "Fed"]);
+  assertEquals(seen("davos:2027-01-18"), [0.9, "Davos"]);
+  assertEquals(seen("ces:2027-01-06"), [0.75, "CES"]);
+  assertEquals(seen("mwc:2027-03-01"), [0.75, "MWC"]);
+  assertEquals(seen("jobs:2027-01-08"), [0.7, "Jobs"]);
+  assertEquals(seen("cpi:2027-01-13"), [0.66, "Inflation"]);
+  assertEquals(seen("pce:2026-12-23"), [0.62, "Inflation"]);
+  assertEquals(seen("fed-notes:2026-12-30"), [0.6, "Fed notes"]);
+  assertEquals(seen("ecb:2027-02-04"), [0.6, "ECB"]);
+  assertEquals(seen("gdp:2027-01-28"), [0.55, null]);
+  assertEquals(seen("openings:2027-01-05"), [0.4, null]);
+  assertEquals(seen("ppi:2027-01-14"), [0.4, null]);
+  assertEquals(seen("closed:2026-12-25"), [0.16, null]);
+  assertEquals(seen("early-close:2026-12-24"), [0.16, null]);
+
+  const day = (
+    { start, end, at }: { start: string; end: string | null; at: string | null },
+  ) => [start, end, at];
+  assertEquals(day(of("fed:2027-01-26")), ["2027-01-27", null, "2027-01-27T19:00:00.000Z"]);
+  // Summer time.
+  assertEquals(day(of("fed:2027-03-16")), ["2027-03-17", null, "2027-03-17T18:00:00.000Z"]);
+  assertEquals(day(of("davos:2027-01-18")), ["2027-01-18", "2027-01-22", null]);
+  // On the list until its last day has left the window.
+  const shown = (now: string) => sharedEvents(new Date(now)).some((e) => e.id === "fed:2027-01-26");
+  assertEquals([shown("2027-02-03T12:00:00Z"), shown("2027-02-04T12:00:00Z")], [true, false]);
+});
+
 Deno.test("plain words: names and filings", () => {
   const names: Array<[string, string, string]> = [
     ["NVDA", "NVIDIA CORP", "Nvidia"],
@@ -98,7 +131,7 @@ Deno.test("plain words: names and filings", () => {
   assertEquals(did("8-K", "Company news (8-K): other events"), "published an announcement");
   assertEquals(
     did("8-K", "Company news (8-K): a director or officer change and other events"),
-    "told investors about a director or officer change",
+    "told investors about a change among its directors or top managers",
   );
   assertEquals(did("10-Q", "Quarterly report (10-Q)"), "published its full quarterly report");
 });
@@ -140,11 +173,12 @@ Deno.test("today: news and results of followed companies next to the shared date
   assertEquals(out.next_part, null);
   assertEquals(out.companies[0].name, "Microsoft");
   assertEquals(out.companies[0].news.map((n) => n.did), [
-    "told investors about a director or officer change",
+    "told investors about a change among its directors or top managers",
   ]);
   assertEquals(out.companies[0].next_results, { date: "2027-01-27", confirmed: false });
   const results = out.events.find((e) => e.id === "results:MSFT")!;
   assertEquals([results.kind, results.start, results.confirmed], ["company", "2027-01-27", false]);
+  assertEquals([results.weight, results.tag], [0.95, "Microsoft"]);
   assert(out.events.some((e) => e.id === "fed-notes:2026-12-30"));
 });
 
@@ -189,4 +223,85 @@ Deno.test("today: the SEC being down leaves the page standing", async () => {
   t.deps.sec.submissions = () => Promise.reject(new SecError(503));
   const out = await buildToday(t.deps, "u1");
   assertEquals([out.companies[0].pending, out.companies[0].next_results, out.next_part], [false, null, null]);
+});
+
+Deno.test("today: sales by quarter next to the key numbers, which stay as they were", async () => {
+  const t = setup(["MSFT"]);
+  t.deps.sec.companyFacts = () =>
+    Promise.resolve(factsFile({ Revenues: reportsOf(calendarQuarters(2025, [1, 2, 3, 4, 2])) }));
+  const [company] = (await buildToday(t.deps, "u1")).companies;
+  assertEquals([company.sales?.last.sales, company.sales?.last.growth, company.sales?.next?.end], [
+    2,
+    100,
+    "2026-06-30",
+  ]);
+  assertEquals(company.sales?.growth, [null, null, null, null, null, null, null, 100]);
+  assertEquals(Object.keys(company.key_numbers!), ["currency", "years", "quarter"]);
+  // A bank that tags only its fees: no sales, and its years do not call the fees its sales either.
+  t.deps.sec.companyFacts = () =>
+    Promise.resolve(factsFile({
+      [CONTRACTS]: reportsOf(calendarQuarters(2025, [1, 1, 1, 1, 1])),
+      InterestIncomeExpenseNet: reportsOf(calendarQuarters(2025, [9, 9, 9, 9, 9])),
+      NetIncomeLoss: reportsOf(calendarQuarters(2025, [2, 2, 2, 2, 2])),
+    }));
+  const [bank] = (await buildToday({ ...t.deps, ...setup(["JPM"]).deps, sec: t.deps.sec }, "u1")).companies;
+  const { years, quarter } = bank.key_numbers!;
+  assertEquals([bank.sales, years.map((y) => [y.revenue, y.net_income])], [null, [[null, 8]]]);
+  assertEquals([quarter?.revenue, quarter?.net_income], [null, 2]);
+  // No numbers at the SEC.
+  assertEquals((await buildToday(setup(["MSFT"]).deps, "u1")).companies[0].sales, null);
+});
+
+Deno.test("today: the link to the last results, as long as that filing is kept", async () => {
+  const t = setup(["MSFT"]);
+  const [company] = (await buildToday(t.deps, "u1")).companies;
+  assertEquals([company.last_results, company.results_url], [
+    "2026-10-28T20:05:00.000Z",
+    "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/d.htm",
+  ]);
+  const row = (await t.deps.store.get("MSFT"))!;
+  await t.deps.store.save({
+    ...row,
+    filings: row.filings.filter((f) => f.accepted_at !== company.last_results),
+  });
+  assertEquals((await buildToday(t.deps, "u1")).companies[0].results_url, null);
+
+  // Announced and reported in the same second; and a company that only files its report.
+  const at = "2026-10-28T20:05:00.000Z";
+  for (
+    const [rows, expected] of [
+      [[["10-Q", "", at], ["8-K", "5.02", at], ["8-K", "2.02", at]], 2],
+      [[["10-Q", "", at]], 0],
+    ] as Array<[Array<[string, string, string]>, number]>
+  ) {
+    const other = setup(["MSFT"]);
+    other.deps.sec.submissions = () => Promise.resolve(submissions(rows));
+    const url = (await buildToday(other.deps, "u1")).companies[0].results_url;
+    assert(url?.includes(`26${String(expected).padStart(6, "0")}/`), String(url));
+  }
+});
+
+Deno.test("today: stale only when the SEC could not be read, and still so in the answer for a later part", async () => {
+  const t = setup(["A", "B", "C", "D", "E"]);
+  const { SecError } = await import("../sec/client.ts");
+  const stale = async (part = 0) =>
+    (await buildToday(t.deps, "u1", part)).companies.filter((c) => c.stale).map((c) => c.ticker);
+  const read = t.deps.sec.submissions;
+  const down = () => Promise.reject(new SecError(503));
+  assertEquals([await stale(), await stale(1), await stale()], [[], [], []]);
+  // Not due: nothing is read, so nothing failed.
+  t.deps.sec.submissions = down;
+  assertEquals([await stale(), await stale(1)], [[], []]);
+  // Due: the first four fail, the fifth is read. The app keeps the second answer.
+  t.deps.now = () => new Date(NOW.getTime() + 7 * 3600_000);
+  assertEquals(await stale(), ["A", "B", "C", "D"]);
+  t.deps.sec.submissions = read;
+  assertEquals(await stale(1), ["A", "B", "C", "D"]);
+  // A company that is not at the SEC is never stale.
+  const known = t.deps.store.company;
+  const foreign = setup(["N1", "N2", "N3", "N4", "MSFT"]);
+  foreign.deps.store.company = async (ticker) => ({ ...(await known(ticker))!, cik: undefined });
+  for (const part of [0, 1]) {
+    assertEquals((await buildToday(foreign.deps, "u1", part)).companies.some((c) => c.stale), false);
+  }
 });

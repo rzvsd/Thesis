@@ -225,12 +225,12 @@ private fun CalendarBoxView(page: TodayPage, box: CalendarBox, onClick: () -> Un
     val p = LocalThesisPalette.current
     val event = box.event
     val lane = laneOf(event.kind)
-    val ink = if (event.confirmed) lane.box.ink else lane.text(p)
+    val ink = if (event.confirmed) lane.box(p).ink else lane.text(p)
     Box(
         Modifier
             .padding(vertical = TodaySize.boxGap)
             .clip(TodaySize.box)
-            .then(if (event.confirmed) Modifier.background(lane.box.fill) else Modifier.dashedBorder(ink, TodaySize.boxRadius))
+            .then(if (event.confirmed) Modifier.background(lane.box(p).fill) else Modifier.dashedBorder(ink, TodaySize.boxRadius))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "${event.title}, ${page.whenLong(event)}" }
             .padding(horizontal = TodaySize.boxSide, vertical = TodaySize.boxGap),

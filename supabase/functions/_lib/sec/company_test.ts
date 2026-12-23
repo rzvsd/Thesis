@@ -1,8 +1,11 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
 import { type CompanyDeps, readCompany } from "./company.ts";
+import { keyNumbersFrom } from "./key_numbers.ts";
 import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
-import type { CompanySecRow } from "./store.ts";
+import { type CompanySecRow, numbersFromJson, numbersToJson } from "./store.ts";
+import { salesQuartersFrom } from "./sales_quarters.ts";
+import { calendarQuarters, factsFile, reportsOf } from "./sales_testdata.ts";
 import { type FollowStore, sweepFilings } from "./sweep.ts";
 import { makeDeps } from "../evaluators/deps.ts";
 import { MemoryEvaluatorStore } from "../evaluators/store_memory.ts";
@@ -132,6 +135,49 @@ Deno.test("company: read once, then from the copy; numbers only again after a ne
   t.advance(24 * HOUR);
   await readCompany(t.deps, "AAPL", 6 * HOUR);
   assertEquals(t.calls.slice(5), ["submissions", "facts", "submissions"]);
+});
+
+Deno.test("company: a copy from before the sales by quarter is read once more, also when there are none", async () => {
+  const t = setup();
+  const read = async () => {
+    t.calls.length = 0;
+    const res = await readCompany(t.deps, "AAPL", 6 * HOUR);
+    return res.kind === "found" ? res.row?.quarters : undefined;
+  };
+  // One year and no quarters: an empty list, and that is remembered.
+  assertEquals(await read(), []);
+  t.advance(48 * HOUR);
+  assertEquals([await read(), t.calls], [[], ["submissions"]]);
+
+  const { quarters: _, ...old } = t.rows.get("AAPL")!;
+  t.rows.set("AAPL", old);
+  t.state.facts = factsFile({ Revenues: reportsOf(calendarQuarters(2025, [1, 2, 3, 4])) });
+  // Not due yet: shown as it is.
+  t.advance(HOUR);
+  assertEquals([await read(), t.calls], [undefined, []]);
+  // Due, but the numbers cannot be read: tried again at the next read.
+  t.advance(6 * HOUR);
+  t.state.factsDown = true;
+  assertEquals([await read(), t.calls], [undefined, ["submissions", "facts"]]);
+  t.advance(6 * HOUR);
+  t.state.factsDown = false;
+  assertEquals([(await read())?.map((q) => q.sales), t.calls], [[1, 2, 3, 4], ["submissions", "facts"]]);
+  t.advance(6 * HOUR);
+  assertEquals([(await read())?.length, t.calls], [4, ["submissions"]]);
+});
+
+Deno.test("company: the quarters are kept inside the key numbers and never sent with them", () => {
+  const facts = factsFile({ Revenues: reportsOf(calendarQuarters(2025, [1, 2, 3, 4])) });
+  const keyNumbers = keyNumbersFrom(facts);
+  const quarters = salesQuartersFrom(facts);
+  const saved = JSON.parse(numbersToJson({ keyNumbers, quarters })!);
+  assertEquals([saved.currency, saved.quarters.length], ["USD", 4]);
+  assertEquals(numbersFromJson(saved), { keyNumbers, quarters });
+  // An older copy, and a company without numbers.
+  assertEquals(numbersFromJson(JSON.parse(numbersToJson({ keyNumbers })!)), { keyNumbers });
+  assertEquals([numbersToJson({ keyNumbers: null, quarters: [] }), numbersFromJson(null)], [null, {
+    keyNumbers: null,
+  }]);
 });
 
 Deno.test("company: a corrected report is listed, read for its numbers, and not alerted", async () => {
@@ -282,4 +328,15 @@ Deno.test("sweep: a filing somebody already opened in the app is still told to t
   await readCompany(t.deps, "AAPL", HOUR);
   assertEquals((await t.sweep()).alerts, 1);
   assertEquals(t.checked, ["AAPL"]);
+});
+
+Deno.test("sweep: reads the numbers of a few companies a call and leaves the rest for the next", async () => {
+  const t = sweepSetup();
+  t.deps.store.company = (ticker) => Promise.resolve({ name: ticker, exchange: "NYSE", cik: "1" });
+  const all = Array.from({ length: 12 }, (_, i) => `C${i}`);
+  t.follows.dueTickers = () => Promise.resolve(all.filter((ticker) => !t.checked.includes(ticker)));
+  const first = await t.sweep();
+  assertEquals([first.companies, first.more], [8, true]);
+  const second = await t.sweep();
+  assertEquals([second.companies, second.more, t.checked], [4, false, all]);
 });

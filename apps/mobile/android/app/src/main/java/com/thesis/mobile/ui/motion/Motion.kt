@@ -18,7 +18,8 @@ import kotlin.math.min
  * Motion tokens (docs/app-redesign/DESIGN-DIRECTION.md, section 4.2). The only durations, easings, springs and
  * travel distances the app uses: screens, the shell and the kit read them from here (rubric T5, M2).
  *
- * Quiet motion: damping 1.0 everywhere; the only overshoots are [pressRelease] (~1%) and the one-off [reward].
+ * Quiet motion: damping 1.0 everywhere; the only overshoots are [pressRelease] (~1%), the one-off [reward] and, on
+ * Today, what the hand moves ([handSettle], [handOpen], both under 1%).
  * Exits run at about 60% of their entrance. Under reduced motion use [timed] (collapses to `snap()`), and keep
  * the press tint but not the scale (section 4.8).
  */
@@ -195,6 +196,18 @@ object ThesisMotion {
 
     /** Once only: the "Deep Dive ready" pulse. */
     fun <T> reward(visibilityThreshold: T? = null): SpringSpec<T> = spring(0.8f, 380f, visibilityThreshold)
+
+    /**
+     * Today only: a thing the hand moves (the landscape settling on a day, a card or the story opening). It lands with
+     * less than 1% of overshoot, so it feels like it has weight; nothing else on the page overshoots.
+     */
+    fun <T> handSettle(visibilityThreshold: T? = null): SpringSpec<T> = spring(0.9f, 700f, visibilityThreshold)
+
+    /** Today only: larger things the hand opens (a company card, the pages of the story). See [handSettle]. */
+    fun <T> handOpen(visibilityThreshold: T? = null): SpringSpec<T> = spring(0.9f, 300f, visibilityThreshold)
+
+    /** Today only: the landscape's long journey to a day far away (more than nine days). */
+    fun <T> journey(visibilityThreshold: T? = null): SpringSpec<T> = spring(1f, 90f, visibilityThreshold)
 
     // Timed specs
     /** Press-in: [Press] ms, [EaseStandard]. */

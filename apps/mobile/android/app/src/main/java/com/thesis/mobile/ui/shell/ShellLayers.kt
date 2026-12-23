@@ -33,9 +33,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.thesis.mobile.ui.components.TopBarInsets
 import com.thesis.mobile.ui.components.pageBackground
 import com.thesis.mobile.ui.motion.ThesisMotion
+import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.platform.RenderFlags
 import com.thesis.mobile.ui.theme.LocalThesisPalette
+import com.thesis.mobile.ui.theme.ThesisShape
 import com.thesis.mobile.ui.theme.ThesisSpace
+import com.thesis.mobile.ui.theme.TodayColors
+import com.thesis.mobile.ui.theme.TodayStoryColors
 import com.thesis.mobile.ui.theme.heroOf
 
 /*
@@ -165,13 +169,18 @@ internal fun TabLayer(
                 Box(
                     if (canTransform && shared != null) {
                         val state = with(shared) { rememberSharedContentState(TransformKey(entry.entryId)) }
-                        val clip = remember { TransformClip { reveal.value } }
+                        val fromButton = entry.destination == Destination.TodayStory
+                        val clip = remember { TransformClip(if (fromButton) ThesisSpace.touchMin / 2 else ThesisShape.CardRadius) { reveal.value } }
                         Modifier
                             .fillMaxSize()
                             .transformBounds(shared, this, state, clip)
                             // At the row the container fades with the row's content under it (no pop at either end).
                             .graphicsLayer {
-                                alpha = if (transforming) transformContainerAlpha(reveal.value, clock.value, out = leaving) else 1f
+                                alpha = when {
+                                    !transforming -> 1f
+                                    fromButton -> transformButtonAlpha(reveal.value, clock.value, out = leaving)
+                                    else -> transformContainerAlpha(reveal.value, clock.value, out = leaving)
+                                }
                             }
                     } else {
                         Modifier.fillMaxSize()
@@ -504,10 +513,13 @@ private fun OpaqueEntry(
             .onGloballyPositioned { origin = it.positionInWindow() }
             .backPreview(env.backPreview, entry.entryId, env.backShiftPx, env.reducedMotion)
             .pageBackground(palette, origin = { origin })
-            // A page in a container transform starts as the row's `surface` over its background (4.5).
+            // A page in a container transform starts as the row's `surface` over its background (4.5); Today's story
+            // starts as the gold of its button over its own dark.
             .drawBehind {
                 val veil = surfaceVeil()
-                if (veil > 0f) drawRect(palette.surface, alpha = veil)
+                if (veil <= 0f) return@drawBehind
+                if (entry.destination == Destination.TodayStory) drawRect(TodayStoryColors.frame)
+                drawRect(if (entry.destination == Destination.TodayStory) TodayColors.story(palette).fill else palette.surface, alpha = veil)
             }
             .pointerInput(Unit) {
                 awaitPointerEventScope {

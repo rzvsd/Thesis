@@ -1,12 +1,13 @@
 // GET /v1/today: everything the Today page shows for one user, in one answer.
 import { type CompanyDeps, readCompany } from "../sec/company.ts";
-import { type CompanyFiling, isAlertWorthy } from "../sec/filings.ts";
+import { type CompanyFiling, isAlertWorthy, isPeriodic } from "../sec/filings.ts";
 import type { KeyNumbers } from "../sec/key_numbers.ts";
 import { type NextResults, nextResults } from "../sec/results_dates.ts";
 import type { CompanySecRow } from "../sec/store.ts";
 import { resultsEvents, sharedEvents, type TodayEvent } from "./calendar.ts";
 import { CALENDAR_UNTIL } from "./calendar_data.ts";
 import { filingWords, type NewsKind, plainName } from "./company_words.ts";
+import { salesOf, type TodaySales } from "./sales.ts";
 
 const DAY = 86_400_000;
 const NEWS_DAYS = 7;
@@ -27,10 +28,16 @@ export interface TodayCompany {
   name: string;
   // Not read yet: it comes with a later part.
   pending: boolean;
+  // The SEC could not be read just now: this is the older copy, or nothing yet.
+  stale: boolean;
   news: TodayNews[];
   last_results: string | null;
+  // The filing that announced them.
+  results_url: string | null;
   next_results: NextResults | null;
   key_numbers: KeyNumbers | null;
+  // null: it gives no total sales by quarter.
+  sales: TodaySales | null;
 }
 
 export interface TodayAnswer {
@@ -59,16 +66,22 @@ export async function buildToday(d: TodayDeps, userId: string, part = 0): Promis
   const nextPart = later.length > 0 ? partOf(later[0]) : null;
 
   const names = new Map<string, string>();
+  const stale = new Set<string>();
   await Promise.all(tickers.map(async (ticker, i) => {
     if (partOf(i) === part && isDue(held[i])) {
       const read = await readCompany(d, ticker, d.maxAgeMs);
       if (read.kind === "found") {
         names.set(ticker, read.name);
         held[i] = read.row ?? held[i];
+        if (read.stale) stale.add(ticker);
       }
-    } else if (!held[i]) {
-      names.set(ticker, (await d.store.company(ticker))?.name ?? ticker);
+      return;
     }
+    const known = held[i] ? undefined : await d.store.company(ticker);
+    if (!held[i]) names.set(ticker, known?.name ?? ticker);
+    // An earlier part that is still due could not be read a moment ago. The app keeps only the last answer, so this
+    // one says it again. A company without an SEC number is never read, so it is never stale.
+    if (partOf(i) < part && isDue(held[i]) && (held[i]?.cik ?? known?.cik)) stale.add(ticker);
   }));
 
   const since = new Date(now.getTime() - NEWS_DAYS * DAY).toISOString();
@@ -82,11 +95,14 @@ export async function buildToday(d: TodayDeps, userId: string, part = 0): Promis
       ticker,
       name,
       pending: partOf(i) > part && !row?.resultsDates,
+      stale: stale.has(ticker),
       news: (row?.filings ?? []).filter((f) => isNews(f) && f.accepted_at >= since).slice(0, MAX_NEWS)
         .map((f) => ({ ...filingWords(f), accepted_at: f.accepted_at, url: f.url })),
       last_results: dates[0] ?? null,
+      results_url: resultsUrl(row?.filings ?? [], dates[0]),
       next_results: nextResults(ticker, dates, now),
-      key_numbers: row?.keyNumbers ?? null,
+      key_numbers: row ? honestNumbers(row) : null,
+      sales: salesOf(row),
     };
   });
   events.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
@@ -99,4 +115,26 @@ export async function buildToday(d: TodayDeps, userId: string, part = 0): Promis
   };
 }
 
+// A company in the US reports its sales every quarter. When none of them could be its total (a bank tags only its fees),
+// the sales of its years are not a total either: a gap is better.
+function honestNumbers(row: CompanySecRow): KeyNumbers | null {
+  const numbers = row.keyNumbers;
+  const reportsInTheUs = row.filings.some((f) => /^(10-[KQ]|8-K)/.test(f.form));
+  if (!numbers || row.quarters?.length !== 0 || !reportsInTheUs) return numbers;
+  return {
+    ...numbers,
+    years: numbers.years.map((y) => ({ ...y, revenue: null })),
+    quarter: numbers.quarter && { ...numbers.quarter, revenue: null, revenue_year_ago: null },
+  };
+}
+
 const isNews = (f: CompanyFiling) => isAlertWorthy(f) || f.form === "6-K";
+
+// The announcement and the report can arrive in the same second: the announcement first. A company that announces
+// nothing apart from its report has the report here.
+function resultsUrl(filings: CompanyFiling[], at: string | undefined): string | null {
+  const then = filings.filter((f) => f.accepted_at === at);
+  const found = then.find((f) => filingWords(f).kind === "results") ?? then.find((f) => f.form === "8-K") ??
+    then.find((f) => isPeriodic(f.form));
+  return found?.url ?? null;
+}

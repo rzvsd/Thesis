@@ -1,89 +1,82 @@
 package com.thesis.mobile.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Velocity
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
-import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.copy.TodayPageCopy
-import com.thesis.mobile.ui.icons.ThesisIcons
+import com.thesis.mobile.ui.copy.TodayStoryCopy
+import com.thesis.mobile.ui.motion.ThesisHaptics
 import com.thesis.mobile.ui.motion.ThesisMotion
+import com.thesis.mobile.ui.motion.rememberHaptics
 import com.thesis.mobile.ui.shell.HeroUnderBars
 import com.thesis.mobile.ui.theme.LocalReducedMotion
-import com.thesis.mobile.ui.theme.ThesisShape
-import com.thesis.mobile.ui.theme.ThesisSpace
-import com.thesis.mobile.ui.theme.ThesisType
-import com.thesis.mobile.ui.theme.TodayColors
-import com.thesis.mobile.ui.theme.TodayFill
-import com.thesis.mobile.ui.theme.TodaySize
-import com.thesis.mobile.ui.today.StoryStep
-import com.thesis.mobile.ui.today.TodayPage
+import com.thesis.mobile.ui.theme.TodayStoryColors
+import com.thesis.mobile.ui.theme.TodayStoryMotion
+import com.thesis.mobile.ui.theme.TodayStorySize
+import com.thesis.mobile.ui.theme.TodayStoryType
+import com.thesis.mobile.ui.today.StoryKind
+import com.thesis.mobile.ui.today.StoryPage
+import com.thesis.mobile.ui.today.TodayMemory
+import com.thesis.mobile.ui.today.story
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
-/* Today in one minute: up to five coloured cards, one thought each. The same facts as the page, read one by one. */
-
-private fun lookOf(step: StoryStep): TodayFill = when (step) {
-    StoryStep.News -> TodayColors.storyNews
-    StoryStep.Companies -> TodayColors.storyCompanies
-    StoryStep.Coming -> TodayColors.storyComing
-    StoryStep.Dates -> TodayColors.storyDates
-    StoryStep.Done -> TodayColors.storyDone
-}
-
-private fun kickerOf(step: StoryStep, page: TodayPage): String = when (step) {
-    StoryStep.News -> TodayPageCopy.longDay(page.today)
-    StoryStep.Companies -> TodayPageCopy.STORY_FOR_YOU
-    StoryStep.Coming -> TodayPageCopy.STORY_COMING
-    StoryStep.Dates -> TodayPageCopy.STORY_DATES
-    StoryStep.Done -> TodayPageCopy.STORY_DONE
-}
-
-private fun leadsTo(next: StoryStep?): String = when (next) {
-    StoryStep.Companies -> TodayPageCopy.TO_COMPANIES
-    StoryStep.Coming -> TodayPageCopy.TO_COMING
-    StoryStep.Dates -> TodayPageCopy.TO_DATES
-    StoryStep.Done -> TodayPageCopy.TO_DONE
-    StoryStep.News, null -> TodayPageCopy.BACK_TO_TODAY
-}
+/*
+ * Today in one minute: up to five full-screen pages, one thought and one engraving each. You set the pace: swipe, tap
+ * (right two thirds on, left third back) or use the buttons. What the pages say is worked out in ui/today/TodayStory.kt,
+ * one page is drawn in TodayStoryPage.kt.
+ */
 
 @Composable
 fun TodayStoryScreen(
@@ -95,233 +88,257 @@ fun TodayStoryScreen(
     onSetReminder: (TodayReminder, Boolean) -> Unit,
     onClose: () -> Unit,
     startAt: Int = 0,
+    memory: TodayMemory = TodayMemory(),
 ) {
-    // The frame is dark in both themes, so the status bar keeps light icons.
+    // The pages are dark in both themes, so the status bar keeps light icons.
     HeroUnderBars(collapsed = false)
-    val page = rememberTodayPage(view)
+    val page = rememberTodayPage(view, memory)
     LaunchedEffect(Unit) { if (view == null) onRefresh() }
-    var at by rememberSaveable { mutableIntStateOf(startAt) }
-    val steps = page?.steps().orEmpty()
-    val step = steps.getOrNull(at.coerceIn(0, (steps.size - 1).coerceAtLeast(0))) ?: StoryStep.News
-    val index = steps.indexOf(step).coerceAtLeast(0)
-    val look = lookOf(step)
-    val reduced = LocalReducedMotion.current
-    val fill by animateColorAsState(look.fill, ThesisMotion.timed(reduced, ThesisMotion.Base), label = "story-fill")
-
-    Box(Modifier.fillMaxSize().background(TodayColors.storyFrame).padding(top = padding.calculateTopPadding())) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .clip(TodaySize.storyFrame)
-                .background(fill)
-                .padding(bottom = padding.calculateBottomPadding())
-                .padding(top = ThesisSpace.xs, bottom = ThesisSpace.l),
-        ) {
-            StoryBars(steps, index, page, look, onGo = { at = it }, onClose = onClose)
-            if (page == null) {
-                Text(
-                    if (failed) "${TodayPageCopy.LOAD_FAILED} ${TodayPageCopy.LOAD_FAILED_HOW}" else TodayPageCopy.LOADING,
-                    Modifier.weight(1f).padding(ThesisSpace.xl),
-                    style = ThesisType.lede,
-                    color = look.ink,
-                )
-            } else {
-                AnimatedContent(
-                    targetState = step,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    transitionSpec = {
-                        fadeIn(ThesisMotion.timed(reduced, ThesisMotion.Base, delayMillis = ThesisMotion.CrossfadeDelay)) togetherWith
-                            fadeOut(ThesisMotion.timed(reduced, ThesisMotion.Quick))
-                    },
-                    label = "story",
-                ) { shown ->
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = ThesisSpace.xl)
-                            .padding(top = ThesisSpace.l),
-                        verticalArrangement = Arrangement.spacedBy(ThesisSpace.xl),
-                    ) {
-                        // The card on its way out keeps its own ink, not the next card's.
-                        val ink = lookOf(shown).ink
-                        when (shown) {
-                            StoryStep.News -> NewsCard(page, ink)
-                            StoryStep.Companies -> CompaniesCard(page, lookOf(shown))
-                            StoryStep.Coming -> ComingCard(page, ink)
-                            StoryStep.Dates -> DatesCard(page, ink, reminders, onSetReminder)
-                            StoryStep.Done -> DoneCard(ink, page.remindersAhead(reminders))
-                        }
-                    }
-                }
-            }
-            Row(
-                Modifier.padding(horizontal = ThesisSpace.xl).padding(top = ThesisSpace.m),
-                horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
-            ) {
-                if (index > 0) PillButton(TodayPageCopy.BACK, Color.Transparent, look.ink, look.ink) { at = index - 1 }
-                val next = steps.getOrNull(index + 1)
-                PillButton(leadsTo(next), look.ink, look.fill, look.ink, Modifier.weight(1f)) {
-                    if (next == null) onClose() else at = index + 1
-                }
-            }
-        }
+    val pages = remember(page, reminders) { page?.story(reminders) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(TodayStoryColors.frame)) {
+        val room = StoryRoom.of(maxWidth, maxHeight, padding, LocalLayoutDirection.current, LocalDensity.current.fontScale)
+        if (pages == null) StoryWaiting(failed, room, onClose)
+        else Story(pages, reminders, room, startAt, onSetReminder, onClose)
     }
 }
 
 @Composable
-private fun StoryBars(steps: List<StoryStep>, index: Int, page: TodayPage?, look: TodayFill, onGo: (Int) -> Unit, onClose: () -> Unit) {
-    val ink = look.ink
-    Column(Modifier.padding(start = ThesisSpace.xl, end = ThesisSpace.s)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TodaySize.storyBarGap)) {
-            steps.forEachIndexed { i, step ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(ThesisSpace.touchMin)
-                        .clickable { onGo(i) }
-                        .clearAndSetSemantics {
-                            contentDescription = TodayPageCopy.storyCard(i + 1, steps.size, page?.let { kickerOf(step, it) }.orEmpty())
-                            role = Role.Tab
-                            selected = i == index
-                            onClick { onGo(i); true }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(TodaySize.storyBar)
-                            .clip(ThesisShape.pill)
-                            .background(if (i <= index) ink else look.faint),
+private fun Story(
+    pages: List<StoryPage>,
+    reminders: Set<String>,
+    room: StoryRoom,
+    startAt: Int,
+    onSetReminder: (TodayReminder, Boolean) -> Unit,
+    onClose: () -> Unit,
+) {
+    val reduced = LocalReducedMotion.current
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val shown by rememberUpdatedState(pages)
+    val state = rememberPagerState(startAt.coerceIn(pages.indices)) { shown.size }
+    val at = state.currentPage.coerceIn(pages.indices)
+    val position: () -> Float = remember(state, reduced) {
+        if (reduced) ({ state.currentPage.toFloat() }) else ({ state.currentPage + state.currentPageOffsetFraction })
+    }
+    val drawn = rememberDrawings(pages, state, reduced)
+    val headlines = remember { StoryKind.entries.map { FocusRequester() } }
+
+    fun go(to: Int) {
+        if (to !in shown.indices) return
+        scope.launch {
+            if (reduced) {
+                state.scrollToPage(to)
+            } else {
+                // A tap on a moving page stops the pager first, which then starts to settle; this one comes after that.
+                if (state.isScrollInProgress) withFrameNanos { }
+                state.animateScrollToPage(to, animationSpec = ThesisMotion.handOpen())
+            }
+            headlines[shown[to.coerceAtMost(shown.lastIndex)].kind.ordinal].requestFocus()
+        }
+    }
+    // Pressed again while a page is still on its way, it goes one further.
+    fun turn(by: Int) = go((if (state.isScrollInProgress) state.targetPage else state.currentPage) + by)
+    val tap by rememberUpdatedState { left: Boolean, from: Int -> go(if (left) from - 1 else from + 1) }
+
+    val close by rememberUpdatedState(onClose)
+    val density = LocalDensity.current
+    val pull = remember(density, reduced, haptics) {
+        with(density) {
+            StoryPull(scope, TodayStorySize.closeAt.toPx(), TodayStorySize.closeSpeed.toPx(), reduced, haptics) { close() }
+        }
+    }
+    val insets = remember { StoryInsets() }
+    val title = TodayStoryCopy.card(at + 1, pages.size, pages[at].kicker)
+    Layout(
+        content = {
+            StoryBar(pages.size, position, room, onClose)
+            HorizontalPager(
+                state = state,
+                modifier = Modifier.pointerInput(state) { detectPageTaps(state) { x, from -> tap(x < size.width / 3f, from) } },
+                // The page beside this one is ready before the finger asks for it.
+                beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(state, snapAnimationSpec = if (reduced) ThesisMotion.timed(true, 0) else ThesisMotion.handOpen()),
+                key = { shown[it].kind },
+            ) { i ->
+                val page = shown[i]
+                StoryPageView(
+                    page = page,
+                    spokenPlace = TodayStoryCopy.card(i + 1, shown.size, page.kicker),
+                    current = i == at,
+                    room = room,
+                    insets = insets,
+                    away = if (reduced) StoryAtRest else ({ i - (state.currentPage + state.currentPageOffsetFraction) }),
+                    drawn = { drawn(page.kind) },
+                    headline = headlines[page.kind.ordinal],
+                    reminded = page.reminder?.id in reminders,
+                    onSetReminder = { reminder, on ->
+                        haptics.toggle(on)
+                        onSetReminder(reminder, on)
+                    },
+                )
+            }
+            StoryButtons(
+                pages, at, position, room,
+                onBack = { turn(-1) },
+                onNext = { if (at == pages.lastIndex) onClose() else turn(1) },
+            )
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { paneTitle = title }
+            .nestedScroll(pull)
+            .graphicsLayer {
+                val y = pull.pulled
+                translationY = y * TodayStoryMotion.PullFollow
+                val s = 1f - y / this.density * TodayStoryMotion.PullShrink
+                scaleX = s
+                scaleY = s
+                if (y > 0f) {
+                    shape = TodayStorySize.page(y / size.height)
+                    clip = true
+                }
+            },
+    ) { (bar, pager, buttons), constraints ->
+        // The buttons are as high as their words need; the pages keep that much room free.
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val top = bar.measure(loose)
+        // Beside a drawing, the buttons stay under the words.
+        val foot = buttons.measure(if (room.beside) loose.copy(maxWidth = loose.maxWidth / 2) else loose)
+        insets.top = top.height
+        insets.bottom = foot.height
+        val all = pager.measure(constraints)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            all.place(0, 0)
+            top.place(0, 0)
+            foot.place(0, constraints.maxHeight - foot.height)
+        }
+    }
+}
+
+private val StoryAtRest: () -> Float = { 0f }
+
+/**
+ * Taps on the pages, with the page each is meant for. People tap on fast, so a tap also counts while a page is still
+ * moving, when the pager itself would only take it as a hand that stops the page. Holding is not tapping.
+ */
+private suspend fun PointerInputScope.detectPageTaps(state: PagerState, onTap: (x: Float, from: Int) -> Unit) = awaitEachGesture {
+    val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val moving = state.isScrollInProgress
+    val from = if (moving) state.targetPage else state.currentPage
+    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        if (moving) {
+            upInPlace(first)
+        } else {
+            // Not when something on the page took it, such as the reminder.
+            awaitFirstDown()
+            waitForUpOrCancellation()
+        }
+    }
+    if (up != null) onTap(up.position.x, from)
+}
+
+/** The finger of [down] going up where it came down, whoever else has used the touch; null when it moved away. */
+private suspend fun AwaitPointerEventScope.upInPlace(down: PointerInputChange): PointerInputChange? {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return null
+        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return null
+        if (change.changedToUpIgnoreConsumed()) return change
+    }
+}
+
+/**
+ * How far each page's drawing is, 0 to 1. A drawing plays once, when its page is first well in view, and is finished
+ * after that: also when you swipe on before it is done, turn the phone, or come back.
+ */
+@Composable
+private fun rememberDrawings(pages: List<StoryPage>, state: PagerState, reduced: Boolean): (StoryKind) -> Float {
+    var seen by rememberSaveable { mutableIntStateOf(0) }
+    val progress = remember { StoryKind.entries.map { Animatable(if (seen and (1 shl it.ordinal) != 0) 1f else 0f) } }
+    val now by rememberUpdatedState(pages)
+    LaunchedEffect(state, reduced) {
+        if (reduced) return@LaunchedEffect
+        snapshotFlow {
+            val position = state.currentPage + state.currentPageOffsetFraction
+            now.filterIndexed { i, _ -> 1f - abs(i - position) > TodayStoryMotion.StartsAt }.map { it.kind }
+        }.collect { inView ->
+            inView.filter { progress[it.ordinal].value < 1f && !progress[it.ordinal].isRunning }.forEach { kind ->
+                seen = seen or (1 shl kind.ordinal)
+                launch {
+                    progress[kind.ordinal].animateTo(
+                        1f, ThesisMotion.timed(false, TodayStoryMotion.DrawMs, TodayStoryMotion.DrawDelayMs, ThesisMotion.Linear),
                     )
                 }
             }
-            if (steps.isEmpty()) Spacer(Modifier.weight(1f))
-            ThesisIconButton(ThesisIcons.Close, contentDescription = TodayPageCopy.CLOSE, onClick = onClose, tint = ink)
-        }
-        if (page != null) Text(kickerOf(steps[index], page), style = ThesisType.body, color = ink)
-    }
-}
-
-@Composable
-private fun Headline(text: String, ink: Color) {
-    Text(text, Modifier.semantics { heading() }, style = ThesisType.capped(ThesisType.display), color = ink)
-}
-
-@Composable
-private fun NewsCard(page: TodayPage, ink: Color) {
-    val letter = page.letter()
-    Headline(letter.headline, ink)
-    StoryDrawing(letter.mood, Modifier.fillMaxWidth())
-    val text = letter.news.joinToString("") { it.text }.trim()
-    if (text.isNotEmpty()) Text(text, style = ThesisType.lede, color = ink)
-}
-
-@Composable
-private fun CompaniesCard(page: TodayPage, look: TodayFill) {
-    val ink = look.ink
-    val cards = page.cards()
-    var open by rememberSaveable { mutableStateOf(cards.firstOrNull { it.hasNews }?.ticker) }
-    Headline(page.touches(), ink)
-    Column {
-        cards.forEach { card ->
-            val expanded = card.ticker == open
-            Box(Modifier.fillMaxWidth().height(ThesisSpace.border).background(look.faint))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { open = if (expanded) null else card.ticker }
-                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
-                    .heightIn(min = ThesisSpace.rowMinComfortableTwoLine),
-                horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(card.name, Modifier.weight(1f), style = ThesisType.capped(ThesisType.kpiValue), color = ink)
-                val tag = if (card.hasNews) TodayColors.storyNews else null
-                Text(
-                    if (tag != null) TodayPageCopy.TAG_NEWS else TodayPageCopy.TAG_QUIET,
-                    Modifier
-                        .clip(ThesisShape.pill)
-                        .then(if (tag != null) Modifier.background(tag.fill) else Modifier)
-                        .padding(horizontal = ThesisSpace.m, vertical = ThesisSpace.xs),
-                    style = ThesisType.rowTitle,
-                    color = tag?.ink ?: ink,
-                )
-            }
-            if (expanded) {
-                Text("${card.text} ${card.next}", Modifier.padding(bottom = ThesisSpace.l), style = ThesisType.body, color = ink)
-            }
         }
     }
+    return remember(reduced) { { kind -> if (reduced) 1f else progress[kind.ordinal].value } }
 }
 
-@Composable
-private fun ComingCard(page: TodayPage, ink: Color) {
-    val event = page.storyEvent() ?: return
-    Headline(page.remember(event), ink)
-    Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-        Text(page.whenLong(event), style = ThesisType.rowTitle, color = ink)
-        Text(event.title, style = ThesisType.capped(ThesisType.headline), color = ink)
-        Text(event.text, style = ThesisType.lede, color = ink)
+/** The room the bars at the top and the bottom take, in px. Set by the story's layout before its pages are measured. */
+internal class StoryInsets {
+    var top by mutableIntStateOf(0)
+    var bottom by mutableIntStateOf(0)
+}
+
+/**
+ * Pulling the story down from the top of a page: it follows the finger, closes when it is far or fast enough, and goes
+ * back to its place otherwise. A page that scrolls inside itself (large text) scrolls first.
+ */
+private class StoryPull(
+    private val scope: CoroutineScope,
+    private val far: Float,
+    private val fast: Float,
+    private val reduced: Boolean,
+    private val haptics: ThesisHaptics,
+    private val onClose: () -> Unit,
+) : NestedScrollConnection {
+    /** How far the finger has pulled, in px. */
+    var pulled by mutableFloatStateOf(0f)
+        private set
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || pulled <= 0f || available.y >= 0f) return Offset.Zero
+        val back = maxOf(available.y, -pulled)
+        pulled += back
+        return Offset(0f, back)
     }
-    event.figures?.let { FigureColumns(it, bar = ink, label = ink, value = ink, tall = true) }
-    event.points?.let { points ->
-        Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-            Text(points.title, style = ThesisType.rowTitle, color = ink)
-            points.items.forEach { Text("•  $it", style = ThesisType.body, color = ink) }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+        val before = pulled
+        pulled += available.y
+        if (before < far && pulled >= far) haptics.threshold()
+        return Offset(0f, available.y)
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (pulled <= 0f) return Velocity.Zero
+        if (pulled >= far || available.y >= fast) onClose()
+        // Also when it closes: the page is in its place while the shell takes it away.
+        scope.launch {
+            if (reduced) pulled = 0f
+            else animate(pulled, 0f, animationSpec = ThesisMotion.spatialSlow()) { value, _ -> pulled = value.coerceAtLeast(0f) }
         }
+        return available
     }
 }
 
+/** Before there is anything to tell: the frame, one sentence and the way back. */
 @Composable
-private fun DatesCard(page: TodayPage, ink: Color, reminders: Set<String>, onSetReminder: (TodayReminder, Boolean) -> Unit) {
-    val tiles = page.tiles()
-    var pickedRow by rememberSaveable { mutableIntStateOf(tiles.indexOfFirst { it.events.isNotEmpty() }) }
-    val picked = tiles.getOrNull(pickedRow)?.takeIf { it.events.isNotEmpty() } ?: tiles.firstOrNull { it.events.isNotEmpty() }
-    Headline(TodayPageCopy.STORY_TAP_A_DAY, ink)
-    DayTiles(
-        tiles,
-        page.today,
-        colors = { tile ->
-            when {
-                tile.day == picked?.day -> TodayColors.storyDayPicked
-                tile.events.isNotEmpty() -> TodayColors.storyDay
-                else -> null
-            }
-        },
-        picked = picked?.day,
-        tall = true,
-        quiet = TodayColors.storyDayQuiet,
-        now = ink,
-        line = Color.Transparent,
-    ) { tile -> pickedRow = tiles.indexOf(tile) }
-    if (picked == null) return
-    Box(Modifier.fillMaxWidth().height(ThesisSpace.borderFocus).background(ink))
-    picked.events.forEach { event ->
-        Column(verticalArrangement = Arrangement.spacedBy(TodaySize.storyBarGap)) {
-            Text(page.whenLong(event), style = ThesisType.body, color = ink)
-            Text(event.title, style = ThesisType.capped(ThesisType.headline), color = ink)
-            Text(event.text, style = ThesisType.body, color = ink)
-            page.reminder(event)?.let { reminder ->
-                val set = reminder.id in reminders
-                PillButton(
-                    if (set) TodayPageCopy.REMINDED else TodayPageCopy.REMIND,
-                    if (set) ink else Color.Transparent,
-                    if (set) TodayColors.storyDayPicked.ink else ink,
-                    ink,
-                    Modifier.padding(top = ThesisSpace.xs),
-                    checked = set,
-                ) { onSetReminder(reminder, !set) }
-            }
-        }
+private fun StoryWaiting(failed: Boolean, room: StoryRoom, onClose: () -> Unit) {
+    val look = TodayStoryColors.calm
+    Column(Modifier.fillMaxSize().drawBehind { drawRect(look.brush(size)) }) {
+        StoryBar(0, StoryAtRest, room, onClose)
+        Text(
+            if (failed) "${TodayPageCopy.LOAD_FAILED} ${TodayPageCopy.LOAD_FAILED_HOW}" else TodayPageCopy.LOADING,
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = room.start, end = room.end, top = TodayStorySize.barToPage),
+            style = TodayStoryType.text,
+            color = TodayStoryColors.ink,
+        )
+        StoryButton(TodayStoryCopy.BACK_TO_TODAY, look.top, onClose, Modifier.padding(start = room.start, end = room.end, bottom = room.bottom + TodayStorySize.barToPage))
     }
-}
-
-@Composable
-private fun DoneCard(ink: Color, reminders: Int) {
-    Spacer(Modifier.height(ThesisSpace.xxl))
-    DoneDrawing(Modifier.size(TodaySize.storyDone))
-    Headline(TodayPageCopy.STORY_UP_TO_DATE, ink)
-    Text(TodayPageCopy.doneText(reminders), style = ThesisType.lede, color = ink)
 }

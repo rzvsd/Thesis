@@ -31,6 +31,8 @@ export function plainName(ticker: string, name: string): string {
 }
 
 const VAGUE = new Set(["other events", "a Regulation FD disclosure"]);
+// Topics of _lib/sec/filings.ts in words that need no explaining.
+const PLAIN = new Map([["a director or officer change", "a change among its directors or top managers"]]);
 
 export type NewsKind = "results" | "report" | "news";
 
@@ -46,7 +48,8 @@ export function filingWords(filing: CompanyFiling): { kind: NewsKind; did: strin
   if (about.includes("results of operations")) {
     return { kind: "results", did: "published its latest results" };
   }
-  const topics = about.replace(/ and more$/, "").split(" and ").filter((t) => t && !VAGUE.has(t));
+  const topics = about.replace(/ and more$/, "").split(" and ").filter((t) => t && !VAGUE.has(t))
+    .map((t) => PLAIN.get(t) ?? t);
   if (topics.length === 0) return { kind: "news", did: "published an announcement" };
   return { kind: "news", did: `told investors about ${topics.join(" and ")}` };
 }

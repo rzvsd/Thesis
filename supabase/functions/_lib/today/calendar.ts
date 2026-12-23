@@ -7,6 +7,7 @@ const DAY = 86_400_000;
 // The app shows this week and the five after it.
 const BACK_DAYS = 7;
 const AHEAD_DAYS = 45;
+const RESULTS_WEIGHT = 0.95;
 
 export interface TodayEvent {
   id: string;
@@ -21,6 +22,8 @@ export interface TodayEvent {
   ticker: string | null;
   figures: CalendarRow["figures"] | null;
   points: CalendarRow["points"] | null;
+  weight: number; // 0 to 1: how much it matters
+  tag: string | null; // its short name on the picture; null: too small to name there
 }
 
 // "2027-01-13" 08:30 in New York as an instant.
@@ -51,12 +54,19 @@ export function calendarWindow(now: Date): { from: string; to: string } {
 
 export function sharedEvents(now: Date): TodayEvent[] {
   const { from, to } = calendarWindow(now);
-  return CALENDAR.filter((r) => (r.end ?? r.date) >= from && r.date <= to).map((r) => ({
+  // The Fed meets for two days and decides at a set time on the second: only that day is on the page.
+  const days = (r: CalendarRow) =>
+    r.time && r.end ? { start: r.end, end: null } : { start: r.date, end: r.end ?? null };
+  return CALENDAR.map((r) => ({ ...r, ...days(r) })).filter((r) =>
+    (r.end ?? r.start) >= from && r.start <= to
+  ).map((
+    r,
+  ) => ({
     id: r.id,
     kind: r.kind,
-    start: r.date,
-    end: r.end ?? null,
-    at: r.time ? instantIn(r.zone ?? "America/New_York", r.date, r.time) : null,
+    start: r.start,
+    end: r.end,
+    at: r.time ? instantIn(r.zone ?? "America/New_York", r.start, r.time) : null,
     short: r.short,
     title: r.title,
     text: r.text,
@@ -64,6 +74,8 @@ export function sharedEvents(now: Date): TodayEvent[] {
     ticker: null,
     figures: r.figures ?? null,
     points: r.points ?? null,
+    weight: r.weight,
+    tag: r.tag ?? null,
   }));
 }
 
@@ -79,6 +91,8 @@ export function resultsEvents(name: string, row: CompanySecRow, now: Date): Toda
     ticker: row.ticker,
     figures: null,
     points: null,
+    weight: RESULTS_WEIGHT,
+    tag: name,
   };
   const out: TodayEvent[] = [];
   if (dates[0] && newYorkDay(new Date(dates[0])) >= from) {

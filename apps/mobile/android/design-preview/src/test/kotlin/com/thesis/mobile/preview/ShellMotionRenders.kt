@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -272,6 +273,18 @@ class ShellMotionRenders {
         "shell-motion-snackbar-bar-120ms", 120, reportState, snackbar = "Notification preference saved.",
         setup = { selectTab(ShellTab.Research) }
     ) { it.push(Destination.Report("rep-AAPL", "AAPL")) }
+
+    // ---- Today: the story grows out of its gold button and goes back into it (the button's place on the first screen)
+
+    private val storyButton = Rect(53f, 757f, 703f, 883f)
+
+    @Test fun storyGrowsOutOfItsButton() = listOf(50L, 120L, 220L, 340L).forEach { ms ->
+        frame("shell-motion-story-open-${ms}ms", ms, themes = bothThemes) { nav -> nav.pushFrom(storyButton) { nav.push(Destination.TodayStory) } }
+    }
+
+    @Test fun storyGoesBackIntoItsButton() = listOf(80L, 200L).forEach { ms ->
+        frame("shell-motion-story-close-${ms}ms", ms, setup = { pushFrom(storyButton) { push(Destination.TodayStory) } }) { it.back() }
+    }
 
     // ---- Top bar scroll reveal (4.4): transparent at rest, page bitmap @ 92% + hairline once content is under it
 

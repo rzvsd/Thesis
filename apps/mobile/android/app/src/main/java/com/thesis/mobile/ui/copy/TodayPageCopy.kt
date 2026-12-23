@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The words of the Today page, its calendar and its one-minute story. Everyday words, short sentences. */
+/** The words of the Today page and its calendar (the story's are in TodayStoryCopy). Everyday words, short sentences. */
 object TodayPageCopy {
     // ---- Headlines
     const val NO_COMPANIES_HEADLINE = "The next dates that move markets."
@@ -26,8 +26,46 @@ object TodayPageCopy {
     fun moreNews(n: Int) = if (n == 1) "One more company has news too." else "${countWord(n, capital = true)} more companies have news too."
     fun nextDate(whenText: String) = "The next date to know is $whenText: "
     fun laterToday(time: String?) = if (time == null) "Today also brings: " else "Later today, at $time: "
-    const val THEN = "Then "
-    fun thenResults(day: String, confirmed: Boolean) = if (confirmed) " shows its results on $day." else " should show its results around $day."
+    const val STILL_READING = "We are still reading the others."
+    fun othersQuiet(n: Int) = if (n == 1) "Your other company is quiet." else "Your other ${countWord(n)} companies are quiet."
+    fun nothingSinceYouLooked(whenText: String) = "Nothing new since you last looked, $whenText."
+    fun couldNotCheck(name: String?) = if (name == null) "We could not check some of your companies just now." else "We could not check $name just now."
+    /** A date's short name inside a sentence: whole words for somebody who does not know the names. */
+    fun inSentence(name: String): String = when (name) {
+        "Fed" -> "the Fed"
+        "Fed notes" -> "the notes of the Fed"
+        "Jobs" -> "the US jobs report"
+        "Inflation" -> "US prices"
+        "ECB" -> "the European Central Bank"
+        "CES" -> "the CES tech show"
+        "Davos" -> "the Davos meeting"
+        "MWC" -> "the MWC phone show"
+        else -> name
+    }
+
+    /** [text] with its dates and times held together, so that "22 days" or "27 January" never ends up on two lines. */
+    fun held(text: String): String = Held.replace(text) { it.value.replace(' ', '\u00A0') }
+    private val Held = Regex("\\b\\d+ (days?|(January|February|March|April|May|June|July|August|September|October|November|December)\\b)|\\bat \\d{1,2}:\\d{2}")
+
+    const val TRY_AGAIN_LATER = "We try again the next time you open this page."
+    fun nextToShow(confirmed: Boolean) = if (confirmed) "The next to show its results is " else "The next to show its results should be "
+    fun itsNext(confirmed: Boolean) = if (confirmed) "The next results are those of " else "The next results should be those of "
+    fun inDays(days: Long, confirmed: Boolean) = when {
+        days == 1L -> ", tomorrow."
+        confirmed -> ", in $days days."
+        else -> ", in about $days days."
+    }
+    fun around(day: String) = ", around $day."
+    fun todayAt(time: String) = "today at $time"
+    fun yesterdayAt(time: String) = "yesterday at $time"
+    fun stillToday(title: String, time: String) = "Later today: $title, $time."
+    const val THAT_IS_ALL = "That is all for today."
+
+    // ---- The US market
+    fun marketOpens(time: String) = "US market opens at $time"
+    fun marketOpenUntil(time: String) = "US market open until $time"
+    const val MARKET_CLOSED_TODAY = "US market closed for today"
+    const val MARKET_CLOSED = "US market closed"
 
     // ---- Company cards
     const val COMPANIES = "Your companies"
@@ -35,19 +73,13 @@ object TodayPageCopy {
     const val NEWS_YESTERDAY = "News yesterday"
     fun newsOn(day: String) = "News on $day"
     const val NOTHING_NEW = "Nothing new"
-    const val CARD_READING = "Reading its filings"
-    const val NEXT_RESULTS = "next results"
-    fun daysToResults(days: Long) = if (days == 1L) "day to results" else "days to results"
+    const val CARD_READING = "Reading its reports"
     const val TODAY = "Today"
     const val RESULTS_DUE = "results"
     fun nothingSince(day: String) = "Nothing new since its last results on $day."
     const val NOTHING_THIS_WEEK = "It has not published anything new this week."
     fun kept(money: String) = "It kept $money of its latest sales as profit."
     fun lost(money: String) = "It lost $money in its latest report."
-    const val SALES_QUARTER = "Sales in one quarter"
-    const val SALES_YEAR = "Sales in one year"
-    const val YEAR_AGO = "A year ago"
-    const val LATEST = "Latest"
     fun next(day: String, confirmed: Boolean) =
         if (confirmed) "Next results: $day. The company has confirmed it."
         else "Next results: around $day. The company has not confirmed it yet."
@@ -57,7 +89,6 @@ object TodayPageCopy {
     fun seeAll(n: Int) = "See all $n in Names"
 
     // ---- Dates
-    const val NEXT_TWO_WEEKS = "Next two weeks"
     const val OPEN_CALENDAR = "Open the full calendar"
     const val CALENDAR = "Calendar"
     const val LANE_COMPANIES = "Companies"
@@ -72,6 +103,13 @@ object TodayPageCopy {
     fun calendarNote(until: String?) =
         "Times are in your phone’s time. A dashed box is a day we expect, but the company has not confirmed it." +
             if (until == null) "" else " We know the economy and world dates until $until."
+    fun busiestWeek(yours: Boolean, monday: String) = "${if (yours) "Your" else "The"} busiest week starts $monday."
+    fun busiestDays(yours: Boolean, days: String) = "${if (yours) "Your" else "The"} busiest days are $days."
+    fun busiestDay(yours: Boolean, day: String) = "${if (yours) "Your" else "The"} busiest day is $day."
+    /** What a tap on the bars of the busiest days does, for a screen reader. */
+    const val SHOW_DAYS = "Show these days in the landscape"
+    /** "The Fed, Apple and jobs." */
+    fun sentence(names: String) = names.replaceFirstChar { it.uppercase() } + "."
     const val REMIND = "Remind me"
     const val REMINDED = "Reminder set"
     fun reminderHow(day: String) = "You get a message on $day, around 08:00."
@@ -86,37 +124,6 @@ object TodayPageCopy {
 
     // ---- Story
     const val STORY = "Today in one minute"
-    const val STORY_FOR_YOU = "What it means for you"
-    const val STORY_COMING = "What is coming"
-    const val STORY_DATES = "All the dates"
-    const val STORY_DONE = "Done for today"
-    fun storyTouches(n: Int, of: Int) = when {
-        n == 0 && of == 1 -> "Your company was quiet this week."
-        n == 0 -> "All ${countWord(of)} of your companies were quiet this week."
-        of == 1 -> "Your company has news."
-        n == of -> "All ${countWord(of)} of your companies have news."
-        n == 1 -> "One of your ${countWord(of)} companies has news."
-        else -> "${countWord(n, capital = true)} of your ${countWord(of)} companies have news."
-    }
-    fun storyRemember(day: String) = "The date to remember is $day."
-    const val STORY_REMEMBER_TOMORROW = "The date to remember is tomorrow."
-    const val STORY_REMEMBER_TODAY = "The date to remember is today."
-    const val STORY_TAP_A_DAY = "Your next two weeks. Tap a day."
-    const val STORY_UP_TO_DATE = "You are up to date."
-    const val TAG_NEWS = "News"
-    const val TAG_QUIET = "Quiet"
-    const val TO_COMPANIES = "What about my companies?"
-    const val TO_COMING = "What is coming next?"
-    const val TO_DATES = "Show me all the dates"
-    const val TO_DONE = "Finish"
-    const val BACK_TO_TODAY = "Back to Today"
-    const val BACK = "Back"
-    fun storyCard(i: Int, of: Int, title: String) = "Card $i of $of, $title"
-    fun doneText(reminders: Int) = when (reminders) {
-        0 -> "Nothing else needs you today."
-        1 -> "We will remind you of 1 date."
-        else -> "We will remind you of $reminders dates."
-    } + " The story changes when your companies publish something or a new date comes near."
 
     // ---- Reminders
     const val REMINDER_CHANNEL = "Date reminders"

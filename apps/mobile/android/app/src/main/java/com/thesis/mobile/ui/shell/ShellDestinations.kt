@@ -58,6 +58,7 @@ import com.thesis.mobile.ui.screens.report.ReportHostExtras
 import com.thesis.mobile.ui.screens.report.ReportOpeningBar
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.today.ChapterKind
+import com.thesis.mobile.ui.today.todayNotes
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -133,6 +134,7 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             onRefresh = actions::onRefreshToday,
             onSetReminder = actions::onSetReminder,
             onClose = { actions.onBack() },
+            memory = state.todayMemory,
         )
         Destination.MacroStress -> MacroStressScreen(
             current = state.sentimentCurrent,
@@ -713,6 +715,7 @@ private fun ShellContentScope.TodayRoot(padding: PaddingValues) {
 
 @Composable
 private fun ShellContentScope.TodayHome(padding: PaddingValues) {
+    val memory = remember(state.todayMemory, state.allNotes) { state.todayMemory.copy(notes = todayNotes(state.allNotes, ZoneId.systemDefault())) }
     TodayScreen(
         view = state.today,
         refreshing = state.isTodayRefreshing,
@@ -724,9 +727,12 @@ private fun ShellContentScope.TodayHome(padding: PaddingValues) {
         onOpenNames = { actions.onSelectTab(com.thesis.mobile.ui.navigation.ShellTab.Names) },
         onAddName = actions::onOpenNamesToAdd,
         onOpenCalendar = actions::onOpenTodayCalendar,
-        onOpenStory = actions::onOpenTodayStory,
+        onOpenStory = { button -> navigator.pushFrom(button) { actions.onOpenTodayStory() } },
         onOpenPulse = { actions.onOpenPulse(null) },
         onSetReminder = actions::onSetReminder,
+        memory = memory,
+        onGuess = actions::onGuess,
+        onSalesSeen = actions::onSalesSeen,
     )
 }
 

@@ -7,6 +7,8 @@ import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.MessageAction
 import com.thesis.mobile.ui.navigation.ShellTab
+import com.thesis.mobile.ui.today.TodayGuess
+import java.time.LocalDate
 
 /**
  * Every user intent the logged-in shell can raise. `MainViewModel` implements it (it owns the navigator, so an
@@ -147,6 +149,12 @@ interface ShellActions {
 
     /** Sets or removes the 08:00 message on the day of [reminder]. */
     fun onSetReminder(reminder: TodayReminder, on: Boolean) {}
+
+    /** Keeps [guess] on the phone, in place of an earlier one on the same quarter. */
+    fun onGuess(guess: TodayGuess) {}
+
+    /** The sales of [ticker] up to [quarterEnd] have been shown: they are not new any more. */
+    fun onSalesSeen(ticker: String, quarterEnd: LocalDate) {}
 
     fun onRefreshPulse() {}
     fun onSelectMacroRange(days: Int) {}

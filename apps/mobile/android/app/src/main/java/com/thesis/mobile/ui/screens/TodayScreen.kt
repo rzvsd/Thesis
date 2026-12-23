@@ -1,57 +1,68 @@
 package com.thesis.mobile.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
-import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.Dp
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.ui.components.BannerTone
@@ -59,32 +70,42 @@ import com.thesis.mobile.ui.components.ErrorState
 import com.thesis.mobile.ui.components.InlineBanner
 import com.thesis.mobile.ui.components.LoadingHairline
 import com.thesis.mobile.ui.components.PrimaryButton
-import com.thesis.mobile.ui.components.SkeletonCard
+import com.thesis.mobile.ui.components.SkeletonBlock
 import com.thesis.mobile.ui.components.SkeletonText
 import com.thesis.mobile.ui.components.TextAction
+import com.thesis.mobile.ui.components.ThesisDivider
 import com.thesis.mobile.ui.components.ThesisRefreshBox
+import com.thesis.mobile.ui.copy.TodayCardCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.motion.ShimmerHost
 import com.thesis.mobile.ui.motion.ThesisMotion
+import com.thesis.mobile.ui.motion.thesisPress
 import com.thesis.mobile.ui.shell.exceptTop
+import com.thesis.mobile.ui.theme.LandSize
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
+import com.thesis.mobile.ui.theme.ThesisShape
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
+import com.thesis.mobile.ui.theme.TodayCardTokens
 import com.thesis.mobile.ui.theme.TodayColors
 import com.thesis.mobile.ui.theme.TodayFill
-import com.thesis.mobile.ui.theme.TodaySize
+import com.thesis.mobile.ui.theme.TodayPageTokens
 import com.thesis.mobile.ui.today.CompanyCard
-import com.thesis.mobile.ui.today.DayTile
 import com.thesis.mobile.ui.today.LetterPart
 import com.thesis.mobile.ui.today.LocalTodayClock
+import com.thesis.mobile.ui.today.TodayGuess
+import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayPage
+import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /*
- * Today (DECISIONS D9): a short letter with tappable words, the followed companies as stacked cards, and the next two
- * weeks as days that open what happens on them. The full calendar and the one-minute story are their own pages.
+ * Today (DECISIONS D9): a short letter with tappable words, the coming dates as a landscape to drag through, the followed
+ * companies as share certificates, and the busiest days ahead. The full calendar and the one-minute story are their own
+ * pages.
  */
 
 /** Cards on the page; the rest are one tap away in Names. */
@@ -102,11 +123,15 @@ fun TodayScreen(
     onOpenNames: () -> Unit,
     onAddName: () -> Unit,
     onOpenCalendar: () -> Unit,
-    onOpenStory: () -> Unit,
+    /** With the place of its button in the window: the story opens out of it. */
+    onOpenStory: (Rect?) -> Unit,
     onOpenPulse: () -> Unit,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
+    memory: TodayMemory = TodayMemory(),
+    onGuess: (TodayGuess) -> Unit = {},
+    onSalesSeen: (String, LocalDate) -> Unit = { _, _ -> },
 ) {
-    val page = rememberTodayPage(view)
+    val page = rememberTodayPage(view, memory)
     val clock = LocalTodayClock.current
     val (open, setOpen) = rememberOpenDate()
     // Left open over midnight, or opened in the morning on yesterday's copy: ask once for the new day.
@@ -114,27 +139,24 @@ fun TodayScreen(
     LaunchedEffect(page?.today, stale) { if (stale) onRefresh() }
 
     Box(Modifier.fillMaxSize().padding(padding.exceptTop())) {
+        val top = padding.calculateTopPadding()
         when {
-            page != null && view != null -> ThesisRefreshBox(
-                refreshing = refreshing,
-                onRefresh = onRefresh,
-                indicatorTop = padding.calculateTopPadding(),
-            ) {
+            page != null && view != null -> ThesisRefreshBox(refreshing = refreshing, onRefresh = onRefresh, indicatorTop = top) {
                 TodayList(
-                    page, view, failed, reminders, padding, onOpenName, onOpenNames, onAddName, onOpenCalendar, onOpenStory,
-                    onOpenPulse, onSetReminder, setOpen,
+                    page, view, failed, reminders, top, onOpenName, onOpenNames, onAddName, onOpenCalendar, onOpenStory,
+                    onOpenPulse, onSetReminder, onGuess, onSalesSeen, setOpen,
                 )
             }
-            failed && !refreshing -> Box(
-                Modifier.padding(top = padding.calculateTopPadding()).padding(ThesisSpace.gutter),
-            ) {
+            failed && !refreshing -> Box(Modifier.padding(top = top).padding(ThesisSpace.gutter)) {
                 ErrorState(TodayPageCopy.LOAD_FAILED, cause = TodayPageCopy.LOAD_FAILED_HOW, onRetry = onRefresh)
             }
-            else -> TodaySkeleton(padding)
+            else -> TodaySkeleton(top)
         }
     }
     if (page != null) TodayDateSheet(page, open, reminders, setOpen, onSetReminder, onOpenName)
 }
+
+private enum class PagePart { Letter, Companies, Busy, End }
 
 @Composable
 private fun TodayList(
@@ -142,296 +164,285 @@ private fun TodayList(
     view: TodayView,
     failed: Boolean,
     reminders: Set<String>,
-    padding: PaddingValues,
+    top: Dp,
     onOpenName: (String) -> Unit,
     onOpenNames: () -> Unit,
     onAddName: () -> Unit,
     onOpenCalendar: () -> Unit,
-    onOpenStory: () -> Unit,
+    onOpenStory: (Rect?) -> Unit,
     onOpenPulse: () -> Unit,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
+    onGuess: (TodayGuess) -> Unit,
+    onSalesSeen: (String, LocalDate) -> Unit,
     onOpenDate: (OpenDate) -> Unit,
+) {
+    val reduced = LocalReducedMotion.current
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    val land = rememberTodayLandState()
+    val engraving = rememberCardEngraving(beadFlies = !reduced)
+    val all = remember(page) { page.cards() }
+    val cards = remember(all) { all.take(MAX_CARDS) }
+    val busy = remember(page) { page.busyWeek() }
+    var openCard by rememberSaveable { mutableStateOf<String?>(null) }
+    var asked by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val topPx = with(density) { top.toPx() }
+    val liftOver = with(density) { TodayPageTokens.liftOver.toPx() }
+    val lift: () -> Float = remember(list, liftOver) {
+        { if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / liftOver).coerceAtMost(1f) }
+    }
+    suspend fun show(part: PagePart) = if (reduced) list.scrollToItem(part.ordinal) else list.animateScrollToItem(part.ordinal)
+    PrepareSeals(cards)
+
+    Box {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = PaddingValues(top = top + ThesisSpace.headerTop, bottom = ThesisSpace.x4),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            item(key = PagePart.Letter) {
+                TodayLetterPart(page, if (failed) view.asOf else null, onOpenStory, onOpenDate, onAddName) { ticker ->
+                    if (cards.none { it.ticker == ticker }) {
+                        onOpenName(ticker)
+                    } else {
+                        scope.launch {
+                            // An opened card brings itself into view, but only once it is there.
+                            if (list.layoutInfo.visibleItemsInfo.none { it.key == PagePart.Companies }) show(PagePart.Companies)
+                            if (openCard == ticker) asked++ else openCard = ticker
+                        }
+                    }
+                }
+                TodayLandscape(page, land, reminders, onSetReminder, onOpenDate, column(), lift)
+            }
+            item(key = PagePart.Companies) {
+                if (cards.isNotEmpty()) {
+                    CompaniesPart(
+                        cards, all.size, openCard, asked, reminders, engraving, top,
+                        onToggle = { openCard = if (openCard == it) null else it },
+                        onOpenName, onOpenNames, onSetReminder, onGuess, onSalesSeen,
+                    )
+                }
+            }
+            item(key = PagePart.Busy) {
+                if (busy != null) {
+                    BusyDays(
+                        busy,
+                        onShow = {
+                            scope.launch {
+                                show(PagePart.Letter)
+                                land.travelTo(busy.first)
+                            }
+                        },
+                        column().padding(horizontal = ThesisSpace.xl).padding(top = ThesisSpace.x4),
+                    )
+                }
+            }
+            item(key = PagePart.End) { EndPart(page, onOpenCalendar, onOpenPulse) }
+        }
+        if (engraving.beadFlies) FlyingBead(land, engraving, topPx)
+    }
+}
+
+/** A part of the page: the full width, but on a wide screen no wider than a page that reads well. */
+private fun column(): Modifier = Modifier.widthIn(max = ThesisSpace.contentMaxWidth).fillMaxWidth()
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TodayLetterPart(
+    page: TodayPage,
+    olderFrom: Instant?,
+    onOpenStory: (Rect?) -> Unit,
+    onOpenDate: (OpenDate) -> Unit,
+    onAddName: () -> Unit,
+    onOpenCompany: (String) -> Unit,
 ) {
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
-    val letter = page.letter()
-    val cards = page.cards()
-    var openCard by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = padding.calculateTopPadding() + ThesisSpace.headerTop, bottom = ThesisSpace.xxl),
-        verticalArrangement = Arrangement.spacedBy(ThesisSpace.xxl),
-    ) {
-        item(key = "letter") {
-            Column(Modifier.padding(horizontal = ThesisSpace.xl), verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                Text(TodayPageCopy.longDay(page.today), style = ThesisType.body, color = p.ink2)
-                Text(letter.headline, Modifier.semantics { heading() }, style = ThesisType.capped(ThesisType.title), color = p.ink)
-                if (failed && view.asOf != null) InlineBanner(TodayPageCopy.older(fmt.stamp(view.asOf)), tone = BannerTone.Neutral)
-                LetterText(letter.body, onOpenName) { id -> onOpenDate(OpenDate(id, null)) }
-                PillButton(
-                    TodayPageCopy.STORY, TodayColors.storyDates.fill, TodayColors.storyDates.ink, TodayColors.storyDates.fill,
-                    onClick = onOpenStory,
-                )
+    val letter = remember(page) { page.letter() }
+    BoxWithConstraints(column()) {
+        val headline = ThesisType.capped(TodayPageTokens.headline(maxWidth))
+        Column(Modifier.padding(horizontal = ThesisSpace.xl)) {
+            // Side by side, or one under the other when the words are large.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(TodayPageCopy.longDay(page.today), Modifier.padding(end = ThesisSpace.m), style = ThesisType.bodySmall, color = p.ink2)
+                Text(page.market(), style = ThesisType.bodySmall, color = p.ink2)
             }
-        }
-        item(key = "companies") {
-            if (cards.isEmpty()) {
-                PrimaryButton(TodayPageCopy.ADD_COMPANY, onAddName, Modifier.padding(horizontal = ThesisSpace.xl))
-            } else {
-                Column(Modifier.padding(horizontal = ThesisSpace.m)) {
-                    Text(
-                        TodayPageCopy.COMPANIES,
-                        Modifier.padding(horizontal = ThesisSpace.s).padding(bottom = ThesisSpace.m).semantics { heading() },
-                        style = ThesisType.capped(ThesisType.headline),
-                        color = p.ink,
-                    )
-                    CardStack(
-                        cards.take(MAX_CARDS), openCard, reminders,
-                        onToggle = { openCard = if (openCard == it) null else it },
-                        onOpenName = onOpenName,
-                        onSetReminder = onSetReminder,
-                    )
-                    if (cards.size > MAX_CARDS) {
-                        TextAction(TodayPageCopy.seeAll(cards.size), onOpenNames, Modifier.padding(horizontal = ThesisSpace.s), trailing = true)
-                    }
-                }
+            RisingText(letter.headline, headline, p.ink, Modifier.padding(top = ThesisSpace.l).semantics { heading() })
+            if (olderFrom != null) {
+                InlineBanner(TodayPageCopy.older(fmt.stamp(olderFrom)), Modifier.padding(top = ThesisSpace.m), tone = BannerTone.Neutral)
             }
-        }
-        item(key = "days") {
-            Column(Modifier.padding(horizontal = ThesisSpace.xl), verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                Text(TodayPageCopy.NEXT_TWO_WEEKS, Modifier.semantics { heading() }, style = ThesisType.capped(ThesisType.headline), color = p.ink)
-                DayTiles(page.tiles(), page.today) { tile -> tile.lead?.let { onOpenDate(OpenDate(it.id, tile.day)) } }
-                PillButton(
-                    TodayPageCopy.OPEN_CALENDAR, Color.Transparent, p.ink, p.ink,
-                    Modifier.fillMaxWidth(), onClick = onOpenCalendar,
-                )
-                TextAction(TodayPageCopy.READ_PULSE, onOpenPulse, trailing = true)
-            }
+            LetterText(letter.body, Modifier.padding(top = ThesisSpace.m), onOpenCompany) { id -> onOpenDate(OpenDate(id, null)) }
+            val isNew = page.view.companies.isEmpty()
+            if (isNew) PrimaryButton(TodayPageCopy.ADD_COMPANY, onAddName, Modifier.fillMaxWidth().padding(top = ThesisSpace.l))
+            StoryButton(onOpenStory, isQuiet = isNew, Modifier.padding(top = if (isNew) ThesisSpace.m else ThesisSpace.l))
         }
     }
 }
 
 /** The letter's body: words with a gold line under them open a company or a date. */
 @Composable
-private fun LetterText(parts: List<LetterPart>, onOpenName: (String) -> Unit, onOpenEvent: (String) -> Unit) {
+private fun LetterText(parts: List<LetterPart>, modifier: Modifier, onOpenCompany: (String) -> Unit, onOpenEvent: (String) -> Unit) {
     val p = LocalThesisPalette.current
     val styles = TextLinkStyles(SpanStyle(color = p.accent, textDecoration = TextDecoration.Underline))
     Text(
         buildAnnotatedString {
             parts.forEach { part ->
-                val link = part.ticker?.let { t -> LinkAnnotation.Clickable("name:$t", styles) { onOpenName(t) } }
+                val link = part.ticker?.let { t -> LinkAnnotation.Clickable("name:$t", styles) { onOpenCompany(t) } }
                     ?: part.eventId?.let { id -> LinkAnnotation.Clickable("date:$id", styles) { onOpenEvent(id) } }
-                if (link == null) append(part.text) else withLink(link) { append(part.text) }
+                if (link == null) append(TodayPageCopy.held(part.text)) else withLink(link) { append(part.text) }
             }
         },
-        style = ThesisType.lede.copy(lineHeight = ThesisType.lede.lineHeight * 1.1f),
-        color = p.ink,
+        modifier,
+        style = TodayPageTokens.sentence,
+        color = p.ink2,
     )
 }
 
-// ---- Company cards
-
+/** Opens the one-minute story, whose five pages are the five marks. [isQuiet]: another button comes first. */
 @Composable
-private fun CardStack(
-    cards: List<CompanyCard>,
-    open: String?,
-    reminders: Set<String>,
-    onToggle: (String) -> Unit,
-    onOpenName: (String) -> Unit,
-    onSetReminder: (TodayReminder, Boolean) -> Unit,
-) {
-    // Each card lies over the foot of the one before it.
-    Column(verticalArrangement = Arrangement.spacedBy(-TodaySize.cardOverlap)) {
-        cards.forEachIndexed { i, card ->
-            CompanyCardView(
-                card = card,
-                colors = TodayColors.cards[i % TodayColors.cards.size],
-                open = card.ticker == open,
-                last = i == cards.lastIndex,
-                reminded = card.reminder?.id in reminders,
-                onToggle = { onToggle(card.ticker) },
-                onOpenName = { onOpenName(card.ticker) },
-                onSetReminder = onSetReminder,
-                modifier = Modifier.zIndex(i.toFloat()),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompanyCardView(
-    card: CompanyCard,
-    colors: TodayFill,
-    open: Boolean,
-    last: Boolean,
-    reminded: Boolean,
-    onToggle: () -> Unit,
-    onOpenName: () -> Unit,
-    onSetReminder: (TodayReminder, Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = TodaySize.card(last)
-    val ink = colors.ink
-    val reduced = LocalReducedMotion.current
-    Column(
+private fun StoryButton(onOpen: (Rect?) -> Unit, isQuiet: Boolean, modifier: Modifier) {
+    val p = LocalThesisPalette.current
+    val look = if (isQuiet) TodayFill(Color.Transparent, p.accent) else TodayColors.story(p)
+    val t = TodayPageTokens
+    val source = remember { MutableInteractionSource() }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    Row(
         modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.fill)
-            .border(ThesisSpace.border, colors.edge, shape)
-            .then(if (last) Modifier else Modifier.padding(bottom = TodaySize.cardOverlap)),
+            .onGloballyPositioned { place[0] = it }
+            .thesisPress(source, scale = true, shape = ThesisShape.pill, tint = if (isQuiet) Color.Unspecified else ThesisMotion.pressTintOnInk(p))
+            .clip(ThesisShape.pill)
+            .background(look.fill)
+            .then(if (isQuiet) Modifier.border(ThesisSpace.border, p.accent, ThesisShape.pill) else Modifier)
+            .clickable(source, indication = null, role = Role.Button) { onOpen(place[0]?.takeIf { it.isAttached }?.boundsInWindow()) }
+            .heightIn(min = ThesisSpace.touchMin)
+            .padding(horizontal = t.storySide, vertical = ThesisSpace.s),
+        horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onToggle)
-                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-                .heightIn(min = TodaySize.cardMin)
-                .padding(horizontal = TodaySize.cardSide, vertical = ThesisSpace.m),
-            horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(card.name, style = ThesisType.capped(ThesisType.kpiValue), color = ink)
-                Text(
-                    card.status,
-                    style = ThesisType.bodySmall.copy(fontWeight = if (card.hasNews) FontWeight.SemiBold else FontWeight.Normal),
-                    color = ink,
-                )
-            }
-            if (card.count != null) {
-                Column(Modifier.widthIn(max = TodaySize.cardCountMax), horizontalAlignment = Alignment.End) {
-                    Text(card.count, style = ThesisType.capped(ThesisType.kpiValue), color = ink)
-                    Text(card.countCaption.orEmpty(), style = ThesisType.caption, color = ink, textAlign = TextAlign.End)
-                }
-            }
-        }
-        AnimatedVisibility(
-            open,
-            enter = if (reduced) EnterTransition.None else expandVertically(ThesisMotion.enter()) + fadeIn(ThesisMotion.enter()),
-            exit = if (reduced) ExitTransition.None else shrinkVertically(ThesisMotion.enter()) + fadeOut(ThesisMotion.enter()),
-        ) {
-            Column(
-                Modifier.padding(horizontal = TodaySize.cardSide).padding(bottom = ThesisSpace.l),
-                verticalArrangement = Arrangement.spacedBy(ThesisSpace.l),
-            ) {
-                Text(card.text, style = ThesisType.body, color = ink)
-                if (card.salesTitle != null) SalesBars(card, colors)
-                Text(card.next, style = ThesisType.body, color = ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-                    PillButton(TodayPageCopy.open(card.name), ink, colors.fill, ink, Modifier.weight(1f), onClick = onOpenName)
-                    card.reminder?.let { reminder ->
-                        PillButton(
-                            if (reminded) TodayPageCopy.REMINDED else TodayPageCopy.REMIND,
-                            colors.fill, ink, ink, Modifier.weight(1f), checked = reminded,
-                        ) { onSetReminder(reminder, !reminded) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SalesBars(card: CompanyCard, colors: TodayFill) {
-    val max = card.sales.maxOf { it.value }
-    Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-        Text(card.salesTitle.orEmpty(), style = ThesisType.rowTitle, color = colors.ink)
-        card.sales.forEachIndexed { i, bar ->
-            Row(
-                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(bar.label, Modifier.weight(0.27f), style = ThesisType.bodySmall, color = colors.ink)
-                Box(Modifier.weight(0.5f)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth((bar.value / max).toFloat().coerceIn(0.02f, 1f))
-                            .height(TodaySize.salesBar)
-                            .clip(TodaySize.barEnd)
-                            .background(if (i == card.sales.lastIndex) colors.ink else colors.half)
+        // Large words need the room.
+        if (LocalDensity.current.fontScale <= ThesisType.MAX_DISPLAY_SCALE) Spacer(
+            Modifier.size((t.markWidth + t.markGap) * t.MARKS - t.markGap, t.markHeight).drawBehind {
+                repeat(t.MARKS) { i ->
+                    drawRoundRect(
+                        look.ink, Offset((t.markWidth + t.markGap).toPx() * i, 0f), Size(t.markWidth.toPx(), size.height),
+                        CornerRadius(size.height / 2f), alpha = if (i == 0) 1f else t.MARK_REST,
                     )
                 }
-                Text(bar.shown, Modifier.weight(0.23f), style = ThesisType.rowTitle, color = colors.ink, textAlign = TextAlign.End)
-            }
-        }
+            },
+        )
+        Text(TodayPageCopy.STORY, style = ThesisType.rowTitle, color = look.ink)
     }
 }
 
-// ---- Days
-
-/** Ten weekdays in two rows. A day with something on it has the colour of its first event and opens it. */
 @Composable
-internal fun DayTiles(
-    tiles: List<DayTile>,
-    today: LocalDate,
-    colors: (DayTile) -> TodayFill? = { it.lead?.let { event -> laneOf(event.kind).box } },
-    picked: LocalDate? = null,
-    tall: Boolean = false,
-    quiet: Color = LocalThesisPalette.current.muted,
-    now: Color = LocalThesisPalette.current.ink,
-    line: Color = LocalThesisPalette.current.line2,
-    onPick: (DayTile) -> Unit,
+private fun CompaniesPart(
+    cards: List<CompanyCard>,
+    followed: Int,
+    open: String?,
+    asked: Int,
+    reminders: Set<String>,
+    engraving: CardEngraving,
+    top: Dp,
+    onToggle: (String) -> Unit,
+    onOpenName: (String) -> Unit,
+    onOpenNames: () -> Unit,
+    onSetReminder: (TodayReminder, Boolean) -> Unit,
+    onGuess: (TodayGuess) -> Unit,
+    onSalesSeen: (String, LocalDate) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(TodaySize.tileGap)) {
-        tiles.chunked(5).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(TodaySize.tileGap)) {
-                week.forEach { tile ->
-                    val fill = colors(tile)
-                    val ink = fill?.ink ?: if (tile.day == today) now else quiet
-                    val day = TodayPageCopy.longDay(tile.day)
-                    val spoken = if (tile.events.isEmpty()) TodayPageCopy.nothingOn(day) else TodayPageCopy.dayWith(day, tile.events.map { it.title })
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .clip(TodaySize.tile)
-                            .then(if (fill != null) Modifier.background(fill.fill) else Modifier.border(ThesisSpace.border, line, TodaySize.tile))
-                            .then(if (tile.events.isNotEmpty()) Modifier.clickable { onPick(tile) } else Modifier)
-                            .clearAndSetSemantics {
-                                contentDescription = spoken
-                                if (tile.events.isEmpty()) {
-                                    disabled()
-                                } else {
-                                    role = Role.Button
-                                    if (picked != null) selected = tile.day == picked
-                                    onClick { onPick(tile); true }
-                                }
-                            }
-                            .heightIn(min = if (tall) TodaySize.tileMinTall else TodaySize.tileMin)
-                            .padding(vertical = ThesisSpace.xs),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            if (tile.day == today) TodayPageCopy.TODAY else TodayPageCopy.weekday(tile.day),
-                            style = ThesisType.capped(ThesisType.caption),
-                            color = ink,
-                            softWrap = false,
-                        )
-                        Text(tile.day.dayOfMonth.toString(), style = ThesisType.capped(ThesisType.kpiValue), color = ink, maxLines = 1)
-                    }
-                }
-            }
+    val p = LocalThesisPalette.current
+    // How far the stack has come up the window; it moves the light on the seals while the page scrolls.
+    var seen by remember { mutableFloatStateOf(TodayCardTokens.LIGHT_REST) }
+    Column(column().padding(horizontal = ThesisSpace.m).padding(top = ThesisSpace.xxl)) {
+        Column(Modifier.padding(horizontal = ThesisSpace.s)) {
+            Text(TodayPageCopy.COMPANIES, Modifier.semantics { heading() }, style = ThesisType.capped(TodayPageTokens.section), color = p.ink)
+            Text(TodayCardCopy.HOW, Modifier.padding(top = ThesisSpace.xs, bottom = ThesisSpace.l), style = ThesisType.bodySmall, color = p.ink2)
+        }
+        CompanyCards(
+            cards, open, reminders, onToggle, onOpenName, onSetReminder, onGuess, onSalesSeen,
+            Modifier.onGloballyPositioned { at ->
+                val window = at.findRootCoordinates().size.height
+                if (window > 0) seen = 1f - at.positionInRoot().y / window
+            },
+            light = { seen },
+            engraving = engraving,
+            clearTop = top,
+            asked = asked,
+        )
+        if (followed > cards.size) {
+            TextAction(TodayPageCopy.seeAll(followed), onOpenNames, Modifier.padding(horizontal = ThesisSpace.s), trailing = true)
         }
     }
 }
 
+/** The way on, and then the page says that it is over. */
 @Composable
-private fun TodaySkeleton(padding: PaddingValues) {
+private fun EndPart(page: TodayPage, onOpenCalendar: () -> Unit, onOpenPulse: () -> Unit) {
+    val p = LocalThesisPalette.current
+    Column(
+        column().padding(horizontal = ThesisSpace.xl).padding(top = ThesisSpace.x3),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ThesisDivider()
+        WayOn(TodayPageCopy.OPEN_CALENDAR, onOpenCalendar)
+        ThesisDivider()
+        WayOn(TodayPageCopy.READ_PULSE, onOpenPulse)
+        ThesisDivider()
+        Spacer(
+            Modifier
+                .padding(top = ThesisSpace.x4, bottom = ThesisSpace.s)
+                .size(TodayPageTokens.endSeal)
+                // Kept as a picture: its many fine lines are not drawn again while the page scrolls.
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawBehind { drawSeal(PageSeal, center, size.width, p.accent) },
+        )
+        Text(TodayPageCopy.held(page.ending()), style = ThesisType.heroLine, color = p.ink2, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun WayOn(text: String, onClick: () -> Unit) {
+    val p = LocalThesisPalette.current
+    val t = TodayPageTokens
+    val source = remember { MutableInteractionSource() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .thesisPress(source)
+            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+            .heightIn(min = ThesisSpace.rowMinComfortable)
+            .padding(vertical = ThesisSpace.s),
+        horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), style = ThesisType.rowTitle, color = p.ink)
+        Spacer(
+            Modifier.padding(end = ThesisSpace.xs).size(t.chevron / 2, t.chevron).drawBehind {
+                val line = t.chevronLine.toPx()
+                drawLine(p.ink2, Offset.Zero, Offset(size.width, size.height / 2f), line, StrokeCap.Round)
+                drawLine(p.ink2, Offset(size.width, size.height / 2f), Offset(0f, size.height), line, StrokeCap.Round)
+            },
+        )
+    }
+}
+
+@Composable
+private fun TodaySkeleton(top: Dp) {
     ShimmerHost {
         Column(
             Modifier
-                .padding(top = padding.calculateTopPadding() + ThesisSpace.headerTop)
+                .padding(top = top + ThesisSpace.headerTop)
                 .padding(horizontal = ThesisSpace.xl)
                 .semantics { contentDescription = TodayPageCopy.LOADING },
-            verticalArrangement = Arrangement.spacedBy(ThesisSpace.xl),
         ) {
-            SkeletonText(ThesisType.body, widthFraction = 0.5f)
-            SkeletonText(ThesisType.title, lines = 2)
-            SkeletonText(ThesisType.lede, lines = 4)
-            repeat(3) { SkeletonCard(bodyLines = 1) }
-            LoadingHairline(active = true)
+            SkeletonText(ThesisType.bodySmall, widthFraction = 0.5f)
+            SkeletonText(ThesisType.display, Modifier.padding(top = ThesisSpace.l), lines = 2)
+            SkeletonText(TodayPageTokens.sentence, Modifier.padding(top = ThesisSpace.m), lines = 3)
+            SkeletonBlock(Modifier.padding(top = ThesisSpace.x3).fillMaxWidth().height(LandSize.minHeight))
+            SkeletonText(ThesisType.headline, Modifier.padding(top = ThesisSpace.xxl), widthFraction = 0.6f)
+            LoadingHairline(active = true, Modifier.padding(top = ThesisSpace.xl))
         }
     }
 }

@@ -220,3 +220,11 @@ one-minute story of the same content.** Razvan chose it from mock-ups ("Start im
 - **Economy, world and market dates are kept by hand** in `_lib/today/calendar_data.ts`, checked at the Fed, BLS, BEA,
   ECB and NYSE. They run to `CALENDAR_UNTIL` (30 June 2027). Add the next half year before the end of May 2027.
 - The letter is put together by fixed rules from that data. No AI text and no news headlines.
+- **Sales by quarter come from the same SEC numbers, and a gap is better than a guess** (`_lib/sec/sales_quarters.ts`).
+  No report gives the fourth quarter, so it is the year minus its first nine months. A quarter is only compared with the
+  one a year before when both have the same SEC tag, are counted the same way and are equally long (13 against 14 weeks:
+  no growth shown).
+- **A bank's fees are not its sales.** Many banks tag only their fees as revenue from customers. Where a company also has
+  interest, premiums or another total worth 5% or more of that, only the `Revenues` tag counts. Without it, `sales` is null.
+- The quarters are kept inside `company_sec.key_numbers` (no migration). Older copies are read once more when they are due.
+  The filing sweep reads the numbers of at most eight companies per call, to stay under the processor limit.

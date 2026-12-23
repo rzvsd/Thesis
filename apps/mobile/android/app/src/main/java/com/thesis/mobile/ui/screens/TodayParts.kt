@@ -54,6 +54,7 @@ import com.thesis.mobile.ui.theme.TodayColors
 import com.thesis.mobile.ui.theme.TodayLane
 import com.thesis.mobile.ui.theme.TodaySize
 import com.thesis.mobile.ui.today.LocalTodayClock
+import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayPage
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +67,7 @@ private const val MINUTE_MS = 60_000L
 
 /** [view] read at the current minute, so "today" and "later today" stay true while the page is open. */
 @Composable
-internal fun rememberTodayPage(view: TodayView?): TodayPage? {
+internal fun rememberTodayPage(view: TodayView?, memory: TodayMemory = TodayMemory()): TodayPage? {
     val clock = LocalTodayClock.current
     val fmt = LocalFmt.current
     var now by remember(clock) { mutableStateOf(clock.instant()) }
@@ -79,7 +80,7 @@ internal fun rememberTodayPage(view: TodayView?): TodayPage? {
             now = clock.instant()
         }
     }
-    return remember(view, now, clock, fmt) { view?.let { TodayPage(it, now, clock.zone, fmt) } }
+    return remember(view, memory, now, clock, fmt) { view?.let { TodayPage(it, now, clock.zone, fmt, memory) } }
 }
 
 internal fun laneOf(kind: TodayEventKind): TodayLane = when (kind) {
@@ -214,11 +215,10 @@ internal fun ColumnScope.TodayDateDetail(
 
 /** Columns side by side whose heights follow their values: "4.00%" before, "4.25%" after. A guess is an outline. */
 @Composable
-internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, value: Color, tall: Boolean = false) {
-    // The columns start below the smallest value: from zero, 4.00% and 4.25% would look the same.
+internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, value: Color) {
+    // Not from zero, or 4.00% and 4.25% would look the same; the lowest one is still most of the highest.
     val max = figures.rows.maxOf { it.value }
     val min = figures.rows.minOf { it.value }
-    val top = if (tall) TodaySize.columnTall else TodaySize.column
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
         Text(figures.title, style = ThesisType.rowTitle, color = value)
         Row(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s), verticalAlignment = Alignment.Bottom) {
@@ -232,7 +232,7 @@ internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, valu
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(top * (LOWEST_COLUMN + (1f - LOWEST_COLUMN) * share))
+                            .height(TodaySize.column * (LOWEST_COLUMN + (1f - LOWEST_COLUMN) * share))
                             .then(if (row.guess) Modifier.dashedBorder(bar, TodaySize.columnRadius) else Modifier.clip(TodaySize.columnShape).background(bar))
                     )
                 }
@@ -245,7 +245,7 @@ internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, valu
     }
 }
 
-private const val LOWEST_COLUMN = 0.6f
+private const val LOWEST_COLUMN = 0.8f
 
 /** The page's rounded button in its own colours (the kit's buttons follow the theme; these sit on coloured cards). */
 @Composable
