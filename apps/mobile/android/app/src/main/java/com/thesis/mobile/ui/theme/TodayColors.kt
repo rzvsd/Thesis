@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /*
- * The colours of the Today page, its calendar and its one-minute story. Each fill comes with the ink that reads on it,
+ * The colours of the Today page and its calendar (its story's are in TodayStoryTokens). Each fill comes with the ink that reads on it,
  * the same in both themes; only the words beside the fills follow the theme (TodayColorsTest checks the contrast).
  */
 
@@ -42,21 +42,6 @@ object TodayColors {
     val world = TodayLane(TodayFill(Color(0xFFD9A3E0), Color(0xFF1B0E1E)), Color(0xFFD9A3E0), Color(0xFF7A3F84))
     val market = TodayLane(TodayFill(Color(0xFF363636), Color(0xFFF2F2F0)), Color(0xFFBDBDB8), Color(0xFF47525E))
 
-    val storyNews = TodayFill(Color(0xFF8E3B22), Cream)
-    val storyCompanies = TodayFill(Color(0xFFF3E3C3), Night)
-    val storyComing = TodayFill(Color(0xFF17395E), Cream)
+    /** The button that opens the story. */
     val storyDates = TodayFill(Color(0xFFD9B36A), Night)
-    val storyDone = TodayFill(Color(0xFF1D3527), Cream)
-
-    /** Behind the story's cards and the status bar, in both themes. */
-    val storyFrame = Color(0xFF0A0A0A)
-
-    /** The days on the story's gold card: with something on them, picked, and empty. */
-    val storyDay = TodayFill(Color(0xFFFBEFD6), Night)
-    val storyDayPicked = TodayFill(Night, Cream)
-    val storyDayQuiet = Color(0xFF4A3712)
-
-    /** Pale parts of the story's drawings. */
-    val drawingPale = Color(0xFFF3C9A9)
-    val drawingDark = Color(0xFF2B120B)
 }

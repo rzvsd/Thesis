@@ -240,64 +240,6 @@ private fun LetterText(parts: List<LetterPart>, onOpenName: (String) -> Unit, on
     )
 }
 
-// ---- Days
-
-/** Ten weekdays in two rows. A day with something on it has the colour of its first event and opens it. */
-@Composable
-internal fun DayTiles(
-    tiles: List<DayTile>,
-    today: LocalDate,
-    colors: (DayTile) -> TodayFill? = { it.lead?.let { event -> laneOf(event.kind).box } },
-    picked: LocalDate? = null,
-    tall: Boolean = false,
-    quiet: Color = LocalThesisPalette.current.muted,
-    now: Color = LocalThesisPalette.current.ink,
-    line: Color = LocalThesisPalette.current.line2,
-    onPick: (DayTile) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(TodaySize.tileGap)) {
-        tiles.chunked(5).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(TodaySize.tileGap)) {
-                week.forEach { tile ->
-                    val fill = colors(tile)
-                    val ink = fill?.ink ?: if (tile.day == today) now else quiet
-                    val day = TodayPageCopy.longDay(tile.day)
-                    val spoken = if (tile.events.isEmpty()) TodayPageCopy.nothingOn(day) else TodayPageCopy.dayWith(day, tile.events.map { it.title })
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .clip(TodaySize.tile)
-                            .then(if (fill != null) Modifier.background(fill.fill) else Modifier.border(ThesisSpace.border, line, TodaySize.tile))
-                            .then(if (tile.events.isNotEmpty()) Modifier.clickable { onPick(tile) } else Modifier)
-                            .clearAndSetSemantics {
-                                contentDescription = spoken
-                                if (tile.events.isEmpty()) {
-                                    disabled()
-                                } else {
-                                    role = Role.Button
-                                    if (picked != null) selected = tile.day == picked
-                                    onClick { onPick(tile); true }
-                                }
-                            }
-                            .heightIn(min = if (tall) TodaySize.tileMinTall else TodaySize.tileMin)
-                            .padding(vertical = ThesisSpace.xs),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            if (tile.day == today) TodayPageCopy.TODAY else TodayPageCopy.weekday(tile.day),
-                            style = ThesisType.capped(ThesisType.caption),
-                            color = ink,
-                            softWrap = false,
-                        )
-                        Text(tile.day.dayOfMonth.toString(), style = ThesisType.capped(ThesisType.kpiValue), color = ink, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun TodaySkeleton(padding: PaddingValues) {
     ShimmerHost {

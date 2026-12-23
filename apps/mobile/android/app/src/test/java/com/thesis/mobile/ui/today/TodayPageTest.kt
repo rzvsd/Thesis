@@ -102,7 +102,6 @@ class TodayPageTest {
     @Test
     fun onAWeekendTheDaysStartOnMonday() {
         val saturday = page(view(), Instant.parse("2026-12-26T10:00:00Z"))
-        assertEquals(LocalDate.of(2026, 12, 28), saturday.tiles().first().day)
         assertEquals(LocalDate.of(2026, 12, 28), saturday.ranges().first().days.first())
         assertEquals(listOf("21 Dec to 1 Jan", "4 Jan to 15 Jan", "18 Jan to 29 Jan"), page(view()).ranges().map { it.label })
     }
@@ -124,7 +123,7 @@ class TodayPageTest {
         assertEquals("18 to 22 January", p.whenLong(p.event("Davos")!!))
     }
 
-    // ---- Cards and story
+    // ---- Cards
 
     @Test
     fun aCardCountsTheDaysToResults() {
@@ -134,12 +133,6 @@ class TodayPageTest {
         assertTrue(cards[0].next, cards[0].next.endsWith("The company has confirmed it."))
         assertNull(cards[2].count)
         assertEquals("results:JPM", cards[0].reminder?.id)
-    }
-
-    @Test
-    fun theStorySkipsCardsItHasNothingFor() {
-        assertEquals(listOf(StoryStep.News, StoryStep.Dates, StoryStep.Done), page(view()).steps())
-        assertEquals(StoryStep.entries.toList(), page(view(listOf(company("AAPL", "Apple")), listOf(event("Fed", "economy", "2026-12-23")))).steps())
     }
 
     // ---- Reminders

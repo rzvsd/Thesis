@@ -41,10 +41,11 @@ internal fun DrawScope.drawSeal(
     edge: SealEdge = SealEdge.None,
 ) {
     val cut = SealCut.of(seal)
+    val hair = hairAt(diameter)
     atSize(center, diameter) {
         cut.rings.forEachIndexed { q, strands ->
             val part = easeOut((turn * 1.7f - q * 0.1f).coerceIn(0f, 1f))
-            if (part > 0f) for (strand in strands) drawPath(strand.upTo(part), color, alpha, Hair)
+            if (part > 0f) for (strand in strands) drawPath(strand.upTo(part), color, alpha, hair)
         }
     }
     if (edge != SealEdge.None) drawSealEdge(seal, center, diameter, color, alpha, edge)
@@ -57,7 +58,8 @@ internal fun DrawScope.drawSealEdge(seal: SealSpec, center: Offset, diameter: Fl
         SealEdge.Waiting -> atSize(center, diameter) { drawCircle(color, RIM, Offset.Zero, alpha, Dashes) }
         is SealEdge.New -> if (edge.share > 0f) {
             val cut = SealCut.of(seal)
-            atSize(center, diameter) { for (strand in cut.edge) drawPath(strand.upTo(edge.share), color, alpha, Hair) }
+            val hair = hairAt(diameter)
+            atSize(center, diameter) { for (strand in cut.edge) drawPath(strand.upTo(edge.share), color, alpha, hair) }
         }
     }
 }
@@ -67,10 +69,15 @@ private inline fun DrawScope.atSize(center: Offset, diameter: Float, draw: DrawS
     scale(diameter / WIDTH, diameter / WIDTH, Offset.Zero)
 }, draw)
 
+/** A large seal has finer lines, not thicker ones: never more than 1 dp on the screen. */
+private fun DrawScope.hairAt(diameter: Float): Stroke =
+    if (diameter * HAIR <= density) Hair else Stroke(density / diameter * WIDTH)
+
 /** The width the lines are worked out at. */
 private const val WIDTH = 1000f
 private const val RIM = WIDTH * 0.468f
-private val Hair = Stroke(WIDTH * 0.0041f)
+private const val HAIR = 0.0041f
+private val Hair = Stroke(WIDTH * HAIR)
 private val Dashes = Stroke(WIDTH * 0.007f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(WIDTH * 0.015f, WIDTH * 0.026f)))
 
 private const val STEPS_PER_PETAL = 12
