@@ -2,6 +2,8 @@
 
 - U.S. Treasury: daily par yield curve, 2 and 10 year, as an XML feed per month.
 - BLS public API v1: consumer prices (shown as the change over 12 months) and the unemployment rate.
+- Office of Financial Research (OFR): the Financial Stress Index, daily, about two business days behind. 0 is normal.
+- Federal Reserve Board, release H.10: the broad dollar index, a value per day, published once a week on Monday.
 
 A number that cannot be read is None and the caller reports it as missing. Nothing is ever made up. Real GDP (BEA)
 and the oil price (EIA) need a free key each, so they are missing until the owner adds one.
@@ -9,9 +11,12 @@ and the oil price (EIA) need a free key each, so they are missing until the owne
 
 from __future__ import annotations
 
+import csv
+import io
 import json
+import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
@@ -28,9 +33,16 @@ BLS_URL = "https://api.bls.gov/publicAPI/v1/timeseries/data/{series}"
 CPI_SERIES = "CUUR0000SA0"
 UNEMPLOYMENT_SERIES = "LNS14000000"
 TREASURY_FIELDS = {"TREASURY_DAILY_2Y": "BC_2YEAR", "TREASURY_DAILY_10Y": "BC_10YEAR"}
+STRESS_URL = "https://www.financialresearch.gov/financial-stress-index/data/fsi.csv"
+STRESS_COLUMN = "OFR FSI"
+DOLLAR_URL = "https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm"
 MAX_BYTES = 5_000_000
 # An older yield than this is not "the latest": the feed moved or stopped.
 MAX_YIELD_AGE_DAYS = 10
+# The stress index is two business days behind and the dollar up to ten days (Friday's value waits for the Monday
+# after next when that Monday is a holiday), so both get a few days more.
+MAX_STRESS_AGE_DAYS = 10
+MAX_DOLLAR_AGE_DAYS = 14
 
 
 @dataclass(frozen=True)
@@ -38,7 +50,7 @@ class Reading:
     value: float
     period: str
     unit: str
-    # The reading before it (yields only), for the change on the day.
+    # The reading before it (daily series only), for the change on the day.
     previous: float | None = None
 
 
@@ -84,6 +96,41 @@ def treasury_yields(as_of: str, fetch: FetchText = fetch_text) -> dict[str, Read
             previous = points[1][1] if len(points) > 1 else None
             out[registry_id] = Reading(points[0][1], points[0][0], "percent", previous)
     return out
+
+
+def _newest(points: dict[str, float], as_of: str, max_age_days: int, unit: str) -> Reading | None:
+    """The newest day on or before `as_of`, with the day before it. None when the series is too old."""
+    days = sorted((day for day in points if day <= as_of), reverse=True)
+    oldest = (date.fromisoformat(as_of) - timedelta(days=max_age_days)).isoformat()
+    if not days or days[0] < oldest:
+        return None
+    return Reading(points[days[0]], days[0], unit, points[days[1]] if len(days) > 1 else None)
+
+
+def stress_index(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
+    """The OFR Financial Stress Index: 0 is normal, above 0 is more stress than normal, below 0 is less."""
+    points: dict[str, float] = {}
+    for row in csv.DictReader(io.StringIO(fetch(STRESS_URL).lstrip("\ufeff"))):
+        try:
+            points[date.fromisoformat(str(row.get("Date", "")).strip()).isoformat()] = float(row[STRESS_COLUMN])
+        except (KeyError, TypeError, ValueError):  # a day without a number
+            continue
+    return _newest(points, as_of, MAX_STRESS_AGE_DAYS, "index")
+
+
+_DOLLAR_ROW = re.compile(r"<th[^>]*>\s*(\d{1,2}-[A-Z]{3}-\d{2})\s*</th>\s*<td[^>]*>\s*([\d.]+|ND)\s*</td>", re.IGNORECASE)
+
+
+def dollar_index(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
+    """The Federal Reserve's broad dollar index (January 2006 = 100). Holidays read "ND"."""
+    page = fetch(DOLLAR_URL)
+    if "Nominal Broad Dollar Index" not in page:
+        raise ValueError("the H.10 page is not the broad dollar index")
+    points: dict[str, float] = {}
+    for day, value in _DOLLAR_ROW.findall(page):
+        if value.upper() != "ND":
+            points[datetime.strptime(day.title(), "%d-%b-%y").date().isoformat()] = float(value)
+    return _newest(points, as_of, MAX_DOLLAR_AGE_DAYS, "index")
 
 
 def _bls_months(series: str, as_of: str, fetch: FetchText) -> dict[str, float]:

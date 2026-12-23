@@ -128,8 +128,12 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
 - **Only data we may show.** A free public app has no private-use excuse, so what has no licence is off by default:
   - Share prices (Massive's free plan is personal use only): stored, but no feature reads them until the api has
     `PRICE_DISPLAY_LICENSED=true` (`_lib/store/price_licence.ts`).
-  - Index, VIX, dollar and credit levels (read through FRED, whose terms forbid storing them): gone from the live tape. It
-    now shows the Treasury's own 2 and 10 year yields and names the rest as left out.
+  - Index, VIX and credit levels (read through FRED, whose terms forbid storing them): gone from the live tape. It shows
+    what the US offices publish themselves: the Treasury's 2 and 10 year yields, the Federal Reserve's broad dollar index
+    (H.10, weekly) and the OFR Financial Stress Index (0 is normal, two days behind), which stands in for the VIX. The rest is
+    named as left out.
+  - The daily job reads real numbers since 2026-12-23 (`THESIS_DATA_LIVE=true`). An issue made of them has its own words
+    (`_lib/evaluators/pulse/official_editorial.ts`) and is never compared with an older one, which holds made-up numbers.
   - The earnings calendar (Yahoo, personal use only): off in live mode until there is a source with display rights and
     `EARNINGS_CALENDAR_LICENSED=true` (`jobs/data/earnings_calendar.py`). The Today page takes its results dates from
     SEC filings and does not need it.

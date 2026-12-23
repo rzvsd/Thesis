@@ -49,6 +49,8 @@ They never hold the database password. They only know `THESIS_API_URL` and `THES
   `jobs/daily/daily_steps.py` (`pulse_cycle_window`). The api builds and stores the issue inside the request.
   A failed source is sent as an error envelope, so the issue shows it as unavailable. A failed job exits 1.
   Sources: `market_tape.py`, `structural.py`, `news_ingest.py`, `first_party.py` (copies of the old services).
+  Live numbers: `official_live.py` reads the Treasury yields, the Federal Reserve's dollar index, the OFR stress index and the
+  BLS series. None needs a key. A source that is down is named as missing; the others still arrive.
   In live mode the news input is first stored and then read back from the news store for the whole window.
 - `run_news.py` (three times on weekdays, `rebuild-news.yml`) reads every news source and the SEC filings of the
   tickers people follow, and posts `{items, sources}` to `/internal/news/ingest`. It stores nothing in fixture mode.

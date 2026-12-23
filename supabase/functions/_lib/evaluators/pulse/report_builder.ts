@@ -38,6 +38,17 @@ import {
 } from "./morning_edition.ts";
 import { buildEditorialIssue } from "./editorial_issue.ts";
 import {
+  buildOfficialEditorial,
+  datesAhead,
+  macroReadingLines,
+  officialCatalysts,
+  officialCoverage,
+  readingWords,
+  watchLines,
+} from "./official_editorial.ts";
+import { filingLines, officialFilings } from "./official_filings.ts";
+import { isOfficialTape } from "../../pulse/official_tape.ts";
+import {
   asCanonicalEvents,
   asFirstPartyContextItems,
   asUtcMillis,
@@ -95,9 +106,6 @@ export function buildMarketPulseReport(
   const cycleEndMs = Date.parse(options.cycleEnd);
   const generatedAt = new Date().toISOString();
   const asOf = options.cycleEnd.slice(0, 10);
-  if (options.calendarFetchState === "data_unavailable") {
-    addFlag("data_incomplete:what_to_watch");
-  }
 
   // Was: GET data-openbb /v1/market/tape, /v1/official/macro and /v1/official/structural for asOf.
   const marketTapeResult = envelopeFrom<MarketTapePack>(options.inputs.market_tape);
@@ -105,6 +113,14 @@ export function buildMarketPulseReport(
   const structuralContextResult = envelopeFrom<StructuralContextPack>(options.inputs.structural);
   const structuralContext = structuralContextResult.ok ? structuralContextResult.data : undefined;
   const marketTape = marketTapeResult.ok ? marketTapeResult.data : undefined;
+  // Official numbers only (live mode): no share indices, sectors or VIX to write about, see official_editorial.ts.
+  const official = isOfficialTape(marketTape);
+  // The dates of the Fed, the statistics offices and the exchange then stand in for the company results calendar.
+  const calendarMissing = options.calendarFetchState === "data_unavailable" &&
+    !(official && datesAhead(options.cycleEnd).length > 0);
+  if (calendarMissing) {
+    addFlag("data_incomplete:what_to_watch");
+  }
   const macroObservations = macroResult.ok ? macroResult.data.observations ?? [] : [];
   const macroCanonicalEvents = macroResult.ok ? asCanonicalEvents(macroResult.data.canonical_events) : [];
 
@@ -175,7 +191,7 @@ export function buildMarketPulseReport(
   const unmappedContextTickers = options.tickers
     .map((ticker) => ticker.trim().toUpperCase())
     .filter((ticker) => !firstPartyContextSourceByTicker[ticker]);
-  if (unmappedContextTickers.length > 0) {
+  if (unmappedContextTickers.length > 0 && !official) {
     addFlag("data_incomplete:bounded_context");
   }
 
@@ -197,7 +213,10 @@ export function buildMarketPulseReport(
   );
 
   let boundedContextStatus: ReportSection["status"] = "complete";
-  if (firstPartyTargets.length === 0) {
+  if (official && (firstPartyTargets.length === 0 || firstPartySuccessCount > 0)) {
+    // An official issue only uses a company's page when it carries a date, so one that is down costs it nothing.
+    boundedContextStatus = "complete";
+  } else if (firstPartyTargets.length === 0) {
     boundedContextStatus = "data_incomplete";
   } else if (firstPartySuccessCount === 0 && firstPartyFailureCount > 0) {
     boundedContextStatus = "data_unavailable";
@@ -207,25 +226,30 @@ export function buildMarketPulseReport(
     addFlag("data_incomplete:bounded_context");
   }
 
-  const filteredCanonicalEvents = uniqueByCanonicalEventId([
+  const canonicalEvents = uniqueByCanonicalEventId([
     ...macroCanonicalEvents,
     ...companyCanonicalEvents,
-  ])
-    .filter((event) => inCycleWindow(event.occurred_at, cycleStartMs, cycleEndMs))
-    .sort(
-      (left, right) => (asUtcMillis(right.occurred_at) ?? 0) - (asUtcMillis(left.occurred_at) ?? 0),
-    );
+  ]);
+  const filteredCanonicalEvents =
+    (official
+      ? officialFilings(canonicalEvents, options.cycleStart, options.cycleEnd, options.previousReport)
+      : canonicalEvents.filter((event) => inCycleWindow(event.occurred_at, cycleStartMs, cycleEndMs)))
+      .sort(
+        (left, right) => (asUtcMillis(right.occurred_at) ?? 0) - (asUtcMillis(left.occurred_at) ?? 0),
+      );
 
   let canonicalEventsStatus: ReportSection["status"] = "complete";
   if (!macroResult.ok && successfulCompanyTickers.length === 0) {
     canonicalEventsStatus = "data_unavailable";
     addFlag("data_unavailable:canonical_events");
-  } else if (filteredCanonicalEvents.length === 0 || failedCompanyTickers.length > 0) {
+  } else if ((filteredCanonicalEvents.length === 0 && !official) || failedCompanyTickers.length > 0) {
     canonicalEventsStatus = "data_incomplete";
     addFlag("data_incomplete:canonical_events");
   }
 
   const filteredContextItems = firstPartyContextItems
+    // Without a date of its own a page is not new, it was only read again.
+    .filter((item) => !official || item.published_at)
     .filter((item) => inCycleWindow(item.published_at ?? item.retrieved_at, cycleStartMs, cycleEndMs))
     .sort(
       (left, right) =>
@@ -271,15 +295,7 @@ export function buildMarketPulseReport(
     ? "Official macro pressure is unavailable for this cycle."
     : macroStress.inputs.length === 0
     ? "Official macro pressure returned no usable inputs for this cycle."
-    : macroStress.inputs
-      .slice(0, 6)
-      .map((input) => {
-        const value = typeof input.value === "number" ? `${input.value}` : "missing";
-        const unit = input.unit?.trim() ? ` ${input.unit}` : "";
-        const period = input.period?.trim() ? ` (${input.period})` : "";
-        return `${input.label}: ${value}${unit} [${input.pressure}]${period}.`;
-      })
-      .join(" ");
+    : macroReadingLines(macroStress.inputs);
   const structuralMacroSummary = summarizeStructuralContext(structuralContext, [
     "gdp_level",
     "gdp_per_capita",
@@ -291,7 +307,11 @@ export function buildMarketPulseReport(
   const canonicalEventsBody = canonicalEventsStatus === "data_unavailable"
     ? "Canonical event coverage was unavailable for this cycle."
     : filteredCanonicalEvents.length === 0
-    ? "No material canonical events were published in this cycle."
+    ? official
+      ? "No new filings from the companies this issue reads."
+      : "No material canonical events were published in this cycle."
+    : official
+    ? filingLines(filteredCanonicalEvents)
     : filteredCanonicalEvents
       .slice(0, 6)
       .map(
@@ -306,7 +326,9 @@ export function buildMarketPulseReport(
   const boundedContextBody = boundedContextStatus === "data_unavailable"
     ? "Bounded first-party context retrieval was unavailable for this cycle."
     : filteredContextItems.length === 0
-    ? "No bounded first-party context updates were available for this cycle."
+    ? official
+      ? "No new pages from the companies themselves in this issue."
+      : "No bounded first-party context updates were available for this cycle."
     : filteredContextItems
       .slice(0, 6)
       .map((item, index) => `${index + 1}. ${item.ticker} - ${item.title}.`)
@@ -330,9 +352,11 @@ export function buildMarketPulseReport(
   );
 
   const uncertaintyStatus: ReportSection["status"] = flags.length > 0 ? "data_incomplete" : "complete";
-  const uncertaintyBody = flags.length === 0
-    ? "No critical uncertainty flags were raised in this cycle."
-    : `Uncertainty flags for this cycle: ${flags.join(", ")}.`;
+  const uncertaintyBody = flags.length > 0
+    ? `Uncertainty flags for this cycle: ${flags.join(", ")}.`
+    : official && marketTape && officialCoverage(marketTape).length > 0
+    ? officialCoverage(marketTape).join(" ")
+    : "No critical uncertainty flags were raised in this cycle.";
 
   const ratesAndEnergyInputs = macroStress.inputs.filter(
     (input) => input.category === "rates" || input.category === "energy",
@@ -343,7 +367,11 @@ export function buildMarketPulseReport(
     ? "Rates and energy pressure inputs were incomplete for this cycle."
     : ratesAndEnergyInputs
       .slice(0, 4)
-      .map((input) => `${input.label}: ${input.reason}`)
+      .map((input) =>
+        typeof input.value === "number"
+          ? `${input.label}: ${readingWords(input.value, input.unit)}.`
+          : `${input.label}: not in this issue.`
+      )
       .join(" ");
 
   const marketMovesStatus: ReportSection["status"] = successfulCompanyTickers.length === 0
@@ -365,7 +393,11 @@ export function buildMarketPulseReport(
     toCanonicalEventEvidence(event)
   );
 
-  const newsSummaryStatus: ReportSection["status"] = boundedContextStatus === "data_unavailable"
+  // The companies' own pages carry no date of their own, so official headlines go first when there are any.
+  const officialNews = official ? (options.headlineItems ?? []).slice(0, 5) : [];
+  const newsSummaryStatus: ReportSection["status"] = official
+    ? options.macroNewsFetchState === "data_unavailable" ? "data_unavailable" : "complete"
+    : boundedContextStatus === "data_unavailable"
     ? "data_unavailable"
     : filteredContextItems.length > 0
     ? "complete"
@@ -373,7 +405,9 @@ export function buildMarketPulseReport(
   if (newsSummaryStatus === "data_unavailable") {
     addFlag("data_unavailable:news_summary");
   }
-  const newsSummaryBody = filteredContextItems.length > 0
+  const newsSummaryBody = officialNews.length > 0
+    ? officialNews.map((item, index) => `${index + 1}. ${item.headline} (${item.source_name})`).join(" ")
+    : filteredContextItems.length > 0
     ? filteredContextItems
       .slice(0, 5)
       .map((item, index) => `${index + 1}. ${item.title} (${item.source_domain})`)
@@ -487,7 +521,12 @@ export function buildMarketPulseReport(
       "News Summary",
       newsSummaryBody,
       newsSummaryStatus,
-      boundedContextEvidence,
+      // The app shows each excerpt as the title of a headline.
+      officialNews.length > 0
+        ? officialNews.flatMap((item) =>
+          item.evidence.slice(0, 1).map((e) => ({ ...e, excerpt: item.headline }))
+        )
+        : boundedContextEvidence,
     ),
   };
   const macroNewsPack = buildMacroNewsPack({
@@ -498,21 +537,41 @@ export function buildMarketPulseReport(
     macroNewsFetchState: options.macroNewsFetchState,
     macroNewsUnavailableReason: options.macroNewsUnavailableReason,
   });
-  const editorialIssueBase = buildEditorialIssue({
-    reportId,
-    cycleEnd: options.cycleEnd,
-    generatedAt,
-    tickers: options.tickers,
-    marketTape,
-    previousReport: options.previousReport,
-    macroStress: pulseMacroStress,
-    sections: baseSections,
-    flags,
-    calendarEvents: options.calendarEvents,
-    calendarFetchState: options.calendarFetchState,
-    calendarUnavailableReason: options.calendarUnavailableReason,
-  });
-  const editorialIssue: MarketPulseEditorialIssue = macroNewsPack.state === "shock"
+  const editorialIssueBase = marketTape && official
+    ? buildOfficialEditorial({
+      reportId,
+      cycleEnd: options.cycleEnd,
+      marketTape,
+      previousReport: options.previousReport,
+      macroStress: pulseMacroStress,
+      headlineItems: options.headlineItems,
+      tapeEvidence,
+      macroEvidence,
+    })
+    : buildEditorialIssue({
+      reportId,
+      cycleEnd: options.cycleEnd,
+      generatedAt,
+      tickers: options.tickers,
+      marketTape,
+      previousReport: options.previousReport,
+      macroStress: pulseMacroStress,
+      sections: baseSections,
+      flags,
+      calendarEvents: options.calendarEvents,
+      calendarFetchState: options.calendarFetchState,
+      calendarUnavailableReason: options.calendarUnavailableReason,
+    });
+  const [topNews] = macroNewsPack.items;
+  const editorialIssue: MarketPulseEditorialIssue = official
+    ? macroNewsPack.state === "shock" && topNews
+      ? {
+        ...editorialIssueBase,
+        headline: topNews.headline,
+        dek: `Published by ${topNews.source_name}. Read it first.`,
+      }
+      : editorialIssueBase
+    : macroNewsPack.state === "shock"
     ? {
       ...editorialIssueBase,
       headline: "MACRO SHOCK MOVES TO THE FRONT OF THE ISSUE",
@@ -536,7 +595,7 @@ export function buildMarketPulseReport(
       ],
     }
     : editorialIssueBase;
-  const morningEdition = buildMorningEdition({
+  const morningEditionBase = buildMorningEdition({
     generatedAt,
     marketTape,
     flags,
@@ -551,6 +610,13 @@ export function buildMarketPulseReport(
     calendarFetchState: options.calendarFetchState,
     calendarUnavailableReason: options.calendarUnavailableReason,
   });
+  const morningEdition = official
+    ? {
+      ...morningEditionBase,
+      today_catalysts: officialCatalysts(options.cycleEnd, generatedAt),
+      coverage_notes: editorialIssue.coverage_notes,
+    }
+    : morningEditionBase;
   const marketBoardSection = sectionFromMarketBoard(morningEdition.market_board);
   const portfolioRadarSection = sectionFromPortfolioRadar(morningEdition.portfolio_radar);
   const catalystSection = sectionFromCatalysts(morningEdition.today_catalysts);
@@ -570,6 +636,7 @@ export function buildMarketPulseReport(
       "What Changed",
       editorialIssue.what_changed,
       "complete",
+      official,
     ),
     why_it_matters: sectionFromEditorialItems(
       "why_it_matters",
@@ -579,7 +646,8 @@ export function buildMarketPulseReport(
     ),
     what_to_watch: sectionFromWatchItems(
       editorialIssue.what_to_watch,
-      options.calendarFetchState === "data_unavailable" ? "data_incomplete" : "complete",
+      calendarMissing ? "data_incomplete" : "complete",
+      official ? watchLines(options.cycleEnd) : undefined,
     ),
     signal_vs_noise: sectionFromEditorialItems(
       "signal_vs_noise",

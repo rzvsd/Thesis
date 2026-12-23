@@ -118,9 +118,11 @@ export function sectionFromEditorialItems(
   title: string,
   items: MarketPulseEditorialItem[],
   status: ReportSection["status"],
+  // True for whole sentences that read well one after another; else each one gets its title in front.
+  plain = false,
 ): ReportSection {
   const body = items.length > 0
-    ? items.map((item) => `${item.title}: ${item.body}`).join(" ")
+    ? items.map((item) => plain ? item.body : `${item.title}: ${item.body}`).join(" ")
     : "No material update for this issue.";
   return section(
     id,
@@ -134,8 +136,11 @@ export function sectionFromEditorialItems(
 export function sectionFromWatchItems(
   items: MarketPulseWatchItem[],
   status: ReportSection["status"],
+  lines?: string,
 ): ReportSection {
-  const body = items.length > 0
+  const body = lines
+    ? lines
+    : items.length > 0
     ? items.map((item) => `${item.title}: ${item.body}`).join(" ")
     : "No dated watch items were available for the next cycle.";
   return section(

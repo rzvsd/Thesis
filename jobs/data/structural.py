@@ -14,6 +14,7 @@ from typing import Any, Callable, Mapping
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from joblog import log
 from market_tape import resolved_as_of_date
 from official import official_retrieval_metadata, official_source_reference
 from schema_check import validate_schema
@@ -298,6 +299,32 @@ def _world_bank_json_list(url: str) -> list[Any]:
         return payload
 
 
+def value_words(value: float, unit: str) -> str:
+    """A World Bank value as a reader reads it: "30.8 trillion dollars", "84.9% of GDP"."""
+
+    def short(number: float) -> str:
+        for size, name in ((1e12, "trillion"), (1e9, "billion"), (1e6, "million")):
+            if abs(number) >= size:
+                return f"{number / size:.1f} {name}"
+        return f"{number:,.0f}"
+
+    if unit == "usd":
+        return f"{short(value)} dollars"
+    if unit == "people":
+        return f"{short(value)} people"
+    if unit == "pct_gdp":
+        return f"{value:.1f}% of GDP"
+    if unit == "pct":
+        return f"{value:.1f}%"
+    if unit == "per_million":
+        return f"{short(value)} per million people"
+    return f"{value:.1f}"
+
+
+# After this many indicators fail, the World Bank counts as down and the rest are not tried.
+MAX_WORLD_BANK_FAILURES = 2
+
+
 def live_structural_context(
     *,
     ticker: str | None = None,
@@ -317,18 +344,20 @@ def live_structural_context(
     observations: list[dict[str, Any]] = []
     retrievals: list[dict[str, Any]] = []
     omissions: list[dict[str, Any]] = []
+    failures = 0
 
     for item in WORLD_BANK_STRUCTURAL_REGISTRY:
+        payload: list[Any] = []
         try:
-            payload = fetch_json_list(
-                f"https://api.worldbank.org/v2/country/{country_code}/indicator/{item['indicator']}?format=json&per_page=6"
-            )
+            if failures < MAX_WORLD_BANK_FAILURES:
+                payload = fetch_json_list(
+                    f"https://api.worldbank.org/v2/country/{country_code}/indicator/{item['indicator']}"
+                    "?format=json&per_page=6"
+                )
         except (OSError, URLError, TimeoutError) as error:
-            raise ProviderIntegrationError(
-                OFFICIAL_STRUCTURAL_PROVIDER,
-                error_code="PROVIDER_OUTAGE",
-                message="World Bank structural context is unavailable.",
-            ) from error
+            # One indicator that fails is left out; the others still count.
+            failures += 1
+            log("WARN", "World Bank indicator unavailable", indicator=item["indicator"], error_type=type(error).__name__)
 
         value: float | None = None
         period = replay_as_of
@@ -362,7 +391,7 @@ def live_structural_context(
         observation = structural_observation(
             family=str(item["family"]),
             label=str(item["label"]),
-            summary=f"{geography} structural context remains relevant for {item['label'].lower()}.",
+            summary=f"{value_words(value, str(item['unit']))} in {period}.",
             geography=geography,
             period=period,
             source_family="world_bank",
@@ -385,7 +414,7 @@ def live_structural_context(
                 family=str(item["family"]),
                 source_family="imf",
                 reason_code="source_unavailable",
-                reason_text=f"IMF {item['label'].lower()} is optional in M6 and unavailable in the live path.",
+                reason_text="IMF forecasts are not part of this issue.",
                 blocking=False,
             )
         )
@@ -402,7 +431,7 @@ def live_structural_context(
         "subject_id": subject_id,
         "as_of": replay_as_of,
         "coverage_state": "partial" if omissions else "full",
-        "summary": f"{geography} structural context remains relevant for demand durability, policy sensitivity, and operating backdrop.",
+        "summary": f"{geography}: the size and shape of the economy, from the World Bank's yearly figures.",
         "issuer_metadata": issuer_metadata or None,
         "observations": observations,
         "omissions": omissions,

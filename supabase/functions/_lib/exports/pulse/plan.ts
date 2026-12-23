@@ -17,6 +17,7 @@ import type {
   PulseBriefUserNameRow,
 } from "./plan_types.ts";
 import { buildDeterministicPulseBriefCopy } from "./plan_copy.ts";
+import { isOfficialIssue, officialPlan } from "./official_plan.ts";
 import {
   cleanSentence,
   dedupeBy,
@@ -37,6 +38,11 @@ const notableRateMove = 0.08;
 const notableCreditMove = 0.1;
 
 export function buildPulseBriefPlan(report: MarketPulseReport): PulseBriefPlan {
+  const plan = briefPlan(report);
+  return isOfficialIssue(report) ? officialPlan(report, plan) : plan;
+}
+
+function briefPlan(report: MarketPulseReport): PulseBriefPlan {
   const factPack = buildPulseBriefFactPack(report);
   const deterministicCopy = buildDeterministicPulseBriefCopy(factPack);
   const editorial = report.brief_editorial;
@@ -155,6 +161,9 @@ function normalizeMoveLabel(label: string): string {
   }
   if (/Russell/i.test(clean)) {
     return "Russell 2000";
+  }
+  if (/Dollar Index/i.test(clean)) {
+    return "US dollar";
   }
   if (/10/i.test(clean) && /Treasury|yield/i.test(clean)) {
     return "10Y yield";
