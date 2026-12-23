@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -251,9 +252,10 @@ internal class LandArt(
         }
     }
 
+    /** [Fill] is said on purpose: on Android a measured text keeps the style it was last drawn with, here the halo's. */
     private fun DrawScope.drawNames(shown: Float) {
         for (i in scene.names.indices) {
-            if (!names.isOut(i)) drawText(nameLayouts[i], look.lanes[scene.names[i].lane], corner(i), shown * nameAlpha(i))
+            if (!names.isOut(i)) drawText(nameLayouts[i], look.lanes[scene.names[i].lane], corner(i), shown * nameAlpha(i), drawStyle = Fill)
         }
     }
 
@@ -313,14 +315,14 @@ internal class LandArt(
             day.month?.let { month ->
                 val layout = months.getOrPut(month) { measure(month, LandType.month) }
                 val top = groundEnd - px(LandSize.weekendDot) * 4f
-                drawText(layout, palette.muted, Offset(x - layout.size.width / 2f, top - layout.firstBaseline), alpha)
+                drawText(layout, palette.muted, Offset(x - layout.size.width / 2f, top - layout.firstBaseline), alpha, drawStyle = Fill)
             }
         }
     }
 
     private fun DrawScope.number(layout: TextLayoutResult, x: Float, scale: Float, color: Color, alpha: Float) {
         withTransform({ scale(scale, scale, Offset(x, numberBase)) }) {
-            drawText(layout, color, Offset(x - layout.size.width / 2f, numberBase - layout.firstBaseline), alpha)
+            drawText(layout, color, Offset(x - layout.size.width / 2f, numberBase - layout.firstBaseline), alpha, drawStyle = Fill)
         }
     }
 

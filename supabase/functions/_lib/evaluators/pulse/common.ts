@@ -1,4 +1,5 @@
-// Copied from apps/product-api/src/pulse/common.ts (keep tested logic). Only imports changed.
+// Copied from apps/product-api/src/pulse/common.ts (keep tested logic). Only imports and filingLink changed.
+import { filingPage } from "../../reports/readable_links.ts";
 import type { CanonicalEvent, EvidenceItem, MarketTapePack, ReportSection } from "./contracts.ts";
 
 export interface MarketPulseCalendarEvent {
@@ -196,9 +197,18 @@ export function readableCoverageNote(flag: string): string {
   return flag.replaceAll("_", " ");
 }
 
+/** The filing the event is about, when it is named: the source's own address is the file with all of them. */
+function filingLink(event: CanonicalEvent): string | undefined {
+  const { cik, accession_number: accession } = event.metadata ?? {};
+  return event.family === "filing_posted" && typeof cik === "string" && /^\d{10}$/.test(cik) &&
+      typeof accession === "string" && /^\d{10}-\d{2}-\d{6}$/.test(accession)
+    ? filingPage(cik, accession)
+    : undefined;
+}
+
 export function toCanonicalEventEvidence(event: CanonicalEvent): EvidenceItem {
   const sourceName = event.source?.source?.source_name?.trim() || "official_source";
-  const sourceUrl = event.source?.source?.source_url;
+  const sourceUrl = filingLink(event) ?? event.source?.source?.source_url;
   const sourceType: EvidenceItem["source_type"] = event.family === "filing_posted" ? "filing" : "macro_data";
   return toEvidence(sourceType, sourceName, event.title, event.retrieved_at, sourceUrl);
 }

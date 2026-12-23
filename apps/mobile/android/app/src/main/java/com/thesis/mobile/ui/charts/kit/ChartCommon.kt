@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
@@ -162,7 +163,8 @@ internal fun DrawScope.drawHaloText(
 ) {
     if (alpha <= 0f) return
     drawText(layout, color = haloColor, topLeft = topLeft, alpha = alpha, drawStyle = Stroke(width = halo))
-    drawText(layout, color = color, topLeft = topLeft, alpha = alpha)
+    // Said on purpose: on Android a measured text keeps the style it was last drawn with, which is the halo's.
+    drawText(layout, color = color, topLeft = topLeft, alpha = alpha, drawStyle = Fill)
 }
 
 /**
