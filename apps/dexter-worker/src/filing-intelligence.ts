@@ -587,7 +587,13 @@ async function maybeRewriteMemoWithLlm(args: {
   ].join("\n\n");
 
   try {
-    const result = await runLiveDexterQuery(prompt, args.config, args.config.retrySectionTimeoutMs, 1);
+    const result = await runLiveDexterQuery(
+      prompt,
+      args.config,
+      args.config.retrySectionTimeoutMs,
+      1,
+      "filing_intelligence"
+    );
     const parsed = parseJsonObject(result.answer);
     const memo = parsed ? validateMemoCandidate(parsed, args.ticker) : undefined;
     if (!memo) {

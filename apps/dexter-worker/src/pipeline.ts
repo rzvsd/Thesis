@@ -49,9 +49,12 @@ import {
   type ComparableDeepDiveSummary
 } from "./historical-context";
 import { runLiveDexterQuery } from "./live-dexter";
+import { recordRunStep, timeRunStep } from "./llm-usage";
 import { logError, logInfo, logWarn } from "./logging";
 import { loadRuntimePrompts, renderPrompt, type LoadedPrompts } from "./prompt-store";
 import { validateAnalysisReport } from "./schema-validation";
+import { runFactPackStep, type FactPackStepDeps } from "./fact-pack/step";
+import type { FactPack } from "./fact-pack/types";
 import {
   allSectionDefinitions,
   buildStatusBody,
@@ -67,7 +70,8 @@ import {
   type DexterEvidenceToolContext
 } from "./tools/tool-prompt-context";
 
-const schemaVersion = "2.0";
+// 2.1: Deep Dive 2.0 adds report.fact_pack (src/fact-pack). The API fingerprint and precompute use the same string.
+const schemaVersion = "2.1";
 const canonicalDisclaimer =
   "This is a research summary, not financial advice. Always do your own research.";
 
@@ -384,6 +388,25 @@ function formatMetricDelta(current: number | undefined, reference: number | unde
   return `${formatNumber(current)} vs ${formatNumber(reference)}`;
 }
 
+const SIGNAL_RANK: Record<string, number> = { negative: 0, neutral: 1, positive: 2 };
+
+/**
+ * The direction of "The thesis itself moved", from the signal shift buildThesisDriftSummary wrote ("Signal shifted
+ * from neutral to positive." is up). It read "mixed" for every shift (phone test 2026-12-02: "The thesis itself
+ * moved: Mixed" next to a neutral-to-positive text). No ranked shift (no_signal, or the signal held) stays "mixed".
+ */
+export function thesisDriftDirection(reasons: string[]): TopChangeItem["direction"] {
+  for (const reason of reasons) {
+    const m = /^Signal shifted from (\w+) to (\w+)\.$/.exec(reason.trim());
+    if (!m) continue;
+    const from = SIGNAL_RANK[m[1] ?? ""];
+    const to = SIGNAL_RANK[m[2] ?? ""];
+    if (from === undefined || to === undefined || from === to) return "mixed";
+    return to > from ? "up" : "down";
+  }
+  return "mixed";
+}
+
 function buildTopChanges(context: M2SectionContext, trustMetadata: TrustMetadata): TopChangeItem[] {
   const comparisons = buildComparisons({
     latest: context.latest,
@@ -406,7 +429,7 @@ function buildTopChanges(context: M2SectionContext, trustMetadata: TrustMetadata
   if (trustMetadata.thesis_drift.status === "available") {
     rankedComparisons.unshift({
       title: "The thesis itself moved",
-      direction: "mixed",
+      direction: thesisDriftDirection(trustMetadata.thesis_drift.reasons),
       impact_level: "high",
       why_it_changed: trustMetadata.thesis_drift.summary,
       why_it_matters: trustMetadata.thesis_drift.reasons[0] ??
@@ -2360,7 +2383,8 @@ async function extractKillSwitchConditions(input: {
       query,
       input.config,
       input.config.retrySectionTimeoutMs,
-      1
+      1,
+      "kill_switches"
     );
     const parsed = parsePromptKillSwitchConditions({
       answer: result.answer,
@@ -2755,7 +2779,8 @@ async function extractNameRelationships(input: {
       query,
       input.config,
       input.config.retrySectionTimeoutMs,
-      1
+      1,
+      "relationships"
     );
     const parsed = parsePromptNameRelationships({
       answer: result.answer,
@@ -2954,7 +2979,8 @@ async function executeLiveSection(
     query,
     config,
     timeoutMs,
-    definition.liveMaxIterations ?? config.maxAgentIterations
+    definition.liveMaxIterations ?? config.maxAgentIterations,
+    `section:${definition.id}`
   );
   const body = result.answer.trim();
   const evidence = buildEvidenceFromToolCalls(result.toolCalls);
@@ -3003,9 +3029,13 @@ async function executeSectionWithRetry(
 ): Promise<ExecutedSection> {
   let attempt = 0;
   const maxAttempts = config.maxSectionRetries + 1;
-  const firstAttemptTimeoutMs = definition.liveTimeoutMs ?? config.sectionTimeoutMs;
-  const retryAttemptTimeoutMs =
-    definition.liveRetryTimeoutMs ?? config.retrySectionTimeoutMs;
+  // A section's own timeout can only raise the configured one: free engines need longer than the
+  // per-section defaults (owner's test engine, DEXTER_SECTION_TIMEOUT_MS / DEXTER_RETRY_SECTION_TIMEOUT_MS).
+  const firstAttemptTimeoutMs = Math.max(definition.liveTimeoutMs ?? 0, config.sectionTimeoutMs);
+  const retryAttemptTimeoutMs = Math.max(
+    definition.liveRetryTimeoutMs ?? 0,
+    config.retrySectionTimeoutMs
+  );
 
   while (attempt < maxAttempts) {
     const timeoutMs = attempt === 0 ? firstAttemptTimeoutMs : retryAttemptTimeoutMs;
@@ -3052,9 +3082,15 @@ async function mapWithConcurrency<TInput, TOutput>(
   return results;
 }
 
+export interface AnalysisPipelineDeps {
+  /** Fakes for the SEC fact-pack step (tests). */
+  factPack?: FactPackStepDeps;
+}
+
 export async function runAnalysisPipeline(
   request: AnalysisRequest,
-  config: DexterConfig
+  config: DexterConfig,
+  deps: AnalysisPipelineDeps = {}
 ): Promise<AnalysisReport> {
   const ticker = request.ticker ?? "";
   const normalizedTicker = ticker.trim().toUpperCase();
@@ -3070,6 +3106,13 @@ export async function runAnalysisPipeline(
     throw new Error(`Forced failure for ticker ${normalizedTicker}`);
   }
 
+  // SEC fact pack (Deep Dive 2.0), built while the sections run. Time-boxed; never throws; null = no pack.
+  const factPackPromise: Promise<FactPack | null> = timeRunStep(
+    "fact_pack",
+    () => runFactPackStep({ ticker: normalizedTicker, jobId: request.job_id }, config, deps.factPack),
+    (pack) => (pack ? "ok" : "unavailable")
+  );
+
   const scenario = config.fixtureMode ? getFixtureScenario(ticker) : undefined;
   const selectedDefinitions = selectSectionDefinitions(request.options?.sections);
   const plannedExecutableSections = executableSectionDefinitions
@@ -3078,7 +3121,7 @@ export async function runAnalysisPipeline(
       (left, right) => (right.executionPriority ?? 0) - (left.executionPriority ?? 0)
     );
   const model = config.fixtureMode ? scenario?.model ?? "fixture-dexter-m3" : config.model;
-  const m2Context = await resolveM2SectionContext(request, config);
+  const m2Context = await timeRunStep("company_context", () => resolveM2SectionContext(request, config));
   const issuer = issuerForTicker(ticker);
   const toolContext: DexterEvidenceToolContext = {};
   toolContext.financialAnalysis = await runFinancialAnalysisTool(
@@ -3199,6 +3242,14 @@ export async function runAnalysisPipeline(
       await sectionTrace.postRun();
     }
 
+    // Run log: this section's own start and its whole time, retries included (sections queue behind the
+    // concurrency limit, so the batch start would be wrong).
+    const sectionStartedAt = new Date();
+    const sectionTiming = () => ({
+      startedAt: sectionStartedAt.toISOString(),
+      elapsedMs: Date.now() - sectionStartedAt.getTime()
+    });
+
     try {
       const result = await executeSectionWithRetry(
         definition,
@@ -3230,7 +3281,8 @@ export async function runAnalysisPipeline(
         definition,
         section: result.section,
         latencyMs: result.latencyMs,
-        tokenCount: result.tokenCount
+        tokenCount: result.tokenCount,
+        timing: sectionTiming()
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -3268,7 +3320,8 @@ export async function runAnalysisPipeline(
         section: failedSection,
         latencyMs: config.sectionTimeoutMs,
         tokenCount: 0,
-        errorMessage: message
+        errorMessage: message,
+        timing: sectionTiming()
       };
     }
     }
@@ -3278,6 +3331,13 @@ export async function runAnalysisPipeline(
   for (const outcome of sectionOutcomes) {
     executedSections.push(outcome.section);
     totalTokenCount += outcome.tokenCount;
+    recordRunStep({
+      step: `section:${outcome.definition.id}`,
+      started_at: outcome.timing.startedAt,
+      duration_ms: outcome.timing.elapsedMs,
+      status: "errorMessage" in outcome ? "failed" : outcome.section.status,
+      detail: "errorMessage" in outcome ? outcome.errorMessage : undefined
+    });
 
     if ("errorMessage" in outcome) {
       logError("Section executor failed / timed out", {
@@ -3285,7 +3345,7 @@ export async function runAnalysisPipeline(
         ticker,
         section_id: outcome.definition.id,
         error_message: outcome.errorMessage,
-        timeout_ms: outcome.definition.liveTimeoutMs ?? config.sectionTimeoutMs
+        timeout_ms: Math.max(outcome.definition.liveTimeoutMs ?? 0, config.sectionTimeoutMs)
       });
       continue;
     }
@@ -3388,7 +3448,7 @@ export async function runAnalysisPipeline(
     valuation: valuationSection.valuation,
     thesisStatement
   });
-  const killSwitchExtraction = await extractKillSwitchConditions({
+  const killSwitchExtraction = await timeRunStep("kill_switches", () => extractKillSwitchConditions({
     request,
     config,
     prompts,
@@ -3397,9 +3457,9 @@ export async function runAnalysisPipeline(
     thesisStatement,
     rootTrace,
     model
-  });
+  }));
   totalTokenCount += killSwitchExtraction.tokenCount;
-  const relationshipExtraction = await extractNameRelationships({
+  const relationshipExtraction = await timeRunStep("relationships", () => extractNameRelationships({
     request,
     config,
     prompts,
@@ -3407,7 +3467,7 @@ export async function runAnalysisPipeline(
     thesisStatement,
     rootTrace,
     model
-  });
+  }));
   totalTokenCount += relationshipExtraction.tokenCount;
   const topChanges = buildTopChanges(m2Context, trustMetadata);
   const storyHeader = buildStoryHeader({
@@ -3485,7 +3545,7 @@ export async function runAnalysisPipeline(
     financialAnalysis,
     valueDiscipline
   });
-  const filingIntelligence = await buildFilingIntelligence(
+  const filingIntelligence = await timeRunStep("filing_intelligence", () => buildFilingIntelligence(
     {
       ticker,
       generatedAt,
@@ -3498,8 +3558,8 @@ export async function runAnalysisPipeline(
       fixtureMode: config.fixtureMode
     },
     config
-  );
-  const financialIndicators = await buildFinancialIndicators(
+  ));
+  const financialIndicators = await timeRunStep("financial_indicators", () => buildFinancialIndicators(
     {
       ticker,
       generatedAt,
@@ -3509,9 +3569,10 @@ export async function runAnalysisPipeline(
       fixtureMode: config.fixtureMode
     },
     config
-  );
+  ));
 
-  const report: AnalysisReport = {
+  const factPack = await factPackPromise;
+  const report: AnalysisReport & { fact_pack?: FactPack } = {
     report_id: randomUUID(),
     job_id: request.job_id,
     schema_version: schemaVersion,
@@ -3540,7 +3601,8 @@ export async function runAnalysisPipeline(
     value_discipline: valueDiscipline,
     sections: orderedSections,
     flags: buildFlags(scenario, orderedSections, signal.value, traceMode),
-    data_sources: buildDataSources(scenario, orderedSections)
+    data_sources: buildDataSources(scenario, orderedSections),
+    ...(factPack ? { fact_pack: factPack } : {})
   };
 
   logInfo("Trust metadata generated", {

@@ -138,13 +138,6 @@ if (releaseTaskRequested) {
     ensureSha256Pin(releaseCertPinBackup, "RELEASE_CERT_PIN_BACKUP")
     ensureDistinctPins(releaseCertPinPrimary, releaseCertPinBackup)
 }
-val revenueCatPublicAndroidKey =
-    project.findProperty("REVENUECAT_PUBLIC_ANDROID_KEY")?.toString() ?: ""
-// Play subscription product IDs (optional). Empty = use the RevenueCat offering's MONTHLY / ANNUAL package.
-val revenueCatMonthlyProductId =
-    project.findProperty("REVENUECAT_MONTHLY_PRODUCT_ID")?.toString() ?: ""
-val revenueCatYearlyProductId =
-    project.findProperty("REVENUECAT_YEARLY_PRODUCT_ID")?.toString() ?: ""
 val googleServicesFile = file("google-services.json")
 val googleServicesJsonExists = googleServicesFile.exists()
 val googleServicesMatchesApplicationId =
@@ -171,25 +164,25 @@ android {
             "POSTHOG_WATCHLIST_FLAG_KEY",
             "\"${escapeBuildString(posthogWatchlistFlagKey)}\""
         )
-        buildConfigField(
-            "String",
-            "REVENUECAT_PUBLIC_ANDROID_KEY",
-            "\"${escapeBuildString(revenueCatPublicAndroidKey)}\""
-        )
-        buildConfigField(
-            "String",
-            "REVENUECAT_MONTHLY_PRODUCT_ID",
-            "\"${escapeBuildString(revenueCatMonthlyProductId)}\""
-        )
-        buildConfigField(
-            "String",
-            "REVENUECAT_YEARLY_PRODUCT_ID",
-            "\"${escapeBuildString(revenueCatYearlyProductId)}\""
-        )
+    }
+
+    // CI test builds sign with one fixed debug keystore (secret DEBUG_KEYSTORE_BASE64, written by
+    // .github/workflows/rebuild-test-apk.yml) so each test APK installs over the previous one.
+    // Without THESIS_DEBUG_KEYSTORE the usual local debug key is used.
+    val fixedDebugKeystore = System.getenv("THESIS_DEBUG_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    if (fixedDebugKeystore != null) {
+        check(fixedDebugKeystore.isFile) { "THESIS_DEBUG_KEYSTORE points to a missing file: $fixedDebugKeystore" }
+        signingConfigs.getByName("debug") {
+            storeFile = fixedDebugKeystore
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             buildConfigField("String", "API_BASE_URL", "\"${escapeBuildString(apiBaseUrlDebug)}\"")
         }
@@ -228,7 +221,9 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
+    // 2025.04.00 = Compose 1.7.8 / Material3 1.3.x, the newest BOM on Compose 1.7: it still works with Kotlin 1.9.24
+    // and compiler 1.5.14. Never 2025.04.01+ (Compose 1.8) before the Kotlin 2 migration (DESIGN-DIRECTION 4.1).
+    val composeBom = platform("androidx.compose:compose-bom:2025.04.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
@@ -236,13 +231,18 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.3")
+    // androidx.lifecycle.compose.LocalLifecycleOwner (ThesisApp). Compose UI 1.7 already exposes it as an api
+    // dependency at 2.8.3; declared so the import does not rely on a transitive edge.
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.3")
+    // MainViewModel(Application, SavedStateHandle): the navigator's stacks survive Activity recreation.
+    implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.3")
+    // Launch theme and installSplashScreen() (DESIGN-DIRECTION 5.1).
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.activity:activity-compose:1.9.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material:material")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
@@ -255,13 +255,15 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.biometric:biometric:1.1.0")
-    implementation("com.revenuecat.purchases:purchases:9.28.1")
+    // The recovery code in the phone's own backup (data/BlockStoreBackup).
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
     implementation(platform("com.google.firebase:firebase-bom:33.9.0"))
     implementation("com.google.firebase:firebase-messaging-ktx")
-    implementation("com.patrykandpatrick.vico:compose-m3:1.15.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // Real SQLite on the JVM for OfflineCacheMigrationTest (src/testDebug); Maven Central.
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

@@ -1,0 +1,3 @@
+# Nothing to install. News reading (jobs/data/news_ingest.py) uses the standard library only since the scraped
+# WSJ page was dropped (rebuild branch audit NG9), which removed beautifulsoup4, chardet and news-please.
+# The file stays because the daily workflow's Pulse step still installs it in live mode.

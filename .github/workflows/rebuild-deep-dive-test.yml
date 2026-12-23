@@ -1,0 +1,93 @@
+name: rebuild-deep-dive-test
+
+# Owner's Deep Dive test runs (2026-12-09). Owner: M2 (docs/rebuild/OWNERSHIP.md). Not for customers.
+#   action=start  : starts a fresh Deep Dive for each ticker (no user, no reuse of a stored report). Each run is a
+#                   normal rebuild-deep-dive run, so it uses the engine set by the repository variables, and counts
+#                   against the API's global daily cap (DEEP_DIVE_DAILY_CAP).
+#   action=report : writes the newest run logs (when, engine, timings, AI calls, outcome) to this run's summary.
+# Guide: docs/rebuild/deep-dive-test-engine.md
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "start = run Deep Dives, report = show the run log"
+        required: true
+        default: report
+        type: choice
+        options: [report, start]
+      tickers:
+        description: "For start: up to 10 symbols, comma-separated (e.g. AAPL,MSFT,NVDA)"
+        required: false
+        default: AAPL
+        type: string
+      limit:
+        description: "For report: how many runs to show"
+        required: false
+        default: "30"
+        type: string
+  # Only so GitHub registers this workflow from a non-default branch. The job below is skipped for it.
+  pull_request:
+    paths:
+      - ".github/workflows/rebuild-deep-dive-test.yml"
+
+concurrency:
+  group: rebuild-deep-dive-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      # Inputs reach the shell only through env, never pasted into a command line.
+      ACTION: ${{ github.event.inputs.action }}
+      TICKERS: ${{ github.event.inputs.tickers }}
+      LIMIT: ${{ github.event.inputs.limit }}
+      THESIS_API_URL: ${{ secrets.THESIS_API_URL }}
+      THESIS_INTERNAL_TOKEN: ${{ secrets.THESIS_INTERNAL_TOKEN }}
+    steps:
+      - name: Check inputs and secrets
+        run: |
+          [ -n "$THESIS_API_URL" ] && [ -n "$THESIS_INTERNAL_TOKEN" ] || { echo "Runner secrets are not set"; exit 1; }
+          if [[ ! "$TICKERS" =~ ^[A-Za-z.,\ -]{1,140}$ ]]; then echo "tickers: letters, dots, dashes and commas only"; exit 1; fi
+          if [[ ! "$LIMIT" =~ ^[0-9]{1,3}$ ]]; then echo "limit must be a number"; exit 1; fi
+
+      - name: Start test Deep Dives
+        if: env.ACTION == 'start'
+        run: |
+          body=$(jq -cn --arg t "$TICKERS" '{tickers: ($t | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)))}')
+          status=$(curl -sS -o out.json -w '%{http_code}' -X POST "${THESIS_API_URL%/}/internal/deep-dive/test-runs" \
+            -H "content-type: application/json" -H "x-internal-token: $THESIS_INTERNAL_TOKEN" --data "$body")
+          echo "HTTP $status"
+          {
+            echo "## Deep Dive test runs started"
+            echo
+            echo "| Ticker | Status | Job | Note |"
+            echo "| --- | --- | --- | --- |"
+            jq -r '.runs[]? | "| \(.ticker) | \(.status) | `\(.job_id // "")` | \(.error_message // "") |"' out.json
+            echo
+            echo "Each queued run appears under the rebuild-deep-dive workflow. Run this workflow again with action=report in a few minutes."
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.error_message // empty' out.json
+          [ "$status" = "202" ]
+
+      - name: Report run log
+        if: env.ACTION == 'report'
+        run: |
+          status=$(curl -sS -o out.json -w '%{http_code}' "${THESIS_API_URL%/}/internal/deep-dive/runs?limit=${LIMIT}" \
+            -H "x-internal-token: $THESIS_INTERNAL_TOKEN")
+          echo "HTTP $status"
+          [ "$status" = "200" ] || { jq -r '.error_message // empty' out.json; exit 1; }
+          {
+            echo "## Deep Dive run log (newest first, times in UTC)"
+            echo
+            echo "| Started | Ticker | Outcome | Engine | Queue | Runner | Total | AI calls (failed / retries) | Sections done | Tokens in / out | Error | Run |"
+            echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+            jq -r '.runs[] | "| \(.started_at[0:19] | sub("T"; " ")) | \(.ticker // "") | \(.outcome) | \(.provider // "")\(if .model then " · " + .model else "" end) | \(.queue_seconds // "") s | \(.runner_seconds // "") s | \(.total_seconds // "") s | \(.ai_calls) (\(.ai_failed_calls) / \(.ai_retries)) | \(.sections_complete)/\(.sections_total) | \(.input_tokens) / \(.output_tokens) | \((.error_message // "") | gsub("[|\\r\\n]"; " ") | .[0:120]) | \(if .run_url then "[run](" + .run_url + ")" else "" end) |"' out.json
+            echo
+            jq -r '"Runs: \(.runs | length). Complete: \([.runs[] | select(.outcome == "complete")] | length). Median runner time: \([.runs[].runner_seconds | tonumber] | sort | if length > 0 then .[(length / 2 | floor)] else 0 end) s."' out.json
+          } >> "$GITHUB_STEP_SUMMARY"

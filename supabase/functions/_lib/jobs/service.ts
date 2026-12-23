@@ -1,0 +1,648 @@
+// Deep Dive job logic behind POST /jobs, GET /jobs/:id and the runner's internal routes.
+// Copied from the old handlers in apps/product-api/src/server.ts; queue plumbing replaced by dispatch.ts.
+import { dailyDeepDiveLimitForTier } from "../store/profile_limits.ts";
+import { apiError, json } from "../../_shared/http.ts";
+import { logError, logInfo } from "../../_shared/log.ts";
+import type { ArtifactStore } from "./artifacts.ts";
+import type { DeepDiveSales, PaidDeepDive } from "../billing/deep_dive_sales.ts";
+import { assertIncomingAnalysisReport } from "../reports/validation.ts";
+import type { JobsStore } from "./store.ts";
+import { attachReportCopy, pollJob, settleFollowers } from "./follow.ts";
+import { dispatchJob, type SweepDeps } from "./sweeper.ts";
+import type { AnalysisReport, AnalysisRequest, JobRecord, JobStatusResponse, ReportRecord } from "./types.ts";
+
+// The side effects of a stored report. Implemented in effects/ (see wiring.ts); faked in tests.
+export interface CompletionEffects {
+  enrichIssuer(report: AnalysisReport): Promise<AnalysisReport>;
+  audit(eventType: string, payload: Record<string, unknown>, userId?: string): Promise<void>;
+  apply(input: {
+    report: AnalysisReport;
+    userId?: string;
+    requestId: string;
+    route: string;
+    includeMonitorSnapshot: boolean;
+  }): Promise<void>;
+  findPrior(report: AnalysisReport): Promise<ReportRecord | undefined>;
+  // Never throws. Runs after the response.
+  filingAlerts(report: AnalysisReport, prior: ReportRecord | undefined): Promise<void>;
+}
+
+export interface JobsConfig {
+  dailyCap: number;
+  // How long a report is reused across users when the latest filing period is unknown.
+  reuseFreshnessHours: number;
+  // Upper bound for reuse when the period is known; a new filing ends reuse earlier by changing the fingerprint.
+  precomputeFreshnessHours: number;
+  // When the filing period is not known yet (no ticker_coverage row), the newest fresh report for the ticker
+  // is reused if it is younger than this, whatever period it analysed. About one quarter.
+  unknownCoverageReuseHours: number;
+  subscriptionTimezone: string;
+  // Tickers a NEW Deep Dive build may start for (each build makes paid AI calls). Following a ticker and reusing
+  // a stored report stay open to the whole registry; only a fresh build is limited. "*" allows every ticker.
+  // Set from DEEP_DIVE_BUILD_TICKERS (default AAPL) in wiring.ts.
+  buildTickers: readonly string[];
+}
+
+export interface JobsDeps extends SweepDeps {
+  store: JobsStore;
+  artifacts: ArtifactStore;
+  effects: CompletionEffects;
+  config: JobsConfig;
+  sales: DeepDiveSales;
+  // Work after the response (EdgeRuntime.waitUntil in production).
+  background: (work: Promise<unknown>) => void;
+}
+
+export const TICKER_RE = /^[A-Z.-]{1,12}$/;
+export const MSG_CAP = "Deep Dives are busy today. Please try again tomorrow.";
+
+export function buildJobStatusResponse(job: JobRecord): JobStatusResponse {
+  return {
+    job_id: job.id,
+    type: job.type,
+    status: job.status,
+    ticker: job.ticker,
+    report_id: job.reportId,
+    created_at: job.createdAt,
+    started_at: job.startedAt,
+    completed_at: job.completedAt,
+    error_message: job.errorMessage,
+  };
+}
+
+// Fingerprint part used when the company's latest filing period is not known.
+export const UNKNOWN_PERIOD = "LATEST_UNKNOWN";
+
+// The schema_version the runner writes today (apps/dexter-worker/src/pipeline.ts). 2.1 adds report.fact_pack.
+// The precompute planner (_lib/evaluators/precompute.ts) uses the same string; change both together.
+export const DEEP_DIVE_SCHEMA_VERSION = "2.1";
+
+// The filing period a stored report was built from: the fact pack's latest filing label ("2025-FY",
+// "2026-Q1"; the same label the runner sends to ticker_coverage), else historical_context.latest_period.
+export function analysedPeriod(report: AnalysisReport): string | undefined {
+  const pack = (report as { fact_pack?: unknown }).fact_pack;
+  const latest = pack && typeof pack === "object"
+    ? (pack as { latest_filing?: unknown }).latest_filing
+    : undefined;
+  const label = latest && typeof latest === "object"
+    ? (latest as { period_label?: unknown }).period_label
+    : undefined;
+  if (typeof label === "string" && label.trim()) return label.trim();
+  return report.historical_context?.latest_period?.trim() || undefined;
+}
+
+export function deepDiveFingerprint(input: { ticker: string; schemaVersion: string; latestPeriod?: string }) {
+  const latestPeriod = input.latestPeriod?.trim().toUpperCase() || UNKNOWN_PERIOD;
+  return `${input.ticker.trim().toUpperCase()}|${input.schemaVersion.trim()}|${latestPeriod}`;
+}
+
+// The report a new request can reuse. With a known filing period it is the fresh report for that period. With
+// no period known (coverage not filled yet), the runner's own period stands in: the newest fresh report for the
+// ticker and schema at any period, if it was generated within unknownCoverageReuseHours.
+async function findReusable(deps: JobsDeps, ticker: string, now: Date) {
+  const schemaVersion = DEEP_DIVE_SCHEMA_VERSION;
+  const nowIso = now.toISOString();
+  const latestPeriod = (await deps.store.getCoverageLatestPeriod(ticker))?.trim();
+  const fingerprint = deepDiveFingerprint({ ticker, schemaVersion, latestPeriod });
+  if (latestPeriod) return await deps.store.findReusableDeepDiveReport({ ticker, fingerprint, nowIso });
+  // A known-period report is fresh for precomputeFreshnessHours from generation, so "generated within N hours"
+  // is "still fresh for at least precompute - N hours". Freshness, not created_at: copies get a new created_at.
+  const { precomputeFreshnessHours, unknownCoverageReuseHours } = deps.config;
+  const minLeftHours = Math.max(0, precomputeFreshnessHours - unknownCoverageReuseHours);
+  return await deps.store.findReusableDeepDiveReport({
+    ticker,
+    fingerprint,
+    nowIso,
+    anyPeriod: {
+      prefix: `${ticker.trim().toUpperCase()}|${schemaVersion}|`,
+      freshAfterIso: new Date(now.getTime() + minLeftHours * 3_600_000).toISOString(),
+    },
+  });
+}
+
+// Limit for on-demand generation only. One rule for the profile and POST /jobs (audit S8: Pro is capped too).
+export { dailyDeepDiveLimitForTier };
+
+export function dateInTimeZone(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(date);
+}
+
+function stamp(deps: { now?: () => Date }): string {
+  return (deps.now ?? (() => new Date()))().toISOString();
+}
+
+function addHours(iso: string, hours: number): string {
+  return new Date(Date.parse(iso) + hours * 3_600_000).toISOString();
+}
+
+export const DEFAULT_BUILD_TICKERS: readonly string[] = ["AAPL"];
+
+// DEEP_DIVE_BUILD_TICKERS: comma-separated symbols, or "*". Unset or blank means the default (AAPL only).
+export function parseBuildTickers(raw: string | undefined): readonly string[] {
+  const list = (raw ?? "").split(",").map((t) => t.trim().toUpperCase()).filter(Boolean);
+  return list.length ? list : DEFAULT_BUILD_TICKERS;
+}
+
+export function isBuildAllowed(buildTickers: readonly string[], ticker: string): boolean {
+  const symbol = ticker.trim().toUpperCase();
+  return buildTickers.includes("*") || buildTickers.includes(symbol);
+}
+
+export const MSG_BUILD_NOT_AVAILABLE = "A new Deep Dive can't be started for this company yet.";
+
+function upgradeRequired(feature: string, message: string): Response {
+  return json({ error: "upgrade_required", feature, error_message: message }, 403);
+}
+
+async function cleanupStoredReport(deps: JobsDeps, reportId: string, artifactKey?: string) {
+  const tasks: Promise<unknown>[] = [deps.store.deleteReport(reportId)];
+  if (artifactKey) tasks.push(deps.artifacts.deleteReport(artifactKey));
+  for (const r of await Promise.allSettled(tasks)) {
+    if (r.status === "rejected") logError("Report cleanup warning", { report_id: reportId });
+  }
+}
+
+// POST /jobs
+export async function createDeepDiveJob(
+  deps: JobsDeps,
+  input: { userId: string; ticker: unknown; requestId: string },
+): Promise<Response> {
+  const route = "/jobs";
+  const ticker = typeof input.ticker === "string" ? input.ticker.trim().toUpperCase() : "";
+  const userId = input.userId;
+  if (!ticker || !TICKER_RE.test(ticker)) {
+    return apiError(422, "validation_failed", "ticker must be a valid US symbol.");
+  }
+  if (!(await deps.store.isSupportedTicker(ticker))) {
+    return apiError(404, "ticker_not_found", "Ticker not found in supported NYSE/NASDAQ universe.");
+  }
+
+  const now = (deps.now ?? (() => new Date()))();
+  const nowIso = now.toISOString();
+
+  // Same user, same ticker, still open: hand back that job (H1). The app resumes polling it.
+  const open = await openJobResponse(deps, userId, ticker);
+  if (open) return open;
+
+  const tier = await deps.store.getSubscriptionTier(userId);
+  const limit = dailyDeepDiveLimitForTier(tier);
+  const usageDate = dateInTimeZone(now, deps.config.subscriptionTimezone);
+
+  const reusable = await findReusable(deps, ticker, now);
+
+  // On sale: each Deep Dive needs its own payment, also when the report already exists. What was paid for opens
+  // again for free until a newer filing makes a new report.
+  let purchaseId: string | undefined;
+  if (deps.sales.priced(ticker)) {
+    const { purchases } = deps.sales;
+    const paid = await purchases.findPaidJob(userId, ticker);
+    if (paid && await isPaidStillCurrent(deps, ticker, paid, reusable, now)) {
+      return json(buildJobStatusResponse(paid.job), 200);
+    }
+    purchaseId = await purchases.findUnused(userId, ticker);
+    if (!purchaseId) {
+      // Never ask for money for a Deep Dive that cannot be made. Another customer's open run does not count: it can
+      // still fail, and then nothing could be made for this payment.
+      return reusable || isBuildAllowed(deps.config.buildTickers, ticker)
+        ? paymentRequired(ticker)
+        : apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
+    }
+  }
+
+  if (reusable) {
+    return await reuseReport(deps, {
+      userId,
+      ticker,
+      reusable,
+      nowIso,
+      requestId: input.requestId,
+      route,
+      purchaseId,
+    });
+  }
+
+  // Another customer's run for this ticker is already open: wait on it instead of starting a second run
+  // (one report per company per filing). Like a reused report, this is free and needs no runner.
+  const run = await deps.store.findOpenRunForTicker(ticker, userId);
+  if (run) {
+    return await followRun(deps, {
+      userId,
+      ticker,
+      run,
+      nowIso,
+      requestId: input.requestId,
+      route,
+      purchaseId,
+    });
+  }
+
+  // Can follow is not can build: a fresh build starts paid AI work, so it is limited to the build list. Refused
+  // before any daily usage is reserved or any runner is dispatched.
+  if (!isBuildAllowed(deps.config.buildTickers, ticker)) {
+    logInfo("Deep Dive build not available", { user_id: userId, ticker });
+    return apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
+  }
+
+  // Only on-demand generation counts against the daily limit; a reused report is free to read, and a paid one is not
+  // held back by it.
+  let usageReserved = false;
+  if (limit > 0 && !purchaseId) {
+    if (!(await deps.store.reserveDailyUsage(userId, usageDate, limit))) {
+      return upgradeRequired(
+        "deep_dive_daily_limit",
+        `Daily Deep Dive limit reached for ${tier} tier (${limit}/day).`,
+      );
+    }
+    usageReserved = true;
+  }
+  const release = async () => {
+    if (usageReserved) await deps.store.releaseDailyUsage(userId, usageDate);
+  };
+
+  let job: JobRecord | undefined;
+  try {
+    job = await createJobFor(deps, purchaseId, {
+      id: crypto.randomUUID(),
+      type: "deep_dive",
+      userId,
+      ticker,
+      createdAt: nowIso,
+    });
+  } catch (err) {
+    await release();
+    throw err;
+  }
+  if (!job) {
+    // An overlapping request created the job first: give back that one.
+    await release();
+    return (await openJobResponse(deps, userId, ticker)) ?? queueUnavailable();
+  }
+
+  const result = await dispatchJob(deps, job, null);
+  if (result !== "started") {
+    await release();
+    const message = result === "cap_reached" ? MSG_CAP : "Job could not be queued.";
+    const failed = await deps.store.markJobFailed(job.id, stamp(deps), message);
+    await deps.effects.audit("job.failed", {
+      request_id: input.requestId,
+      route,
+      job_id: job.id,
+      status: "failed",
+      error_message: message,
+    }, userId);
+    return json({
+      error: "queue_unavailable",
+      error_message: message,
+      job: failed ? buildJobStatusResponse(failed) : undefined,
+    }, 503);
+  }
+
+  await deps.effects.audit("job.queued", {
+    request_id: input.requestId,
+    route,
+    job_id: job.id,
+    ticker,
+    status: "queued",
+  }, userId);
+  logInfo("Job queued", { user_id: userId, job_id: job.id });
+  const fresh = (await deps.store.getJob(job.id)) ?? job;
+  return json(buildJobStatusResponse(fresh), 202);
+}
+
+// The user's open Deep Dive for the ticker, after the poll-time check, as a 202; undefined when none is open.
+async function openJobResponse(
+  deps: JobsDeps,
+  userId: string,
+  ticker: string,
+): Promise<Response | undefined> {
+  const open = await deps.store.findOpenJob(userId, ticker);
+  if (!open) return undefined;
+  const swept = await pollJob(deps, open);
+  if (swept.status !== "queued" && swept.status !== "running") return undefined;
+  logInfo("Open job returned", { user_id: userId, job_id: swept.id });
+  return json(buildJobStatusResponse(swept), 202);
+}
+
+// Whether what the user paid for is still the newest there is. Only a newer filing ends that: not the reuse window
+// running out and not a new report format. When a filing period is unknown, unknownCoverageReuseHours decides.
+async function isPaidStillCurrent(
+  deps: JobsDeps,
+  ticker: string,
+  paid: PaidDeepDive,
+  reusable: ReportRecord | undefined,
+  now: Date,
+): Promise<boolean> {
+  const periodOf = (fingerprint?: string) => {
+    const period = fingerprint?.split("|")[2];
+    return period && period !== UNKNOWN_PERIOD ? period : undefined;
+  };
+  const had = periodOf(paid.fingerprint);
+  const newest = (await deps.store.getCoverageLatestPeriod(ticker))?.trim().toUpperCase() ||
+    periodOf(reusable?.fingerprint);
+  if (had && newest) return had === newest;
+  const since = Date.parse(paid.job.completedAt ?? paid.job.createdAt);
+  return now.getTime() - since < deps.config.unknownCoverageReuseHours * 3_600_000;
+}
+
+function paymentRequired(ticker: string): Response {
+  return apiError(402, "payment_required", `The ${ticker} Deep Dive has not been paid for yet.`);
+}
+
+// Undefined when an overlapping request was first. A paid job that fails later gives its payment back by itself
+// (PurchaseStore.findUnused).
+function createJobFor(
+  deps: JobsDeps,
+  purchaseId: string | undefined,
+  input: Parameters<JobsStore["createJob"]>[0],
+): Promise<JobRecord | undefined> {
+  return purchaseId ? deps.sales.purchases.createPaidJob(purchaseId, input) : deps.store.createJob(input);
+}
+
+function queueUnavailable(): Response {
+  return json({ error: "queue_unavailable", error_message: "Job could not be queued." }, 503);
+}
+
+async function reuseReport(
+  deps: JobsDeps,
+  input: {
+    userId: string;
+    ticker: string;
+    reusable: ReportRecord;
+    nowIso: string;
+    requestId: string;
+    route: string;
+    purchaseId?: string;
+  },
+): Promise<Response> {
+  const { userId, ticker, reusable, nowIso } = input;
+  const reuseJob = await createJobFor(deps, input.purchaseId, {
+    id: crypto.randomUUID(),
+    type: "deep_dive",
+    userId,
+    ticker,
+    createdAt: nowIso,
+  });
+  if (!reuseJob) return (await openJobResponse(deps, userId, ticker)) ?? queueUnavailable();
+  try {
+    const result = await attachReportCopy(deps, reuseJob, reusable, {
+      requestId: input.requestId,
+      route: input.route,
+      auditEvent: "job.reused",
+    });
+    if (result.kind === "artifact_missing") {
+      await deps.store.markJobFailed(reuseJob.id, stamp(deps), "Reusable report artifact missing.");
+      return apiError(404, "report_not_found", "Reusable report artifact missing.");
+    }
+    if (result.kind === "lost") {
+      await deps.store.markJobFailed(reuseJob.id, stamp(deps), "Failed to attach reusable report.");
+      return apiError(500, "internal_error", "Failed to attach reusable report.");
+    }
+    logInfo("Deep dive report reused", {
+      user_id: userId,
+      job_id: result.job.id,
+      report_id: result.reportId,
+    });
+    return json(buildJobStatusResponse(result.job), 200);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Reusable report handling failed";
+    await deps.store.markJobFailed(reuseJob.id, stamp(deps), message);
+    logError("Reuse failed", { job_id: reuseJob.id });
+    return apiError(500, "internal_error", "Failed to attach reusable report.");
+  }
+}
+
+async function followRun(
+  deps: JobsDeps,
+  input: {
+    userId: string;
+    ticker: string;
+    run: JobRecord;
+    nowIso: string;
+    requestId: string;
+    route: string;
+    purchaseId?: string;
+  },
+): Promise<Response> {
+  const { userId, ticker, run } = input;
+  const job = await createJobFor(deps, input.purchaseId, {
+    id: crypto.randomUUID(),
+    type: "deep_dive",
+    userId,
+    ticker,
+    createdAt: input.nowIso,
+    followsJobId: run.id,
+  });
+  if (!job) return (await openJobResponse(deps, userId, ticker)) ?? queueUnavailable();
+  await deps.effects.audit("job.following", {
+    request_id: input.requestId,
+    route: input.route,
+    job_id: job.id,
+    follows_job_id: run.id,
+    ticker,
+    status: "queued",
+  }, userId);
+  logInfo("Job follows an open run", { user_id: userId, job_id: job.id, follows_job_id: run.id });
+  // The run may have finished between the lookup and the insert.
+  const current = await pollJob(deps, job);
+  return json(buildJobStatusResponse(current), current.status === "complete" ? 200 : 202);
+}
+
+// GET /jobs/:id. Someone else's job is a 404, as before.
+export async function getDeepDiveJob(deps: JobsDeps, input: { userId: string; jobId: string }) {
+  const job = await deps.store.getJob(input.jobId);
+  if (!job || job.userId !== input.userId) return apiError(404, "job_not_found", "Job not found.");
+  const swept = await pollJob(deps, job);
+  return json(buildJobStatusResponse(swept), 200);
+}
+
+// POST /internal/jobs/:id/claim
+export async function claimJob(
+  deps: JobsDeps,
+  input: { jobId: string; runUrl?: string; requestId: string },
+): Promise<Response> {
+  const runUrl =
+    typeof input.runUrl === "string" && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/
+        .test(input.runUrl)
+      ? input.runUrl
+      : undefined;
+  const running = await deps.store.claimJob(input.jobId, stamp(deps), runUrl);
+  if (!running) return apiError(409, "job_not_claimable", "Job is not queued or does not exist.");
+  const analysisRequest: AnalysisRequest = {
+    request_id: crypto.randomUUID(),
+    type: running.type,
+    ticker: running.ticker,
+    user_id: running.userId,
+    job_id: running.id,
+    requested_at: stamp(deps),
+  };
+  await deps.effects.audit("job.running", {
+    request_id: input.requestId,
+    route: "/internal/jobs/:id/claim",
+    job_id: running.id,
+    status: "running",
+  }, running.userId);
+  return json({ job: buildJobStatusResponse(running), analysis_request: analysisRequest }, 200);
+}
+
+// POST /internal/jobs/:id/complete
+export async function completeJob(
+  deps: JobsDeps,
+  input: { jobId: string; body: { report?: unknown; llm_usage?: unknown } | null; requestId: string },
+): Promise<Response> {
+  const route = "/internal/jobs/:id/complete";
+  const { jobId } = input;
+  if (!input.body?.report) {
+    return apiError(422, "validation_failed", "A valid report payload with matching job_id is required.");
+  }
+  let report: AnalysisReport;
+  try {
+    report = assertIncomingAnalysisReport(input.body.report);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown report validation error";
+    return apiError(422, "validation_failed", "Report failed schema validation before storage.", {
+      validation_errors: message.split("; ").filter((e) => e.length > 0),
+    });
+  }
+  report = await deps.effects.enrichIssuer(report);
+  if (report.job_id !== jobId) {
+    return apiError(422, "validation_failed", "A valid report payload with matching job_id is required.");
+  }
+
+  // Retries are safe: a runner whose first complete call succeeded but lost the answer sends the same report
+  // again. That gets the same 200, and nothing already stored is rewritten or deleted.
+  const job = await deps.store.getJob(jobId);
+  if (!job) return apiError(404, "job_not_found", "Job was not found for completion.");
+  if (job.status === "complete") {
+    return job.reportId === report.report_id
+      ? json({ status: "ok", report_id: report.report_id }, 200)
+      : apiError(404, "job_not_found", "Job was not found for completion.");
+  }
+  if (job.status !== "queued" && job.status !== "running") {
+    return apiError(404, "job_not_found", "Job was not found for completion.");
+  }
+  const existingReport = await deps.store.getReport(report.report_id);
+  if (existingReport && existingReport.jobId !== jobId) {
+    return apiError(422, "validation_failed", "report_id is already used by another job.");
+  }
+
+  // Only what this attempt created is cleaned up on error.
+  let createdArtifactKey: string | undefined;
+  let createdReport = false;
+  let prior: ReportRecord | undefined;
+  let completed: JobRecord | undefined;
+  try {
+    prior = await deps.effects.findPrior(report);
+    if (!existingReport) {
+      // One report per company per filing (Razvan, 2026-11-24): every customer gets the same report until the
+      // next filing changes the fingerprint. The period is the one the runner actually analysed (the fact pack's
+      // latest_filing.period_label, else historical_context.latest_period), so a filing that lands mid-run
+      // cannot relabel an older analysis. Only when the report has none does ticker_coverage (what POST /jobs
+      // reads) fill in.
+      const fingerprint = report.type === "deep_dive" && report.ticker
+        ? deepDiveFingerprint({
+          ticker: report.ticker,
+          schemaVersion: report.schema_version,
+          latestPeriod: analysedPeriod(report) ||
+            await deps.store.getCoverageLatestPeriod(report.ticker.trim().toUpperCase()),
+        })
+        : undefined;
+      // Known period: reusable until the next filing (a new fingerprint), capped at precomputeFreshnessHours, for
+      // user runs and precomputes alike. Unknown period: a filing could land unseen, so only the short window.
+      const hours = fingerprint?.endsWith(`|${UNKNOWN_PERIOD}`)
+        ? deps.config.reuseFreshnessHours
+        : deps.config.precomputeFreshnessHours;
+      const freshnessExpiresAt = fingerprint ? addHours(stamp(deps), hours) : undefined;
+      const llmUsage = input.body.llm_usage && typeof input.body.llm_usage === "object"
+        ? input.body.llm_usage as Record<string, unknown>
+        : undefined;
+      createdArtifactKey = await deps.artifacts.writeReport(report);
+      await deps.store.createReport({
+        id: report.report_id,
+        jobId: report.job_id,
+        type: report.type,
+        ticker: report.ticker,
+        schemaVersion: report.schema_version,
+        artifactKey: createdArtifactKey,
+        fingerprint,
+        freshnessExpiresAt,
+        createdAt: report.generated_at,
+        isCurrent: true,
+        llmUsage,
+      });
+      createdReport = true;
+    }
+    completed = await deps.store.markJobComplete(jobId, stamp(deps), report.report_id);
+    if (!completed) {
+      // The sweeper failed the job in the meantime. Keep its state; drop what this attempt stored.
+      if (createdReport) await cleanupStoredReport(deps, report.report_id, createdArtifactKey);
+      else if (createdArtifactKey) await deps.artifacts.deleteReport(createdArtifactKey).catch(() => {});
+      return apiError(404, "job_not_found", "Job was not found for completion.");
+    }
+  } catch (err) {
+    if (createdReport) await cleanupStoredReport(deps, report.report_id, createdArtifactKey);
+    else if (createdArtifactKey) await deps.artifacts.deleteReport(createdArtifactKey).catch(() => {});
+    const message = err instanceof Error ? err.message : "Report completion failed";
+    const at = stamp(deps);
+    const failed = (await deps.store.failIfStatus(jobId, "running", at, message)) ??
+      (await deps.store.failIfStatus(jobId, "queued", at, message));
+    logError("Job completion failed", { job_id: jobId });
+    return failed
+      ? apiError(500, "internal_error", "Product API failed to finalize the report.")
+      : apiError(404, "job_not_found", "Job was not found for completion.");
+  }
+
+  // The report is stored and the job is complete. A side-effect error is logged; it must not undo that.
+  try {
+    await deps.effects.audit("job.complete", {
+      request_id: input.requestId,
+      route,
+      job_id: completed.id,
+      report_id: report.report_id,
+      status: "complete",
+    }, completed.userId);
+    await deps.effects.apply({
+      report,
+      userId: completed.userId,
+      requestId: input.requestId,
+      route,
+      includeMonitorSnapshot: true,
+    });
+  } catch {
+    logError("Completion side effects failed", { job_id: jobId, report_id: report.report_id });
+  }
+
+  // After the response so the runner is not held by delivery; never throws.
+  deps.background(deps.effects.filingAlerts(report, prior));
+  deps.background(settleFollowers(deps, jobId, input.requestId));
+  logInfo("Job complete", { job_id: jobId, report_id: report.report_id });
+  return json({ status: "ok", report_id: report.report_id }, 200);
+}
+
+// POST /internal/jobs/:id/fail
+export async function failJob(
+  deps: JobsDeps,
+  input: { jobId: string; errorMessage: unknown; requestId: string },
+): Promise<Response> {
+  const raw = typeof input.errorMessage === "string" ? input.errorMessage.trim() : "";
+  const errorMessage = (raw || "Dexter worker reported a failure.").slice(0, 2000);
+  const at = stamp(deps);
+  // Only an open job can fail. A late fail call must not overwrite a report that was already stored.
+  const failed = (await deps.store.failIfStatus(input.jobId, "running", at, errorMessage)) ??
+    (await deps.store.failIfStatus(input.jobId, "queued", at, errorMessage));
+  if (!failed) {
+    const existing = await deps.store.getJob(input.jobId);
+    if (!existing) return apiError(404, "job_not_found", "Job was not found for failure update.");
+    return json({ status: "ok" }, 200);
+  }
+  await deps.effects.audit("job.failed", {
+    request_id: input.requestId,
+    route: "/internal/jobs/:id/fail",
+    job_id: failed.id,
+    status: "failed",
+    error_message: errorMessage,
+  }, failed.userId);
+  deps.background(settleFollowers(deps, failed.id, input.requestId));
+  logInfo("Job failed by runner", { job_id: failed.id });
+  return json({ status: "ok" }, 200);
+}

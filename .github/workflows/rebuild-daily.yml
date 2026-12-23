@@ -35,7 +35,7 @@ jobs:
       # Fixture data unless the owner sets the repository variable THESIS_DATA_LIVE to "true".
       DATA_OPENBB_FIXTURE_MODE: ${{ vars.THESIS_DATA_LIVE == 'true' && 'false' || 'true' }}
       PRICE_PROVIDER: ${{ vars.PRICE_PROVIDER || 'none' }}
-      SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || vars.SEC_USER_AGENT }}
       STEP_TIMEOUT_SECONDS: "240"
       PYTHONUNBUFFERED: "1"
       PYTHONDONTWRITEBYTECODE: "1"
@@ -43,9 +43,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # GitHub runs schedules from the default branch (main), but the jobs' code is on rebuild until the
-          # cutover (audit W1). M5 changes this to main at the cutover.
-          ref: rebuild
+          # Schedules run from main; a run started by hand on another branch also uses main's code.
+          ref: main
           persist-credentials: false
 
       - name: Time-window guard
@@ -273,9 +272,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # GitHub runs schedules from the default branch (main), but the jobs' code is on rebuild until the
-          # cutover (audit W1). M5 changes this to main at the cutover.
-          ref: rebuild
+          # Schedules run from main; a run started by hand on another branch also uses main's code.
+          ref: main
           persist-credentials: false
 
       - name: Create precompute jobs

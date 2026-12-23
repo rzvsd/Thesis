@@ -1,129 +1,119 @@
 package com.thesis.mobile.ui
 
 import android.app.Application
-import android.app.Activity
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Base64
+import android.util.Log
 import androidx.biometric.BiometricManager
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
-import com.revenuecat.purchases.PackageType
-import com.thesis.mobile.billing.RevenueCatBilling
+import com.thesis.mobile.data.BlockStoreBackup
+import com.thesis.mobile.data.DeviceIdentity
+import com.thesis.mobile.data.IdentityServer
 import com.thesis.mobile.data.SessionStore
-import com.thesis.mobile.model.AuthTokens
+import com.thesis.mobile.data.SessionTokens
 import com.thesis.mobile.model.AlertLedgerItemView
-import com.thesis.mobile.model.ConvictionInsightCardView
-import com.thesis.mobile.model.ConvictionJournalEntryView
+import com.thesis.mobile.model.AuthTokens
+import com.thesis.mobile.model.CompareNamesState
+import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
+import com.thesis.mobile.model.NameDetailView
+import com.thesis.mobile.model.CompanyFactsView
+import com.thesis.mobile.model.CompanyLoad
+import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.TodayParser
+import com.thesis.mobile.model.TodayReminder
+import com.thesis.mobile.model.TodayView
+import com.thesis.mobile.model.companyNoteKey
+import com.thesis.mobile.model.companyNoteTicker
 import com.thesis.mobile.model.NotificationPreferenceView
-import com.thesis.mobile.model.OppositeCaseReportView
 import com.thesis.mobile.model.PulseReportView
-import com.thesis.mobile.model.ReportNoteView
+import com.thesis.mobile.model.RecoveryCode
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ReportNoteView
+import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.ScenarioOverridesView
-import com.thesis.mobile.model.ScenarioStressRunView
-import com.thesis.mobile.model.ScenarioStressTemplateView
-import com.thesis.mobile.model.ScenarioResultView
-import com.thesis.mobile.model.SentimentSnapshotView
-import com.thesis.mobile.model.SubscriptionOfferView
+import com.thesis.mobile.model.SnapshotDelta
+import com.thesis.mobile.model.SnapshotPoint
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
-import com.thesis.mobile.model.UserProfileView
-import com.thesis.mobile.model.WarRoomView
+import com.thesis.mobile.model.compareNamesReportId
+import com.thesis.mobile.model.searchLocal
+import com.thesis.mobile.model.snapshotDeltaSince
+import com.thesis.mobile.model.toReportSummary
 import com.thesis.mobile.network.ProductApiClient
 import com.thesis.mobile.network.ProductApiException
 import com.thesis.mobile.observability.MobileTelemetry
 import com.thesis.mobile.offline.OfflineCacheStore
 import com.thesis.mobile.offline.PrefetchScheduler
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
+import com.thesis.mobile.offline.TodayStore
+import com.thesis.mobile.push.DateReminders
+import com.thesis.mobile.ui.copy.AccountCopy
+import com.thesis.mobile.ui.copy.AppMessages
+import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.TodayPageCopy
+import com.thesis.mobile.ui.navigation.DeepLinkRouter
+import com.thesis.mobile.ui.navigation.Destination
+import com.thesis.mobile.ui.navigation.LaunchTarget
+import com.thesis.mobile.ui.navigation.NavRoute
+import com.thesis.mobile.ui.navigation.RouteAction
+import com.thesis.mobile.ui.navigation.ShellTab
+import com.thesis.mobile.ui.screens.AddFailure
+import com.thesis.mobile.ui.screens.RemoveFailure
+import com.thesis.mobile.ui.shell.AppNavigator
+import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
+import com.thesis.mobile.ui.shell.DeepDiveStartDecision
+import com.thesis.mobile.ui.shell.NavEntry
+import com.thesis.mobile.ui.shell.NavigatorStateStore
+import com.thesis.mobile.ui.shell.SetupState
+import com.thesis.mobile.ui.shell.ShellActions
+import com.thesis.mobile.ui.shell.TabFreshness
+import com.thesis.mobile.ui.shell.decideDeepDiveStart
+import com.thesis.mobile.ui.shell.pulseEntryNeedsLoad
+import com.thesis.mobile.ui.today.TodayGuess
+import com.thesis.mobile.ui.today.TodayMemory
+import com.thesis.mobile.ui.today.TodayRecord
+import com.thesis.mobile.ui.today.TodayReminders
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URI
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-
-enum class AppTab {
-    TODAY,
-    NAMES,
-    RESEARCH,
-    INBOX,
-    YOU
-}
-
-data class UiState(
-    val currentTab: AppTab = AppTab.TODAY,
-    val showWelcome: Boolean = false,
-    val apiBaseUrl: String = "",
-    val notificationsEnabled: Boolean = true,
-    val watchlistFeatureEnabled: Boolean = true,
-    val notificationPreferences: List<NotificationPreferenceView> = defaultNotificationPreferences(),
-    val tokens: AuthTokens? = null,
-    val verificationToken: String? = null,
-    val registerStatus: String? = null,
-    val message: String? = null,
-    val isLoading: Boolean = false,
-    val tickers: List<TickerSearchItem> = emptyList(),
-    val selectedTicker: String? = null,
-    val jobStatus: String? = null,
-    val deepDiveReport: DeepDiveReportView? = null,
-    val deepDiveError: String? = null,
-    val reportNote: ReportNoteView? = null,
-    val reportNoteDraft: String = "",
-    val isSavingNote: Boolean = false,
-    val convictionTimeline: List<ConvictionJournalEntryView> = emptyList(),
-    val convictionTimelineError: String? = null,
-    val convictionInsights: List<ConvictionInsightCardView> = emptyList(),
-    val convictionInsightsError: String? = null,
-    val oppositeCase: OppositeCaseReportView? = null,
-    val oppositeCaseError: String? = null,
-    val isGeneratingOppositeCase: Boolean = false,
-    val scenarioStressTemplates: List<ScenarioStressTemplateView> = emptyList(),
-    val selectedScenarioStressId: String? = null,
-    val scenarioStressRun: ScenarioStressRunView? = null,
-    val scenarioStressTemplatesError: String? = null,
-    val scenarioStressRunError: String? = null,
-    val isLoadingScenarioStressTemplates: Boolean = false,
-    val isRunningScenarioStress: Boolean = false,
-    val scenarioResult: ScenarioResultView? = null,
-    val isRunningScenario: Boolean = false,
-    val pulseReport: PulseReportView? = null,
-    val pulseLoadedFromCache: Boolean = false,
-    val pulseFreshnessText: String? = null,
-    val pulseError: String? = null,
-    val sentimentCurrent: SentimentSnapshotView? = null,
-    val sentimentHistory: List<SentimentSnapshotView> = emptyList(),
-    val sentimentRangeDays: Int = 30,
-    val sentimentError: String? = null,
-    val alertLedger: List<AlertLedgerItemView> = emptyList(),
-    val inboxError: String? = null,
-    val monitorSnapshots: List<ThesisMonitorSnapshotView> = emptyList(),
-    val warRoom: WarRoomView? = null,
-    val warRoomError: String? = null,
-    val reportHistory: List<ReportHistoryItem> = emptyList(),
-    val watchlist: List<String> = emptyList(),
-    val reportHistoryLoaded: Boolean = false,
-    val watchlistLoaded: Boolean = false,
-    val lastViewedReport: LastViewedReport? = null,
-    val biometricSupported: Boolean = false,
-    val biometricLockEnabled: Boolean = false,
-    val userProfile: UserProfileView? = null,
-    val paywallFeature: String? = null,
-    val subscriptionOffers: List<SubscriptionOfferView> = emptyList(),
-    val subscriptionActionInFlight: Boolean = false
-)
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.currentCoroutineContext
 
 data class PulsePdfDownload(
     val bytes: ByteArray,
     val filename: String
 )
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+/**
+ * The app's single ViewModel. It owns the [navigator] (back stacks, persisted in [savedStateHandle] so rotation
+ * and the nightly dark-mode switch keep them) and implements [ShellActions]: each user intent moves the stack
+ * and loads the data it needs (DESIGN-DIRECTION 4.5, 5.5).
+ */
+class MainViewModel(
+    application: Application,
+    savedStateHandle: SavedStateHandle
+) : AndroidViewModel(application), ShellActions {
     private val sessionStore = SessionStore(application.applicationContext)
+
+    /** Back stacks for the four tabs and the modal stack. `ThesisShell` renders it; only this class mutates it. */
+    val navigator = AppNavigator(SavedStateNavigatorStore(savedStateHandle))
     private val client = ProductApiClient()
     private val cacheStore = OfflineCacheStore.getInstance(application.applicationContext)
     private val telemetry = MobileTelemetry()
@@ -135,31 +125,201 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notificationsEnabled = sessionStore.areNotificationsEnabled(),
         biometricSupported = isBiometricSupported(application),
         biometricLockEnabled = sessionStore.isBiometricLockEnabled(),
-        tokens = sessionStore.loadTokens()
+        tokens = sessionStore.loadTokens(),
+        appearance = sessionStore.loadAppearance(),
+        lastInboxVisitAtMs = sessionStore.getLastInboxVisitAtMs(),
+        lastNamesVisitAtMs = sessionStore.getLastNamesVisitAtMs(),
+        recentSearches = sessionStore.getRecentSearches()
     )
         private set
 
+    /** When each tab's data last loaded; a tab switch skips data younger than 5 minutes (5.5), a failed load clears it. */
+    private val tabFreshness = TabFreshness()
+
+    // Refresh flags: a generation number per single-flight refresh, a counter for parallel ones, so a cancelled
+    // older request can never clear the flag of the newer one.
+    private var pulseGeneration = 0
+    private var macroGeneration = 0
+    private var boardInFlight = 0
+    private var inboxInFlight = 0
+    private var historyInFlight = 0
+    private var reportOpenGeneration = 0
+    private var searchJob: Job? = null
+    private var summaryRefetchJob: Job? = null
+
+    /** Report ids whose summary read failed this session; not fetched again on every history refresh. */
+    private val summaryRefetchFailed = mutableSetOf<String>()
+
+    /** Key numbers and filings by ticker, read this session; a page opened again shows them while they refresh. */
+    private val companyFacts = mutableMapOf<String, CompanyFactsView>()
+    private val companyLoads = mutableMapOf<String, CompanyLoad>()
+
+    /** Companies whose note could not be read and is not on this phone either: no editor until it is. */
+    private val companyNotesUnread = mutableSetOf<String>()
+    private var tickerSuggestJob: Job? = null
+
     private var observer: ((UiState) -> Unit)? = null
 
-    init {
-        if (state.tokens != null) {
-            PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
-            state = state.copy(lastViewedReport = sessionStore.getLastViewedReport())
-            refreshFeatureFlags()
-            refreshUserProfile()
+    // No accounts (DECISIONS D8): this phone's hidden ID and its recovery code. Declared before init, which signs in.
+    private val identity = DeviceIdentity(
+        store = sessionStore,
+        backup = BlockStoreBackup(application),
+        server = object : IdentityServer {
+            override suspend fun deviceSession(code: String, create: Boolean) =
+                client.deviceSession(state.apiBaseUrl, code, create)
+            override suspend fun linkDevice(accessToken: String, code: String) =
+                client.linkDevice(state.apiBaseUrl, accessToken, code)
+            override suspend fun refresh(refreshToken: String) = client.refresh(state.apiBaseUrl, refreshToken)
+        }
+    )
+    private var identityJob: Job? = null
+    private val sessionTokens = SessionTokens(
+        identity = identity,
+        held = { state.tokens },
+        keep = { tokens ->
+            sessionStore.saveTokens(tokens)
+            publish(state.copy(tokens = tokens))
             refreshNotificationPreferences()
-            refreshSubscriptionOffers()
-            refreshPulse()
-            refreshMacroStress()
-            refreshAlertLedger()
-            refreshMonitorSnapshots()
-            refreshReportHistory()
-            refreshWatchlist()
-            viewModelScope.launch {
-                syncPushToken()
+        }
+    )
+
+    // Deep Dive resume (rebuild M2, DECISIONS.md D3): the in-flight job id survives the screen closing,
+    // so polling picks up again when the app reopens. Kept in this file's own small preferences file.
+    private val deepDiveResumePrefs = application.applicationContext
+        .getSharedPreferences(DEEP_DIVE_RESUME_PREFS, Context.MODE_PRIVATE)
+    private var deepDivePoll: Job? = null
+    // The job the app follows (one build at a time, decideDeepDiveStart). A poll that is not for this job (an older
+    // one still winding down) never publishes the build state or clears the resume prefs of the current one.
+    private var activeDeepDiveJobId: String? = null
+
+    // Only one Pulse / macro stress refresh runs at a time: a newer refresh cancels the older one, so a
+    // slow or stuck older request can no longer finish late and replace fresh data with the saved copy.
+    private var pulseRefreshJob: Job? = null
+    private var pulseRememberRequested = false
+    // The day the shared Pulse was last asked for (null = the latest issue). A restored Pulse(date) entry compares
+    // its date with this (onEnsurePulse) and asks for its day again when the latest replaced it; an undated entry (and
+    // Today, refreshTab) asks for the latest again when a past day replaced it.
+    private var pulseRequestedDate: String? = null
+    private var macroStressRefreshJob: Job? = null
+    private var todayJob: Job? = null
+    private var todayGeneration = 0
+    private val todayStore by lazy { TodayStore(getApplication<Application>()) }
+    private var todayRecord = TodayRecord()
+
+    init {
+        val tokens = state.tokens
+        when {
+            tokens != null && identity.needsLink -> viewModelScope.launch {
+                // An email account from an older version of the app becomes this phone's ID, before anything loads
+                // with its old tokens. No connection: the old session still works, and the next start tries again.
+                val linked = runCatchingNonCancellation { identity.linkOldAccount(tokens) }.getOrDefault(tokens)
+                startSession(linked)
             }
+            tokens != null -> startSession(tokens)
+            sessionStore.hasSeenWelcome() -> ensureIdentity()
         }
     }
+
+    /**
+     * Gets this phone its session when it has none: at start, after the welcome pages, from Setup's button. Setup
+     * shows meanwhile, and says so when it did not work.
+     */
+    fun ensureIdentity() {
+        if (state.tokens != null || identityJob?.isActive == true) return
+        publish(state.copy(setup = SetupState.Working))
+        identityJob = viewModelScope.launch {
+            runCatchingNonCancellation { identity.signIn() }
+                .onSuccess { tokens ->
+                    startSession(tokens)
+                    trackEvent("device_session_started")
+                }
+                .onFailure { error -> publish(state.copy(setup = SetupState.Failed(toMessage(error)))) }
+        }
+    }
+
+    /** Saves [tokens] and loads the whole app with them. [replaceBackup]: the person typed this code themselves. */
+    private fun startSession(tokens: AuthTokens, replaceBackup: Boolean = false) {
+        todayRecord = todayStore.loadRecord().come(Instant.now())
+        sessionStore.saveTokens(tokens)
+        sessionStore.setHasSeenWelcome(true)
+        publish(
+            state.copy(
+                showWelcome = false,
+                tokens = tokens,
+                recoveryCode = identity.code,
+                lastViewedReport = sessionStore.getLastViewedReport(),
+                reportOpenedAtMs = sessionStore.getReportOpens(),
+                today = todayStore.loadPage(),
+                todayReminders = TodayReminders.shown(todayStore.loadReminders(), LocalDate.now()),
+                todayMemory = todayRecord.memory,
+                pulseError = null,
+                deepDiveError = null
+            )
+        )
+        PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
+        // Marked before the loads start, so a load that fails at once still clears its tab's mark.
+        markAllTabsFetched()
+        refreshFeatureFlags()
+        refreshUserProfile()
+        refreshNotificationPreferences()
+        refreshToday()
+        refreshPulse()
+        refreshMacroStress()
+        refreshAlertLedger()
+        refreshMonitorSnapshots()
+        refreshReportHistory()
+        refreshWatchlist()
+        refreshScenarioStressTemplates()
+        // You restored on the modal stack after process death (AppNavigator.restore): its Monthly review loads here.
+        if (navigator.modalStack.any { it.destination.isYouEntry() }) refreshConvictionInsights()
+        viewModelScope.launch { syncPushToken() }
+        viewModelScope.launch {
+            val backedUp = identity.backUp(replaceBackup)
+            publish(state.copy(recoveryCodeBackedUp = backedUp))
+        }
+        resumeDeepDiveIfRunning()
+    }
+
+    override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) {
+        val code = RecoveryCode.normalize(typed)
+        if (code == null) {
+            onResult(AccountCopy.CODE_INCOMPLETE)
+            return
+        }
+        if (code == state.recoveryCode) {
+            onResult(null)
+            return
+        }
+        viewModelScope.launch {
+            val old = state.tokens
+            val self = currentCoroutineContext()[Job]
+            runCatchingNonCancellation {
+                sessionTokens.switchTo(code) {
+                    // Loads still running would bring the old names back after the clear.
+                    viewModelScope.coroutineContext[Job]?.children?.forEach { if (it !== self) it.cancel() }
+                }
+            }
+                .onSuccess { tokens ->
+                    // The names and notes left behind must not send this phone alerts any more.
+                    if (old != null) runCatchingNonCancellation { unregisterPush(old) }
+                    onResult(null)
+                    clearLocalSession(message = null)
+                    startSession(tokens, replaceBackup = true)
+                    publish(state.copy(message = AppMessages.CODE_IN_USE_NOW))
+                }
+                .onFailure { error -> onResult(toMessage(error)) }
+        }
+    }
+
+    private suspend fun unregisterPush(tokens: AuthTokens) {
+        client.updateDeviceToken(state.apiBaseUrl, tokens.accessToken, null, sessionStore.getInstallationId())
+    }
+
+    /**
+     * After a full load (startSession) the first tab switches do not fetch the same data again. A load that fails
+     * clears the marks of the tabs it feeds (TabFreshness.invalidate), so an offline start is retried on the next switch.
+     */
+    private fun markAllTabsFetched() = tabFreshness.markAll(System.currentTimeMillis())
 
     fun observe(listener: (UiState) -> Unit) {
         observer = listener
@@ -167,7 +327,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearMessage() {
-        publish(state.copy(message = null))
+        publish(state.copy(message = null, messageAction = null))
     }
 
     fun notifyUser(message: String) {
@@ -178,14 +338,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun completeWelcome() {
-        if (state.tokens != null) {
-            sessionStore.setHasSeenWelcome(true)
-        }
+        sessionStore.setHasSeenWelcome(true)
         publish(state.copy(showWelcome = false))
+        ensureIdentity()
     }
 
     fun openPulseFromNotification(reportDate: String? = null) {
-        publish(state.copy(currentTab = AppTab.TODAY))
         if (!reportDate.isNullOrBlank()) {
             loadPulseByDate(reportDate, rememberAsLastViewed = true)
         } else {
@@ -193,48 +351,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setTab(tab: AppTab) {
-        publish(state.copy(currentTab = tab))
-        when (tab) {
-            AppTab.TODAY -> {
+    /**
+     * Loads [tab]'s data. A tab switch passes [force] = false: data younger than five minutes is kept and older
+     * data refreshes in the background (the screen shows what it has; no spinner replaces it).
+     * [skipPulse]: the caller loads the Pulse itself (a route with [RouteAction.OpenPulse]), so the latest issue
+     * is not fetched here only to be cancelled.
+     */
+    private fun refreshTab(tab: ShellTab, force: Boolean, skipPulse: Boolean = false) {
+        if (!tabFreshness.claim(tab, System.currentTimeMillis(), force)) {
+            // Fresh, but a past Pulse opened on another tab (Research history) holds the shared Pulse: Today's brief
+            // shows the latest issue again. A dated Pulse entry on Today's top asks for its own day (onEnsurePulse).
+            val topPulseDate = (navigator.tabTop.destination as? Destination.Pulse)?.date
+            if (tab == ShellTab.Today && !skipPulse && topPulseDate == null &&
+                pulseEntryNeedsLoad(null, pulseRequestedDate)
+            ) {
                 refreshPulse()
+            }
+            return
+        }
+        when (tab) {
+            ShellTab.Today -> {
+                refreshToday()
+                if (!skipPulse) refreshPulse()
                 refreshMacroStress()
                 refreshMonitorSnapshots()
                 refreshAlertLedger()
             }
-            AppTab.NAMES -> {
+            ShellTab.Names -> {
                 refreshWatchlist()
-                refreshMonitorSnapshots()
                 refreshAlertLedger()
             }
-            AppTab.RESEARCH -> {
+            ShellTab.Research -> {
                 refreshReportHistory()
                 state.deepDiveReport?.let { refreshConvictionForReport(it) }
                 maybeRefreshScenarioStressTemplates()
             }
-            AppTab.INBOX -> refreshAlertLedger()
-            AppTab.YOU -> {
-                refreshWatchlist()
-                refreshUserProfile()
-                refreshNotificationPreferences()
-                refreshConvictionInsights()
-            }
+            ShellTab.Inbox -> refreshAlertLedger()
         }
+    }
+
+    private fun refreshYou() {
+        refreshWatchlist()
+        refreshUserProfile()
+        refreshNotificationPreferences()
+        refreshConvictionInsights()
     }
 
     fun updateApiBaseUrl(newUrl: String) {
         val normalized = normalizeApiBaseUrl(newUrl)
         if (normalized == null) {
-            publish(
-                state.copy(
-                    message = "Enter one valid Product API URL, for example http://192.168.1.114:3001"
-                )
-            )
+            val invalid = "Enter one valid Product API URL, for example http://192.168.1.114:3001"
+            publish(state.copy(message = invalid))
             return
         }
 
         sessionStore.saveApiBaseUrl(normalized)
-        publish(state.copy(apiBaseUrl = normalized, message = "API base URL saved."))
+        publish(
+            state.copy(
+                apiBaseUrl = normalized,
+                message = AppMessages.API_SAVED
+            )
+        )
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
@@ -274,7 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBiometricLockEnabled(enabled: Boolean) {
         if (enabled && !state.biometricSupported) {
-            publish(state.copy(message = "Biometric lock is not available on this device."))
+            publish(state.copy(message = AppMessages.BIOMETRIC_UNAVAILABLE))
             return
         }
 
@@ -282,13 +459,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         publish(
             state.copy(
                 biometricLockEnabled = enabled,
-                message = if (enabled) "Biometric lock enabled." else "Biometric lock disabled."
             )
         )
         trackEvent("biometric_lock_toggled", mapOf("enabled" to enabled))
     }
 
-    fun setNotificationPreference(notificationType: String, enabled: Boolean) {
+    fun setNotificationPreference(notificationType: String, enabled: Boolean, announce: Boolean = true) {
         val normalizedType = notificationType.trim()
         if (normalizedType.isBlank()) {
             return
@@ -305,7 +481,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 publish(
                     state.copy(
                         notificationPreferences = mergeNotificationPreferences(preferences),
-                        message = "Notification preference saved."
+                        notificationPreferencesLoaded = true,
+                        // The Inbox confirms its own "turn off" with its snackbar (one message per action, 5.21).
+                        message = if (announce) AppMessages.NOTIFICATIONS_SAVED else state.message
                     )
                 )
                 trackEvent(
@@ -320,178 +498,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun register(email: String, password: String) {
-        viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null, registerStatus = null))
-            runCatching {
-                client.register(state.apiBaseUrl, email, password)
-            }.onSuccess { result ->
-                publish(
-                    state.copy(
-                        isLoading = false,
-                        registerStatus = result.status,
-                        verificationToken = result.verificationToken,
-                        message = "Registration created. Verify your account to continue."
-                    )
-                )
-                trackEvent(
-                    "registration_completed",
-                    mapOf(
-                        "method" to "email_password",
-                        "result" to result.status
-                    )
-                )
-                trackEvent(
-                    "user_registered",
-                    mapOf(
-                        "method" to "email_password",
-                        "result" to result.status
-                    )
-                )
-            }.onFailure { error ->
-                publish(state.copy(isLoading = false, message = toMessage(error)))
-            }
-        }
-    }
-
-    fun verify(token: String) {
-        viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null))
-            runCatching {
-                client.verify(state.apiBaseUrl, token)
-            }.onSuccess {
-                publish(state.copy(isLoading = false, message = "Account verified. You can login now."))
-            }.onFailure { error ->
-                publish(state.copy(isLoading = false, message = toMessage(error)))
-            }
-        }
-    }
-
-    fun login(email: String, password: String) {
-        viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null))
-            runCatching {
-                client.login(state.apiBaseUrl, email, password)
-            }.onSuccess { tokens ->
-                sessionStore.saveTokens(tokens)
-                sessionStore.setHasSeenWelcome(true)
-                publish(
-                    state.copy(
-                        isLoading = false,
-                        showWelcome = false,
-                        tokens = tokens,
-                        message = "Login successful.",
-                        pulseError = null,
-                        deepDiveError = null
-                    )
-                )
-                refreshFeatureFlags()
-                refreshUserProfile()
-                refreshWatchlist()
-                refreshNotificationPreferences()
-                refreshSubscriptionOffers()
-                refreshPulse()
-                refreshMacroStress()
-                refreshAlertLedger()
-                refreshMonitorSnapshots()
-                refreshReportHistory()
-                syncPushToken()
-                PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
-                trackEvent(
-                    "login_completed",
-                    mapOf("method" to "email_password")
-                )
-            }.onFailure { error ->
-                publish(state.copy(isLoading = false, message = toMessage(error)))
-            }
-        }
-    }
-
-    fun logout() {
-        viewModelScope.launch {
-            val current = state.tokens
-            if (current == null) {
-                clearLocalSession("Logged out.")
-                return@launch
-            }
-
-            runCatching {
-                // Unregister device before token clear to avoid stale push subscriptions.
-                client.updateDeviceToken(
-                    state.apiBaseUrl,
-                    current.accessToken,
-                    null,
-                    sessionStore.getInstallationId()
-                )
-            }
-            runCatching {
-                client.logout(state.apiBaseUrl, current.accessToken, current.refreshToken)
-            }
-            runCatching {
-                RevenueCatBilling.logOutSafely()
-            }
-            clearLocalSession("Logged out.")
-        }
-    }
-
-    fun requestPasswordReset(email: String, onResult: (error: String?, message: String?) -> Unit) {
-        viewModelScope.launch {
-            runCatching { client.requestPasswordReset(state.apiBaseUrl, email.trim()) }
-                .onSuccess { message -> onResult(null, message) }
-                .onFailure { error -> onResult(toMessage(error), null) }
-        }
-    }
-
-    fun confirmPasswordReset(token: String, newPassword: String, onResult: (error: String?) -> Unit) {
-        viewModelScope.launch {
-            runCatching { client.confirmPasswordReset(state.apiBaseUrl, token.trim(), newPassword) }
-                .onSuccess {
-                    publish(state.copy(message = "Password reset successful. Log in with your new password."))
-                    onResult(null)
-                }
-                .onFailure { error -> onResult(toMessage(error)) }
-        }
-    }
-
+    /** You > "Delete my data": the server deletes everything, then this phone forgets it and its code. */
     fun deleteAccount(onError: (String) -> Unit) {
         viewModelScope.launch {
-            var storeNotice: String? = null
             val error = runAuthorizedWithRefresh {
-                storeNotice = client.deleteAccount(state.apiBaseUrl, requireTokens().accessToken)
+                client.deleteAccount(state.apiBaseUrl, requireTokens().accessToken)
             }
             if (error != null) {
                 onError(toMessage(error))
                 return@launch
             }
-            runCatching {
-                RevenueCatBilling.logOutSafely()
-            }
-            clearLocalSession(
-                listOfNotNull("Account deleted successfully.", storeNotice).joinToString(" ")
-            )
+            identity.forget()
+            // Setup says it is done and waits: a new ID is made only when the person starts again. Closing the app
+            // here shows the welcome pages next time, as on a new phone.
+            sessionStore.setHasSeenWelcome(false)
+            clearLocalSession(message = null)
+            publish(state.copy(showWelcome = false, setup = SetupState.Deleted))
         }
     }
 
-    fun dismissPaywall() {
-        publish(state.copy(paywallFeature = null))
-    }
-
-    fun requestFeatureUpgrade(feature: String) {
-        publish(
-            state.copy(
-                paywallFeature = feature,
-                message = "Upgrade to Pro to use this feature."
-            )
-        )
-        trackEvent(
-            "paywall_shown",
-            mapOf("feature" to feature)
-        )
-        if (feature.contains("win_back", ignoreCase = true)) {
-            trackEvent(
-                "win_back_prompt_shown",
-                mapOf("feature" to feature)
-            )
+    /**
+     * The in-app Deep Dive page answered 401: the WebView cannot refresh the token, so the app does it
+     * here and calls back with the new access token, or null when the refresh did not work (the page
+     * then falls back to the native screen; a later API call handles an ended session as before).
+     */
+    fun refreshAccessTokenForPage(onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val refreshed = runCatchingNonCancellation { tryRefreshToken() }.getOrDefault(false)
+            onResult(if (refreshed) state.tokens?.accessToken else null)
         }
     }
 
@@ -502,12 +536,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveReportNote() {
         val report = state.deepDiveReport
         if (report == null) {
-            publish(state.copy(message = "Open a report before saving notes."))
+            publish(state.copy(message = AppMessages.OPEN_REPORT_FOR_NOTE))
             return
         }
 
         viewModelScope.launch {
-            publish(state.copy(isSavingNote = true, message = null))
+            // The message stays: autosave runs on every pause in typing, and clearing it would cancel a snackbar on
+            // screen (a Deep Dive ready with its Open, an error) while the reader writes.
+            publish(state.copy(isSavingNote = true))
             val error = runAuthorizedWithRefresh {
                 val saved = client.saveReportNote(
                     state.apiBaseUrl,
@@ -515,14 +551,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     report.reportId,
                     state.reportNoteDraft
                 )
-                publish(
-                    state.copy(
-                        reportNote = saved,
-                        reportNoteDraft = saved.content,
-                        message = "Note saved."
-                    )
-                )
+                // No snackbar: the report host's NoteBlock footer says Saving / Saved / Try again (5.13 item 4).
+                publish(state.copy(reportNote = saved, reportNoteDraft = saved.content))
                 cacheStore.setDeepDiveNotePinned(report.reportId, saved.content.isNotBlank())
+                runCatchingNonCancellation { cacheStore.cacheReportNote(report.reportId, saved, report) }
                 trackEvent(
                     "deep_dive_note_saved",
                     mapOf(
@@ -541,7 +573,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun submitReportFeedback(code: String, message: String = "") {
         val report = state.deepDiveReport
         if (report == null) {
-            publish(state.copy(message = "Open a report before sending feedback."))
+            publish(state.copy(message = AppMessages.OPEN_REPORT_FOR_FEEDBACK))
             return
         }
 
@@ -574,7 +606,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         "code" to code
                     )
                 )
-                publish(state.copy(message = "Feedback submitted. Thank you."))
+                publish(state.copy(message = AppMessages.FEEDBACK_SENT))
             }
 
             if (error != null) {
@@ -603,7 +635,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     state.copy(
                         alertLedger = replaceAlertLedgerItem(updated),
                         inboxError = null,
-                        message = "Alert feedback saved."
+                        message = AppMessages.ALERT_FEEDBACK_SAVED
                     )
                 )
                 trackEvent(
@@ -617,7 +649,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (error != null) {
-                publish(state.copy(message = toMessage(error), inboxError = toMessage(error)))
+                publish(state.copy(message = toMessage(error), inboxError = toMessage(error), inboxErrorSeq = state.inboxErrorSeq + 1))
             }
         }
     }
@@ -636,11 +668,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     requireTokens().accessToken,
                     normalizedId
                 )
+                // No success snackbar: the Inbox already said "Alerts like this are quiet for 24 hours" with Undo, and
+                // calls this only once that snackbar went without Undo (5.21, one message per action).
+                // The type is quiet for 24 hours on the server. Apply it here too, so the Inbox does not depend on the
+                // preferences refresh below succeeding (phone test IN-07).
+                val quietUntil = java.time.Instant.now().plus(java.time.Duration.ofHours(24)).toString()
+                val type = updated.notificationType.trim().lowercase()
                 publish(
                     state.copy(
                         alertLedger = replaceAlertLedgerItem(updated),
                         inboxError = null,
-                        message = "Alerts like this are quiet for 24 hours."
+                        notificationPreferences = state.notificationPreferences.map {
+                            if (it.type.trim().lowercase() == type) it.copy(quietUntil = quietUntil) else it
+                        },
                     )
                 )
                 refreshNotificationPreferences()
@@ -655,44 +695,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (error != null) {
-                publish(state.copy(message = toMessage(error), inboxError = toMessage(error)))
-            }
-        }
-    }
-
-    fun submitSubscriptionFeedback(
-        code: String,
-        sourceSurface: String,
-        message: String = "",
-        promptWinBack: Boolean = false
-    ) {
-        viewModelScope.launch {
-            publish(state.copy(message = null))
-            val error = runAuthorizedWithRefresh {
-                val feedbackId = client.submitSubscriptionFeedback(
-                    baseUrl = state.apiBaseUrl,
-                    accessToken = requireTokens().accessToken,
-                    code = code,
-                    sourceSurface = sourceSurface,
-                    message = message.ifBlank { null },
-                    severity = "normal"
-                )
-                val isDowngrade = sourceSurface.contains("downgrade", ignoreCase = true)
-                trackEvent(
-                    if (isDowngrade) "downgrade_reason_submitted" else "cancel_reason_submitted",
-                    mapOf(
-                        "feedback_id" to feedbackId,
-                        "code" to code,
-                        "source_surface" to sourceSurface
-                    )
-                )
-                publish(state.copy(message = "Subscription feedback submitted."))
-                if (promptWinBack) {
-                    requestFeatureUpgrade("win_back_offer")
-                }
-            }
-            if (error != null) {
-                publish(state.copy(message = toMessage(error)))
+                publish(state.copy(message = toMessage(error), inboxError = toMessage(error), inboxErrorSeq = state.inboxErrorSeq + 1))
             }
         }
     }
@@ -704,7 +707,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val report = state.deepDiveReport
         if (report == null) {
-            publish(state.copy(message = "Open a report before running a scenario."))
+            publish(state.copy(message = AppMessages.OPEN_REPORT_FOR_SCENARIO))
             return
         }
 
@@ -724,7 +727,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 publish(
                     state.copy(
                         scenarioResult = scenario,
-                        message = "Scenario updated."
                     )
                 )
                 trackEvent(
@@ -742,18 +744,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    publish(
-                        state.copy(
-                            paywallFeature = upgrade.feature ?: "what_if_scenario",
-                            message = upgrade.message
-                        )
-                    )
-                } else {
-                    publish(state.copy(message = toMessage(error)))
-                }
+                publish(state.copy(message = toMessage(error)))
             }
             publish(state.copy(isRunningScenario = false))
         }
@@ -774,18 +765,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshScenarioStressTemplates(force: Boolean = false) {
-        if (!isProTier()) {
-            publish(
-                state.copy(
-                    scenarioStressTemplates = emptyList(),
-                    selectedScenarioStressId = null,
-                    scenarioStressTemplatesError = null,
-                    scenarioStressRun = null,
-                    scenarioStressRunError = null
-                )
-            )
-            return
-        }
         if (!force && state.isLoadingScenarioStressTemplates) {
             return
         }
@@ -813,11 +792,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade == null) {
-                    publish(state.copy(scenarioStressTemplatesError = toMessage(error)))
-                }
+                publish(state.copy(scenarioStressTemplatesError = toMessage(error)))
             }
             publish(state.copy(isLoadingScenarioStressTemplates = false))
         }
@@ -826,11 +801,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun runScenarioStress(scenarioId: String? = state.selectedScenarioStressId) {
         val normalizedId = scenarioId?.trim().orEmpty()
         if (normalizedId.isBlank()) {
-            publish(state.copy(message = "Choose a scenario template first."))
-            return
-        }
-        if (!isProTier()) {
-            requestFeatureUpgrade("scenario_stress")
+            publish(state.copy(message = AppMessages.CHOOSE_SCENARIO))
             return
         }
 
@@ -854,7 +825,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         selectedScenarioStressId = normalizedId,
                         scenarioStressRun = result,
                         scenarioStressRunError = null,
-                        message = "Scenario stress run complete."
                     )
                 )
                 trackEvent(
@@ -868,18 +838,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    publish(
-                        state.copy(
-                            paywallFeature = upgrade.feature ?: "scenario_stress",
-                            message = upgrade.message
-                        )
-                    )
-                } else {
-                    publish(state.copy(scenarioStressRunError = toMessage(error)))
-                }
+                publish(state.copy(scenarioStressRunError = toMessage(error)))
             }
             publish(state.copy(isRunningScenarioStress = false))
         }
@@ -888,11 +847,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openScenarioStressRun(scenarioRunId: String, scenarioId: String? = null) {
         val normalizedRunId = scenarioRunId.trim()
         if (normalizedRunId.isBlank()) {
-            publish(state.copy(message = "Scenario run id is missing."))
-            return
-        }
-        if (!isProTier()) {
-            requestFeatureUpgrade("scenario_stress")
+            publish(state.copy(message = AppMessages.SCENARIO_RUN_MISSING))
             return
         }
         val normalizedScenarioId = scenarioId?.trim()?.ifBlank { null }
@@ -918,7 +873,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         selectedScenarioStressId = selected,
                         scenarioStressRun = result,
                         scenarioStressRunError = null,
-                        message = "Scenario stress run loaded."
                     )
                 )
                 trackEvent(
@@ -930,27 +884,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    publish(
-                        state.copy(
-                            paywallFeature = upgrade.feature ?: "scenario_stress",
-                            message = upgrade.message
-                        )
-                    )
-                } else {
-                    publish(state.copy(scenarioStressRunError = toMessage(error)))
-                }
+                publish(state.copy(scenarioStressRunError = toMessage(error)))
             }
             publish(state.copy(isRunningScenarioStress = false))
         }
     }
 
     fun refreshConvictionTimeline(ticker: String? = state.deepDiveReport?.ticker) {
-        if (!isProTier()) {
-            return
-        }
         val normalizedTicker = ticker?.trim()?.uppercase()?.ifBlank { null }
         viewModelScope.launch {
             val error = runAuthorizedWithRefresh {
@@ -974,9 +914,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshConvictionInsights() {
-        if (!isProTier()) {
-            return
-        }
         viewModelScope.launch {
             val error = runAuthorizedWithRefresh {
                 val insights = client.getConvictionInsights(
@@ -998,9 +935,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshOppositeCase(reportId: String? = state.deepDiveReport?.reportId) {
-        if (!isProTier()) {
-            return
-        }
         val normalizedReportId = reportId?.trim().orEmpty()
         if (normalizedReportId.isBlank()) {
             return
@@ -1017,7 +951,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     state.copy(
                         oppositeCase = opposite,
                         oppositeCaseError = if (opposite == null) {
-                            "No opposite case generated yet."
+                            AppMessages.OPPOSITE_CASE_NONE
                         } else {
                             null
                         }
@@ -1033,11 +967,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun generateOppositeCase() {
         val report = state.deepDiveReport
         if (report == null) {
-            publish(state.copy(message = "Open a report before generating the opposite case."))
-            return
-        }
-        if (!isProTier()) {
-            requestFeatureUpgrade("conviction_intelligence")
+            publish(state.copy(message = AppMessages.OPEN_REPORT_FOR_OPPOSITE_CASE))
             return
         }
 
@@ -1053,7 +983,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     state.copy(
                         oppositeCase = opposite,
                         oppositeCaseError = null,
-                        message = "Opposite case ready."
                     )
                 )
                 refreshConvictionTimeline(report.ticker)
@@ -1067,198 +996,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (error != null) {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    publish(
-                        state.copy(
-                            paywallFeature = upgrade.feature ?: "conviction_intelligence",
-                            oppositeCaseError = upgrade.message,
-                            message = upgrade.message
-                        )
-                    )
-                } else {
-                    publish(state.copy(oppositeCaseError = toMessage(error), message = toMessage(error)))
-                }
+                publish(state.copy(oppositeCaseError = toMessage(error), message = toMessage(error)))
             }
             publish(state.copy(isGeneratingOppositeCase = false))
-        }
-    }
-
-    fun syncTierFromServer(revenuecatAppUserId: String? = null) {
-        withAuthorizedCall {
-            val profile = client.syncUserTier(
-                state.apiBaseUrl,
-                requireTokens().accessToken,
-                revenuecatAppUserId
-            )
-            publish(
-                state.copy(
-                    userProfile = profile,
-                    paywallFeature = null,
-                    message = "Subscription status refreshed."
-                )
-            )
-            refreshConvictionInsights()
-            state.deepDiveReport?.let { refreshConvictionForReport(it) }
-        }
-    }
-
-    fun refreshSubscriptionOffers() {
-        viewModelScope.launch {
-            val appUserId = parseJwtSubject(state.tokens?.accessToken)
-            val configured = runCatching {
-                RevenueCatBilling.configureIfPossible(getApplication(), appUserId)
-            }.getOrDefault(false)
-
-            if (!configured) {
-                publish(state.copy(subscriptionOffers = emptyList()))
-                return@launch
-            }
-
-            val offers = runCatching {
-                val offerings = RevenueCatBilling.getOfferings()
-                // packageType is the paywall slot (MONTHLY / ANNUAL), also when a configured product ID
-                // matched a custom package.
-                listOf(PackageType.MONTHLY, PackageType.ANNUAL)
-                    .mapNotNull { slot ->
-                        RevenueCatBilling.pickPreferredPackage(offerings, slot)?.let { slot to it }
-                    }
-                    .distinctBy { (_, pack) -> pack.identifier }
-                    .map { (slot, pack) ->
-                        SubscriptionOfferView(
-                            packageType = slot.name,
-                            identifier = pack.identifier,
-                            title = pack.product.title.ifBlank { pack.identifier },
-                            price = pack.product.price.formatted
-                        )
-                    }
-            }.getOrElse {
-                emptyList()
-            }
-
-            publish(state.copy(subscriptionOffers = offers))
-        }
-    }
-
-    fun startPurchase(activity: Activity, preferredType: String? = null) {
-        withAuthorizedCall {
-            val appUserId = parseJwtSubject(requireTokens().accessToken)
-            if (!RevenueCatBilling.configureIfPossible(getApplication(), appUserId)) {
-                publish(state.copy(message = "In-app purchases are not configured for this build."))
-                return@withAuthorizedCall
-            }
-
-            publish(state.copy(subscriptionActionInFlight = true))
-            try {
-                val offerings = RevenueCatBilling.getOfferings()
-                val packageType = when (preferredType?.uppercase()) {
-                    "MONTHLY" -> PackageType.MONTHLY
-                    "ANNUAL", "YEARLY" -> PackageType.ANNUAL
-                    else -> PackageType.MONTHLY
-                }
-                val selected = RevenueCatBilling.pickPreferredPackage(offerings, packageType)
-                    ?: throw IllegalStateException("No subscription package is currently available.")
-                trackEvent(
-                    "paywall_cta_clicked",
-                    mapOf(
-                        "feature" to (state.paywallFeature ?: "general_upgrade"),
-                        "package_type" to selected.packageType.name
-                    )
-                )
-                trackEvent(
-                    "purchase_started",
-                    mapOf(
-                        "package_type" to selected.packageType.name,
-                        "identifier" to selected.identifier
-                    )
-                )
-                val customerInfo = RevenueCatBilling.purchase(activity, selected)
-                val profile = client.syncUserTier(
-                    state.apiBaseUrl,
-                    requireTokens().accessToken,
-                    customerInfo.originalAppUserId
-                )
-                publish(
-                    state.copy(
-                        userProfile = profile,
-                        paywallFeature = null,
-                        message = "Purchase completed. Subscription upgraded."
-                    )
-                )
-                trackEvent(
-                    "purchase_completed",
-                    mapOf(
-                        "tier" to profile.tier,
-                        "package_type" to selected.packageType.name,
-                        "period_type" to customerInfo.entitlements.active.values.firstOrNull()?.periodType?.name,
-                        "billing_period_end" to profile.billingPeriodEnd
-                    )
-                )
-                refreshSubscriptionOffers()
-            } catch (error: Throwable) {
-                trackEvent(
-                    "purchase_failed",
-                    mapOf(
-                        "feature" to (state.paywallFeature ?: "general_upgrade"),
-                        "reason" to (error.message ?: error::class.java.simpleName)
-                    )
-                )
-                throw error
-            } finally {
-                publish(state.copy(subscriptionActionInFlight = false))
-            }
-        }
-    }
-
-    fun restorePurchases() {
-        withAuthorizedCall {
-            val appUserId = parseJwtSubject(requireTokens().accessToken)
-            if (!RevenueCatBilling.configureIfPossible(getApplication(), appUserId)) {
-                publish(state.copy(message = "In-app purchases are not configured for this build."))
-                return@withAuthorizedCall
-            }
-
-            publish(state.copy(subscriptionActionInFlight = true))
-            try {
-                trackEvent("restore_started")
-                val customerInfo = RevenueCatBilling.restorePurchases()
-                val profile = client.syncUserTier(
-                    state.apiBaseUrl,
-                    requireTokens().accessToken,
-                    customerInfo.originalAppUserId
-                )
-                publish(
-                    state.copy(
-                        userProfile = profile,
-                        paywallFeature = null,
-                        message = "Purchases restored."
-                    )
-                )
-                trackEvent(
-                    "restore_completed",
-                    mapOf(
-                        "tier" to profile.tier,
-                        "billing_period_end" to profile.billingPeriodEnd
-                    )
-                )
-                refreshSubscriptionOffers()
-            } catch (error: Throwable) {
-                trackEvent(
-                    "restore_failed",
-                    mapOf("reason" to (error.message ?: error::class.java.simpleName))
-                )
-                throw error
-            } finally {
-                publish(state.copy(subscriptionActionInFlight = false))
-            }
         }
     }
 
     fun searchTickers(query: String) {
         withAuthorizedCall {
             val results = client.searchTickers(state.apiBaseUrl, requireTokens().accessToken, query)
-            publish(state.copy(tickers = results, message = "Search returned ${results.size} result(s)."))
+            publish(state.copy(tickers = results, tickersQuery = query.trim().uppercase()))
+        }
+    }
+
+    /**
+     * Ticker suggestions for a typed query (Names' add field, the Research field): debounced, quiet (no snackbar),
+     * and cleared for an empty query.
+     */
+    fun suggestTickers(query: String) {
+        tickerSuggestJob?.cancel()
+        val q = query.trim()
+        if (q.isEmpty()) {
+            if (state.tickers.isNotEmpty() || state.tickersQuery != null) publish(state.copy(tickers = emptyList(), tickersQuery = null))
+            return
+        }
+        tickerSuggestJob = viewModelScope.launch {
+            delay(TICKER_SUGGEST_DEBOUNCE_MS)
+            var results = emptyList<TickerSearchItem>()
+            val error = runAuthorizedWithRefresh {
+                results = client.searchTickers(state.apiBaseUrl, requireTokens().accessToken, q)
+            }
+            when {
+                error == null -> publish(state.copy(tickers = results, tickersQuery = q.uppercase()))
+                // The server answers a query no company matches with 404 ticker_not_found: an answer, not a failure.
+                // The old suggestions are dropped instead of staying under a query they do not match (T-06).
+                error is ProductApiException && error.errorCode == "ticker_not_found" ->
+                    publish(state.copy(tickers = emptyList(), tickersQuery = q.uppercase()))
+            }
         }
     }
 
@@ -1269,30 +1043,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun runDeepDive() {
         val ticker = state.selectedTicker
         if (ticker.isNullOrBlank()) {
-            publish(state.copy(message = "Select a ticker first."))
+            publish(state.copy(message = AppMessages.ENTER_TICKER))
             return
         }
+        // One build at a time: callers go through startOrShowDeepDive, which shows the running build instead.
+        if (state.isDeepDiveRunning) return
 
-        withAuthorizedCall {
-            publish(
-                state.copy(
-                    isLoading = true,
-                    deepDiveReport = null,
-                    reportNote = null,
-                    reportNoteDraft = "",
-                    isSavingNote = false,
-                    convictionTimeline = emptyList(),
-                    convictionTimelineError = null,
-                    oppositeCase = null,
-                    oppositeCaseError = null,
-                    isGeneratingOppositeCase = false,
-                    scenarioResult = null,
-                    isRunningScenario = false,
-                    deepDiveError = null,
-                    jobStatus = "queued"
-                )
+        // The entry that shows this build's progress and failure is DeepDiveRunning(buildTicker) (ShellDestinations).
+        val buildTicker = ticker.trim().uppercase()
+        // Marked running before the request goes out, so a second tap in the same frame finds the build running.
+        activeDeepDiveJobId = null
+        publish(
+            state.copy(
+                isDeepDiveRunning = true,
+                deepDiveBuildTicker = buildTicker,
+                deepDiveReport = null,
+                deepDiveLoadedFromCache = false,
+                reportNote = null,
+                reportNoteDraft = "",
+                isSavingNote = false,
+                convictionTimeline = emptyList(),
+                convictionTimelineError = null,
+                oppositeCase = null,
+                oppositeCaseError = null,
+                isGeneratingOppositeCase = false,
+                scenarioResult = null,
+                isRunningScenario = false,
+                deepDiveError = null,
+                jobStatus = "queued"
             )
+        )
+        var createdJobId: String? = null
+        withAuthorizedCall(onError = {
+            // Only this build's failure ends the build state (never a newer job's).
+            if (activeDeepDiveJobId == null || activeDeepDiveJobId == createdJobId) {
+                activeDeepDiveJobId = null
+                publish(state.copy(isDeepDiveRunning = false, deepDiveBuildTicker = buildTicker, deepDiveError = state.message))
+            }
+        }) {
             val job = client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, ticker)
+            createdJobId = job.jobId
+            activeDeepDiveJobId = job.jobId
             publish(state.copy(jobStatus = job.status))
             trackEvent(
                 "deep_dive_requested",
@@ -1308,30 +1099,154 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "job_id" to job.jobId
                 )
             )
+            saveDeepDiveInFlight(job.jobId, ticker)
             pollDeepDiveJob(job.jobId)
         }
     }
 
-    fun refreshReportHistory() {
-        withAuthorizedCall {
-            val reports = client.listReports(state.apiBaseUrl, requireTokens().accessToken)
-            publish(state.copy(reportHistory = reports, reportHistoryLoaded = true))
+    // Picks up polling a Deep Dive that was still running when the screen or app closed.
+    private fun resumeDeepDiveIfRunning() {
+        val jobId = deepDiveResumePrefs.getString(KEY_RESUME_JOB_ID, null)
+        if (jobId == null) {
+            dropIdleRunningEntries()
+            return
+        }
+        val startedAt = deepDiveResumePrefs.getLong(KEY_RESUME_STARTED_AT, 0L)
+        if (System.currentTimeMillis() - startedAt > DEEP_DIVE_MAX_WAIT_MS) {
+            clearDeepDiveInFlight()
+            dropIdleRunningEntries()
+            return
+        }
+        if (deepDivePoll?.isActive == true || state.isDeepDiveRunning) return
+        val ticker = deepDiveResumePrefs.getString(KEY_RESUME_TICKER, null)
+        activeDeepDiveJobId = jobId
+        publish(
+            state.copy(
+                selectedTicker = state.selectedTicker ?: ticker,
+                isDeepDiveRunning = true,
+                deepDiveBuildTicker = ticker?.trim()?.uppercase()?.ifBlank { null },
+                jobStatus = "running",
+                deepDiveError = null
+            )
+        )
+        viewModelScope.launch {
+            val error = runAuthorizedWithRefresh { pollDeepDiveJob(jobId) }
+            // The job may already have ended (complete, then the report fetch failed): its failure still ends the build.
+            if (error != null && (activeDeepDiveJobId == null || activeDeepDiveJobId == jobId)) {
+                activeDeepDiveJobId = null
+                clearDeepDiveInFlight()
+                // The restored running entry shows the failure (with Retry) rather than an empty search.
+                val message = toMessage(error)
+                publish(state.copy(isDeepDiveRunning = false, message = message, deepDiveError = message))
+            }
         }
     }
 
+    /**
+     * A `DeepDiveRunning` entry restored (process death, recreate) with no job left to follow would only show a
+     * second copy of the Research search: remove it, so back and the tab show what was under it.
+     */
+    private fun dropIdleRunningEntries() {
+        if (state.isDeepDiveRunning) return
+        navigator.removeWhere { it is Destination.DeepDiveRunning }
+    }
+
+    private fun saveDeepDiveInFlight(jobId: String, ticker: String) {
+        deepDiveResumePrefs.edit()
+            .putString(KEY_RESUME_JOB_ID, jobId)
+            .putString(KEY_RESUME_TICKER, ticker)
+            .putLong(KEY_RESUME_STARTED_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    private fun clearDeepDiveInFlight() {
+        deepDiveResumePrefs.edit().clear().apply()
+    }
+
+    /**
+     * Ends [jobId]'s build: forgets it and clears its resume prefs. False (and nothing changes) when [jobId] is not
+     * the job the app follows any more, so a poll that outlived its build cannot end the current one.
+     */
+    private fun endDeepDiveJob(jobId: String): Boolean {
+        if (activeDeepDiveJobId != jobId) return false
+        activeDeepDiveJobId = null
+        clearDeepDiveInFlight()
+        return true
+    }
+
+    fun refreshReportHistory() {
+        historyInFlight++
+        publish(state.copy(isHistoryLoading = true))
+        withAuthorizedCall(onDone = {
+            historyInFlight = (historyInFlight - 1).coerceAtLeast(0)
+            publish(state.copy(isHistoryLoading = historyInFlight > 0))
+        }, onError = {
+            tabFreshness.invalidate(ShellTab.Research)
+            // History ends its skeleton on this and shows its failed state with Try again (state.message is the
+            // snackbar text withAuthorizedCall has just published).
+            publish(state.copy(historyLoadError = state.message ?: AppMessages.LOAD_FAILED))
+        }) {
+            val reports = client.listReports(state.apiBaseUrl, requireTokens().accessToken)
+            publish(state.copy(reportHistory = reports, reportHistoryLoaded = true, historyLoadError = null))
+            refreshHeldNameDetail()
+            loadReportSummaries()
+            syncCompanyNotes()
+            allNotes()
+        }
+    }
+
+    /** Fills [UiState.reportSummaries] from the cache for every report in the history (company, filing period). */
+    private suspend fun loadReportSummaries() {
+        val summaries = state.reportHistory.mapNotNull { item ->
+            runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
+        }.toMap()
+        publish(state.copy(reportSummaries = state.reportSummaries + summaries))
+        // In the background, so the history spinner and the notes trail don't wait for these reads.
+        if (summaryRefetchJob?.isActive != true) {
+            summaryRefetchJob = viewModelScope.launch { refetchMissingSummaries() }
+        }
+    }
+
+    /**
+     * Summaries cached before they read the fact pack decode as null (OfflineJsonCodec SUMMARY_CACHE_VERSION), so
+     * the Names and Research rows would lose their company name and period until each report is opened again. The
+     * most recent Deep Dives without a summary are read again here (GET /reports/:id, a stored report: no build and
+     * no paid work) and cached, so this happens once per report. Bounded to [SUMMARY_REFETCH_LIMIT] reports.
+     */
+    private suspend fun refetchMissingSummaries() {
+        val missing = state.reportHistory
+            .filter { it.type.equals("deep_dive", ignoreCase = true) && it.reportId.isNotBlank() }
+            .filter { it.reportId !in state.reportSummaries && it.reportId !in summaryRefetchFailed }
+            .sortedByDescending { it.createdAt }
+            .take(SUMMARY_REFETCH_LIMIT)
+        if (missing.isEmpty()) return
+        val fetched = missing.mapNotNull { item ->
+            runCatchingNonCancellation {
+                val report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
+                cacheStore.cacheReportSummary(report)
+                report.toSummaryOrNull()?.let { item.reportId to it }
+            }.getOrNull().also { if (it == null) summaryRefetchFailed += item.reportId }
+        }.toMap()
+        if (fetched.isNotEmpty()) publish(state.copy(reportSummaries = state.reportSummaries + fetched))
+    }
+
     fun openHistoryReport(reportId: String) {
+        val generation = ++reportOpenGeneration
         viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null, deepDiveError = null))
+            publish(state.copy(isOpeningReport = true, message = null, deepDiveError = null))
             val error = runAuthorizedWithRefresh {
                 val report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, reportId)
-                val note = runCatching {
+                val note = runCatchingNonCancellation {
                     client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, report.reportId)
                 }.getOrNull()
                 cacheStore.cacheDeepDive(report, notePinned = !note?.content.isNullOrBlank())
+                cacheReportExtras(report, note)
+                // A newer open (another report tapped meanwhile) wins; this result is only cached.
+                if (generation != reportOpenGeneration) return@runAuthorizedWithRefresh
                 publish(
                     state.copy(
-                        currentTab = AppTab.RESEARCH,
                         deepDiveReport = report,
+                        deepDiveLoadedFromCache = false,
                         reportNote = note,
                         reportNoteDraft = note?.content ?: "",
                         isSavingNote = false,
@@ -1342,13 +1257,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isGeneratingOppositeCase = false,
                         scenarioResult = null,
                         isRunningScenario = false,
-                        message = "Loaded report from history.",
                         deepDiveError = null
                     )
                 )
                 val tickerSafe = report.ticker ?: "unknown"
                 sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE")
-                publish(state.copy(lastViewedReport = sessionStore.getLastViewedReport()))
+                publish(
+                    state.copy(
+                        lastViewedReport = sessionStore.getLastViewedReport(),
+                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                    )
+                )
                 refreshConvictionForReport(report)
                 trackEvent(
                     "deep_dive_viewed",
@@ -1367,24 +1286,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (error != null) {
                 val cached = cacheStore.getCachedDeepDive(reportId)
+                if (generation != reportOpenGeneration) return@launch
                 if (cached != null) {
                     publish(
                         state.copy(
-                            isLoading = false,
-                            currentTab = AppTab.RESEARCH,
+                            isOpeningReport = false,
                             deepDiveReport = cached,
+                            deepDiveLoadedFromCache = true,
                             reportNote = null,
                             reportNoteDraft = "",
                             isSavingNote = false,
                             convictionTimeline = emptyList(),
-                            convictionTimelineError = "Conviction intelligence is unavailable while offline.",
+                            convictionTimelineError = AppMessages.CONVICTION_OFFLINE,
                             oppositeCase = null,
-                            oppositeCaseError = "Opposite case is unavailable while offline.",
+                            oppositeCaseError = AppMessages.OPPOSITE_CASE_OFFLINE,
                             isGeneratingOppositeCase = false,
                             scenarioResult = null,
                             isRunningScenario = false,
-                            message = "Loaded cached report (offline).",
-                            deepDiveError = null
+                            message = AppMessages.REPORT_OFFLINE,
+                            deepDiveError = null,
+                            // Read offline is still an open (Research's "You read ... ago", D-09).
+                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId)
                         )
                     )
                     trackEvent(
@@ -1410,10 +1332,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                     val message = toMessage(error)
-                    publish(state.copy(isLoading = false, message = message, deepDiveError = message))
+                    publish(state.copy(isOpeningReport = false, message = message, deepDiveError = message))
                 }
-            } else {
-                publish(state.copy(isLoading = false))
+            } else if (generation == reportOpenGeneration) {
+                publish(state.copy(isOpeningReport = false))
             }
         }
     }
@@ -1423,27 +1345,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         publish(state.copy(lastViewedReport = null))
     }
 
-    fun openWarRoom(warRoomId: String) {
+    /**
+     * Loads a War Room. [announce] = false is the open War Room's background auto-refresh: no message (so no
+     * snackbar every minute), no `war_room_viewed` event, and a failure keeps the loaded War Room on screen
+     * without an error.
+     */
+    fun openWarRoom(warRoomId: String, announce: Boolean = true) {
         val normalizedWarRoomId = warRoomId.trim()
         if (normalizedWarRoomId.isBlank()) {
-            publish(state.copy(message = "Open a War Room first."))
+            if (announce) publish(state.copy(message = AppMessages.OPEN_WAR_ROOM_FIRST))
             return
         }
 
         viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null, warRoomError = null))
+            if (announce) {
+                publish(state.copy(isWarRoomLoading = true, message = null, warRoomError = null))
+            } else {
+                publish(state.copy(isWarRoomLoading = true))
+            }
             val error = runAuthorizedWithRefresh {
                 val warRoom = client.getWarRoom(
                     state.apiBaseUrl,
                     requireTokens().accessToken,
                     normalizedWarRoomId
                 )
+                if (!announce) {
+                    publish(state.copy(warRoom = warRoom, warRoomError = null))
+                    return@runAuthorizedWithRefresh
+                }
                 publish(
                     state.copy(
-                        currentTab = AppTab.RESEARCH,
                         warRoom = warRoom,
                         warRoomError = null,
-                        message = "War Room loaded."
                     )
                 )
                 trackEvent(
@@ -1455,56 +1388,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+            if (error != null && !announce) {
+                publish(state.copy(isWarRoomLoading = false))
+                return@launch
+            }
             if (error != null) {
                 val message = toMessage(error)
                 publish(
                     state.copy(
-                        isLoading = false,
-                        currentTab = AppTab.RESEARCH,
+                        isWarRoomLoading = false,
                         warRoomError = message,
                         message = message
                     )
                 )
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    requestFeatureUpgrade(upgrade.feature ?: "earnings_war_room")
-                }
                 return@launch
             }
-            publish(state.copy(isLoading = false))
+            publish(state.copy(isWarRoomLoading = false))
         }
     }
 
-    fun refreshWarRoom() {
+    fun refreshWarRoom(announce: Boolean = true) {
         val warRoomId = state.warRoom?.warRoomId?.trim().orEmpty()
         if (warRoomId.isBlank()) {
             return
         }
-        openWarRoom(warRoomId)
+        // A background refresh never stacks on a load that is still running.
+        if (!announce && state.isWarRoomLoading) return
+        openWarRoom(warRoomId, announce)
     }
 
     private fun maybeRefreshScenarioStressTemplates() {
-        if (isProTier()) {
-            refreshScenarioStressTemplates()
-        }
+        refreshScenarioStressTemplates()
     }
 
     private fun refreshConvictionForReport(report: DeepDiveReportView) {
-        if (!isProTier()) {
-            return
-        }
         refreshConvictionTimeline(report.ticker)
         refreshOppositeCase(report.reportId)
     }
 
-    private fun isProTier(): Boolean =
-        state.userProfile?.tier.equals("PRO", ignoreCase = true)
-
     fun resumeLastViewed(lastViewedReport: LastViewedReport) {
         when (lastViewedReport.type) {
             "PULSE" -> {
-                publish(state.copy(currentTab = AppTab.TODAY))
                 val referenceDate = lastViewedReport.referenceDate
                 if (!referenceDate.isNullOrBlank()) {
                     loadPulseByDate(referenceDate, rememberAsLastViewed = true)
@@ -1518,20 +1442,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshPulse(rememberAsLastViewed: Boolean = false) {
-        viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null, pulseError = null))
-            val error = runAuthorizedWithRefresh {
+        pulseRememberRequested = pulseRememberRequested || rememberAsLastViewed
+        pulseRefreshJob?.cancel()
+        pulseRequestedDate = null
+        val generation = ++pulseGeneration
+        publish(state.copy(isPulseRefreshing = true, message = null, pulseError = null))
+        pulseRefreshJob = viewModelScope.launch {
+          try {
+            val fetchLatest: suspend () -> Unit = {
                 val pulse = client.getLatestPulse(state.apiBaseUrl, requireTokens().accessToken)
                 cacheStore.cachePulse(pulse)
                 publish(
                     state.copy(
                         pulseReport = pulse,
                         pulseLoadedFromCache = false,
-                        pulseFreshnessText = formatPulseFreshness(pulse.generatedAt, fromCache = false),
-                        pulseError = null
+                        pulseError = null,
+                        pulseFailureKind = null
                     )
                 )
-                if (rememberAsLastViewed) {
+                // Consumed only here, with no suspension point before rememberPulse, so a refresh
+                // cancelled mid-way leaves the request for the next one.
+                if (pulseRememberRequested) {
+                    pulseRememberRequested = false
                     rememberPulse(pulse)
                 }
                 trackEvent(
@@ -1546,27 +1478,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+            var error = runAuthorizedWithRefresh(fetchLatest)
+            if (error is IOException) {
+                // One quiet retry: a single dropped or stale connection should not send the user to the saved copy.
+                delay(PULSE_RETRY_DELAY_MS)
+                error = runAuthorizedWithRefresh(fetchLatest)
+            }
             if (error != null) {
+                tabFreshness.invalidate(ShellTab.Today)
+                val failureKind = RefreshFailure.classify(error, isDeviceOnline())
+                Log.w(LOG_TAG, RefreshFailure.logLine("pulse", error, failureKind))
+                publish(state.copy(pulseFailureKind = failureKind))
                 val cachedPulse = cacheStore.getCachedPulse()
                 if (cachedPulse != null) {
                     publish(
                         state.copy(
-                            isLoading = false,
                             pulseReport = cachedPulse,
                             pulseLoadedFromCache = true,
-                            pulseFreshnessText = formatPulseFreshness(cachedPulse.generatedAt, fromCache = true),
                             pulseError = null,
-                            message = "Showing cached pulse while network is unavailable."
+                            message = RefreshFailure.cachedPulseMessage(failureKind)
                         )
                     )
-                    if (rememberAsLastViewed) {
+                    if (pulseRememberRequested) {
+                        pulseRememberRequested = false
                         rememberPulse(cachedPulse)
                     }
                     trackEvent(
                         "cache_hit",
                         mapOf(
                             "artifact" to "pulse_latest",
-                            "report_id" to cachedPulse.reportId
+                            "report_id" to cachedPulse.reportId,
+                            "failure_kind" to failureKind.name
                         )
                     )
                     trackEvent(
@@ -1579,33 +1521,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     trackEvent(
                         "cache_miss",
-                        mapOf("artifact" to "pulse_latest")
+                        mapOf("artifact" to "pulse_latest", "failure_kind" to failureKind.name)
                     )
-                    val message = toMessage(error)
-                    publish(state.copy(isLoading = false, message = message, pulseError = message))
+                    val message = toMessage(error).let { generic ->
+                        RefreshFailure.noCacheMessage(failureKind) ?: generic
+                    }
+                    publish(state.copy(message = message, pulseError = message))
                 }
-            } else {
-                publish(state.copy(isLoading = false))
             }
+          } finally {
+            if (generation == pulseGeneration) publish(state.copy(isPulseRefreshing = false))
+          }
         }
     }
 
     fun loadPulseByDate(date: String, rememberAsLastViewed: Boolean = false) {
+        // A specific day was asked for: a still-running "latest" refresh must not replace it.
+        pulseRefreshJob?.cancel()
+        pulseRememberRequested = false
         val trimmed = date.trim()
+        // Set before the check, so an entry with a malformed date does not ask again on every recomposition.
+        pulseRequestedDate = trimmed
         if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
-            publish(state.copy(message = "Enter date as YYYY-MM-DD."))
+            publish(state.copy(message = AppMessages.PULSE_DATE_UNREADABLE))
             return
         }
-        viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null, pulseError = null))
+        // Race fix (5.5): the dated load is the Pulse job too, so a later refresh or another date cancels it.
+        val generation = ++pulseGeneration
+        publish(state.copy(isPulseRefreshing = true, message = null, pulseError = null))
+        pulseRefreshJob = viewModelScope.launch {
+          try {
             val error = runAuthorizedWithRefresh {
                 val pulse = client.getPulseByDate(state.apiBaseUrl, requireTokens().accessToken, trimmed)
                 publish(
                     state.copy(
                         pulseReport = pulse,
                         pulseLoadedFromCache = false,
-                        pulseFreshnessText = formatPulseFreshness(pulse.generatedAt, fromCache = false),
-                        message = "Loaded pulse for $trimmed.",
                         pulseError = null
                     )
                 )
@@ -1630,16 +1581,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (error != null) {
                 val message = toMessage(error)
-                publish(state.copy(isLoading = false, message = message, pulseError = message))
-            } else {
-                publish(state.copy(isLoading = false))
+                publish(state.copy(message = message, pulseError = message))
             }
+          } finally {
+            if (generation == pulseGeneration) publish(state.copy(isPulseRefreshing = false))
+          }
         }
     }
 
-    fun exportPulsePdf(onReady: (PulsePdfDownload) -> Unit) {
+    /** [onReady] writes the file off the main thread and shares it; a failure there is reported as an export failure. */
+    fun exportPulsePdf(onReady: suspend (PulsePdfDownload) -> Unit) {
+        // One export at a time: a second tap while the arc runs would start a parallel download and share sheet.
+        if (state.isExportingPulse) return
+        // Marked before the request goes out, so a second tap in the same frame finds the export running.
+        publish(state.copy(isExportingPulse = true))
         viewModelScope.launch {
-            publish(state.copy(message = null))
+          try {
             var download: PulsePdfDownload? = null
             val pulse = state.pulseReport
             val exportDate = pulse?.cycleEnd?.take(10)
@@ -1666,11 +1623,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val ready = download
             if (ready == null) {
-                publish(state.copy(message = "Pulse PDF export failed."))
+                publish(state.copy(message = AppMessages.PULSE_PDF_FAILED))
                 return@launch
             }
 
-            publish(state.copy(message = "Pulse PDF ready."))
+            // No "ready" message: the share sheet opening is the feedback.
             trackEvent(
                 "export_generated",
                 mapOf(
@@ -1678,7 +1635,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "report_id" to (pulse?.reportId ?: "unknown")
                 )
             )
-            onReady(ready)
+            try {
+                onReady(ready)
+                publish(state.copy(pulseExportDoneAt = System.currentTimeMillis()))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                trackApiError(error)
+                publish(state.copy(message = AppMessages.PULSE_PDF_FAILED))
+            }
+          } finally {
+            publish(state.copy(isExportingPulse = false))
+          }
         }
     }
 
@@ -1688,16 +1656,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (state.sentimentRangeDays != normalizedDays) {
             publish(state.copy(sentimentRangeDays = normalizedDays))
         }
-        viewModelScope.launch {
+        macroStressRefreshJob?.cancel()
+        val generation = ++macroGeneration
+        publish(state.copy(isMacroRefreshing = true))
+        macroStressRefreshJob = viewModelScope.launch {
+          try {
             val error = runAuthorizedWithRefresh {
                 val current = client.getCurrentMacroStress(
                     state.apiBaseUrl,
                     requireTokens().accessToken
                 )
+                // At least two weeks whatever the range: the header compares with a reading about 7 days old
+                // ("rose 6 points this week"), which a 7-day window may not hold (5.9.2).
                 val history = client.getMacroStressHistory(
                     state.apiBaseUrl,
                     requireTokens().accessToken,
-                    normalizedDays
+                    maxOf(normalizedDays, MACRO_HISTORY_MIN_DAYS)
                 ).sortedByDescending { it.marketDate }
                 cacheStore.cacheSentiment(current, history)
                 publish(
@@ -1710,6 +1684,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (error != null) {
+                tabFreshness.invalidate(ShellTab.Today)
+                val failureKind = RefreshFailure.classify(error, isDeviceOnline())
+                Log.w(LOG_TAG, RefreshFailure.logLine("macro_stress", error, failureKind))
                 val cachedCurrent = cacheStore.getCachedSentimentCurrent()
                 val cachedHistory = cacheStore.getCachedSentimentHistory(normalizedDays)
                 if (cachedCurrent != null || cachedHistory.isNotEmpty()) {
@@ -1718,7 +1695,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             sentimentCurrent = cachedCurrent,
                             sentimentHistory = cachedHistory,
                             sentimentRangeDays = normalizedDays,
-                            sentimentError = "Showing cached macro stress while network is unavailable."
+                            sentimentError = RefreshFailure.cachedMacroStressMessage(failureKind)
                         )
                     )
                     trackEvent(
@@ -1748,6 +1725,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+          } finally {
+            if (generation == macroGeneration) publish(state.copy(isMacroRefreshing = false))
+          }
         }
     }
 
@@ -1780,32 +1760,141 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun refreshWatchlist() {
-        withAuthorizedCall {
-            val items = client.getWatchlist(state.apiBaseUrl, requireTokens().accessToken)
-            publish(state.copy(watchlist = items, watchlistLoaded = true))
-            refreshMonitorSnapshots()
+    /**
+     * Loads the Today page. The server reads a few companies from the SEC per call, so a long list arrives in parts and
+     * the page fills in; the whole of it is kept on the phone. A newer refresh replaces an older one.
+     */
+    private fun refreshToday() {
+        if (state.tokens == null) return
+        todayJob?.cancel()
+        val generation = ++todayGeneration
+        publish(state.copy(isTodayRefreshing = true))
+        todayJob = viewModelScope.launch {
+            try {
+                val error = runAuthorizedWithRefresh {
+                    var part: Int? = 0
+                    while (part != null) {
+                        val json = client.getToday(state.apiBaseUrl, requireTokens().accessToken, part)
+                        val view = TodayParser.parse(json)
+                            ?: throw ProductApiException(500, "Today response was missing expected fields.")
+                        publish(state.copy(today = view, todayFailed = false))
+                        val asked = part
+                        part = view.nextPart?.takeIf { it > asked }
+                        if (part == null) {
+                            todayStore.savePage(json)
+                            followReminders(view)
+                            keepToday { record -> record.change { it.follow(view) } }
+                        }
+                    }
+                }
+                if (error != null) {
+                    tabFreshness.invalidate(ShellTab.Today)
+                    publish(state.copy(todayFailed = true))
+                }
+            } finally {
+                if (generation == todayGeneration) publish(state.copy(isTodayRefreshing = false))
+            }
         }
     }
 
-    fun addWatchlistTicker(ticker: String) {
+    /** The saved reminders follow their dates in [view]. */
+    private fun followReminders(view: TodayView) {
+        val context = getApplication<Application>()
+        val saved = todayStore.loadReminders()
+        val next = TodayReminders.follow(saved, view, LocalDate.now(), ZoneId.systemDefault())
+        if (next != saved) {
+            todayStore.saveReminders(next)
+            val kept = next.map { it.id }.toSet()
+            saved.filter { it.id !in kept }.forEach { DateReminders.cancel(context, it.id) }
+            next.filter { it !in saved }.forEach { DateReminders.schedule(context, it) }
+        }
+        publish(state.copy(todayReminders = TodayReminders.shown(next, LocalDate.now())))
+    }
+
+    /** Changes what the phone remembers for Today, saves it and shows it. */
+    private fun keepToday(change: (TodayRecord) -> TodayRecord) {
+        val next = change(todayRecord)
+        if (next == todayRecord) return
+        todayRecord = next
+        todayStore.saveRecord(next)
+        publish(state.copy(todayMemory = next.memory))
+    }
+
+    override fun onGuess(guess: TodayGuess) = keepToday { record -> record.change { it.with(guess) } }
+
+    override fun onSalesSeen(ticker: String, quarterEnd: LocalDate) =
+        keepToday { record -> record.change { it.salesSeen(ticker, quarterEnd, LocalDate.now()) } }
+
+    /** The app comes on screen, or leaves it: with Today in front, that starts or ends a visit to Today. */
+    fun onAppShown() {
+        if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.come(Instant.now()) }
+    }
+
+    fun onAppHidden() {
+        if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.leave(state.today, Instant.now()) }
+    }
+
+    override fun onRefreshToday() = refreshToday()
+
+    override fun onOpenTodayCalendar() {
+        navigator.push(Destination.TodayCalendar)
+    }
+
+    override fun onOpenTodayStory() {
+        navigator.push(Destination.TodayStory)
+    }
+
+    override fun onSetReminder(reminder: TodayReminder, on: Boolean) {
+        val context = getApplication<Application>()
+        val next = todayStore.loadReminders().filter { it.id != reminder.id } + listOfNotNull(reminder.takeIf { on })
+        todayStore.saveReminders(next)
+        if (on) DateReminders.schedule(context, reminder) else DateReminders.cancel(context, reminder.id)
+        publish(
+            state.copy(
+                todayReminders = TodayReminders.shown(next, LocalDate.now()),
+                message = if (on && !DateReminders.canNotify(context)) TodayPageCopy.NOTIFICATIONS_OFF else state.message
+            )
+        )
+    }
+
+    /** [thenSnapshots]: refresh the board's snapshots after the list (false when the caller refreshes them itself). */
+    fun refreshWatchlist(thenSnapshots: Boolean = true) {
+        boardStarted()
+        withAuthorizedCall(onDone = ::boardFinished, onError = {
+            tabFreshness.invalidate(ShellTab.Names)
+            // Names ends its skeleton on this and shows its failed state with Try again.
+            publish(state.copy(watchlistLoadError = state.message ?: AppMessages.LOAD_FAILED))
+        }) {
+            val items = client.getWatchlist(state.apiBaseUrl, requireTokens().accessToken)
+            publish(state.copy(watchlist = items, watchlistLoaded = true, watchlistLoadError = null))
+            if (thenSnapshots) refreshMonitorSnapshots()
+        }
+    }
+
+    /** [announce]: say "Added X to Names" (Name, the report bar); the Names board's own field shows the row instead. */
+    fun addWatchlistTicker(ticker: String, announce: Boolean = true) {
         if (!state.watchlistFeatureEnabled) {
-            publish(state.copy(message = "Watchlist is currently disabled by feature flag."))
+            publish(state.copy(message = AppMessages.NAMES_OFF))
             return
         }
-        withAuthorizedCall {
-            val normalized = ticker.trim().uppercase()
+        val normalized = ticker.trim().uppercase()
+        // A refused add from the Names field ([announce] false) puts the ticker back in that field with the reason under
+        // it, in place of the snackbar (phone re-test N-05). Follows from elsewhere keep the snackbar and leave the field.
+        withAuthorizedCall(onError = { error ->
+            if (!announce) publish(state.copy(message = null, watchlistAddFailure = addFailureFor(normalized, error)))
+        }) {
             val items = client.addWatchlistTicker(
                 state.apiBaseUrl,
                 requireTokens().accessToken,
                 normalized
             )
-            publish(state.copy(watchlist = items, message = "$normalized added to watchlist."))
+            publish(state.copy(watchlist = items, message = if (announce) NamesCopy.added(normalized) else state.message))
             trackEvent(
                 "watchlist_ticker_added",
                 mapOf("ticker" to normalized, "watchlist_size" to items.size)
             )
             refreshMonitorSnapshots()
+            refreshToday()
         }
     }
 
@@ -1816,92 +1905,248 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val imported = result
         if (error != null || imported == null) {
-            return Result.failure(IllegalStateException(toMessage(error ?: IllegalStateException("Import failed."))))
+            return Result.failure(IllegalStateException(toMessage(error ?: IllegalStateException(AppMessages.IMPORT_FAILED))))
         }
         publish(state.copy(watchlist = imported.watchlist))
+        refreshToday()
         refreshMonitorSnapshots()
         return Result.success(imported)
     }
 
-    fun removeWatchlistTicker(ticker: String) {
+    /** [announce]: say "Removed X from Names" once it is done (Name, the report bar); Names shows its own Undo. */
+    fun removeWatchlistTicker(ticker: String, announce: Boolean = false) {
+        val normalized = ticker.trim().uppercase()
         if (!state.watchlistFeatureEnabled) {
-            publish(state.copy(message = "Watchlist is currently disabled by feature flag."))
+            publish(
+                state.copy(
+                    watchlistRemoveFailure = removeFailureFor(normalized),
+                    message = AppMessages.NAMES_OFF
+                )
+            )
             return
         }
-        withAuthorizedCall {
-            val normalized = ticker.trim().uppercase()
+        // Names hid the row while its Undo snackbar showed: a refused remove brings it back.
+        withAuthorizedCall(onError = { publish(state.copy(watchlistRemoveFailure = removeFailureFor(normalized))) }) {
             val items = client.removeWatchlistTicker(
                 state.apiBaseUrl,
                 requireTokens().accessToken,
                 normalized
             )
-            publish(state.copy(watchlist = items, message = "$normalized removed from watchlist."))
+            // From Names no message: the board shows its own "Removed X from Names" with Undo.
+            publish(state.copy(watchlist = items, message = if (announce) NamesCopy.removed(normalized) else state.message))
             trackEvent(
                 "watchlist_ticker_removed",
                 mapOf("ticker" to normalized, "watchlist_size" to items.size)
             )
             refreshMonitorSnapshots()
+            refreshToday()
         }
     }
 
-    fun refreshAlertLedger() {
-        val tokens = state.tokens ?: return
+    /** The follow state each ticker's report bookmark last asked for, while its server sync runs (phone test D-02). */
+    private val followWanted = mutableMapOf<String, Boolean>()
+    private val followSyncing = mutableSetOf<String>()
+
+    /**
+     * Follows or unfollows [ticker] from a report's bookmark. Fast taps used to race (phone test D-02): each tap read
+     * the server's last list, several adds and removes flew at once, and whichever answered last won, so four taps
+     * could drop the name on the server while the icon said "Following". Now the bookmark flips at once (the list
+     * shows the wanted state), and one sync per ticker runs the calls one after another until the server matches the
+     * last tap; only then is the server's list published. A failure restores the server's list.
+     */
+    fun setFollowing(ticker: String, on: Boolean) {
+        val normalized = ticker.trim().uppercase()
+        if (normalized.isEmpty()) return
+        if (!state.watchlistFeatureEnabled) {
+            publish(state.copy(message = AppMessages.NAMES_OFF))
+            return
+        }
+        followWanted[normalized] = on
+        publish(state.copy(watchlist = withFollow(state.watchlist, normalized, on)))
+        if (!followSyncing.add(normalized)) return
         viewModelScope.launch {
+            try {
+                while (true) {
+                    val want = followWanted[normalized] ?: break
+                    var items: List<String>? = null
+                    val error = runAuthorizedWithRefresh {
+                        val token = requireTokens().accessToken
+                        items = if (want) {
+                            client.addWatchlistTicker(state.apiBaseUrl, token, normalized)
+                        } else {
+                            client.removeWatchlistTicker(state.apiBaseUrl, token, normalized)
+                        }
+                    }
+                    val result = items
+                    if (error != null || result == null) {
+                        followWanted.remove(normalized)
+                        publish(state.copy(message = toMessage(error ?: IllegalStateException(AppMessages.LOAD_FAILED))))
+                        // The bookmark showed a state the server never took: read back what it holds (signed in only).
+                        if (state.tokens != null) refreshWatchlist(thenSnapshots = false)
+                        break
+                    }
+                    if (followWanted[normalized] != want) continue // tapped again meanwhile: sync the newer wish
+                    followWanted.remove(normalized)
+                    publish(
+                        state.copy(
+                            watchlist = result,
+                            message = if (want) NamesCopy.added(normalized) else NamesCopy.removed(normalized)
+                        )
+                    )
+                    trackEvent(
+                        if (want) "watchlist_ticker_added" else "watchlist_ticker_removed",
+                        mapOf("ticker" to normalized, "watchlist_size" to result.size)
+                    )
+                    refreshMonitorSnapshots()
+                    refreshToday()
+                    break
+                }
+            } finally {
+                followSyncing.remove(normalized)
+            }
+        }
+    }
+
+    /** The next [UiState.watchlistAddFailure]: an unknown ticker says so. */
+    private fun addFailureFor(ticker: String, error: Throwable): AddFailure {
+        val api = error as? ProductApiException
+        val message = when {
+            api?.code == 404 || api?.code == 422 -> NamesCopy.unknownTicker(ticker)
+            api != null -> api.message
+            error is IOException -> AppMessages.NO_CONNECTION
+            else -> AppMessages.UNEXPECTED
+        }
+        return AddFailure(ticker, message, (state.watchlistAddFailure?.seq ?: 0) + 1)
+    }
+
+    /** The next [UiState.watchlistRemoveFailure] for [ticker] (a new sequence number, so a repeat is a new signal). */
+    private fun removeFailureFor(ticker: String): RemoveFailure =
+        RemoveFailure(ticker, (state.watchlistRemoveFailure?.seq ?: 0) + 1)
+
+    fun refreshAlertLedger() {
+        state.tokens ?: return
+        inboxInFlight++
+        publish(state.copy(isInboxRefreshing = true))
+        viewModelScope.launch {
+          try {
             val error = runAuthorizedWithRefresh {
+                // requireTokens(), not the tokens captured above: after a token refresh the retry needs the new one.
                 val alerts = client.getAlertLedger(
                     state.apiBaseUrl,
-                    tokens.accessToken
+                    requireTokens().accessToken
                 )
                 publish(
                     state.copy(
                         alertLedger = alerts,
-                        inboxError = null
+                        inboxError = null,
+                        inboxLoadError = null,
+                        inboxLoaded = true
+                    )
+                )
+                refreshHeldNameDetail()
+            }
+            if (error != null) {
+                // The ledger feeds Today's alerts, the Names board and Inbox.
+                tabFreshness.invalidate(ShellTab.Today, ShellTab.Names, ShellTab.Inbox)
+                val message = toMessage(error)
+                publish(
+                    state.copy(
+                        inboxError = message,
+                        inboxLoadError = message,
+                        inboxErrorSeq = state.inboxErrorSeq + 1,
+                        inboxLoaded = true
                     )
                 )
             }
-            if (error != null) {
-                publish(state.copy(inboxError = toMessage(error)))
-            }
+          } finally {
+            inboxInFlight = (inboxInFlight - 1).coerceAtLeast(0)
+            publish(state.copy(isInboxRefreshing = inboxInFlight > 0))
+          }
         }
     }
 
     fun refreshMonitorSnapshots() {
-        val tokens = state.tokens ?: return
+        state.tokens ?: return
+        boardStarted()
         viewModelScope.launch {
+          try {
             val error = runAuthorizedWithRefresh {
                 val snapshots = client.getMonitorSnapshots(
                     state.apiBaseUrl,
-                    tokens.accessToken
+                    requireTokens().accessToken
                 )
                 publish(state.copy(monitorSnapshots = snapshots))
+                // 5.5: every board refresh appends to the 90-day history; deltas compare to the last Names visit.
+                runCatchingNonCancellation { cacheStore.appendSnapshotHistory(snapshots) }
+                publish(state.copy(snapshotDeltas = computeSnapshotDeltas(snapshots, state.lastNamesVisitAtMs)))
+                // The weekly digest's state changes: each reading against the one at or before a week ago, else against
+                // this phone's first reading when it is from an earlier day (the digest then says "since" its day).
+                val startOfToday = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val weekly = computeSnapshotDeltas(snapshots, System.currentTimeMillis() - WEEK_MS, oldestBeforeMs = startOfToday).values
+                publish(state.copy(weeklyStateChanges = weekly.toList().takeIf { list -> list.any { it.previous != null } }))
+                refreshHeldNameDetail()
+                // Prices are extra: a failed or missing price list never fails the board (rows just show no price).
+                val prices = runCatchingNonCancellation {
+                    client.getWatchlistPrices(state.apiBaseUrl, requireTokens().accessToken)
+                }.getOrNull()
+                if (prices != null) publish(state.copy(namePrices = prices.prices, watchlistCompanies = prices.companies))
             }
-            if (error != null) {
-                return@launch
-            }
+            if (error != null) tabFreshness.invalidate(ShellTab.Today, ShellTab.Names)
+          } finally {
+            boardFinished()
+          }
         }
     }
 
+    private fun boardStarted() {
+        boardInFlight++
+        if (!state.isBoardRefreshing) publish(state.copy(isBoardRefreshing = true))
+    }
+
+    private fun boardFinished() {
+        boardInFlight = (boardInFlight - 1).coerceAtLeast(0)
+        if (boardInFlight == 0) publish(state.copy(isBoardRefreshing = false))
+    }
+
     private suspend fun pollDeepDiveJob(jobId: String) {
-        repeat(50) { // ~100 seconds at 2s interval
+        val current = currentCoroutineContext()[Job]
+        // One poll at a time: an older poll still running (it should not be; see decideDeepDiveStart) stops here.
+        deepDivePoll?.takeIf { it !== current && it.isActive }?.cancel()
+        deepDivePoll = current
+        // Up to 6 minutes at a 2 s interval: a cloud runner needs a few minutes to start and finish.
+        repeat(DEEP_DIVE_MAX_POLLS) {
             val status = client.getJobStatus(state.apiBaseUrl, requireTokens().accessToken, jobId)
+            if (activeDeepDiveJobId != jobId) return
             publish(state.copy(jobStatus = status.status))
             when (status.status) {
                 "complete" -> {
                     val reportId = status.reportId
                     if (!reportId.isNullOrBlank()) {
+                        if (!endDeepDiveJob(jobId)) return
                         val report = client.getDeepDiveReport(
                             state.apiBaseUrl,
                             requireTokens().accessToken,
                             reportId
                         )
-                        val note = runCatching {
+                        val note = runCatchingNonCancellation {
                             client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, report.reportId)
                         }.getOrNull()
                         cacheStore.cacheDeepDive(report, notePinned = !note?.content.isNullOrBlank())
+                        cacheReportExtras(report, note)
+                        // The running entry becomes the report (4.5), wherever it is on the stacks. When the user
+                        // backed out of it (5.14), the snackbar offers Open instead.
+                        val built = report.ticker?.trim()?.uppercase()
+                        val replaced = navigator.replaceWhere(
+                            Destination.Report(report.reportId, report.ticker)
+                        ) { destination ->
+                            destination is Destination.DeepDiveRunning &&
+                                (built == null || destination.ticker.equals(built, ignoreCase = true))
+                        }
                         publish(
                             state.copy(
-                                isLoading = false,
+                                isDeepDiveRunning = false,
                                 deepDiveReport = report,
+                                deepDiveLoadedFromCache = false,
                                 reportNote = note,
                                 reportNoteDraft = note?.content ?: "",
                                 isSavingNote = false,
@@ -1912,13 +2157,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 isGeneratingOppositeCase = false,
                                 scenarioResult = null,
                                 isRunningScenario = false,
-                                message = "Deep Dive ready.",
+                                message = DEEP_DIVE_READY_MESSAGE,
+                                messageAction = if (replaced == 0) {
+                                    MessageAction.OpenReport(DEEP_DIVE_READY_MESSAGE, report.reportId, report.ticker)
+                                } else {
+                                    null
+                                },
                                 deepDiveError = null
                             )
                         )
                         val tickerSafe = report.ticker ?: "unknown"
                         sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE")
-                        publish(state.copy(lastViewedReport = sessionStore.getLastViewedReport()))
+                        publish(
+                            state.copy(
+                                lastViewedReport = sessionStore.getLastViewedReport(),
+                                reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                            )
+                        )
                         refreshReportHistory()
                         refreshMonitorSnapshots()
                         refreshConvictionForReport(report)
@@ -1940,10 +2195,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 "failed" -> {
-                    val failureMessage = status.errorMessage ?: "Deep Dive failed."
+                    if (!endDeepDiveJob(jobId)) return
+                    val failureMessage = status.errorMessage ?: AppMessages.DEEP_DIVE_FAILED
                     publish(
                         state.copy(
-                            isLoading = false,
+                            isDeepDiveRunning = false,
                             message = failureMessage,
                             deepDiveError = failureMessage
                         )
@@ -1951,38 +2207,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return
                 }
             }
-            delay(2000)
+            delay(DEEP_DIVE_POLL_INTERVAL_MS)
         }
+        if (!endDeepDiveJob(jobId)) return
         publish(
             state.copy(
-                isLoading = false,
-                message = "Deep Dive timed out. Please retry.",
-                deepDiveError = "Deep Dive timed out. Please retry."
+                isDeepDiveRunning = false,
+                message = AppMessages.DEEP_DIVE_TIMED_OUT,
+                deepDiveError = AppMessages.DEEP_DIVE_TIMED_OUT
             )
         )
     }
 
-    private fun withAuthorizedCall(block: suspend () -> Unit) {
+    /**
+     * Runs [block] with a token refresh on 401; errors become a message. No global loading flag:
+     * callers set their own ([onDone] runs on success, failure and cancellation; [onError] after a failure).
+     */
+    private fun withAuthorizedCall(
+        onDone: () -> Unit = {},
+        onError: (Throwable) -> Unit = {},
+        block: suspend () -> Unit
+    ) {
         viewModelScope.launch {
-            publish(state.copy(isLoading = true, message = null))
+          try {
+            publish(state.copy(message = null))
             val error = runAuthorizedWithRefresh(block)
-            if (error == null) {
-                publish(state.copy(isLoading = false))
-            } else {
-                val upgrade = (error as? ProductApiException)
-                    ?.takeIf { it.code == 403 && it.errorCode == "upgrade_required" }
-                if (upgrade != null) {
-                    publish(
-                        state.copy(
-                            isLoading = false,
-                            paywallFeature = upgrade.feature ?: "pro_features",
-                            message = upgrade.message
-                        )
-                    )
-                } else {
-                    publish(state.copy(isLoading = false, message = toMessage(error)))
-                }
+            if (error != null) {
+                publish(state.copy(message = toMessage(error)))
+                onError(error)
             }
+          } finally {
+            onDone()
+          }
         }
     }
 
@@ -1990,33 +2246,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return runCatching {
             block()
         }.recoverCatching { error ->
+            if (error is CancellationException) {
+                throw error
+            }
             if (error is ProductApiException && error.code == 401) {
                 if (tryRefreshToken()) {
                     block()
                 } else {
-                    clearLocalSession("Session expired. Please log in again.")
-                    throw ProductApiException(401, "Session expired. Please log in again.")
+                    // Another load that failed with this one may have cleared the session already.
+                    if (state.tokens != null) {
+                        clearLocalSession(AppMessages.SESSION_EXPIRED)
+                        ensureIdentity()
+                    }
+                    throw ProductApiException(401, AppMessages.SESSION_EXPIRED)
                 }
             } else {
                 throw error
             }
-        }.exceptionOrNull()
+        }.exceptionOrNull().also { error ->
+            // A cancelled coroutine (screen closed, newer refresh started) is not an error to show.
+            if (error is CancellationException) {
+                throw error
+            }
+        }
     }
 
-    private suspend fun clearLocalSession(message: String) {
+    private fun isDeviceOnline(): Boolean = runCatching {
+        val connectivity = getApplication<Application>()
+            .getSystemService(ConnectivityManager::class.java) ?: return@runCatching true
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?: return@runCatching false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+
+    /**
+     * Forgets everything this phone holds for its ID (names, notes, reports, tokens). The caller goes on with another
+     * ID, or with none.
+     */
+    private suspend fun clearLocalSession(message: String?) {
         PrefetchScheduler.cancel(getApplication<Application>().applicationContext)
+        // Stop a background summary read first, so it can't write the old account's summaries back after the clear.
+        summaryRefetchJob?.cancelAndJoin()
+        summaryRefetchJob = null
+        summaryRefetchFailed.clear()
         cacheStore.clearAll()
+        todayJob?.cancel()
+        todayStore.clear()
+        todayRecord = TodayRecord()
+        DateReminders.cancelAll(getApplication<Application>())
         sessionStore.clearLastViewedReport()
+        sessionStore.clearReportOpens()
         sessionStore.clearTokens()
+        deepDivePoll?.cancel()
+        activeDeepDiveJobId = null
+        clearDeepDiveInFlight()
+        sessionStore.clearVisitMarkers()
+        sessionStore.saveRecentSearches(emptyList())
+        tabFreshness.clear()
+        navigator.reset()
         val hasSeenWelcome = sessionStore.hasSeenWelcome()
         publish(
             state.copy(
-                currentTab = AppTab.TODAY,
                 showWelcome = !hasSeenWelcome,
                 tokens = null,
+                recoveryCode = null,
+                recoveryCodeBackedUp = false,
+                setup = SetupState.Working,
                 tickers = emptyList(),
+                tickersQuery = null,
                 selectedTicker = null,
                 deepDiveReport = null,
+                deepDiveLoadedFromCache = false,
                 reportNote = null,
                 reportNoteDraft = "",
                 isSavingNote = false,
@@ -2036,9 +2336,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isRunningScenarioStress = false,
                 scenarioResult = null,
                 isRunningScenario = false,
+                today = null,
+                todayFailed = false,
+                todayReminders = emptySet(),
+                todayMemory = TodayMemory(),
                 pulseReport = null,
                 pulseLoadedFromCache = false,
-                pulseFreshnessText = null,
                 pulseError = null,
                 sentimentCurrent = null,
                 sentimentHistory = emptyList(),
@@ -2047,6 +2350,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 alertLedger = emptyList(),
                 inboxError = null,
                 monitorSnapshots = emptyList(),
+                namePrices = emptyMap(),
+                watchlistCompanies = emptyMap(),
                 warRoom = null,
                 warRoomError = null,
                 deepDiveError = null,
@@ -2054,30 +2359,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 reportHistory = emptyList(),
                 watchlistLoaded = false,
                 reportHistoryLoaded = false,
+                watchlistLoadError = null,
+                historyLoadError = null,
+                watchlistRemoveFailure = null,
+                watchlistAddFailure = null,
                 notificationPreferences = defaultNotificationPreferences(),
+                notificationPreferencesLoaded = false,
                 lastViewedReport = null,
+                reportOpenedAtMs = emptyMap(),
                 jobStatus = null,
                 watchlistFeatureEnabled = true,
                 userProfile = null,
-                paywallFeature = null,
-                subscriptionOffers = emptyList(),
-                subscriptionActionInFlight = false,
-                isLoading = false,
+                isDeepDiveRunning = false,
+                deepDiveBuildTicker = null,
+                isOpeningReport = false,
+                lastInboxVisitAtMs = 0L,
+                lastNamesVisitAtMs = 0L,
+                snapshotDeltas = emptyMap(),
+                nameDetail = null,
+                notesTrails = emptyMap(),
+                allNotes = emptyList(),
+                compareReports = null,
+                compareNames = null,
+                searchResults = null,
+                pulseFailureKind = null,
+                isExportingPulse = false,
+                pulseExportDoneAt = null,
+                inboxLoadError = null,
+                inboxLoaded = false,
+                reportSummaries = emptyMap(),
+                weeklyStateChanges = null,
+                recentSearches = emptyList(),
                 message = message
             )
         )
     }
 
+    /**
+     * New tokens after a 401: true when the session goes on, false when this phone's ID is gone. No connection or a
+     * busy server is thrown, never false: the session and what the phone holds stay.
+     */
     private suspend fun tryRefreshToken(): Boolean {
-        val current = state.tokens ?: return false
-        return runCatching {
-            client.refresh(state.apiBaseUrl, current.refreshToken)
-        }.onSuccess { newTokens ->
-            sessionStore.saveTokens(newTokens)
-            sessionStore.setHasSeenWelcome(true)
-            publish(state.copy(tokens = newTokens))
-            refreshNotificationPreferences()
-        }.isSuccess
+        val expired = state.tokens ?: return false
+        return sessionTokens.renew(expired)
     }
 
     private fun refreshNotificationPreferences() {
@@ -2088,7 +2412,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     state.apiBaseUrl,
                     tokens.accessToken
                 )
-                publish(state.copy(notificationPreferences = mergeNotificationPreferences(preferences)))
+                publish(
+                    state.copy(
+                        notificationPreferences = mergeNotificationPreferences(preferences),
+                        notificationPreferencesLoaded = true
+                    )
+                )
             }
 
             if (error != null) {
@@ -2132,24 +2461,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun refreshUserProfile() {
         withAuthorizedCall {
             val profile = client.getUserProfile(state.apiBaseUrl, requireTokens().accessToken)
-            // Links pre-login events (installation id) to the signed-in user for retention.
+            // Links events from before the ID (installation id) to it, for retention.
             trackEvent("\$identify", mapOf("\$anon_distinct_id" to installationDistinctId))
-            val isPro = profile.tier.equals("PRO", ignoreCase = true)
-            publish(
-                state.copy(
-                    userProfile = profile,
-                    scenarioStressTemplates = if (isPro) state.scenarioStressTemplates else emptyList(),
-                    selectedScenarioStressId = if (isPro) state.selectedScenarioStressId else null,
-                    scenarioStressRun = if (isPro) state.scenarioStressRun else null,
-                    scenarioStressTemplatesError = if (isPro) state.scenarioStressTemplatesError else null,
-                    scenarioStressRunError = if (isPro) state.scenarioStressRunError else null
-                )
-            )
-            if (isPro) {
-                refreshScenarioStressTemplates()
-            }
+            publish(state.copy(userProfile = profile))
         }
     }
+
+    private fun Destination.isYouEntry(): Boolean = this == Destination.You || this is Destination.YouPage
 
     private fun refreshFeatureFlags() {
         viewModelScope.launch {
@@ -2157,8 +2475,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (value != null) {
                 publish(
                     state.copy(
-                        watchlistFeatureEnabled = value,
-                        currentTab = state.currentTab
+                        watchlistFeatureEnabled = value
                     )
                 )
             }
@@ -2204,8 +2521,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         trackApiError(error)
         return when (error) {
             is ProductApiException -> error.message
-            is IOException -> "No internet connection. Please check network and retry."
-            else -> error.message ?: "Unexpected error."
+            is IOException -> AppMessages.NO_CONNECTION
+            else -> error.message ?: AppMessages.UNEXPECTED
         }
     }
 
@@ -2239,9 +2556,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fetched: List<NotificationPreferenceView>
     ): List<NotificationPreferenceView> {
         val byType = fetched.associateBy { it.type.trim() }
-        return notificationPreferenceTypes.map { type ->
-            byType[type] ?: NotificationPreferenceView(type = type, enabled = true, quietUntil = null)
-        }
+        return defaultNotificationPreferences().map { default -> byType[default.type] ?: default }
     }
 
     private fun normalizeMacroStressRange(days: Int): Int =
@@ -2249,19 +2564,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             7, 14, 30, 90 -> days
             else -> 30
         }
-
-    private fun formatPulseFreshness(generatedAt: String, fromCache: Boolean): String {
-        val parsed = runCatching {
-            Instant.parse(generatedAt)
-                .atZone(ZoneId.of("America/New_York"))
-                .format(DateTimeFormatter.ofPattern("MMM d, HH:mm z"))
-        }.getOrElse { generatedAt }
-        return if (fromCache) {
-            "Offline cache • Last updated $parsed"
-        } else {
-            "Last updated $parsed"
-        }
-    }
 
     private fun trackApiError(error: Throwable) {
         val apiError = error as? ProductApiException
@@ -2280,18 +2582,833 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    companion object {
-        private val notificationPreferenceTypes = listOf(
-            "earnings_preview",
-            "earnings_war_room",
-            "contrarian_alert",
-            "kill_switch",
-            "freshness_decay",
-            "morning_exception_briefing",
-            "weekly_digest",
-            "market_pulse_ready",
-            "pulse_email"
+    // =====================================================================================================
+    // Navigation (DESIGN-DIRECTION 4.5, 5.5): the ViewModel owns the stacks, so an intent moves the stack and
+    // loads its data in one place. `ThesisShell` calls these through [ShellActions].
+    // =====================================================================================================
+
+    /** A notification, App Link or launcher shortcut (see [DeepLinkRouter.route]). Ignored while logged out. */
+    fun applyLaunchTarget(target: LaunchTarget) {
+        if (state.tokens == null) return
+        val route = DeepLinkRouter.route(target) ?: return
+        // A notification or link means the server has something new: refetch the landing tab even when its data is
+        // under five minutes old (the 5-minute rule is for tab switches; 5.5 keeps deep links as they were).
+        applyRoute(route, forceRefresh = true) { tab ->
+            trackPushDeepLinkLanded(
+                targetTab = tab,
+                notificationType = target.notificationType,
+                ticker = target.ticker,
+                alertId = target.alertId,
+                warRoomId = target.warRoomId,
+                scenarioId = target.scenarioId,
+                scenarioRunId = target.scenarioRunId
+            )
+        }
+    }
+
+    private fun applyRoute(route: NavRoute, forceRefresh: Boolean = false, onLanded: (String) -> Unit = {}) {
+        val previousTab = navigator.currentTab
+        // The tab refresh runs before the route's own loads, so a dated Pulse load below cancels a "latest" refresh
+        // (5.5 race fix) and never the other way round. A route that opens a Pulse loads it itself.
+        val opensPulse = route.actions.any { it is RouteAction.OpenPulse }
+        // Entries the route pops (a dated Pulse under the landing tab) are undone like a back; a route that loads
+        // the Pulse itself replaces the shared Pulse anyway.
+        navigator.apply(route, onRemoved = { removed ->
+            if (!opensPulse || removed.destination !is Destination.Pulse) onEntryPopped(removed)
+        })
+        noteTabLeft(previousTab, navigator.currentTab)
+        route.tab?.let { refreshTab(it, force = forceRefresh, skipPulse = opensPulse) }
+        if (route.modal is Destination.You) refreshYou()
+        route.actions.forEach { action ->
+            when (action) {
+                is RouteAction.OpenPulse -> openPulseFromNotification(action.date)
+                is RouteAction.OpenWeeklyDigest -> openWeeklyDigest(action.fromPush)
+                is RouteAction.OpenWarRoom -> openWarRoom(action.warRoomId)
+                is RouteAction.OpenScenarioRun -> openScenarioStressRun(action.runId, action.scenarioId)
+                is RouteAction.SelectScenario -> selectScenarioStressTemplate(action.scenarioId)
+                is RouteAction.OpenReport -> openHistoryReport(action.reportId)
+                is RouteAction.SelectTicker -> selectTicker(action.ticker)
+                // The route already pushed DeepDiveRunning(ticker); while another build runs, that entry shows it instead.
+                is RouteAction.RunDeepDive -> startOrShowDeepDive(action.ticker) {}
+                is RouteAction.TrackLanded -> onLanded(action.tab)
+            }
+        }
+    }
+
+    /** Leaving Names or Inbox moves its "since your last visit" marker, and Today's visits run by it (client-only). */
+    private fun noteTabLeft(from: ShellTab, to: ShellTab) {
+        if (from == to) return
+        if (to == ShellTab.Today) keepToday { it.come(Instant.now()) }
+        val now = System.currentTimeMillis()
+        when (from) {
+            ShellTab.Today -> keepToday { it.leave(state.today, Instant.now()) }
+            ShellTab.Inbox -> {
+                sessionStore.saveLastInboxVisitAtMs(now)
+                publish(state.copy(lastInboxVisitAtMs = now))
+            }
+            ShellTab.Names -> {
+                sessionStore.saveLastNamesVisitAtMs(now)
+                publish(state.copy(lastNamesVisitAtMs = now))
+            }
+            // The Research ticker field is for this visit only: leaving the tab clears it (phone test D-12). A build
+            // carries its own ticker (DeepDiveRunning), so nothing running reads the field.
+            ShellTab.Research -> if (!state.selectedTicker.isNullOrEmpty()) publish(state.copy(selectedTicker = null))
+            else -> Unit
+        }
+    }
+
+    /**
+     * Undo work tied to an entry that left the stacks: by back, a tab reselect, a route or a jump to a tab's root.
+     */
+    private fun onEntryPopped(entry: NavEntry) {
+        when (val destination = entry.destination) {
+            // A past Pulse replaced the shared Pulse; once it is gone the latest issue comes back (once, even when
+            // several dated entries leave together).
+            is Destination.Pulse -> if (destination.date != null && pulseRequestedDate != null) refreshPulse()
+            else -> Unit
+        }
+    }
+
+    override fun onSelectTab(tab: ShellTab) {
+        val previous = navigator.currentTab
+        navigator.selectTab(tab, ::onEntryPopped)
+        noteTabLeft(previous, tab)
+        refreshTab(tab, force = false)
+    }
+
+    override fun onBack(): Boolean {
+        // Back from another tab's root switches to Today: that leaves Names or Inbox, so move its marker.
+        val previousTab = navigator.currentTab
+        val handled = navigator.back(::onEntryPopped)
+        noteTabLeft(previousTab, navigator.currentTab)
+        return handled
+    }
+
+    override fun onOpenYou() {
+        if (navigator.modalStack.lastOrNull()?.destination != Destination.You) navigator.openModal(Destination.You)
+        refreshYou()
+    }
+
+    override fun onOpenSearch() {
+        if (navigator.modalStack.lastOrNull()?.destination != Destination.Search) navigator.openModal(Destination.Search)
+    }
+
+    override fun onCloseModal() {
+        navigator.closeModals()
+    }
+
+    override fun onOpenAlert(alert: AlertLedgerItemView) {
+        applyRoute(DeepLinkRouter.routeAlert(alert))
+    }
+
+    override fun onOpenReport(reportId: String, ticker: String?) {
+        navigator.closeModals()
+        // Phone test D-11: fast taps on "Open report" stacked 2-3 copies. A second tap while that report is already
+        // the tab's top entry is ignored (no second push, no second load).
+        if (isReportOnTop(reportId)) return
+        navigator.push(Destination.Report(reportId, reportTicker(reportId, ticker)))
+        openHistoryReport(reportId)
+    }
+
+    /**
+     * True when the current tab's top entry is already [reportId] and it is shown or on its way (a repeat tap). A
+     * report entry whose open failed is not: opening it again reloads it.
+     */
+    private fun isReportOnTop(reportId: String): Boolean {
+        if (navigator.modalStack.isNotEmpty()) return false
+        val top = navigator.tabTop.destination as? Destination.Report ?: return false
+        if (top.reportId != reportId) return false
+        return state.isOpeningReport || state.deepDiveReport?.reportId == reportId
+    }
+
+    /**
+     * The ticker a Report entry opens under: the caller's, else the history's (or the open report's) for that id. With
+     * it the entry opens under the ReportOpeningBar and keeps one chrome when the report lands (5.13); without it the
+     * bar would swap from the shell's Back bar to the report's.
+     */
+    private fun reportTicker(reportId: String, ticker: String?): String? =
+        (
+            ticker
+                ?: state.reportHistory.firstOrNull { it.reportId == reportId }?.ticker
+                ?: state.deepDiveReport?.takeIf { it.reportId == reportId }?.ticker
+            )?.trim()?.uppercase()?.ifBlank { null }
+
+    override fun onEnsureReport(reportId: String) {
+        if (state.deepDiveReport?.reportId != reportId) openHistoryReport(reportId)
+    }
+
+    override fun onEnsurePulse(date: String?) {
+        if (!pulseEntryNeedsLoad(date, pulseRequestedDate)) return
+        // An undated entry shows the latest issue: a past day opened elsewhere (Research history) must not stand in.
+        val day = date?.trim()?.ifBlank { null }
+        if (day == null) refreshPulse() else loadPulseByDate(day)
+    }
+
+    override fun onReloadPulse(date: String) = loadPulseByDate(date)
+
+    override fun onRunDeepDive(ticker: String) {
+        val symbol = ticker.trim().uppercase()
+        if (symbol.isBlank()) {
+            publish(state.copy(message = AppMessages.ENTER_TICKER))
+            return
+        }
+        startOrShowDeepDive(symbol) { navigator.push(Destination.DeepDiveRunning(it)) }
+    }
+
+    override fun onRetryDeepDive(ticker: String) {
+        val symbol = ticker.trim().uppercase()
+        if (symbol.isBlank()) {
+            publish(state.copy(message = AppMessages.ENTER_TICKER))
+            return
+        }
+        // Retry on a failed running entry rebuilds in place; from anywhere else it pushes a new running entry.
+        startOrShowDeepDive(symbol) {
+            if (navigator.tabTop.destination is Destination.DeepDiveRunning) {
+                navigator.replaceTop(Destination.DeepDiveRunning(it))
+            } else {
+                navigator.push(Destination.DeepDiveRunning(it))
+            }
+        }
+    }
+
+    /**
+     * Starts [ticker]'s build, or shows the build already running (one at a time, see [decideDeepDiveStart]):
+     * a double tap during the push, a Run after backing out of a running build, a research link or a Retry never
+     * start a second job. [showEntry] puts the new build's running entry on screen before it starts.
+     */
+    private fun startOrShowDeepDive(ticker: String, showEntry: (String) -> Unit) {
+        navigator.closeModals()
+        val decision = decideDeepDiveStart(
+            requested = ticker,
+            isRunning = state.isDeepDiveRunning,
+            runningTicker = state.deepDiveBuildTicker,
+            top = navigator.tabTop.destination
         )
+        when (decision) {
+            is DeepDiveStartDecision.Start -> {
+                selectTicker(decision.ticker)
+                showEntry(decision.ticker)
+                runDeepDive()
+            }
+            is DeepDiveStartDecision.ShowRunning -> {
+                val running = Destination.DeepDiveRunning(decision.runningTicker)
+                when {
+                    decision.alreadyShowing -> Unit
+                    decision.replaceTop -> navigator.replaceTop(running)
+                    else -> navigator.push(running)
+                }
+                decision.message?.let { publish(state.copy(message = it)) }
+            }
+        }
+    }
+
+    override fun onOpenResearchFor(ticker: String) {
+        selectTicker(ticker)
+        onSelectTab(ShellTab.Research)
+        navigator.popToRoot(ShellTab.Research, ::onEntryPopped)
+    }
+
+    override fun onOpenHistory() {
+        navigator.push(Destination.History())
+        refreshReportHistory()
+    }
+
+    override fun onOpenHistoryItem(item: ReportHistoryItem) {
+        if (item.type == "deep_dive") onOpenReport(item.reportId, item.ticker) else onOpenPulse(item.createdAt.take(10))
+    }
+
+    override fun onOpenPulse(date: String?) {
+        val day = date?.trim()?.ifBlank { null }
+        navigator.closeModals()
+        navigator.push(Destination.Pulse(day))
+        if (day != null) loadPulseByDate(day, rememberAsLastViewed = true)
+    }
+
+    override fun onOpenMacroStress() {
+        navigator.push(Destination.MacroStress)
+        openMacroStressDashboard()
+    }
+
+    override fun onOpenWeeklyDigest(date: String?) {
+        navigator.push(Destination.WeeklyDigest(date))
+        openWeeklyDigest(fromPush = false)
+    }
+
+    override fun onOpenWarRoom(warRoomId: String) {
+        navigator.push(Destination.WarRoom(warRoomId))
+        openWarRoom(warRoomId)
+    }
+
+    override fun onEnsureWarRoom(warRoomId: String) {
+        if (state.warRoom?.warRoomId != warRoomId && !state.isWarRoomLoading) openWarRoom(warRoomId)
+    }
+
+    override fun onOpenScenarioStress() {
+        navigator.push(Destination.ScenarioStress(ticker = state.deepDiveReport?.ticker))
+        maybeRefreshScenarioStressTemplates()
+    }
+
+    override fun onEnsureScenarioStress(runId: String?, scenarioId: String?) {
+        if (state.scenarioStressTemplates.isEmpty() && !state.isLoadingScenarioStressTemplates) {
+            refreshScenarioStressTemplates()
+        }
+        val run = runId?.trim()?.ifBlank { null } ?: return
+        if (state.scenarioStressRun?.run?.scenarioRunId != run && !state.isRunningScenarioStress) {
+            openScenarioStressRun(run, scenarioId)
+        }
+    }
+
+    override fun onOpenName(ticker: String) = onOpenNameIn(ticker, null, null)
+
+    override fun onOpenNameIn(ticker: String, pagerScope: String?, anchor: String?) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        // From Search (modal): the Name opens on the tab under it.
+        navigator.closeModals()
+        navigator.push(Destination.Name(symbol, pagerScope, anchor))
+        openName(symbol)
+    }
+
+    override fun onPageName(ticker: String, pagerScope: String?) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        if (navigator.tabTop.destination is Destination.Name) {
+            navigator.replaceTop(Destination.Name(symbol, pagerScope))
+        } else {
+            navigator.push(Destination.Name(symbol, pagerScope))
+        }
+        openName(symbol)
+    }
+
+    override fun onEnsureName(ticker: String) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        val held = state.nameDetail
+        // Another name, or none: load it. The held name keeps its page when Name comes back on top (no reload, no
+        // notes blink): refreshHeldNameDetail rebuilds it from what arrived while no Name page held it, and opens
+        // it again only when its report is now known but not read yet.
+        if (held == null || held.ticker != symbol) openName(symbol) else refreshHeldNameDetail()
+    }
+
+    override fun onOpenCompareNames(tickers: List<String>) {
+        val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().take(COMPARE_NAMES_MAX)
+        if (symbols.isEmpty()) return
+        navigator.closeModals()
+        navigator.push(Destination.CompareNames(symbols))
+        loadCompareNames(symbols)
+    }
+
+    override fun onEnsureCompareNames(tickers: List<String>) {
+        val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().take(COMPARE_NAMES_MAX)
+        val held = state.compareNames
+        val failed = held != null && !held.isLoading && (held.error != null || held.errors.isNotEmpty())
+        if (held == null || held.tickers != symbols || failed) loadCompareNames(symbols)
+    }
+
+    override fun onOpenCompareReports(reportIdA: String, reportIdB: String) {
+        navigator.closeModals()
+        navigator.push(Destination.CompareReports(reportIdA, reportIdB))
+        loadCompare(reportIdA, reportIdB)
+    }
+
+    override fun onEnsureCompareReports(reportIdA: String, reportIdB: String) {
+        val held = state.compareReports
+        if (held == null || held.reportIdA != reportIdA || held.reportIdB != reportIdB ||
+            (held.error != null && !held.isLoading)
+        ) {
+            loadCompare(reportIdA, reportIdB)
+        }
+    }
+
+    override fun onOpenInbox(category: String?) {
+        navigator.requestInboxCategory(category)
+        onSelectTab(ShellTab.Inbox)
+        navigator.popToRoot(ShellTab.Inbox, ::onEntryPopped)
+    }
+
+    override fun onOpenInboxFor(ticker: String) {
+        navigator.requestInboxTicker(ticker)
+        onOpenInbox(null)
+    }
+
+    override fun onOpenNamesToAdd() {
+        navigator.requestNamesFocusAdd()
+        onSelectTab(ShellTab.Names)
+        navigator.popToRoot(ShellTab.Names, ::onEntryPopped)
+    }
+
+    override fun onOpenHoldingsImport() {
+        navigator.closeModals()
+        navigator.requestNamesImport()
+        onSelectTab(ShellTab.Names)
+        navigator.popToRoot(ShellTab.Names, ::onEntryPopped)
+    }
+
+    override fun onOpenPulseAt(chapter: String) {
+        navigator.closeModals()
+        navigator.push(Destination.Pulse(null, chapter))
+    }
+
+    override fun onSearchTickers(query: String) = suggestTickers(query)
+    override fun onLoadAllNotes() = allNotes()
+    override fun onLoadNotesTrail(ticker: String) = notesTrail(ticker)
+    override suspend fun onSaveNoteFor(reportId: String, text: String): Boolean = saveNoteFor(reportId, text)
+    override fun onSaveNoteOnLeave(reportId: String, text: String) {
+        viewModelScope.launch { saveNoteFor(reportId, text) }
+    }
+    override fun onRefreshHistory() = refreshReportHistory()
+    override fun onSearch(query: String) = search(query)
+
+    override fun onAddRecentSearch(query: String) {
+        val q = query.trim().ifBlank { return }
+        val updated = (listOf(q) + state.recentSearches.filterNot { it.equals(q, ignoreCase = true) }).take(RECENT_SEARCHES_MAX)
+        sessionStore.saveRecentSearches(updated)
+        publish(state.copy(recentSearches = updated))
+    }
+
+    override fun onClearRecentSearches() {
+        sessionStore.saveRecentSearches(emptyList())
+        publish(state.copy(recentSearches = emptyList()))
+    }
+
+    override fun onDisableAlertType(type: String) = setNotificationPreference(type, enabled = false, announce = false)
+
+    /**
+     * Saves [text] as the note of [reportId] (any report, Name's NoteBlock), updating the notes cache, the trail and
+     * [UiState.allNotes]. True once the server has it; no snackbar (the block's footer says Saved).
+     */
+    suspend fun saveNoteFor(reportId: String, text: String): Boolean {
+        companyNoteTicker(reportId)?.let { return saveCompanyNote(it, text) }
+        var saved: ReportNoteView? = null
+        val error = runAuthorizedWithRefresh {
+            saved = client.saveReportNote(state.apiBaseUrl, requireTokens().accessToken, reportId, text)
+        }
+        val note = saved
+        if (error != null || note == null) return false
+        val open = state.deepDiveReport?.takeIf { it.reportId == reportId }
+        if (open != null) publish(state.copy(reportNote = note, reportNoteDraft = note.content))
+        val ticker = state.reportHistory.firstOrNull { it.reportId == reportId }?.ticker?.trim()?.uppercase()
+            ?: open?.ticker?.trim()?.uppercase()
+            ?: state.nameDetail?.ticker
+        runCatchingNonCancellation {
+            cacheStore.cacheReportNote(reportId, note, report = open, ticker = ticker)
+        }
+        // As saveReportNote: a report with a note is kept for offline reading.
+        runCatchingNonCancellation { cacheStore.setDeepDiveNotePinned(reportId, note.content.isNotBlank()) }
+        publishCachedNotes(ticker)
+        return true
+    }
+
+    /** [saveNoteFor] for the user's note on the company itself; an empty [text] removes it. */
+    private suspend fun saveCompanyNote(ticker: String, text: String): Boolean {
+        var saved: NoteTrailEntry? = null
+        val error = runAuthorizedWithRefresh {
+            saved = client.saveCompanyNote(state.apiBaseUrl, requireTokens().accessToken, ticker, text)
+        }
+        val note = saved
+        if (error != null || note == null) return false
+        runCatchingNonCancellation { cacheStore.cacheCompanyNote(note) }
+        publishCachedNotes(ticker)
+        return true
+    }
+
+    /** After a note was saved: the trail of [ticker] (on its Name page too) and [UiState.allNotes], from the cache. */
+    private suspend fun publishCachedNotes(ticker: String?) {
+        if (ticker != null) {
+            val trail = runCatchingNonCancellation { cacheStore.getNotesTrail(ticker) }.getOrNull()
+            if (trail != null) {
+                val detail = state.nameDetail?.takeIf { it.ticker == ticker }?.copy(notesTrail = trail)
+                publish(state.copy(notesTrails = state.notesTrails + (ticker to trail), nameDetail = detail ?: state.nameDetail))
+            }
+        }
+        val notes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrNull()
+        if (notes != null) publish(state.copy(allNotes = notes))
+    }
+
+    /** The user's company notes from the server into the cache (a new phone starts without any). */
+    private suspend fun syncCompanyNotes() {
+        runCatchingNonCancellation {
+            cacheStore.replaceCompanyNotes(client.getCompanyNotes(state.apiBaseUrl, requireTokens().accessToken))
+        }
+    }
+
+    override fun onResumeLastViewed(report: LastViewedReport) {
+        if (report.type == "PULSE") {
+            navigator.push(Destination.Pulse(report.referenceDate?.ifBlank { null }))
+            resumeLastViewed(report)
+        } else {
+            if (isReportOnTop(report.reportId)) return
+            navigator.push(Destination.Report(report.reportId, reportTicker(report.reportId, null)))
+            openHistoryReport(report.reportId)
+        }
+    }
+
+    override fun onDismissResumeCard() = dismissResumeCard()
+
+    override fun onRefreshPulse() = refreshPulse()
+    override fun onSelectMacroRange(days: Int) = openMacroStressDashboard(days)
+    override fun onRefreshMacro() = refreshMacroStress()
+
+    override fun onRefreshNames() {
+        tabFreshness.mark(ShellTab.Names, System.currentTimeMillis())
+        // The snapshots refresh on their own, so the board's states and scores update even when the list call fails.
+        refreshWatchlist(thenSnapshots = false)
+        refreshMonitorSnapshots()
+        refreshAlertLedger()
+    }
+
+    override fun onAddName(ticker: String) = addWatchlistTicker(ticker)
+    override fun onAddNameFromBoard(ticker: String) = addWatchlistTicker(ticker, announce = false)
+    override fun onAddFailureShown() {
+        if (state.watchlistAddFailure != null) publish(state.copy(watchlistAddFailure = null))
+    }
+    override fun onRemoveName(ticker: String) = removeWatchlistTicker(ticker)
+    override fun onUnfollowName(ticker: String) = removeWatchlistTicker(ticker, announce = true)
+    override fun onSetFollowing(ticker: String, on: Boolean) = setFollowing(ticker, on)
+    override suspend fun onImportHoldingsCsv(csv: String): Result<HoldingsImportResultView> = importHoldingsCsv(csv)
+
+    override fun onRefreshInbox() = refreshAlertLedger()
+    override fun onSubmitAlertFeedback(alertId: String, feedback: String) = submitAlertFeedback(alertId, feedback)
+    override fun onMuteAlert(alertId: String) = muteAlert(alertId)
+
+    override fun onMarkInboxSeen() {
+        val now = System.currentTimeMillis()
+        sessionStore.saveLastInboxVisitAtMs(now)
+        publish(state.copy(lastInboxVisitAtMs = now))
+    }
+
+    override fun onTickerChange(ticker: String) = selectTicker(ticker)
+    override fun onReportNoteChange(content: String) = updateReportNoteDraft(content)
+    override fun onSaveReportNote() = saveReportNote()
+    override fun onGenerateOppositeCase() = generateOppositeCase()
+    override fun onRefreshConviction() = refreshConvictionTimeline()
+    override fun onRefreshConvictionFor(ticker: String) = refreshConvictionTimeline(ticker)
+    override fun onRunScenario(years: Int?, growth: Double?, wacc: Double?) = runScenario(years, growth, wacc)
+    override fun onSubmitReportFeedback(code: String, message: String) = submitReportFeedback(code, message)
+    override fun onNotify(message: String) = notifyUser(message)
+    override fun onRefreshPageToken(onResult: (String?) -> Unit) = refreshAccessTokenForPage(onResult)
+    override fun onRefreshWarRoom() = refreshWarRoom()
+    override fun onAutoRefreshWarRoom() = refreshWarRoom(announce = false)
+    override fun onRefreshScenarioTemplates() = refreshScenarioStressTemplates(force = true)
+    override fun onSelectScenarioTemplate(scenarioId: String) = selectScenarioStressTemplate(scenarioId)
+    override fun onRunScenarioStress(scenarioId: String?) = runScenarioStress(scenarioId)
+    override fun onOpenScenarioRun(runId: String, scenarioId: String?) = openScenarioStressRun(runId, scenarioId)
+
+    override fun onSetNotificationsEnabled(enabled: Boolean) = setNotificationsEnabled(enabled)
+    override fun onSetBiometricLock(enabled: Boolean) = setBiometricLockEnabled(enabled)
+    override fun onSetNotificationPreference(type: String, enabled: Boolean) = setNotificationPreference(type, enabled)
+    override fun onSaveApiBaseUrl(url: String) = updateApiBaseUrl(url)
+    override fun onRefreshConvictionInsights() = refreshConvictionInsights()
+
+    override fun onSetAppearance(value: AppearancePrefs) {
+        sessionStore.saveAppearance(value)
+        publish(state.copy(appearance = value))
+    }
+
+    override fun onMessageShown() = clearMessage()
+
+    override fun onMessageAction(action: MessageAction) {
+        when (action) {
+            is MessageAction.OpenReport -> onOpenReport(action.reportId, action.ticker)
+        }
+    }
+
+    // =====================================================================================================
+    // Client data layer for PR-3 (5.5): built from endpoints the app already calls, cached in Room.
+    // =====================================================================================================
+
+    /** Caches what Name, Compare and the notes trail read later (report summary and note). Never throws. */
+    private suspend fun cacheReportExtras(report: DeepDiveReportView, note: ReportNoteView?) {
+        runCatchingNonCancellation { cacheStore.cacheReportSummary(report) }
+        // Research and History label rows from these summaries: the report just read relabels its row now (its
+        // period from the fact pack, phone test D-09), not after the next history refresh.
+        report.toSummaryOrNull()?.let { summary ->
+            publish(state.copy(reportSummaries = state.reportSummaries + (report.reportId to summary)))
+        }
+        if (note != null) runCatchingNonCancellation { cacheStore.cacheReportNote(report.reportId, note, report) }
+    }
+
+    private suspend fun computeSnapshotDeltas(
+        snapshots: List<ThesisMonitorSnapshotView>,
+        sinceMs: Long,
+        /** With no reading at or before [sinceMs]: the first reading this phone holds, if taken before this time. */
+        oldestBeforeMs: Long? = null
+    ): Map<String, SnapshotDelta> {
+        if (sinceMs <= 0L) return emptyMap()
+        val takenAt = System.currentTimeMillis()
+        return snapshots.mapNotNull { snapshot ->
+            val ticker = snapshot.ticker.trim().uppercase().ifBlank { return@mapNotNull null }
+            val current = SnapshotPoint(ticker, takenAt, snapshot.state, snapshot.score, snapshot.freshnessScore, snapshot.reportId)
+            val previous = runCatchingNonCancellation { cacheStore.getSnapshotAtOrBefore(ticker, sinceMs) }.getOrNull()
+            val oldest = if (previous == null && oldestBeforeMs != null) {
+                runCatchingNonCancellation { cacheStore.getOldestSnapshot(ticker) }.getOrNull()?.takeIf { it.takenAtMs < oldestBeforeMs }
+            } else {
+                null
+            }
+            ticker to (oldest?.let { SnapshotDelta(ticker, current, it) } ?: snapshotDeltaSince(current, listOfNotNull(previous), sinceMs))
+        }.toMap()
+    }
+
+    /** The change of [ticker] since the last Names visit; null until the history has an older reading. */
+    fun snapshotDelta(ticker: String): SnapshotDelta? = state.snapshotDeltas[ticker.trim().uppercase()]
+
+    /** Last Names / Inbox visit (epoch ms, 0 = never). */
+    val lastNamesVisitAt: Long get() = state.lastNamesVisitAtMs
+    val lastInboxVisitAt: Long get() = state.lastInboxVisitAtMs
+
+    /** Fills [UiState.nameDetail] for [ticker]: snapshot, delta, latest report summary, notes trail, alerts. */
+    fun openName(ticker: String) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        loadCompany(symbol)
+        publish(state.copy(nameDetail = nameDetailFor(symbol, null, state.notesTrails[symbol].orEmpty(), loading = true)))
+        viewModelScope.launch {
+            val reportId = nameReportId(symbol)
+            var summary = reportId?.let { runCatchingNonCancellation { cacheStore.getReportSummary(it) }.getOrNull() }
+            if (summary == null && reportId != null) {
+                runAuthorizedWithRefresh {
+                    val report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, reportId)
+                    cacheReportExtras(report, null)
+                    summary = report.toSummaryOrNull()
+                }
+            }
+            val trail = loadNotesTrail(symbol)
+            if (state.nameDetail?.ticker == symbol) {
+                publish(state.copy(nameDetail = nameDetailFor(symbol, summary, trail, loading = false)))
+                // Opened before the snapshots or the history had arrived (a restored Name entry right after launch):
+                // the report they name now is fetched, so the page never offers "Build report" for a name that
+                // has one. Only when the first look found no report at all, so a failed fetch does not loop.
+                if (reportId == null && summary == null && nameReportId(symbol) != null) openName(symbol)
+            }
+        }
+    }
+
+    /** The report Name reads for [symbol]: its monitor snapshot's report, else its newest Deep Dive in the history. */
+    private fun nameReportId(symbol: String): String? =
+        state.monitorSnapshots.firstOrNull { it.ticker.equals(symbol, ignoreCase = true) }?.reportId?.ifBlank { null }
+            ?: state.reportHistory.filter { it.ticker.equals(symbol, true) && it.type == "deep_dive" }
+                .maxByOrNull { it.createdAt }?.reportId
+
+    private fun nameDetailFor(
+        symbol: String,
+        summary: ReportSummaryView?,
+        trail: List<NoteTrailEntry>,
+        loading: Boolean
+    ): NameDetailView = NameDetailView(
+        ticker = symbol,
+        snapshot = state.monitorSnapshots.firstOrNull { it.ticker.equals(symbol, ignoreCase = true) },
+        delta = state.snapshotDeltas[symbol],
+        summary = summary,
+        notesTrail = trail,
+        alerts = state.alertLedger.filter { alert ->
+            alert.ticker.equals(symbol, ignoreCase = true) ||
+                alert.relatedTickers.any { it.equals(symbol, ignoreCase = true) }
+        },
+        reports = state.reportHistory.filter { it.ticker.equals(symbol, ignoreCase = true) },
+        isLoading = loading,
+        company = companyFacts[symbol],
+        companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle,
+        companyNoteUnread = symbol in companyNotesUnread
+    )
+
+    /** Loads [symbol]'s key numbers and filings and puts them on its Name page. One load at a time per company. */
+    private fun loadCompany(symbol: String) {
+        if (companyLoads[symbol] == CompanyLoad.Loading) return
+        companyLoads[symbol] = CompanyLoad.Loading
+        viewModelScope.launch {
+            var facts: CompanyFactsView? = null
+            val error = runAuthorizedWithRefresh {
+                facts = client.getCompany(state.apiBaseUrl, requireTokens().accessToken, symbol)
+            }
+            facts?.let { companyFacts[symbol] = it }
+            val unknown = error is ProductApiException && error.code == 404
+            companyLoads[symbol] = if (error == null || unknown) CompanyLoad.Idle else CompanyLoad.Failed
+            publishCompany(symbol)
+        }
+    }
+
+    private fun publishCompany(symbol: String) {
+        val held = state.nameDetail?.takeIf { it.ticker == symbol } ?: return
+        publish(
+            state.copy(
+                nameDetail = held.copy(company = companyFacts[symbol], companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle)
+            )
+        )
+    }
+
+    override fun onRetryCompany(ticker: String) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        loadCompany(symbol)
+        publishCompany(symbol)
+        viewModelScope.launch {
+            val trail = loadNotesTrail(symbol)
+            val held = state.nameDetail?.takeIf { it.ticker == symbol } ?: return@launch
+            publish(state.copy(nameDetail = nameDetailFor(symbol, held.summary, trail, held.isLoading)))
+        }
+    }
+
+    /**
+     * Rebuilds the held [UiState.nameDetail] after its inputs changed (snapshots, history, alerts): the page reads
+     * the new snapshot, reports and alerts, and a page that found no report fetches the one the new data names.
+     */
+    private fun refreshHeldNameDetail() {
+        val held = state.nameDetail ?: return
+        val symbol = held.ticker
+        // Only while a Name page for it is on a stack: a popped page needs no rebuild, and must not fetch again on
+        // every refresh. When a Name page for it comes back, onEnsureName brings it up to date.
+        if (!navigator.isOnAnyStack { it is Destination.Name && it.ticker.equals(symbol, ignoreCase = true) }) return
+        if (!held.isLoading && held.summary == null && nameReportId(symbol) != null) {
+            openName(symbol)
+            return
+        }
+        publish(state.copy(nameDetail = nameDetailFor(symbol, held.summary, held.notesTrail, held.isLoading)))
+    }
+
+    private fun DeepDiveReportView.toSummaryOrNull(): ReportSummaryView? =
+        runCatching { toReportSummary() }.getOrNull()
+
+    /**
+     * Fills [UiState.notesTrails] for [ticker]: lists the ticker's reports (`listReports`), fetches notes that
+     * are not cached yet, caches them, and publishes the trail newest first.
+     */
+    fun notesTrail(ticker: String) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        viewModelScope.launch { loadNotesTrail(symbol) }
+    }
+
+    private suspend fun loadNotesTrail(symbol: String): List<NoteTrailEntry> {
+        runAuthorizedWithRefresh {
+            val reports = client.listReports(state.apiBaseUrl, requireTokens().accessToken)
+                .filter { it.type == "deep_dive" && it.ticker.equals(symbol, ignoreCase = true) }
+            for (item in reports) {
+                if (cacheStore.getCachedReportNote(item.reportId) != null) continue
+                val note = runCatchingNonCancellation {
+                    client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
+                }.getOrNull() ?: continue
+                // The ticker comes from the history row: the report itself may not be cached.
+                cacheStore.cacheReportNote(item.reportId, note, ticker = symbol)
+            }
+        }
+        val noteError = runAuthorizedWithRefresh {
+            cacheStore.cacheCompanyNote(client.getCompanyNote(state.apiBaseUrl, requireTokens().accessToken, symbol))
+        }
+        val unread = noteError != null &&
+            runCatchingNonCancellation { cacheStore.getCachedReportNote(companyNoteKey(symbol)) }.getOrNull() == null
+        if (unread) companyNotesUnread += symbol else companyNotesUnread -= symbol
+        val trail = runCatchingNonCancellation { cacheStore.getNotesTrail(symbol) }.getOrDefault(emptyList())
+        publish(state.copy(notesTrails = state.notesTrails + (symbol to trail)))
+        return trail
+    }
+
+    /** Fills [UiState.allNotes] from the cache (every non-empty note, newest first). */
+    fun allNotes() {
+        viewModelScope.launch {
+            val notes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrDefault(emptyList())
+            publish(state.copy(allNotes = notes))
+        }
+    }
+
+    /** Loads two reports for Compare reports into [UiState.compareReports] (network, else the offline copy). */
+    fun loadCompare(reportIdA: String, reportIdB: String) {
+        publish(state.copy(compareReports = CompareReportsState(reportIdA, reportIdB)))
+        viewModelScope.launch {
+            val a = fetchReportForCompare(reportIdA)
+            val b = fetchReportForCompare(reportIdB)
+            val current = state.compareReports ?: return@launch
+            if (current.reportIdA != reportIdA || current.reportIdB != reportIdB) return@launch
+            publish(
+                state.copy(
+                    compareReports = current.copy(
+                        a = a,
+                        b = b,
+                        isLoading = false,
+                        error = if (a == null || b == null) AppMessages.REPORTS_NOT_LOADED else null
+                    )
+                )
+            )
+        }
+    }
+
+    private suspend fun fetchReportForCompare(reportId: String): DeepDiveReportView? {
+        if (state.deepDiveReport?.reportId == reportId) return state.deepDiveReport
+        var report: DeepDiveReportView? = null
+        runAuthorizedWithRefresh {
+            report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, reportId).also {
+                cacheReportExtras(it, null)
+            }
+        }
+        return report ?: runCatchingNonCancellation { cacheStore.getCachedDeepDive(reportId) }.getOrNull()
+    }
+
+    /** Compare names: each ticker's latest report (by its monitor snapshot's `reportId`) as a cached summary. */
+    fun loadCompareNames(tickers: List<String>) {
+        val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+        publish(state.copy(compareNames = CompareNamesState(symbols)))
+        viewModelScope.launch {
+            val summaries = LinkedHashMap<String, ReportSummaryView?>()
+            val errors = LinkedHashMap<String, String>()
+            for (symbol in symbols) {
+                // The open report itself when it is this name's (the report dock's "Compare with" puts the report's
+                // own ticker first, followed or not); otherwise the name's latest report (compareNamesReportId).
+                val open = state.deepDiveReport?.takeIf { it.ticker.equals(symbol, ignoreCase = true) }
+                val reportId = compareNamesReportId(symbol, state.monitorSnapshots, state.reportHistory, open?.reportId)
+                summaries[symbol] = when {
+                    reportId == null -> null
+                    open != null && open.reportId == reportId -> open.toSummaryOrNull()
+                    else -> runCatchingNonCancellation { cacheStore.getReportSummary(reportId) }.getOrNull()
+                        ?: fetchReportForCompare(reportId)?.toSummaryOrNull()
+                }
+                // The name has a report that neither the cache nor the server gave back (offline, a failed call):
+                // its column says "Couldn't load" with Try again, never "No report yet" with "Build report".
+                if (reportId != null && summaries[symbol] == null) errors[symbol] = AppMessages.LOAD_FAILED
+            }
+            if (state.compareNames?.tickers != symbols) return@launch
+            publish(state.copy(compareNames = CompareNamesState(symbols, summaries, isLoading = false, errors = errors)))
+        }
+    }
+
+    /**
+     * Search (5.26): local hits (followed names, report history and cached company names, note text) at once,
+     * then server ticker matches. A newer query cancels the older one.
+     */
+    fun search(query: String) {
+        searchJob?.cancel()
+        val q = query.trim()
+        if (q.isEmpty()) {
+            publish(state.copy(searchResults = null))
+            return
+        }
+        searchJob = viewModelScope.launch {
+            val notes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrDefault(emptyList())
+            val summaries = state.reportHistory.mapNotNull { item ->
+                runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
+            }.toMap()
+            val local = searchLocal(q, state.watchlist, state.reportHistory, summaries, notes)
+                .copy(isSearchingServer = true)
+            publish(state.copy(searchResults = local))
+            var tickers = emptyList<TickerSearchItem>()
+            runAuthorizedWithRefresh {
+                tickers = client.searchTickers(state.apiBaseUrl, requireTokens().accessToken, q)
+            }
+            if (state.searchResults?.query == local.query) {
+                publish(state.copy(searchResults = local.copy(tickers = tickers, isSearchingServer = false)))
+            }
+        }
+    }
+
+    companion object {
+        private const val LOG_TAG = "ThesisRefresh"
+        private const val PULSE_RETRY_DELAY_MS = 600L
+        private const val TICKER_SUGGEST_DEBOUNCE_MS = 250L
+        private const val MACRO_HISTORY_MIN_DAYS = 14
+        private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+        private const val RECENT_SEARCHES_MAX = 8
+        /** Reports whose missing summary [refetchMissingSummaries] reads again per history refresh. */
+        private const val SUMMARY_REFETCH_LIMIT = 10
+        private const val DEEP_DIVE_RESUME_PREFS = "thesis_deep_dive_resume"
+        private const val KEY_RESUME_JOB_ID = "job_id"
+        private const val KEY_RESUME_TICKER = "ticker"
+        private const val KEY_RESUME_STARTED_AT = "started_at_ms"
+        private const val DEEP_DIVE_POLL_INTERVAL_MS = 2_000L
+        private const val DEEP_DIVE_READY_MESSAGE = AppMessages.DEEP_DIVE_READY
+        private const val DEEP_DIVE_MAX_POLLS = 180 // 6 minutes at 2 s
+        private const val DEEP_DIVE_MAX_WAIT_MS = 6 * 60 * 1000L
     }
 }
 
@@ -2302,19 +3419,6 @@ private fun isBiometricSupported(application: Application): Boolean {
     val manager = BiometricManager.from(application.applicationContext)
     return manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
 }
-
-internal fun defaultNotificationPreferences(): List<NotificationPreferenceView> =
-    listOf(
-        NotificationPreferenceView(type = "earnings_preview", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "earnings_war_room", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "contrarian_alert", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "kill_switch", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "freshness_decay", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "morning_exception_briefing", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "weekly_digest", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "market_pulse_ready", enabled = true, quietUntil = null),
-        NotificationPreferenceView(type = "pulse_email", enabled = true, quietUntil = null)
-    )
 
 internal fun normalizeApiBaseUrl(input: String): String? {
     val trimmed = input.trim().trimEnd('/')
@@ -2352,3 +3456,24 @@ internal fun normalizeApiBaseUrl(input: String): String? {
         }
     }
 }
+
+/** [NavigatorStateStore] over the ViewModel's [SavedStateHandle] (plain strings, no parcelize). */
+private class SavedStateNavigatorStore(private val handle: SavedStateHandle) : NavigatorStateStore {
+    override fun get(key: String): String? = handle.get<String>(key)
+    override fun set(key: String, value: String?) {
+        if (value == null) handle.remove<String>(key) else handle[key] = value
+    }
+}
+
+/**
+ * [runCatching] that lets cancellation through. Inside a coroutine, plain runCatching also catches the
+ * CancellationException of a cancelled job, so the job would carry on (publish, cache) instead of stopping.
+ */
+private inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }

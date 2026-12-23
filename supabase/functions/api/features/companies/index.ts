@@ -1,0 +1,149 @@
+// Feature "companies": what the free app shows for any US company without a Deep Dive (DECISIONS D8).
+// Key numbers and filings come straight from the SEC (_lib/sec), the note is the user's own.
+import { env } from "../../../_shared/env.ts";
+import { apiError, json } from "../../../_shared/http.ts";
+import { PostgresEvaluatorStore } from "../../../_lib/evaluators/store_pg.ts";
+import { makeDeps } from "../../../_lib/evaluators/deps.ts";
+import { secClient } from "../../../_lib/sec/client.ts";
+import { type CompanyDeps, type CompanyResult, readCompany } from "../../../_lib/sec/company.ts";
+import { pgFollowStore } from "../../../_lib/sec/follows_pg.ts";
+import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
+import { type SweepDeps, sweepFilings } from "../../../_lib/sec/sweep.ts";
+import { db } from "../../../_shared/db.ts";
+import {
+  type CompanyNote,
+  deleteCompanyNote,
+  getCompanyNote,
+  listCompanyNotes,
+  saveCompanyNote,
+} from "../../../_lib/store/company_notes.ts";
+import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
+import type { FeatureModule, Route, RouteContext } from "../../router.ts";
+import { generalLimit, type Limiter, readJsonBody, validationFailed } from "../user/http.ts";
+
+export interface CompaniesDeps {
+  limit: Limiter;
+  company: (ticker: string) => Promise<CompanyResult>;
+  isSupported(ticker: string): Promise<boolean>;
+  notes: {
+    list(userId: string): Promise<CompanyNote[]>;
+    get(userId: string, ticker: string): Promise<CompanyNote | undefined>;
+    save(userId: string, ticker: string, content: string): Promise<CompanyNote>;
+    remove(userId: string, ticker: string): Promise<void>;
+  };
+  sweep: () => ReturnType<typeof sweepFilings>;
+}
+
+export const MAX_NOTE_LENGTH = 10_000;
+const DEFAULT_REFRESH_HOURS = 6;
+
+function refreshMs(): number {
+  const hours = Number(env("COMPANY_REFRESH_HOURS"));
+  return (Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_REFRESH_HOURS) * 3600_000;
+}
+
+function pgDeps(): CompaniesDeps {
+  const sec: CompanyDeps = { store: pgCompanySecStore, sec: secClient(), now: () => new Date() };
+  const sweepDeps = (): SweepDeps => ({
+    ...sec,
+    follows: pgFollowStore,
+    alerts: makeDeps(new PostgresEvaluatorStore(db)),
+    pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  return {
+    limit: generalLimit,
+    company: (ticker) => readCompany(sec, ticker, refreshMs()),
+    isSupported: isSupportedTicker,
+    notes: {
+      list: listCompanyNotes,
+      get: getCompanyNote,
+      save: saveCompanyNote,
+      remove: deleteCompanyNote,
+    },
+    sweep: () => sweepFilings(sweepDeps()),
+  };
+}
+
+const notFound = () => apiError(404, "ticker_not_found", "Thesis does not know this company.");
+const badTicker = () => validationFailed("ticker must be a valid US symbol.");
+
+export function companiesRoutes(given?: CompaniesDeps): Route[] {
+  let built: CompaniesDeps | undefined = given;
+  const deps = () => built ??= pgDeps();
+
+  const company = async ({ req, params }: RouteContext) => {
+    const limited = await deps().limit(req, "/v1/companies/:ticker");
+    if (limited) return limited;
+    const ticker = normalizeTicker(params.ticker);
+    if (!ticker) return badTicker();
+    const result = await deps().company(ticker);
+    if (result.kind === "unknown") return notFound();
+    const { row } = result;
+    return json({
+      data: {
+        ticker,
+        company_name: result.name,
+        exchange: result.exchange,
+        key_numbers: row?.keyNumbers ?? null,
+        filings: row?.filings ?? [],
+        // The SEC could not be read just now: what is shown is older, or nothing yet.
+        sec_unavailable: result.stale,
+        updated_at: row?.filingsFetchedAt ?? null,
+        source: "SEC EDGAR",
+      },
+    });
+  };
+
+  const listNotes = async ({ req, auth }: RouteContext) => {
+    const limited = await deps().limit(req, "/v1/notes");
+    if (limited) return limited;
+    return json({ data: await deps().notes.list(auth.userId!) });
+  };
+
+  const getNote = async ({ req, auth, params }: RouteContext) => {
+    const limited = await deps().limit(req, "/v1/companies/:ticker/note");
+    if (limited) return limited;
+    const ticker = normalizeTicker(params.ticker);
+    if (!ticker) return badTicker();
+    const note = await deps().notes.get(auth.userId!, ticker);
+    // No note yet is an empty note, not an error.
+    return json({ data: note ?? { ticker, content: "", updated_at: null } });
+  };
+
+  const putNote = async ({ req, auth, params }: RouteContext) => {
+    const limited = await deps().limit(req, "/v1/companies/:ticker/note");
+    if (limited) return limited;
+    const ticker = normalizeTicker(params.ticker);
+    if (!ticker) return badTicker();
+    const read = await readJsonBody(req);
+    if (!read.ok) return read.response;
+    const raw = read.body.content;
+    if (typeof raw !== "string") return validationFailed("content must be a string.");
+    const content = raw.trim();
+    if (content.length > MAX_NOTE_LENGTH) {
+      return validationFailed(`content must be at most ${MAX_NOTE_LENGTH} characters.`);
+    }
+    // Clearing a note removes it, also for a company that has since left the list.
+    if (!content) {
+      await deps().notes.remove(auth.userId!, ticker);
+      return json({ data: { ticker, content: "", updated_at: null } });
+    }
+    if (!(await deps().isSupported(ticker))) return notFound();
+    return json({ data: await deps().notes.save(auth.userId!, ticker, content) });
+  };
+
+  return [
+    { method: "GET", path: "/v1/companies/:ticker", auth: "user", handler: company },
+    { method: "GET", path: "/v1/companies/:ticker/note", auth: "user", handler: getNote },
+    { method: "PUT", path: "/v1/companies/:ticker/note", auth: "user", handler: putNote },
+    { method: "GET", path: "/v1/notes", auth: "user", handler: listNotes },
+    {
+      method: "POST",
+      path: "/internal/filings/sweep",
+      auth: "internal",
+      handler: async () => json({ status: "ok", ...(await deps().sweep()) }),
+    },
+  ];
+}
+
+export const feature: FeatureModule = { name: "companies", owner: "M1", routes: companiesRoutes() };

@@ -35,7 +35,7 @@ Optional API base URL override at build/install time:
 
 Current implementation includes:
 - Kotlin Android app shell with bottom-tab navigation (`Pulse`, `Deep Dive`, `Watchlist`, `Settings`)
-- Auth flow wiring (`register`, `verify`, `login`, `logout`, `refresh`)
+- No accounts: a hidden ID per phone with a recovery code (`data/DeviceIdentity.kt`, DECISIONS D8)
 - Product API integration for ticker search, Deep Dive job/request polling, report retrieval/history, Pulse retrieval (latest + by date), and watchlist CRUD
 - Clickable evidence link handoff from reports to browser
 - Welcome-first onboarding plus notification toggle and Android settings handoff

@@ -7,12 +7,6 @@ data class AuthTokens(
     val refreshTokenExpiresAt: String
 )
 
-data class RegisterResult(
-    val status: String,
-    val email: String?,
-    val verificationToken: String?
-)
-
 data class TickerSearchItem(
     val symbol: String,
     val companyName: String,
@@ -503,14 +497,37 @@ data class DeepDiveReportView(
     val killSwitchConditions: List<KillSwitchConditionView> = emptyList(),
     val sections: List<SectionView>,
     val filingRead: FilingReadView? = null,
-    val indicatorsRead: IndicatorsReadView? = null
+    val indicatorsRead: IndicatorsReadView? = null,
+    /**
+     * The report's SEC fact pack (`fact_pack`, Deep Dive 2.0): the numbers the server-rendered page draws. When it is
+     * there, every screen reads the report's period, filing and figures from it (phone test D-01, T-04).
+     */
+    val factPack: ReportFactPackView? = null
+)
+
+/** The filing a fact pack was built from: "10-K", period "2026-FY" (the period format the app reads everywhere). */
+data class FactPackFilingView(
+    val form: String,
+    /** "2026-FY" or "2026-Q1": the job fingerprint's period label. */
+    val period: String,
+    val fiscalYear: Int?,
+    val filingDate: String?,
+    val periodEnd: String?
+)
+
+/** What the app reads from `report.fact_pack`: the latest filing and the annual rows (oldest first). */
+data class ReportFactPackView(
+    val latestFiling: FactPackFilingView?,
+    val annual: List<FinancialHistoryRowView>
 )
 
 data class PulseReportView(
     val reportId: String,
     val generatedAt: String,
     val sections: List<SectionView>,
-    val cycleEnd: String? = null
+    val cycleEnd: String? = null,
+    /** Structured `market_tape` (levels, changes, family); null when the issue has none. */
+    val tape: MarketTapeView? = null
 )
 
 data class WarRoomPhaseView(
@@ -586,7 +603,7 @@ data class AlertLedgerItemView(
     val route: String,
     val title: String,
     val body: String,
-    // Full "what changed" text (Pro). detailLocked = the server withheld it for a Free user.
+    // Full "what changed" text. detailLocked = the server withheld it.
     val detailBody: String? = null,
     val detailLocked: Boolean = false,
     val reasonCode: String,
@@ -712,9 +729,6 @@ data class LastViewedReport(
 
 data class UserProfileView(
     val userId: String,
-    val email: String,
-    val tier: String,
-    val billingPeriodEnd: String?,
     val watchlistLimit: Int,
     val dailyDeepDiveLimit: Int,
     val deepDivesRemainingToday: Int
@@ -724,13 +738,6 @@ data class NotificationPreferenceView(
     val type: String,
     val enabled: Boolean,
     val quietUntil: String? = null
-)
-
-data class SubscriptionOfferView(
-    val packageType: String,
-    val identifier: String,
-    val title: String,
-    val price: String = ""
 )
 
 data class HoldingsImportRowErrorView(

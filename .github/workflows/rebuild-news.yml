@@ -5,7 +5,7 @@ name: rebuild-news
 # The daily Pulse step reads its window back from that store, so an issue is not hostage to one fetch at 06:30.
 # Three runs on weekdays, in UTC: about 11:15, 15:45 and 20:15 New York in winter (one hour later in summer).
 # Each run is about one minute and needs no packages. A run is safe to repeat: rows are keyed by the link.
-# Schedules run from the default branch only, so this starts when the rebuild workflows reach main.
+# Schedules run from the default branch (main) only.
 # Secrets reach only the step that calls the api, through env. Nothing here prints them.
 on:
   schedule:
@@ -30,7 +30,7 @@ jobs:
       # Fixture data unless the owner sets the repository variable THESIS_DATA_LIVE to "true".
       # In fixture mode the step fetches and stores nothing.
       DATA_OPENBB_FIXTURE_MODE: ${{ vars.THESIS_DATA_LIVE == 'true' && 'false' || 'true' }}
-      SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || vars.SEC_USER_AGENT }}
       # "false" leaves the publisher headline feeds out and keeps the official sources.
       NEWS_PUBLISHER_HEADLINES: ${{ vars.NEWS_PUBLISHER_HEADLINES || 'true' }}
       MARKET_PULSE_TICKERS: ${{ vars.MARKET_PULSE_TICKERS }}
@@ -41,9 +41,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # GitHub runs schedules from the default branch (main), but the jobs' code is on rebuild until the
-          # cutover (audit W1). M5 changes this to main at the cutover.
-          ref: rebuild
+          # Schedules run from main; a run started by hand on another branch also uses main's code.
+          ref: main
           persist-credentials: false
 
       - name: Check secrets
