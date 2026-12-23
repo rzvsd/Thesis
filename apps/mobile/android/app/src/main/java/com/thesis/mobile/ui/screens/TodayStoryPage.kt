@@ -251,6 +251,9 @@ private fun Modifier.between(insets: StoryInsets): Modifier = layout { measurabl
     layout(placeable.width, placeable.height + taken) { placeable.place(0, insets.top) }
 }
 
+/** A headline this much smaller looks the same, and may save a line that would hold a single word. */
+private val Tighter = floatArrayOf(0.98f, 0.96f, 0.94f)
+
 /** The headline's style, smaller when its longest word would not fit: a name is never broken in two. */
 @Composable
 private fun fittingHeadline(text: String, room: StoryRoom): TextStyle {
@@ -261,7 +264,10 @@ private fun fittingHeadline(text: String, room: StoryRoom): TextStyle {
         val longest = measurer.measure(text, style).multiParagraph.minIntrinsicWidth
         // A hair less than the room, or rounding would still break the word.
         val width = with(density) { room.text.toPx() } * 0.98f
-        if (longest <= width) style else TodayStoryType.scaled(style, width / longest)
+        val fitting = if (longest <= width) style else TodayStoryType.scaled(style, width / longest)
+        fun lines(by: Float) = measurer.measure(text, TodayStoryType.scaled(fitting, by), constraints = Constraints(maxWidth = width.roundToInt())).lineCount
+        val lines = lines(1f)
+        TodayStoryType.scaled(fitting, Tighter.firstOrNull { lines(it) < lines } ?: 1f)
     }
 }
 

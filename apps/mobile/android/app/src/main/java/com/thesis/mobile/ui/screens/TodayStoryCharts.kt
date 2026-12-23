@@ -98,7 +98,6 @@ internal fun CacheDrawScope.orbit(bodies: List<OrbitBody>, measurer: TextMeasure
             }
         }
         drawCircle(line, dot, centre)
-        erase(Rect(centre.x - today.size.width / 2f, centre.y + dot + gap, centre.x + today.size.width / 2f, centre.y + dot + gap + today.size.height), 1f)
         drawText(today, line, Offset(centre.x - today.size.width / 2f, centre.y + dot + gap))
         all.forEachIndexed { i, b ->
             val shown = artPart(t * 3f - i * 0.3f)
