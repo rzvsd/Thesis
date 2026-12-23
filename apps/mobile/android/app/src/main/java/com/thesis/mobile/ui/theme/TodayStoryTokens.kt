@@ -57,7 +57,7 @@ object TodayStoryColors {
     val ahead = StoryLook(Color(0xFF241129), Color(0xFF754180))
     val done = StoryLook(Color(0xFF0B2A22), Color(0xFF17786B))
 
-    /** A company's page, in the order of [TodayColors.cards]. Its foot is also the colour of its disc. */
+    /** A company's page, in the order of [TodayCardTokens.tones]. Its foot is also the colour of its disc. */
     private val cards = listOf(
         StoryLook(Color(0xFF4E1D12), Color(0xFF96422A)),
         StoryLook(Color(0xFF102B4C), Color(0xFF28609B)),

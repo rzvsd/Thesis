@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,8 +18,11 @@ class TodayColorsTest {
         assertTrue("$name is ${ratio(ink, fill)}:1", ratio(ink, fill) >= 4.5f)
 
     @Test
-    fun inksReadOnTheirFills() = with(TodayColors) {
-        (cards + storyDates).forEachIndexed { i, it -> reads("fill $i", it.ink, it.fill) }
+    fun inksReadOnTheirFills() {
+        listOf(TodayColors.storyOnDark, TodayColors.storyOnPaper).forEach { reads("story button", it.ink, it.fill) }
+        TodayCardTokens.tones.forEachIndexed { i, tones ->
+            listOf(tones.light, tones.deep).forEach { reads("card $i", TodayCardTokens.inkSoft.compositeOver(it), it) }
+        }
     }
 
     @Test

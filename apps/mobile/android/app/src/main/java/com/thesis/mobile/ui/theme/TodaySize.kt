@@ -6,15 +6,6 @@ import androidx.compose.ui.unit.dp
 
 /** Measures that only Today and its calendar use; everything shared comes from [ThesisSpace]. */
 object TodaySize {
-    // ---- Company cards
-    val cardCorner: Dp = 22.dp
-    /** How far a card lies over the foot of the one before it. */
-    val cardOverlap: Dp = 20.dp
-    val cardMin: Dp = 76.dp
-    val cardSide: Dp = 18.dp
-    val cardCountMax: Dp = 130.dp
-    val salesBar: Dp = 24.dp
-
     // ---- Calendar
     val dayColumn: Dp = 46.dp
     val laneGap: Dp = 6.dp
@@ -26,14 +17,6 @@ object TodaySize {
 
     // ---- Figures
     val column: Dp = 84.dp
-    val columnTall: Dp = 170.dp
     val columnRadius: Dp = 8.dp
     val columnShape: RoundedCornerShape = RoundedCornerShape(topStart = columnRadius, topEnd = columnRadius)
-    val barEnd: RoundedCornerShape = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)
-
-    /** The outline of a company card at its place in the stack. */
-    fun card(last: Boolean): RoundedCornerShape {
-        val foot = if (last) cardCorner else 0.dp
-        return RoundedCornerShape(cardCorner, cardCorner, foot, foot)
-    }
 }

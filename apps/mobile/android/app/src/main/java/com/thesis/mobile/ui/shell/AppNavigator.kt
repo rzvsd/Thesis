@@ -220,11 +220,13 @@ class AppNavigator(private val store: NavigatorStateStore? = null) {
     }
 
     /**
-     * A detail that grows from its list row (4.5 container transform): Name and a report. A Pulse issue is a cover
-     * screen (its HeroBand would grow out of a light row, the flash 2.7 rules out), so it keeps the shared axis.
+     * A detail that grows from its list row (4.5 container transform): Name and a report; and Today's story, which
+     * opens out of its button. A Pulse issue is a cover screen (its HeroBand would grow out of a light row, the flash
+     * 2.7 rules out), so it keeps the shared axis.
      */
     private val Destination.growsFromRow: Boolean
-        get() = this is Destination.Name || this is Destination.Report || this is Destination.ReportClassic
+        get() = this is Destination.Name || this is Destination.Report || this is Destination.ReportClassic ||
+            this == Destination.TodayStory
 
     /** Opens [destination] on the modal stack (You, Paywall, Search). */
     fun openModal(destination: Destination): NavEntry {

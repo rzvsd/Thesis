@@ -77,7 +77,11 @@ import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
 import com.thesis.mobile.ui.shell.pulseEntryNeedsLoad
+import com.thesis.mobile.ui.today.TodayGuess
+import com.thesis.mobile.ui.today.TodayMemory
+import com.thesis.mobile.ui.today.TodayRecord
 import com.thesis.mobile.ui.today.TodayReminders
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.json.JSONObject
@@ -200,6 +204,7 @@ class MainViewModel(
     private var todayJob: Job? = null
     private var todayGeneration = 0
     private val todayStore by lazy { TodayStore(getApplication<Application>()) }
+    private var todayRecord = TodayRecord()
 
     init {
         val tokens = state.tokens
@@ -234,6 +239,7 @@ class MainViewModel(
 
     /** Saves [tokens] and loads the whole app with them. [replaceBackup]: the person typed this code themselves. */
     private fun startSession(tokens: AuthTokens, replaceBackup: Boolean = false) {
+        todayRecord = todayStore.loadRecord().come(Instant.now())
         sessionStore.saveTokens(tokens)
         sessionStore.setHasSeenWelcome(true)
         publish(
@@ -245,6 +251,7 @@ class MainViewModel(
                 reportOpenedAtMs = sessionStore.getReportOpens(),
                 today = todayStore.loadPage(),
                 todayReminders = TodayReminders.shown(todayStore.loadReminders(), LocalDate.now()),
+                todayMemory = todayRecord.memory,
                 pulseError = null,
                 deepDiveError = null
             )
@@ -1776,6 +1783,7 @@ class MainViewModel(
                         if (part == null) {
                             todayStore.savePage(json)
                             followReminders(view)
+                            keepToday { record -> record.change { it.follow(view) } }
                         }
                     }
                 }
@@ -1801,6 +1809,29 @@ class MainViewModel(
             next.filter { it !in saved }.forEach { DateReminders.schedule(context, it) }
         }
         publish(state.copy(todayReminders = TodayReminders.shown(next, LocalDate.now())))
+    }
+
+    /** Changes what the phone remembers for Today, saves it and shows it. */
+    private fun keepToday(change: (TodayRecord) -> TodayRecord) {
+        val next = change(todayRecord)
+        if (next == todayRecord) return
+        todayRecord = next
+        todayStore.saveRecord(next)
+        publish(state.copy(todayMemory = next.memory))
+    }
+
+    override fun onGuess(guess: TodayGuess) = keepToday { record -> record.change { it.with(guess) } }
+
+    override fun onSalesSeen(ticker: String, quarterEnd: LocalDate) =
+        keepToday { record -> record.change { it.salesSeen(ticker, quarterEnd, LocalDate.now()) } }
+
+    /** The app comes on screen, or leaves it: with Today in front, that starts or ends a visit to Today. */
+    fun onAppShown() {
+        if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.come(Instant.now()) }
+    }
+
+    fun onAppHidden() {
+        if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.leave(state.today, Instant.now()) }
     }
 
     override fun onRefreshToday() = refreshToday()
@@ -2261,6 +2292,7 @@ class MainViewModel(
         cacheStore.clearAll()
         todayJob?.cancel()
         todayStore.clear()
+        todayRecord = TodayRecord()
         DateReminders.cancelAll(getApplication<Application>())
         sessionStore.clearLastViewedReport()
         sessionStore.clearReportOpens()
@@ -2307,6 +2339,7 @@ class MainViewModel(
                 today = null,
                 todayFailed = false,
                 todayReminders = emptySet(),
+                todayMemory = TodayMemory(),
                 pulseReport = null,
                 pulseLoadedFromCache = false,
                 pulseError = null,
@@ -2602,11 +2635,13 @@ class MainViewModel(
         }
     }
 
-    /** Leaving Names or Inbox moves its "since your last visit" marker (client-only, SessionStore). */
+    /** Leaving Names or Inbox moves its "since your last visit" marker, and Today's visits run by it (client-only). */
     private fun noteTabLeft(from: ShellTab, to: ShellTab) {
         if (from == to) return
+        if (to == ShellTab.Today) keepToday { it.come(Instant.now()) }
         val now = System.currentTimeMillis()
         when (from) {
+            ShellTab.Today -> keepToday { it.leave(state.today, Instant.now()) }
             ShellTab.Inbox -> {
                 sessionStore.saveLastInboxVisitAtMs(now)
                 publish(state.copy(lastInboxVisitAtMs = now))

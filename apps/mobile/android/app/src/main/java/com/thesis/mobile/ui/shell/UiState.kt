@@ -35,6 +35,7 @@ import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.SetupState
+import com.thesis.mobile.ui.today.TodayMemory
 
 /**
  * Everything the logged-in app renders. One immutable value published by `MainViewModel`; navigation state is
@@ -100,6 +101,8 @@ data class UiState(
     val todayFailed: Boolean = false,
     /** Ids of the dates this phone reminds of. */
     val todayReminders: Set<String> = emptySet(),
+    /** What this phone remembers for Today: your last visit, the sales you have seen, your guesses. */
+    val todayMemory: TodayMemory = TodayMemory(),
     val pulseReport: PulseReportView? = null,
     val pulseLoadedFromCache: Boolean = false,
     val pulseError: String? = null,

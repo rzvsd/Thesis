@@ -33,9 +33,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.thesis.mobile.ui.components.TopBarInsets
 import com.thesis.mobile.ui.components.pageBackground
 import com.thesis.mobile.ui.motion.ThesisMotion
+import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.platform.RenderFlags
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
+import com.thesis.mobile.ui.theme.TodayColors
+import com.thesis.mobile.ui.theme.TodayStoryColors
 import com.thesis.mobile.ui.theme.heroOf
 
 /*
@@ -504,10 +507,13 @@ private fun OpaqueEntry(
             .onGloballyPositioned { origin = it.positionInWindow() }
             .backPreview(env.backPreview, entry.entryId, env.backShiftPx, env.reducedMotion)
             .pageBackground(palette, origin = { origin })
-            // A page in a container transform starts as the row's `surface` over its background (4.5).
+            // A page in a container transform starts as the row's `surface` over its background (4.5); Today's story
+            // starts as the gold of its button over its own dark.
             .drawBehind {
                 val veil = surfaceVeil()
-                if (veil > 0f) drawRect(palette.surface, alpha = veil)
+                if (veil <= 0f) return@drawBehind
+                if (entry.destination == Destination.TodayStory) drawRect(TodayStoryColors.frame)
+                drawRect(if (entry.destination == Destination.TodayStory) TodayColors.story(palette).fill else palette.surface, alpha = veil)
             }
             .pointerInput(Unit) {
                 awaitPointerEventScope {

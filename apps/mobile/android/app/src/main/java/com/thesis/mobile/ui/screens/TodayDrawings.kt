@@ -27,7 +27,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.thesis.mobile.ui.theme.TodayStoryColors
 import com.thesis.mobile.ui.theme.TodayStoryType
-import com.thesis.mobile.ui.today.SealSpec
 import com.thesis.mobile.ui.today.StoryArt
 import kotlin.math.min
 import kotlin.math.pow
@@ -139,8 +138,8 @@ private class Boat(val hull: Path, val main: Path, val fore: Path)
 /** A small boat under sail; the origin is on the water line, under its mast. */
 private fun boat(u: Float) = Boat(
     hull = Path().apply { moveTo(-44f * u, -2f * u); lineTo(38f * u, -2f * u); lineTo(24f * u, 14f * u); lineTo(-32f * u, 14f * u); close() },
-    main = Path().apply { moveTo(0f, -78f * u); quadraticBezierTo(-34f * u, -36f * u, -38f * u, -8f * u); lineTo(0f, -8f * u); close() },
-    fore = Path().apply { moveTo(5f * u, -64f * u); quadraticBezierTo(26f * u, -32f * u, 28f * u, -8f * u); lineTo(5f * u, -8f * u); close() },
+    main = Path().apply { moveTo(0f, -78f * u); quadraticTo(-34f * u, -36f * u, -38f * u, -8f * u); lineTo(0f, -8f * u); close() },
+    fore = Path().apply { moveTo(5f * u, -64f * u); quadraticTo(26f * u, -32f * u, 28f * u, -8f * u); lineTo(5f * u, -8f * u); close() },
 )
 
 // ---- A company's seal
@@ -204,7 +203,6 @@ private fun hatch(box: Rect, u: Float) = Path().apply {
 // ---- The end
 
 private const val DONE = 280f
-private val QuietSeal = SealSpec(listOf(3.0, 5.0, 4.0, 6.0, 5.0, 7.0, 6.0, 8.0), petals = 8)
 
 private fun CacheDrawScope.done(r: Rect, drawn: () -> Float): DrawResult {
     val across = min(DONE * density, min(r.width, r.height))
@@ -216,7 +214,7 @@ private fun CacheDrawScope.done(r: Rect, drawn: () -> Float): DrawResult {
         val t = drawn()
         val c = r.center
         rotate(Math.toDegrees((1f - artEase(t)) * -0.9).toFloat(), c) {
-            drawSeal(QuietSeal, c, across, gold, alpha = 0.85f, turn = t, edge = SealEdge.New(artEase(t)))
+            drawSeal(PageSeal, c, across, gold, alpha = 0.85f, turn = t, edge = SealEdge.New(artEase(t)))
         }
         drawCircle(TodayStoryColors.hub, 44f * u * artEase(t * 3f - 1.2f), c)
         val e = artPart(t * 2.4f - 1.3f) * 2.6f

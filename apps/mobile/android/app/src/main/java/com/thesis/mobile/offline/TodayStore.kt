@@ -4,11 +4,12 @@ import android.content.Context
 import com.thesis.mobile.model.TodayParser
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
+import com.thesis.mobile.ui.today.TodayRecord
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** What this phone keeps for the Today page: the last answer of the server, and the dates to remind of. */
+/** What this phone keeps for the Today page: the last answer of the server, the dates to remind of, your visits and guesses. */
 class TodayStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("thesis_today", Context.MODE_PRIVATE)
 
@@ -32,10 +33,16 @@ class TodayStore(context: Context) {
         }
     }.getOrDefault(emptyList())
 
+    fun saveRecord(record: TodayRecord) = prefs.edit().putString(KEY_RECORD, record.toJson().toString()).apply()
+
+    fun loadRecord(): TodayRecord =
+        prefs.getString(KEY_RECORD, null)?.let { raw -> runCatching { TodayRecord.fromJson(JSONObject(raw)) }.getOrNull() } ?: TodayRecord()
+
     fun clear() = prefs.edit().clear().apply()
 
     private companion object {
         const val KEY_PAGE = "page"
         const val KEY_REMINDERS = "reminders"
+        const val KEY_RECORD = "record"
     }
 }

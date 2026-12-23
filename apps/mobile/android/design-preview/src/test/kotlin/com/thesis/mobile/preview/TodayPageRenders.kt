@@ -26,6 +26,12 @@ class TodayPageRenders {
 
     @Test fun page() { renderScreen("page-today") { TodayPagePreview() } }
     @Test fun pageFull() { renderScreen("page-today-full", heightDp = full, glow = false) { TodayPagePreview(TodayPageFixtures.quiet) } }
+    @Test fun pageResultsFull() {
+        renderScreen("page-today-results-full", heightDp = full, glow = false) {
+            TodayPagePreview(TodayPageFixtures.results, memory = TodayPageFixtures.resultsMemory, clock = TodayPageFixtures.resultsClock)
+        }
+    }
+    @Test fun pageNarrow() { renderScreen("page-today-360", widthDp = narrow, themes = dark) { TodayPagePreview() } }
     @Test fun pageEmpty() { renderScreen("page-today-no-companies") { TodayPagePreview(TodayPageFixtures.noCompanies) } }
     @Test fun pageLoading() { renderScreen("page-today-loading") { TodayPagePreview(null, refreshing = true) } }
     @Test fun pageError() { renderScreen("page-today-error") { TodayPagePreview(null, failed = true) } }

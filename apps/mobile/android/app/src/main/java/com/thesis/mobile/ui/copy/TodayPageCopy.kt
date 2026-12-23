@@ -56,18 +56,12 @@ object TodayPageCopy {
     fun newsOn(day: String) = "News on $day"
     const val NOTHING_NEW = "Nothing new"
     const val CARD_READING = "Reading its filings"
-    const val NEXT_RESULTS = "next results"
-    fun daysToResults(days: Long) = if (days == 1L) "day to results" else "days to results"
     const val TODAY = "Today"
     const val RESULTS_DUE = "results"
     fun nothingSince(day: String) = "Nothing new since its last results on $day."
     const val NOTHING_THIS_WEEK = "It has not published anything new this week."
     fun kept(money: String) = "It kept $money of its latest sales as profit."
     fun lost(money: String) = "It lost $money in its latest report."
-    const val SALES_QUARTER = "Sales in one quarter"
-    const val SALES_YEAR = "Sales in one year"
-    const val YEAR_AGO = "A year ago"
-    const val LATEST = "Latest"
     fun next(day: String, confirmed: Boolean) =
         if (confirmed) "Next results: $day. The company has confirmed it."
         else "Next results: around $day. The company has not confirmed it yet."
@@ -77,7 +71,6 @@ object TodayPageCopy {
     fun seeAll(n: Int) = "See all $n in Names"
 
     // ---- Dates
-    const val NEXT_TWO_WEEKS = "Next two weeks"
     const val OPEN_CALENDAR = "Open the full calendar"
     const val CALENDAR = "Calendar"
     const val LANE_COMPANIES = "Companies"
@@ -95,6 +88,10 @@ object TodayPageCopy {
     fun busiestWeek(yours: Boolean, monday: String) = "${if (yours) "Your" else "The"} busiest week starts $monday."
     fun busiestDays(yours: Boolean, days: String) = "${if (yours) "Your" else "The"} busiest days are $days."
     fun busiestDay(yours: Boolean, day: String) = "${if (yours) "Your" else "The"} busiest day is $day."
+    /** What a tap on the bars of the busiest days does, for a screen reader. */
+    const val SHOW_DAYS = "Show these days in the landscape"
+    /** "The Fed, Apple and jobs." */
+    fun sentence(names: String) = names.replaceFirstChar { it.uppercase() } + "."
     const val REMIND = "Remind me"
     const val REMINDED = "Reminder set"
     fun reminderHow(day: String) = "You get a message on $day, around 08:00."

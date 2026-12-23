@@ -27,6 +27,9 @@ internal sealed interface SealEdge {
     data class New(val share: Float) : SealEdge
 }
 
+/** The page's own seal: under its last line, and at the end of the story. */
+internal val PageSeal = SealSpec(listOf(14.0, 22.0, 18.0, 28.0, 24.0, 34.0, 30.0, 42.0), petals = 8)
+
 /**
  * Draws [seal] centred at [center], [diameter] px wide, in [color]. [turn] 0 to 1 cuts its rings one after another.
  * One ring for each quarter: the faster sales grew, the deeper its waves; a quarter without a number has no ring.

@@ -2,6 +2,7 @@ package com.thesis.mobile.preview.fixtures
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import com.thesis.mobile.model.TodayParser
@@ -196,7 +197,7 @@ fun TodayPagePreview(
     onOpenName: (String) -> Unit = {},
     onAddName: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
-    onOpenStory: () -> Unit = {},
+    onOpenStory: (Rect?) -> Unit = {},
     onSetReminder: (TodayReminder, Boolean) -> Unit = { _, _ -> },
     memory: TodayMemory = TodayPageFixtures.memory,
     onGuess: (TodayGuess) -> Unit = {},

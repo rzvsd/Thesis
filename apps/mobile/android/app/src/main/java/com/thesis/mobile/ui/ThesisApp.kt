@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.thesis.mobile.BuildConfig
@@ -81,6 +82,12 @@ fun ThesisApp(
     DisposableEffect(mainViewModel) {
         mainViewModel.observe { state -> uiState = state }
         onDispose {}
+    }
+
+    // A visit to Today ends when the app leaves the screen ("since you last looked").
+    LifecycleStartEffect(mainViewModel) {
+        mainViewModel.onAppShown()
+        onStopOrDispose { mainViewModel.onAppHidden() }
     }
 
     // Notifications, App Links and shortcuts: routed once a session exists (DeepLinkRouter, 5.5).

@@ -65,28 +65,57 @@ class TodayPageTest {
         ).letter()
         assertEquals("Apple’s results are out.", letter.headline)
         assertEquals(LetterMood.Results, letter.mood)
-        assertTrue(letter.text(), letter.text().startsWith("Apple published its latest results yesterday. NVIDIA published news today."))
+        assertTrue(letter.text(), letter.text().startsWith("Apple published its latest results, yesterday at 23:30. NVIDIA published news, today at 17:00."))
     }
 
     @Test
-    fun aQuietDayNamesTheNextDates() {
-        val letter = page(
-            view(listOf(company("AAPL", "Apple", "2027-01-28")), listOf(event("Fed", "economy", "2026-12-30", ""","at":"2026-12-30T19:00:00Z""""))),
-        ).letter()
+    fun aQuietDayNamesTheNextResults() {
+        val fed = event("Fed", "economy", "2026-12-30", ""","at":"2026-12-30T19:00:00Z"""")
+        val letter = page(view(listOf(company("AAPL", "Apple", "2027-01-28")), listOf(fed))).letter()
         assertEquals(TodayPageCopy.QUIET_DAY, letter.headline)
         assertEquals(
-            "Your company has not published anything new this week. The next date to know is Wednesday 30 December: Fed title. " +
-                "Then Apple should show its results around Thursday 28 January.",
+            "Your company has not published anything new this week. The next results should be those of Apple, in about 37 days.",
             letter.text(),
         )
+        assertEquals("AAPL", letter.dates.single { it.ticker != null }.ticker)
+    }
+
+    @Test
+    fun withoutAResultsDateItNamesTheNextDate() {
+        val fed = event("Fed", "economy", "2026-12-30", ""","at":"2026-12-30T19:00:00Z"""")
+        val letter = page(view(listOf(company("AAPL", "Apple")), listOf(fed))).letter()
+        assertTrue(letter.text(), letter.text().endsWith("The next date to know is Wednesday 30 December: Fed title."))
         assertEquals("Fed", letter.dates.single { it.eventId != null }.eventId)
     }
 
     @Test
-    fun aDateLaterTodayLeadsAndIsGoneOnceItPasses() {
-        val v = view(listOf(company("AAPL", "Apple")), listOf(event("Fed", "economy", "2026-12-22", ""","at":"2026-12-22T19:00:00Z"""")))
+    fun aBigDateLaterTodayLeadsAndIsGoneOnceItPasses() {
+        fun fed(weight: Double) = event("Fed", "economy", "2026-12-22", ""","at":"2026-12-22T19:00:00Z","weight":$weight""")
+        val v = view(listOf(company("AAPL", "Apple")), listOf(fed(1.0)))
         assertEquals("Today: Fed title.", page(v).letter().headline)
         assertEquals(TodayPageCopy.QUIET_DAY, page(v, Instant.parse("2026-12-22T19:01:00Z")).letter().headline)
+        // A small one is only in the text and the landscape.
+        val small = page(view(listOf(company("AAPL", "Apple")), listOf(fed(0.5)))).letter()
+        assertEquals(TodayPageCopy.QUIET_DAY, small.headline)
+        assertTrue(small.text(), small.text().endsWith("Later today, at 21:00: Fed title."))
+    }
+
+    @Test
+    fun theLastLineSaysWhatIsStillToCome() {
+        val v = view(events = listOf(event("Fed", "economy", "2026-12-22", ""","at":"2026-12-22T19:00:00Z"""")))
+        assertEquals("Later today: Fed title, 21:00.", page(v).ending())
+        assertEquals(TodayPageCopy.THAT_IS_ALL, page(v, Instant.parse("2026-12-22T19:01:00Z")).ending())
+    }
+
+    @Test
+    fun theMarketLineIsInTheReadersTime() {
+        fun at(moment: String) = page(view(), Instant.parse(moment)).market()
+        assertEquals("US market opens at 16:30", at("2026-12-22T08:00:00Z"))
+        assertEquals("US market open until 23:00", at("2026-12-22T18:00:00Z"))
+        assertEquals(TodayPageCopy.MARKET_CLOSED_TODAY, at("2026-12-22T21:30:00Z"))
+        // It closes three hours early on 24 December, and stays closed on Christmas Day.
+        assertEquals("US market open until 20:00", at("2026-12-24T16:00:00Z"))
+        assertEquals(TodayPageCopy.MARKET_CLOSED, at("2026-12-25T16:00:00Z"))
     }
 
     // ---- Days and calendar
@@ -123,13 +152,41 @@ class TodayPageTest {
         assertEquals("18 to 22 January", p.whenLong(p.event("Davos")!!))
     }
 
+    @Test
+    fun aLateEventIsNeverOverBeforeItBegins() {
+        // 14:00 in New York on the second day; for a reader far to the east that is already the day after its last one.
+        val fed = event("Fed", "economy", "2027-01-26", ""","end":"2027-01-27","at":"2027-01-27T19:00:00Z"""")
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val read = view(events = listOf(fed)).events.single()
+        assertEquals(LocalDate.of(2027, 1, 28), read.firstDay(tokyo))
+        assertEquals(read.firstDay(tokyo), read.lastDay(tokyo))
+    }
+
+    @Test
+    fun theBusiestDaysAreYoursWhenACompanyIsInThem() {
+        val events = listOf(
+            event("results:MSFT", "company", "2027-01-27", ""","weight":0.95,"tag":"Microsoft""""),
+            event("Fed", "economy", "2027-01-27", ""","weight":1.0,"tag":"Fed""""),
+            event("results:AAPL", "company", "2027-01-28", ""","weight":0.95,"tag":"Apple""""),
+            event("Jobs", "economy", "2027-01-08", ""","weight":0.85,"tag":"Jobs""""),
+        )
+        val busy = page(view(events = events)).busyWeek()!!
+        assertEquals("Your busiest days are 27 and 28 January.", busy.title)
+        assertEquals("Microsoft, Apple and the Fed", busy.names)
+        assertEquals(LocalDate.of(2027, 1, 27), busy.first)
+        assertEquals(1f, busy.share(busy.days[2]))
+        assertEquals(0f, busy.share(busy.days[0]))
+        assertEquals("The busiest day is 8 January.", page(view(events = listOf(events.last()))).busyWeek()!!.title)
+        assertNull(page(view()).busyWeek())
+    }
+
     // ---- Cards
 
     @Test
     fun aCardCountsTheDaysToResults() {
         val cards = page(view(listOf(company("AAPL", "Apple", "2027-01-28"), company("JPM", "JPMorgan", "2027-01-14", confirmed = true), company("NEW", "New", pending = true)))).cards()
         assertEquals(listOf("JPMorgan", "Apple", "New"), cards.map { it.name })
-        assertEquals("23" to "days to results", cards[0].count to cards[0].countCaption)
+        assertEquals("23" to "days", cards[0].count to cards[0].countCaption)
         assertTrue(cards[0].next, cards[0].next.endsWith("The company has confirmed it."))
         assertNull(cards[2].count)
         assertEquals("results:JPM", cards[0].reminder?.id)

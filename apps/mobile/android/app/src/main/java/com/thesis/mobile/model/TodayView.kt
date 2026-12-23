@@ -111,7 +111,8 @@ data class TodayEventView(
     /** The first day in the reader's own time zone. */
     fun firstDay(zone: ZoneId): LocalDate = at?.atZone(zone)?.toLocalDate() ?: start
 
-    fun lastDay(zone: ZoneId): LocalDate = end ?: firstDay(zone)
+    /** Never before [firstDay]: an evening in New York can be the next day here. */
+    fun lastDay(zone: ZoneId): LocalDate = firstDay(zone).let { first -> end?.coerceAtLeast(first) ?: first }
 }
 
 data class TodayFigures(val title: String, val rows: List<TodayFigure>)

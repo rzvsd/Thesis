@@ -215,11 +215,10 @@ internal fun ColumnScope.TodayDateDetail(
 
 /** Columns side by side whose heights follow their values: "4.00%" before, "4.25%" after. A guess is an outline. */
 @Composable
-internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, value: Color, tall: Boolean = false) {
+internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, value: Color) {
     // The columns start below the smallest value: from zero, 4.00% and 4.25% would look the same.
     val max = figures.rows.maxOf { it.value }
     val min = figures.rows.minOf { it.value }
-    val top = if (tall) TodaySize.columnTall else TodaySize.column
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
         Text(figures.title, style = ThesisType.rowTitle, color = value)
         Row(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s), verticalAlignment = Alignment.Bottom) {
@@ -233,7 +232,7 @@ internal fun FigureColumns(figures: TodayFigures, bar: Color, label: Color, valu
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(top * (LOWEST_COLUMN + (1f - LOWEST_COLUMN) * share))
+                            .height(TodaySize.column * (LOWEST_COLUMN + (1f - LOWEST_COLUMN) * share))
                             .then(if (row.guess) Modifier.dashedBorder(bar, TodaySize.columnRadius) else Modifier.clip(TodaySize.columnShape).background(bar))
                     )
                 }

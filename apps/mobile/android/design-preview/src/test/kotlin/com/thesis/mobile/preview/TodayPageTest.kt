@@ -9,29 +9,38 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.thesis.mobile.model.TodayNewsView
 import com.thesis.mobile.preview.fixtures.TodayCalendarPreview
 import com.thesis.mobile.preview.fixtures.TodayPageFixtures
 import com.thesis.mobile.preview.fixtures.TodayPagePreview
 import com.thesis.mobile.ui.copy.KitCopy
+import com.thesis.mobile.ui.copy.TodayLandCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
+import java.time.Duration
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -52,38 +61,74 @@ class TodayPageTest {
         }
     }
 
+    private fun card(name: String) = hasContentDescription(name, substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+
+    /** Taps the link [tag] in the letter's sentence. */
+    private fun tapInLetter(tag: String) {
+        val letter = rule.onNode(SemanticsMatcher("has the link $tag") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.links().any { it.tag == tag } }
+        }).fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        rule.runOnIdle { letter.links().first { it.tag == tag }.let { it.linkInteractionListener!!.onClick(it) } }
+        rule.waitForIdle()
+    }
+
+    private fun AnnotatedString.links() = getLinkAnnotations(0, length).map { it.item }.filterIsInstance<LinkAnnotation.Clickable>()
+
     @Test
-    fun theFreshestCompanyLeadsAndItsCardOpens() {
-        var opened: String? = null
-        set { TodayPagePreview(onOpenName = { opened = it }) }
+    fun theHeadlineIsWholeAndEveryTargetIsLargeEnough() {
+        set { TodayPagePreview() }
         // Links inside the letter's sentence are as tall as their line (they carry no role); the rest is 48 dp.
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Role)).assertAllTouchTargetsAtLeast()
         rule.onNodeWithText("NVIDIA has news.").assertIsHeading()
-        val open = TodayPageCopy.open("NVIDIA")
-        rule.onNodeWithText(open).assertDoesNotExist()
-        rule.onNodeWithText(TodayPageCopy.NEWS_TODAY, substring = true).assertRole(Role.Button).performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText(open).performClick()
-        assertEquals("NVDA", opened)
+        rule.onNodeWithText("US market opens at 16:30").assertExists()
     }
 
     @Test
-    fun theLettersWordsOpenACompanyAndADate() {
+    fun aCompanyInTheLetterOpensItsCard() {
         var opened: String? = null
         set { TodayPagePreview(onOpenName = { opened = it }) }
-        val letter = rule.onNodeWithText("published news today", substring = true)
-            .fetchSemanticsNode().config[SemanticsProperties.Text].single()
-        val links = letter.getLinkAnnotations(0, letter.length).map { it.item as LinkAnnotation.Clickable }.associateBy { it.tag }
-        fun tap(tag: String) = rule.runOnIdle { links.getValue(tag).let { it.linkInteractionListener!!.onClick(it) } }
-        tap("name:NVDA")
-        assertEquals("NVDA", opened)
-        tap("date:pce-1")
-        rule.waitForIdle()
-        rule.onNodeWithText("How fast prices rose in November.").assertExists()
+        tapInLetter("name:JPM")
+        rule.onNode(card("JPMorgan")).assertIsDisplayed()
+        rule.onNodeWithText(TodayPageCopy.open("JPMorgan")).performScrollTo().performClick()
+        assertEquals("JPM", opened)
     }
 
     @Test
-    fun aDayOpensItsDateAndSetsAReminder() {
+    fun aCompanyWithoutACardOpensItsPage() {
+        var opened: String? = null
+        // News of five days ago that you have not seen, at a company too far down to have a card.
+        val news = TodayNewsView(false, "published news", TodayPageFixtures.clock.instant().minus(Duration.ofDays(5)))
+        val view = TodayPageFixtures.many.let { many ->
+            many.copy(companies = many.companies.map { if (it.ticker == "NVDAC") it.copy(news = listOf(news), nextResults = null) else it })
+        }
+        val memory = TodayPageFixtures.memory.copy(lookedAt = news.at.minusSeconds(60))
+        set { TodayPagePreview(view, memory = memory, onOpenName = { opened = it }) }
+        tapInLetter("name:NVDAC")
+        assertEquals("NVDAC", opened)
+    }
+
+    @Test
+    fun theStoryOpensFromThePlaceOfItsButton() {
+        var place: Rect? = null
+        set { TodayPagePreview(onOpenStory = { place = it }) }
+        val button = rule.onNodeWithText(TodayPageCopy.STORY)
+        button.performClick()
+        assertEquals(button.fetchSemanticsNode().boundsInWindow, place)
+    }
+
+    @Test
+    fun theBusiestDaysShowThemselvesInTheLandscape() {
+        set { TodayPagePreview() }
+        rule.onNode(vertical).performScrollToNode(hasContentDescription(TodayPageCopy.SHOW_DAYS))
+        rule.onNodeWithText("Your busiest days are 27 and 28 January.").assertIsHeading()
+        rule.onNodeWithContentDescription(TodayPageCopy.SHOW_DAYS).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(TodayLandCopy.LAND).assertIsDisplayed()
+        rule.onNodeWithText("Microsoft results").assertIsDisplayed()
+    }
+
+    @Test
+    fun aDateAheadCanBeRemindedOf() {
         val set = mutableListOf<String>()
         set {
             var reminders by remember { mutableStateOf(emptySet<String>()) }
@@ -92,13 +137,36 @@ class TodayPageTest {
                 reminders = if (on) reminders + r.id else reminders - r.id
             })
         }
-        rule.onNode(vertical).performScrollToNode(hasText(TodayPageCopy.OPEN_CALENDAR))
-        rule.onNodeWithContentDescription("Wednesday 30 December: Fed meeting notes").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Wednesday 30 December, 21:00").assertExists()
+        rule.onNodeWithContentDescription(TodayLandCopy.NEXT).performScrollTo()
+        repeat(4) {
+            if (rule.onAllNodesWithText("Fed meeting notes").fetchSemanticsNodes().isEmpty()) {
+                rule.onNodeWithContentDescription(TodayLandCopy.NEXT).performClick()
+                rule.waitForIdle()
+            }
+        }
         rule.onNodeWithText(TodayPageCopy.REMIND).performScrollTo().performClick()
-        rule.onNodeWithText(TodayPageCopy.REMINDED).assertIsOn()
-        assertEquals(listOf("fed-notes 2026-12-30 true"), set)
+        rule.waitForIdle()
+        assertEquals(listOf("fed-notes:2026-12-30 2026-12-30 true"), set)
+    }
+
+    @Test
+    fun newSalesAreEngravedOnceTheirCardIsInSight() {
+        val seen = mutableListOf<String>()
+        set {
+            var memory by remember { mutableStateOf(TodayPageFixtures.resultsMemory) }
+            TodayPagePreview(
+                TodayPageFixtures.results, memory = memory, clock = TodayPageFixtures.resultsClock,
+                onSalesSeen = { ticker, end ->
+                    seen += "$ticker $end"
+                    memory = memory.salesSeen(ticker, end, LocalDate.parse("2027-01-27"))
+                },
+            )
+        }
+        rule.waitForIdle()
+        assertEquals("not while the card is below the window", emptyList<String>(), seen)
+        rule.onNode(vertical).performScrollToNode(hasContentDescription(TodayPageCopy.SHOW_DAYS))
+        rule.waitForIdle()
+        assertEquals(listOf("MSFT 2026-12-31"), seen)
     }
 
     @Test
@@ -106,6 +174,7 @@ class TodayPageTest {
         var add = 0
         set { TodayPagePreview(TodayPageFixtures.noCompanies, onAddName = { add++ }) }
         rule.onNodeWithText(TodayPageCopy.NO_COMPANIES_HEADLINE).assertExists()
+        rule.onNode(vertical).performScrollToNode(hasText(TodayPageCopy.ADD_COMPANY))
         rule.onNodeWithText(TodayPageCopy.ADD_COMPANY).performClick()
         assertEquals(1, add)
     }
@@ -132,7 +201,7 @@ class TodayPageTest {
         rule.onNodeWithContentDescription("Microsoft results, Expected Wednesday 27 January").performScrollTo().assertRole(Role.Button).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(TodayPageCopy.ALSO).assertExists()
-        rule.onNodeWithText("Fed interest rate decision").assertExists()
+        rule.onNodeWithText("Fed decides on interest rates").assertExists()
     }
 
     @Test fun theCalendarFitsASmallPhoneWithLargeText() {
