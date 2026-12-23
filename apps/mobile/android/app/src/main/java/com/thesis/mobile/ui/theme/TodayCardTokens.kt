@@ -1,7 +1,10 @@
 package com.thesis.mobile.ui.theme
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -10,6 +13,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /** The two tones of a company card, from its top left to its bottom right. [TodayFill.ink] reads on both. */
 @Immutable
@@ -30,10 +34,12 @@ object TodayCardTokens {
     fun tonesOf(hue: Int): CardTones = tones[hue.mod(tones.size)]
     val ink: Color = Color(0xFFFFFDF8)
     /** Small print. */
-    val inkSoft: Color = ink.copy(alpha = 0.86f)
+    val inkSoft: Color = ink.copy(alpha = 0.9f)
     val rule: Color = ink.copy(alpha = 0.72f)
     val frame: Color = ink.copy(alpha = 0.2f)
     val divider: Color = ink.copy(alpha = 0.3f)
+    /** The fill of an answer that is not picked. */
+    val unpicked: Color = ink.copy(alpha = 0f)
     val outline: Color = ink.copy(alpha = 0.63f)
     val barBefore: Color = ink.copy(alpha = 0.5f)
     /** The light that catches the upper edge of the paper. */
@@ -50,6 +56,7 @@ object TodayCardTokens {
     val beadLight: Color = Color(0xFFFFF6DF)
     val bead: Color = Color(0xFFE6BF76)
     val beadDeep: Color = Color(0xFF8D6426)
+    val beadHalo: List<Color> = listOf(bead.copy(alpha = 0.6f), bead.copy(alpha = 0.2f), Color.Transparent)
     val hot: Color = Color(0xFFFFE2A8)
     val beadRadius: Dp = 7.dp
     val beadGlow: Dp = 24.dp
@@ -86,7 +93,9 @@ object TodayCardTokens {
     val ruleFilled: Dp = 170.dp
     val ruleWidth: Dp = 1.25.dp
     /** An empty rule lies on the foot of its words; a number stands this far above its own. */
-    val ruleDropFilled: Dp = 8.dp
+    val ruleDropFilled: Dp = 9.dp
+    /** Between the words and the number under them. */
+    val numberGap: Dp = 2.dp
     val ruleRow: Dp = 24.dp
     val underGap: Dp = 6.dp
 
@@ -99,7 +108,9 @@ object TodayCardTokens {
     val narrowCard: Dp = 376.dp
     /** Words beside the seal end this far from its centre. */
     val sealClear: Dp = 96.dp
-    val countGap: Dp = 8.dp
+    /** Large letters need a little more air than that. */
+    val nameClear: Dp = 4.dp
+    val countGap: Dp = 9.dp
     val countSide: Dp = 12.dp
     /** One stroke of the seal; crossings come out brighter. */
     const val SEAL_STROKE = 0.7f
@@ -117,6 +128,8 @@ object TodayCardTokens {
     const val LIGHT_TRAVEL = 0.95f
     /** Where the light rests when nothing moves it. */
     const val LIGHT_REST = 0.8f
+    /** What is left of a seal's lines where the light shines [lit] (0 to 1): a mask, so its colour does not matter. */
+    fun lightMask(lit: Float): Color = Color.Black.copy(alpha = SEAL_REST + (1f - SEAL_REST) * lit)
 
     // ---- Opened
     val bodyTop: Dp = 8.dp
@@ -163,18 +176,27 @@ object TodayCardTokens {
     /** The words come in after the paper has made some room for them. */
     const val WORDS_FROM = 0.18f
     const val WORDS_OVER = 0.55f
-    const val SealDraw = 900
-    const val BarGrow = 620
-    const val BarWait = 120
-    const val BarStep = 90
+    val SealDraw: AnimationSpec<Float> = tween(900, easing = LinearEasing)
+    /** One clock for both bars: each waits, then grows. */
+    private const val BAR_GROW = 620f
+    private const val BAR_WAIT = 120f
+    private const val BAR_STEP = 90f
+    private const val BARS = BAR_WAIT + BAR_STEP + BAR_GROW
+    val BarsGrow: AnimationSpec<Float> = tween(BARS.toInt(), easing = LinearEasing)
+    /** How far bar [i] has grown when their clock stands at [time] (0 to 1). */
+    fun barAt(i: Int, time: Float): Float = EaseOut.transform(((time * BARS - BAR_WAIT - i * BAR_STEP) / BAR_GROW).coerceIn(0f, 1f))
     val fanStep: Dp = 26.dp
-    const val FanDelay = 35L
+    private const val FAN_DELAY = 35L
+    /** The cards slide into place one after the other. */
+    suspend fun fanWait(place: Int) = delay(place * FAN_DELAY)
     /** The stack fans in when its top is this far into the window. */
     const val FAN_AT = 0.9f
-    const val BeadIn = 180
-    const val Engrave = 820
+    const val BEAD_IN_MS = 180
+    const val ENGRAVE_MS = 820
+    val BeadIn: AnimationSpec<Float> = tween(BEAD_IN_MS)
+    val Engrave: AnimationSpec<Float> = tween(ENGRAVE_MS, easing = LinearEasing)
     /** How long a card waits for a bead that the page promised, before it starts by itself. */
-    const val BeadWait = 2_000L
+    const val BEAD_WAIT_MS = 2_000L
     /** Between these shares of the window's height a rule is well in sight. */
     const val SIGHT_FROM = 0.1f
     const val SIGHT_TO = 0.8f

@@ -9,7 +9,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -86,7 +85,7 @@ private fun fitHead(card: CompanyCard, width: Dp, density: Density, measurer: Te
     val lineNeeds = card.line?.let { widthOf(it.label, t.line) + if (it.value == null) (t.ruleGap + t.ruleMin).roundToPx() else 0 } ?: 0
     val wide = maxOf(lineNeeds, longestWord(under, t.line)) > besideSeal
 
-    val nameWidth = if (wide) besideCount else besideSeal
+    val nameWidth = (if (wide) besideCount else besideSeal) - t.nameClear.roundToPx()
     val names = t.names.map(::sized)
     // A name is never cut inside a word; a long one takes a smaller size and two lines.
     val name = names.firstOrNull { widthOf(card.name, it) <= nameWidth }?.takeIf { it != names.last() }
@@ -162,6 +161,7 @@ internal fun CardHead(card: CompanyCard, fit: HeadFit, cut: () -> Float, bead: (
             val rule = parts.getValue(HeadPart.Rule)
             when {
                 filled -> {
+                    y += t.numberGap.roundToPx()
                     ruleY = y
                     val across = maxOf(t.ruleFilled.roundToPx(), fit.number!!.size.width + t.ruleGap.roundToPx()).coerceAtMost(fit.lineWidth)
                     rule.measure(Constraints.fixedWidth(across)).also { p -> y += p.height + t.underGap.roundToPx() }
@@ -230,9 +230,7 @@ private const val BEAD_FADE = 5f
 internal class GoldBead(density: Density) {
     private val radius = with(density) { TodayCardTokens.beadRadius.toPx() }
     private val halo = with(density) { TodayCardTokens.beadGlow.toPx() }
-    private val glow = Brush.radialGradient(
-        listOf(TodayCardTokens.bead.copy(alpha = 0.6f), TodayCardTokens.bead.copy(alpha = 0.2f), Color.Transparent), Offset.Zero, halo,
-    )
+    private val glow = Brush.radialGradient(TodayCardTokens.beadHalo, Offset.Zero, halo)
     private val drop = Brush.radialGradient(
         0f to TodayCardTokens.beadLight, 0.45f to TodayCardTokens.bead, 1f to TodayCardTokens.beadDeep,
         center = Offset(-radius * 0.3f, -radius * 0.4f), radius = radius * 1.35f,

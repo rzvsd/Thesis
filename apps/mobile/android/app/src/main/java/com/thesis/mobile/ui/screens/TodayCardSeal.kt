@@ -14,7 +14,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -159,11 +158,9 @@ private class Beam(private val diameter: Float) {
     private val length = diameter * (along.x + along.y)
     private val half = diameter * TodayCardTokens.LIGHT_HALF
     private val brush = Brush.linearGradient(
-        0f to rest(0f), 0.25f to rest(0.5f), 0.5f to rest(1f), 0.75f to rest(0.5f), 1f to rest(0f),
+        listOf(0f, 0.5f, 1f, 0.5f, 0f).map(TodayCardTokens::lightMask),
         start = along * -half, end = along * half,
     )
-
-    private fun rest(lit: Float) = Color.Black.copy(alpha = TodayCardTokens.SEAL_REST + (1f - TodayCardTokens.SEAL_REST) * lit)
 
     /** The middle of the band when it has come [share] of the way, and the gradient around it. */
     inline fun at(share: Float, draw: (Offset, Brush) -> Unit) {

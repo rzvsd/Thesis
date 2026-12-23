@@ -36,7 +36,6 @@ import com.thesis.mobile.ui.today.CompanyCard
 import com.thesis.mobile.ui.today.TodayGuess
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
@@ -181,7 +180,7 @@ internal class CardStack {
         order.forEachIndexed { i, motion ->
             if (i > 0 && y >= window) scope.launch {
                 motion.fan.snapTo(i * step)
-                delay(i * TodayCardTokens.FanDelay)
+                TodayCardTokens.fanWait(i)
                 motion.fan.animateTo(0f, ThesisMotion.handOpen())
             }
             y += motion.head

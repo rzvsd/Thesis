@@ -1,6 +1,5 @@
 package com.thesis.mobile.ui.screens
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -110,17 +109,17 @@ internal fun Certificate(
         }
         if (!isOpen) {
             // What has begun to be drawn is finished, whatever the card does.
-            launch { motion.seal.animateTo(1f, tween(t.SealDraw)) }
+            launch { motion.seal.animateTo(1f, t.SealDraw) }
             motion.open.animateTo(0f, if (anotherOpens) ThesisMotion.handOpen(t.OPEN_REST) else ThesisMotion.spatialSlow(t.OPEN_REST))
             return@LaunchedEffect
         }
         launch {
             motion.seal.snapTo(0f)
-            motion.seal.animateTo(1f, tween(t.SealDraw, easing = ThesisMotion.Linear))
+            motion.seal.animateTo(1f, t.SealDraw)
         }
         launch {
             motion.bars.snapTo(0f)
-            motion.bars.animateTo(1f, tween(BARS_MS, easing = ThesisMotion.Linear))
+            motion.bars.animateTo(1f, t.BarsGrow)
         }
         launch {
             // One frame, so that the opened part has its height.
@@ -179,7 +178,7 @@ internal fun Certificate(
             if (isOpen || motion.showsBody) {
                 CardBody(
                     card, width, besideSeal = card.seal.growth.isNotEmpty() && !fit.wide && fit.number == null, fit.centre,
-                    grow = { i -> t.EaseOut.transform(((motion.bars.value * BARS_MS - t.BarWait - i * t.BarStep) / t.BarGrow).coerceIn(0f, 1f)) },
+                    grow = { i -> t.barAt(i, motion.bars.value) },
                     reminders, onOpenName, onSetReminder, onGuess,
                     Modifier.layoutId(Part.Body).then(if (isOpen) Modifier else Modifier.clearAndSetSemantics {}),
                 )
@@ -205,8 +204,6 @@ internal fun Certificate(
         }
     }
 }
-
-private const val BARS_MS = TodayCardTokens.BarWait + TodayCardTokens.BarStep + TodayCardTokens.BarGrow
 
 /** Follows the empty rule at [at]: whether it is well in sight, and where the bead has to go. */
 private fun CardMotion.follow(at: LayoutCoordinates, engraving: CardEngraving) {
@@ -249,13 +246,13 @@ private suspend fun CardMotion.engrave(engraving: CardEngraving) {
         engraving.landed = false
         engraving.rule = ruleAt
         takesBead = true
-        withTimeoutOrNull(TodayCardTokens.BeadWait) { snapshotFlow { engraving.landed }.first { it } } == true
+        withTimeoutOrNull(TodayCardTokens.BEAD_WAIT_MS) { snapshotFlow { engraving.landed }.first { it } } == true
     } finally {
         takesBead = false
         engraving.rule = null
     }
-    if (flown) bead.snapTo(1f) else bead.animateTo(1f, tween(TodayCardTokens.BeadIn))
-    cut.animateTo(1f, tween(TodayCardTokens.Engrave, easing = ThesisMotion.Linear))
+    if (flown) bead.snapTo(1f) else bead.animateTo(1f, TodayCardTokens.BeadIn)
+    cut.animateTo(1f, TodayCardTokens.Engrave)
 }
 
 /** Two tones across the paper, light on its upper edge, and the hairline frame of a certificate. */

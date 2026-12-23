@@ -23,7 +23,7 @@ object TodayCardCopy {
     fun grew(growth: Double): String {
         val n = whole(growth)
         return when {
-            n == 0 -> "Its sales were about the same as a year earlier."
+            n == 0 -> "Its sales stayed about the same."
             n > 0 -> "Its sales grew $n% in a year."
             else -> "Its sales fell ${-n}% in a year."
         }

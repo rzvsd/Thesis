@@ -79,13 +79,26 @@ class TodayCardRenders {
         sizes("awkward", cards)
     }
 
+    /** Sales that rose steeply, fell, and stayed the same. */
+    @Test fun growth() {
+        for ((name, last) in listOf("steep" to 412.0, "fell" to -3.0, "same" to 0.0)) {
+            val view = TodayPageFixtures.quiet.let { v ->
+                v.copy(companies = v.companies.map { c ->
+                    val q = c.sales?.last ?: return@map c
+                    c.copy(sales = c.sales!!.copy(last = q.copy(growth = last, sales = q.yearAgo!! * (1 + last / 100)), growth = c.sales!!.growth.dropLast(1) + last))
+                })
+            }
+            render("growth-$name-360", cards(view).take(2), "MSFT", widthDp = narrow, themes = dark)
+        }
+    }
+
     // ---- In movement
 
     @Test fun opening() { for (ms in listOf(80L, 160L, 240L)) moving("opening-$ms", quiet, ms) { "MSFT" } }
     @Test fun switching() { moving("switching-120", quiet, 120, from = "JPM") { "AAPL" } }
     @Test fun closing() { moving("closing-120", quiet, 120, from = "MSFT") { null } }
     @Test fun engraving() {
-        for (ms in listOf(0L, 300L, 600L, 820L)) render("engrave-$ms", results, null, settleMs = 48 + TodayCardTokens.BeadIn + ms, frameMs = 12, themes = dark, onPage = true)
+        for (ms in listOf(0L, 300L, 600L, 820L)) render("engrave-$ms", results, null, settleMs = 48 + TodayCardTokens.BEAD_IN_MS + ms, frameMs = 12, themes = dark, onPage = true)
     }
 
     // ---- Helpers

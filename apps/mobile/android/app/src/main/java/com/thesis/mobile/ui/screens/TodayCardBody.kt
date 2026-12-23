@@ -251,7 +251,7 @@ private fun Answer(text: String, picked: Boolean, deep: Color, onPick: () -> Uni
     val t = TodayCardTokens
     val source = remember { MutableInteractionSource() }
     val spec = ThesisMotion.timed<Color>(LocalReducedMotion.current, ThesisMotion.Quick)
-    val fill by animateColorAsState(if (picked) t.ink else t.ink.copy(alpha = 0f), spec, label = "answer")
+    val fill by animateColorAsState(if (picked) t.ink else t.unpicked, spec, label = "answer")
     val ink by animateColorAsState(if (picked) deep else t.ink, spec, label = "answer ink")
     Box(
         Modifier

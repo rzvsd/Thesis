@@ -253,8 +253,8 @@ class TodayCompaniesTest {
         fun last(growth: Double?) = card(company(sales = sales(lastQuarter.copy(growth = growth))))
         assertEquals("Its sales grew 412% in a year.", last(412.4).lead)
         assertEquals("Its sales fell 3% in a year.", last(-3.2).lead)
-        assertEquals("Its sales were about the same as a year earlier.", last(0.4).lead)
-        assertEquals("Its sales were about the same as a year earlier.", last(-0.4).lead)
+        assertEquals("Its sales stayed about the same.", last(0.4).lead)
+        assertEquals("Its sales stayed about the same.", last(-0.4).lead)
         assertEquals("It sold $92.3B from Jul to Sep.", last(null).lead)
         assertNull("nothing to compare a guess with", last(null).guess)
         fun options(growth: Double) = last(growth).guess!!.run { listOf(question.substringBefore(". "), more, less) }
