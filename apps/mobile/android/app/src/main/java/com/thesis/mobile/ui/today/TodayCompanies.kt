@@ -211,7 +211,7 @@ internal class TodayCompanies(
         val news = leadNews(c, state)
         val last = c.sales?.last
         return when {
-            state == CardState.Reading -> TodayPageCopy.CARD_READING + "."
+            state == CardState.Reading -> TodayCardCopy.STILL_READING
             news != null -> TodayCardCopy.itDid(whenAt(news.at), news.did)
             last?.growth != null -> TodayCardCopy.grew(last.growth)
             last != null -> TodayCardCopy.sold(Fmt.money(last.sales, c.sales.currency), months(last.start, last.end))

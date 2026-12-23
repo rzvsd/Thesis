@@ -29,6 +29,7 @@ object TodayCardCopy {
         }
     }
     fun sold(money: String, months: String) = "It sold $money from $months."
+    const val STILL_READING = "Its sales show up here once we have read its reports."
     const val COULD_NOT_READ = "We could not read its reports just now. We will try again."
     fun dueToday(confirmed: Boolean) =
         if (confirmed) "Its results come today. The company has confirmed it."
