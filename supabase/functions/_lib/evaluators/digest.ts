@@ -4,7 +4,11 @@
 // Retry fix: the old code sent push, email and a new inbox row on every run. Now the alert id is stable
 // per user and digest date, and a user that already has it is skipped (no push, no email, no row).
 import { logError } from "../../_shared/log.ts";
-import { legacySnapshotToMacroStress } from "../research/macro_stress.ts";
+import {
+  legacySnapshotToMacroStress,
+  type MacroStressSnapshot,
+  stressScore,
+} from "../research/macro_stress.ts";
 import { recordAlertLedgerItem, sendPush } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
@@ -24,11 +28,13 @@ import {
 
 const lookaheadDays = 7;
 
-// The app's bands for a macro stress score (SentimentDashboardScreen: 45 and 75).
-function macroBand(score: number): string {
-  if (score >= 75) return "elevated";
-  if (score >= 45) return "balanced";
-  return "contained";
+// The macro sentence in the app's words and with the app's number: the stress score (high = stressed), not the
+// stored fear and greed score, which runs the other way. The state uses the same bands as the app (35 and 69).
+export function macroSentence(macro: MacroStressSnapshot | undefined): string {
+  const score = macro ? stressScore(macro) : null;
+  if (!macro || score === null) return "Macro stress is not ready yet.";
+  const word = macro.state === "elevated" ? "elevated" : macro.state === "stable" ? "contained" : "balanced";
+  return `Macro stress is ${word} at ${Math.round(score)} of 100.`;
 }
 
 function countNames(n: number): string {
@@ -81,9 +87,7 @@ export async function dispatchWeeklyDigest(
       : [];
     // Plain sentences, in the app's words (phone test: "Macro Stress: mixed ... cross-currents", "1 watchlist names").
     const parts = [
-      legacy && Number.isFinite(legacy.score)
-        ? `Macro stress is ${macroBand(legacy.score)} at ${Math.round(legacy.score)} of 100.`
-        : "Macro stress is not ready yet.",
+      macroSentence(macro),
       watchlist.length > 0
         ? `You follow ${countNames(watchlist.length)}.`
         : "You don’t follow any names yet.",

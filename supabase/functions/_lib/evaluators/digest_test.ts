@@ -1,0 +1,34 @@
+import { assertEquals } from "jsr:@std/assert@1.0.13";
+import {
+  buildMacroStressSnapshot,
+  legacySnapshotToMacroStress,
+  macroStressToLegacySnapshot,
+  toAppMacroStress,
+} from "../research/macro_stress.ts";
+import { macroSentence } from "./digest.ts";
+
+// What the digest reads: the snapshot after its trip through the stored fear and greed row.
+function stored(observations: { registry_id: string; value: number; category: string }[]) {
+  return macroStressToLegacySnapshot(
+    buildMacroStressSnapshot({ asOf: "2026-11-20", generatedAt: "2026-11-21T11:30:00Z", observations }),
+  );
+}
+
+Deno.test("digest macro sentence says a stressed market is elevated, with the app's score", () => {
+  const legacy = stored([
+    { registry_id: "TREASURY_DAILY_10Y", value: 9, category: "rates" },
+    { registry_id: "TREASURY_DAILY_2Y", value: 9, category: "rates" },
+    { registry_id: "BLS_UNEMPLOYMENT_RATE", value: 12, category: "labor" },
+  ]);
+  const app = toAppMacroStress(legacy);
+  assertEquals(app.state, "elevated");
+  assertEquals(
+    macroSentence(legacySnapshotToMacroStress(legacy)),
+    `Macro stress is elevated at ${Math.round(app.score!)} of 100.`,
+  );
+});
+
+Deno.test("digest macro sentence has no number without enough inputs", () => {
+  assertEquals(macroSentence(legacySnapshotToMacroStress(stored([]))), "Macro stress is not ready yet.");
+  assertEquals(macroSentence(undefined), "Macro stress is not ready yet.");
+});
