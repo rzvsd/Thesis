@@ -75,10 +75,11 @@ import com.thesis.mobile.ui.theme.ThesisType
 import com.thesis.mobile.ui.theme.TodayColors
 import com.thesis.mobile.ui.theme.TodayFill
 import com.thesis.mobile.ui.theme.TodaySize
-import com.thesis.mobile.ui.today.CompanyCard
 import com.thesis.mobile.ui.today.DayTile
 import com.thesis.mobile.ui.today.LetterPart
 import com.thesis.mobile.ui.today.LocalTodayClock
+import com.thesis.mobile.ui.today.TodayGuess
+import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayPage
 import java.time.LocalDate
 
@@ -105,8 +106,11 @@ fun TodayScreen(
     onOpenStory: () -> Unit,
     onOpenPulse: () -> Unit,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
+    memory: TodayMemory = TodayMemory(),
+    onGuess: (TodayGuess) -> Unit = {},
+    onSalesSeen: (String, LocalDate) -> Unit = { _, _ -> },
 ) {
-    val page = rememberTodayPage(view)
+    val page = rememberTodayPage(view, memory)
     val clock = LocalTodayClock.current
     val (open, setOpen) = rememberOpenDate()
     // Left open over midnight, or opened in the morning on yesterday's copy: ask once for the new day.
@@ -122,7 +126,7 @@ fun TodayScreen(
             ) {
                 TodayList(
                     page, view, failed, reminders, padding, onOpenName, onOpenNames, onAddName, onOpenCalendar, onOpenStory,
-                    onOpenPulse, onSetReminder, setOpen,
+                    onOpenPulse, onSetReminder, onGuess, onSalesSeen, setOpen,
                 )
             }
             failed && !refreshing -> Box(
@@ -150,12 +154,15 @@ private fun TodayList(
     onOpenStory: () -> Unit,
     onOpenPulse: () -> Unit,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
+    onGuess: (TodayGuess) -> Unit,
+    onSalesSeen: (String, LocalDate) -> Unit,
     onOpenDate: (OpenDate) -> Unit,
 ) {
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
     val letter = page.letter()
     val cards = page.cards()
+    val land = rememberTodayLandState()
     var openCard by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -163,15 +170,18 @@ private fun TodayList(
         verticalArrangement = Arrangement.spacedBy(ThesisSpace.xxl),
     ) {
         item(key = "letter") {
-            Column(Modifier.padding(horizontal = ThesisSpace.xl), verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                Text(TodayPageCopy.longDay(page.today), style = ThesisType.body, color = p.ink2)
-                Text(letter.headline, Modifier.semantics { heading() }, style = ThesisType.capped(ThesisType.title), color = p.ink)
-                if (failed && view.asOf != null) InlineBanner(TodayPageCopy.older(fmt.stamp(view.asOf)), tone = BannerTone.Neutral)
-                LetterText(letter.body, onOpenName) { id -> onOpenDate(OpenDate(id, null)) }
-                PillButton(
-                    TodayPageCopy.STORY, TodayColors.storyDates.fill, TodayColors.storyDates.ink, TodayColors.storyDates.fill,
-                    onClick = onOpenStory,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.l)) {
+                Column(Modifier.padding(horizontal = ThesisSpace.xl), verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
+                    Text("${TodayPageCopy.longDay(page.today)}  ${page.market()}", style = ThesisType.body, color = p.ink2)
+                    Text(letter.headline, Modifier.semantics { heading() }, style = ThesisType.capped(ThesisType.title), color = p.ink)
+                    if (failed && view.asOf != null) InlineBanner(TodayPageCopy.older(fmt.stamp(view.asOf)), tone = BannerTone.Neutral)
+                    LetterText(letter.body, onOpenName) { id -> onOpenDate(OpenDate(id, null)) }
+                    PillButton(
+                        TodayPageCopy.STORY, TodayColors.storyDates.fill, TodayColors.storyDates.ink, TodayColors.storyDates.fill,
+                        onClick = onOpenStory,
+                    )
+                }
+                TodayLandscape(page, land, reminders, onSetReminder, onOpenDate)
             }
         }
         item(key = "companies") {
@@ -185,11 +195,13 @@ private fun TodayList(
                         style = ThesisType.capped(ThesisType.headline),
                         color = p.ink,
                     )
-                    CardStack(
+                    CompanyCards(
                         cards.take(MAX_CARDS), openCard, reminders,
                         onToggle = { openCard = if (openCard == it) null else it },
                         onOpenName = onOpenName,
                         onSetReminder = onSetReminder,
+                        onGuess = onGuess,
+                        onSalesSeen = onSalesSeen,
                     )
                     if (cards.size > MAX_CARDS) {
                         TextAction(TodayPageCopy.seeAll(cards.size), onOpenNames, Modifier.padding(horizontal = ThesisSpace.s), trailing = true)
@@ -199,13 +211,12 @@ private fun TodayList(
         }
         item(key = "days") {
             Column(Modifier.padding(horizontal = ThesisSpace.xl), verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                Text(TodayPageCopy.NEXT_TWO_WEEKS, Modifier.semantics { heading() }, style = ThesisType.capped(ThesisType.headline), color = p.ink)
-                DayTiles(page.tiles(), page.today) { tile -> tile.lead?.let { onOpenDate(OpenDate(it.id, tile.day)) } }
                 PillButton(
                     TodayPageCopy.OPEN_CALENDAR, Color.Transparent, p.ink, p.ink,
                     Modifier.fillMaxWidth(), onClick = onOpenCalendar,
                 )
                 TextAction(TodayPageCopy.READ_PULSE, onOpenPulse, trailing = true)
+                Text(page.ending(), style = ThesisType.heroLine, color = p.ink2)
             }
         }
     }
@@ -227,136 +238,6 @@ private fun LetterText(parts: List<LetterPart>, onOpenName: (String) -> Unit, on
         style = ThesisType.lede.copy(lineHeight = ThesisType.lede.lineHeight * 1.1f),
         color = p.ink,
     )
-}
-
-// ---- Company cards
-
-@Composable
-private fun CardStack(
-    cards: List<CompanyCard>,
-    open: String?,
-    reminders: Set<String>,
-    onToggle: (String) -> Unit,
-    onOpenName: (String) -> Unit,
-    onSetReminder: (TodayReminder, Boolean) -> Unit,
-) {
-    // Each card lies over the foot of the one before it.
-    Column(verticalArrangement = Arrangement.spacedBy(-TodaySize.cardOverlap)) {
-        cards.forEachIndexed { i, card ->
-            CompanyCardView(
-                card = card,
-                colors = TodayColors.cards[i % TodayColors.cards.size],
-                open = card.ticker == open,
-                last = i == cards.lastIndex,
-                reminded = card.reminder?.id in reminders,
-                onToggle = { onToggle(card.ticker) },
-                onOpenName = { onOpenName(card.ticker) },
-                onSetReminder = onSetReminder,
-                modifier = Modifier.zIndex(i.toFloat()),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompanyCardView(
-    card: CompanyCard,
-    colors: TodayFill,
-    open: Boolean,
-    last: Boolean,
-    reminded: Boolean,
-    onToggle: () -> Unit,
-    onOpenName: () -> Unit,
-    onSetReminder: (TodayReminder, Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = TodaySize.card(last)
-    val ink = colors.ink
-    val reduced = LocalReducedMotion.current
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.fill)
-            .border(ThesisSpace.border, colors.edge, shape)
-            .then(if (last) Modifier else Modifier.padding(bottom = TodaySize.cardOverlap)),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onToggle)
-                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-                .heightIn(min = TodaySize.cardMin)
-                .padding(horizontal = TodaySize.cardSide, vertical = ThesisSpace.m),
-            horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(card.name, style = ThesisType.capped(ThesisType.kpiValue), color = ink)
-                Text(
-                    card.status,
-                    style = ThesisType.bodySmall.copy(fontWeight = if (card.hasNews) FontWeight.SemiBold else FontWeight.Normal),
-                    color = ink,
-                )
-            }
-            if (card.count != null) {
-                Column(Modifier.widthIn(max = TodaySize.cardCountMax), horizontalAlignment = Alignment.End) {
-                    Text(card.count, style = ThesisType.capped(ThesisType.kpiValue), color = ink)
-                    Text(card.countCaption.orEmpty(), style = ThesisType.caption, color = ink, textAlign = TextAlign.End)
-                }
-            }
-        }
-        AnimatedVisibility(
-            open,
-            enter = if (reduced) EnterTransition.None else expandVertically(ThesisMotion.enter()) + fadeIn(ThesisMotion.enter()),
-            exit = if (reduced) ExitTransition.None else shrinkVertically(ThesisMotion.enter()) + fadeOut(ThesisMotion.enter()),
-        ) {
-            Column(
-                Modifier.padding(horizontal = TodaySize.cardSide).padding(bottom = ThesisSpace.l),
-                verticalArrangement = Arrangement.spacedBy(ThesisSpace.l),
-            ) {
-                Text(card.text, style = ThesisType.body, color = ink)
-                if (card.salesTitle != null) SalesBars(card, colors)
-                Text(card.next, style = ThesisType.body, color = ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-                    PillButton(TodayPageCopy.open(card.name), ink, colors.fill, ink, Modifier.weight(1f), onClick = onOpenName)
-                    card.reminder?.let { reminder ->
-                        PillButton(
-                            if (reminded) TodayPageCopy.REMINDED else TodayPageCopy.REMIND,
-                            colors.fill, ink, ink, Modifier.weight(1f), checked = reminded,
-                        ) { onSetReminder(reminder, !reminded) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SalesBars(card: CompanyCard, colors: TodayFill) {
-    val max = card.sales.maxOf { it.value }
-    Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-        Text(card.salesTitle.orEmpty(), style = ThesisType.rowTitle, color = colors.ink)
-        card.sales.forEachIndexed { i, bar ->
-            Row(
-                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(bar.label, Modifier.weight(0.27f), style = ThesisType.bodySmall, color = colors.ink)
-                Box(Modifier.weight(0.5f)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth((bar.value / max).toFloat().coerceIn(0.02f, 1f))
-                            .height(TodaySize.salesBar)
-                            .clip(TodaySize.barEnd)
-                            .background(if (i == card.sales.lastIndex) colors.ink else colors.half)
-                    )
-                }
-                Text(bar.shown, Modifier.weight(0.23f), style = ThesisType.rowTitle, color = colors.ink, textAlign = TextAlign.End)
-            }
-        }
-    }
 }
 
 // ---- Days

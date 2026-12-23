@@ -54,6 +54,7 @@ import com.thesis.mobile.ui.theme.TodayColors
 import com.thesis.mobile.ui.theme.TodayLane
 import com.thesis.mobile.ui.theme.TodaySize
 import com.thesis.mobile.ui.today.LocalTodayClock
+import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayPage
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +67,7 @@ private const val MINUTE_MS = 60_000L
 
 /** [view] read at the current minute, so "today" and "later today" stay true while the page is open. */
 @Composable
-internal fun rememberTodayPage(view: TodayView?): TodayPage? {
+internal fun rememberTodayPage(view: TodayView?, memory: TodayMemory = TodayMemory()): TodayPage? {
     val clock = LocalTodayClock.current
     val fmt = LocalFmt.current
     var now by remember(clock) { mutableStateOf(clock.instant()) }
@@ -79,7 +80,7 @@ internal fun rememberTodayPage(view: TodayView?): TodayPage? {
             now = clock.instant()
         }
     }
-    return remember(view, now, clock, fmt) { view?.let { TodayPage(it, now, clock.zone, fmt) } }
+    return remember(view, memory, now, clock, fmt) { view?.let { TodayPage(it, now, clock.zone, fmt, memory) } }
 }
 
 internal fun laneOf(kind: TodayEventKind): TodayLane = when (kind) {

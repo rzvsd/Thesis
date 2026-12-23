@@ -25,28 +25,10 @@ data class LetterPart(val text: String, val eventId: String? = null, val ticker:
 
 enum class LetterMood { News, Results, Date, Quiet }
 
-/** [news] is what happened, [dates] is what comes next. */
+/** [news] is what happened since you last looked, [dates] is what comes next. */
 data class TodayLetter(val headline: String, val news: List<LetterPart>, val dates: List<LetterPart>, val mood: LetterMood) {
     val body: List<LetterPart> get() = news + dates
 }
-
-data class SalesBar(val label: String, val value: Double, val shown: String)
-
-data class CompanyCard(
-    val ticker: String,
-    val name: String,
-    val status: String,
-    val hasNews: Boolean,
-    /** The figure on the right ("23") and its caption ("days to results"); null when no date is known. */
-    val count: String?,
-    val countCaption: String?,
-    val text: String,
-    val salesTitle: String?,
-    val sales: List<SalesBar>,
-    val next: String,
-    /** The reminder this card offers; null when there is no date after today. */
-    val reminder: TodayReminder?,
-)
 
 /** One weekday of the page's tiles. */
 data class DayTile(val day: LocalDate, val events: List<TodayEventView>) {
@@ -63,8 +45,15 @@ data class CalendarRange(val days: List<LocalDate>, val boxes: List<CalendarBox>
 
 enum class StoryStep { News, Companies, Coming, Dates, Done }
 
-class TodayPage(private val view: TodayView, private val now: Instant, private val zone: ZoneId, private val fmt: Fmt) {
+class TodayPage(
+    val view: TodayView,
+    val now: Instant,
+    val zone: ZoneId,
+    private val fmt: Fmt,
+    private val memory: TodayMemory = TodayMemory(),
+) {
     val today: LocalDate = now.atZone(zone).toLocalDate()
+    private val companies = TodayCompanies(view.companies, today, zone, fmt, memory, ::resultsReminder)
 
     fun event(id: String?): TodayEventView? = view.events.firstOrNull { it.id == id }
 
@@ -146,98 +135,25 @@ class TodayPage(private val view: TodayView, private val now: Instant, private v
 
     private fun age(news: TodayNewsView): Long = ChronoUnit.DAYS.between(news.at.atZone(zone).toLocalDate(), today)
 
-    private val byImportance: List<TodayCompanyView> = view.companies.sortedWith(
-        compareByDescending<TodayCompanyView> { it.news.firstOrNull()?.at ?: Instant.MIN }
-            .thenBy { it.nextResults?.date ?: LocalDate.MAX }
-            .thenBy { it.name }
-    )
-    private val fresh: List<TodayCompanyView> = byImportance.filter { c -> c.news.any { age(it) <= FRESH_DAYS } }
+    /** Leads the page: of today or yesterday, or published since you last looked. */
+    private fun isFresh(c: TodayCompanyView, news: TodayNewsView) = age(news) <= FRESH_DAYS || memory.isUnseen(c, news)
 
-    fun cards(): List<CompanyCard> = byImportance.map(::card)
+    private val byImportance: List<TodayCompanyView> = companies.ordered
+    private val fresh: List<TodayCompanyView> = view.companies.filter { c -> c.news.any { isFresh(c, it) } }
+        .sortedByDescending { it.news.first().at }
 
-    private fun card(c: TodayCompanyView): CompanyCard {
-        val newest = c.news.firstOrNull()
-        val next = c.nextResults?.takeIf { it.date >= today }
-        val days = next?.let { ChronoUnit.DAYS.between(today, it.date) }
-        val (salesTitle, sales) = sales(c)
-        return CompanyCard(
-            ticker = c.ticker,
-            name = c.name,
-            status = when {
-                c.pending -> TodayPageCopy.CARD_READING
-                newest == null -> TodayPageCopy.NOTHING_NEW
-                age(newest) <= 0 -> TodayPageCopy.NEWS_TODAY
-                age(newest) == 1L -> TodayPageCopy.NEWS_YESTERDAY
-                else -> TodayPageCopy.newsOn(fmt.shortDate(newest.at.atZone(zone).toLocalDate()))
-            },
-            hasNews = newest != null,
-            count = when {
-                days == null -> null
-                days == 0L -> TodayPageCopy.TODAY
-                days <= COUNT_DAYS -> days.toString()
-                else -> TodayPageCopy.month(next.date)
-            },
-            countCaption = when {
-                days == null -> null
-                days == 0L -> TodayPageCopy.RESULTS_DUE
-                days <= COUNT_DAYS -> TodayPageCopy.daysToResults(days)
-                else -> TodayPageCopy.NEXT_RESULTS
-            },
-            text = cardText(c),
-            salesTitle = salesTitle,
-            sales = sales,
-            next = next?.let { TodayPageCopy.next(TodayPageCopy.longDay(it.date), it.confirmed) } ?: TodayPageCopy.NEXT_UNKNOWN,
-            reminder = resultsReminder(c).takeIf { it != null && it.day > today },
-        )
-    }
+    fun cards(): List<CompanyCard> = companies.cards()
 
-    private fun cardText(c: TodayCompanyView): String {
-        if (c.pending) return TodayPageCopy.CARD_READING + "."
-        val lines = mutableListOf<String>()
-        c.news.distinctBy { it.did }.take(CARD_NEWS).forEach { lines += "${c.name} ${it.did} ${newsDay(it)}." }
-        if (lines.isEmpty()) {
-            lines += c.lastResults?.let { TodayPageCopy.nothingSince(TodayPageCopy.dayMonth(it.atZone(zone).toLocalDate())) }
-                ?: TodayPageCopy.NOTHING_THIS_WEEK
-        }
-        val quarter = c.keyNumbers?.quarter
-        val profit = if (quarter != null) quarter.netIncome else c.keyNumbers?.years?.lastOrNull()?.netIncome
-        val currency = c.keyNumbers?.currency ?: "USD"
-        when {
-            profit == null -> Unit
-            profit > 0 -> lines += TodayPageCopy.kept(Fmt.money(profit, currency))
-            profit < 0 -> lines += TodayPageCopy.lost(Fmt.money(-profit, currency))
-        }
-        return lines.joinToString(" ")
-    }
-
-    private fun newsDay(news: TodayNewsView): String = when (age(news)) {
-        in Long.MIN_VALUE..0L -> "today"
-        1L -> "yesterday"
-        else -> "on ${TodayPageCopy.longDay(news.at.atZone(zone).toLocalDate())}"
-    }
-
-    /** The latest quarter against the same one a year before; after an annual report, the two latest years. */
-    private fun sales(c: TodayCompanyView): Pair<String?, List<SalesBar>> {
-        val numbers = c.keyNumbers ?: return null to emptyList()
-        fun bar(label: String, value: Double) = SalesBar(label, value, Fmt.money(value, numbers.currency))
-        val quarter = numbers.quarter
-        if (quarter != null) {
-            val before = quarter.revenueYearAgo?.takeIf { it > 0 }
-            val now = quarter.revenue?.takeIf { it > 0 } ?: return null to emptyList()
-            return TodayPageCopy.SALES_QUARTER to
-                listOfNotNull(before?.let { bar(TodayPageCopy.YEAR_AGO, it) }, bar(TodayPageCopy.LATEST, now))
-        }
-        val years = numbers.years.takeLast(2).mapNotNull { y -> y.revenue?.takeIf { it > 0 }?.let { bar(y.fiscalYear.toString(), it) } }
-        return if (years.isEmpty()) null to emptyList() else TodayPageCopy.SALES_YEAR to years
-    }
+    /** The five busiest weekdays ahead; null when nothing is planned. */
+    fun busyWeek(): BusyWeek? = BusyWeek.of(view.events, today, zone)
 
     // ---- The letter
 
     fun letter(): TodayLetter {
         val dueToday = on(today).filter(::isAhead)
         val results = dueToday.firstOrNull { it.kind == TodayEventKind.Company }
-        val economy = dueToday.firstOrNull { it.kind == TodayEventKind.Economy }
-        val resultsOut = fresh.firstOrNull { c -> c.news.any { it.isResults && age(it) <= FRESH_DAYS } }
+        val economy = dueToday.filter { it.kind == TodayEventKind.Economy }.maxByOrNull(::weightOf)
+        val resultsOut = fresh.firstOrNull { c -> c.news.any { it.isResults && isFresh(c, it) } }
         val weekend = today.dayOfWeek == DayOfWeek.SATURDAY || today.dayOfWeek == DayOfWeek.SUNDAY
         val (headline, mood) = when {
             view.companies.isEmpty() -> TodayPageCopy.NO_COMPANIES_HEADLINE to LetterMood.Date
@@ -245,8 +161,9 @@ class TodayPage(private val view: TodayView, private val now: Instant, private v
             fresh.size == 1 -> TodayPageCopy.hasNews(fresh.single().name) to LetterMood.News
             fresh.size > 1 -> TodayPageCopy.manyHaveNews(fresh.size) to LetterMood.News
             results != null -> TodayPageCopy.resultsToday(nameOf(results), results.confirmed) to LetterMood.Date
-            economy != null -> TodayPageCopy.eventToday(economy.title) to LetterMood.Date
-            view.companies.all { it.pending } -> TodayPageCopy.READING to LetterMood.Quiet
+            economy != null && weightOf(economy) >= BIG_DAY -> TodayPageCopy.eventToday(economy.title) to LetterMood.Date
+            // While one is still being read, nobody can say that the day is quiet.
+            view.companies.any { it.pending } -> TodayPageCopy.READING to LetterMood.Quiet
             weekend -> TodayPageCopy.QUIET_WEEKEND to LetterMood.Quiet
             else -> TodayPageCopy.QUIET_DAY to LetterMood.Quiet
         }
@@ -256,42 +173,68 @@ class TodayPage(private val view: TodayView, private val now: Instant, private v
     private fun nameOf(event: TodayEventView): String = view.companies.firstOrNull { it.ticker == event.ticker }?.name ?: event.short
 
     private fun newsParts(resultsOut: TodayCompanyView?): List<LetterPart> {
+        if (view.companies.isEmpty()) return listOf(LetterPart(TodayPageCopy.NO_COMPANIES_BODY + " "))
         val parts = mutableListOf<LetterPart>()
-        if (view.companies.isEmpty()) {
-            parts += LetterPart(TodayPageCopy.NO_COMPANIES_BODY + " ")
-        } else {
-            val told = (listOfNotNull(resultsOut) + fresh).distinct().take(LETTER_NEWS)
-            told.forEach { c ->
-                val news = c.news.firstOrNull { c === resultsOut && it.isResults } ?: c.news.first()
-                parts += LetterPart(c.name, ticker = c.ticker)
-                parts += LetterPart(" ${news.did} ${newsDay(news)}. ")
-            }
-            if (fresh.size > told.size) parts += LetterPart(TodayPageCopy.moreNews(fresh.size - told.size) + " ")
-            if (view.companies.none { it.news.isNotEmpty() || it.pending }) parts += LetterPart(TodayPageCopy.noNews(view.companies.size) + " ")
+        val told = (listOfNotNull(resultsOut) + fresh).distinct().take(LETTER_NEWS)
+        told.forEach { c ->
+            val news = c.news.firstOrNull { c === resultsOut && it.isResults } ?: c.news.first()
+            parts += LetterPart(c.name, ticker = c.ticker)
+            parts += LetterPart(" ${news.did}, ${companies.whenAt(news.at)}. ")
         }
+        if (fresh.size > told.size) parts += LetterPart(TodayPageCopy.moreNews(fresh.size - told.size) + " ")
+        val pending = view.companies.any { it.pending }
+        val seenAll = view.companies.none { c -> c.news.any { memory.isUnseen(c, it) } }
+        when {
+            pending -> if (fresh.isNotEmpty()) parts += LetterPart(TodayPageCopy.STILL_READING + " ")
+            // Only while the server's seven days of news reach back to that visit.
+            seenAll && memory.lookedAt != null && ChronoUnit.DAYS.between(memory.lookedAt, now) < NEWS_DAYS ->
+                parts += LetterPart(TodayPageCopy.nothingSinceYouLooked(companies.whenAt(memory.lookedAt)) + " ")
+            view.companies.none { it.news.isNotEmpty() } -> parts += LetterPart(TodayPageCopy.noNews(view.companies.size) + " ")
+            told.isNotEmpty() && view.companies.size > fresh.size -> parts += LetterPart(TodayPageCopy.othersQuiet(view.companies.size - fresh.size) + " ")
+        }
+        val stale = view.companies.filter { it.stale }
+        if (stale.isNotEmpty()) parts += LetterPart(TodayPageCopy.couldNotCheck(stale.singleOrNull()?.name) + " ")
         return parts
     }
 
+    /** What comes next: the next results of a followed company, else the next date. */
     private fun dateParts(): List<LetterPart> {
-        val parts = mutableListOf<LetterPart>()
-        val next = nextEvent()
-        if (next != null) {
-            val day = maxOf(next.firstDay(zone), today)
-            parts += LetterPart(
-                if (day == today) TodayPageCopy.laterToday(next.at?.let(fmt::time)) else TodayPageCopy.nextDate(TodayPageCopy.dayFrom(today, day))
-            )
-            parts += LetterPart(next.title, eventId = next.id)
-            parts += LetterPart(". ")
-        }
-        val results = view.companies
-            .filter { c -> c.nextResults != null && c.nextResults.date > today && next?.ticker != c.ticker }
-            .minByOrNull { it.nextResults!!.date }
+        val results = byImportance.filter { it.nextResults != null && it.nextResults.date > today }.minByOrNull { it.nextResults!!.date }
         if (results != null) {
-            parts += LetterPart(TodayPageCopy.THEN)
-            parts += LetterPart(results.name, ticker = results.ticker)
-            parts += LetterPart(TodayPageCopy.thenResults(TodayPageCopy.longDay(results.nextResults!!.date), results.nextResults.confirmed))
+            val next = results.nextResults!!
+            val days = ChronoUnit.DAYS.between(today, next.date)
+            return listOf(
+                LetterPart(if (view.companies.size == 1) TodayPageCopy.itsNext(next.confirmed) else TodayPageCopy.nextToShow(next.confirmed)),
+                LetterPart(results.name, ticker = results.ticker),
+                LetterPart(if (days <= COUNT_DAYS) TodayPageCopy.inDays(days, next.confirmed) else TodayPageCopy.around(TodayPageCopy.dayMonth(next.date))),
+            )
         }
-        return parts
+        val next = nextEvent() ?: return emptyList()
+        val day = maxOf(next.firstDay(zone), today)
+        return listOf(
+            LetterPart(
+                if (day == today) TodayPageCopy.laterToday(next.at?.let(fmt::time)) else TodayPageCopy.nextDate(TodayPageCopy.dayFrom(today, day))
+            ),
+            LetterPart(next.title, eventId = next.id),
+            LetterPart("."),
+        )
+    }
+
+    /** The page's last line: what is still to come today, or that this was it. */
+    fun ending(): String {
+        val later = on(today).filter { it.at != null && it.at > now }.minByOrNull { it.at!! }
+        return if (later == null) TodayPageCopy.THAT_IS_ALL else TodayPageCopy.stillToday(later.title, fmt.time(later.at!!))
+    }
+
+    /** "US market opens at 16:30", in the reader's own time. */
+    fun market(): String {
+        val day = now.atZone(MarketCalendar.NewYork).toLocalDate()
+        val hours = MarketCalendar.hours(day) ?: return TodayPageCopy.MARKET_CLOSED
+        return when {
+            now < hours.start -> TodayPageCopy.marketOpens(fmt.time(hours.start))
+            now < hours.endInclusive -> TodayPageCopy.marketOpenUntil(fmt.time(hours.endInclusive))
+            else -> TodayPageCopy.MARKET_CLOSED_TODAY
+        }
     }
 
     // ---- The story
@@ -331,10 +274,13 @@ class TodayPage(private val view: TodayView, private val now: Instant, private v
         private const val WEEKDAYS = 10
         /** News this many days old still leads the page. */
         private const val FRESH_DAYS = 1L
-        /** Further away than this, a card shows the month instead of the days. */
+        /** The server sends the news of this many days. */
+        private const val NEWS_DAYS = 7L
+        /** Further away than this, the letter names the day instead of counting to it. */
         private const val COUNT_DAYS = 45L
         private const val LETTER_NEWS = 2
-        private const val CARD_NEWS = 3
+        /** An economy date this heavy leads the page on its day; a smaller one is only in the landscape. */
+        private const val BIG_DAY = 0.65f
         private const val STORY_DAYS = 14L
 
         private fun weekdaysFrom(start: LocalDate): List<LocalDate> =

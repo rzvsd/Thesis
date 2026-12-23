@@ -57,6 +57,7 @@ import com.thesis.mobile.ui.theme.TodayColors
 import com.thesis.mobile.ui.theme.TodayFill
 import com.thesis.mobile.ui.theme.TodaySize
 import com.thesis.mobile.ui.today.StoryStep
+import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayPage
 
 /* Today in one minute: up to five coloured cards, one thought each. The same facts as the page, read one by one. */
@@ -95,10 +96,11 @@ fun TodayStoryScreen(
     onSetReminder: (TodayReminder, Boolean) -> Unit,
     onClose: () -> Unit,
     startAt: Int = 0,
+    memory: TodayMemory = TodayMemory(),
 ) {
     // The frame is dark in both themes, so the status bar keeps light icons.
     HeroUnderBars(collapsed = false)
-    val page = rememberTodayPage(view)
+    val page = rememberTodayPage(view, memory)
     LaunchedEffect(Unit) { if (view == null) onRefresh() }
     var at by rememberSaveable { mutableIntStateOf(startAt) }
     val steps = page?.steps().orEmpty()
@@ -250,7 +252,7 @@ private fun CompaniesCard(page: TodayPage, look: TodayFill) {
                 )
             }
             if (expanded) {
-                Text("${card.text} ${card.next}", Modifier.padding(bottom = ThesisSpace.l), style = ThesisType.body, color = ink)
+                Text("${card.lead} ${card.next}", Modifier.padding(bottom = ThesisSpace.l), style = ThesisType.body, color = ink)
             }
         }
     }

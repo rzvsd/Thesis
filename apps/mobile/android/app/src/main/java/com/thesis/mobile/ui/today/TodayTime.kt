@@ -47,6 +47,13 @@ object MarketCalendar {
         }
     }
 
+    /** When the market opens and closes on [day]; null when it stays closed. */
+    fun hours(day: LocalDate): ClosedRange<Instant>? {
+        if (!isTradingDay(day)) return null
+        val close = if (isEarlyClose(day)) EarlyClose else Close
+        return day.atTime(Open).atZone(NewYork).toInstant()..day.atTime(close).atZone(NewYork).toInstant()
+    }
+
     /** A weekday that is not an exchange holiday. */
     fun isTradingDay(day: LocalDate): Boolean =
         day.dayOfWeek != DayOfWeek.SATURDAY && day.dayOfWeek != DayOfWeek.SUNDAY && day !in holidays(day.year)

@@ -26,8 +26,28 @@ object TodayPageCopy {
     fun moreNews(n: Int) = if (n == 1) "One more company has news too." else "${countWord(n, capital = true)} more companies have news too."
     fun nextDate(whenText: String) = "The next date to know is $whenText: "
     fun laterToday(time: String?) = if (time == null) "Today also brings: " else "Later today, at $time: "
-    const val THEN = "Then "
-    fun thenResults(day: String, confirmed: Boolean) = if (confirmed) " shows its results on $day." else " should show its results around $day."
+    const val STILL_READING = "We are still reading the others."
+    fun othersQuiet(n: Int) = if (n == 1) "Your other company is quiet." else "Your other ${countWord(n)} companies are quiet."
+    fun nothingSinceYouLooked(whenText: String) = "Nothing new since you last looked, $whenText."
+    fun couldNotCheck(name: String?) = if (name == null) "We could not check some of your companies just now." else "We could not check $name just now."
+    fun nextToShow(confirmed: Boolean) = if (confirmed) "The next to show its results is " else "The next to show its results should be "
+    fun itsNext(confirmed: Boolean) = if (confirmed) "The next results are those of " else "The next results should be those of "
+    fun inDays(days: Long, confirmed: Boolean) = when {
+        days == 1L -> ", tomorrow."
+        confirmed -> ", in $days days."
+        else -> ", in about $days days."
+    }
+    fun around(day: String) = ", around $day."
+    fun todayAt(time: String) = "today at $time"
+    fun yesterdayAt(time: String) = "yesterday at $time"
+    fun stillToday(title: String, time: String) = "Later today: $title, $time."
+    const val THAT_IS_ALL = "That is all for today."
+
+    // ---- The US market
+    fun marketOpens(time: String) = "US market opens at $time"
+    fun marketOpenUntil(time: String) = "US market open until $time"
+    const val MARKET_CLOSED_TODAY = "US market closed for today"
+    const val MARKET_CLOSED = "US market closed"
 
     // ---- Company cards
     const val COMPANIES = "Your companies"
@@ -72,6 +92,9 @@ object TodayPageCopy {
     fun calendarNote(until: String?) =
         "Times are in your phone’s time. A dashed box is a day we expect, but the company has not confirmed it." +
             if (until == null) "" else " We know the economy and world dates until $until."
+    fun busiestWeek(yours: Boolean, monday: String) = "${if (yours) "Your" else "The"} busiest week starts $monday."
+    fun busiestDays(yours: Boolean, days: String) = "${if (yours) "Your" else "The"} busiest days are $days."
+    fun busiestDay(yours: Boolean, day: String) = "${if (yours) "Your" else "The"} busiest day is $day."
     const val REMIND = "Remind me"
     const val REMINDED = "Reminder set"
     fun reminderHow(day: String) = "You get a message on $day, around 08:00."
