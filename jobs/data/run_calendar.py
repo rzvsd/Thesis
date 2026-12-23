@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any, Callable, Mapping
 
 from api_client import ApiClient
-from earnings_calendar import calendar_earnings_response, fetch_yfinance_rows
+from earnings_calendar import calendar_earnings_response, calendar_licensed, fetch_yfinance_rows
 from joblog import log
 from market_time import new_york_today
 from script_main import run
@@ -34,6 +34,9 @@ def build_body(
 
 def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
     api = client or ApiClient.from_env(env)
+    if not fixture_mode(env) and not calendar_licensed(env):
+        log("INFO", "Calendar skipped: no source with display rights", fixture_mode=False)
+        return 0
     body = build_body(now, env)
     log("INFO", "Calendar payload built", start_date=body["start_date"], end_date=body["end_date"],
         events=len(body["events"]), fixture_mode=fixture_mode(env))

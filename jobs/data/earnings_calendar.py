@@ -7,6 +7,7 @@ _normalize_earnings_calendar_rows and the live yfinance fetch.
 
 from __future__ import annotations
 
+import os
 from datetime import date, datetime
 from typing import Any, Callable, Mapping
 
@@ -197,6 +198,16 @@ def normalize_earnings_calendar_rows(
     return normalized
 
 
+def calendar_licensed(env: Mapping[str, str] | None = None) -> bool:
+    """Yahoo allows its calendar for personal use only, so a public app may not show it (DECISIONS.md D8).
+
+    Off until the owner has a source with display rights and sets EARNINGS_CALENDAR_LICENSED=true. The Today page
+    does not need it: its results dates come from SEC filings.
+    """
+    values = os.environ if env is None else env
+    return str(values.get("EARNINGS_CALENDAR_LICENSED", "")).strip().lower() == "true"
+
+
 def fetch_yfinance_rows(start_date: str, end_date: str) -> list[dict[str, Any]]:
     try:
         import yfinance as yf  # type: ignore
@@ -238,6 +249,14 @@ def calendar_earnings_response(
 
     if fixture_mode(env):
         rows = [dict(event) for event in load_calendar_fixture_payload().get("events", [])]
+    elif fetch_rows is fetch_yfinance_rows and not calendar_licensed(env):
+        # An error and not an empty list: "no results this week" would be wrong.
+        raise ProviderIntegrationError(
+            CALENDAR_PROVIDER,
+            error_code="INTERNAL_ERROR",
+            status_code=503,
+            message="No earnings calendar with display rights.",
+        )
     else:
         rows = fetch_rows(normalized_start, normalized_end)
     events = normalize_earnings_calendar_rows(rows, start_date=normalized_start, end_date=normalized_end)

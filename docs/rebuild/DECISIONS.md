@@ -130,6 +130,9 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
     `PRICE_DISPLAY_LICENSED=true` (`_lib/store/price_licence.ts`).
   - Index, VIX, dollar and credit levels (read through FRED, whose terms forbid storing them): gone from the live tape. It
     now shows the Treasury's own 2 and 10 year yields and names the rest as left out.
+  - The earnings calendar (Yahoo, personal use only): off in live mode until there is a source with display rights and
+    `EARNINGS_CALENDAR_LICENSED=true` (`jobs/data/earnings_calendar.py`). The Today page takes its results dates from
+    SEC filings and does not need it.
   - Publisher headlines (WSJ): only with `NEWS_PUBLISHER_HEADLINES=licensed`. Official feeds stay.
   - Macro numbers: live mode reads the Treasury and the BLS (`jobs/data/official_live.py`). It used to send made-up test
     numbers. Real GDP and the oil price are missing until there are free BEA and EIA keys. None of this runs until

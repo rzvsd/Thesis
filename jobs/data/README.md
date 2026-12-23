@@ -10,6 +10,7 @@ They never hold the database password. They only know `THESIS_API_URL` and `THES
   previous US trading day in New York. It posts `{market_date, macro}` to `/internal/macro-stress/dispatch`.
 - `run_calendar.py` builds the earnings calendar for today through 14 days ahead (New York dates).
   It posts `{start_date, end_date, events}` to `/internal/calendar/sync`.
+  In live mode it is skipped: Yahoo allows personal use only (`EARNINGS_CALENDAR_LICENSED`, DECISIONS.md D8).
 - `run_prices.py` asks `/internal/data/price-tickers` which tickers need a price. It builds end-of-day
   closes with the `PRICE_PROVIDER` adapter and posts `{market_date, prices}` to `/internal/data/prices/ingest`,
   50 tickers per call. The default provider `none` reports every ticker unavailable, as before.
@@ -88,6 +89,7 @@ that replaces Redis. `market_time.py` has New York time and US trading days. `of
 | `THESIS_INTERNAL_TOKEN` | yes | Sent as `x-internal-token`. Never logged. |
 | `DATA_OPENBB_FIXTURE_MODE` | no | Fixture data unless this is `false`, `0` or `no`. In the workflows, the repository variable `THESIS_DATA_LIVE=true` turns live mode on. |
 | `PRICE_PROVIDER` | no | Price adapter. Default `none`. |
+| `EARNINGS_CALENDAR_LICENSED` | no | `true` once the earnings calendar has a source with display rights. Default: off in live mode. |
 | `SEC_USER_AGENT` | live only | Name and contact email for SEC requests. |
 | `SCHEDULER_OFFICIAL_SOURCE_TICKERS` | no | Comma list for the weekly refresh. Default `AAPL,MSFT,TSLA`. |
 | `MARKET_PULSE_TICKERS` | no | Comma list of Pulse tickers. Default `AAPL,MSFT,TSLA`. Must match the api's setting of the same name. |
