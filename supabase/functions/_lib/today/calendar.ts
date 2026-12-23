@@ -7,6 +7,7 @@ const DAY = 86_400_000;
 // The app shows this week and the five after it.
 const BACK_DAYS = 7;
 const AHEAD_DAYS = 45;
+const RESULTS_WEIGHT = 0.95;
 
 export interface TodayEvent {
   id: string;
@@ -21,6 +22,8 @@ export interface TodayEvent {
   ticker: string | null;
   figures: CalendarRow["figures"] | null;
   points: CalendarRow["points"] | null;
+  weight: number; // 0 to 1: how much it matters
+  tag: string | null; // its short name on the picture; null: too small to name there
 }
 
 // "2027-01-13" 08:30 in New York as an instant.
@@ -56,7 +59,8 @@ export function sharedEvents(now: Date): TodayEvent[] {
     kind: r.kind,
     start: r.date,
     end: r.end ?? null,
-    at: r.time ? instantIn(r.zone ?? "America/New_York", r.date, r.time) : null,
+    // The Fed meets for two days and decides on the second.
+    at: r.time ? instantIn(r.zone ?? "America/New_York", r.end ?? r.date, r.time) : null,
     short: r.short,
     title: r.title,
     text: r.text,
@@ -64,6 +68,8 @@ export function sharedEvents(now: Date): TodayEvent[] {
     ticker: null,
     figures: r.figures ?? null,
     points: r.points ?? null,
+    weight: r.weight,
+    tag: r.tag ?? null,
   }));
 }
 
@@ -79,6 +85,8 @@ export function resultsEvents(name: string, row: CompanySecRow, now: Date): Toda
     ticker: row.ticker,
     figures: null,
     points: null,
+    weight: RESULTS_WEIGHT,
+    tag: name,
   };
   const out: TodayEvent[] = [];
   if (dates[0] && newYorkDay(new Date(dates[0])) >= from) {

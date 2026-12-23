@@ -24,11 +24,13 @@ export interface CalendarRow {
   kind: EventKind;
   date: string;
   end?: string;
-  time?: string; // "08:30" in `zone`
+  time?: string; // "08:30" in `zone`, on the last day when there are more
   zone?: string; // New York unless given
   short: string;
   title: string;
   text: string;
+  weight: number; // 0 to 1: how much it matters next to the others (a company's results: 0.95)
+  tag?: string; // its name on the picture, in a word or two; without one it is too small to name there
   figures?: { title: string; rows: Figure[] };
   points?: { title: string; items: string[] };
 }
@@ -44,6 +46,8 @@ const row = (kind: EventKind, name: string, date: string, rest: Row): CalendarRo
 const jobs = (date: string, month: string) =>
   row("economy", "jobs", date, {
     time: "08:30",
+    weight: 0.7,
+    tag: "Jobs",
     short: "Jobs report",
     title: "US jobs report",
     text:
@@ -52,6 +56,7 @@ const jobs = (date: string, month: string) =>
 const openings = (date: string, month: string) =>
   row("economy", "openings", date, {
     time: "10:00",
+    weight: 0.4,
     short: "Job openings",
     title: "US job openings",
     text:
@@ -60,6 +65,8 @@ const openings = (date: string, month: string) =>
 const prices = (date: string, month: string) =>
   row("economy", "cpi", date, {
     time: "08:30",
+    weight: 0.66,
+    tag: "Inflation",
     short: "Consumer prices",
     title: "US consumer prices",
     text: `How much more people paid in ${month} for food, rent, fuel and everything else.`,
@@ -67,6 +74,7 @@ const prices = (date: string, month: string) =>
 const factory = (date: string, month: string) =>
   row("economy", "ppi", date, {
     time: "08:30",
+    weight: 0.4,
     short: "Producer prices",
     title: "US producer prices",
     text:
@@ -75,6 +83,8 @@ const factory = (date: string, month: string) =>
 const spending = (date: string, month: string) =>
   row("economy", "pce", date, {
     time: "08:30",
+    weight: 0.62,
+    tag: "Inflation",
     short: "US prices",
     title: "US prices and spending",
     text:
@@ -83,6 +93,7 @@ const spending = (date: string, month: string) =>
 const growth = (date: string, period: string, month: string) =>
   row("economy", "gdp", date, {
     time: "08:30",
+    weight: 0.55,
     short: "US growth",
     title: "US growth, prices and spending",
     text: `How much the US economy grew in ${period}, and how fast prices rose in ${month}.`,
@@ -90,6 +101,9 @@ const growth = (date: string, period: string, month: string) =>
 const fed = (first: string, date: string, extra: Partial<Row> = {}) => ({
   ...row("economy", "fed", first, {
     end: date,
+    time: "14:00",
+    weight: 1,
+    tag: "Fed",
     short: "Fed decides on rates",
     title: "Fed decides on interest rates",
     text:
@@ -100,6 +114,8 @@ const fed = (first: string, date: string, extra: Partial<Row> = {}) => ({
 const notes = (date: string, meeting: string, extra: Partial<Row> = {}) =>
   row("economy", "fed-notes", date, {
     time: "14:00",
+    weight: 0.6,
+    tag: "Fed notes",
     short: "Fed notes",
     title: "Fed meeting notes",
     text:
@@ -110,6 +126,8 @@ const ecb = (date: string) =>
   row("economy", "ecb", date, {
     time: "14:15",
     zone: "Europe/Berlin",
+    weight: 0.6,
+    tag: "ECB",
     short: "ECB decides on rates",
     title: "European Central Bank decides on interest rates",
     text:
@@ -117,6 +135,7 @@ const ecb = (date: string) =>
   });
 const closed = (date: string, why: string, opens: string) =>
   row("market", "closed", date, {
+    weight: 0.16,
     short: "Market closed",
     title: "US market closed",
     text: `No trading in New York: ${why}. It opens again on ${opens}.`,
@@ -126,6 +145,7 @@ export const CALENDAR: CalendarRow[] = [
   spending("2026-12-23", "November"),
   row("market", "early-close", "2026-12-24", {
     time: "13:00",
+    weight: 0.16,
     short: "Market shuts early",
     title: "US market closes early",
     text: "New York stops trading three hours before its usual time.",
@@ -146,6 +166,8 @@ export const CALENDAR: CalendarRow[] = [
   openings("2027-01-05", "November"),
   row("world", "ces", "2027-01-06", {
     end: "2027-01-09",
+    weight: 0.75,
+    tag: "CES",
     short: "CES tech show",
     title: "CES, the big technology show",
     text: "Technology companies from all over the world show their new products in Las Vegas.",
@@ -156,6 +178,8 @@ export const CALENDAR: CalendarRow[] = [
   closed("2027-01-18", "Martin Luther King Day", "Tuesday 19 January"),
   row("world", "davos", "2027-01-18", {
     end: "2027-01-22",
+    weight: 0.9,
+    tag: "Davos",
     short: "Davos",
     title: "Davos, the World Economic Forum",
     text:
@@ -183,6 +207,8 @@ export const CALENDAR: CalendarRow[] = [
   growth("2027-02-25", "the last three months of 2026, counted again with more data", "January"),
   row("world", "mwc", "2027-03-01", {
     end: "2027-03-04",
+    weight: 0.75,
+    tag: "MWC",
     short: "Mobile phone show",
     title: "Mobile World Congress",
     text: "Phone makers and network companies show their new products in Barcelona.",
