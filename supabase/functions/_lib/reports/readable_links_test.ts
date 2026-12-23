@@ -30,7 +30,6 @@ Deno.test("a machine address of an official source becomes its page for people",
 Deno.test("every other link stays as it is", () => {
   for (
     const link of [
-      "https://fred.stlouisfed.org/series/DGS10",
       "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/aapl-20260627.htm",
       "https://apps.bea.gov/iTable/",
       "not a link",
@@ -56,6 +55,15 @@ Deno.test("a reader gets readable links at any depth, and the stored report is n
   });
   assertEquals(stored, before);
   assertEquals(await read("missing"), undefined);
+});
+
+Deno.test("a test number does not claim a source", async () => {
+  const xlv = "https://fred.stlouisfed.org/series/XLV";
+  assertEquals(readableLink(xlv), undefined);
+  const read = forReaders(
+    memoryArtifactReader({ k: { label: "XLV", source: { name: "FRED XLV", source_url: xlv } } }),
+  );
+  assertEquals(await read("k"), { label: "XLV", source: { name: "FRED XLV" } });
 });
 
 Deno.test("the page of one filing", () => {
