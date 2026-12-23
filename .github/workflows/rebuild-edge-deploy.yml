@@ -1,14 +1,14 @@
 name: rebuild-edge-deploy
 
 # Deploys the Cloudflare Worker front door (edge/worker) on the free workers.dev address. Owner: M1.
-# Needs the owner's review (AGENTS rule 7). Runs when edge/worker changes on `rebuild`, or when this file changes.
+# Needs the owner's review (AGENTS rule 7). Runs when edge/worker changes on `main`, or when this file changes.
 # Secrets: CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"), CLOUDFLARE_ACCOUNT_ID.
 # Optional: EDGE_TOKEN (same value as the api function secret EDGE_TOKEN), so the api trusts the client IP the
 # Worker sends. Secrets go to the tools as env vars and are never echoed. Without the token the job skips.
 # Audit S4: the Worker's tests run first, and a failure stops the deploy.
 on:
   push:
-    branches: [rebuild]
+    branches: [main]
     paths:
       - "edge/worker/**"
       - ".github/workflows/rebuild-edge-deploy.yml"

@@ -2,15 +2,15 @@ name: rebuild-deploy
 
 # Deploys the "api" Edge Function to the Supabase project "thesis" (rebuild). Owner: M1. Needs the owner's review
 # (AGENTS rule 7). Chosen by the owner on 2026-11-23 so deploys never need a PC.
-# - A push to `rebuild` that changes supabase/functions deploys `api` (AGENTS rule 9: only rebuild deploys api).
-# - Audit S4: rebuild is production, so the same checks as rebuild-ci run first, and a failure stops the deploy.
+# - A push to `main` that changes supabase/functions deploys `api` (AGENTS rule 9: only main deploys api).
+# - Audit S4: main is production, so the same checks as rebuild-ci run first, and a failure stops the deploy.
 # - Audit S6: the preview functions api-m1 .. api-m4 are gone; this workflow deploys only `api`.
 # Secret: SUPABASE_ACCESS_TOKEN (a personal access token from supabase.com/dashboard/account/tokens).
 # It is passed to the CLI as an env var only, never echoed, and only on the deploy step.
 # About 2 minutes per deploy.
 on:
   push:
-    branches: [rebuild]
+    branches: [main]
     paths:
       - "supabase/functions/**"
       - ".github/workflows/rebuild-deploy.yml"
@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Check the branch
         run: |
-          [ "$REF_NAME" = "rebuild" ] || { echo "Only the rebuild branch may deploy api."; exit 1; }
+          [ "$REF_NAME" = "main" ] || { echo "Only the main branch may deploy api."; exit 1; }
 
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

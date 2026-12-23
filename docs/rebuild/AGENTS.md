@@ -15,10 +15,11 @@ Run Thesis on free tiers with nothing always on:
 
 ## Branches (safety rule)
 
-- `main` is the working app today. **Never push to `main` or merge into it.**
-- `rebuild` is the integration branch. Every milestone opens PRs into `rebuild`.
+- `main` is the one branch, since the owner moved everything there on 2026-12-23. It is production: a merge can go live.
+  Open PRs into `main`, and never push to it directly.
+- `rebuild` is closed. Do not open PRs into it.
 - Your work branch is the one your thread was given. One PR per milestone, or a few small ones.
-- Cutover to `main` happens once, at the end of M5, and only with the owner's yes.
+- The rest of M5 (deleting the old servers, release settings) is still open and needs the owner's yes.
 
 ## Milestones
 
@@ -50,7 +51,7 @@ M1, M2 and M3 run in parallel. `OWNERSHIP.md` says who owns which file, table an
    passwords, tokens or connection strings. No workflow may print or forward a secret. Workflow files get the owner's review.
 8. **The hosted Supabase project is production** (N9). No destructive SQL (drop, truncate, delete without a where,
    reset, schema drop) on it without the owner's yes. Migrations are additive: create, add column, add index, grant.
-9. **Only `rebuild` deploys `api`.** To test your branch live, deploy it as `api-m1`, `api-m2`, ... (your preview
+9. **Only `main` deploys `api`.** To test your branch live, deploy it as `api-m1`, `api-m2`, ... (your preview
    function). Never deploy a branch as `api`. Delete your preview function when your milestone merges.
 10. **Free tier only.** No paid service, plan or add-on. If a step needs one, stop and ask.
 11. **Fixture mode stays the default** for LLM and data calls until the owner sets a budget.

@@ -22,6 +22,8 @@ M0 ──┬── M1 ──┬── M4 ──┐
 - **Wave 4:** M5 starts when M1-M4 are merged and the new system has run 7 days with no manual fix. Deleting old
   servers and the merge to `main` need the owner's yes.
 
+Since 2026-12-23 `main` has replaced `rebuild` as the branch for all PRs and deploys. Read `rebuild` below as `main`.
+
 Merging: a milestone PR into `rebuild` is merged by its thread once CI is green and the owner (or the coordinator,
 if the owner delegated it) approves. Before merging, update your branch from `rebuild` and re-run CI.
 After the merge, the merging thread deploys `api` from `rebuild` (AGENTS rule 9) and applies its migrations.

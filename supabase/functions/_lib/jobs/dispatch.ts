@@ -5,7 +5,7 @@
 //   GITHUB_DISPATCH_TOKEN   fine-grained token, this repo only, Actions read and write
 //   DEEP_DIVE_REPO          owner/name, default rzvsd/thesis
 //   DEEP_DIVE_WORKFLOW      workflow file, default rebuild-deep-dive.yml
-//   DEEP_DIVE_REF           branch whose workflow runs, default rebuild
+//   DEEP_DIVE_REF           branch whose workflow runs, default main
 import { env } from "../../_shared/env.ts";
 
 export type RunState = "active" | "finished" | "unknown";
@@ -44,7 +44,7 @@ export function githubActionsRunner(
   const fetchFn = options.fetchFn ?? fetch;
   const repo = options.repo ?? env("DEEP_DIVE_REPO") ?? "rzvsd/thesis";
   const workflow = options.workflow ?? env("DEEP_DIVE_WORKFLOW") ?? "rebuild-deep-dive.yml";
-  const ref = options.ref ?? env("DEEP_DIVE_REF") ?? "rebuild";
+  const ref = options.ref ?? env("DEEP_DIVE_REF") ?? "main";
   const token = () => options.token ?? env("GITHUB_DISPATCH_TOKEN");
 
   return {
