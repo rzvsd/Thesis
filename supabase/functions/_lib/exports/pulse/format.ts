@@ -9,6 +9,9 @@ export function modeLabel(factPack: PulseBriefFactPack): string {
   if (factPack.mode === "quiet") {
     return "Quiet day - 30 second read";
   }
+  if (factPack.official) {
+    return "Made of official numbers";
+  }
   if (factPack.mode === "event") {
     return "Event day - deeper read";
   }
@@ -58,9 +61,11 @@ export function formatNamePriceLine(row: PulseBriefUserNameRow): string | undefi
 
 // The HTML "toneClass": for stress gauges (VIX, rates, credit) down is good news.
 export function moveTone(move: PulseBriefMove): PulseTone {
-  if (move.family === "volatility" || move.family === "rates" || move.family === "credit") {
+  if (["volatility", "rates", "credit", "stress"].includes(move.family)) {
     return move.direction === "down" ? "positive" : move.direction === "up" ? "caution" : "flat";
   }
+  // A stronger dollar is good for some companies and bad for others.
+  if (move.family === "currency") return "flat";
   return move.direction === "up" ? "positive" : move.direction === "down" ? "negative" : "flat";
 }
 

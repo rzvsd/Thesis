@@ -76,8 +76,9 @@ export function buildMarketPulsePdf(report: MarketPulseReport): MarketPulsePdf {
   } else {
     drawLead(layout, copy, false);
     drawTape(layout, report, factPack, copy, false);
-    drawOneThing(layout, copy);
-    drawDeltas(layout, factPack, copy);
+    drawOneThing(layout, copy, factPack.official ? "Why It Matters" : "The One Thing");
+    // The read of an official issue already is the list of what changed.
+    if (!factPack.official) drawDeltas(layout, factPack, copy);
     drawYourNames(layout, factPack, copy);
     drawCalendarAndHeadlines(layout, factPack, copy);
     layout.heading("The Honest Read");
@@ -139,7 +140,7 @@ function drawTape(
   layout.heading(tapeHeading(factPack, copy), 60);
   if (moves.length > 0) {
     drawMoveGrid(layout, moves);
-  } else {
+  } else if (!factPack.official) {
     layout.paragraph("Market tape values were not available in the approved path.", kickerStyle);
   }
   layout.gap(4);
@@ -148,6 +149,7 @@ function drawTape(
     drawSectorStrip(layout, report);
     drawSparklines(layout, report);
   }
+  if (factPack.official) return;
   layout.gap(6);
   layout.paragraph(copy.tape_color, { size: 11, font: "display", color: charcoal });
 }
@@ -279,8 +281,8 @@ function drawSparkline(
   appendCircle(layout.commands, highX, pageHeight - highY, 2, gold, gold);
 }
 
-function drawOneThing(layout: FlowLayout, copy: PulseBriefCopy): void {
-  layout.heading("The One Thing");
+function drawOneThing(layout: FlowLayout, copy: PulseBriefCopy, title: string): void {
+  layout.heading(title);
   layout.paragraph(copy.one_thing, { size: 10.5, font: "body", color: charcoal, leading: 1.5 }, {
     indent: 12,
     decorate: (top, height) => layout.rect(left, top - 2, 3, height, gold),
@@ -416,9 +418,15 @@ function drawSources(layout: FlowLayout, factPack: PulseBriefFactPack): void {
   layout.paragraph(`Sources: ${sourceText}.`, smallStyle);
   layout.gap(4);
   layout.paragraph(
-    "Method: Thesis uses official and approved free data where available, compares against stored context when present, and omits unsupported inputs.",
+    factPack.official
+      ? "Method: the numbers come from the offices named above, and fixed rules turn them into sentences. No AI writes them."
+      : "Method: Thesis uses official and approved free data where available, compares against stored context when present, and omits unsupported inputs.",
     smallStyle,
   );
+  for (const note of factPack.official?.notes ?? []) {
+    layout.gap(4);
+    layout.paragraph(note, smallStyle);
+  }
   if (factPack.omissions.length > 0) {
     layout.gap(4);
     layout.paragraph(

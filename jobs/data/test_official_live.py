@@ -4,9 +4,18 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from market_tape import live_market_tape, market_tape_response
 from official import official_macro_response
-from official_live import consumer_prices, official_readings, treasury_yields, unemployment
+from official_live import (
+    consumer_prices,
+    dollar_index,
+    official_readings,
+    stress_index,
+    treasury_yields,
+    unemployment,
+)
 
 LIVE_ENV = {"DATA_OPENBB_FIXTURE_MODE": "false"}
 
@@ -35,7 +44,41 @@ CPI = [("2026", "M11", "330.0"), ("2026", "M10", "329.0"), ("2025", "M13", "322.
 JOBS = [("2026", "M11", "4.4"), ("2026", "M10", "4.3")]
 
 
+# The first lines and columns as the OFR publishes them (December 2026).
+FSI = """Date,OFR FSI,Credit,Equity valuation,Safe assets,Funding,Volatility,United States,Other advanced economies,Emerging markets
+2000-01-03,2.14,0.54,-0.051,0.67,0.472,0.509,1.769,0.521,-0.15
+2026-11-17,-1.755,-0.729,-0.316,-0.305,-0.171,-0.234,-0.848,-0.475,-0.432
+2026-11-18,-2.015,-0.752,-0.344,-0.305,-0.173,-0.441,-0.995,-0.583,-0.437
+2026-11-19,,,,,,,,,
+2026-11-23,9,9,9,9,9,9,9,9,9
+"""
+
+
+def h10(rows: list[tuple[str, str]]) -> str:
+    """The table of the Federal Reserve's H.10 page, with its spaces and holidays."""
+    cells = "".join(
+        f"""<tr>
+<th id="r1" headers="a1">{day:>9} </th>
+<td headers="a2 a1 r1">            {value}                                                  </td>
+</tr>
+"""
+        for day, value in rows
+    )
+    return f"""<title>Federal Reserve Board - Foreign Exchange Rates</title>
+<table class="pubtables" title="Nominal Broad Dollar Index - Daily Index       ">
+<thead><th scope=col>Date</th><th scope=col>Rate</th></thead>
+{cells}</table>"""
+
+
+H10 = [("2-JAN-06", "101.4155"), ("9-NOV-26", "125.5730"), ("10-NOV-26", "126.1337"), ("11-NOV-26", "ND"),
+       ("13-NOV-26", "125.7824"), ("23-NOV-26", "999.0")]
+
+
 def fetch(url: str) -> str:
+    if "financialresearch.gov" in url:
+        return FSI
+    if "federalreserve.gov" in url:
+        return h10(H10)
     if "202611" in url:
         return yields_xml([("2026-11-19", "3.50", "4.10"), ("2026-11-20", "3.55", "4.08"), ("2026-11-23", "9", "9")])
     if "202610" in url:
@@ -102,24 +145,64 @@ def test_live_macro_is_real_or_missing_never_the_test_numbers() -> None:
     assert [item["value"] for item in dark["observations"]] == [None] * 6
 
 
+def test_stress_index_is_the_newest_day_up_to_the_date() -> None:
+    reading = stress_index("2026-11-20", fetch)
+    assert reading is not None
+    assert (reading.value, reading.previous, reading.period) == (-2.015, -1.755, "2026-11-18")
+    # Too old to be "the latest", and a file with other columns is not guessed at.
+    assert stress_index("2026-10-20", fetch) is None
+    assert stress_index("2026-11-20", lambda _url: "Date,Other\n2026-11-18,1") is None
+
+
+def test_dollar_index_skips_holidays_and_later_days() -> None:
+    reading = dollar_index("2026-11-20", fetch)
+    assert reading is not None
+    assert (reading.value, reading.previous, reading.period) == (125.7824, 126.1337, "2026-11-13")
+    assert dollar_index("2026-12-10", lambda _url: h10(H10[:-1])) is None
+    with pytest.raises(ValueError):
+        dollar_index("2026-11-20", lambda _url: "<html>Page not found</html>")
+
+
 def test_live_tape_names_what_has_no_licence() -> None:
     tape = market_tape_response(as_of="2026-11-20", env=LIVE_ENV, fetch_text=fetch)["data"]
-    assert tape["indices"] == [] and tape["coverage_state"] == "limited"
+    assert tape["indices"] == [] and tape["coverage_state"] == "full"
     assert [(m["instrument_id"], m["value"], m["direction"]) for m in tape["cross_asset"]] == [
         ("DGS10", 4.08, "down"),
         ("DGS2", 3.55, "up"),
+        ("DTWEXBGS", 125.7824, "down"),
+        ("OFRFSI", -2.015, "down"),
     ]
-    assert tape["cross_asset"][0]["retrieval"]["source"]["source_family"] == "treasury"
+    assert [m["retrieval"]["source"]["source_family"] for m in tape["cross_asset"]] == [
+        "treasury", "treasury", "federal_reserve", "ofr",
+    ]
+    # A percent change of an index around zero means nothing, so it is not sent.
+    assert "daily_change_pct" not in tape["cross_asset"][3]
+    assert tape["cross_asset"][3]["daily_change"] == -0.26
     assert tape["summary"] == (
-        "US government bond yields: Treasury 10Y at 4.08 percent, down 0.02 points; "
-        "Treasury 2Y at 3.55 percent, up 0.05 points."
+        "The 10-year US government yield is 4.08%, down 0.02 points; the 2-year is 3.55%, up 0.05 points. "
+        "The dollar fell 0.3% on 13 November against the currencies the US trades with most. "
+        "Stress in financial markets was lower than normal on 18 November: "
+        "the index is -2.02, after -1.75 the day before, and 0 is normal."
     )
+    assert tape["omissions"][0]["reason_text"].startswith("Share indices, sectors, the VIX")
     left_out = {entry.get("instrument_id") for entry in tape["omissions"]}
     assert {"SP500", "DJIA", "NASDAQCOM", "VIXCLS", "BAMLH0A0HYM2"} <= left_out
+    assert "DTWEXBGS" not in left_out
     assert "fred" not in json.dumps(tape).lower()
 
 
 def test_live_tape_survives_a_dead_source() -> None:
     tape = live_market_tape(as_of="2026-11-20", fetch_text=lambda _url: "not xml")
-    assert tape["cross_asset"] == []
-    assert {"dgs10-missing", "dgs2-missing"} <= {entry["omission_id"] for entry in tape["omissions"]}
+    assert tape["cross_asset"] == [] and tape["coverage_state"] == "limited"
+    missing = {"dgs10-missing", "dgs2-missing", "dtwexbgs-missing", "ofrfsi-missing"}
+    assert missing <= {entry["omission_id"] for entry in tape["omissions"]}
+
+    def only_the_stress_index(url: str) -> str:
+        if "financialresearch.gov" in url:
+            return FSI
+        raise OSError("down")
+
+    alone = live_market_tape(as_of="2026-11-20", fetch_text=only_the_stress_index)
+    assert [m["instrument_id"] for m in alone["cross_asset"]] == ["OFRFSI"]
+    assert alone["coverage_state"] == "partial"
+    assert alone["summary"].startswith("Stress in financial markets was lower than normal")

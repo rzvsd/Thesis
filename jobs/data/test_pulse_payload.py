@@ -104,7 +104,9 @@ def test_market_tape_live_reads_treasury_pairs() -> None:
     assert (ten["value"], ten["previous_value"], ten["period"], ten["direction"]) == (101.0, 100.0, "2026-11-19", "up")
     omission_ids = {entry["omission_id"] for entry in tape["omissions"]}
     assert {"russell2000-omitted", "sp500-omitted", "sector-basket-free-path-unavailable"} <= omission_ids
-    assert tape["coverage_state"] == "limited"
+    # Two of the four planned rows were read; the dollar and the stress index are named as missing.
+    assert tape["coverage_state"] == "partial"
+    assert {"dtwexbgs-missing", "ofrfsi-missing"} <= omission_ids
 
 
 def test_structural_fixture_and_live() -> None:
@@ -120,6 +122,32 @@ def test_structural_fixture_and_live() -> None:
     live = live_structural_context(country="US", subject_type="market_pulse", as_of="2026-11-20", fetch_json_list=world_bank)
     assert len(live["observations"]) == 10
     assert "world-bank-population-missing" in {entry["omission_id"] for entry in live["omissions"]}
+
+
+def test_structural_live_reads_as_words_and_survives_one_bad_indicator() -> None:
+    asked: list[str] = []
+
+    def one_down(url: str) -> list[Any]:
+        asked.append(url)
+        if "NY.GDP.PCAP.CD" in url:
+            raise OSError("timed out")
+        return [{}, [{"date": "2025", "value": 30_769_700_000_000 if "NY.GDP.MKTP.CD" in url else 12.5}]]
+
+    live = live_structural_context(country="US", subject_type="market_pulse", as_of="2026-11-20", fetch_json_list=one_down)
+    words = {item["family"]: item["summary"] for item in live["observations"]}
+    assert words["gdp_level"] == "30.8 trillion dollars in 2025."
+    assert words["trade_openness"] == "12.5% of GDP in 2025."
+    assert "gdp_per_capita" not in words and len(words) == 10
+
+    asked.clear()
+
+    def down(url: str) -> list[Any]:
+        asked.append(url)
+        raise OSError("down")
+
+    with pytest.raises(ProviderIntegrationError):
+        live_structural_context(country="US", subject_type="market_pulse", as_of="2026-11-20", fetch_json_list=down)
+    assert len(asked) == 2  # a World Bank that is down costs two waits, not eleven
 
 
 def test_news_reads_the_fixture_day_and_refuses_a_bad_date() -> None:

@@ -99,6 +99,8 @@ export interface PulseBriefFactPack {
   evidence: EvidenceItem[];
   omissions: PulseBriefOmission[];
   sources: string[];
+  /** Set for an issue made of official numbers only, with what it leaves out. */
+  official?: { notes: string[] };
 }
 
 export interface PulseBriefCopy {

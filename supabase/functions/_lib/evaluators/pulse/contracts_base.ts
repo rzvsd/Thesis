@@ -83,6 +83,9 @@ export const officialSourceFamilies = [
   "fred",
   "world_bank",
   "imf",
+  "ofr",
+  "federal_reserve",
+  "iex",
 ] as const;
 
 export type OfficialSourceFamily = (typeof officialSourceFamilies)[number];
@@ -233,6 +236,7 @@ export const marketTapeInstrumentFamilies = [
   "currency",
   "credit",
   "sector",
+  "stress",
 ] as const;
 
 export type MarketTapeInstrumentFamily = (typeof marketTapeInstrumentFamilies)[number];

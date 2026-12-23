@@ -1,7 +1,20 @@
 // Copied from apps/product-api/src/pulse/market-tape-section.ts (keep tested logic). Only imports changed.
 import type { EvidenceItem, MarketTapePack, ReportSection } from "./contracts.ts";
+import { isOfficialTape } from "../../pulse/official_tape.ts";
+import { dayWords } from "./official_editorial.ts";
+
+// A row of the official tape as a source quotes it: the level, how far it moved and the day it is from.
+function officialExcerpt(entry: MarketTapePack["cross_asset"][number]): string {
+  const percent = entry.unit === "percent" ? "%" : "";
+  const step = entry.family === "currency" && typeof entry.daily_change_pct === "number"
+    ? `${Math.abs(entry.daily_change_pct).toFixed(2)}%`
+    : `${Math.abs(entry.daily_change ?? 0).toFixed(2)}${percent ? " points" : ""}`;
+  const moved = entry.direction === "flat" ? "unchanged" : `${entry.direction} ${step}`;
+  return `${entry.label}: ${entry.value?.toFixed(2)}${percent}, ${moved} (${dayWords(entry.period)})`;
+}
 
 export function summarizeMarketTape(pack: MarketTapePack): string {
+  if (isOfficialTape(pack)) return pack.summary;
   const omissionNote = pack.omissions[0]?.reason_text;
   const parts = [pack.summary];
   if (pack.sector_leadership) {
@@ -18,6 +31,7 @@ export function summarizeMarketTape(pack: MarketTapePack): string {
 }
 
 export function marketTapeEvidence(pack: MarketTapePack, generatedAt: string): EvidenceItem[] {
+  const official = isOfficialTape(pack);
   const rows = [
     ...pack.indices,
     ...pack.cross_asset,
@@ -28,8 +42,9 @@ export function marketTapeEvidence(pack: MarketTapePack, generatedAt: string): E
     evidence_id: crypto.randomUUID(),
     source_type: "financial_data",
     source_name: entry.retrieval?.source?.source_name ?? "market_tape",
-    excerpt: `${entry.label}: ${entry.daily_change_pct ?? entry.daily_change ?? "n/a"} ${entry.unit ?? ""}`
-      .trim(),
+    excerpt: official
+      ? officialExcerpt(entry)
+      : `${entry.label}: ${entry.daily_change_pct ?? entry.daily_change ?? "n/a"} ${entry.unit ?? ""}`.trim(),
     retrieved_at: entry.retrieval?.retrieved_at ?? generatedAt,
     ...(entry.retrieval?.source?.source_url ? { url: entry.retrieval.source.source_url } : {}),
   }));

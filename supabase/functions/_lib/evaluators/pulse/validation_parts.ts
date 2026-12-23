@@ -259,7 +259,7 @@ export function validateMarketTapeMove(value: unknown, path: string, errors: str
     errors.push(`${path}.label must be a non-empty string`);
   }
   if (
-    !["core_index", "volatility", "rates", "commodity", "currency", "credit", "sector"].includes(
+    !["core_index", "volatility", "rates", "commodity", "currency", "credit", "sector", "stress"].includes(
       String(value.family),
     )
   ) {
