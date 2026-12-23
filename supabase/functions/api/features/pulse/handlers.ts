@@ -4,6 +4,7 @@
 import { apiError, json } from "../../../_shared/http.ts";
 import type { RouteContext } from "../../router.ts";
 import { type ArtifactReader, readArtifact } from "../../../_lib/reports/artifacts.ts";
+import { forReaders } from "../../../_lib/reports/readable_links.ts";
 import type { MarketPulseReport, ReportRecord } from "../../../_lib/reports/types.ts";
 import { withUserResearchState } from "../../../_lib/pulse/research_state.ts";
 import { isMarketPulseReport, normalizeDateInput } from "../../../_lib/pulse/validate.ts";
@@ -29,7 +30,7 @@ export const pgPulseDeps: PulseDeps = {
   getLatestReportByType: pulseStore.getLatestReportByType,
   getReportByTypeAndDate: pulseStore.getReportByTypeAndDate,
   getLatestUserResearchState: pulseStore.getLatestUserResearchState,
-  readArtifact,
+  readArtifact: forReaders(readArtifact),
   audit: appendAuditEvent,
   // Old bucket rule: every /pulse/* path shares one key.
   rateLimit: (req, keyPart) => checkRateLimit(req, rules().general, keyPart),

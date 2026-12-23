@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -174,7 +175,8 @@ private fun CacheDrawScope.numeral(text: String, measurer: TextMeasurer, r: Rect
         // Only what lies inside the figure stays.
         drawIntoCanvas { canvas ->
             canvas.saveLayer(Rect(Offset.Zero, size), mask)
-            drawText(glyphs, Line, at)
+            // Said on purpose: on Android a measured text keeps the style it was last drawn with, which is the rim's.
+            drawText(glyphs, Line, at, drawStyle = Fill)
             canvas.restore()
         }
         drawText(glyphs, Line, at, alpha = artPart(t * 2f), drawStyle = rim)

@@ -3,6 +3,7 @@
 import { apiError, json, readJson } from "../../../_shared/http.ts";
 import type { RouteContext } from "../../router.ts";
 import { type ArtifactReader, readArtifact } from "../../../_lib/reports/artifacts.ts";
+import { forReaders } from "../../../_lib/reports/readable_links.ts";
 import {
   enrichAnalysisReportIssuer,
   fetchStructuralContext,
@@ -42,7 +43,7 @@ export const pgReportsDeps: ReportsDeps = {
   getReportShareToken: store.getReportShareToken,
   createReportShare: store.createReportShare,
   getReportShareByToken: store.getReportShareByToken,
-  readArtifact,
+  readArtifact: forReaders(readArtifact),
   issuer: { getSupportedTicker: store.getSupportedTicker, fetchStructuralContext },
   audit: store.appendAuditEvent,
   rateLimit: (req, keyPart) => checkRateLimit(req, rules().general, keyPart),
