@@ -15,9 +15,8 @@ The phase packs (Phase 1 to Phase 7, Deep Dive, Safety) in [Project Note/](./Pro
 ## Dependency Policy As Of Phase 7
 
 - Internal TypeScript services should depend on workspace packages, not private GitHub tarball dependencies.
-- Node installs in CI and Docker images use `pnpm install --frozen-lockfile`; update `pnpm-lock.yaml` intentionally when package metadata changes.
-- Python service dependencies are modeled in the root `pyproject.toml` and locked by `uv.lock`. CI runs `uv lock --locked --python 3.11` so Python drift is visible.
-- `apps/data-openbb/requirements.txt` is the reproducible base dependency set used by CI/container smoke. The optional pinned OpenBB fork remains in `apps/data-openbb/requirements-live.txt` because that private GitHub fork is not available to unauthenticated CI runners.
+- Node installs in CI use `pnpm install --frozen-lockfile`; update `pnpm-lock.yaml` intentionally when package metadata changes.
+- Python packages for the data jobs are pinned in `jobs/data/requirements*.txt`.
 - `apps/dexter-worker` no longer consumes the historical external `dexter` package pin from `github:rzvsd/fintech#9e570f88abeded674125a53faaeaded3858dd672`.
 - The old Phase 1 Dexter dependency record is historical and superseded by the Phase 7 worker implementation. Do not re-add that dependency without an explicit ADR, updated docs, reproducible CI proof, and owner approval.
 - Runtime provider dependencies must be reproducible in CI/deploy proof. Private Git dependencies require documented authentication or replacement with a public/released package path.
@@ -31,9 +30,7 @@ Local `.env.example` values are for development only. When `NODE_ENV=production`
 
 ```bash
 pnpm install --frozen-lockfile
-python -m uv lock --locked --python 3.11
 pnpm lint
 pnpm typecheck
 pnpm test
-docker-compose up --build
 ```

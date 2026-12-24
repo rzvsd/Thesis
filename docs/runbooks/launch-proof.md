@@ -1,5 +1,8 @@
 # Launch Proof Runbook
 
+> **History (2026-12-24).** This describes the old Docker servers, which were removed from the repo. What runs today is in
+> [docs/rebuild/AGENTS.md](../rebuild/AGENTS.md). Do not follow these steps.
+
 Goal: record, once, that one production environment runs in live mode with real data, and that the core user flows work end to end. When every step below has evidence, a roadmap item can move from `Validated` to `Done` (owner sign-off plus production proof, see `Project Note/Phase7/ph7_ROADMAP.md`).
 
 Setup that this runbook assumes: one Linux host, Docker Compose, deployed by the manual `deploy-production` workflow over SSH. See `Decisions/ph1/ADR-009-hosting-as-built.md`.
