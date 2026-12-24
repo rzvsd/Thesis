@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
 import { resolveLiveProviderAttempts, type DexterConfig } from "./config";
+import { ModelsToSkip, withFreeBackups } from "./free-models";
 import { appRoot } from "./fs-roots";
 import {
   assertLlmBudgetAvailable,
@@ -150,6 +151,9 @@ function runLiveDexterAttempt(
   });
 }
 
+// One process runs one Deep Dive, so what is learned about a model holds for the rest of it.
+const modelsToSkip = new ModelsToSkip();
+
 export function runLiveDexterQuery(
   query: string,
   config: DexterConfig,
@@ -158,7 +162,7 @@ export function runLiveDexterQuery(
   // What the call is for (section id, "kill_switch", ...). Shown in the run log only.
   label?: string
 ): Promise<LiveDexterResult> {
-  const attempts = resolveLiveProviderAttempts(config);
+  const attempts = modelsToSkip.filter(withFreeBackups(resolveLiveProviderAttempts(config)));
   if (attempts.length === 0) {
     return Promise.reject(
       new Error("Dexter live runner has no configured providers available for this environment")
@@ -202,6 +206,7 @@ export function runLiveDexterQuery(
           error,
           (error as { usage?: LlmTokenUsage } | undefined)?.usage
         );
+        modelsToSkip.noteFailure(attempt, error instanceof Error ? error.message : String(error));
         lastError = error;
       }
     }
