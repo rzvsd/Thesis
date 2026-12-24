@@ -132,7 +132,7 @@ Deno.test({
       await dispatchFilingChangeAlerts(deps, { report, prior });
       const alerts = await sql`select * from alert_ledger where user_id = ${userId}`;
       assertEquals(alerts.length, 1);
-      assertEquals(alerts[0].delivery_state, "partial_failure");
+      assertEquals(alerts[0].delivery_state, "not_sent");
       assertEquals(alerts[0].context.filing_period, "2026Q3");
 
       assertEquals(await store.getUserSubscriptionTier(userId), "PRO");

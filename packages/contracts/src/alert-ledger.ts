@@ -95,7 +95,8 @@ export interface AlertLedgerItem {
   detail_locked?: boolean;
   reason_code: string;
   reason_text: string;
-  delivery_state: "sent" | "partial_failure";
+  // not_sent: nothing to send to, or push is off. failed: every push failed.
+  delivery_state: "sent" | "partial_failure" | "failed" | "not_sent";
   feedback_state?: AlertFeedbackState;
   muted_at?: string;
   context?: AlertLedgerContext;
@@ -229,7 +230,7 @@ export const alertLedgerItemSchema = {
     detail_locked: { type: "boolean" },
     reason_code: { type: "string", minLength: 1 },
     reason_text: { type: "string", minLength: 1 },
-    delivery_state: { type: "string", enum: ["sent", "partial_failure"] },
+    delivery_state: { type: "string", enum: ["sent", "partial_failure", "failed", "not_sent"] },
     feedback_state: { type: "string", enum: alertFeedbackStates },
     muted_at: { type: "string", format: "date-time" },
     context: { $ref: "AlertLedgerContext" },

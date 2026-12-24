@@ -478,7 +478,7 @@ interface FearGreedSnapshot { id; market_date; score: number; label: "extreme_fe
 // list: { data: AlertView[] }   single: { data: AlertView }
 // feedback req { feedback: "useful" | "not_useful" }   mute req: no body
 interface AlertView { id; user_id; notification_type; category; route; title; body; detail_body?; detail_locked?: true; reason_code; reason_text;
-  delivery_state; feedback_state?; muted_at?; context /* free object: ticker, report_id, pulse_date, digest_date, war_room_id, event_date, related_tickers[], ... */; created_at; updated_at }
+  delivery_state: "sent"|"partial_failure"|"failed"|"not_sent"; feedback_state?; muted_at?; context /* free object: ticker, report_id, pulse_date, digest_date, war_room_id, event_date, related_tickers[], ... */; created_at; updated_at }
 
 // GET /v1/user/monitor-snapshots  200
 { data: Array<{ user_id; ticker; state; reason; score; report_id?; report_generated_at?; report_schema_version?; last_deep_dive_at?;

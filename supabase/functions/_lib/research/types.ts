@@ -1,6 +1,7 @@
 // Contract and record types for the research and alerts features.
 // Copied from packages/contracts/src and apps/product-api/src/types.ts (Deno cannot import that package).
 // Only the parts these routes use are here.
+import type { DeliveryState } from "../push/delivery_state.ts";
 
 export type SubscriptionTier = "FREE" | "PRO";
 
@@ -39,7 +40,7 @@ export interface AlertLedgerRecord {
   detailBody?: string;
   reasonCode: string;
   reasonText: string;
-  deliveryState: "sent" | "partial_failure";
+  deliveryState: DeliveryState;
   feedbackState?: AlertFeedbackState;
   mutedAt?: string;
   context: Record<string, unknown>;

@@ -1,7 +1,7 @@
 // Alert evaluators: kill switch, contrarian, freshness, earnings preview, cross-name, weekly digest.
 // Each test covers the happy path, inbox rows while push is disabled, a rerun (no duplicates) and paging.
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
-import type { EmailSender } from "../../../_lib/evaluators/push_port.ts";
+import type { EmailSender, PushSender } from "../../../_lib/evaluators/push_port.ts";
 import { addUser, earnings, post, price, recordingPush, rule, setup, snapshot } from "./test_support.ts";
 
 const KS = "/internal/notifications/kill-switch/evaluate";
@@ -18,12 +18,45 @@ Deno.test("kill switch: inbox row with push disabled, rerun adds nothing", async
   assertEquals(res.body.next_cursor, null);
   assertEquals(store.alerts.length, 1);
   assertEquals(store.alerts[0].notificationType, "kill_switch");
-  assertEquals(store.alerts[0].deliveryState, "sent");
+  assertEquals(store.alerts[0].deliveryState, "not_sent");
 
   const again = await post(KS, { as_of: "2026-11-20" });
   assertEquals([again.body.evaluated, again.body.matched, again.body.skipped], [0, 0, 1]);
   assertEquals(store.alerts.length, 1);
   assertEquals(store.evaluations.length, 1);
+});
+
+Deno.test("delivery state says what happened to the push, and the inbox row is always written", async () => {
+  // [device tokens the user has, how many of them the provider fails, expected]
+  const cases: Array<[number, number, string]> = [
+    [0, 0, "not_sent"],
+    [2, 0, "sent"],
+    [2, 1, "partial_failure"],
+    [2, 2, "failed"],
+  ];
+  for (const [devices, failed, expected] of cases) {
+    const push: PushSender = {
+      mode: "test",
+      send: (targets) =>
+        Promise.resolve({
+          attempted: targets.length,
+          delivered: targets.length - failed,
+          failed,
+          skipped: 0,
+          invalidTargets: [],
+        }),
+    };
+    const { store } = setup({ push });
+    addUser(store, "u1");
+    for (let i = 0; i < devices; i++) {
+      store.devices.push({ userId: "u1", installationId: `inst-${i}`, deviceToken: `tok-${i}` });
+    }
+    store.rules.push(rule("r1", "u1", "AAPL"));
+    store.prices.push(price("AAPL", 90));
+    const res = await post(KS, { as_of: "2026-11-20" });
+    assertEquals([res.body.matched, res.body.attempted, res.body.failed], [1, devices, failed]);
+    assertEquals(store.alerts.map((a) => a.deliveryState), [expected]);
+  }
 });
 
 Deno.test("kill switch: alerts once per episode, and again after the condition clears", async () => {
@@ -255,6 +288,8 @@ Deno.test("weekly digest: Sunday only, inbox + email per Pro user, rerun sends n
   assertEquals([res.body.email_attempted, res.body.email_delivered, res.body.attempted], [1, 1, 0]);
   assertEquals(store.alerts.length, 1);
   assertEquals(store.alerts[0].context.digest_date, "2026-11-22");
+  // No device, but the email arrived.
+  assertEquals(store.alerts[0].deliveryState, "sent");
   assertEquals(mails, ["pro"]);
 
   const again = await post(url, { digest_date: "2026-11-22" });
@@ -270,5 +305,6 @@ Deno.test("weekly digest: disabled email and push still write the inbox row", as
   assertEquals([res.body.total_attempted, res.body.total_failed], [0, 0]);
   assertEquals(res.body.next_cursor, "pro");
   assertEquals(store.alerts.length, 1);
+  assertEquals(store.alerts[0].deliveryState, "not_sent");
   assert(String(store.alerts[0].body).includes("Macro stress is not ready yet."));
 });
