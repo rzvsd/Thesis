@@ -12,6 +12,8 @@ runner only calls:
   - secret `OPENROUTER_API_KEY` = the key
   - variable `DEXTER_OPENROUTER_MODEL` = a model whose id ends in `:free`, e.g. `openai/gpt-oss-120b:free`
     (list: openrouter.ai/models, filter "free")
+  - Free models come and go. When the chosen one fails, the runner tries the free backups in
+    `apps/dexter-worker/src/free-models.ts`, and skips a model that is gone for the rest of the run.
   - Limits on an account that never bought credits: 20 requests a minute, 50 a day. One Deep Dive makes about
     10 AI calls, so about 5 Deep Dives a day.
 - **Any OpenAI-compatible endpoint** (Groq, Gemini's OpenAI endpoint, Cerebras...). It goes first when set:
@@ -41,8 +43,7 @@ A finished test run stores its report like any run, so the app may then show tha
 
 A real run (not fixture text) that misses half or more of its six AI texts ends as failed: the report is not
 stored, readers keep the one they have, and a payment for it stays open for the next try. The run log still shows
-each step and why it failed. The usual cause is a free model that is no longer free (`HTTP 404` on every call):
-pick another one for `DEXTER_OPENROUTER_MODEL`.
+each step and why it failed. The usual cause is that every free model refused (`HTTP 404` on each call).
 
 ## 3. Audit
 

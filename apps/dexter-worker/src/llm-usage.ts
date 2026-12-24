@@ -66,6 +66,11 @@ export class LlmBudgetExceededError extends Error {}
 
 const runStorage = new AsyncLocalStorage<RunState>();
 
+/** The AI calls the current Deep Dive has made so far. Empty outside trackDeepDiveLlmUsage. */
+export function callsOfThisRun(): RunState["usage"]["calls"] {
+  return runStorage.getStore()?.usage.calls ?? [];
+}
+
 function loadPrices(path: string): Record<string, LlmPrice> {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf-8")) as { models?: Record<string, LlmPrice> };
