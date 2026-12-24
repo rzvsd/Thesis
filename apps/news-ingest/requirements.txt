@@ -1,3 +1,0 @@
-# Pinned for deterministic M2 HTML fallback behavior per ADR-002.
-chardet==4.0.0
-news-please==1.6.16

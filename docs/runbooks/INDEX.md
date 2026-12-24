@@ -1,5 +1,8 @@
 # M9 Runbook Index
 
+> **History (2026-12-24).** This describes the old Docker servers, which were removed from the repo. What runs today is in
+> [docs/rebuild/AGENTS.md](../rebuild/AGENTS.md). Do not follow these steps.
+
 This index maps M9 smoke groups to concrete runbooks, ownership, and rollback commands.
 
 ## Mapping

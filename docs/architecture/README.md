@@ -1,5 +1,8 @@
 # Architecture (current state)
 
+> **History (2026-12-24).** This describes the old Docker servers, which were removed from the repo. What runs today is in
+> [docs/rebuild/AGENTS.md](../rebuild/AGENTS.md). Do not follow these steps.
+
 Short description of what runs today. Decisions live in `Decisions/`. Operations live in `docs/runbooks/`.
 
 ## Services

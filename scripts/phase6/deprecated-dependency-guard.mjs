@@ -4,7 +4,7 @@ import path from "node:path";
 const ROOT = process.cwd();
 const BASELINE_PATH = "Project Note/Phase6/Milestones/M0/evidence/phase6-deprecated-dependency-baseline.json";
 const INVENTORY_PATH = "Project Note/Phase6/Milestones/M0/evidence/2026-04-17_m0-deprecated-dependency-inventory.md";
-const SELF_TEST_PATH = "apps/product-api/src/__phase6_guard_forbidden_import_test__.ts";
+const SELF_TEST_PATH = "apps/dexter-worker/src/__phase6_guard_forbidden_import_test__.ts";
 
 const IGNORED_DIRECTORIES = new Set([
   ".git",
@@ -18,11 +18,7 @@ const IGNORED_DIRECTORIES = new Set([
 ]);
 
 const PROTECTED_ROOTS = [
-  "apps/product-api/src",
-  "apps/scheduler/src",
   "apps/dexter-worker/src",
-  "apps/data-openbb",
-  "apps/news-ingest",
   "apps/mobile/android/app/src/main",
   "packages/contracts/src",
   "infra"
@@ -30,16 +26,8 @@ const PROTECTED_ROOTS = [
 
 const PROTECTED_FILES = [
   ".env.example",
-  "docker-compose.yml",
   "package.json",
-  "apps/data-openbb/package.json",
-  "apps/data-openbb/requirements.txt",
-  "apps/dexter-worker/package.json",
-  "apps/news-ingest/package.json",
-  "apps/news-ingest/requirements.txt",
-  "apps/product-api/package.json",
-  "apps/scheduler/package.json",
-  "packages/fear-greed-engine/package.json"
+  "apps/dexter-worker/package.json"
 ];
 
 const SUPPORTED_EXTENSIONS = new Set([

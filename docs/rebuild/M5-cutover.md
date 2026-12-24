@@ -7,6 +7,14 @@ Read `AGENTS.md` and `DECISIONS.md` first. Starts when M1-M4 are merged and the 
 
 The repo holds only the serverless system, the app release build points at it, and the docs say what really runs.
 
+## Done
+
+- 2026-12-24: the old servers, Docker files, `deploy-production.yml` and the legacy parts of `ci.yml` are deleted, with
+  the owner's yes (without the 7 clean days). Kept: `apps/dexter-worker`, because the Deep Dive runner uses it, and
+  `infra/migrations` as history. Two tests were moved first: `/v1/historical/*` access and Pulse headline links.
+- Not carried over: the offline research lab, the filing-text excerpts of `data-openbb`, Google sign-in (off) and the
+  bulk loader of historical numbers. The code is in the git history, last at `a7f0bce`.
+
 ## In scope
 
 - **Runner decision** (D1): the owner confirms the Deep Dive runner before any public launch. Record it.

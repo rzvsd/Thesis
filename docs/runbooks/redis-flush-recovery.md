@@ -1,5 +1,8 @@
 # Runbook: Redis Flush Recovery
 
+> **History (2026-12-24).** This describes the old Docker servers, which were removed from the repo. What runs today is in
+> [docs/rebuild/AGENTS.md](../rebuild/AGENTS.md). Do not follow these steps.
+
 ## Go/No-Go
 
 ### Prechecks

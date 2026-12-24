@@ -29,19 +29,21 @@ trading terminal and it has no brokerage connection. It has two core outputs:
 - **Deep Dive**: a filing-based memo on one company (what changed in the filing, financial
   indicators, a value lens, plain-English education).
 
-### Services (`apps/`)
+### What runs (since 2026-12-23)
 
-| Service | Language | Role |
+> The rest of this file was last revised on 2026-11-22 and still describes the old servers in places. For what runs
+> today, `docs/rebuild/` wins.
+
+| Part | Where the code is | Role |
 |---|---|---|
-| `product-api` | TypeScript | Public API for the app: auth, accounts, names, reports, alerts, subscriptions, Pulse dispatch. |
-| `dexter-worker` | TypeScript | Builds Deep Dive and Pulse content. Deterministic facts first, optional guarded LLM copy editing after. |
-| `data-openbb` | Python | Data service: SEC filings and company facts, FRED macro data, market tape. |
-| `news-ingest` | Python | Headline metadata from approved sources. No article-body scraping. |
-| `scheduler` | TypeScript | Timed jobs: official-source refresh, Pulse runs, alert checks. |
-| `mobile` | TypeScript | A small health stub only. The real app is `apps/mobile/android`. |
+| API | `supabase/functions` (one Supabase Edge Function, `api`) | Everything the app asks for. |
+| Front door | `edge/worker` (Cloudflare Worker) | Forwards API calls and serves the web pages. |
+| Data jobs | `jobs/` (GitHub Actions) | Daily and weekly data, news, backups. |
+| Deep Dive runner | `apps/dexter-worker`, started by `jobs/deep-dive` (GitHub Actions) | Builds the Deep Dive report. |
+| App | `apps/mobile/android` | The Android app. |
 
-Shared code is in `packages/` (contracts, scoring engine, shared types, observability and
-others). Postgres and Redis run beside the services in `docker-compose.yml`.
+Shared code is in `packages/` (`contracts` and `observability`). The old Docker servers (`product-api`, `data-openbb`,
+`news-ingest`, `scheduler`) were removed on 2026-12-24. Their code is in the git history, last at `a7f0bce`.
 
 ### App surfaces
 
