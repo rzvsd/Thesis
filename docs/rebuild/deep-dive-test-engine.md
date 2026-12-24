@@ -45,11 +45,31 @@ A real run (not fixture text) that misses half or more of its six AI texts ends 
 stored, readers keep the one they have, and a payment for it stays open for the next try. The run log still shows
 each step and why it failed. The usual cause is that every free model refused (`HTTP 404` on each call).
 
+### Where the six AI texts get their facts
+
+Since 2026-12-24 the AI writes the six texts only from a source it is given, never from its memory. Code:
+`apps/dexter-worker/src/section-sources/`.
+
+- `quarters.ts`: the newest quarter, the one before and the same quarter a year earlier, plus the balance sheets, from
+  the SEC company facts. A fourth quarter is the year minus its first nine months.
+- `filing-text.ts`: the management discussion of the newest 10-K, 10-Q or 20-F, read from the report on sec.gov.
+- `fact-sheet.ts`: puts the right numbers and words together for each text, with all changes already worked out.
+- `figures.ts` and `section-writer.ts`: every amount, percentage, ratio and large number in the answer must stand in
+  the source (rounded as written). A wrong figure sends the text back once; if it is still there, its sentence is cut.
+
+A text without a source is not written; it says that the data is missing. With three or more of the six missing, the
+run fails (above). So a run fails when SEC cannot be reached. The run log has a step `filing_text` (`ok`,
+`no_discussion`, `unavailable`) and a step `figures:<section>` for each text (`ok`, `rewritten`, `cut`, with the wrong
+figures in `detail`).
+
+What the check does not see: a figure in words ("doubled"), a small count, and a figure that stands in the source but
+is used for the wrong thing. `DEXTER_FACT_PACK=off` (unit tests) brings back the old prompts without a source.
+
 ## 3. Audit
 
 Every runner run (test or customer) writes one row to `app.deep_dive_runs`: start and end time, engine and model that
 answered, each step's time and status (company context, fact pack, each section, kill switches, relationships,
-filing intelligence, financial indicators), each AI call (what for, engine, time, retries, tokens, error), outcome
+filing text, figure checks, filing intelligence, financial indicators), each AI call (what for, engine, time, retries, tokens, error), outcome
 and error.
 
 - Workflow **rebuild-deep-dive-test**, action `report`: a table of the newest runs in the run summary.

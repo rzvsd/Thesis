@@ -69,7 +69,8 @@ repo secret. We limit what a leak can do:
 - No database password in GitHub. The Deep Dive runner holds only the internal API token and LLM keys (H5).
 - Data jobs (M3) talk to the API's internal routes too. If one ever needs the database, it uses the `thesis_jobs`
   role, which can write only its own tables.
-- The dispatch token is fine-grained: this repo only, Actions write only, 90-day expiry, kept in Supabase secrets.
+- The dispatch token is fine-grained: this repo only, Actions write only, with an expiry date, kept in Supabase
+  secrets. Once it has expired, no Deep Dive and no timed job can start, so renew it before that day.
 - Workflows take only a job id as input and never paste inputs into shell lines. Jobs are claimed atomically.
 - LLM keys get spend caps at the provider.
 - Workflow file changes get the owner's review (AGENTS rule 7).

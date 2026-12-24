@@ -13,6 +13,8 @@ export interface BuildFactPackDeps {
   clientOptions?: SecClientOptions;
   now?: () => Date;
   jobId?: string;
+  /** Gets the SEC company facts the pack was built from (the quarters are not in the pack itself). */
+  onCompanyFacts?: (facts: CompanyFactsJson) => void;
 }
 
 /** Data the pack does not fill yet, whatever the company (SPEC section 3). */
@@ -87,6 +89,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     })
   ]);
 
+  if (facts) deps.onCompanyFacts?.(facts);
   const mapping = facts ? mapAnnualFacts(facts) : EMPTY_MAPPING;
   const index = facts ? new FactIndex(facts) : null;
   const filings = recentFilings(submissions, match.cik);

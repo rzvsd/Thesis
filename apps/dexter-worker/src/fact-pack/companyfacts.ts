@@ -68,7 +68,7 @@ type FieldName = Exclude<
 type Kind = "duration" | "instant";
 type UnitKind = "money" | "per_share" | "shares";
 
-interface FieldSpec {
+export interface FieldSpec {
   field: FieldName;
   kind: Kind;
   unit: UnitKind;
@@ -91,7 +91,7 @@ export const US_GAAP_REVENUE = [
 
 export const US_GAAP_COST_OF_REVENUE = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"].map(g);
 
-const US_GAAP_FIELDS: FieldSpec[] = [
+export const US_GAAP_FIELDS: FieldSpec[] = [
   { field: "revenue", kind: "duration", unit: "money", concepts: US_GAAP_REVENUE },
   { field: "gross_profit", kind: "duration", unit: "money", concepts: [g("GrossProfit")] },
   { field: "operating_income", kind: "duration", unit: "money", concepts: [g("OperatingIncomeLoss")] },
@@ -261,7 +261,7 @@ export interface AnnualMapping {
   droppedCurrencies: string[];
 }
 
-function days(start: string, end: string): number {
+export function days(start: string, end: string): number {
   return (Date.parse(end) - Date.parse(start)) / DAY_MS;
 }
 
@@ -291,7 +291,11 @@ function byFiledAsc(a: XbrlFact, b: XbrlFact): number {
 }
 
 export class FactIndex {
-  constructor(readonly json: CompanyFactsJson) {}
+  /** forms: the reports annualFacts reads. The default is annual reports; section-sources also reads 10-Qs. */
+  constructor(
+    readonly json: CompanyFactsJson,
+    private readonly forms: RegExp = ANNUAL_FORM
+  ) {}
 
   concept(qualified: string): XbrlConcept | undefined {
     const [taxonomy, name] = qualified.split(":");
@@ -299,11 +303,11 @@ export class FactIndex {
     return concept && typeof concept === "object" && concept.units ? concept : undefined;
   }
 
-  /** Facts of a concept in one unit from annual forms. */
+  /** Facts of a concept in one unit from annual forms (or from the forms given to the constructor). */
   annualFacts(qualified: string, unit: string): XbrlFact[] {
     const facts = this.concept(qualified)?.units?.[unit];
     if (!Array.isArray(facts)) return [];
-    return facts.filter((fact) => validFact(fact) && ANNUAL_FORM.test(fact.form.trim().toUpperCase()));
+    return facts.filter((fact) => validFact(fact) && this.forms.test(fact.form.trim().toUpperCase()));
   }
 
   /** fy/fp the filing with this accession carries in its facts (its DocumentFiscalYearFocus/Period). */
@@ -504,6 +508,9 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
   return rows;
 }
 
+/** The period a value is wanted for. `original` is needed only for per-share values and share counts. */
+type PickPeriod = Pick<PeriodYear, "end"> & Partial<PeriodYear>;
+
 interface Picked {
   value: number;
   concept: string;
@@ -518,7 +525,7 @@ interface Picked {
 function pickValue(
   index: FactIndex,
   spec: FieldSpec,
-  period: PeriodYear,
+  period: PickPeriod,
   currency: string
 ): Picked | undefined {
   const unit = unitFor(spec.unit, currency);
@@ -540,13 +547,14 @@ function pickValue(
   if (picks.length === 0) return undefined;
   const first = picks[0]!;
   let chosen = picks[picks.length - 1]!;
-  if (spec.unit !== "money") {
+  const original = period.original;
+  if (spec.unit !== "money" && original) {
     // The year's own report and amendments of it; a later year's report may be split-adjusted.
     const sameReport = picks.filter(
       (pick) =>
-        pick.fact.accn === period.original.accn ||
+        pick.fact.accn === original.accn ||
         (pick.fact.form.trim().toUpperCase().endsWith("/A") &&
-          pick.fact.filed >= period.original.filed &&
+          pick.fact.filed >= original.filed &&
           (period.nextFiled === undefined || pick.fact.filed < period.nextFiled))
     );
     chosen = sameReport[sameReport.length - 1] ?? first;
@@ -567,15 +575,24 @@ function pickValue(
   return picked;
 }
 
-function pickInstant(index: FactIndex, concept: string, period: PeriodYear, currency: string) {
+function pickInstant(index: FactIndex, concept: string, period: PickPeriod, currency: string) {
   return pickValue(index, { field: "debt_total", kind: "instant", unit: "money", concepts: [concept] }, period, currency);
+}
+
+/** A balance sheet amount on one day: the first of the concepts that a report gives for it. */
+export function balanceAt(index: FactIndex, concepts: string[], end: string, currency: string): number | undefined {
+  return pickValue(index, { field: "cash", kind: "instant", unit: "money", concepts }, { end }, currency)?.value;
+}
+
+export function debtAt(index: FactIndex, end: string, currency: string): number | undefined {
+  return pickDebt(index, { end }, currency)?.value;
 }
 
 /** Debt: LongTermDebt (it includes the current portion), else noncurrent + current portion (LongTermDebtCurrent,
  *  else DebtCurrent). Plus short-term debt when tagged, except next to DebtCurrent, which already includes it:
  *  ShortTermBorrowings, else CommercialPaper (many filers tag ShortTermBorrowings as the total that holds their
  *  commercial paper, so the two are never added). */
-function pickDebt(index: FactIndex, period: PeriodYear, currency: string) {
+function pickDebt(index: FactIndex, period: PickPeriod, currency: string) {
   const parts: Picked[] = [];
   const total = pickInstant(index, g("LongTermDebt"), period, currency);
   let currentIsDebtCurrent = false;
