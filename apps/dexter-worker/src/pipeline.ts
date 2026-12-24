@@ -53,8 +53,10 @@ import { recordRunStep, timeRunStep } from "./llm-usage";
 import { logError, logInfo, logWarn } from "./logging";
 import { loadRuntimePrompts, renderPrompt, type LoadedPrompts } from "./prompt-store";
 import { validateAnalysisReport } from "./schema-validation";
+import type { CompanyFactsJson } from "./fact-pack/companyfacts";
 import { runFactPackStep, type FactPackStepDeps } from "./fact-pack/step";
 import type { FactPack } from "./fact-pack/types";
+import { loadSectionSources, writeSourcedSection, type SectionSource } from "./section-sources";
 import {
   allSectionDefinitions,
   buildStatusBody,
@@ -87,6 +89,8 @@ interface M2SectionContext {
   comparableReport?: ComparableDeepDiveSummary;
   spotPrice?: number;
 }
+
+type SectionSources = ReadonlyMap<string, SectionSource>;
 
 interface ExecutedSection {
   section: ReportSection;
@@ -2958,11 +2962,21 @@ async function executeLiveSection(
   config: DexterConfig,
   prompts: LoadedPrompts,
   timeoutMs: number,
-  toolContextPrompt = ""
+  toolContextPrompt = "",
+  sources?: SectionSources
 ): Promise<ExecutedSection> {
   const configErrors = validateLiveModeConfig(config);
   if (configErrors.length > 0) {
     throw new Error(configErrors.join("; "));
+  }
+
+  if (sources) {
+    return writeSourcedSection(
+      definition,
+      { ticker: request.ticker ?? "", jobId: request.job_id },
+      sources.get(definition.id),
+      (prompt) => runLiveDexterQuery(prompt, config, timeoutMs, 1, `section:${definition.id}`)
+    );
   }
 
   const query = renderPrompt(prompts.sectionExecutor, {
@@ -3025,7 +3039,8 @@ async function executeSectionWithRetry(
   request: AnalysisRequest,
   config: DexterConfig,
   prompts: LoadedPrompts,
-  toolContextPrompt = ""
+  toolContextPrompt = "",
+  sources?: SectionSources
 ): Promise<ExecutedSection> {
   let attempt = 0;
   const maxAttempts = config.maxSectionRetries + 1;
@@ -3042,7 +3057,7 @@ async function executeSectionWithRetry(
     try {
       return config.fixtureMode
         ? await executeFixtureSection(definition, request, config)
-        : await executeLiveSection(definition, request, config, prompts, timeoutMs, toolContextPrompt);
+        : await executeLiveSection(definition, request, config, prompts, timeoutMs, toolContextPrompt, sources);
     } catch (error) {
       if (attempt >= config.maxSectionRetries) {
         throw error;
@@ -3106,10 +3121,15 @@ export async function runAnalysisPipeline(
     throw new Error(`Forced failure for ticker ${normalizedTicker}`);
   }
 
-  // SEC fact pack (Deep Dive 2.0), built while the sections run. Time-boxed; never throws; null = no pack.
+  // SEC fact pack (Deep Dive 2.0), built while the company context loads. Time-boxed; never throws; null = no pack.
+  let companyFacts: CompanyFactsJson | null = null;
+  const factPackDeps: FactPackStepDeps = {
+    ...deps.factPack,
+    build: { ...deps.factPack?.build, onCompanyFacts: (facts) => { companyFacts = facts; } }
+  };
   const factPackPromise: Promise<FactPack | null> = timeRunStep(
     "fact_pack",
-    () => runFactPackStep({ ticker: normalizedTicker, jobId: request.job_id }, config, deps.factPack),
+    () => runFactPackStep({ ticker: normalizedTicker, jobId: request.job_id }, config, factPackDeps),
     (pack) => (pack ? "ok" : "unavailable")
   );
 
@@ -3214,6 +3234,16 @@ export async function runAnalysisPipeline(
     latency_ms: 0
   });
 
+  // The real AI texts are written from SEC numbers and the company's own report, never from the model's memory.
+  // Undefined (fixture text, or DEXTER_FACT_PACK=off) keeps the old prompts.
+  const sectionSources = config.fixtureMode || !config.factPackEnabled
+    ? undefined
+    : await loadSectionSources(await factPackPromise, companyFacts, {
+        secUserAgent: config.secUserAgent,
+        jobId: request.job_id,
+        deps: deps.factPack
+      });
+
   const executedSections: ReportSection[] = [];
   const sectionOutcomes = await mapWithConcurrency(
     plannedExecutableSections,
@@ -3256,7 +3286,8 @@ export async function runAnalysisPipeline(
         request,
         config,
         prompts,
-        preSectionToolContextPrompt
+        preSectionToolContextPrompt,
+        sectionSources
       );
       if (sectionTrace) {
         await sectionTrace.end(

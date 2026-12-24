@@ -1,4 +1,4 @@
-// Small HTTP client for SEC EDGAR JSON (www.sec.gov and data.sec.gov).
+// Small HTTP client for SEC EDGAR JSON and filing documents (www.sec.gov and data.sec.gov).
 // SEC fair-access rules: a User-Agent that names the caller, and at most 10 requests a second per client.
 // This client sends SEC_USER_AGENT, waits at least 125 ms between request starts (about 8 a second),
 // gives each attempt 10 s, and retries twice with backoff on 429, 5xx and network errors.
@@ -31,6 +31,11 @@ export interface SecClientOptions {
   now?: () => number;
   /** Aborts every pending and later request (the pipeline's time box). */
   signal?: AbortSignal;
+}
+
+interface BodyReader<T> {
+  accept: string;
+  read: (response: Response) => Promise<T>;
 }
 
 export class SecHttpError extends Error {
@@ -91,7 +96,7 @@ export class SecClient {
 
   /** One request. For an ok answer the body is read and parsed here, while the per-attempt timeout and the
    *  time-box abort still apply: both are only removed once the body is consumed. */
-  private async attempt(url: string): Promise<{ response: Response; json?: unknown }> {
+  private async attempt<T>(url: string, body: BodyReader<T>): Promise<{ response: Response; value?: T }> {
     await this.throttle();
     if (this.signal?.aborted) throw new Error("SEC request aborted");
     const controller = new AbortController();
@@ -102,11 +107,11 @@ export class SecClient {
     try {
       const response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { "user-agent": this.userAgent, accept: "application/json" },
+        headers: { "user-agent": this.userAgent, accept: body.accept },
         signal: controller.signal
       });
       if (!response.ok) return { response };
-      return { response, json: await response.json() };
+      return { response, value: await body.read(response) };
     } finally {
       clearTimeout(timer);
       this.signal?.removeEventListener("abort", onAbort);
@@ -114,14 +119,23 @@ export class SecClient {
   }
 
   /** GET a JSON document. Throws SecHttpError on a final non-2xx answer, or the last network error. */
-  async getJson<T>(url: string): Promise<T> {
+  getJson<T>(url: string): Promise<T> {
+    return this.get(url, { accept: "application/json", read: (response) => response.json() as Promise<T> });
+  }
+
+  /** GET a filing document (HTML) as text. Fails like getJson. */
+  getText(url: string): Promise<string> {
+    return this.get(url, { accept: "text/html", read: (response) => response.text() });
+  }
+
+  private async get<T>(url: string, body: BodyReader<T>): Promise<T> {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.retries; attempt += 1) {
       if (this.signal?.aborted) throw new Error("SEC request aborted");
       let wait = this.backoffMs * 2 ** attempt;
       try {
-        const { response, json } = await this.attempt(url);
-        if (response.ok) return json as T;
+        const { response, value } = await this.attempt(url, body);
+        if (response.ok) return value as T;
         lastError = new SecHttpError(response.status, url);
         const retryable = response.status === 429 || response.status >= 500;
         if (!retryable) throw lastError;
