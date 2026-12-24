@@ -113,9 +113,7 @@ export function links(c: Ctx): Chapter {
     cards.unshift({
       id: "lk-names",
       title: `Names linked to ${S}`,
-      sub: c.f.mode === "legacy"
-        ? "From an earlier version of this report. Names only, no figures."
-        : "Picked by AI from the texts of this report. Names only, no figures.",
+      sub: "From an earlier version of this report. Names only, no figures.",
       html: `<div class="chips">${
         rel.map((r) => `<span class="chip"><b>${esc(r.name)}</b>${r.kind ? ` · ${esc(r.kind)}` : ""}</span>`)
           .join("")

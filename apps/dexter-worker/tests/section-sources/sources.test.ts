@@ -119,11 +119,6 @@ test("each of the six texts gets its own source", async () => {
   assert.match(text("acquisitions_major_events"), /6 October 2025: signed an important agreement; completed buying/);
   assert.match(text("acquisitions_major_events"), /acquisition of Nut Works for \$210 million/);
   assert.match(text("management_commentary"), /higher demand for cordless drills/);
-  // The page shows a text only when it ends with one of these lines (deep_dive_v2/ai_texts.ts in the api).
-  assert.equal(
-    all.get("debt_liquidity")?.credit,
-    "Source: the company's reports to the SEC, up to its 10-K filed on 13 February 2026."
-  );
   assert.equal(
     all.get("management_commentary")?.credit,
     "Source: the company's own words in its 10-K filed on 13 February 2026."

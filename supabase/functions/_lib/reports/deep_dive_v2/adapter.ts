@@ -1,10 +1,8 @@
 // Deep Dive 2.0: turns a stored report into the facts the renderer draws from. Pure TS (no Deno APIs).
 // A report with a usable fact pack (report.fact_pack, see fact_pack.ts) is read as is. An older report without one
 // is mapped from financial_analysis.annual_history (the legacy rows) into AnnualFacts, so it renders the same page
-// with more "Not seen yet" cards. Prose is read only from a fact-pack report, and only the AI texts that ai_texts.ts
-// lets through; from an older report only numbers with a field name are kept.
+// with more "Not seen yet" cards. Legacy prose is never read: only numbers with a field name are kept.
 
-import { type AiText, readAiTexts } from "./ai_texts.ts";
 import {
   type AnnualFacts,
   type FactPack,
@@ -50,8 +48,6 @@ export interface ReportFacts {
   retrievedAt: string | null;
   /** Legacy name relationships, names only. */
   relationships: Array<{ name: string; kind: string }>;
-  /** AI texts written from the company's SEC reports, in page order. Empty for legacy reports. */
-  aiTexts: AiText[];
   /** True only when the stored report says it is sample data. */
   sample: boolean;
 }
@@ -217,7 +213,6 @@ export function readReportFacts(report: unknown): ReportFacts {
         url: typeof s.url === "string" ? defang(s.url) : "",
       })),
       retrievedAt: date(pack.retrieved_at),
-      aiTexts: readAiTexts(r),
     };
   }
   const fa = isRec(r.financial_analysis) ? r.financial_analysis : {};
@@ -245,7 +240,6 @@ export function readReportFacts(report: unknown): ReportFacts {
     missing: [...LEGACY_MISSING],
     sources: [],
     retrievedAt: null,
-    aiTexts: [],
   };
 }
 
