@@ -13,10 +13,10 @@
     "langsmith:push-prompts": "node scripts/sync-langsmith-prompts.mjs"
   },
   "dependencies": {
-    "@sentry/node": "^10.22.0",
+    "@sentry/node": "^10.78.2",
     "@thesis/contracts": "workspace:*",
     "@thesis/observability": "workspace:*",
-    "langsmith": "^0.5.19",
+    "langsmith": "^0.16.2",
     "redis": "^4.7.1"
   }
 }

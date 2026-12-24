@@ -43,11 +43,13 @@
       "brace-expansion@<1.1.13": "1.1.13",
       "brace-expansion@>=5.0.0 <5.0.5": "5.0.5",
       "flatted": "3.4.2",
-      "langsmith": "0.5.19",
+      "langsmith": "0.16.2",
       "node-forge": "1.4.0",
       "picomatch": "4.0.4",
       "protobufjs": "7.5.5",
       "websocket-driver@<0.8.0": "0.8.0",
+      "ws@>=8.0.0 <8.23.0": "8.23.4",
+      "zod@>=4.0.0 <4.6.6": "4.6.7",
       "cross-spawn@>=7.0.0 <7.1.0": "7.1.0"
     }
   }
