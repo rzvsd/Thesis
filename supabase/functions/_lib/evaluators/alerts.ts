@@ -1,9 +1,9 @@
 // Push + inbox row for one alert. Replaces the repeated "sendNotification, invalidate bad tokens,
 // recordAlertLedgerItem" blocks of the old server.
 //
-// Inbox rule: the alert_ledger row is written whatever push does. With the disabled sender nothing is
-// attempted and nothing fails, so delivery_state is "sent", exactly what the old code wrote when push
-// succeeded. Retries: callers pass a stable alert id; if that row exists the alert is skipped (no push, no row).
+// Inbox rule: the alert_ledger row is written whatever push does, and delivery_state says what really
+// happened (see _lib/push/delivery_state.ts). Retries: callers pass a stable alert id; if that row exists the alert is skipped (no push, no row).
+import { deliveryStateFor } from "../push/delivery_state.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { recordConvictionJournalEntryFromAlert } from "./journal.ts";
 import type { PushResult } from "./push_port.ts";
@@ -145,7 +145,7 @@ export async function deliverAlert(deps: EvaluatorDeps, input: DeliverInput): Pr
     body: input.body,
     reasonCode: input.reasonCode,
     reasonText: input.reasonText,
-    deliveryState: push.failed > 0 ? "partial_failure" : "sent",
+    deliveryState: deliveryStateFor(push),
     data: input.ledgerData,
   });
   return { duplicate: alert === undefined, push, alert };

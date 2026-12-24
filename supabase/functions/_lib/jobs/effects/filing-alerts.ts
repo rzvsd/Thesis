@@ -3,17 +3,18 @@
 // Ported from apps/product-api/src/filing-change-alerts.ts. Delivery goes through FilingAlertNotifier.
 import { createHash } from "node:crypto";
 import { logError, logInfo } from "../../../_shared/log.ts";
+import { deliveryStateFor } from "../../push/delivery_state.ts";
 import type { AnalysisReport, ReportRecord } from "../types.ts";
 import { nowIso } from "./helpers.ts";
 import type { EffectsDeps, EffectsStore, FilingAlertNotifier, PushTarget } from "./types.ts";
 
 const MAX_CHANGES = 3;
 
-// Push and email are owned by later milestones. Until then nothing is delivered, and the ledger
-// records partial_failure, the same as the old notifiers did with no provider credentials.
+// Push and email are owned by later milestones. Until then nothing is tried, so nothing
+// is delivered and nothing fails, and the ledger records not_sent.
 export const noopNotifier: FilingAlertNotifier = {
-  sendPush: (targets) => Promise.resolve({ failed: targets.length, invalidTargets: [] }),
-  sendEmail: (targets) => Promise.resolve({ failed: targets.length }),
+  sendPush: () => Promise.resolve({ delivered: 0, failed: 0, invalidTargets: [] }),
+  sendEmail: () => Promise.resolve({ delivered: 0, failed: 0 }),
 };
 
 /** Call before the new report is stored: returns the Deep Dive it replaces, if any. */
@@ -195,6 +196,7 @@ export async function dispatchFilingChangeAlerts(
         continue;
       }
 
+      let userDelivered = 0;
       let userFailed = 0;
       const pushTargets = pushByUser.get(userId) ?? [];
       if (pushTargets.length > 0) {
@@ -214,6 +216,7 @@ export async function dispatchFilingChangeAlerts(
             reason_code: "new_filing",
           },
         });
+        userDelivered += pushResult.delivered;
         userFailed += pushResult.failed;
         for (const invalidTarget of pushResult.invalidTargets) {
           await store.invalidateUserDeviceByInstallation({
@@ -244,6 +247,7 @@ export async function dispatchFilingChangeAlerts(
             }
             : {}),
         });
+        userDelivered += emailResult.delivered;
         userFailed += emailResult.failed;
       }
 
@@ -260,7 +264,7 @@ export async function dispatchFilingChangeAlerts(
         ...(detailBody ? { detailBody } : {}),
         reasonCode: "new_filing",
         reasonText: `${ticker} filed a new ${change.form} for ${change.period}.`,
-        deliveryState: userFailed > 0 ? "partial_failure" : "sent",
+        deliveryState: deliveryStateFor({ delivered: userDelivered, failed: userFailed }),
         context: {
           ticker,
           report_id: change.reportId,

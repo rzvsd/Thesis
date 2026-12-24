@@ -4,6 +4,7 @@
 // Retry fix: the old code sent push, email and a new inbox row on every run. Now the alert id is stable
 // per user and digest date, and a user that already has it is skipped (no push, no email, no row).
 import { logError } from "../../_shared/log.ts";
+import { deliveryStateFor } from "../push/delivery_state.ts";
 import {
   legacySnapshotToMacroStress,
   type MacroStressSnapshot,
@@ -145,7 +146,10 @@ export async function dispatchWeeklyDigest(
       body: parts.join(" "),
       reasonCode: "weekly_summary_ready",
       reasonText,
-      deliveryState: push.failed + email.failed > 0 ? "partial_failure" : "sent",
+      deliveryState: deliveryStateFor({
+        delivered: push.delivered + email.delivered,
+        failed: push.failed + email.failed,
+      }),
       data: {
         digest_date: digestDate,
         ...(watchlist[0] ? { ticker: watchlist[0] } : {}),

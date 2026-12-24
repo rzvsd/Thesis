@@ -1,5 +1,6 @@
 // Records and ports for the side effects of a completed Deep Dive.
 // Ported from apps/product-api/src/server.ts, store.ts and filing-change-alerts.ts.
+import type { DeliveryState } from "../../push/delivery_state.ts";
 import type { AnalysisReport, ReportRecord } from "../types.ts";
 
 export type ContrarianSignalValue = "positive" | "neutral" | "negative";
@@ -190,7 +191,7 @@ export interface AlertLedgerRecord {
   detailBody?: string;
   reasonCode: string;
   reasonText: string;
-  deliveryState: "sent" | "partial_failure";
+  deliveryState: DeliveryState;
   context: Record<string, string>;
   createdAt: string;
   updatedAt: string;
@@ -256,13 +257,14 @@ export interface EmailPayload {
   headers?: Record<string, string>;
 }
 
-// Push and email delivery (owned by later milestones). `failed` counts targets not delivered.
+// Push and email delivery (owned by later milestones). `failed` counts targets we tried and could not reach;
+// a channel that is switched off reports 0 delivered and 0 failed.
 export interface FilingAlertNotifier {
   sendPush(
     targets: PushTarget[],
     payload: PushPayload,
-  ): Promise<{ failed: number; invalidTargets: PushTarget[] }>;
-  sendEmail(targets: EmailTarget[], payload: EmailPayload): Promise<{ failed: number }>;
+  ): Promise<{ delivered: number; failed: number; invalidTargets: PushTarget[] }>;
+  sendEmail(targets: EmailTarget[], payload: EmailPayload): Promise<{ delivered: number; failed: number }>;
   // One-click unsubscribe link for a user; undefined when not configured.
   emailUnsubscribeUrl?(userId: string): string | undefined;
 }

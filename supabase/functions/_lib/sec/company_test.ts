@@ -308,6 +308,7 @@ Deno.test("sweep: followers hear of a new filing once; not those who followed la
   assertEquals(t.pushed, ["early: AAPL: Company news (8-K): results of operations"]);
   assertEquals(t.store.alerts.length, 1);
   assertEquals(t.store.alerts[0].context.ticker, "AAPL");
+  assertEquals(t.store.alerts[0].deliveryState, "sent");
   assertEquals(t.checked, ["AAPL"]);
   // The November annual report is too old to alert, and a second sweep repeats nothing.
   t.advance(3 * HOUR);

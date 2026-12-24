@@ -1,5 +1,6 @@
 // Contract and record types the evaluators need.
 // Copied from packages/contracts/src and apps/product-api/src/types.ts (only the fields we use).
+import type { DeliveryState } from "../push/delivery_state.ts";
 
 export type SubscriptionTier = "FREE" | "PRO";
 
@@ -240,7 +241,7 @@ export interface AlertLedgerRecord {
   detailBody?: string;
   reasonCode: string;
   reasonText: string;
-  deliveryState: "sent" | "partial_failure";
+  deliveryState: DeliveryState;
   feedbackState?: "useful" | "not_useful";
   mutedAt?: string;
   context: Record<string, unknown>;

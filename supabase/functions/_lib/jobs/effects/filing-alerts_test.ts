@@ -48,7 +48,7 @@ Deno.test("findPriorDeepDive only looks for deep dives with a ticker", async () 
   assertEquals(await findPriorDeepDive(store, deepDiveFixture({ ticker: undefined })), undefined);
 });
 
-Deno.test("noopNotifier: followers with a channel get partial_failure, without one get sent", async () => {
+Deno.test("noopNotifier: every follower gets an inbox row marked not_sent, with or without a device", async () => {
   const store = new FakeEffectsStore();
   store.watchlists.set("u1", ["AAPL"]);
   store.watchlists.set("u2", ["aapl "]);
@@ -59,9 +59,9 @@ Deno.test("noopNotifier: followers with a channel get partial_failure, without o
   assertEquals(store.alerts.length, 2);
   const [first, second] = store.alerts;
   assertEquals(first.userId, "u1");
-  assertEquals(first.deliveryState, "partial_failure");
+  assertEquals(first.deliveryState, "not_sent");
   assertEquals(second.userId, "u2");
-  assertEquals(second.deliveryState, "sent");
+  assertEquals(second.deliveryState, "not_sent");
   assertEquals(first.title, "AAPL filed its 10-Q");
   assertEquals(first.body, "4 things changed since the last Deep Dive (2026Q3).");
   assertEquals(
@@ -94,11 +94,11 @@ Deno.test("dispatchFilingChangeAlerts respects disabled preference and sends ema
   const notifier: FilingAlertNotifier = {
     sendPush: (targets, payload) => {
       sent.push(`push:${payload.data.reason_code}`);
-      return Promise.resolve({ failed: 0, invalidTargets: targets });
+      return Promise.resolve({ delivered: 1, failed: 0, invalidTargets: targets });
     },
     sendEmail: (_targets, payload) => {
       sent.push(`email:${payload.headers?.["List-Unsubscribe"]}`);
-      return Promise.resolve({ failed: 0 });
+      return Promise.resolve({ delivered: 1, failed: 0 });
     },
     emailUnsubscribeUrl: (userId) => `https://api.example/unsub?u=${userId}`,
   };
@@ -106,6 +106,29 @@ Deno.test("dispatchFilingChangeAlerts respects disabled preference and sends ema
   assertEquals(sent, ["push:new_filing", "email:<https://api.example/unsub?u=u1>"]);
   assertEquals(store.invalidatedDevices, ["u1:i1"]);
   assertEquals(store.alerts.map((alert) => [alert.userId, alert.deliveryState]), [["u1", "sent"]]);
+});
+
+Deno.test("filing alert delivery state counts push and email together", async () => {
+  // [push delivered, push failed, email delivered, email failed, expected]
+  const cases: Array<[number, number, number, number, string]> = [
+    [1, 0, 0, 0, "sent"],
+    [1, 0, 0, 1, "partial_failure"],
+    [0, 1, 1, 0, "partial_failure"],
+    [0, 1, 0, 1, "failed"],
+    [0, 0, 0, 0, "not_sent"],
+  ];
+  for (const [pushOk, pushBad, mailOk, mailBad, expected] of cases) {
+    const store = new FakeEffectsStore();
+    store.watchlists.set("u1", ["AAPL"]);
+    store.emailTargets = [{ userId: "u1", email: "x@example.com" }];
+    store.pushTargets = [{ userId: "u1", installationId: "i1", deviceToken: "t1" }];
+    const notifier: FilingAlertNotifier = {
+      sendPush: () => Promise.resolve({ delivered: pushOk, failed: pushBad, invalidTargets: [] }),
+      sendEmail: () => Promise.resolve({ delivered: mailOk, failed: mailBad }),
+    };
+    await dispatchFilingChangeAlerts(depsFor(store, notifier), { report, prior });
+    assertEquals(store.alerts.map((alert) => alert.deliveryState), [expected]);
+  }
 });
 
 Deno.test("dispatchFilingChangeAlerts skips same or older periods and never throws", async () => {
