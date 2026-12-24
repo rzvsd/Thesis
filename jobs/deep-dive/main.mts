@@ -8,6 +8,7 @@ import {
   type AnalysisRequest,
   buildRunLog,
   jsonLogger,
+  missingAiTexts,
   postRunLog,
   reportFailure,
   runClaimedDetailed,
@@ -35,6 +36,8 @@ try {
   const { loadConfig, validateLiveModeConfig, resolveLiveProviderAttempts } = require(`${dist}/config.js`);
   const { runAnalysisPipeline } = require(`${dist}/pipeline.js`);
   const { trackDeepDiveLlmUsage, runUsageFromError } = require(`${dist}/llm-usage.js`);
+  const { executableSectionDefinitions } = require(`${dist}/sections.js`);
+  const aiSections: string[] = executableSectionDefinitions.map((section: { id: string }) => section.id);
   const config = loadConfig({
     ...process.env,
     PRODUCT_API_INTERNAL_BASE_URL: api.baseUrl,
@@ -61,7 +64,9 @@ try {
         () => runAnalysisPipeline(req, config),
       );
       usage = tracked.usage;
-      return { report: tracked.result, usage: tracked.usage };
+      // Fixture text is not written by an AI engine, so there is nothing to check there.
+      const problem = config.fixtureMode ? undefined : missingAiTexts(tracked.result, aiSections);
+      return { report: tracked.result, usage: tracked.usage, problem };
     } catch (err) {
       usage = runUsageFromError(err);
       throw err;

@@ -39,6 +39,11 @@ Workflow **rebuild-deep-dive-test**, action `start`, tickers `AAPL,MSFT,NVDA` (u
 following, no per-user limit. Each run still counts against the global daily cap (`DEEP_DIVE_DAILY_CAP`, 15).
 A finished test run stores its report like any run, so the app may then show that report for the ticker.
 
+A real run (not fixture text) that misses half or more of its six AI texts ends as failed: the report is not
+stored, readers keep the one they have, and a payment for it stays open for the next try. The run log still shows
+each step and why it failed. The usual cause is a free model that is no longer free (`HTTP 404` on every call):
+pick another one for `DEXTER_OPENROUTER_MODEL`.
+
 ## 3. Audit
 
 Every runner run (test or customer) writes one row to `app.deep_dive_runs`: start and end time, engine and model that
