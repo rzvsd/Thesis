@@ -11,5 +11,6 @@ API_ORIGIN = "https://oizahjzcowflmrffoxjg.supabase.co"
 API_FUNCTION = "api"
 
 [triggers]
-# Daily keep-alive (H11): GET /health?db=1 at 04:17 UTC.
-crons = ["17 4 * * *"]
+# Daily keep-alive (H11): GET /health?db=1 at 04:17 UTC. The same text is KEEP_ALIVE_CRON in src/index.ts.
+# Morning timer: every 15 minutes from 07:00 to 13:45 UTC. The api knows which job is due when.
+crons = ["17 4 * * *", "*/15 7-13 * * *"]

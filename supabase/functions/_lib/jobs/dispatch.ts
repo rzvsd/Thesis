@@ -1,4 +1,4 @@
-// The only place that starts a Deep Dive runner (DECISIONS.md D1).
+// The only place that starts a Deep Dive runner (DECISIONS.md D1). The morning jobs start in timer.ts.
 // Today the runner is the GitHub Actions workflow rebuild-deep-dive.yml, started with workflow_dispatch and
 // the job id as its only input. Swapping the runner later means changing this file and the entry script in
 // jobs/deep-dive/ only. Settings (names only, values live in Supabase secrets):
@@ -19,9 +19,9 @@ export interface Runner {
 
 type Fetch = typeof fetch;
 
-const API = "https://api.github.com";
+export const GITHUB_API = "https://api.github.com";
 
-function headers(token: string): HeadersInit {
+export function githubHeaders(token: string): HeadersInit {
   return {
     authorization: `Bearer ${token}`,
     accept: "application/vnd.github+json",
@@ -51,9 +51,9 @@ export function githubActionsRunner(
     async dispatch(jobId) {
       const t = token();
       if (!t) throw new Error("Runner is not configured");
-      const res = await fetchFn(`${API}/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+      const res = await fetchFn(`${GITHUB_API}/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
         method: "POST",
-        headers: headers(t),
+        headers: githubHeaders(t),
         body: JSON.stringify({ ref, inputs: { job_id: jobId } }),
       });
       await res.body?.cancel();
@@ -67,7 +67,9 @@ export function githubActionsRunner(
       const runId = runIdFromUrl(runUrl, repo);
       if (!t || !runId) return "unknown";
       try {
-        const res = await fetchFn(`${API}/repos/${repo}/actions/runs/${runId}`, { headers: headers(t) });
+        const res = await fetchFn(`${GITHUB_API}/repos/${repo}/actions/runs/${runId}`, {
+          headers: githubHeaders(t),
+        });
         if (!res.ok) {
           await res.body?.cancel();
           return "unknown";
