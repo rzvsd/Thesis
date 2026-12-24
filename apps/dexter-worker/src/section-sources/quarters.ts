@@ -3,7 +3,8 @@
 // - A report on the first nine months or the year gives no number for its last quarter alone (and a 10-Q gives cash
 //   flows only for the year so far). Such a quarter is the longer period minus the shorter one with the same first day.
 // - Quarters are compared only within one XBRL concept, so a change of label never looks like a change of business.
-// - When later reports restated only one of the two amounts a quarter is worked out from, there is no value.
+// - No quarter is worked out from an amount that a later report restated, or whose year-ago amount was restated: the
+//   two periods may then be counted in different ways, and nothing in the facts shows it.
 // - Per-share values are never worked out, and are compared only within one report (a split changes them).
 import {
   FactIndex,
@@ -131,15 +132,19 @@ export class QuarterReader {
       const part = this.periods(concept).find(
         (period) => period.start === whole.start && period.end < end && isQuarterLong(days(period.end, end))
       );
-      if (!part || changed(whole) !== changed(part)) continue;
-      return {
-        value: whole.last.val - part.last.val,
-        start: addDays(part.end, 1),
-        derived: true,
-        changed: changed(whole)
-      };
+      if (!part) continue;
+      const used = [whole, part, this.yearBefore(concept, whole), this.yearBefore(concept, part)];
+      if (used.some((period) => period && changed(period))) continue;
+      return { value: whole.last.val - part.last.val, start: addDays(part.end, 1), derived: true, changed: false };
     }
     return undefined;
+  }
+
+  private yearBefore(concept: string, period: PeriodFacts): PeriodFacts | undefined {
+    return this.periods(concept).find(
+      (other) =>
+        Math.abs(days(other.end, period.end) - 365) <= 15 && Math.abs(days(other.start, period.start) - 365) <= 15
+    );
   }
 
   /** Diluted earnings per share of a quarter and of the same quarter a year before, from the same report. */

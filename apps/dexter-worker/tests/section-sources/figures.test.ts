@@ -29,6 +29,23 @@ test("figures from memory do not pass", () => {
   assert.deepEqual(wrong("Revenue was $102.47 million."), ["$102.47 million"]);
 });
 
+test("a loss in the source is not a profit in the text", () => {
+  const loss = [
+    "- Net income: -$310.0 million",
+    "- Net margin: -17.2% of revenue",
+    "- Revenue: $1.80 billion (down 3.2%)",
+    "(in millions) Other income (45) (12)%"
+  ].join("\n");
+  const bad = (text: string) => unknownFigures(text, loss).map((figure) => figure.raw);
+  assert.deepEqual(bad("Net income was $310.0 million; net margin was 17.2%."), ["$310.0 million", "17.2%"]);
+  assert.deepEqual(bad("Net income fell to $310 million."), ["$310 million"]);
+  assert.deepEqual(bad("It made a net loss of $310.0 million. The net margin was -17.2%."), []);
+  assert.deepEqual(bad("Revenue changed by -3.2% (to $1.8 billion)."), []);
+  assert.deepEqual(bad("Revenue was -$1.80 billion."), ["-$1.80 billion"]);
+  assert.deepEqual(bad("Other income fell 12% to a loss of $45 million."), []);
+  assert.deepEqual(bad("Other income of $45 million grew 12%."), ["$45 million", "12%"]);
+});
+
 test("dates, years, form names and small counts are not figures to check", () => {
   assert.deepEqual(
     wrong("On 30 October 2026 the 10-K for fiscal 2026 (Q4, 52 weeks) named 3 products, the iPhone 17 and item 7A; see the 8-K of October 2, 2026."),

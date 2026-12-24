@@ -174,7 +174,9 @@ function balanceBlock(latest: Balance, before: Balance | undefined, currency: st
     amountLine("Borrowings (without leases)", latest.debt_total, before?.debt_total, money),
     net === undefined
       ? undefined
-      : `- Cash and investments minus borrowings: ${money(net)}${net < 0 ? " (it owes more than it holds)" : ""}`,
+      : net < 0
+        ? `- Borrowings are ${money(-net)} more than cash and these investments`
+        : `- Cash and these investments are ${money(net)} more than borrowings`,
     amountLine("Due to come in or be used within a year (current assets)", latest.current_assets, before?.current_assets, money),
     amountLine("Due to be paid within a year (current liabilities)", latest.current_liabilities, before?.current_liabilities, money),
     ratio === undefined ? undefined : `- Current assets divided by current liabilities: ${ratio.toFixed(2)}`,

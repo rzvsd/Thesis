@@ -47,7 +47,7 @@ test("a quarter from a 10-Q has its own numbers, and earnings per share only aga
   assert.equal(quarters?.previous?.values.eps_diluted, undefined);
 });
 
-test("a year restated without its first nine months gives no fourth quarter", () => {
+test("after a restatement no fourth quarter is worked out, in that year or the next", () => {
   const facts = sampleFacts(8);
   const revenue = facts.facts["us-gaap"]!.RevenueFromContractWithCustomerExcludingAssessedTax!.units.USD!;
   // The 10-K for 2025 shows 2024 without a business that was sold; no report shows its nine months that way.
@@ -55,9 +55,16 @@ test("a year restated without its first nine months gives no fourth quarter", ()
     if (fact.start === "2024-01-01" && fact.end === "2024-12-31" && fact.fy === 2025) fact.val = 4300 * M;
   }
   const quarters = readQuarters(facts, "USD");
-  assert.equal(quarters?.latest.values.revenue, 1800 * M);
+  assert.equal(quarters?.latest.values.revenue, undefined);
   assert.equal(quarters?.yearAgo?.values.revenue, undefined);
   assert.equal(quarters?.yearAgo?.values.net_income, 250 * M);
+  assert.equal(quarters?.latest.values.net_income, 310 * M);
+
+  // The same when the first nine months were restated too: nothing says it was for the same reason.
+  for (const fact of revenue) {
+    if (fact.start === "2024-01-01" && fact.end === "2024-09-30" && fact.fy === 2025) fact.val = 3000 * M;
+  }
+  assert.equal(readQuarters(facts, "USD")?.latest.values.revenue, undefined);
 });
 
 test("when the newest report counts the year-ago quarter in a new way, the quarter before is not compared", () => {
@@ -107,6 +114,7 @@ test("each of the six texts gets its own source", async () => {
   assert.match(text("year_over_year_changes"), /Full fiscal year 2025 \(ended 31 December 2025\) against fiscal year 2024/);
   assert.match(text("revenue_margin_analysis"), /Fiscal year 2025: revenue \$5\.47 billion \(up 14\.0%\), gross margin 40\.6%/);
   assert.match(text("debt_liquidity"), /Borrowings \(without leases\): \$1\.80 billion, against \$1\.90 billion \(down 5\.3%\)/);
+  assert.match(text("debt_liquidity"), /Borrowings are \$900\.0 million more than cash and these investments/);
   assert.match(text("debt_liquidity"), /repay \$250 million of notes/);
   assert.match(text("acquisitions_major_events"), /6 October 2025: signed an important agreement; completed buying/);
   assert.match(text("acquisitions_major_events"), /acquisition of Nut Works for \$210 million/);
