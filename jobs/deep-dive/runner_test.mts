@@ -4,6 +4,7 @@ import {
   buildRunLog,
   claim,
   type Logger,
+  missingAiTexts,
   postRunLog,
   runClaimed,
   runClaimedDetailed,
@@ -104,6 +105,37 @@ Deno.test("a pipeline error posts fail with the message", async () => {
   assertEquals(out, "failed");
   assertEquals(calls.map((c) => c.path), [`/internal/jobs/${JOB}/fail`]);
   assertEquals(calls[0].body.error_message, "Forced failure for ticker FAIL");
+});
+
+const AI_SECTIONS = ["a", "b", "c", "d", "e", "f"];
+// The first `written` AI sections have their text, the rest have `status`. "valuation" is not an AI section.
+const reportWith = (written: number, status = "failed") => ({
+  sections: [
+    { section_id: "valuation", status: "complete" },
+    ...AI_SECTIONS.map((id, i) => ({ section_id: id, status: i < written ? "complete" : status })),
+  ],
+});
+
+Deno.test("a report is good enough while more than half of its AI texts are there", () => {
+  assertEquals(missingAiTexts(reportWith(6), AI_SECTIONS), undefined);
+  assertEquals(missingAiTexts(reportWith(4), AI_SECTIONS), undefined);
+  assertEquals(missingAiTexts(reportWith(0, "data_incomplete"), AI_SECTIONS), undefined);
+  assertEquals(
+    missingAiTexts(reportWith(3), AI_SECTIONS),
+    "This Deep Dive could not be finished: 3 of its 6 texts are missing. Please try again later.",
+  );
+  assertEquals(missingAiTexts(reportWith(0, "data_unavailable"), AI_SECTIONS)?.includes("6 of its 6"), true);
+  assertEquals(missingAiTexts({}, AI_SECTIONS)?.includes("6 of its 6"), true);
+});
+
+Deno.test("a report without its AI texts fails the job and is never stored", async () => {
+  const { api, calls } = fakeApi(() => Response.json({ status: "ok" }));
+  const report = reportWith(0);
+  const problem = missingAiTexts(report, AI_SECTIONS);
+  const out = await runClaimedDetailed(api, request, () => Promise.resolve({ report, problem }), quiet);
+  assertEquals(out, { outcome: "failed", error_message: problem });
+  assertEquals(calls.map((c) => c.path), [`/internal/jobs/${JOB}/fail`]);
+  assertEquals(calls[0].body.error_message, problem);
 });
 
 Deno.test("a rejected report posts fail", async () => {

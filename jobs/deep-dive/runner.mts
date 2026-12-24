@@ -96,6 +96,9 @@ export async function claim(
 export interface PipelineResult {
   report: unknown;
   usage?: unknown;
+  // Set when the report must not be stored, in words the reader may see. The job then fails, so nobody gets this
+  // report and a payment for it stays open for the next try.
+  problem?: string;
 }
 
 export type Pipeline = (request: AnalysisRequest) => Promise<PipelineResult>;
@@ -103,6 +106,21 @@ export type Pipeline = (request: AnalysisRequest) => Promise<PipelineResult>;
 export interface RunOutcome {
   outcome: "complete" | "failed";
   error_message?: string;
+}
+
+// A Deep Dive needs its AI texts. When half of them or more are missing (the AI engine is gone, busy or answers
+// with nothing), the report is not good enough to keep: it would become the one report every reader of this company
+// gets until the next filing. sectionIds are the sections the AI engine writes. Undefined means good enough.
+export function missingAiTexts(report: unknown, sectionIds: readonly string[]): string | undefined {
+  const sections = (report as { sections?: unknown } | null | undefined)?.sections;
+  const list = (Array.isArray(sections) ? sections : []) as Array<{ section_id?: string; status?: string }>;
+  const written = new Set(
+    list.filter((s) => s.status === "complete" || s.status === "data_incomplete").map((s) => s.section_id),
+  );
+  const missing = sectionIds.filter((id) => !written.has(id)).length;
+  if (missing === 0 || missing * 2 < sectionIds.length) return undefined;
+  return `This Deep Dive could not be finished: ${missing} of its ${sectionIds.length} texts are missing. ` +
+    "Please try again later.";
 }
 
 // Runs the pipeline for a claimed job, then reports complete or fail. Returns the final outcome.
@@ -131,6 +149,11 @@ export async function runClaimedDetailed(
     log.error("Pipeline failed", { job_id: jobId });
     await reportFailure(api, jobId, message, log);
     return { outcome: "failed", error_message: message.slice(0, 2000) };
+  }
+  if (result.problem) {
+    log.error("Report not stored", { job_id: jobId, reason: result.problem });
+    await reportFailure(api, jobId, result.problem, log);
+    return { outcome: "failed", error_message: result.problem };
   }
   const res = await postWithRetry(api, `/internal/jobs/${jobId}/complete`, {
     report: result.report,
