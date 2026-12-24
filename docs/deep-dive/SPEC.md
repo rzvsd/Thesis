@@ -418,6 +418,12 @@ Where the build differs from the sections above, this section records what the c
   filings of the last 12 months and the concept behind each field. Segments, regions, owners and prices are listed
   in `missing` until their phases. Legacy reports without a fact pack map their `annual_history` through
   `adapter.ts`; their model-written prose is never shown.
+- **AI texts on the page (2026-12-24):** a report whose AI texts were written from the company's SEC reports shows
+  them in a panel labelled "Written by AI" (`ai_texts.ts`): the newest quarter, a year earlier, sales and margins,
+  cash and debt in Financials; management and deals in Events. The runner checks every figure against the source
+  and ends each text with a source line. The page shows only finished texts with that line, so test texts and texts
+  from before the check stay hidden. A text with advice words is left out. "Charts only" hides the panel. The 13
+  chapters and the rule-made story stay the same, with or without AI texts.
 - **Kill switches as built:** four fixed tests on SEC figures, the same for every company:
   1. sales growth stays above the base-case growth minus 4 points (never below 0%);
   2. operating margin stays above the average of the earlier years (up to five, not counting the latest) minus

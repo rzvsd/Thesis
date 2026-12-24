@@ -77,5 +77,8 @@ and error.
 - SQL editor: `select * from app.deep_dive_run_audit limit 50;` (queue wait, runner time, total time, sections
   done, AI calls, errors) or `select steps, llm_calls from app.deep_dive_runs where job_id = '...';`
 
-What the AI changes today: the Classic view sections, kill switches, relationships and the filing memo. The
-Deep Dive 2.0 page's story text is built by fixed rules from the SEC fact pack, so it looks the same either way.
+What the AI changes on the Deep Dive page: the panels "Written by AI" in Financials and Events (the six texts), and
+the names under "Names linked to" in Customers & suppliers, which the AI picks from those texts. The page's story
+text is built by fixed rules from the SEC fact pack, so it looks the same either way. The report also stores AI kill
+switches and a filing memo, which the page does not show. The app hides Classic view for reports with a fact pack,
+so the texts cannot be read there.

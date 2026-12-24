@@ -317,6 +317,18 @@ h2{font:400 clamp(30px,5vw,44px)/1.04 var(--f-display);font-variation-settings:"
 .upshot{padding:16px 20px 17px 22px;border:0;border-radius:12px;background:var(--callout);box-shadow:inset 3px 0 0 var(--accent);font:400 17px/1.55 var(--f-display);color:var(--ink)}
 .upshot b{display:block;font:700 11px/1.2 var(--f-body);letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:7px}
 
+/* the AI texts: a quiet panel, one text per block, side by side when there is room. Part of the story layer. */
+@media screen{body.charts-only .ai{display:none}}
+.ai{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px 32px;padding:18px 20px 20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--card-shadow)}
+.ai p,.ai ul{margin:0}
+.ai-note{grid-column:1/-1;font-size:12.5px;line-height:1.5;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:12px}
+.ai-note b{display:block;font:700 11px/1.2 var(--f-body);letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.ai-text{min-width:0;display:grid;gap:10px;align-content:start;overflow-wrap:anywhere;font:400 16px/1.6 var(--f-display);color:var(--ink)}
+.ai-text h3{font:500 20px/1.25 var(--f-display);font-variation-settings:"opsz" 24;letter-spacing:-.005em;margin:0}
+.ai-text ul{padding-left:1.1em;display:grid;gap:6px}
+.ai .src{font:400 12px/1.45 var(--f-body);color:var(--muted)}
+.ai>.src{grid-column:1/-1}
+
 .card{box-shadow:var(--card-shadow)}
 .card h3{font:500 18px/1.28 var(--f-display);font-variation-settings:"opsz" 24;letter-spacing:-.005em}
 .fignum{letter-spacing:.14em;color:var(--accent);opacity:.9}
@@ -382,9 +394,11 @@ const PRINT_CSS = `
   .card,.kpis,.upshot,.bigq,.pricebox,.stats,.tl .e,.kill .k,.chg,.wrong div,.later li{break-inside:avoid}
   h2,h3,.sec-head,.fignum{break-after:avoid}
   .story p{orphans:3;widows:3}
+  .ai-text p,.ai-text li{orphans:3;widows:3}
   .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .span2{grid-column:1/-1}
   .card{box-shadow:none}
+  .ai{box-shadow:none}
   .figref{text-decoration:none}
   details.tbl{display:none!important}
   .tbl{overflow:visible}

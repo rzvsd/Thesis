@@ -7,6 +7,7 @@
 
 import type { AnalysisReport } from "../types.ts";
 import { asOfDate, readReportFacts, type ReportFacts } from "./adapter.ts";
+import { type AiText, aiTextsHtml } from "./ai_texts.ts";
 import { derive } from "./derive.ts";
 import { CLIENT_JS, type ClientData, NA_TEXT, priceTexts } from "./client.ts";
 import { PAGE_CSS } from "./css.ts";
@@ -154,7 +155,13 @@ function cardHtml(card: Card, num: number | undefined): string {
   return `<div class="${cls}" id="${esc(card.id)}">${head}${sub}${body}${foot}${card.table ?? ""}</div>`;
 }
 
-function chapterHtml(ch: Chapter, index: number, nums: Map<string, number>, problems: string[]): string {
+function chapterHtml(
+  ch: Chapter,
+  index: number,
+  nums: Map<string, number>,
+  problems: string[],
+  aiTexts: AiText[],
+): string {
   const local = new Map([...nums].filter(([id]) => ch.cards.some((cd) => cd.id === id)));
   const laterCards = ch.cards.filter((cd) => cd.notseen);
   const laterIds = new Set(laterCards.map((cd) => cd.id));
@@ -190,7 +197,7 @@ function chapterHtml(ch: Chapter, index: number, nums: Map<string, number>, prob
   const upshot = ch.upshot ? `<p class="upshot"><b>The upshot</b>${rt(ch.upshot, "upshot")}</p>` : "";
   return `<section id="${esc(ch.id)}"><div class="sec-head">${kicker}<h2>${esc(ch.h2)}</h2>${verdict}</div>${
     ch.intro ?? ""
-  }${story}${cards}${upshot}</section>`;
+  }${story}${aiTextsHtml(ch.id, aiTexts)}${cards}${upshot}</section>`;
 }
 
 /** "From the 10-K for fiscal 2025" / "From the 10-Q for Q2 fiscal 2026". */
@@ -401,7 +408,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   let n = 0;
   for (const ch of chapters) for (const cd of ch.cards) if (cd.title && !cd.notseen) nums.set(cd.id, ++n);
   const problems: string[] = [];
-  const main = chapters.map((ch, i) => chapterHtml(ch, i, nums, problems)).join("");
+  const main = chapters.map((ch, i) => chapterHtml(ch, i, nums, problems, f.aiTexts)).join("");
   const chips = chapters.map((ch) => `<a href="#${esc(ch.id)}">${esc(ch.chip)}</a>`).join("");
   const asOf = dateText(asOfDate(f));
   const data = JSON.stringify(c.data).replace(/</g, "\\u003c");
