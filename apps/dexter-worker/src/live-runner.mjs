@@ -26,10 +26,11 @@ function normalizeOpenRouterModel(model) {
 }
 
 // Reasoning models spend part of max_tokens on hidden thinking before they write; 1200 left free models
-// with nothing (owner's first live run, 2026-12-09). DEXTER_LLM_MAX_TOKENS overrides.
+// with nothing (owner's first live run, 2026-12-09), and with a longer source one answer took 3528 of 4000
+// (2026-12-24). DEXTER_LLM_MAX_TOKENS overrides.
 function maxTokens() {
   const parsed = Number.parseInt(process.env.DEXTER_LLM_MAX_TOKENS ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 4000;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 8000;
 }
 
 // OpenRouter only: ask reasoning models to think briefly (ignored by models without reasoning).
@@ -41,18 +42,21 @@ function openRouterReasoning() {
 
 let failedUsage;
 
-// An empty answer is a failed call, with the reason in the run log (e.g. "finish_reason length"). Its tokens
-// still count (usage and budget), so they go out with the error.
+// An empty answer is a failed call, and so is one that hit the length limit: it stops in the middle of a sentence.
+// The reason goes to the run log. The tokens still count (usage and budget), so they go out with the error.
 function assertAnswer(answer, payload, provider) {
-  if (answer.trim().length > 0) {
-    return answer;
-  }
   const choice = payload?.choices?.[0];
   const finish = choice?.finish_reason ?? payload?.stop_reason ?? "unknown";
+  const empty = answer.trim().length === 0;
+  if (!empty && finish !== "length" && finish !== "max_tokens") {
+    return answer;
+  }
   failedUsage = usageFromPayload(provider, payload);
   const thought = typeof choice?.message?.reasoning === "string" && choice.message.reasoning.length > 0;
   throw new Error(
-    `Empty answer from the model (finish_reason ${finish}${thought ? ", tokens spent on reasoning" : ""})`
+    empty
+      ? `Empty answer from the model (finish_reason ${finish}${thought ? ", tokens spent on reasoning" : ""})`
+      : `Answer cut off at the length limit (finish_reason ${finish})`
   );
 }
 
