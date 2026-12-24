@@ -27,20 +27,18 @@ export function withFreeBackups(attempts: readonly LiveProviderAttempt[]): LiveP
   );
 }
 
-// Models that turned out to be gone (404), not free any more (402) or too slow in this run. Asking them again for
-// every section would use up the free calls of the day and the runner's ten minutes.
-export class ModelsToSkip {
-  private readonly skipped = new Set<string>();
-
-  noteFailure(attempt: LiveProviderAttempt, message: string): void {
-    if (/^HTTP 40[24]\b/.test(message) || message.includes("timed out")) {
-      this.skipped.add(key(attempt));
-    }
-  }
-
-  // With every model skipped, only the first one (the owner's choice) gets another chance.
-  filter(attempts: readonly LiveProviderAttempt[]): LiveProviderAttempt[] {
-    const left = attempts.filter((attempt) => !this.skipped.has(key(attempt)));
-    return left.length > 0 ? left : attempts.slice(0, 1);
-  }
+// Drops the models that turned out to be gone (404), not free any more (402) or too slow earlier in the same run.
+// Asking them again for every section would use up the free calls of the day and the runner's ten minutes.
+// With every model dropped, only the first one (the owner's choice) gets another chance.
+export function withoutFailedModels(
+  attempts: readonly LiveProviderAttempt[],
+  callsOfThisRun: ReadonlyArray<{ provider: string; model: string; error?: string }>
+): LiveProviderAttempt[] {
+  const failed = new Set(
+    callsOfThisRun
+      .filter((call) => /^HTTP 40[24]\b|timed out/.test(call.error ?? ""))
+      .map((call) => `${call.provider}:${call.model.replace(/^openrouter:/, "")}`)
+  );
+  const left = attempts.filter((attempt) => !failed.has(key(attempt)));
+  return left.length > 0 ? left : attempts.slice(0, 1);
 }

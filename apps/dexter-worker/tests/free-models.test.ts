@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isFreeOpenRouterModel, type LiveProviderAttempt } from "../src/config";
-import { FREE_BACKUP_MODELS, ModelsToSkip, withFreeBackups } from "../src/free-models";
+import { isFreeOpenRouterModel, loadConfig, type LiveProviderAttempt } from "../src/config";
+import { FREE_BACKUP_MODELS, withFreeBackups, withoutFailedModels } from "../src/free-models";
+import { callsOfThisRun, recordLlmCallFailure, trackDeepDiveLlmUsage } from "../src/llm-usage";
 
 const openrouter = (model: string): LiveProviderAttempt => ({ provider: "openrouter", model });
 
@@ -26,13 +27,28 @@ test("a paid model or another provider gets no backups", () => {
   assert.deepEqual(withFreeBackups([{ provider: "compatible", model: "x:free" }]).length, 1);
 });
 
-test("a model that is gone or too slow is skipped for the rest of the run, a busy one is not", () => {
+test("a model that is gone or too slow is dropped for the rest of the run, a busy one is not", () => {
   const [gone, slow, busy, good] = ["gone:free", "slow:free", "busy:free", "good:free"].map(openrouter);
-  const skip = new ModelsToSkip();
-  skip.noteFailure(gone!, "HTTP 404: Provider returned error");
-  skip.noteFailure(slow!, "Dexter live runner timed out for provider openrouter");
-  skip.noteFailure(busy!, "HTTP 429: rate limited");
-  assert.deepEqual(skip.filter([gone!, slow!, busy!, good!]), [busy, good]);
-  assert.deepEqual(skip.filter([gone!, slow!]), [gone]);
-  assert.deepEqual(skip.filter([]), []);
+  const calls = [
+    { ...gone!, error: "HTTP 404: Provider returned error" },
+    { ...slow!, error: "Dexter live runner timed out for provider openrouter" },
+    { ...busy!, error: "HTTP 429: rate limited" },
+    { ...good! }
+  ];
+  assert.deepEqual(withoutFailedModels([gone!, slow!, busy!, good!], calls), [busy, good]);
+  assert.deepEqual(withoutFailedModels([gone!, slow!], calls), [gone]);
+  assert.deepEqual(withoutFailedModels([gone!, good!], []), [gone, good]);
+  assert.deepEqual(withoutFailedModels([], calls), []);
+});
+
+test("one run does not see the failed calls of another run", async () => {
+  const config = loadConfig({});
+  const failure = () =>
+    recordLlmCallFailure("openrouter", "gone:free", { startedAt: "2026-12-24T14:00:00Z", latencyMs: 1 }, new Error("HTTP 404: gone"));
+  await trackDeepDiveLlmUsage(config, {}, async () => {
+    failure();
+    assert.equal(callsOfThisRun().length, 1);
+  });
+  await trackDeepDiveLlmUsage(config, {}, async () => assert.equal(callsOfThisRun().length, 0));
+  assert.deepEqual(callsOfThisRun(), []);
 });
