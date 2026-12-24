@@ -3,6 +3,21 @@
 For the owner's testing only, not for customers (2026-12-09). Deep Dive runs on a real AI engine instead of fixture
 text, the engine can be swapped with settings, and every run is logged so many runs can be audited.
 
+## 0. The AI is off until the app is live (owner, 2026-12-24)
+
+A Deep Dive now makes no AI calls and costs nothing. The page never showed the AI texts: it draws the SEC numbers (the
+fact pack) with texts made by fixed rules. Only the small list "Names linked to ..." came from the AI, and it is gone.
+
+- `jobs/deep-dive/main.mts` sets `DEXTER_AI_CALLS` to `false` when nobody sets it. To bring the AI back, add
+  `DEXTER_AI_CALLS: "true"` to the runner's env in `rebuild-deep-dive.yml` (owner's review), or change that default.
+- With the AI off no engine or key is needed. `DEXTER_FIXTURE_MODE` must stay `false`: fixture mode is test data.
+- A run without one year of SEC numbers fails and stores nothing. That is the case for funds, for some companies that
+  just joined the exchange, and when the SEC does not answer.
+- The kill switches are the fixed set, without the rule on the state of the thesis: with no written thesis it would
+  send a false alarm.
+
+The rest of this page is about runs with the AI on, except the test runs (2) and the run log.
+
 ## 1. Pick an engine (free by default)
 
 Paid engines are blocked unless the repository variable `DEXTER_ALLOW_PAID_MODELS` is `true`. With it off, the
@@ -41,7 +56,7 @@ Workflow **rebuild-deep-dive-test**, action `start`, tickers `AAPL,MSFT,NVDA` (u
 following, no per-user limit. Each run still counts against the global daily cap (`DEEP_DIVE_DAILY_CAP`, 15).
 A finished test run stores its report like any run, so the app may then show that report for the ticker.
 
-A real run (not fixture text) that misses half or more of its six AI texts ends as failed: the report is not
+A real run with the AI on (not fixture text) that misses half or more of its six AI texts ends as failed: the report is not
 stored, readers keep the one they have, and a payment for it stays open for the next try. The run log still shows
 each step and why it failed. The usual cause is that every free model refused (`HTTP 404` on each call).
 
@@ -77,5 +92,6 @@ and error.
 - SQL editor: `select * from app.deep_dive_run_audit limit 50;` (queue wait, runner time, total time, sections
   done, AI calls, errors) or `select steps, llm_calls from app.deep_dive_runs where job_id = '...';`
 
-What the AI changes today: the Classic view sections, kill switches, relationships and the filing memo. The
-Deep Dive 2.0 page's story text is built by fixed rules from the SEC fact pack, so it looks the same either way.
+What the AI changes when it is on: the six stored texts (shown nowhere: the app hides Classic view for these
+reports), kill switches, the names linked to a company, and the filing memo. The Deep Dive 2.0 page's story text is built
+by fixed rules from the SEC fact pack, so it looks the same either way.

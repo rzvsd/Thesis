@@ -2346,9 +2346,10 @@ async function extractKillSwitchConditions(input: {
     confidence: input.confidence,
     promptVersion: input.prompts.killSwitchExtractor.version
   });
-  if (input.config.fixtureMode) {
+  if (input.config.fixtureMode || !input.config.aiCallsEnabled) {
     return {
-      conditions: fallback,
+      // Without AI texts there is no written thesis, so "the thesis got weaker" would be a false alarm on day one.
+      conditions: input.config.fixtureMode ? fallback : fallback.filter((entry) => entry.signal_type !== "thesis_state"),
       tokenCount: 0,
       source: "fallback"
     };
@@ -2735,6 +2736,11 @@ async function extractNameRelationships(input: {
   rootTrace?: LangSmithRun;
   model: string;
 }): Promise<NameRelationshipExtractionResult> {
+  // The names are read from the AI texts. Without them there is nothing to read.
+  if (!input.config.fixtureMode && !input.config.aiCallsEnabled) {
+    return { relationships: [], tokenCount: 0, source: "fallback" };
+  }
+
   const reportText = buildRelationshipReportText({
     thesisStatement: input.thesisStatement,
     sections: input.sections
@@ -2968,6 +2974,20 @@ async function executeLiveSection(
   const configErrors = validateLiveModeConfig(config);
   if (configErrors.length > 0) {
     throw new Error(configErrors.join("; "));
+  }
+
+  if (!config.aiCallsEnabled) {
+    return {
+      section: {
+        section_id: definition.id,
+        title: definition.title,
+        status: "data_unavailable",
+        body: buildStatusBody(definition.title, "data_unavailable", "The AI texts are switched off."),
+        evidence: []
+      },
+      latencyMs: 0,
+      tokenCount: 0
+    };
   }
 
   if (sources) {
@@ -3236,7 +3256,7 @@ export async function runAnalysisPipeline(
 
   // The real AI texts are written from SEC numbers and the company's own report, never from the model's memory.
   // Undefined (fixture text, or DEXTER_FACT_PACK=off) keeps the old prompts.
-  const sectionSources = config.fixtureMode || !config.factPackEnabled
+  const sectionSources = config.fixtureMode || !config.aiCallsEnabled || !config.factPackEnabled
     ? undefined
     : await loadSectionSources(await factPackPromise, companyFacts, {
         secUserAgent: config.secUserAgent,

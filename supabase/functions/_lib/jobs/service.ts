@@ -39,7 +39,7 @@ export interface JobsConfig {
   subscriptionTimezone: string;
   // Tickers a NEW Deep Dive build may start for (each build makes paid AI calls). Following a ticker and reusing
   // a stored report stay open to the whole registry; only a fresh build is limited. "*" allows every ticker.
-  // Set from DEEP_DIVE_BUILD_TICKERS (default AAPL) in wiring.ts.
+  // Set from DEEP_DIVE_BUILD_TICKERS (default: every company) in wiring.ts.
   buildTickers: readonly string[];
 }
 
@@ -136,9 +136,10 @@ function addHours(iso: string, hours: number): string {
   return new Date(Date.parse(iso) + hours * 3_600_000).toISOString();
 }
 
-export const DEFAULT_BUILD_TICKERS: readonly string[] = ["AAPL"];
+// Every supported company (owner, 2026-12-24). The shared daily cap (DEEP_DIVE_DAILY_CAP) keeps the AI cost small.
+export const DEFAULT_BUILD_TICKERS: readonly string[] = ["*"];
 
-// DEEP_DIVE_BUILD_TICKERS: comma-separated symbols, or "*". Unset or blank means the default (AAPL only).
+// DEEP_DIVE_BUILD_TICKERS: comma-separated symbols, or "*". Unset or blank means the default (every company).
 export function parseBuildTickers(raw: string | undefined): readonly string[] {
   const list = (raw ?? "").split(",").map((t) => t.trim().toUpperCase()).filter(Boolean);
   return list.length ? list : DEFAULT_BUILD_TICKERS;

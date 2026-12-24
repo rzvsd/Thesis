@@ -16,15 +16,14 @@ export function nameLimitMessage(tier: Tier, limit: number, what: "Watchlist" | 
     : `${what} limit reached for ${tier} tier (${limit}).`;
 }
 
-// Limit for on-demand Deep Dive generation only. -1 = no limit (no tier uses it now).
-// Audit S8: Pro had no limit, so one account could use up the shared daily cap. Pro gets 5 a day by default,
-// DEEP_DIVE_PRO_DAILY_LIMIT changes it. A reused report never counts.
-export const DEFAULT_PRO_DAILY_DEEP_DIVES = 5;
+// Limit for on-demand Deep Dive generation only. -1 = no limit (no tier uses it now). A reused report never counts.
+// While the owner is the only tester, one person may use the whole shared daily cap (owner, 2026-12-24). Before the app
+// opens to others, set a lower number: then one account could use up the cap for everybody (audit S8).
+export const DEFAULT_DAILY_DEEP_DIVES = 15;
 
 export function dailyDeepDiveLimitForTier(tier: Tier): number {
-  if (tier !== "PRO") return 1;
-  const n = Number(env("DEEP_DIVE_PRO_DAILY_LIMIT"));
-  return Number.isInteger(n) && n > 0 ? n : DEFAULT_PRO_DAILY_DEEP_DIVES;
+  const n = Number(env(tier === "PRO" ? "DEEP_DIVE_PRO_DAILY_LIMIT" : "DEEP_DIVE_FREE_DAILY_LIMIT"));
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_DAILY_DEEP_DIVES;
 }
 
 export function remainingDeepDives(limit: number, usedToday: number): number {

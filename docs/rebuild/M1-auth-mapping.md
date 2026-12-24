@@ -201,7 +201,8 @@ From the audit of the rebuild branch (S1, S2, S7, S8, S10-S13). Function secrets
 | --- | --- |
 | `AUTH_INVITE_EMAILS` | Emails that may register during the closed test, separated by commas. Unset means nobody can register. |
 | `AUTH_REGISTRATION_OPEN` | `true` lets anyone register (public launch). Leave unset for the closed test. |
-| `DEEP_DIVE_PRO_DAILY_LIMIT` | Optional. Deep Dives a Pro user may start per day. Default 5. |
+| `DEEP_DIVE_PRO_DAILY_LIMIT` | Optional. Deep Dives a Pro user may start per day. Default 15, the shared daily cap. |
+| `DEEP_DIVE_FREE_DAILY_LIMIT` | Optional. The same for everybody else. Default 15. Set a lower number before the app opens to others. |
 
 - Register answers 403 `registration_closed` for an email that is not invited. The check runs before any lookup.
 - New passwords (register, password reset) need 10 characters. Login still takes 8 for older accounts.
