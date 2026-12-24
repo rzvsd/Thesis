@@ -1,7 +1,8 @@
 // Thesis front door (DECISIONS D2, H2, H11).
 // A Cloudflare Worker on its free workers.dev address. It forwards every request to the Supabase `api`
 // Edge Function, puts HTML content types back (Supabase rewrites text/html to text/plain without a
-// custom domain), and pings /health?db=1 once a day so the free project does not pause.
+// custom domain), and pings /health?db=1 once a day so the free project does not pause. In the morning it asks
+// the api every 15 minutes to start the daily jobs that are due.
 // Plain TypeScript, no dependencies. Docs: docs/rebuild/M1-worker.md.
 
 // Minimal Cloudflare types, declared here so `deno check` works without @cloudflare/workers-types.
@@ -46,6 +47,10 @@ const H_CONTENT_TYPE = "x-thesis-content-type";
 const H_CSP = "x-thesis-csp";
 const H_CLIENT_IP = "x-thesis-client-ip";
 const H_EDGE_TOKEN = "x-thesis-edge-token";
+const H_TIMER = "x-thesis-timer";
+
+// The two times in wrangler.toml. Any other trigger is the morning timer.
+export const KEEP_ALIVE_CRON = "17 4 * * *";
 
 function origin(env: Env): string {
   return (env.API_ORIGIN || DEFAULT_ORIGIN).replace(/\/+$/, "");
@@ -179,17 +184,35 @@ export async function keepAlive(env: Env, fetchFn: FetchFn): Promise<number> {
   }
 }
 
+// Morning timer: the api starts the GitHub jobs that are due (_lib/jobs/timer.ts). A visitor cannot make this
+// call through the front door: /internal/* answers 404 there and x-thesis-* headers are dropped.
+export async function morningTimer(env: Env, fetchFn: FetchFn): Promise<number> {
+  const url = `${origin(env)}/functions/v1/${functionName(env)}/internal/timer`;
+  const headers = new Headers({ [H_TIMER]: "1" });
+  if (env.EDGE_TOKEN) headers.set(H_EDGE_TOKEN, env.EDGE_TOKEN);
+  try {
+    const res = await fetchFn(new Request(url, { method: "POST", headers }));
+    await res.body?.cancel();
+    console.log(JSON.stringify({ event: "morning_timer", status: res.status }));
+    return res.status;
+  } catch {
+    console.log(JSON.stringify({ event: "morning_timer", status: 0 }));
+    return 0;
+  }
+}
+
 export function createWorker(fetchFn: FetchFn = (r) => fetch(r)) {
   return {
     fetch(req: Request, env: Env, _ctx?: ExecutionContext): Promise<Response> {
       return forward(req, env ?? {}, fetchFn);
     },
     scheduled(
-      _controller: ScheduledController,
+      controller: ScheduledController,
       env: Env,
       ctx: ExecutionContext,
     ): Promise<void> {
-      const done = keepAlive(env ?? {}, fetchFn).then(() => {});
+      const call = controller.cron === KEEP_ALIVE_CRON ? keepAlive : morningTimer;
+      const done = call(env ?? {}, fetchFn).then(() => {});
       ctx.waitUntil(done);
       return done;
     },

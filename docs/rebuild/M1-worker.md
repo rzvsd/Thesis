@@ -23,6 +23,11 @@ Code: `edge/worker/` (owner steps in its README). Decisions D2, H2, H11.
   codes (including 5xx) pass through unchanged.
 - **Keep-alive (H11).** Cron `17 4 * * *` (04:17 UTC daily) calls
   `GET /functions/v1/<fn>/health?db=1`; logs status only.
+- **Morning timer.** Cron `*/15 7-13 * * *` (UTC) calls `POST /functions/v1/<fn>/internal/timer` with
+  `x-thesis-timer: 1`; logs status only. The api starts the GitHub job that is due and not yet started
+  (`_lib/jobs/timer.ts`): the fund prices at 07:45, 09:15 and 10:30 UTC, Tuesday to Saturday, and the daily job at
+  06:30 New York, Monday to Friday. GitHub's own schedules start hours late and stay as the reserve. To add a job
+  or change a time, edit `TIMED_JOBS` there; the Worker needs a change only for hours outside 07:00-13:45 UTC.
 - **No rate limits here.** They live in the api (`app.rate_limits`).
 
 ## HTML header contract (api -> Worker)

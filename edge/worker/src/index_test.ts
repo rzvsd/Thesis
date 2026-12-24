@@ -274,3 +274,39 @@ Deno.test("scheduled keep-alive survives an upstream failure", async () => {
   const w = createWorker(() => Promise.reject(new Error("down")));
   await w.scheduled({ cron: "17 4 * * *", scheduledTime: 0 }, env, ctx);
 });
+
+Deno.test("the morning trigger asks the api to start the jobs that are due", async () => {
+  const up = fakeUpstream(() => new Response('{"started":[]}'));
+  const waited: Promise<unknown>[] = [];
+  const ctx: ExecutionContext = { waitUntil: (p) => void waited.push(p) };
+  await createWorker(up.fn).scheduled(
+    { cron: "*/15 7-13 * * *", scheduledTime: 0 },
+    { ...env, EDGE_TOKEN: "edge-test-value" },
+    ctx,
+  );
+  assertEquals(waited.length, 1);
+  assertEquals(up.seen.length, 1);
+  assertEquals(up.seen[0].method, "POST");
+  assertEquals(up.seen[0].url, "https://up.example/functions/v1/api/internal/timer");
+  assertEquals(up.seen[0].headers.get("x-thesis-timer"), "1");
+  assertEquals(up.seen[0].headers.get("x-thesis-edge-token"), "edge-test-value");
+  await createWorker(() => Promise.reject(new Error("down"))).scheduled(
+    { cron: "*/15 7-13 * * *", scheduledTime: 0 },
+    env,
+    ctx,
+  );
+});
+
+Deno.test("a visitor cannot make the timer call through the front door", async () => {
+  const up = fakeUpstream(() => new Response("{}"));
+  const visit = (path: string) =>
+    createWorker(up.fn).fetch(
+      new Request(`https://front.example${path}`, { method: "POST", headers: { "x-thesis-timer": "1" } }),
+      { ...env, EDGE_TOKEN: "edge-test-value" },
+    );
+  assertEquals((await visit("/internal/timer")).status, 404);
+  assertEquals(up.seen.length, 0);
+  // A path the front door does not recognise as internal still arrives without the timer header.
+  await visit("//internal/timer");
+  assertEquals(up.seen[0].headers.get("x-thesis-timer"), null);
+});
