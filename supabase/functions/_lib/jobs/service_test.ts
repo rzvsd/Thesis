@@ -56,7 +56,7 @@ Deno.test("POST /jobs again for the same ticker returns the open job (H1)", asyn
 
 Deno.test("POST /jobs: a followable ticker outside the build list is refused before any usage or dispatch", async () => {
   const { deps, runner, store } = fakeDeps();
-  deps.config = { ...deps.config, buildTickers: parseBuildTickers(undefined) };
+  deps.config = { ...deps.config, buildTickers: parseBuildTickers("AAPL") };
   assert(store.tickers.has("MSFT"));
   const res = await createDeepDiveJob(deps, { userId: "u1", ticker: "msft", requestId: "r" });
   assertEquals(res.status, 403);
@@ -65,25 +65,44 @@ Deno.test("POST /jobs: a followable ticker outside the build list is refused bef
   assert(typeof b.error_message === "string" && b.error_message.length > 0);
   assertEquals(runner.dispatched, []);
   assertEquals(store.usage.get("u1|2026-11-25") ?? 0, 0);
-  // AAPL is on the default list and still builds.
+  // AAPL is on the list and still builds.
   assertEquals((await createDeepDiveJob(deps, { userId: "u1", ticker: "AAPL", requestId: "r" })).status, 202);
   assertEquals(runner.dispatched.length, 1);
 });
 
-Deno.test("build list: unset or blank means AAPL only, '*' allows all", () => {
-  assertEquals(parseBuildTickers(undefined), ["AAPL"]);
-  assertEquals(parseBuildTickers("  "), ["AAPL"]);
+Deno.test("build list: unset or blank means every company, a list holds back the rest", () => {
+  assertEquals(parseBuildTickers(undefined), ["*"]);
+  assertEquals(parseBuildTickers("  "), ["*"]);
   assertEquals(parseBuildTickers("aapl, msft"), ["AAPL", "MSFT"]);
   assertEquals(parseBuildTickers("*"), ["*"]);
 });
 
-Deno.test("POST /jobs: FREE tier gets one generation a day", async () => {
+Deno.test("POST /jobs: FREE tier gets one generation a day when the limit is set to 1", async () => {
   const { deps } = fakeDeps();
-  assertEquals((await createDeepDiveJob(deps, { userId: "u1", ticker: "AAPL", requestId: "r" })).status, 202);
-  const res = await createDeepDiveJob(deps, { userId: "u1", ticker: "MSFT", requestId: "r" });
-  assertEquals(res.status, 403);
-  const b = await body(res);
-  assertEquals([b.error, b.feature], ["upgrade_required", "deep_dive_daily_limit"]);
+  Deno.env.set("DEEP_DIVE_FREE_DAILY_LIMIT", "1");
+  try {
+    assertEquals(
+      (await createDeepDiveJob(deps, { userId: "u1", ticker: "AAPL", requestId: "r" })).status,
+      202,
+    );
+    const res = await createDeepDiveJob(deps, { userId: "u1", ticker: "MSFT", requestId: "r" });
+    assertEquals(res.status, 403);
+    const b = await body(res);
+    assertEquals([b.error, b.feature], ["upgrade_required", "deep_dive_daily_limit"]);
+  } finally {
+    Deno.env.delete("DEEP_DIVE_FREE_DAILY_LIMIT");
+  }
+});
+
+Deno.test("POST /jobs: by default one person can start any company, up to the shared daily cap", async () => {
+  const { deps, store, runner } = fakeDeps({ dailyCap: 2 });
+  deps.config = { ...deps.config, buildTickers: parseBuildTickers(undefined) };
+  const start = (ticker: string) => createDeepDiveJob(deps, { userId: "u1", ticker, requestId: "r" });
+  store.tickers.add("KO");
+  assertEquals([(await start("AAPL")).status, (await start("MSFT")).status], [202, 202]);
+  const third = await start("KO");
+  assertEquals([third.status, (await body(third)).error_message], [503, MSG_CAP]);
+  assertEquals(runner.dispatched.length, 2);
 });
 
 Deno.test("POST /jobs: global dispatch cap gives 503 queue_unavailable and frees the user's quota", async () => {

@@ -5,7 +5,7 @@ import { fakeDeps } from "../jobs/testdata/fakes.ts";
 
 Deno.test("war room refresh: a ticker outside the build list creates no job and dispatches nothing", async () => {
   const { deps, runner } = fakeDeps();
-  deps.config = { ...deps.config, buildTickers: parseBuildTickers(undefined) };
+  deps.config = { ...deps.config, buildTickers: parseBuildTickers("AAPL") };
   const queue = jobsDeepDiveQueue(() => deps);
   const refused = await queue.queueRefresh({
     userId: "u1",

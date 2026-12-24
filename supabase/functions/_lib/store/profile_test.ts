@@ -30,7 +30,7 @@ Deno.test("profile counts only today's usage in the subscription time zone", asy
       return Promise.resolve(date === "2026-11-23" ? 1 : 0);
     },
   }, new Date("2026-11-24T04:59:00Z"));
-  assertEquals(profile?.deep_dives_remaining_today, 0);
+  assertEquals(profile?.deep_dives_remaining_today, 14);
   const next = await buildUserProfile("u1", {
     findUser: () => Promise.resolve({ id: "u1", email: "u1@example.com" }),
     subscription: () => Promise.resolve({ tier: "FREE" }),
@@ -39,7 +39,7 @@ Deno.test("profile counts only today's usage in the subscription time zone", asy
       return Promise.resolve(date === "2026-11-23" ? 1 : 0);
     },
   }, new Date("2026-11-24T05:01:00Z"));
-  assertEquals(next?.deep_dives_remaining_today, 1);
+  assertEquals(next?.deep_dives_remaining_today, 15);
   assertEquals(asked, ["2026-11-23", "2026-11-24"]);
 });
 
@@ -55,15 +55,15 @@ dbTest("profile reads app.users, subscriptions and deep_dive_daily_usage", async
       tier: "FREE",
       billing_period_end: undefined,
       watchlist_limit: 3,
-      daily_deep_dive_limit: 1,
-      deep_dives_remaining_today: 1,
+      daily_deep_dive_limit: 15,
+      deep_dives_remaining_today: 15,
     });
     // Reading must not create a subscriptions row (that table is M4's).
     assertEquals((await db()`select 1 from subscriptions where user_id = ${user}`).length, 0);
 
     const today = dateInTimeZone(new Date(), "America/New_York");
     await db()`insert into deep_dive_daily_usage (user_id, usage_date, request_count) values (${user}, ${today}, 1)`;
-    assertEquals((await buildUserProfile(user))?.deep_dives_remaining_today, 0);
+    assertEquals((await buildUserProfile(user))?.deep_dives_remaining_today, 14);
 
     await db()`
       insert into subscriptions (user_id, tier, billing_period_end) values (${user}, 'PRO', '2099-12-31T00:00:00Z')`;
@@ -77,8 +77,8 @@ dbTest("profile reads app.users, subscriptions and deep_dive_daily_usage", async
     ], [
       "PRO",
       50,
-      5,
-      4,
+      15,
+      14,
     ]);
     assertEquals(await buildUserProfile("m1-test-missing-user"), undefined);
   } finally {

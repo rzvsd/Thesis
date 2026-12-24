@@ -120,8 +120,10 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
   data stay; the email address and password go. The old `/auth/*` routes stay until no installed app uses them.
 - **Everything free.** `_lib/store/access.ts` answers PRO for everyone, so no feature gate had to be rewritten and the app
   already on phones opens up too. `EVERYTHING_FREE=false` on the api brings the split back.
-- **Deep Dives.** The daily limit still follows the stored subscription (1 a day without one) and
-  `DEEP_DIVE_BUILD_TICKERS` still says which companies can be built. Selling Deep Dives is a later owner decision.
+- **Deep Dives.** Since 2026-12-24 every supported US company can be built, and one person may start all of the 15 a day
+  that everybody shares (`DEEP_DIVE_DAILY_CAP`). This is for the owner's tests. To lock it again, set the api secrets
+  `DEEP_DIVE_BUILD_TICKERS` (for example `AAPL`) and `DEEP_DIVE_FREE_DAILY_LIMIT` (for example `1`). Set the daily limit
+  before the app opens to others, and decide the list before sales open.
 - **Useful without a Deep Dive.** `GET /v1/companies/:ticker` shows key numbers and filings read straight from the SEC, notes
   hang on the company (`app.company_notes`), and new-filing alerts no longer wait for a Deep Dive. The api reads the
   SEC itself (`_lib/sec`), so opening any company works at once. Optional api secret `SEC_USER_AGENT` (name and contact

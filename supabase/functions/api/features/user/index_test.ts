@@ -20,13 +20,13 @@ Deno.test("profile returns FREE limits, then PRO limits with billing_period_end"
     email: "u1@example.com",
     tier: "FREE",
     watchlist_limit: 3,
-    daily_deep_dive_limit: 1,
-    deep_dives_remaining_today: 1,
+    daily_deep_dive_limit: 15,
+    deep_dives_remaining_today: 15,
   });
 
   store.usage.set("u1", 1);
   const used = await call(routes, "GET", "/v1/user/profile", { userId: "u1" });
-  assertEquals((used.body.data as Record<string, unknown>).deep_dives_remaining_today, 0);
+  assertEquals((used.body.data as Record<string, unknown>).deep_dives_remaining_today, 14);
 
   store.tiers.set("u1", "PRO");
   store.billingEnd.set("u1", "2099-12-31T00:00:00.000Z");
@@ -37,8 +37,8 @@ Deno.test("profile returns FREE limits, then PRO limits with billing_period_end"
     tier: "PRO",
     billing_period_end: "2099-12-31T00:00:00.000Z",
     watchlist_limit: 50,
-    daily_deep_dive_limit: 5,
-    deep_dives_remaining_today: 4,
+    daily_deep_dive_limit: 15,
+    deep_dives_remaining_today: 14,
   });
 });
 

@@ -19,12 +19,17 @@ Deno.test("everyone gets PRO access; EVERYTHING_FREE=false brings the split back
 });
 
 Deno.test("profile: open access and 50 names, but the daily Deep Dive limit follows the subscription", async () => {
-  const profile = await buildUserProfile("u1", {
-    findUser: (id) => Promise.resolve({ id, email: "x@device.thesis.invalid" }),
-    subscription: () => Promise.resolve({ tier: "FREE", accessTier: "PRO" }),
-    deepDiveUsage: () => Promise.resolve(0),
-  });
-  assertEquals([profile?.tier, profile?.watchlist_limit, profile?.daily_deep_dive_limit], ["PRO", 50, 1]);
+  Deno.env.set("DEEP_DIVE_FREE_DAILY_LIMIT", "1");
+  try {
+    const profile = await buildUserProfile("u1", {
+      findUser: (id) => Promise.resolve({ id, email: "x@device.thesis.invalid" }),
+      subscription: () => Promise.resolve({ tier: "FREE", accessTier: "PRO" }),
+      deepDiveUsage: () => Promise.resolve(0),
+    });
+    assertEquals([profile?.tier, profile?.watchlist_limit, profile?.daily_deep_dive_limit], ["PRO", 50, 1]);
+  } finally {
+    Deno.env.delete("DEEP_DIVE_FREE_DAILY_LIMIT");
+  }
 });
 
 Deno.test("the limit message names no plan when everything is free", () => {
