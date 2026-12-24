@@ -544,7 +544,7 @@ async function maybeRewriteMemoWithLlm(args: {
   ticker: string;
   config: DexterConfig;
 }): Promise<FilingIntelligenceBlock> {
-  if (args.config.fixtureMode) {
+  if (args.config.fixtureMode || !args.config.aiCallsEnabled) {
     return args.block;
   }
 

@@ -100,6 +100,9 @@ export interface DexterConfig {
   nodeEnv: string;
   allowProductionFixtures: boolean;
   fixtureMode: boolean;
+  // Off: a real run without the AI engine. It costs nothing: numbers, charts and rule-made texts come from the SEC fact
+  // pack, and the AI texts are left out (DEXTER_AI_CALLS). The Deep Dive runner turns it off, see jobs/deep-dive.
+  aiCallsEnabled: boolean;
   model: string;
   providerOrder: DexterLiveProvider[];
   promptSource: "local" | "langsmith";
@@ -172,6 +175,7 @@ export interface DexterConfig {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): DexterConfig {
   const nodeEnv = env.NODE_ENV?.trim().toLowerCase() || "development";
   const fixtureMode = parseBoolean(env.DEXTER_FIXTURE_MODE, true);
+  const aiCallsEnabled = parseBoolean(env.DEXTER_AI_CALLS, true);
   const legacyModel = env.DEXTER_MODEL?.trim() ?? "";
   const compatibleBaseUrl = (env.DEXTER_LLM_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const compatibleModel = (env.DEXTER_LLM_MODEL ?? "").trim();
@@ -212,7 +216,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DexterConfig {
     nodeEnv,
     allowProductionFixtures: parseBoolean(env.THESIS_ALLOW_PRODUCTION_FIXTURES, false),
     fixtureMode,
-    model: fixtureMode ? "fixture-dexter-m3" : primaryModelByProvider[primaryProvider] ?? "",
+    aiCallsEnabled,
+    model: fixtureMode
+      ? "fixture-dexter-m3"
+      : aiCallsEnabled
+        ? primaryModelByProvider[primaryProvider] ?? ""
+        : "no-ai",
     providerOrder,
     promptSource,
     openrouterModel,
@@ -327,7 +336,7 @@ export function validateLiveModeConfig(config: DexterConfig): string[] {
     }
   }
 
-  if (config.fixtureMode) {
+  if (config.fixtureMode || !config.aiCallsEnabled) {
     return errors;
   }
 
@@ -352,7 +361,7 @@ export function validateLiveModeConfig(config: DexterConfig): string[] {
 }
 
 export function resolveLiveProviderAttempts(config: DexterConfig): LiveProviderAttempt[] {
-  if (config.fixtureMode) {
+  if (config.fixtureMode || !config.aiCallsEnabled) {
     return [];
   }
 

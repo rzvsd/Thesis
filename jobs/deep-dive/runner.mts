@@ -123,6 +123,16 @@ export function missingAiTexts(report: unknown, sectionIds: readonly string[]): 
     "Please try again later.";
 }
 
+// The same check for a run without AI texts: the page is then only the company's yearly numbers from the SEC, and without
+// one year of them the server has nothing to draw. Funds have none, a company that just joined the exchange can have none
+// yet, and the SEC can be out of reach.
+export function missingNumbers(report: unknown): string | undefined {
+  const annual = (report as { fact_pack?: { annual?: unknown } } | null | undefined)?.fact_pack?.annual;
+  if (Array.isArray(annual) && annual.length > 0) return undefined;
+  return "This Deep Dive could not be made: we found no yearly numbers for this company at the SEC. Funds and companies " +
+    "new to the exchange often have none. For any other company, please try again later.";
+}
+
 // Runs the pipeline for a claimed job, then reports complete or fail. Returns the final outcome.
 export async function runClaimed(
   api: ApiConfig,
@@ -279,7 +289,7 @@ export function runLogMarkdown(log: RunLog): string {
     `| | |`,
     `| --- | --- |`,
     `| Job | \`${log.job_id}\` |`,
-    `| Engine | ${cell(log.provider)}${log.model ? ` · ${cell(log.model)}` : ""} |`,
+    `| Engine | ${cell(log.provider ?? "no AI")}${log.model ? ` · ${cell(log.model)}` : ""} |`,
     `| Started | ${log.started_at} |`,
     `| Duration | ${seconds(log.duration_ms)} |`,
     `| AI calls | ${log.llm_call_count} (${log.llm_failed_call_count} failed, ${log.llm_retry_count} retries) |`,

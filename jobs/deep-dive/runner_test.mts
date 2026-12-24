@@ -5,6 +5,7 @@ import {
   claim,
   type Logger,
   missingAiTexts,
+  missingNumbers,
   postRunLog,
   runClaimed,
   runClaimedDetailed,
@@ -136,6 +137,26 @@ Deno.test("a report without its AI texts fails the job and is never stored", asy
   assertEquals(out, { outcome: "failed", error_message: problem });
   assertEquals(calls.map((c) => c.path), [`/internal/jobs/${JOB}/fail`]);
   assertEquals(calls[0].body.error_message, problem);
+});
+
+Deno.test("without AI texts a report needs at least one year of SEC numbers", () => {
+  assertEquals(missingNumbers({ fact_pack: { annual: [{ fiscal_year: 2025 }] } }), undefined);
+  for (const report of [{}, undefined, { fact_pack: null }, { fact_pack: { annual: [], latest_filing: {} } }]) {
+    assertEquals(missingNumbers(report)?.startsWith("This Deep Dive could not be made: we found no yearly"), true);
+  }
+});
+
+Deno.test("the run log of a run without AI shows no engine and no cost", () => {
+  const log = buildRunLog({
+    request,
+    outcome: { outcome: "complete" },
+    startedAt: new Date("2026-12-24T10:00:00Z"),
+    finishedAt: new Date("2026-12-24T10:00:05Z"),
+    fixtureMode: false,
+    usage: { steps: [{ step: "fact_pack", status: "ok", duration_ms: 900 }], calls: [] },
+  });
+  assertEquals([log.provider, log.model, log.llm_call_count, log.estimated_cost_usd], [undefined, undefined, 0, 0]);
+  assertEquals(runLogMarkdown(log).includes("| Engine | no AI |"), true);
 });
 
 Deno.test("a rejected report posts fail", async () => {

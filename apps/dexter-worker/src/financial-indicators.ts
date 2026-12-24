@@ -991,7 +991,7 @@ async function maybeRewriteMemo(
   input: BuildFinancialIndicatorsInput,
   config: DexterConfig
 ): Promise<FinancialIndicatorsBlock> {
-  if (input.fixtureMode) {
+  if (input.fixtureMode || !config.aiCallsEnabled) {
     return block;
   }
 

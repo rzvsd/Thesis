@@ -88,19 +88,16 @@ process.stdin.on("end", () => {
   return path;
 }
 
-test("a real run writes all six texts from the company's reports", async () => {
+function realRun(env: Record<string, string>) {
   const config = loadConfig({
     ...process.env,
     DEXTER_FIXTURE_MODE: "false",
     DEXTER_FACT_PACK: "on",
-    DEXTER_BUN_BIN: fakeAi(),
-    OPENROUTER_API_KEY: "k",
-    DEXTER_OPENROUTER_MODEL: "x/y:free",
-    DEXTER_PROVIDER_ORDER: "openrouter",
     PRODUCT_API_INTERNAL_BASE_URL: "http://127.0.0.1:9",
-    PRICE_SERVICE_BASE_URL: "http://127.0.0.1:9"
+    PRICE_SERVICE_BASE_URL: "http://127.0.0.1:9",
+    ...env
   });
-  const report = await runAnalysisPipeline(
+  return runAnalysisPipeline(
     {
       request_id: "r1",
       type: "deep_dive",
@@ -112,6 +109,15 @@ test("a real run writes all six texts from the company's reports", async () => {
     config,
     { factPack: { secFetch: sampleSec(8), build: { clientOptions: FAST } } }
   );
+}
+
+test("a real run writes all six texts from the company's reports", async () => {
+  const report = await realRun({
+    DEXTER_BUN_BIN: fakeAi(),
+    OPENROUTER_API_KEY: "k",
+    DEXTER_OPENROUTER_MODEL: "x/y:free",
+    DEXTER_PROVIDER_ORDER: "openrouter"
+  });
   assert.deepEqual(validateAnalysisReport(report), []);
   for (const { id } of executableSectionDefinitions) {
     const section = report.sections.find((entry) => entry.section_id === id);
@@ -120,4 +126,24 @@ test("a real run writes all six texts from the company's reports", async () => {
     assert.match(section?.body ?? "", /\n\nSource: the company's /, id);
   }
   assert.match(report.sections.find((s) => s.section_id === "quarter_over_quarter_changes")!.body, /\$1\.80 billion/);
+});
+
+test("a real run with the AI off keeps the numbers, makes no AI call and names no other company", async () => {
+  // No key and a program that does not exist: an AI call, or a check that an engine is set, would fail the run.
+  const report = await realRun({
+    DEXTER_AI_CALLS: "false",
+    DEXTER_BUN_BIN: "/no/such/program",
+    OPENROUTER_API_KEY: "",
+    DEXTER_OPENROUTER_MODEL: ""
+  });
+  assert.deepEqual(validateAnalysisReport(report), []);
+  assert.ok((report as { fact_pack?: { annual: unknown[] } }).fact_pack!.annual.length > 0);
+  for (const { id } of executableSectionDefinitions) {
+    assert.equal(report.sections.find((entry) => entry.section_id === id)?.status, "data_unavailable", id);
+  }
+  assert.deepEqual(report.name_relationships ?? [], []);
+  assert.deepEqual(
+    report.kill_switch_conditions?.map((entry) => entry.signal_type),
+    ["price_move_pct", "earnings_event", "sec_filing", "guidance_revision"]
+  );
 });

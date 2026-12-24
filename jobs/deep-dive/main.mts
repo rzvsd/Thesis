@@ -9,6 +9,7 @@ import {
   buildRunLog,
   jsonLogger,
   missingAiTexts,
+  missingNumbers,
   postRunLog,
   reportFailure,
   runClaimedDetailed,
@@ -38,8 +39,11 @@ try {
   const { trackDeepDiveLlmUsage, runUsageFromError } = require(`${dist}/llm-usage.js`);
   const { executableSectionDefinitions } = require(`${dist}/sections.js`);
   const aiSections: string[] = executableSectionDefinitions.map((section: { id: string }) => section.id);
+  // Owner, 2026-12-24: Deep Dives cost nothing until the app is live, so the runner makes no AI calls. The page does not
+  // show the AI texts. DEXTER_AI_CALLS=true (an env line in rebuild-deep-dive.yml) brings them back.
   const config = loadConfig({
     ...process.env,
+    DEXTER_AI_CALLS: process.env.DEXTER_AI_CALLS || "false",
     PRODUCT_API_INTERNAL_BASE_URL: api.baseUrl,
     INTERNAL_WORKER_TOKEN: api.token,
   });
@@ -52,6 +56,7 @@ try {
   jsonLogger.info("Deep Dive engine", {
     job_id: request.job_id,
     fixture_mode: config.fixtureMode,
+    ai_calls: config.aiCallsEnabled,
     provider: configured?.provider,
     model: configured?.model,
   });
@@ -65,7 +70,11 @@ try {
       );
       usage = tracked.usage;
       // Fixture text is not written by an AI engine, so there is nothing to check there.
-      const problem = config.fixtureMode ? undefined : missingAiTexts(tracked.result, aiSections);
+      const problem = config.fixtureMode
+        ? undefined
+        : config.aiCallsEnabled
+        ? missingAiTexts(tracked.result, aiSections)
+        : missingNumbers(tracked.result);
       return { report: tracked.result, usage: tracked.usage, problem };
     } catch (err) {
       usage = runUsageFromError(err);

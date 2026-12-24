@@ -124,6 +124,8 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
   that everybody shares (`DEEP_DIVE_DAILY_CAP`). This is for the owner's tests. To lock it again, set the api secrets
   `DEEP_DIVE_BUILD_TICKERS` (for example `AAPL`) and `DEEP_DIVE_FREE_DAILY_LIMIT` (for example `1`). Set the daily limit
   before the app opens to others, and decide the list before sales open.
+- **No AI in Deep Dives until the app is live** (owner, 2026-12-24), so each one costs nothing. The page did not show the
+  AI texts anyway. How to bring it back: `deep-dive-test-engine.md`, part 0.
 - **Useful without a Deep Dive.** `GET /v1/companies/:ticker` shows key numbers and filings read straight from the SEC, notes
   hang on the company (`app.company_notes`), and new-filing alerts no longer wait for a Deep Dive. The api reads the
   SEC itself (`_lib/sec`), so opening any company works at once. Optional api secret `SEC_USER_AGENT` (name and contact
