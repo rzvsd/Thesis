@@ -15,9 +15,12 @@ import csv
 import io
 import json
 import re
+import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
@@ -43,6 +46,9 @@ MAX_YIELD_AGE_DAYS = 10
 # after next when that Monday is a holiday), so both get a few days more.
 MAX_STRESS_AGE_DAYS = 10
 MAX_DOLLAR_AGE_DAYS = 14
+# Answers that say "busy, come back": one more try. Any other refusal is final.
+BUSY_STATUS = frozenset({429, 500, 502, 503, 504})
+RETRY_WAIT_SECONDS = 3
 
 
 @dataclass(frozen=True)
@@ -55,6 +61,18 @@ class Reading:
 
 
 def fetch_text(url: str) -> str:
+    try:
+        return _read(url)
+    except HTTPError as error:
+        # The number tells a busy site from one that refuses the job.
+        log("WARN", "Official source answered with an error", host=urlsplit(url).hostname, http_status=error.code)
+        if error.code not in BUSY_STATUS:
+            raise
+    time.sleep(RETRY_WAIT_SECONDS)
+    return _read(url)
+
+
+def _read(url: str) -> str:
     request = Request(url, headers={"user-agent": "Thesis data job", "accept": "application/xml,application/json"})
     with urlopen(request, timeout=20) as response:  # noqa: S310 - fixed https government URLs
         return response.read(MAX_BYTES).decode("utf-8", errors="replace")

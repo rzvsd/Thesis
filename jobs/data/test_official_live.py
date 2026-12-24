@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import io
 import json
+from email.message import Message
+from urllib.error import HTTPError
 
 import pytest
 
+import official_live
 from market_tape import live_market_tape, market_tape_response
 from official import official_macro_response
 from official_live import (
+    DOLLAR_URL,
     consumer_prices,
     dollar_index,
     official_readings,
@@ -206,3 +211,23 @@ def test_live_tape_survives_a_dead_source() -> None:
     assert [m["instrument_id"] for m in alone["cross_asset"]] == ["OFRFSI"]
     assert alone["coverage_state"] == "partial"
     assert alone["summary"].startswith("Stress in financial markets was lower than normal")
+
+
+@pytest.mark.parametrize(("status", "tries"), [(503, 2), (403, 1)])
+def test_a_busy_site_gets_one_more_try_and_a_refusal_none(monkeypatch, status: int, tries: int) -> None:
+    calls: list[str] = []
+
+    def answer(request, timeout):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise HTTPError(request.full_url, status, "no", Message(), None)
+        return io.BytesIO(b"page")
+
+    monkeypatch.setattr(official_live, "urlopen", answer)
+    monkeypatch.setattr(official_live.time, "sleep", lambda _seconds: None)
+    if tries == 2:
+        assert official_live.fetch_text(DOLLAR_URL) == "page"
+    else:
+        with pytest.raises(HTTPError):
+            official_live.fetch_text(DOLLAR_URL)
+    assert calls == [DOLLAR_URL] * tries
