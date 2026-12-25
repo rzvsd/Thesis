@@ -1,12 +1,9 @@
 // Unit tests for the copied logic: what-if DCF, scenario stress scoring and the row mappers.
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import { mapCalendarEvent, mapFearGreedSnapshot, mapNameRelationship, mapWarRoomRecord } from "./rows.ts";
-import {
-  runScenarioStressEvaluation,
-  scenarioStressImpactLevelFromScore,
-  scenarioStressScoreForTicker,
-} from "./scenario_stress.ts";
+import { runScenarioStressEvaluation, scenarioStressImpactLevelFromScore } from "./scenario_stress.ts";
 import { MemoryResearchStore } from "./memory_store.ts";
+import { testStressReader } from "./testing.ts";
 import { computeScenarioResponse } from "./what_if.ts";
 
 const valuation = {
@@ -46,75 +43,41 @@ Deno.test("what-if without a base mid is degraded", () => {
   assert(res.omissions.some((o) => o.omission_code === "spot_reference_unavailable"));
 });
 
-Deno.test("scenario stress score is deterministic and bounded", () => {
-  const a = scenarioStressScoreForTicker({ scenarioId: "ai_hype_burst", ticker: "NVDA", asOf: "2026-11-20" });
-  const b = scenarioStressScoreForTicker({ scenarioId: "ai_hype_burst", ticker: "nvda", asOf: "2026-11-20" });
-  assertEquals(a, b);
-  assert(a >= 0 && a <= 1);
+Deno.test("scenario run: scores with their figure and report, and says which names have none", async () => {
   assertEquals(scenarioStressImpactLevelFromScore(0.9), "critical");
   assertEquals(scenarioStressImpactLevelFromScore(0.1), "none");
-});
-
-Deno.test("scenario run stores impacts linked to the run", async () => {
   const store = new MemoryResearchStore();
-  store.watchlists.set("u", ["NVDA", "AMD", "KO"]);
-  const res = await runScenarioStressEvaluation(store, {
-    userId: "u",
-    scenarioId: "ai_hype_burst",
-    asOf: "2026-11-20",
-    nowIso: "2026-11-20T12:00:00.000Z",
-  });
-  assertEquals(res.run.totalNames, 3);
-  assertEquals(res.run.impactedNames, res.impacts.length);
+  store.watchlists.set("u", ["NVDA", "FUND", "NEW"]);
+  const run = (scenarioId: "ai_hype_burst" | "rates_higher_for_longer", asOf: string) =>
+    runScenarioStressEvaluation(store, testStressReader, {
+      userId: "u",
+      scenarioId,
+      asOf,
+      nowIso: "2026-11-20T12:00:00.000Z",
+    });
+  const res = await run("ai_hype_burst", "2026-11-20");
+  assertEquals([res.run.totalNames, res.run.impactedNames, res.run.criticalNames], [3, 1, 1]);
+  assertEquals(res.impacts.map((i) => [i.ticker, i.stressScore, i.rationale, i.evidenceRefs]), [
+    ["NVDA", 0.95, "Sales are 8 times what they were three years ago.", ["https://www.sec.gov/nvda.htm"]],
+  ]);
   assert(res.impacts.every((i) => i.scenarioRunId === res.run.id));
   assertEquals(store.runs.length, 1);
-});
+  // A name that could not be read is said, not scored.
+  assertEquals(res.run.status, "degraded");
+  assert(res.run.summary.includes("lack the figures: FUND."), res.run.summary);
+  assert(res.run.summary.includes("Not read yet: NEW."), res.run.summary);
+  assertEquals(res.suggestions.map((s) => s.conditionText.startsWith("Watch for signs that ")), [true]);
 
-Deno.test("scenario run text is plain: no score, no raw states, no ticker in the guardrail", async () => {
-  const store = new MemoryResearchStore();
-  store.watchlists.set("u", ["AMD", "NVDA"]);
-  const snapshot = {
-    userId: "u",
-    score: 0,
-    reason: "",
-    materialEventsCount: 0,
-    unreviewedEventsCount: 0,
-    freshnessScore: 0,
-    freshnessReason: "",
-    updatedAt: "2026-11-20T00:00:00.000Z",
-  };
-  store.monitorSnapshots.push(
-    {
-      ...snapshot,
-      ticker: "NVDA",
-      state: "unresolved",
-      freshnessState: "triggered",
-      lastDeepDiveAt: "2026-11-01T00:00:00.000Z",
-    },
-    { ...snapshot, ticker: "AMD", state: "unresolved", freshnessState: "stale" },
-  );
-  const res = await runScenarioStressEvaluation(store, {
-    userId: "u",
-    scenarioId: "ai_hype_burst",
-    asOf: "2026-11-20",
-    nowIso: "2026-11-20T12:00:00.000Z",
-  });
-  const byTicker = new Map(res.impacts.map((i) => [i.ticker, i.rationale]));
-  assertEquals(
-    byTicker.get("NVDA"),
-    "No readable recent report or clear evidence on this name. A kill switch fired recently.",
-  );
-  assertEquals(byTicker.get("AMD"), "No Deep Dive on this name yet, so your thesis is unchecked.");
-  for (const rationale of byTicker.values()) {
-    assert(!/0\.\d|unresolved| \/ |out of date/.test(rationale), rationale);
-  }
-  assert(!/name\(s\)|high\/critical/.test(res.run.summary), res.run.summary);
-  assert(res.suggestions.length > 0);
-  for (const s of res.suggestions) {
-    assert(s.conditionText.startsWith("Watch for signs that "), s.conditionText);
-    assert(!s.conditionText.includes(s.ticker), s.conditionText);
-    assert(!s.rationale.includes("the user"), s.rationale);
-  }
+  // The day of the run changes nothing: there is no random part.
+  assertEquals((await run("ai_hype_burst", "2026-11-21")).impacts[0].stressScore, 0.95);
+
+  // Hardly touched: shown with its figure, not counted as affected, nothing to watch.
+  const rates = await run("rates_higher_for_longer", "2026-11-20");
+  assertEquals([rates.impacts[0].impactLevel, rates.run.impactedNames, rates.suggestions.length], [
+    "none",
+    0,
+    0,
+  ]);
 });
 
 Deno.test("row mappers turn postgres.js Dates and numeric strings into the old values", () => {

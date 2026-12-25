@@ -9,7 +9,7 @@ import { researchRoutes } from "../../api/features/research/index.ts";
 import type { Route } from "../../api/router.ts";
 import type { ResearchDeps } from "./deps.ts";
 import { PostgresResearchStore } from "./store.ts";
-import { call } from "./testing.ts";
+import { call, testStressReader } from "./testing.ts";
 
 const url = Deno.env.get("RESEARCH_TEST_DB_URL");
 
@@ -26,6 +26,7 @@ Deno.test({
     const deps: ResearchDeps = {
       store: new PostgresResearchStore(() => sql),
       readReportBody: () => Promise.resolve(undefined),
+      readStressCompanies: testStressReader,
     };
     const routes = [...researchRoutes(deps), ...alertRoutes(deps)];
     const route = (method: string, path: string): Route =>

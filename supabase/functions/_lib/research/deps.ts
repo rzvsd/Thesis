@@ -1,16 +1,28 @@
 // What the research and alerts handlers need. Tests pass a MemoryResearchStore; the api function uses
 // the Postgres store, which opens its connection on the first query, never at import time.
 import { db } from "../../_shared/db.ts";
+import { secClient } from "../sec/client.ts";
+import { pgCompanySecStore } from "../sec/store.ts";
 import { type ReportBodyReader, storageReportBodyReader } from "./ports.ts";
 import { PostgresResearchStore, type ResearchStore } from "./store.ts";
+import { secStressReader, type StressReader } from "./stress_companies.ts";
 
 export interface ResearchDeps {
   store: ResearchStore;
   readReportBody: ReportBodyReader;
+  readStressCompanies: StressReader;
 }
 
 export function defaultResearchDeps(): ResearchDeps {
-  return { store: new PostgresResearchStore(db), readReportBody: storageReportBodyReader };
+  return {
+    store: new PostgresResearchStore(db),
+    readReportBody: storageReportBodyReader,
+    readStressCompanies: secStressReader({
+      store: pgCompanySecStore,
+      sec: secClient(),
+      now: () => new Date(),
+    }),
+  };
 }
 
 // Old readJsonBody: an empty body is {}, invalid JSON throws (the old server answered 500).

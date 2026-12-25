@@ -32,7 +32,7 @@ export function scenarioTemplatesHandler({ store }: ResearchDeps) {
   };
 }
 
-export function scenarioRunCreateHandler({ store }: ResearchDeps) {
+export function scenarioRunCreateHandler({ store, readStressCompanies }: ResearchDeps) {
   return async ({ req, path, auth }: RouteContext): Promise<Response> => {
     const userId = requireUserId(auth.userId);
     if ((await store.getSubscriptionTier(userId)) !== "PRO") return upgrade();
@@ -62,7 +62,7 @@ export function scenarioRunCreateHandler({ store }: ResearchDeps) {
       asOf = body.as_of;
     }
 
-    const evaluation = await runScenarioStressEvaluation(store, {
+    const evaluation = await runScenarioStressEvaluation(store, readStressCompanies, {
       userId,
       scenarioId,
       asOf,
