@@ -488,6 +488,10 @@ const MISSING_NAMES: Record<string, string> = {
     "Years reported only in the company's earlier currency (left out, so no series mixes two currencies)",
 };
 
+/** The fact pack stores this formula instead of a tag; the reader gets it in words. */
+const FCF_FORMULA = "operating_cash_flow - capex";
+const FCF_WORDS = "Cash from operations minus capital spending";
+
 const FIELD_NAMES: Array<[string, string]> = [
   ["revenue", "sales"],
   ["gross_profit", "gross profit"],
@@ -596,7 +600,7 @@ export function sources(c: Ctx): Chapter {
       [...concepts].map(([k, v]) =>
         `<tr><td>${
           esc(FIELD_NAMES.find(([x]) => x === k)?.[1] ?? k.replace(/_/g, " "))
-        }</td><td data-l="XBRL tag">${esc(v)}</td></tr>`
+        }</td><td data-l="XBRL tag">${esc(v === FCF_FORMULA ? FCF_WORDS : v)}</td></tr>`
       ).join("")
     }</tbody></table></div>`
     : `<p class="note">${

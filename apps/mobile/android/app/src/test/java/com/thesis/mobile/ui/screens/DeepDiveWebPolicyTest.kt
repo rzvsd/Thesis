@@ -13,6 +13,13 @@ class DeepDiveWebPolicyTest {
     private val page = "$base/v1/reports/r-1/page?theme=dark&embed=1"
 
     @Test
+    fun `colour-blind colours are asked for only when chosen`() {
+        val url = "https://api.thesis.test/v1/reports/r-1/page?theme=dark&embed=1"
+        assertEquals(url, DeepDiveWebPolicy.pageUrl("https://api.thesis.test", "r-1", DeepDiveWebTheme.DARK, colourBlind = false))
+        assertEquals("$url&updown=cb", DeepDiveWebPolicy.pageUrl("https://api.thesis.test", "r-1", DeepDiveWebTheme.DARK, colourBlind = true))
+    }
+
+    @Test
     fun `page url carries theme and embed and keeps the base path`() {
         assertEquals(page, DeepDiveWebPolicy.pageUrl(base, "r-1", DeepDiveWebTheme.DARK))
         assertEquals(

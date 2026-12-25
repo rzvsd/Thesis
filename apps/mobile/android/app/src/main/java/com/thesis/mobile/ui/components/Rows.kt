@@ -641,27 +641,30 @@ fun AlertRow(
         Spacer(Modifier.width(ThesisSpace.leadingGap))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ThesisSpace.xxs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (ticker != null) {
-                    val tickerSource = remember { MutableInteractionSource() }
-                    Box(
-                        Modifier
-                            .then(
-                                if (onTickerClick != null) {
-                                    Modifier
-                                        .widthIn(min = ThesisSpace.touchMin)
-                                        .touchHeight(ThesisSpace.touchMin)
-                                        .clickable(tickerSource, indication = null, role = Role.Button, onClick = onTickerClick)
-                                        .thesisPress(tickerSource, shape = ThesisShape.badge)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Eyebrow(ticker, color = if (onTickerClick != null) p.accent else p.muted)
+                // The time is measured first and never cut; a long family name wraps in what is left (largest text).
+                Box(Modifier.weight(1f)) {
+                    if (ticker != null) {
+                        val tickerSource = remember { MutableInteractionSource() }
+                        Box(
+                            Modifier
+                                .then(
+                                    if (onTickerClick != null) {
+                                        Modifier
+                                            .widthIn(min = ThesisSpace.touchMin)
+                                            .touchHeight(ThesisSpace.touchMin)
+                                            .clickable(tickerSource, indication = null, role = Role.Button, onClick = onTickerClick)
+                                            .thesisPress(tickerSource, shape = ThesisShape.badge)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Eyebrow(ticker, color = if (onTickerClick != null) p.accent else p.muted)
+                        }
                     }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(ThesisSpace.s))
                 if (isNew) {
                     Box(Modifier.size(ThesisSpace.newDot).clip(CircleShape).background(p.accent))
                     Spacer(Modifier.width(ThesisSpace.s))

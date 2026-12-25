@@ -45,7 +45,7 @@ enum class DeepDiveViewChoice {
 
 /**
  * Pure rules for the server-rendered Deep Dive page shown inside the app
- * (GET {apiBase}/v1/reports/{reportId}/page?theme=light|dark&embed=1 with a Bearer token).
+ * (GET {apiBase}/v1/reports/{reportId}/page?theme=light|dark&embed=1, plus &updown=cb for the colour-blind colours, with a Bearer token).
  * No Android types here, so the JVM unit tests cover every rule.
  */
 object DeepDiveWebPolicy {
@@ -72,7 +72,12 @@ object DeepDiveWebPolicy {
         URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     /** The page URL for a report, or null when the base URL or the report id cannot be used. */
-    fun pageUrl(apiBaseUrl: String, reportId: String, theme: DeepDiveWebTheme): String? {
+    fun pageUrl(
+        apiBaseUrl: String,
+        reportId: String,
+        theme: DeepDiveWebTheme,
+        colourBlind: Boolean = false,
+    ): String? {
         val base = apiBaseUrl.trim().trimEnd('/')
         if (originOf(base) == null || !isTransportAllowed(base)) {
             return null
@@ -81,7 +86,7 @@ object DeepDiveWebPolicy {
             return null
         }
         val segment = encodePathSegment(reportId.trim())
-        return "$base/v1/reports/$segment/page?theme=${theme.query}&embed=1"
+        return "$base/v1/reports/$segment/page?theme=${theme.query}&embed=1" + if (colourBlind) "&updown=cb" else ""
     }
 
     /**

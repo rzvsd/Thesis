@@ -64,6 +64,7 @@ import com.thesis.mobile.ui.screens.report.otherNamesFor
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
+import com.thesis.mobile.ui.theme.UpDownScheme
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -149,7 +150,7 @@ internal fun DeepDiveReportHost(
         classicChosen = classicChosen,
         newViewChosen = newViewChosen
     )
-    val pageUrl = webPage?.let { DeepDiveWebPolicy.pageUrl(it.apiBaseUrl, report.reportId, theme) }
+    val pageUrl = webPage?.let { DeepDiveWebPolicy.pageUrl(it.apiBaseUrl, report.reportId, theme, p.upDown == UpDownScheme.ColourBlind) }
     val showPage = choice == DeepDiveViewChoice.WEB_PAGE && webPage != null && pageUrl != null
 
     Crossfade(

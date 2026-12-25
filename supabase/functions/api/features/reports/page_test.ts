@@ -111,9 +111,19 @@ Deno.test("GET /v1/reports/:id/page ignores any other theme or embed value", asy
     assertEquals(await (await get(OWNER, REPORT_ID, q)).text(), base, q);
   }
   const url = (q: string) => new URL(`http://x/v1/reports/a/page${q}`);
-  assertEquals(pageOptions(url("?theme=light&embed=1")), { theme: "light", embed: true });
-  assertEquals(pageOptions(url("?theme=Light&embed=yes")), { theme: undefined, embed: false });
-  assertEquals(pageOptions(url("?theme=dark&theme=light")), { theme: "dark", embed: false });
+  assertEquals(pageOptions(url("?theme=light&embed=1")), { theme: "light", embed: true, colourBlind: false });
+  assertEquals(pageOptions(url("?theme=Light&embed=yes")), {
+    theme: undefined,
+    embed: false,
+    colourBlind: false,
+  });
+  assertEquals(pageOptions(url("?updown=cb")).colourBlind, true);
+  assertEquals(pageOptions(url("?updown=CB")).colourBlind, false);
+  assertEquals(pageOptions(url("?theme=dark&theme=light")), {
+    theme: "dark",
+    embed: false,
+    colourBlind: false,
+  });
 });
 
 Deno.test("GET /v1/reports/:id/page is a 404 page for no row, no access, not a Deep Dive, or no artifact", async () => {

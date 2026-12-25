@@ -610,3 +610,22 @@ Deno.test("the in-app chip nav is opaque with no backdrop blur (D-07)", () => {
   assertStringIncludes(html, "backdrop-filter:none");
   assertStringIncludes(html, ".chipnav{top:env(safe-area-inset-top,0px);background:var(--bg);");
 });
+
+Deno.test("colour-blind colours: one attribute on the html tag, nothing else changes", () => {
+  const report = sampleReport(sampleApplePack());
+  const base = buildDeepDiveV2Html(report, { ...OPTS, theme: "dark" });
+  const cb = buildDeepDiveV2Html(report, { ...OPTS, theme: "dark", colourBlind: true });
+  assertMatch(cb, /^<!doctype html><html lang="en" data-theme="dark" data-updown="cb"><head>/);
+  assertEquals(cb.replace(' data-updown="cb"', ""), base);
+});
+
+Deno.test("no placeholder for the city and no code names in the text", () => {
+  const pack = sampleApplePack();
+  for (const row of pack.annual) {
+    row.concepts = { ...row.concepts, free_cash_flow: "operating_cash_flow - capex" };
+  }
+  const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
+  assert(!html.includes("City not disclosed"));
+  assert(!html.includes("operating_cash_flow"));
+  assertStringIncludes(html, "Cash from operations minus capital spending");
+});
