@@ -381,3 +381,38 @@ test("debt: short-term borrowings, else commercial paper (never both); restated 
   const paperOnly = mapAnnualFacts(facts({}));
   assert.equal(paperOnly.annual[0]?.debt_total, 690 + 30 + 10);
 });
+
+test("short-term investments missing from the annual report come from a quarterly report's copy of that year end", () => {
+  // NVIDIA, fiscal 2026: the 10-K gives no total, the next 10-Q prints the year end again as DebtSecuritiesCurrent.
+  const facts = acmeFacts();
+  const gaap = facts.facts["us-gaap"]!;
+  for (const name of ["MarketableSecuritiesCurrent", "ShortTermInvestments", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"]) {
+    delete gaap[name];
+  }
+  const cash = mapAnnualFacts(facts).annual.at(-1)!.cash;
+  const quarterly = { end: "2024-09-28", val: 39 * B, accn: "0000000001-25-000009", fy: 2025, fp: "Q1", form: "10-Q", filed: "2025-01-31" };
+  gaap.DebtSecuritiesCurrent = { units: { USD: [quarterly, { ...quarterly, end: "2024-12-28", val: 50 * B }] } };
+  const annual = mapAnnualFacts(facts).annual;
+  assert.equal(annual.at(-1)!.short_term_investments, 39 * B);
+  assert.equal(annual.at(-1)!.concepts?.short_term_investments, "us-gaap:DebtSecuritiesCurrent");
+  assert.equal(annual.at(-1)!.cash, cash);
+  assert.equal(annual.at(-2)!.short_term_investments, undefined);
+});
+
+test("debt under other names: the long-term part counts, and short-term debt alone is never the whole debt", () => {
+  const facts = acmeFacts();
+  const gaap = facts.facts["us-gaap"]!;
+  const base = { end: "2024-09-28", accn: A24, fy: 2024, fp: "FY", form: "10-K", filed: "2024-11-01" };
+  const usd = (val: number) => ({ units: { USD: [{ ...base, val }] } });
+  const latest = () => mapAnnualFacts(facts).annual.at(-1)!;
+  for (const name of ["LongTermDebt", "LongTermDebtNoncurrent", "LongTermDebtCurrent", "DebtCurrent"]) delete gaap[name];
+  // Only the commercial paper is left: unknown, not small.
+  assert.equal(latest().debt_total, undefined);
+  // Oracle gives one total as well.
+  gaap.DebtLongtermAndShorttermCombinedAmount = usd(100 * B);
+  assert.equal(latest().debt_total, 100 * B);
+  // Coca-Cola's names, next to 10 of commercial paper.
+  gaap.LongTermDebtAndCapitalLeaseObligations = usd(42 * B);
+  gaap.LongTermDebtAndCapitalLeaseObligationsCurrent = usd(1 * B);
+  assert.equal(latest().debt_total, 53 * B);
+});

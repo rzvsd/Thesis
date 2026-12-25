@@ -115,6 +115,9 @@ export function jobsDeps(): JobsDeps {
       unknownCoverageReuseHours: intEnv("DEEP_DIVE_UNKNOWN_COVERAGE_REUSE_HOURS", 2160),
       subscriptionTimezone: env("SUBSCRIPTION_TIMEZONE") ?? "America/New_York",
       buildTickers: parseBuildTickers(env("DEEP_DIVE_BUILD_TICKERS")),
+      // Before this, debt and short-term investments were missing for companies that name them differently
+      // (Coca-Cola, Oracle, NVIDIA).
+      figuresFixedAt: "2026-12-25T13:00:00Z",
     },
     background,
   };

@@ -164,6 +164,8 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
       g("MarketableSecuritiesCurrent"),
       g("ShortTermInvestments"),
       g("AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
+      // Last: it leaves out shares of other companies, which NVIDIA now shows on a line of their own.
+      g("DebtSecuritiesCurrent"),
     ],
   },
   {
@@ -244,6 +246,7 @@ const IFRS_FIELDS: FieldSpec[] = [
 ];
 
 const ANNUAL_FORM = /^(10-K|20-F|40-F)(\/A)?$/;
+const BALANCE_FORM = /^(10-K|10-Q|20-F|40-F)(\/A)?$/;
 const DAY_MS = 86_400_000;
 const MAX_YEARS = 11;
 
@@ -590,10 +593,10 @@ function pickValue(
   return picked;
 }
 
-function pickInstant(index: FactIndex, concept: string, period: PickPeriod, currency: string) {
+function pickInstant(index: FactIndex, concept: string | string[], period: PickPeriod, currency: string) {
   return pickValue(
     index,
-    { field: "debt_total", kind: "instant", unit: "money", concepts: [concept] },
+    { field: "debt_total", kind: "instant", unit: "money", concepts: [concept].flat() },
     period,
     currency,
   );
@@ -614,10 +617,21 @@ export function debtAt(index: FactIndex, end: string, currency: string): number 
   return pickDebt(index, { end }, currency)?.value;
 }
 
+/** The part of long-term debt due after a year, and the part due within one. */
+const LONG_TERM_DEBT = [
+  "LongTermDebtNoncurrent",
+  "LongTermDebtAndCapitalLeaseObligations",
+  "LongTermNotesAndLoans",
+  "LongTermNotesPayable",
+].map(g);
+const LONG_TERM_DEBT_DUE = ["LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent"].map(g);
+
 /** Debt: LongTermDebt (it includes the current portion), else noncurrent + current portion (LongTermDebtCurrent,
  *  else DebtCurrent). Plus short-term debt when tagged, except next to DebtCurrent, which already includes it:
  *  ShortTermBorrowings, else CommercialPaper (many filers tag ShortTermBorrowings as the total that holds their
- *  commercial paper, so the two are never added). */
+ *  commercial paper, so the two are never added).
+ *  Some filers use other names for the long-term part (Coca-Cola, Oracle). When none is found, the combined total is
+ *  used, else the debt is unknown: short-term debt alone made Coca-Cola's 44 billion look like 1. */
 function pickDebt(index: FactIndex, period: PickPeriod, currency: string) {
   const parts: Picked[] = [];
   const total = pickInstant(index, g("LongTermDebt"), period, currency);
@@ -625,9 +639,18 @@ function pickDebt(index: FactIndex, period: PickPeriod, currency: string) {
   if (total) {
     parts.push(total);
   } else {
-    const noncurrent = pickInstant(index, g("LongTermDebtNoncurrent"), period, currency);
-    if (noncurrent) parts.push(noncurrent);
-    const current = pickInstant(index, g("LongTermDebtCurrent"), period, currency);
+    const noncurrent = pickInstant(index, LONG_TERM_DEBT, period, currency);
+    if (!noncurrent) {
+      const combined = pickInstant(index, g("DebtLongtermAndShorttermCombinedAmount"), period, currency);
+      return combined &&
+        {
+          value: combined.value,
+          concept: combined.concept,
+          restatements: combined.restatement ? [combined.restatement] : [],
+        };
+    }
+    parts.push(noncurrent);
+    const current = pickInstant(index, LONG_TERM_DEBT_DUE, period, currency);
     if (current) {
       parts.push(current);
     } else {
@@ -703,6 +726,9 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
   const periods = allPeriods.slice(-MAX_YEARS);
   const droppedCurrencies = otherCurrencyYears(money, currency, allPeriods, periods);
 
+  // Quarterly reports print the last year end's balance sheet again, sometimes with a tag the annual report lacked.
+  const withQuarters = new FactIndex(json, BALANCE_FORM);
+
   const restatements: Restatement[] = [];
   const splitRows: SplitRow[] = [];
   const annual = periods.map((period) => {
@@ -716,7 +742,10 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     const concepts: Record<string, string> = {};
     const filed: SplitRow["filed"] = {};
     for (const spec of specs) {
-      const picked = pickValue(index, spec, period, currency);
+      const picked = pickValue(index, spec, period, currency) ??
+        (spec.field === "short_term_investments"
+          ? pickValue(withQuarters, spec, period, currency)
+          : undefined);
       if (!picked) continue;
       row[spec.field] = picked.value;
       concepts[spec.field] = picked.concept;
