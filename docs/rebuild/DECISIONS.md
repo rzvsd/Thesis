@@ -36,7 +36,7 @@ approved a third change, the in-app Deep Dive page (last bullet below). These th
   when the screen reopens. Server side: `POST /jobs` returns the running job when the same user asks for
   the same ticker again (H1).
 - **Certificate pinning** (owner: M5): drop pinning for the managed hosts (`*.workers.dev`, `*.supabase.co`)
-  and rely on normal certificate checks. Cloudflare and Supabase rotate their certificates on their own schedule (H4).
+  and rely on normal certificate checks. Cloudflare and Supabase rotate their certificates on their own schedule (H4). Done 2026-12-25, with target API 36 for Google Play.
 - Debug builds use the existing Gradle property: `./gradlew assembleDebug -PAPI_BASE_URL=<worker url>`. No file change.
 - **2026-11-24: a third app change, approved by Razvan (decision card "Show the new Deep Dive page inside the
   app?", answer "Yes, replace the in-app screen").** The Deep Dive screen shows the Deep Dive 2.0 page in a WebView,

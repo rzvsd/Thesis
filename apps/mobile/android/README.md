@@ -10,7 +10,7 @@ Important:
 ## Minimum requirements
 
 - Android Studio Iguana or newer
-- Android SDK for API 26+ (minimum), target API 35
+- Android SDK for API 26+ (minimum), target API 36
 - JDK 17
 
 ## Build and run

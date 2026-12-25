@@ -533,7 +533,7 @@ watchlist: GET 718, POST 726, DELETE 736. Holdings import 746.
 6. **War room.** Kotlin also looks for `title`, `summary`, `phases`, `related_tickers` and `<phase>_summary` keys (`model/WarRoomViewMapper.kt`). The server never sends them, so the app falls back to `timeline`. This is not breaking, but do not "fix" it by renaming `timeline` or `state`.
 7. **Ticker search 404.** "No match" is `404 ticker_not_found`, not `200 []`. Keep it.
 8. **Root-path assumptions.** The app opens `<baseUrl>/legal/{terms,privacy}`. The HTML forms post to absolute `/auth/delete-account`, `/auth/delete-account/confirm` and `/v1/email/unsubscribe?token=`. Share links (`/r/<token>`) and email unsubscribe links are built from `PUBLIC_API_BASE_URL`. The Worker must serve the API at the **root** of the new base URL, not under `/functions/v1/api`, and `PUBLIC_API_BASE_URL` must point at the Worker.
-9. **Release builds pin certificates.** The release config needs `RELEASE_API_HOST`, `RELEASE_CERT_PIN_PRIMARY` and `RELEASE_CERT_PIN_BACKUP` (`app/build.gradle.kts`). A new host on Cloudflare needs new pins and a new release build, not just a server switch.
+9. **Release builds do not pin certificates** (since 2026-12-25, DECISIONS D3). The release config needs only `API_BASE_URL_RELEASE` (`app/build.gradle.kts`). The address is built into the app, so a new host still needs a new release build.
 10. **Token format.** Access and refresh tokens are product-api HS256 JWTs tied to a session row, and the email-unsubscribe tokens use the same `jwtSecret`. If the rebuild moves to Supabase Auth, it must still return the same 5-field token body, keep refresh rotation, and keep old unsubscribe links working (or accept that they break).
 
 ## Appendix: route to source (file:line)
