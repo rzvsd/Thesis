@@ -88,7 +88,7 @@ class FactPackScreensTest {
         assertEquals(NamesCopy.NOT_SCORED, aapl.stateWord)
         assertEquals("Not scored yet · Deep Dive · FY2026", aapl.line2)
         assertEquals("new", aapl.reportId)
-        assertTrue(aapl.figureCaption.toString(), aapl.figureCaption?.startsWith(NamesCopy.REPORT) == true)
+        assertTrue(aapl.figureCaption.toString(), aapl.figureCaption?.startsWith("from ") == true)
         val msft = rows.first { it.ticker == "MSFT" }
         assertEquals(NamesCopy.NO_REPORT, msft.line2)
         assertNull(msft.reportId)

@@ -6,17 +6,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -26,6 +33,7 @@ import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.preview.fixtures.NamesFixtures
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.platform.HapticKind
 import com.thesis.mobile.ui.platform.PreviewBack
 import com.thesis.mobile.ui.platform.PreviewHaptics
@@ -55,6 +63,7 @@ class NamesSemanticsTest {
 
     private val removed = mutableListOf<String>()
     private val opened = mutableListOf<String>()
+    private val compared = mutableListOf<String>()
     private var builds = 0
     private var companyRetries = 0
 
@@ -62,7 +71,8 @@ class NamesSemanticsTest {
         seed: BoardSeed = BoardSeed(),
         undo: (suspend (String, String) -> Boolean)? = null,
         watchlist: List<String> = NamesFixtures.watchlist,
-        onCompare: ((List<String>) -> Unit)? = {},
+        onOpenCompare: (() -> Unit)? = {},
+        onRunDeepDive: (String) -> Unit = {},
         liveWarRooms: Set<String> = emptySet(),
     ) {
         rule.setContent {
@@ -74,7 +84,7 @@ class NamesSemanticsTest {
                             watchlist = watchlist,
                             monitorSnapshots = NamesFixtures.snapshots,
                             alerts = if (liveWarRooms.isEmpty()) NamesFixtures.alerts else NamesFixtures.alertsLive,
-                            onRefresh = {}, onAddTicker = {}, onRemoveTicker = { removed += it }, onRunDeepDive = {}, onOpenResearch = {},
+                            onRefresh = {}, onAddTicker = {}, onRemoveTicker = { removed += it }, onRunDeepDive = onRunDeepDive, onOpenResearch = {},
                             onImportHoldingsCsv = { Result.success(NamesFixtures.importResult) },
                             warRoomByTicker = NamesFixtures.warRooms,
                             onOpenWarRoom = { opened += it },
@@ -85,7 +95,9 @@ class NamesSemanticsTest {
                             companyNames = NamesFixtures.companyNames,
                             now = NamesFixtures.now,
                             onOpenName = { ticker, _, _ -> opened += ticker },
-                            onCompare = onCompare,
+                            onCompare = {},
+                            onOpenCompare = onOpenCompare,
+                            onCompareWith = { compared += it },
                             onShowUndo = undo,
                         )
                     }
@@ -138,6 +150,8 @@ class NamesSemanticsTest {
     @Test
     fun aLiveWarRoomShowsTheLiveDotAndTheSheetOffersIt() {
         board(seed = BoardSeed(contextFor = "GOOGL"), liveWarRooms = NamesFixtures.liveWarRooms)
+        // GOOGL is the list's sixth row; the list only composes the rows in view.
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("GOOGL", substring = true))
         // The row's leading column holds the LiveDot (#11, #29): exactly one, on GOOGL.
         assertEquals(1, rule.onAllNodesWithContentDescription("Live", useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onNodeWithText(NamesCopy.WAR_ROOM).assertExists().performClick()
@@ -186,8 +200,8 @@ class NamesSemanticsTest {
 
     @Test
     fun compareIsHiddenUntilItIsWired() {
-        board(onCompare = null)
-        rule.onNodeWithContentDescription(NamesCopy.COMPARE).assertDoesNotExistCompat()
+        board(onOpenCompare = null)
+        rule.onNodeWithText(NamesCopy.COMPARE).assertDoesNotExistCompat()
     }
 
     @Test
@@ -198,9 +212,73 @@ class NamesSemanticsTest {
     }
 
     @Test
+    fun everyRowsThreeDotsOpenTheSheetOfTheLongPress() {
+        board()
+        rule.onNodeWithContentDescription("More for NVIDIA").performClick()
+        rule.waitForIdle()
+        assertTrue("the dots never open the company", opened.isEmpty())
+        rule.onNodeWithText(NamesCopy.COMPARE_WITH).performClick()
+        assertEquals(listOf("NVDA"), compared)
+    }
+
+    @Test
+    fun compareOpensThePageThatPicksCompanies() {
+        var asked = 0
+        board(onOpenCompare = { asked++ })
+        rule.onNodeWithText(NamesCopy.COMPARE).performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun theReasonForACompanyIsWrittenShownAndChangedInOnePlace() {
+        val saves = mutableListOf<Pair<String, String>>()
+        rule.setContent {
+            ThesisTheme(mode = ThemeMode.Light) {
+                NamesFixtures.Clocked {
+                    // Not followed, and with a Deep Dive: the box is there all the same.
+                    NameScreen(
+                        padding = PaddingValues(), ticker = "AAPL", detail = NamesFixtures.detail, following = false, now = NamesFixtures.now,
+                        onSaveNote = { key, text -> saves += key to text; true },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText(Words.THESIS_EXPLAINED).assertExists()
+        rule.onNodeWithText(CompanyCopy.WHY_WRITE).performScrollTo().performClick()
+        rule.onNode(isFocused()).performTextInput("People keep their phones.")
+        // Closing the editor before the autosave ran still saves.
+        rule.onNodeWithText(CompanyCopy.WHY_DONE).performScrollTo().performClick()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        assertEquals(listOf("company:AAPL" to "People keep their phones."), saves)
+        rule.onNodeWithText("People keep their phones.").assertExists()
+        rule.onNodeWithText(CompanyCopy.WHY_CHANGE).assertExists()
+    }
+
+    @Test
+    fun doMoreOffersEveryToolForThisCompany() {
+        rule.setContent {
+            ThesisTheme(mode = ThemeMode.Light) {
+                NamesFixtures.Clocked {
+                    NameScreen(
+                        padding = PaddingValues(), ticker = "AAPL", detail = NamesFixtures.detail, following = true, now = NamesFixtures.now,
+                        companyName = "Apple Inc.",
+                        onOpenReport = { opened += it },
+                        onCompareWith = { opened += "compare" }, onStressTest = { opened += "stress" }, onWorth = { opened += "worth" },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText("DO MORE WITH APPLE").assertIsHeading()
+        listOf(CompanyCopy.DO_COMPARE, Words.STRESS_TEST, Words.WORTH).forEach { rule.onNodeWithText(it).performScrollTo().performClick() }
+        rule.onNodeWithText(CompanyCopy.DO_OPEN_DEEP_DIVE_HOW).performScrollTo().performClick()
+        assertEquals(listOf("compare", "stress", "worth", "rep-aapl"), opened)
+    }
+
+    @Test
     fun rowOpensNameWithItsTicker() {
         board()
-        rule.onNodeWithText("NVIDIA Corporation", substring = true).performClick()
+        rule.onNodeWithText("NVIDIA", substring = true).performClick()
         assertEquals(listOf("NVDA"), opened)
     }
 
@@ -251,7 +329,8 @@ class NamesSemanticsTest {
         rule.waitForIdle()
         rule.onNode(isFocused()).assertExists()
         rule.onNodeWithContentDescription(NamesCopy.SORT).assertDoesNotExistCompat()
-        rule.onNodeWithContentDescription(NamesCopy.COMPARE).assertDoesNotExistCompat()
+        // Any US company can be compared, so Compare needs none on the list.
+        rule.onNodeWithText(NamesCopy.COMPARE).assertExists()
     }
 
     @Test
@@ -286,9 +365,9 @@ class NamesSemanticsTest {
     @Test
     fun nameWithStoredReportOpensAndNeverBuilds() {
         name(NamesFixtures.detail)
-        rule.onNodeWithText(NamesCopy.BUILD_REPORT).assertDoesNotExistCompat()
+        rule.onAllNodesWithText(NamesCopy.BUILD_REPORT).assertCountEquals(0)
         rule.onNodeWithText("re-run", substring = true, ignoreCase = true).assertDoesNotExistCompat()
-        rule.onNodeWithText(NamesCopy.OPEN_REPORT).performScrollTo().performClick()
+        rule.onAllNodesWithText(NamesCopy.OPEN_REPORT).onLast().performScrollTo().performClick()
         assertEquals(listOf("rep-aapl"), opened)
         assertEquals(0, builds)
     }
@@ -296,7 +375,7 @@ class NamesSemanticsTest {
     @Test
     fun nameWithStoredReportButNoSummaryStillOpens() {
         name(NamesFixtures.detailWarRoom)
-        rule.onNodeWithText(NamesCopy.OPEN_REPORT).performScrollTo().performClick()
+        rule.onAllNodesWithText(NamesCopy.OPEN_REPORT).onLast().performScrollTo().performClick()
         assertEquals(listOf("rep-googl"), opened)
         assertEquals(0, builds)
     }
@@ -304,19 +383,19 @@ class NamesSemanticsTest {
     @Test
     fun nameWithoutReportBuilds() {
         name(NamesFixtures.detailNoReport)
-        rule.onNodeWithText(NamesCopy.OPEN_REPORT).assertDoesNotExistCompat()
-        rule.onNodeWithText(NamesCopy.BUILD_REPORT).performScrollTo().performClick()
+        rule.onAllNodesWithText(NamesCopy.OPEN_REPORT).assertCountEquals(0)
+        rule.onAllNodesWithText(NamesCopy.BUILD_REPORT).onLast().performScrollTo().performClick()
         assertEquals(1, builds)
     }
 
     @Test
     fun companyWithoutReportShowsFiguresFilingsAndItsNote() {
         name(NamesFixtures.detailCompany)
-        rule.onNodeWithText("Revenue grew 2.7% to $182B in FY2025").performScrollTo().assertExists()
+        rule.onNodeWithText("Sales grew 2.7% to $182B in FY2025").performScrollTo().assertExists()
         rule.onNodeWithText("Watch deposits and the card book.").performScrollTo().assertExists()
         rule.onNodeWithText(CompanyCopy.showAll(8)).performScrollTo().performClick()
         rule.onNodeWithText(CompanyCopy.SHOW_FEWER).performScrollTo().assertExists()
-        rule.onNodeWithText(NamesCopy.BUILD_REPORT).performScrollTo().assertExists()
+        rule.onAllNodesWithText(NamesCopy.BUILD_REPORT).assertCountEquals(2)
         rule.assertAllTouchTargetsAtLeast()
     }
 
@@ -375,7 +454,7 @@ class NamesSemanticsTest {
     fun loadingShowsTheTickerAsHeading() {
         name(null)
         rule.onNodeWithText("AAPL").assertIsHeading()
-        rule.onNodeWithText(NamesCopy.OPEN_REPORT).assertDoesNotExistCompat()
+        rule.onAllNodesWithText(NamesCopy.OPEN_REPORT).assertCountEquals(0)
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExistCompat() = assertDoesNotExist()

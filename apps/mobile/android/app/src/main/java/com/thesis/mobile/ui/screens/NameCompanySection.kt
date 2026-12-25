@@ -100,7 +100,7 @@ internal fun companyKpis(numbers: CompanyKeyNumbersView, date: (LocalDate) -> St
         amount(NamesCopy.LABEL_REVENUE, ScoreCopy.REVENUE_DEFINITION) { it.revenue },
         KpiSpec(
             label = NamesCopy.labelFor(NamesCopy.LABEL_GROWTH, period),
-            value = if (growth == null) Fmt.NOT_COMPUTED else Fmt.signedPct(growth * 100.0),
+            value = if (growth == null) missingChange(now.revenue, before?.revenue) else Fmt.signedPct(growth * 100.0),
             deltaTone = toneOf(growth, 0.0005),
             reference = prior?.let { NamesCopy.vs(it) },
         ) to source(
@@ -117,7 +117,7 @@ internal fun companyKpis(numbers: CompanyKeyNumbersView, date: (LocalDate) -> St
         ) to source(
             NamesCopy.LABEL_OPERATING, ScoreCopy.OPERATING_DEFINITION, ScoreCopy.OPERATING_DERIVATION,
             listOf(
-                "Operating income, $period" to money(now.operatingIncome),
+                "Operating profit, $period" to money(now.operatingIncome),
                 "${NamesCopy.LABEL_REVENUE}, $period" to money(now.revenue),
             ),
         ),
@@ -145,7 +145,7 @@ internal fun companyTable(numbers: CompanyKeyNumbersView): CompareTableModel {
     )
 }
 
-/** The latest quarter in one sentence; null when the filing gave neither revenue nor net income. */
+/** The latest quarter in one sentence; null when the filing gave neither sales nor profit. */
 internal fun quarterLine(quarter: CompanyQuarterView, currency: String, date: (LocalDate) -> String): String? {
     val end = parseDay(quarter.periodEnd)?.let(date) ?: return null
     val change = growthOf(quarter.revenue, quarter.revenueYearAgo)

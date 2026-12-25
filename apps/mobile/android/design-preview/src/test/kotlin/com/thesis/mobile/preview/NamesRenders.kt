@@ -68,6 +68,7 @@ class NamesRenders {
                     density = density,
                     now = NamesFixtures.now,
                     onCompare = {},
+                    onOpenCompare = {},
                     onCompareWith = {},
                     onExportNotes = {},
                     initialSegment = segment,
@@ -150,7 +151,7 @@ class NamesRenders {
     }
 
     @Test fun fieldError() {
-        renderScreen("names-field-error") { Board(seed = BoardSeed(input = "AAPL", inputError = "AAPL is already in your names.")) }
+        renderScreen("names-field-error") { Board(seed = BoardSeed(input = "AAPL", inputError = "AAPL is already on your list.")) }
     }
 
     @Test fun selection() { renderScreen("names-compare-select") { Board(seed = BoardSeed(selected = listOf("AAPL", "MSFT"))) } }

@@ -43,15 +43,16 @@ import com.thesis.mobile.ui.screens.NameScreen
 import com.thesis.mobile.ui.screens.NamesScreen
 import com.thesis.mobile.ui.screens.NotesMarkdown
 import com.thesis.mobile.ui.screens.PulseScreen
+import com.thesis.mobile.ui.screens.ResearchSetupFor
 import com.thesis.mobile.ui.screens.SearchScreen
 import com.thesis.mobile.ui.screens.SettingsScreen
 import com.thesis.mobile.ui.screens.WarRoomScreen
 import com.thesis.mobile.ui.screens.WeeklyDigestScreen
+import com.thesis.mobile.ui.screens.compareStart
 import com.thesis.mobile.ui.screens.latestBoardReports
 import com.thesis.mobile.ui.screens.nameNeighbours
 import com.thesis.mobile.ui.screens.namePagerOf
 import com.thesis.mobile.ui.screens.namesBoardOrder
-import com.thesis.mobile.ui.screens.report.CompareNamesPickerSheet
 import com.thesis.mobile.ui.screens.report.ReportHostExtras
 import com.thesis.mobile.ui.screens.report.ReportOpeningBar
 import com.thesis.mobile.ui.theme.LocalReducedMotion
@@ -284,10 +285,9 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
     }
 }
 
-/** The Names root (5.10), with the names picker its context sheet's "Compare with…" opens. */
+/** The Companies root (5.10). Every Compare on it opens the page where any US company can be picked. */
 @Composable
 private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
-    var compareWith by rememberSaveable { mutableStateOf<String?>(null) }
     NamesScreen(
         padding = padding,
         watchlist = state.watchlist,
@@ -326,7 +326,14 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         onWriteNote = { ticker -> actions.onOpenNameIn(ticker, null, Destination.Name.ANCHOR_WRITE_NOTE) },
         onOpenReport = { reportId, ticker -> actions.onOpenReport(reportId, ticker) },
         onCompare = actions::onOpenCompareNames,
-        onCompareWith = { ticker -> compareWith = ticker },
+        // The last comparison, else your Deep Dives and companies, as Research starts it.
+        onOpenCompare = {
+            actions.onOpenResearchSetup(
+                ResearchSetupFor.Compare.key,
+                compareStart(state.researchSettings, state.reportHistory, state.watchlist),
+            )
+        },
+        onCompareWith = { ticker -> actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, listOf(ticker)) },
         onExportNotes = { exportNotes() },
         onShowUndo = { message, action ->
             // The Undo answers the row the reader just removed: it replaces any snackbar on screen instead of
@@ -340,25 +347,6 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         removeFailure = state.watchlistRemoveFailure,
         addFailure = state.watchlistAddFailure,
         onAddFailureShown = actions::onAddFailureShown,
-    )
-    CompareWithPicker(compareWith, onDismiss = { compareWith = null })
-}
-
-/**
- * The names picker for "Compare with…" ([subject]; null shows nothing): up to four of the other followed names,
- * then Compare names.
- */
-@Composable
-private fun ShellContentScope.CompareWithPicker(subject: String?, onDismiss: () -> Unit) {
-    val ticker = subject?.trim()?.uppercase()?.ifBlank { null } ?: return
-    CompareNamesPickerSheet(
-        ticker = ticker,
-        otherNames = state.watchlist.map { it.trim().uppercase() }.filter { it.isNotEmpty() && it != ticker }.distinct(),
-        onDismiss = onDismiss,
-        onCompare = { tickers ->
-            onDismiss()
-            actions.onOpenCompareNames(tickers.take(COMPARE_NAMES_MAX))
-        }
     )
 }
 
@@ -501,7 +489,6 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
     }
     val (previous, next) = nameNeighbours(order, ticker)
     val scope = rememberCoroutineScope()
-    var compareWith by rememberSaveable { mutableStateOf<String?>(null) }
     NameScreen(
         padding = padding,
         ticker = ticker,
@@ -532,13 +519,14 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         onOpenWarRoom = actions::onOpenWarRoom,
         onSeeAlerts = { actions.onOpenInboxFor(ticker) },
         onCompareReports = actions::onOpenCompareReports,
-        onCompareWith = { compareWith = ticker },
+        onCompareWith = { actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, listOf(ticker)) },
+        onStressTest = { actions.onOpenScenarioStress(ticker) },
+        onWorth = { actions.onOpenDcf(ticker) },
         onPrevious = previous?.let { neighbour -> { actions.onPageName(neighbour, destination.pagerScope) } },
         onNext = next?.let { neighbour -> { actions.onPageName(neighbour, destination.pagerScope) } },
         onShowMessage = { message -> scope.launch { snackbarHostState.showThesisSnackbar(message) } },
         onBack = { actions.onBack() }
     )
-    CompareWithPicker(compareWith, onDismiss = { compareWith = null })
 }
 
 /**

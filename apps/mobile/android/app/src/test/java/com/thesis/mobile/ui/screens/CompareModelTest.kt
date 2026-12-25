@@ -315,7 +315,7 @@ class CompareModelTest {
         val src = compareNamesSource(aapl, NameMetric.Revenue, null) { id, t -> opened = id to t }
         assertEquals(ResearchCopy.FORM_ANNUAL, src.form)
         val link = src.evidence.single()
-        assertEquals("Open the AAPL FY2025 report", link.label)
+        assertEquals("Open the AAPL FY2025 Deep Dive", link.label)
         assertFalse(link.external)
         link.onOpen()
         assertEquals(aapl.reportId to "AAPL", opened)
@@ -419,7 +419,7 @@ class CompareModelTest {
         assertEquals("FY2024", compareReportsSource(m, 0, 0)!!.period)
         var opened: String? = null
         val link = compareReportsSource(m, 0, 1) { opened = it }!!.evidence.single()
-        assertEquals("Open the FY2025 report", link.label)
+        assertEquals("Open the FY2025 Deep Dive", link.label)
         link.onOpen()
         assertEquals("new", opened)
         assertNull(compareReportsSource(m, 0, 2))

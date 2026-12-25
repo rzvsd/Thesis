@@ -145,7 +145,7 @@ class NameModelTest {
         assertEquals("32.0%", filingsSource(f, 2).inputs.first().second)
         // The sheet's way out to the report the figures came from (#47), only when there is one to open.
         assertTrue(filingsSource(f, 2).evidence.isEmpty())
-        assertEquals("Open the FY2026 report", filingsSource(f, 2) {}.evidence.single().label)
+        assertEquals("Open the FY2026 Deep Dive", filingsSource(f, 2) {}.evidence.single().label)
         val table = filingsTable(f)
         assertEquals(listOf("47.2%", "46.9%"), table.rows.first { it.label == "Gross margin" }.values)
         assertEquals(listOf("32.0%", "31.3%"), table.rows.first { it.label == "Operating margin" }.values)
@@ -170,7 +170,7 @@ class NameModelTest {
         )
         val lines = filingsTsv(filingsFigures(rows)!!).split("\n").map { it.split("\t") }
         assertEquals(listOf("Metric", "FY2026", "FY2025"), lines[0])
-        assertEquals(listOf("Revenue (USD bn)", "431.50", "416.20"), lines[1])
+        assertEquals(listOf("Sales (USD bn)", "431.50", "416.20"), lines[1])
         assertEquals(listOf("Operating margin (%)", "32.0", "31.3"), lines[3])
         // A value the filing did not give is an empty cell; a negative is an ASCII minus with no grouping.
         assertEquals(listOf("Free cash flow (USD bn)", "120.30", ""), lines[5])
@@ -233,7 +233,7 @@ class NameModelTest {
         assertEquals("FY2026 · 2 Nov", model.currentFiling)
         // FY2025 (5 Nov 2025) is outside the server's 120-day comparison window: the server did not compare with
         // it, so the line names no report of yours.
-        assertEquals("Previous report", model.previousFiling)
+        assertEquals("Previous Deep Dive", model.previousFiling)
         assertNull(sinceLastReportModel(summary, emptyList(), fmt, ZoneOffset.UTC))
     }
 
@@ -250,7 +250,7 @@ class NameModelTest {
         assertEquals("Q3 FY26 · 1 Aug", sinceLastReportModel(withChange, nameNotes(dated), fmt, ZoneOffset.UTC)!!.previousFiling)
         // The same report without a known period: no date alone.
         val undated = dated.copy(notesTrail = trail)
-        assertEquals("Previous report", sinceLastReportModel(withChange, nameNotes(undated), fmt, ZoneOffset.UTC)!!.previousFiling)
+        assertEquals("Previous Deep Dive", sinceLastReportModel(withChange, nameNotes(undated), fmt, ZoneOffset.UTC)!!.previousFiling)
     }
 
     @Test
@@ -302,10 +302,10 @@ class NameModelTest {
             materialEventsCount = 1, unreviewedEventsCount = 0, freshnessState = "current", updatedAt = "2026-11-25T14:00:00Z",
         )
         val tiles = monitorTiles(detail.copy(snapshot = snapshot), 0L, Instant.parse("2026-11-25T15:00:00Z"), fmt, ZoneOffset.UTC)
-        assertEquals(listOf("Monitor score", "Freshness", "Alerts on this name", "Next earnings"), tiles.map { it.first.label })
-        assertEquals("Not dated yet", tiles[3].first.value)
+        assertEquals(listOf("Thesis score", "How recent", "Alerts on this company", "Next results"), tiles.map { it.first.label })
+        assertEquals("Not available yet", tiles[3].first.value)
         // The score's Source line names the report it came from, not a bare period.
-        assertEquals("Deep Dive on the FY2026 filing", tiles[0].second.form)
+        assertEquals("Deep Dive on the FY2026 report", tiles[0].second.form)
     }
 
     @Test
@@ -321,7 +321,7 @@ class NameModelTest {
         assertTrue(monitorTiles(none, visit, now, fmt, ZoneOffset.UTC).isEmpty())
         val filed = none.copy(alerts = listOf(alert("f1", "2026-11-24T08:00:00Z"), alert("f2", "2026-11-23T08:00:00Z", muted = "2026-11-24T00:00:00Z")))
         val tiles = monitorTiles(filed, visit, now, fmt, ZoneOffset.UTC)
-        assertEquals(listOf("Alerts since your last visit", "Next earnings"), tiles.map { it.first.label })
+        assertEquals(listOf("Alerts since your last visit", "Next results"), tiles.map { it.first.label })
         assertEquals("1", tiles[0].first.value)
     }
 
@@ -337,9 +337,9 @@ class NameModelTest {
             entry("j3", "2026-06-01T21:00:00Z", "Thesis weakened", "weakened"),
         )
         val (headline, deck) = journalConclusion(held, fmt, ZoneOffset.UTC)
-        assertEquals("State held Intact since 1 Aug", headline)
-        assertEquals("3 dated events, the latest 23 days ago.", deck)
+        assertEquals("Holds up since 1 Aug", headline)
+        assertEquals("3 entries, the latest 23 days ago.", deck)
         val plain = held.map { it.copy(thesisSnapshot = null) }
-        assertEquals("Deep Dive on the FY2026 10-K" to "Latest of 3 dated events since 1 Jun.", journalConclusion(plain, fmt, ZoneOffset.UTC))
+        assertEquals("Deep Dive on the FY2026 10-K" to "Latest of 3 entries since 1 Jun.", journalConclusion(plain, fmt, ZoneOffset.UTC))
     }
 }

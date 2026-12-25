@@ -59,6 +59,8 @@ class NameRenders {
                     onSeeAlerts = {},
                     onSaveNote = { _, _ -> true },
                     onCompareWith = {},
+                    onStressTest = {},
+                    onWorth = {},
                     onBack = {},
                 )
             }

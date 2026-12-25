@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -56,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -111,6 +111,7 @@ import com.thesis.mobile.ui.components.TickerField
 import com.thesis.mobile.ui.components.TickerRow
 import com.thesis.mobile.ui.components.TickerSuggestion
 import com.thesis.mobile.ui.components.rowGroupSegment
+import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.Words
@@ -241,11 +242,11 @@ fun latestBoardReports(history: List<ReportHistoryItem>, filingPeriods: Map<Stri
 data class BoardRow(
     val ticker: String,
     val company: String?,
-    /** "Intact"; [NamesCopy.NO_REPORT] without a snapshot. */
+    /** "Holds up"; [NamesCopy.NO_REPORT] without a snapshot. */
     val stateWord: String,
     val stateTone: Tone,
     val line2: String,
-    /** Monitor score on the 0-100 scale, formatted; null without a snapshot. */
+    /** The last close, else the thesis score on the 0-100 scale with its label ("Score 78"); null without either. */
     val figure: String?,
     /** Comfortable caption: the score change since the last visit, or the report age with no earlier reading. */
     val figureCaption: String?,
@@ -355,10 +356,10 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
     fun dayOf(ms: Long): String = briefDay(Instant.ofEpochMilli(ms).atZone(zone).toLocalDate(), today, fmt)
     val focus = inputs.focusTicker?.trim()?.uppercase()?.ifBlank { null }
     return inputs.watchlist.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().map { ticker ->
-        val snapshot = inputs.snapshots.firstOrNull { it.ticker.equals(ticker, ignoreCase = true) }
+        val snapshot = inputs.snapshots.firstOrNull { it.ticker.equals(ticker, ignoreCase = true) }?.takeIf { it.isReading() }
         // A report with no monitor reading yet (phone test N-02): the row names the report, never "No Deep Dive yet".
         val stored = inputs.reports[ticker].takeIf { snapshot == null }
-        val delta = inputs.deltas[ticker]
+        val delta = inputs.deltas[ticker]?.takeIf { snapshot != null && it.previous?.isReading() != false }
         val tone = if (snapshot == null) Tone.Unknown else thesisStateTone(snapshot.state)
         val word = if (stored != null) NamesCopy.NOT_SCORED else stateWordOf(snapshot?.state)
         val score = scoreOutOf100(snapshot?.score)
@@ -378,12 +379,12 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
                 word,
                 parseMs(snapshot.updatedAt)?.let(::dayOf),
             )
-            else -> snapshot.reason.trim().ifBlank { word }
+            else -> plainReason(snapshot.reason) ?: word
         }
         // The #11 trailing block, in the short form so it leaves room for the company name and line 2 at 360 dp: a
         // moved score says by how much since when ("+4 since Tue", as Name's tile says it); an unmoved one has no
         // caption (#11, "none when unchanged"; Name's wider tile says "Unchanged since Tue"); with no earlier reading
-        // the report's age is the reference ("Report · 4 days ago"). Compact rows show the change alone.
+        // the Deep Dive's age is the reference ("from 4 days ago"). Compact rows show the change alone.
         val moved = previous != null && change != null && abs(change) >= SCORE_CHANGE_MIN && Math.round(change) != 0L
         val deltaCaption = if (moved && previous != null && change != null) {
             NamesCopy.scoreSince(signedPoints(change), dayOf(previous.takenAtMs))
@@ -445,7 +446,7 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             stateWord = word,
             stateTone = tone,
             line2 = shownLine2,
-            figure = price ?: score?.let { Fmt.score(it) },
+            figure = price ?: scoreText,
             figureCaption = if (price != null) priceCaption else caption,
             figureTone = if (price != null) priceTone else captionTone,
             // Compact rows keep the close's trading day too (a close may be up to 7 days old): "+1.22% · Tue".
@@ -628,8 +629,9 @@ sealed interface CsvImportState {
  * - [snapshotDeltas], [lastVisitAtMs], [allNotes], [companyNames]: the 5.5 client data layer.
  * - [onOpenName] (until wired: [onOpenResearch]) gets the ticker, the pager scope (`Destination.Name(ticker, pagerScope)`) and the row's window
  *   bounds for the container transform; [onOpenNotes] opens Name at "Your notes".
- * - [onCompare] / [onCompareWith] are null until WP-INT wires Compare names; the compare action, the RunBar and the
- *   context sheet's "Compare with…" are hidden while they are.
+ * - [onOpenCompare] opens the page that picks companies to compare, and [onCompareWith] the same page with one company
+ *   filled in; "Compare companies" and the sheet's "Compare with…" are hidden while they are null.
+ * - [onCompare] runs the older selection inside the list (check boxes and the RunBar); the app no longer starts it.
  * - [onShowUndo] shows the undo snackbar and returns true when the user tapped Undo; without it the remove commits
  *   once the row has collapsed. A confirmed remove is never dropped: when Names leaves composition before the
  *   snackbar resolves (tab switch, push, the Notes segment), the remove commits then.
@@ -676,6 +678,8 @@ fun NamesScreen(
     // Until WP-INT wires it: the Deep Dive request for the ticker returns the stored report (SPEC rule 1).
     onOpenReport: (reportId: String, ticker: String) -> Unit = { _, ticker -> onRunDeepDive(ticker) },
     onCompare: ((List<String>) -> Unit)? = null,
+    /** Opens the page that picks companies to compare; any US company can be, so it also shows on an empty list. */
+    onOpenCompare: (() -> Unit)? = null,
     onCompareWith: ((String) -> Unit)? = null,
     onExportNotes: (() -> Unit)? = null,
     onShowUndo: (suspend (message: String, action: String) -> Boolean)? = null,
@@ -781,6 +785,7 @@ fun NamesScreen(
                     onOpenNotes = onOpenNotes,
                     onWriteNote = onWriteNote,
                     onCompare = onCompare,
+                    onOpenCompare = onOpenCompare,
                     onCompareWith = onCompareWith,
                     onShowUndo = onShowUndo,
                     removeFailure = removeFailure,
@@ -843,12 +848,23 @@ private fun HeaderWithActions(
     refreshing: Boolean,
     actions: @Composable () -> Unit,
 ) {
+    val header: @Composable () -> Unit = {
+        ScreenHeader(title = NamesCopy.TITLE, deck = deck, meta = meta, refreshing = refreshing)
+    }
+    // Larger text needs the title's whole line: the actions then get a line of their own above it.
+    if (LocalDensity.current.fontScale > Kit.COMPACT_ALIGNED_MAX_SCALE) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = ThesisSpace.gutter)) {
+            Row(Modifier.align(Alignment.End)) { actions() }
+            header()
+        }
+        return
+    }
     Box(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = ThesisSpace.gutter),
     ) {
-        ScreenHeader(title = NamesCopy.TITLE, deck = deck, meta = meta, refreshing = refreshing)
+        header()
         // Centred on the title's first line: the 48 dp targets overhang it by 8 dp above, never the deck's text.
         Row(
             Modifier
@@ -898,6 +914,7 @@ private fun Board(
     onOpenNotes: (String) -> Unit,
     onWriteNote: (String) -> Unit,
     onCompare: ((List<String>) -> Unit)?,
+    onOpenCompare: (() -> Unit)?,
     onCompareWith: ((String) -> Unit)?,
     onShowUndo: (suspend (String, String) -> Boolean)?,
     removeFailure: RemoveFailure? = null,
@@ -1060,7 +1077,7 @@ private fun Board(
                         meta = asOf,
                         refreshing = refreshing,
                     ) {
-                        // Sort, density and compare act on rows: none of them shows on an empty board.
+                        // Sort and density act on rows: neither shows on an empty board.
                         if (rows.isNotEmpty()) {
                             ThesisIconButton(ThesisIcons.Sort, NamesCopy.SORT, { openSheet = SHEET_SORT })
                             ThesisIconButton(
@@ -1070,14 +1087,6 @@ private fun Board(
                                     compact = !compact
                                     onDensityChange(if (compact) ListDensity.Compact else ListDensity.Comfortable)
                                 },
-                            )
-                        }
-                        if (rows.size >= 2 && onCompare != null) {
-                            ThesisIconButton(
-                                ThesisIcons.Compare,
-                                NamesCopy.COMPARE,
-                                { if (selecting) endSelection() else selecting = true },
-                                tint = if (selecting) LocalThesisPalette.current.accent else Color.Unspecified,
                             )
                         }
                         ThesisIconButton(ThesisIcons.Overflow, NamesCopy.MORE, { openSheet = SHEET_MORE })
@@ -1155,6 +1164,12 @@ private fun Board(
                                 }
                             }
                         }
+                    }
+                }
+                // Said in words, not as a fourth icon in the bar: "Companies" leaves no room for one at 360 dp.
+                if (onOpenCompare != null && !selecting) {
+                    item(key = "compare", contentType = "compare") {
+                        TextAction(NamesCopy.COMPARE, onOpenCompare, Modifier.padding(horizontal = ThesisSpace.gutter))
                     }
                 }
                 item(key = "gap", contentType = "gap") { Spacer(Modifier.height(ThesisSpace.m)) }
@@ -1445,42 +1460,62 @@ private fun LazyListScope.boardBody(
                     // Swipe toward the start asks to remove the name (phone test N-06): the same confirm and undo as
                     // the long-press menu's Remove. A sideways drag no longer reads as a tap that opens the name.
                     SwipeToRemove(onRemove = { onSwipeRemove(row.ticker) }) {
-                    TickerRow(
-                        ticker = row.ticker,
-                        stateTone = row.stateTone,
-                        onClick = { onOpen(row.ticker) },
-                        // Opaque, so the swipe's Remove background shows only where the row has moved away.
-                        modifier = Modifier.background(LocalThesisPalette.current.surface),
-                        company = row.company,
-                        line2 = row.line2,
-                        // A reason is a sentence and the row's meaning: the comfortable row wraps it whole at any
-                        // width and font size (rubric A4); REASON_MAX_LINES only bounds an unexpectedly long text.
-                        line2MaxLines = if (compact) 1 else REASON_MAX_LINES,
-                        figure = row.figure,
-                        // Compact columns hold the change alone, so the Δ column keeps one width; a name without
-                        // a report says so in its empty figure columns (compact rows have no line 2).
-                        figureCaption = when {
-                            !alignedCompact -> row.figureCaption
-                            row.figure == null && row.reportId != null -> row.figureCaption
-                            row.figure == null -> NamesCopy.NO_REPORT
-                            else -> row.compactCaption
-                        },
-                        figureCaptionTone = row.figureTone,
-                        stateLabel = row.stateWord,
-                        hasNote = row.hasNote,
-                        count = row.newAlerts.takeIf { it > 0 }?.let(NamesCopy::newAlerts),
-                        live = row.live,
-                        compact = compact,
-                        onLongClick = { onContext(row.ticker) },
-                        onLongClickLabel = NamesCopy.MORE_ACTIONS,
-                        onBoundsCaptured = onBounds,
-                    )
+                        val short = CompanyCopy.shortName(row.company, row.ticker)
+                        val more = NamesCopy.moreFor(short)
+                        BoxWithConstraints {
+                            // On a narrow row the count moves from its badge into line 2, so the company keeps its name.
+                            val narrow = !alignedCompact && maxWidth < NarrowRow * LocalDensity.current.fontScale
+                            val newAlerts = row.newAlerts.takeIf { it > 0 }
+                            TickerRow(
+                                ticker = row.ticker,
+                                stateTone = row.stateTone,
+                                onClick = { onOpen(row.ticker) },
+                                // Opaque, so the swipe's Remove background shows only where the row has moved away.
+                                modifier = Modifier.background(LocalThesisPalette.current.surface).padding(end = RowMoreInset),
+                                company = short.takeIf { it != row.ticker } ?: row.company,
+                                line2 = if (narrow && newAlerts != null) NamesCopy.withNewAlerts(newAlerts, row.line2) else row.line2,
+                                // A reason is a sentence and the row's meaning: the comfortable row wraps it whole at any
+                                // width and font size (rubric A4); REASON_MAX_LINES only bounds an unexpectedly long text.
+                                line2MaxLines = if (compact) 1 else REASON_MAX_LINES,
+                                figure = row.figure,
+                                // Compact columns hold the change alone, so the Δ column keeps one width; a name without
+                                // a report says so in its empty figure columns (compact rows have no line 2).
+                                figureCaption = when {
+                                    !alignedCompact -> row.figureCaption
+                                    row.figure == null && row.reportId != null -> row.figureCaption
+                                    row.figure == null -> NamesCopy.NO_REPORT
+                                    else -> row.compactCaption
+                                },
+                                figureCaptionTone = row.figureTone,
+                                stateLabel = row.stateWord,
+                                hasNote = row.hasNote,
+                                count = newAlerts?.takeIf { !narrow }?.let(NamesCopy::newAlerts),
+                                live = row.live,
+                                compact = compact,
+                                onLongClick = { onContext(row.ticker) },
+                                onLongClickLabel = more,
+                                onBoundsCaptured = onBounds,
+                            )
+                            // The same sheet as the long press, for people who never think of pressing long.
+                            ThesisIconButton(
+                                ThesisIcons.Overflow,
+                                more,
+                                { onContext(row.ticker) },
+                                Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** Room at a row's end for its three dots: the 48 dp target, 12 dp of it over the row's own end padding. */
+private val RowMoreInset: Dp = ThesisSpace.touchMin - ThesisSpace.m
+
+/** Below this width (times the font scale) a row has no room for a company name beside its badges. */
+private val NarrowRow: Dp = ThesisSpace.touchMin * 7.5f
 
 private const val SKELETON_ROWS = 5
 
@@ -1584,10 +1619,10 @@ private fun SelectableNameRow(row: BoardRow, selected: Boolean, compact: Boolean
     }
 }
 
-/** The long-press menu of a board row (5.10 item 7). */
+/** The menu of a board row, from its three dots or a long press (5.10 item 7). */
 enum class NameContextAction { OpenReport, BuildReport, WriteNote, CompareWith, WarRoom, Remove }
 
-/** The context sheet's rows, labelled by the row's state: Open report when one is stored, else Build report. */
+/** The context sheet's rows, labelled by the row's state: Open the Deep Dive when one is stored, else Get a Deep Dive. */
 @Composable
 internal fun NameContextActions(row: BoardRow, canCompare: Boolean = true, onAction: (NameContextAction) -> Unit) {
     if (row.reportId != null) {
