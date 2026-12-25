@@ -39,6 +39,10 @@ const DARK_TOKENS = `
   --sec-bg-2:#161616; --glow-a:rgba(197,160,89,.16); --glow-b:rgba(76,137,204,.14);
   color-scheme:dark;`;
 
+/** Colour-blind colours: blue for good or up, clay for bad or down (the app's ThesisPalette.kt has the same values). */
+const CB_LIGHT = "--pos:#2261A1;--neg:#9C452B;--hero-pos:#83B0E0;--hero-neg:#E39A82";
+const CB_DARK = "--pos:#5A95D6;--neg:#D97757;--hero-pos:#83B0E0;--hero-neg:#E39A82";
+
 const TOKENS_CSS = `
 :root{${LIGHT_TOKENS}
   --f-display:"Newsreader", Georgia, "Times New Roman", serif;
@@ -49,7 +53,12 @@ const TOKENS_CSS = `
   }
 }
 :root[data-theme="dark"]{${DARK_TOKENS}
-}`;
+}
+:root[data-updown="cb"]{${CB_LIGHT}}
+@media (prefers-color-scheme: dark){
+  :root[data-updown="cb"]:not([data-theme="light"]){${CB_DARK}}
+}
+:root[data-updown="cb"][data-theme="dark"]{${CB_DARK}}`;
 
 const LAYOUT_CSS = `
 *{box-sizing:border-box}
@@ -369,6 +378,7 @@ const PRINT_CSS = `
 @media print{
   :root,:root:not([data-theme="light"]),:root[data-theme="dark"]{${LIGHT_TOKENS}
   }
+  :root[data-updown="cb"],:root[data-updown="cb"]:not([data-theme="light"]),:root[data-updown="cb"][data-theme="dark"]{${CB_LIGHT}}
   html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{font-size:10.5pt;background:#fff}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}

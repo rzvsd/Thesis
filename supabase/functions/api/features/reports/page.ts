@@ -2,7 +2,7 @@
 // approved 2026-11-24). Same access rules as GET /reports/:id and POST /v1/reports/:id/share; same page, CSP and
 // editorial fallback as the share reader GET /r/:token (_lib/reports/deep_dive_page.ts).
 // Query: theme=light|dark sets html[data-theme]; embed=1 drops the app bar, the theme switch and the app link.
-// Any other value of either is ignored.
+// updown=cb swaps green and red for blue and clay. Any other value of these is ignored.
 import type { RouteContext } from "../../router.ts";
 import { html } from "../web/html.ts";
 import { loadDeepDive, renderDeepDivePage } from "../../../_lib/reports/deep_dive_page.ts";
@@ -21,12 +21,13 @@ export const PAGE_HEADERS: Record<string, string> = {
   "cache-control": "private, no-store",
 };
 
-/** theme and embed from the query string, strictly: only the exact values listed count. */
-export function pageOptions(url: URL): Pick<RenderOptions, "theme" | "embed"> {
+/** theme, embed and the colours from the query string, strictly: only the exact values listed count. */
+export function pageOptions(url: URL): Pick<RenderOptions, "theme" | "embed" | "colourBlind"> {
   const theme = url.searchParams.get("theme");
   return {
     theme: theme === "light" || theme === "dark" ? theme : undefined,
     embed: url.searchParams.get("embed") === "1",
+    colourBlind: url.searchParams.get("updown") === "cb",
   };
 }
 

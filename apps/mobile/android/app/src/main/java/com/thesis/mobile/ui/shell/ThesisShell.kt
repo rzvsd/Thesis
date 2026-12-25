@@ -402,6 +402,7 @@ private fun ShellContentScope.EntryFrame(entry: NavEntry, inModal: Boolean, bott
     }
     CompositionLocalProvider(LocalScreenChrome provides chrome) {
         Scaffold(
+            modifier = Modifier.ignoresArrivalTap(),
             // The page background is painted under the entry (OpaqueEntry, or the root for the report base layer).
             containerColor = Color.Transparent,
             topBar = { EntryTopBarSlot(entry, bar, chrome) },
@@ -425,6 +426,7 @@ private fun ShellContentScope.EntryFrame(entry: NavEntry, inModal: Boolean, bott
                 ProvideEntranceScope(navigator.entranceRegistry, entry.entryId) {
                     Content(entry, padding)
                 }
+                if (hasButtonStrip(entry.destination, reserveBottomBar)) ButtonStrip()
             }
         }
     }

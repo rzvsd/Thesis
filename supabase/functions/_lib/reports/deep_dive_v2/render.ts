@@ -43,6 +43,8 @@ export interface RenderOptions {
   downloadUrl: string;
   /** Sets html[data-theme] on the server, so the page opens in the app's theme with no flash. */
   theme?: "light" | "dark";
+  /** Blue and clay instead of green and red, for readers who chose the colour-blind colours in the app. */
+  colourBlind?: boolean;
   /**
    * The in-app page (GET /v1/reports/:id/page?embed=1): no app bar (so no theme switch), no "Get the Thesis app"
    * link. The app draws its own top bar, so the chip nav sticks to the top. A sample report keeps its sample label,
@@ -328,8 +330,6 @@ function hero(c: Ctx): string {
     f.exchange ? esc(f.exchange) : "",
     f.industry ? esc(f.industry) : "",
     monthOf(f.fiscalYearEnd) ? `Fiscal year ends in ${esc(monthOf(f.fiscalYearEnd))}` : "",
-    // SPEC section 2 names the city; the fact pack does not carry it yet.
-    "City not disclosed",
   ].filter(Boolean).join(" · ");
   const t = tightest(c.d);
   const pills = [
@@ -406,6 +406,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   const asOf = dateText(asOfDate(f));
   const data = JSON.stringify(c.data).replace(/</g, "\\u003c");
   const theme = opts.theme === "light" || opts.theme === "dark" ? ` data-theme="${opts.theme}"` : "";
+  const updown = opts.colourBlind ? ' data-updown="cb"' : "";
   const appbar = opts.embed
     ? (f.sample ? `<div class="embed-sample"><div class="wrap">${SAMPLE_PILL}</div></div>` : "")
     : `<div class="appbar"><div class="wrap"><span class="brand">Thesis</span><span class="tk">${
@@ -414,7 +415,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
       f.sample ? SAMPLE_PILL : ""
     }<span class="spacer"></span><button class="iconbtn" type="button" data-dd-print aria-label="Save as PDF"><span class="l">Save</span>PDF</button><button class="iconbtn" type="button" data-dd-theme aria-label="Switch light or dark"><span class="l">Theme: </span>Auto</button></div></div>`;
   const appLink = opts.embed ? "" : `<p><a href="${esc(opts.downloadUrl)}">Get the Thesis app</a></p>`;
-  const html = `<!doctype html><html lang="en"${theme}><head><meta charset="utf-8" />` +
+  const html = `<!doctype html><html lang="en"${theme}${updown}><head><meta charset="utf-8" />` +
     `<meta name="viewport" content="width=device-width, initial-scale=1" />` +
     `<meta name="robots" content="noindex, nofollow" /><meta name="color-scheme" content="light dark" />` +
     `<title>${esc(f.name)} Deep Dive</title><style>${FONT_CSS}\n${PAGE_CSS}${
