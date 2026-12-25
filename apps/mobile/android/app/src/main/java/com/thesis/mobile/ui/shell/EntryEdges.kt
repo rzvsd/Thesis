@@ -4,11 +4,10 @@ import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.tappableElement
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -16,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.theme.LocalThesisPalette
@@ -57,14 +57,15 @@ internal fun Modifier.ignoresArrivalTap(): Modifier {
  * through them. Nothing with gesture navigation. A page over a bottom bar does not need it, and Today's story and a
  * report paint their own bottom edge.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BoxScope.ButtonStrip() {
+    val density = LocalDensity.current
     Box(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .windowInsetsBottomHeight(WindowInsets.tappableElement)
+            // The raw inset: the page around this has already consumed it, so the inset size modifiers would give 0.
+            .height(with(density) { WindowInsets.tappableElement.getBottom(this).toDp() })
             .background(LocalThesisPalette.current.bg.copy(alpha = BUTTON_STRIP_ALPHA))
     )
 }
