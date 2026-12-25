@@ -2,7 +2,6 @@ package com.thesis.mobile.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -348,11 +347,7 @@ internal fun cascadeAt(driver: Float, index: Int): Float {
 private fun PageFragment(page: OnboardingPage) {
     val p = LocalThesisPalette.current
     when (page) {
-        OnboardingPage.Desk -> Image(
-            imageVector = rememberThesisMark(p.accent),
-            contentDescription = null,
-            modifier = Modifier.size(ThesisSpace.x5 + ThesisSpace.s),
-        )
+        OnboardingPage.Desk -> ThesisSeal(Modifier.size(ThesisSpace.x5 * 2))
         // A plain caption names the fragment: the page's own ruled eyebrow ("Pulse") is the only kicker (V3).
         OnboardingPage.Pulse -> Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
             Text(AccountCopy.ONBOARDING_PULSE_FRAGMENT_EYEBROW, style = ThesisType.caption, color = p.ink2)

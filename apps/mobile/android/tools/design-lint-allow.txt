@@ -9,6 +9,7 @@ ui/MainViewModel.kt:/delay(TICKER_SUGGEST_DEBOUNCE_MS)/ delay  # Search/Names ti
 
 # War Room auto-refresh (5.19): a 60 s poll while the room is live and on screen, not animation timing.
 ui/shell/ShellDestinations.kt:/delay(WAR_ROOM_REFRESH_MS)/ delay  # War Room live refresh poll
+ui/shell/DeepDiveCheckout.kt:/delay(it)/ delay  # Waits before a payment is sent to the server again
 
 # Today's clock: what is ahead is re-read once a minute while the page is composed, not animation timing.
 ui/screens/TodayParts.kt:/delay(wait)/ delay  # Today's minute tick

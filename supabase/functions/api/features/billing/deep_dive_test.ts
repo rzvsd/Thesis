@@ -1,5 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import type { Purchase } from "../../../_lib/billing/deep_dive_sales.ts";
+import type { OfferPreview } from "../../../_lib/billing/offer_preview.ts";
+import { SecError } from "../../../_lib/sec/client.ts";
 import { type PlayPurchase, playStore } from "../../../_lib/billing/play.ts";
 import type { RouteContext } from "../../router.ts";
 import { noLimit } from "../user/http.ts";
@@ -13,6 +15,16 @@ const paid: PlayPurchase = {
   orderId: "GPA.1",
   isTest: false,
   purchasedAt: "2026-12-22T10:00:00.000Z",
+};
+
+const preview: OfferPreview = {
+  ticker: "MSFT",
+  company: "Microsoft",
+  tests: { on: 1, unknown: 0 },
+  currency: "USD",
+  sales: 331.8e9,
+  profit_per_100: 40,
+  sales_before: { years: 10, value: 91.2e9 },
 };
 
 function setup(found: PlayPurchase | undefined | Error = paid) {
@@ -40,6 +52,10 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
       createPaidJob: () => Promise.resolve(undefined),
       findPaidJob: () => Promise.resolve(undefined),
     }),
+    preview: (ticker) => {
+      if (ticker === "DOWN") return Promise.reject(new SecError(0));
+      return Promise.resolve(ticker === "MSFT" ? preview : undefined);
+    },
   };
   const send = async (body: unknown = { ticker: "msft", purchase_token: "tok" }, userId = "u1") => {
     const path = "/v1/purchases/deep-dive";
@@ -49,7 +65,13 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
     const answer = await res.json();
     return [res.status, answer.error ?? answer.data.status];
   };
-  return { state, saved, send };
+  const look = async (ticker: string) => {
+    const ctx = { req: new Request("http://x/"), params: { ticker }, auth: { userId: "u1" } };
+    const res = await deepDivePurchaseRoutes(deps)[1].handler(ctx as unknown as RouteContext);
+    const answer = await res.json();
+    return [res.status, answer.error ?? answer.data];
+  };
+  return { state, saved, send, look };
 }
 
 Deno.test("purchase: checked at Google, stored once, confirmed, token not kept", async () => {
@@ -125,4 +147,14 @@ Deno.test("Google Play client: reads the purchase, 404 is unknown, other errors 
   let thrown = false;
   await client(500).find("deep_dive", "a").catch(() => thrown = true);
   assertEquals(thrown, true);
+});
+
+Deno.test("offer: what the buying screen says, only while Deep Dives are for sale", async () => {
+  const t = setup();
+  assertEquals(await t.look("msft"), [200, preview]);
+  assertEquals(await t.look("ZZZZ"), [404, "no_numbers"]);
+  assertEquals(await t.look("DOWN"), [503, "sec_unavailable"]);
+  assertEquals((await t.look("not a ticker"))[0], 422);
+  t.state.open = false;
+  assertEquals(await t.look("MSFT"), [503, "sales_closed"]);
 });

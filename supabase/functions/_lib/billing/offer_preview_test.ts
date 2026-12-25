@@ -1,0 +1,67 @@
+import { assertEquals } from "jsr:@std/assert@1.0.13";
+import type { CompanyFactsJson } from "../sec/fact_pack/companyfacts.ts";
+import { offerPreview, previewOf } from "./offer_preview.ts";
+
+// Yearly numbers as the SEC lists them, one annual report per year, newest last.
+function facts(rows: Record<string, number[]>, last = 2026): CompanyFactsJson {
+  const gaap: Record<string, unknown> = {};
+  for (const [concept, values] of Object.entries(rows)) {
+    const at = (i: number) => last - values.length + 1 + i;
+    gaap[concept] = {
+      units: {
+        USD: values.map((val, i) => ({
+          start: `${at(i)}-01-01`,
+          end: `${at(i)}-12-31`,
+          val,
+          accn: `a-${at(i)}`,
+          fy: at(i),
+          fp: "FY",
+          form: "10-K",
+          filed: `${at(i) + 1}-02-01`,
+        })),
+      },
+    };
+  }
+  return { cik: 1, entityName: "SAMPLE CORP", facts: { "us-gaap": gaap } } as unknown as CompanyFactsJson;
+}
+
+Deno.test("offer preview: counts the report's failing tests and gives three plain numbers", () => {
+  const got = previewOf(
+    "SMPL",
+    "SAMPLE CORP",
+    facts({
+      Revenues: [100, 120, 150, 200],
+      OperatingIncomeLoss: [30, 36, 45, 60],
+      NetIncomeLoss: [20, 24, 30, 50],
+      // Half of the profit arrives as cash: that test fails. There is no share count: that one is unknown.
+      NetCashProvidedByUsedInOperatingActivities: [15, 17, 20, 30],
+      PaymentsToAcquirePropertyPlantAndEquipment: [5, 5, 5, 5],
+    }),
+  );
+  assertEquals(got, {
+    ticker: "SMPL",
+    company: "Sample",
+    tests: { on: 1, unknown: 1 },
+    currency: "USD",
+    sales: 200,
+    profit_per_100: 25,
+    sales_before: { years: 3, value: 100 },
+  });
+});
+
+Deno.test("offer preview: a loss stays a loss, and one year has nothing to compare with", () => {
+  const got = previewOf("SMPL", "SAMPLE CORP", facts({ Revenues: [100], NetIncomeLoss: [-30] }));
+  assertEquals([got?.profit_per_100, got?.sales_before, got?.tests], [-30, null, { on: 0, unknown: 4 }]);
+});
+
+Deno.test("offer preview: nothing to say without a company, its SEC number or its numbers", async () => {
+  const sec = { companyFacts: () => Promise.resolve(null) };
+  const ask = (known: { name: string; cik?: string } | undefined) =>
+    offerPreview({ company: () => Promise.resolve(known), sec }, "SMPL");
+  assertEquals([await ask(undefined), await ask({ name: "S" }), await ask({ name: "S", cik: "1" })], [
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  assertEquals(previewOf("SMPL", "S", facts({})), undefined);
+});

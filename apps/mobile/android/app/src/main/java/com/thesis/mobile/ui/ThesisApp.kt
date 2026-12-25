@@ -2,6 +2,7 @@ package com.thesis.mobile.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -222,6 +223,7 @@ private fun ShellApp(
             }
             runCatching { context.startActivity(intent) }
         },
+        buyDeepDive = { ticker -> context.findActivity()?.let { mainViewModel.buyDeepDive(it, ticker) } },
         showDeveloperOptions = BuildConfig.DEBUG,
         sampleDeepDive = { padding, onFollowName, onDismiss ->
             SampleDeepDiveScreen(padding = padding, onFollowName = onFollowName, onDismiss = onDismiss)
@@ -240,6 +242,12 @@ private fun ShellApp(
         platform = platform,
         snackbarHostState = snackbarHostState
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** True while the Activity is RESUMED: the War Room auto-refresh pauses when the app goes to the background. */

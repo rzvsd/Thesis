@@ -34,6 +34,8 @@ import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.DeepDiveOffer
+import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.today.TodayMemory
 
@@ -75,6 +77,10 @@ data class UiState(
     // True when deepDiveReport is the offline copy shown because the API could not be reached.
     val deepDiveLoadedFromCache: Boolean = false,
     val deepDiveError: String? = null,
+    /** The build asked for has to be bought first: its `DeepDiveRunning` entry shows this offer. Null while sales are off. */
+    val deepDiveOffer: DeepDiveOffer? = null,
+    /** What that offer says about the company; kept by ticker, null until the server has answered. */
+    val deepDiveOfferPreview: OfferPreview? = null,
     val reportNote: ReportNoteView? = null,
     val reportNoteDraft: String = "",
     val isSavingNote: Boolean = false,
@@ -238,6 +244,13 @@ sealed interface MessageAction {
         val reportId: String,
         val ticker: String?,
         override val label: String = "Open"
+    ) : MessageAction
+
+    /** A payment came in while its offer was not on screen: Start builds [ticker]'s Deep Dive. */
+    data class StartDeepDive(
+        override val message: String,
+        val ticker: String,
+        override val label: String = "Start"
     ) : MessageAction
 }
 

@@ -307,7 +307,10 @@ jobs:
           THESIS_API_URL: ${{ secrets.THESIS_API_URL }}
           THESIS_INTERNAL_TOKEN: ${{ secrets.THESIS_INTERNAL_TOKEN }}
           NODE_ENV: development
-          DEXTER_FIXTURE_MODE: "true"
+          # The same switch as rebuild-deep-dive.yml: real SEC numbers when the repository variable is "false".
+          # No AI calls either way (DEXTER_AI_CALLS is off by default in jobs/deep-dive/main.mts).
+          DEXTER_FIXTURE_MODE: ${{ vars.DEXTER_FIXTURE_MODE || 'true' }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || vars.SEC_USER_AGENT || 'Thesis research contact@example.com' }}
         run: |
           failed=0
           while read -r JOB_ID; do

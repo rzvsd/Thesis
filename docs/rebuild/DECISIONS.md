@@ -226,7 +226,19 @@ Razvan's words: "price = 9.99 per deep dive of company (not per year)". **Built,
   purchase (our reading of "per deep dive"; easy to change in `createDeepDiveJob`).
 - **A failed Deep Dive gives the payment back** to use again. Nobody is asked to pay for a company that cannot be built.
 - **Free example:** Apple. `DEEP_DIVE_FREE_TICKERS` changes the list.
-- **Not built yet:** the buy button in the app, and refunds made in Google Play (`state = 'refunded'` is ready for them).
+- **The app follows the server.** It shows no price and does not contact Google Play until `POST /jobs` answers 402
+  `payment_required`. Then the build's screen becomes the offer, with Google's own price on the button
+  (`ui/shell/DeepDiveCheckout.kt`, `data/PlayBilling.kt`). There is no second switch in the app.
+- **The buying screen is four warning lights** (Razvan, 2026-12-25: "C only is amazing"). `GET /v1/purchases/deep-dive/:ticker`
+  counts, with the report's own rules, how many of its four tests fail, and gives three of the company's numbers. The screen
+  says how many lights are on, never which test: a red light's place in the row means nothing. It promises only what the
+  report has, and sells without the preview too (`ui/screens/DeepDiveOfferScreen.kt`, `WarningLights.kt`).
+- **Nobody pays twice.** The app never consumes a purchase, the server does. One that is not confirmed yet is sent again
+  the next time the app opens, and its screen only offers "Check again".
+- **A new filing makes an old report old.** Before a stored report is handed out, the api compares its date with the newest
+  10-K, 10-Q, 20-F or 40-F at the SEC. A report made with test data (`test_data: true`) is never handed out again.
+- **Not built yet:** refunds made in Google Play (`state = 'refunded'` is ready for them). **Not tested yet:** a real
+  payment, which needs the product in the Play Console.
 
 ## D9 The new Today page (owner, 2026-12-22)
 
@@ -247,3 +259,15 @@ one-minute story of the same content.** Razvan chose it from mock-ups ("Start im
   interest, premiums or another total worth 5% or more of that, only the `Revenues` tag counts. Without it, `sales` is null.
 - The quarters are kept inside `company_sec.key_numbers` (no migration). Older copies are read once more when they are due.
   The filing sweep reads the numbers of at most eight companies per call, to stay under the processor limit.
+
+## D10 The seal and the plasma globe (owner, 2026-12-25)
+
+**Pick: the gold seal is the Thesis icon, and a golden plasma globe shows while a Deep Dive is being made.** Razvan chose
+both from mock-ups ("Yes, build it").
+
+- Every icon file is drawn by `apps/mobile/android/branding/scripts/generate_seal_icons.py`; the app draws the same seal
+  in `ui/screens/ThesisSeal.kt`.
+- The globe (`ui/screens/PlasmaGlobe.kt`, its movement in `ui/globe/PlasmaField.kt`) says nothing about how far a build is:
+  the stages under it do, from the server's status only.
+- A build can be ready in 8 seconds. So a finished one keeps its screen for about two seconds, and the globe is seen
+  becoming the seal before the report opens (`GlobeTokens.SEAL_SHOWN`).

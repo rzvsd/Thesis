@@ -3,7 +3,8 @@
 // before the sales by quarter were kept.
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
-import { carriesNumbers, companyNameFrom, filingsFrom } from "./filings.ts";
+import { carriesNumbers, companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
+import type { CompanyFiling } from "./filings.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { resultsDatesFrom } from "./results_dates.ts";
 import { salesQuartersFrom } from "./sales_quarters.ts";
@@ -81,6 +82,37 @@ export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: numb
     if (!(err instanceof SecError)) throw err;
     logInfo("SEC filings unavailable", { ticker, status: err.status });
     return { ...found, row: cached, stale: true };
+  }
+}
+
+// When the company's newest yearly or quarterly report reached the SEC, so an older Deep Dive is not handed out as the
+// newest. Reads the filings only, never the large numbers file, and stores nothing. The SEC does not answer in time:
+// what the stored copy says. undefined: not known.
+export async function newestReportFiledAt(
+  d: CompanyDeps,
+  ticker: string,
+  maxAgeMs = 3600_000,
+  timeoutMs = 6_000,
+): Promise<string | undefined> {
+  const newest = (filings: CompanyFiling[]) => filings.find((f) => isPeriodic(f.form))?.accepted_at;
+  const cached = await d.store.get(ticker);
+  if (cached && d.now().getTime() - Date.parse(cached.filingsFetchedAt) < maxAgeMs) {
+    return newest(cached.filings);
+  }
+  const cik = cik10((await d.store.company(ticker))?.cik ?? cached?.cik);
+  if (!cik) return cached && newest(cached.filings);
+  let timer: number | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SecError(0)), timeoutMs);
+  });
+  try {
+    return newest(filingsFrom(await Promise.race([d.sec.submissions(cik), late]), cik));
+  } catch (err) {
+    if (!(err instanceof SecError)) throw err;
+    logInfo("SEC filings unavailable", { ticker, status: err.status });
+    return cached && newest(cached.filings);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

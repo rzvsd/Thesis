@@ -27,9 +27,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import com.thesis.mobile.ui.components.ErrorState
-import com.thesis.mobile.ui.components.Eyebrow
 import com.thesis.mobile.ui.components.HeroBand
 import com.thesis.mobile.ui.components.SectionHeader
 import com.thesis.mobile.ui.components.StageProgress
@@ -58,7 +58,9 @@ import com.thesis.mobile.ui.theme.ThesisType
  * bar throughout; the shell then shows no bar of its own for the entry (HANDOFF-C, WP-INT 6). Without it the hero
  * runs under the shell's back bar.
  *
- * Building one ([building] true): the generation screen. A HeroBand under the top bar ("Deep Dive · AAPL",
+ * Building one ([building] true): the generation screen. A HeroBand under the top bar with the [PlasmaGlobe] (it
+ * thinks while the build runs, becomes the Thesis seal when it is ready and goes dark when it stopped; the owner's
+ * pick of 25 December 2026), then the words ("Deep Dive · AAPL",
  * "Building the report"; "The report is ready" and "The build stopped" once it ends, so the heading never
  * contradicts the state), then [StageProgress] driven by [jobStatus] alone (the server's queued, running, complete,
  * failed; see [GenerationStages]), with no timers and no invented sub-steps. Below it the 13 chapters the report
@@ -147,28 +149,47 @@ private fun GenerationContent(
             contentPadding = PaddingValues(
                 start = ThesisSpace.gutter,
                 end = ThesisSpace.gutter,
-                top = (topInset ?: ThesisSpace.headerTop) + ThesisSpace.x4,
+                top = (topInset ?: ThesisSpace.headerTop) + ThesisSpace.l,
                 bottom = ThesisSpace.x3,
             ),
-            verticalArrangement = Arrangement.spacedBy(ThesisSpace.m),
         ) {
             val hero = LocalThesisPalette.current
-            Eyebrow(if (symbol != null) ReportCopy.buildingEyebrow(symbol) else ReportCopy.EXPORT_REPORT_TITLE)
-            Text(
+            PlasmaGlobe(
                 when (phase) {
-                    GenerationPhase.Queued, GenerationPhase.Building -> ReportCopy.BUILDING_TITLE
-                    GenerationPhase.Ready -> ReportCopy.READY_TITLE
-                    GenerationPhase.Failed -> ReportCopy.STOPPED_TITLE
+                    GenerationPhase.Queued, GenerationPhase.Building -> GlobeMode.Thinking
+                    GenerationPhase.Ready -> GlobeMode.Ready
+                    GenerationPhase.Failed -> GlobeMode.Off
                 },
-                modifier = Modifier.semantics {
-                    heading()
-                    liveRegion = LiveRegionMode.Polite
-                },
-                style = ThesisType.title,
-                color = hero.ink,
+                Modifier.padding(bottom = ThesisSpace.l),
             )
-            if (phase != GenerationPhase.Failed) {
-                Text(ReportCopy.BUILDING_LEDE, style = ThesisType.lede, color = hero.ink2)
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    (if (symbol != null) ReportCopy.buildingEyebrow(symbol) else ReportCopy.EXPORT_REPORT_TITLE).uppercase(),
+                    style = ThesisType.eyebrow,
+                    color = hero.accent,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    when (phase) {
+                        GenerationPhase.Queued, GenerationPhase.Building -> ReportCopy.BUILDING_TITLE
+                        GenerationPhase.Ready -> ReportCopy.READY_TITLE
+                        GenerationPhase.Failed -> ReportCopy.STOPPED_TITLE
+                    },
+                    modifier = Modifier.semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    style = ThesisType.title,
+                    color = hero.ink,
+                    textAlign = TextAlign.Center,
+                )
+                if (phase != GenerationPhase.Failed) {
+                    Text(ReportCopy.BUILDING_LEDE, style = ThesisType.lede, color = hero.ink2, textAlign = TextAlign.Center)
+                }
             }
         }
 

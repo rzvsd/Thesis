@@ -1,8 +1,0 @@
-# Base runtime dependencies for fixture/offline CI and governed free-source paths.
-# Optional live OpenBB fork dependency is kept in requirements-live.txt because the
-# private GitHub fork is not fetchable in unauthenticated CI.
-huggingface_hub==1.8.0
-pyarrow==21.0.0
-psycopg[binary]==3.3.3
-python-dotenv==1.1.0
-yfinance==1.2.0

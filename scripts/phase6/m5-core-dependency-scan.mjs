@@ -5,8 +5,6 @@ const ROOT = process.cwd();
 
 const TARGET_PATHS = [
   "apps/dexter-worker/src",
-  "apps/product-api/src/server.ts",
-  "apps/product-api/src/report-validation.ts",
   "packages/contracts/src/analysis-report.ts",
   "packages/contracts/src/scenario-request.ts",
   "apps/mobile/android/app/src/main/java/com/thesis/mobile/model/Models.kt",

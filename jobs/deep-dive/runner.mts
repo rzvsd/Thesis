@@ -99,6 +99,8 @@ export interface PipelineResult {
   // Set when the report must not be stored, in words the reader may see. The job then fails, so nobody gets this
   // report and a payment for it stays open for the next try.
   problem?: string;
+  // Made in fixture mode: the api keeps such a report for its own job and never hands it to anybody else.
+  testData?: boolean;
 }
 
 export type Pipeline = (request: AnalysisRequest) => Promise<PipelineResult>;
@@ -168,6 +170,7 @@ export async function runClaimedDetailed(
   const res = await postWithRetry(api, `/internal/jobs/${jobId}/complete`, {
     report: result.report,
     llm_usage: result.usage,
+    ...(result.testData ? { test_data: true } : {}),
   });
   if (res.ok) {
     await res.body?.cancel();

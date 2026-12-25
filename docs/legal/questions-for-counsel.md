@@ -3,7 +3,7 @@
 **DRAFT - requires legal review before publication**
 
 The Privacy Policy and Terms of Service drafts live in one place:
-`apps/product-api/src/legal/legal-texts.ts`. product-api serves them at
+`supabase/functions/api/features/web/legal_texts.ts`. The api serves them at
 `/legal/privacy` and `/legal/terms`. The app links to them at sign-up/login and in the You tab.
 
 Fill every `[PLACEHOLDER]` and resolve every `[VERIFY: ...]` note in that file before publication.

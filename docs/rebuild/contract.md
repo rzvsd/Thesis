@@ -189,7 +189,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | GET | /jobs/:id | app | user JWT | read | yes | M2 | 404 `job_not_found` for someone else's job too. The app polls this. |
 | POST | /internal/timer | internal | Worker timer (`x-thesis-edge-token` and `x-thesis-timer: 1`) | write | no | M2 | **New in the rebuild.** No body. Starts the GitHub jobs that are due and not yet started. 200 `{ started, already_started, failed }` (workflow files), 502 when one failed, 404 for any other caller. Caller: the Cloudflare Worker, every 15 minutes in the morning. |
 | POST | /internal/jobs/:id/claim | internal | internal token | write | no | M2 | 200 `{ job, analysis_request }`. **409 `job_not_claimable`**. Called by dexter-worker. |
-| POST | /internal/jobs/:id/complete | internal | internal token | long | no | M2 | Body `{ report, llm_usage? }`. Stores the artifact and report row, then derives contrarian anchors, kill-switch rules, name relationships, monitor snapshots and the conviction journal. Responds 200 `{status:"ok", report_id}`, **then** sends filing-change alerts (push/email) after the response. In an Edge Function that tail needs `waitUntil`. 422 / 404 / 500. |
+| POST | /internal/jobs/:id/complete | internal | internal token | long | no | M2 | Body `{ report, llm_usage?, test_data? }`. With `test_data: true` the report is never handed out again to a later request. Stores the artifact and report row, then derives contrarian anchors, kill-switch rules, name relationships, monitor snapshots and the conviction journal. Responds 200 `{status:"ok", report_id}`, **then** sends filing-change alerts (push/email) after the response. In an Edge Function that tail needs `waitUntil`. 422 / 404 / 500. |
 | POST | /internal/jobs/:id/fail | internal | internal token | write | no | M2 | Body `{ error_message? }`. 200 `{status:"ok"}`. 404 `job_not_found`. |
 | GET | /internal/reports/comparable-latest | internal | internal token | read | no | M2 | `?ticker&schema_major=2&lookback_days`. 200 `{ missing, data }`. Called by dexter-worker. |
 
@@ -230,6 +230,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 |---|---|---|---|---|---|---|---|
 | POST | /v1/user/sync-tier | app | user JWT | write | yes | M4 | Closest milestone is M4 (RevenueCat). Calls the RevenueCat REST API per request. 403 `forbidden` if `revenuecat_app_user_id` is not bound to this user. 503 `sync_unavailable`. 404. Returns the updated profile. Until M4, the rebuild could return the stored profile unchanged. |
 | POST | /v1/purchases/deep-dive | app | user JWT | write | yes | M4 | `{ticker, purchase_token}` of a Google Play purchase (D9). 200 `{data:{ticker, status:"paid"}}`, safe to repeat. 202 `status:"pending"`. 402 `purchase_not_valid`. 409 `purchase_mismatch` (another ID or company). 422. 503 `sales_closed` or `purchase_check_unavailable`. |
+| GET | /v1/purchases/deep-dive/:ticker | app | user JWT | general | yes | M4 | What the buying screen says (D9): 200 `{data:{ticker, company, tests:{on, unknown}, currency, sales, profit_per_100, sales_before:{years, value}}}`; numbers the filings do not have are null. Never says which of the report's four tests failed. 404 `no_numbers`. 422. 503 `sales_closed` or `sec_unavailable`. |
 | POST | /v1/webhooks/revenuecat | webhook | webhook secret (`Authorization` header) | write | no | M4 | 401 for a bad secret. 422 for a bad payload. **202 `{status:"ignored", reason:"user_not_found"}`** for an unknown user. 200 `{status:"ok"}`. |
 
 ### Email and unsubscribe
@@ -493,7 +494,7 @@ interface AlertView { id; user_id; notification_type; category; route; title; bo
 
 ```ts
 // POST /internal/jobs/:id/claim   200 { job: JobStatusResponse; analysis_request: { request_id; type; ticker?; user_id?; job_id; requested_at } }
-// POST /internal/jobs/:id/complete req { report: AnalysisReport; llm_usage?: object }  200 { status: "ok"; report_id }
+// POST /internal/jobs/:id/complete req { report: AnalysisReport; llm_usage?: object; test_data?: boolean }  200 { status: "ok"; report_id }
 // POST /internal/jobs/:id/fail     req { error_message?: string }  200 { status: "ok" }
 // GET  /internal/reports/comparable-latest  200 { missing: boolean; data: { report_id; generated_at; schema_version; ticker?; signal_value?;
 //        confidence_label?; confidence_score?; thesis_statement?; valuation_mid?; trust_metadata? } | null }

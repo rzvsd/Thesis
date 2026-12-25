@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,6 +36,7 @@ import com.thesis.mobile.ui.screens.report.ReportOpeningBar
 import com.thesis.mobile.ui.screens.report.ReportOverflowContent
 import com.thesis.mobile.ui.screens.report.earlierReportsFor
 import com.thesis.mobile.ui.screens.report.otherNamesFor
+import kotlinx.coroutines.delay
 import org.junit.Test
 
 /**
@@ -218,6 +224,25 @@ class ReportRenders {
     @Test fun generationReady() { renderScreen("report-generation-ready", settleMs = 3_000) { Generation("complete") } }
 
     @Test fun generationFailed() { renderScreen("report-generation-failed") { Generation("failed") } }
+
+    /** The build is ready while the screen is open: the globe's light gathers, then the ring is engraved, then the T. */
+    @Test
+    fun generationBecomesTheSeal() {
+        for (ms in listOf(1_000L, 1_500L, 2_000L, 3_500L)) {
+            renderScreen("report-generation-seal-$ms", settleMs = ms, frameMs = 50, themes = listOf(PreviewTheme.DARK)) {
+                var status by remember { mutableStateOf("running") }
+                LaunchedEffect(Unit) {
+                    delay(600)
+                    status = "complete"
+                }
+                Generation(status)
+            }
+        }
+    }
+
+    @Test fun generationReducedMotion() {
+        renderScreen("report-generation-reduced", reducedMotion = true, themes = listOf(PreviewTheme.DARK)) { Generation("running") }
+    }
 
     @Test
     fun generationFullPage() {
