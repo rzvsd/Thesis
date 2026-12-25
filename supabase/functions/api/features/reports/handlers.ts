@@ -130,7 +130,7 @@ export function reportsHandlers(deps: ReportsDeps = pgReportsDeps) {
     if (blocked) return blocked;
     const reportId = ctx.params.id;
     const existing = await deps.getReportNote(reportId, ctx.auth.userId!);
-    if (!existing) return apiError(404, "note_not_found", "No note is saved for this report.");
+    if (!existing) return apiError(404, "note_not_found", "There is no note for this Deep Dive.");
     return json({ data: { report_id: reportId, content: existing.content, updated_at: existing.updatedAt } });
   };
 

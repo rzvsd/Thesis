@@ -96,9 +96,9 @@ export async function dispatchWeeklyDigest(
         ? `${countCompanies(upcoming.length)} ${
           upcoming.length === 1 ? "shows its" : "show their"
         } results in the next ${lookaheadDays} days.`
-        : `${
-          watchlist.length === 1 ? "It shows no" : "None of them shows"
-        } results in the next ${lookaheadDays} days.`,
+        : `Thesis knows of no results day for ${
+          watchlist.length === 1 ? "it" : "them"
+        } in the next ${lookaheadDays} days.`,
     ].filter((part) => part !== "");
     const reasonText = "Your weekly summary of the companies you follow.";
 

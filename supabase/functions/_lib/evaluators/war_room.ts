@@ -311,7 +311,9 @@ export async function dispatchEarningsWarRoom(
           warRoomId: room.id,
           phase: "pre",
           eventType: "prepared",
-          reasonText: `${ticker} shows its results on ${dayWords(lead.eventDate)}. This page is ready.`,
+          reasonText: `${ticker} shows its results on ${dayWords(lead.eventDate)}${
+            e.timing === "estimated" ? " (the date is an estimate)" : ""
+          }.`,
           sourceRefs: [{
             kind: "calendar_event",
             ref_id: lead.id,
@@ -423,7 +425,7 @@ export async function dispatchEarningsWarRoom(
         reasonText: cadence.transitioned
           ? `Thesis now checks the sources every ${updated.currentCadenceMin} minutes, not every ${room.currentCadenceMin}.`
           : cycle.status === "success"
-          ? "Thesis checked the sources."
+          ? `Today is the results day of ${room.ticker}.`
           : "Some sources did not answer. Thesis tries again at the next check.",
         sourceRefs: [{
           kind: "live_cycle_metrics",
@@ -518,7 +520,7 @@ export async function dispatchEarningsWarRoom(
           triggerKey,
           outcome: "skipped",
           reasonCode: "war_room_post_recheck",
-          reasonText: "The results day is over. This warning line is checked again with the new Deep Dive.",
+          reasonText: "This warning line is checked again with the Deep Dive made for the results day.",
           createdAt: now,
           updatedAt: now,
         });
@@ -534,12 +536,12 @@ export async function dispatchEarningsWarRoom(
           materialEventsCount: 0,
           unreviewedEventsCount: 0,
           killSwitchTriggeredAt: undefined,
-          freshnessReason: "The results day is over and a new Deep Dive is being made.",
+          freshnessReason: "A new Deep Dive is being made for the results day.",
           updatedAt: now,
         });
       }
 
-      const reasonText = `The results day of ${room.ticker} is over. A new Deep Dive is being made.`;
+      const reasonText = `A new Deep Dive on ${room.ticker} is being made for its results day.`;
       const data = {
         ticker: room.ticker,
         war_room_id: room.id,

@@ -1,3 +1,4 @@
+import { assertNewWords } from "../testing/old_words.ts";
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
 import { type CompanyDeps, newestReportFiledAt, readCompany } from "./company.ts";
@@ -353,6 +354,8 @@ Deno.test("sweep: followers hear of a new filing once; not those who followed la
   assertEquals(t.store.alerts.length, 1);
   assertEquals(t.store.alerts[0].context.ticker, "AAPL");
   assertEquals(t.store.alerts[0].deliveryState, "sent");
+  const { title, body, reasonText } = t.store.alerts[0];
+  assertNewWords([title, body, reasonText], "the alert about a new filing");
   assertEquals(t.checked, ["AAPL"]);
   // The November annual report is too old to alert, and a second sweep repeats nothing.
   t.advance(3 * HOUR);

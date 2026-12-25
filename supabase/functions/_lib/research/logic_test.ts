@@ -1,4 +1,5 @@
 // Unit tests for the copied logic: what-if DCF, scenario stress scoring and the row mappers.
+import { assertNewWords } from "../testing/old_words.ts";
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import { mapCalendarEvent, mapFearGreedSnapshot, mapNameRelationship, mapWarRoomRecord } from "./rows.ts";
 import { runScenarioStressEvaluation, scenarioStressImpactLevelFromScore } from "./scenario_stress.ts";
@@ -28,6 +29,7 @@ Deno.test("what-if keeps the base, drops beta and rescales the fair value", () =
   assert(res.scenario.fair_value_mid! < 100);
   assertEquals(res.scenario.assumptions.wacc, 0.1);
   assertEquals(res.omissions.map((o) => o.omission_code), ["market_beta_omitted", "legacy_beta_ignored"]);
+  assertNewWords(res.omissions.map((o) => o.omission_text), "what a what-if leaves out");
   // Same assumptions give the same value.
   assertEquals(computeScenarioResponse("r1", valuation, {}).scenario.fair_value_mid, 100);
 });

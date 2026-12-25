@@ -19,23 +19,21 @@ function buildScenarioInputOmissions(valuation: ValuationBlock): ScenarioInputOm
   const omissions: ScenarioInputOmission[] = [
     {
       omission_code: "market_beta_omitted",
-      omission_text: "Phase 6 deterministic scenarios do not use market beta or correlation inputs.",
+      omission_text: "This does not count how much the share moves with the market.",
       affects_fields: ["assumptions.beta", "assumptions.correlation_matrix"],
     },
   ];
   if (!isFiniteNumber(valuation.spot_price)) {
     omissions.push({
       omission_code: "spot_reference_unavailable",
-      omission_text:
-        "Spot reference is unavailable in this report, so implied upside is omitted in scenario output.",
+      omission_text: "This Deep Dive has no share price, so Thesis cannot compare the result with it.",
       affects_fields: ["spot_price", "implied_upside_pct"],
     });
   }
   if (isFiniteNumber(valuation.assumptions.beta)) {
     omissions.push({
       omission_code: "legacy_beta_ignored",
-      omission_text:
-        "A legacy beta value exists on this report and is ignored by the Phase 6 deterministic scenario model.",
+      omission_text: "This Deep Dive has an old number for that. It is not used here.",
       affects_fields: ["assumptions.beta"],
     });
   }
@@ -86,7 +84,7 @@ export function computeScenarioResponse(
         implied_upside_pct: undefined,
         assumptions: scenarioAssumptions,
         degraded_reason: valuation.degraded_reason ??
-          "Base valuation fair value is unavailable for scenario recomputation.",
+          "This Deep Dive has no company value to start from.",
         omissions,
       },
       omissions,

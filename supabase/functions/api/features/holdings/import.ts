@@ -4,6 +4,7 @@ import { registrySymbol, TICKER_PATTERN } from "../../../_lib/store/tickers.ts";
 import { parseAmount, parseHoldingsCsv } from "../../../_lib/store/holdings_csv.ts";
 import { nameLimitMessage, watchlistLimitForTier } from "../../../_lib/store/profile_limits.ts";
 import type { HoldingsDeps } from "./index.ts";
+import { unknownTicker } from "../../../_lib/words.ts";
 
 export interface RowError {
   line: number;
@@ -99,7 +100,7 @@ export async function importHoldingsCsv(
         line,
         ticker,
         error: "ticker_not_found",
-        error_message: "Ticker not found in supported NYSE/NASDAQ universe.",
+        error_message: unknownTicker,
       });
       continue;
     }
@@ -110,7 +111,9 @@ export async function importHoldingsCsv(
           line,
           ticker,
           error: "name_limit_reached",
-          error_message: `${nameLimitMessage(tier, nameLimit, "Name")} Holdings must be followed names.`,
+          error_message: `${
+            nameLimitMessage(tier, nameLimit, "Name")
+          } Thesis can only import companies you follow.`,
         });
         continue;
       }

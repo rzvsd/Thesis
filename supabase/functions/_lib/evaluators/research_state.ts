@@ -106,7 +106,7 @@ function buildDelta(input: {
     return d(
       "unchanged",
       "New on your list",
-      `${t} is new on your list. From now on you see here what changes.`,
+      `From now on you see here what changes at ${t}.`,
     );
   }
   if (
@@ -116,7 +116,7 @@ function buildDelta(input: {
     return d(
       "thesis_freshness_changed",
       "How recent the Deep Dive is",
-      `${t}: the Deep Dive is now ${freshnessWord(input.snapshot.freshnessState)}. It was ${
+      `The ${t} Deep Dive is now ${freshnessWord(input.snapshot.freshnessState)}. It was ${
         freshnessWord(input.previous.freshness_state)
       }.`,
     );
@@ -124,13 +124,13 @@ function buildDelta(input: {
   if (input.calendarEvents.length > 0 || input.newCanonicalEvents > 0) {
     return input.calendarEvents.length > 0
       ? d("new_event", "Results are coming", `${t} shows its results in the next 7 days.`)
-      : d("new_event", "Something new", `${t} has published something new.`);
+      : d("new_event", "Something new", `There is something new about ${t}.`);
   }
   if (input.pulse?.macro_news && input.pulse.macro_news.state !== "calm") {
     return d(
       "macro_context_changed",
-      "Big news in the markets",
-      `${t} has nothing new itself, but there is big news in the markets.`,
+      "News in the markets",
+      `${t} has nothing new itself, but there is news in the markets.`,
     );
   }
   if (input.omissions.length !== input.previous.omissions.length) {
@@ -349,7 +349,7 @@ export async function refreshResearchState(
           : `${ticker} has no Deep Dive yet, so Thesis can say little about it.`,
         what_to_watch: calendarEvents.length > 0
           ? `${ticker} shows its results in the next 7 days.`
-          : `${ticker} has no results day in the next 7 days.`,
+          : `Thesis knows of no results day for ${ticker} in the next 7 days.`,
         evidence_refs: evidenceRefs,
         omissions: tickerOmissions,
       });

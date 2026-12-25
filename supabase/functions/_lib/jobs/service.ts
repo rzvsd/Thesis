@@ -10,6 +10,7 @@ import type { JobsStore } from "./store.ts";
 import { attachReportCopy, pollJob, settleFollowers } from "./follow.ts";
 import { dispatchJob, type SweepDeps } from "./sweeper.ts";
 import type { AnalysisReport, AnalysisRequest, JobRecord, JobStatusResponse, ReportRecord } from "./types.ts";
+import { unknownTicker } from "../words.ts";
 
 // The side effects of a stored report. Implemented in effects/ (see wiring.ts); faked in tests.
 export interface CompletionEffects {
@@ -193,7 +194,7 @@ export async function createDeepDiveJob(
     return apiError(422, "validation_failed", "ticker must be a valid US symbol.");
   }
   if (!(await deps.store.isSupportedTicker(ticker))) {
-    return apiError(404, "ticker_not_found", "Ticker not found in supported NYSE/NASDAQ universe.");
+    return apiError(404, "ticker_not_found", unknownTicker);
   }
 
   const now = (deps.now ?? (() => new Date()))();
@@ -422,11 +423,11 @@ async function reuseReport(
     });
     if (result.kind === "artifact_missing") {
       await deps.store.markJobFailed(reuseJob.id, stamp(deps), "Reusable report artifact missing.");
-      return apiError(404, "report_not_found", "Reusable report artifact missing.");
+      return apiError(404, "report_not_found", "Thesis could not open this Deep Dive. Try again.");
     }
     if (result.kind === "lost") {
       await deps.store.markJobFailed(reuseJob.id, stamp(deps), "Failed to attach reusable report.");
-      return apiError(500, "internal_error", "Failed to attach reusable report.");
+      return apiError(500, "internal_error", "Thesis could not open this Deep Dive. Try again.");
     }
     logInfo("Deep dive report reused", {
       user_id: userId,
@@ -438,7 +439,7 @@ async function reuseReport(
     const message = err instanceof Error ? err.message : "Reusable report handling failed";
     await deps.store.markJobFailed(reuseJob.id, stamp(deps), message);
     logError("Reuse failed", { job_id: reuseJob.id });
-    return apiError(500, "internal_error", "Failed to attach reusable report.");
+    return apiError(500, "internal_error", "Thesis could not open this Deep Dive. Try again.");
   }
 }
 

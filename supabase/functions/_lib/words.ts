@@ -1,20 +1,27 @@
 // The app's words for the texts the server writes: alerts, emails and the Morning markets PDF. The word list is
 // docs/app-redesign/WORDS.md; the app's own copy is ui/copy/Words.kt and ui/copy/NamesCopy.kt. Change both together.
 
-/** Why a thesis has the state it has. The same sentences as `Words.thesisStateMeans` and `NamesCopy.REASON_*`. */
+/**
+ * Why a thesis has the state it has. The same sentences as `Words.thesisStateMeans` and `NamesCopy.REASON_*`, and two
+ * for a state that comes from the Deep Dive's own view, when nothing says it was different before.
+ */
 export const storyReason = {
   holdsUp: "The latest numbers still support the story.",
   stronger: "The latest numbers support the story better than before.",
   weaker: "The latest numbers support the story less than before.",
+  positive: "The latest Deep Dive is positive about this company.",
+  negative: "The latest Deep Dive is negative about this company.",
   bothWays: "Some facts support the story and some speak against it.",
   tooThin: "The Deep Dive is too old or has too little to go on.",
 } as const;
 
 /** The same news about one company, for an alert that has no room for a second line. */
-export const weakerStory = (ticker: string): string =>
-  `The latest numbers support the ${ticker} story less than before.`;
+export const weakerStory = (ticker: string): string => `The latest facts speak against the ${ticker} story.`;
 export const unclearStory = (ticker: string): string =>
   `It is not clear if the ${ticker} story still holds up.`;
+
+/** What the person reads when a ticker is not in the list of companies. */
+export const unknownTicker = "Thesis does not know this ticker. It covers companies on NYSE and NASDAQ.";
 
 /** "1 company", "3 companies". */
 export const countCompanies = (n: number): string => n === 1 ? "1 company" : `${n} companies`;

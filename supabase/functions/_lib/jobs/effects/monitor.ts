@@ -172,7 +172,9 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
     driftSummary.includes("risk") ||
     report.signal?.value === "negative"
   ) {
-    return { state: "weakened", reason: storyReason.weaker, score };
+    // Only a negative view, and nothing that says it was better before: say just that.
+    const drifted = /weaken|deteriorat|risk/.test(driftSummary);
+    return { state: "weakened", reason: drifted ? storyReason.weaker : storyReason.negative, score };
   }
 
   if (driftSummary.includes("improv") || driftSummary.includes("strengthen")) {
@@ -186,7 +188,7 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
   if (report.signal?.value === "positive" && !driftUnavailable) {
     return {
       state: "improved",
-      reason: storyReason.stronger,
+      reason: storyReason.positive,
       score,
     };
   }

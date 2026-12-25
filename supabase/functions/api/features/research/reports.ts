@@ -151,12 +151,12 @@ export function reportScenarioHandler(deps: ResearchDeps) {
     const report = await readDeepDiveArtifact(deps, reportMetadata);
     if (!report) return reportNotFound("The file of this Deep Dive is missing.");
     if (report.type !== "deep_dive") {
-      return invalid("Scenario requests are only supported for Deep Dive reports.");
+      return invalid("This works only with a Deep Dive.");
     }
     if (!report.valuation) {
       return json({
         error: "scenario_unavailable",
-        error_message: "Valuation block is required for scenario analysis.",
+        error_message: "This Deep Dive has no company value to test.",
       }, 422);
     }
 

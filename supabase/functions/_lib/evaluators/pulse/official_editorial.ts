@@ -319,10 +319,14 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
   }));
   const [report] = input.headlineItems ?? [];
   if (report) {
+    // Our own SEC headlines already say who published what: "Apple Inc. published its quarterly report (10-Q)".
+    const headline = report.headline.replace(/[.\s]+$/, "");
     what.push({
       kind: "context",
       title: "New from official sources",
-      body: `${report.source_name} published: ${report.headline.replace(/[.\s]+$/, "")}.`,
+      body: report.source_name === "SEC EDGAR"
+        ? `${headline}.`
+        : `${report.source_name} published: ${headline}.`,
       freshness_state: "new",
       importance: "medium",
       evidence: report.evidence,

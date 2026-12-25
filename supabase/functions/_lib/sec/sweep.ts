@@ -129,9 +129,9 @@ async function alertFollowers(
         notificationType: "filing_change",
         route: "names",
         title: `${ticker}: ${filing.title}`,
-        body: `${companyName} filed this with the SEC. Tap to see the company.`,
+        body: `New from ${companyName}. Open the company to read it.`,
         reasonCode: "new_filing",
-        reasonText: `You follow ${ticker}.`,
+        reasonText: "You get this when a company you follow publishes a report or company news.",
         pushData: { ...data, deep_link: `thesis://name/${ticker}` },
         ledgerData: data,
       });

@@ -15,6 +15,7 @@ import {
 } from "../../../_lib/store/holdings.ts";
 import { bucketOf, generalLimit, type Limiter, readJsonBody, validationFailed } from "../user/http.ts";
 import { importHoldingsCsv } from "./import.ts";
+import { unknownTicker } from "../../../_lib/words.ts";
 
 export interface HoldingsDeps {
   limit: Limiter;
@@ -67,7 +68,7 @@ export function holdingsRoutes(deps: HoldingsDeps = pgHoldingsDeps): Route[] {
     const ticker = normalizeTicker(body.ticker);
     if (!ticker) return validationFailed(BAD_TICKER);
     if (!(await deps.isSupported(ticker))) {
-      return apiError(404, "ticker_not_found", "Ticker not found in supported NYSE/NASDAQ universe.");
+      return apiError(404, "ticker_not_found", unknownTicker);
     }
     if (badAmount(body.quantity)) {
       return validationFailed("quantity must be a non-negative number when provided.");

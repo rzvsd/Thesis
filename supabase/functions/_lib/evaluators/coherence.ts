@@ -5,6 +5,7 @@
 import { logError, logInfo } from "../../_shared/log.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
+import { dayWords } from "./pulse/official_editorial.ts";
 import { type EvalMeta, type EvalResult, ok, validation } from "./result.ts";
 import type {
   ConvictionEvidenceRef,
@@ -121,8 +122,8 @@ export function buildCoherenceFindings(entries: ConvictionJournalEntryRecord[]):
   if (busiest && busiest[1] >= 3) {
     findings.push({
       finding_type: "mismatch",
-      title: "A lot happened at one company",
-      summary: `${busiest[1]} things happened at ${
+      title: "One company got most of your attention",
+      summary: `Your timeline has ${busiest[1]} entries on ${
         busiest[0]
       }. Check if it deserves that much of your attention.`,
       tickers: [busiest[0]],
@@ -156,6 +157,7 @@ export async function evaluateCoherence(
   const startMs = Date.parse(`${periodStart}T00:00:00.000Z`);
   const endMs = Date.parse(`${periodEnd}T23:59:59.999Z`);
   const generatedAt = deps.now().toISOString();
+  const month = dayWords(periodStart.slice(0, 7));
   let evaluatedUsers = 0;
   let generated = 0;
   let degraded = 0;
@@ -179,7 +181,7 @@ export async function evaluateCoherence(
         periodEnd,
         insightType: "monthly_coherence",
         status,
-        title: findings.length > 0 ? "What stood out this month" : "Nothing unusual this month",
+        title: findings.length > 0 ? `What stood out in ${month}` : `Nothing unusual in ${month}`,
         summary: findings.length > 0
           ? findings.length === 1
             ? "1 thing needs a quick look."

@@ -88,7 +88,7 @@ Deno.test("computeMonitorFreshness: recent kill-switch trigger wins", () => {
 Deno.test("summarizeMonitorState covers each state", () => {
   assertEquals(summarizeMonitorState(deepDiveFixture({ generated_at: asOf }), asOf), {
     state: "improved",
-    reason: "The latest numbers support the story better than before.",
+    reason: "The latest Deep Dive is positive about this company.",
     score: 0.7,
   });
   assertEquals(
@@ -113,17 +113,23 @@ Deno.test("summarizeMonitorState covers each state", () => {
       score: 1,
     },
   );
-  assertEquals(
-    summarizeMonitorState(
-      deepDiveFixture({
-        generated_at: asOf,
-        signal: { value: "neutral" },
-        trust_metadata: { thesis_drift: { summary: "Margins Weakened" } },
-      }),
-      asOf,
-    ).state,
-    "weakened",
+  const drifted = summarizeMonitorState(
+    deepDiveFixture({
+      generated_at: asOf,
+      signal: { value: "neutral" },
+      trust_metadata: { thesis_drift: { summary: "Margins Weakened" } },
+    }),
+    asOf,
   );
+  assertEquals(drifted.state, "weakened");
+  assertEquals(drifted.reason, "The latest numbers support the story less than before.");
+  // A first Deep Dive that is negative has nothing before it: the sentence must not say "than before".
+  const negative = summarizeMonitorState(
+    deepDiveFixture({ generated_at: asOf, signal: { value: "negative" }, trust_metadata: {} }),
+    asOf,
+  );
+  assertEquals(negative.state, "weakened");
+  assertEquals(negative.reason, "The latest Deep Dive is negative about this company.");
   assertEquals(
     summarizeMonitorState(
       deepDiveFixture({

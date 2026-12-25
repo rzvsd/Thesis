@@ -119,7 +119,7 @@ export function filingAlertEmailText(
   unsubscribeUrl: string | undefined,
   isPro: boolean,
 ): string {
-  const lines = [`${change.title} (${periodWords(change.period)}).`, ""];
+  const lines = [`${change.title} for ${periodWords(change.period)}.`, ""];
   if (change.changes.length > 0 && isPro) {
     lines.push("What changed:", ...change.changes.map((item) => `- ${item}`), "");
   } else if (change.changes.length > 0) {

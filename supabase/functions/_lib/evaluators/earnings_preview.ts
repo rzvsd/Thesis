@@ -108,7 +108,7 @@ export async function dispatchEarningsPreview(
       notificationType: "earnings_preview",
       route,
       title: notificationTitle("earnings_preview", lead),
-      body: `${reasonText} Read the Deep Dive before that day.`,
+      body: `${reasonText} Open Thesis to read or make a Deep Dive before that day.`,
       reasonCode: "earnings_preview_due",
       reasonText,
       pushData: {
