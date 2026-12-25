@@ -99,7 +99,7 @@ import kotlin.math.roundToInt
  */
 
 /** Entrance of sheet / panel content: fade + [ThesisMotion.EnterOffset] rise over `Enter`. Instant when reduced. */
-private fun Modifier.enterRise(): Modifier = composed {
+internal fun Modifier.enterRise(): Modifier = composed {
     val reduced = LocalReducedMotion.current
     val progress = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduced) progress.animateTo(1f, ThesisMotion.enter()) }

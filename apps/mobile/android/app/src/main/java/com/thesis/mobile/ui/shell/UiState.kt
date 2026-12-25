@@ -35,6 +35,7 @@ import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.DeepDiveOffer
+import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.today.TodayMemory
 
@@ -78,6 +79,8 @@ data class UiState(
     val deepDiveError: String? = null,
     /** The build asked for has to be bought first: its `DeepDiveRunning` entry shows this offer. Null while sales are off. */
     val deepDiveOffer: DeepDiveOffer? = null,
+    /** What that offer says about the company; kept by ticker, null until the server has answered. */
+    val deepDiveOfferPreview: OfferPreview? = null,
     val reportNote: ReportNoteView? = null,
     val reportNoteDraft: String = "",
     val isSavingNote: Boolean = false,

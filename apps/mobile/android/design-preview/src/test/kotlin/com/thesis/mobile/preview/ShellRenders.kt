@@ -21,6 +21,7 @@ import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferNotice
+import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.ThesisShell
@@ -49,11 +50,12 @@ class ShellRenders {
         widthDp: Int = PhoneSpec.WIDTH_DP,
         heightDp: Int = PhoneSpec.HEIGHT_DP,
         snackbar: String? = null,
-        snackbarAction: String? = null
+        snackbarAction: String? = null,
+        settleMs: Long = 1_500
     ) {
         // Per rendered scene (one per theme): the message on the host at the last composition before the capture.
         val onHost = mutableListOf<String?>()
-        val files = renderScreen(name, widthDp = widthDp, heightDp = heightDp) {
+        val files = renderScreen(name, widthDp = widthDp, heightDp = heightDp, settleMs = settleMs) {
             val density = LocalDensity.current
             val host = remember { SnackbarHostState() }
             if (snackbar != null) {
@@ -96,21 +98,30 @@ class ShellRenders {
      * Should one still show, it says the build is no longer running, with a retry, rather than an endless spinner.
      */
     /** The offer to buy a Deep Dive in the place of its build (DECISIONS D9), at every step that looks different. */
-    private fun offer(name: String, offer: DeepDiveOffer, fontScale: Float = 1f, heightDp: Int = PhoneSpec.HEIGHT_DP) = shell(
+    private fun offer(
+        name: String,
+        offer: DeepDiveOffer,
+        preview: OfferPreview? = DeepDiveOfferTest.MICROSOFT,
+        fontScale: Float = 1f,
+        heightDp: Int = PhoneSpec.HEIGHT_DP
+    ) = shell(
         name, ShellTab.Research, push = Destination.DeepDiveRunning(offer.ticker),
-        state = ShellFixtures.state.copy(deepDiveOffer = offer), fontScale = fontScale, heightDp = heightDp
+        state = ShellFixtures.state.copy(deepDiveOffer = offer, deepDiveOfferPreview = preview),
+        fontScale = fontScale, heightDp = heightDp, settleMs = 1_700 // all four lamps are on
     )
 
-    @Test fun deepDiveOffer() = offer("shell-deep-dive-offer", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"))
-    @Test fun deepDiveOfferLong() =
-        offer("shell-deep-dive-offer-long", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"), heightDp = 1900)
-    @Test fun deepDiveOfferFailed() = offer(
-        "shell-deep-dive-offer-failed", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99", OfferNotice.PaymentFailed)
-    )
+    private val forSale = DeepDiveOffer("MSFT", OfferStep.ForSale, DeepDiveOfferTest.PRICE)
+
+    @Test fun deepDiveOffer() = offer("shell-deep-dive-offer", forSale)
+    @Test fun deepDiveOfferQuiet() =
+        offer("shell-deep-dive-offer-quiet", forSale, DeepDiveOfferTest.MICROSOFT.copy(failed = 0, unknown = 1))
+    @Test fun deepDiveOfferNoPreview() = offer("shell-deep-dive-offer-no-preview", forSale, preview = null)
+    @Test fun deepDiveOfferFailed() =
+        offer("shell-deep-dive-offer-failed", forSale.copy(notice = OfferNotice.PaymentFailed))
     @Test fun deepDiveOfferUnconfirmed() =
         offer("shell-deep-dive-offer-unconfirmed", DeepDiveOffer("MSFT", OfferStep.Unconfirmed))
-    @Test fun deepDiveOfferLargeText() =
-        offer("shell-deep-dive-offer-2x", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"), fontScale = 2f)
+    @Test fun deepDiveOfferShort() = offer("shell-deep-dive-offer-short", forSale, heightDp = 640)
+    @Test fun deepDiveOfferLargeText() = offer("shell-deep-dive-offer-2x", forSale, fontScale = 2f)
 
     @Test fun deepDiveRunningEnded() = shell(
         "shell-research-running-ended", ShellTab.Research, push = Destination.DeepDiveRunning("AAPL")

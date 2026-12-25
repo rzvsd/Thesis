@@ -229,6 +229,10 @@ Razvan's words: "price = 9.99 per deep dive of company (not per year)". **Built,
 - **The app follows the server.** It shows no price and does not contact Google Play until `POST /jobs` answers 402
   `payment_required`. Then the build's screen becomes the offer, with Google's own price on the button
   (`ui/shell/DeepDiveCheckout.kt`, `data/PlayBilling.kt`). There is no second switch in the app.
+- **The buying screen is four warning lights** (Razvan, 2026-12-25: "C only is amazing"). `GET /v1/purchases/deep-dive/:ticker`
+  counts, with the report's own rules, how many of its four tests fail, and gives three of the company's numbers. The screen
+  says how many lights are on, never which test: a red light's place in the row means nothing. It promises only what the
+  report has, and sells without the preview too (`ui/screens/DeepDiveOfferScreen.kt`, `WarningLights.kt`).
 - **Nobody pays twice.** The app never consumes a purchase, the server does. One that is not confirmed yet is sent again
   the next time the app opens, and its screen only offers "Check again".
 - **A new filing makes an old report old.** Before a stored report is handed out, the api compares its date with the newest

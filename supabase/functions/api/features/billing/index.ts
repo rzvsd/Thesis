@@ -2,6 +2,7 @@
 //   POST /v1/webhooks/revenuecat  RevenueCat webhook. Secret in the Authorization header (REVENUECAT_WEBHOOK_SECRET).
 //   POST /v1/user/sync-tier       App asks for a fresh tier; reads the RevenueCat REST API (read only).
 //   POST /v1/purchases/deep-dive  One paid Deep Dive (deep_dive.ts).
+//   GET  /v1/purchases/deep-dive/:ticker  What the buying screen says about a company.
 // No route here can take money or create a plan: purchases happen in Google Play.
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { apiError, json } from "../../../_shared/http.ts";

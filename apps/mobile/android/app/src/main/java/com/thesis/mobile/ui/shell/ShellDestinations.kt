@@ -206,6 +206,7 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             if (offer != null) {
                 DeepDiveOfferScreen(
                     offer = offer,
+                    preview = state.deepDiveOfferPreview?.takeIf { it.ticker == offer.ticker },
                     padding = padding,
                     onBuy = { platform.buyDeepDive(offer.ticker) },
                     onCheckAgain = { actions.onRefreshDeepDiveOffer(offer.ticker) }

@@ -43,6 +43,7 @@ import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.model.ReportViewMapper
 import com.thesis.mobile.model.WarRoomViewMapper
 import com.thesis.mobile.ui.copy.ProductCopy
+import com.thesis.mobile.ui.shell.OfferPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -241,6 +242,26 @@ class ProductApiClient {
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("ticker", ticker)
             parseJobStatus(requestJson(baseUrl, "POST", "/jobs", accessToken = accessToken, body = body))
+        }
+
+    /** What the buying screen says about [ticker]. */
+    suspend fun getDeepDiveOfferPreview(baseUrl: String, accessToken: String, ticker: String): OfferPreview =
+        withContext(Dispatchers.IO) {
+            val path = "/v1/purchases/deep-dive/${urlEncode(ticker)}"
+            val data = requestJson(baseUrl, "GET", path, accessToken = accessToken).getJSONObject("data")
+            val tests = data.getJSONObject("tests")
+            val before = data.optJSONObject("sales_before")
+            OfferPreview(
+                ticker = data.getString("ticker"),
+                company = data.getString("company"),
+                failed = tests.getInt("on"),
+                unknown = tests.getInt("unknown"),
+                currency = data.getString("currency"),
+                sales = data.optDouble("sales").takeIf { it.isFinite() },
+                profitPer100 = data.optDouble("profit_per_100").takeIf { it.isFinite() }?.toInt(),
+                salesBefore = before?.getDouble("value"),
+                salesBeforeYears = before?.getInt("years")
+            )
         }
 
     /** Hands a Google Play purchase to the server: true when it is paid, false while Google waits for the money. */

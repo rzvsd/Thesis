@@ -226,7 +226,7 @@ private fun GenerationContent(
 
 /** "What this report will contain": the 13 chapter names, muted, numbered as the page's chapter kickers. */
 @Composable
-internal fun ChapterList(modifier: Modifier = Modifier) {
+private fun ChapterList(modifier: Modifier = Modifier) {
     val p = LocalThesisPalette.current
     Column(modifier) {
         SectionHeader(kicker = ReportCopy.CONTENTS_KICKER, headline = ReportCopy.CONTENTS_HEADLINE)

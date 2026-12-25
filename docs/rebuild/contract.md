@@ -230,6 +230,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 |---|---|---|---|---|---|---|---|
 | POST | /v1/user/sync-tier | app | user JWT | write | yes | M4 | Closest milestone is M4 (RevenueCat). Calls the RevenueCat REST API per request. 403 `forbidden` if `revenuecat_app_user_id` is not bound to this user. 503 `sync_unavailable`. 404. Returns the updated profile. Until M4, the rebuild could return the stored profile unchanged. |
 | POST | /v1/purchases/deep-dive | app | user JWT | write | yes | M4 | `{ticker, purchase_token}` of a Google Play purchase (D9). 200 `{data:{ticker, status:"paid"}}`, safe to repeat. 202 `status:"pending"`. 402 `purchase_not_valid`. 409 `purchase_mismatch` (another ID or company). 422. 503 `sales_closed` or `purchase_check_unavailable`. |
+| GET | /v1/purchases/deep-dive/:ticker | app | user JWT | general | yes | M4 | What the buying screen says (D9): 200 `{data:{ticker, company, tests:{on, unknown}, currency, sales, profit_per_100, sales_before:{years, value}}}`; numbers the filings do not have are null. Never says which of the report's four tests failed. 404 `no_numbers`. 422. 503 `sales_closed` or `sec_unavailable`. |
 | POST | /v1/webhooks/revenuecat | webhook | webhook secret (`Authorization` header) | write | no | M4 | 401 for a bad secret. 422 for a bad payload. **202 `{status:"ignored", reason:"user_not_found"}`** for an unknown user. 200 `{status:"ok"}`. |
 
 ### Email and unsubscribe

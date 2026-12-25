@@ -43,6 +43,27 @@ data class DeepDiveOffer(
     val notice: OfferNotice? = null
 )
 
+/**
+ * What the offer says about the company (`GET /v1/purchases/deep-dive/:ticker`), counted by the report's own rules:
+ * [failed] of its four tests fail and [unknown] of them have no numbers. A number that is not reported is null.
+ */
+data class OfferPreview(
+    val ticker: String,
+    val company: String,
+    val failed: Int,
+    val unknown: Int,
+    val currency: String,
+    val sales: Double?,
+    /** Net profit out of every 100 of sales; below zero for a loss. */
+    val profitPer100: Int?,
+    val salesBefore: Double?,
+    val salesBeforeYears: Int?
+) {
+    companion object {
+        const val TESTS = 4
+    }
+}
+
 /** Why the last try did not end in a Deep Dive. */
 enum class OfferNotice { Offline, NoGooglePlay, PaymentFailed, EarlierPaymentOpen, OtherCode }
 
