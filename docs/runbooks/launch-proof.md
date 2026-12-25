@@ -31,7 +31,7 @@ Before you commit: remove access tokens, passwords, full email addresses and dev
 | Host `.env` complete | section 2 | Every "required" row has a value |
 | Firebase admin key on host | `ls <PROD_REPO_DIR>/secrets/firebase-admin.json` | File exists |
 | Public HTTPS URL to Product API | TLS proxy on or in front of the host (not in this repo) | `curl -fsS https://<api-host>/health` returns `"status":"ok"` |
-| Android release build | `API_BASE_URL_RELEASE`, `RELEASE_API_HOST`, `RELEASE_CERT_PIN_PRIMARY`, `RELEASE_CERT_PIN_BACKUP`, `REVENUECAT_PUBLIC_ANDROID_KEY` set as Gradle properties; `app/google-services.json` present | `bundleRelease` succeeds and the AAB is on the Play internal or closed testing track |
+| Android release build | Run the workflow `play-release` on `main` (secrets listed in the file) | The run is green and the AAB is on the Play internal or closed testing track |
 
 ## 2. Host `.env` (in `PROD_REPO_DIR`)
 

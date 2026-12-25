@@ -1,0 +1,102 @@
+name: play-release
+
+# Builds the signed app bundle (.aab) for Google Play. Started by hand only, from `main`. It publishes nothing: the
+# owner downloads the file from the run and uploads it in the Play Console. Needs the owner's review (AGENTS rule 7).
+# Secret: GOOGLE_SERVICES_JSON (as in rebuild-test-apk.yml). Without it the build stops: a store app needs push.
+# Secrets: PLAY_UPLOAD_KEYSTORE_BASE64, PLAY_UPLOAD_STORE_PASSWORD, PLAY_UPLOAD_KEY_ALIAS, PLAY_UPLOAD_KEY_PASSWORD.
+# This is the owner's upload key. It is written to the runner's temp folder and removed at the end. Never commit it.
+# The bundle is signed, but anyone can download run artifacts of a public repository while signed in to GitHub, so it
+# is kept for 1 day only.
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Version people see, for example 1.0.0"
+        required: true
+        type: string
+
+concurrency:
+  group: play-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check the version name
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          if ! printf '%s' "$VERSION_NAME" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Write the version as three numbers, for example 1.0.0"
+            exit 1
+          fi
+          # Google Play needs a higher number for every upload. The run number only goes up.
+          # Gradle reads ORG_GRADLE_PROJECT_x as the project property x.
+          echo "ORG_GRADLE_PROJECT_ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_ANDROID_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: "platform-tools platforms;android-36"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Write Firebase config and upload key
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "${GOOGLE_SERVICES_JSON:-}" ] || [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON or PLAY_UPLOAD_KEYSTORE_BASE64 is not set."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > apps/mobile/android/app/google-services.json
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/upload.keystore"
+
+      - name: Test and build the signed bundle
+        working-directory: apps/mobile/android
+        env:
+          THESIS_UPLOAD_KEYSTORE: ${{ runner.temp }}/upload.keystore
+          THESIS_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          THESIS_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          THESIS_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest bundleRelease --no-daemon --stacktrace \
+            -PAPI_BASE_URL_RELEASE=https://thesis-front-door.razvan-sodoleanu.workers.dev
+
+      - name: Check the signature
+        run: |
+          jarsigner -verify apps/mobile/android/app/build/outputs/bundle/release/app-release.aab | tee /tmp/verify.txt
+          grep -q "jar verified" /tmp/verify.txt
+
+      - name: Remove the upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.keystore"
+
+      - name: Keep the bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: thesis-play-bundle
+          path: |
+            apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+            apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
+          retention-days: 1
+          if-no-files-found: error
