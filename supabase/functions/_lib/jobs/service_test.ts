@@ -600,3 +600,16 @@ Deno.test("overlapping POST /jobs for one user and ticker create one job", async
   assertEquals(ja.job_id, jb.job_id);
   assertEquals(runner.dispatched.length, 1);
 });
+
+Deno.test("a report made before its figures were fixed is built again, one made after is handed out", async () => {
+  const { deps, store, runner } = fakeDeps();
+  for (const u of ["u1", "u2", "u3"]) store.tiers.set(u, "PRO");
+  store.coverage.set("AAPL", "2026-Q3");
+  await runToComplete(deps, "u1", "2026-Q3");
+  const ask = (userId: string) => createDeepDiveJob(deps, { userId, ticker: "AAPL", requestId: "r" });
+  deps.config = { ...deps.config, figuresFixedAt: "2026-11-25T11:00:00Z" };
+  assertEquals((await ask("u2")).status, 200);
+  deps.config = { ...deps.config, figuresFixedAt: "2026-11-25T13:00:00Z" };
+  assertEquals((await ask("u3")).status, 202);
+  assertEquals(runner.dispatched.length, 2);
+});

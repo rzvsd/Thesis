@@ -41,6 +41,8 @@ export interface JobsConfig {
   // a stored report stay open to the whole registry; only a fresh build is limited. "*" allows every ticker.
   // Set from DEEP_DIVE_BUILD_TICKERS (default: every company) in wiring.ts.
   buildTickers: readonly string[];
+  // A report made before this moment is not handed out again: its figures were read from the SEC data wrongly.
+  figuresFixedAt?: string;
 }
 
 export interface JobsDeps extends SweepDeps {
@@ -212,7 +214,9 @@ export async function createDeepDiveJob(
   // ticker_coverage only learns about a new filing from the next Deep Dive, so the SEC is asked before an older one is
   // handed out. A company that may not be built keeps its older report, but it is never sold.
   const filedAt = reusable || paid ? await deps.newestReportFiledAt(ticker) : undefined;
-  if (reusable && isBefore(generatedAt(deps, reusable), filedAt) && (canBuild || priced)) {
+  const stale = reusable &&
+    [filedAt, deps.config.figuresFixedAt].some((since) => isBefore(generatedAt(deps, reusable!), since));
+  if (stale && (canBuild || priced)) {
     reusable = undefined;
   }
 
