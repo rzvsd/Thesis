@@ -47,7 +47,16 @@ class ResearchSetupModelTest {
     fun stressRunsOnEveryFollowedNameUntilThePersonPicks() {
         assertEquals(listOf("AAPL", "LLY"), stressCompanies(ResearchSettings(), listOf("aapl", "LLY", " ")))
         assertEquals(listOf("KO"), stressCompanies(ResearchSettings(stressTickers = listOf("KO")), listOf("AAPL")))
-        assertEquals(ResearchSettings.STRESS_MAX, stressCompanies(ResearchSettings(), (1..30).map { "T$it" }).size)
+        // A run without a pick takes every followed name, so the page shows every one of them.
+        assertEquals(30, stressCompanies(ResearchSettings(), (1..30).map { "T$it" }).size)
+    }
+
+    @Test
+    fun onlyTheWholeFollowedListIsStoredAsEveryName() {
+        val followed = (1..30).map { "T$it" }
+        assertEquals(emptyList<String>(), stressPick(followed.reversed(), followed))
+        assertEquals(followed.take(20), stressPick(followed.take(20), followed))
+        assertEquals(followed + "KO", stressPick(followed + "KO", followed))
     }
 
     @Test

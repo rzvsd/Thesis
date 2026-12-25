@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import com.thesis.mobile.model.ScenarioStressImpactView
 import com.thesis.mobile.model.ScenarioStressRunView
+import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.ScenarioStressTemplateView
 import com.thesis.mobile.ui.charts.kit.ChartCard
 import com.thesis.mobile.ui.charts.kit.RankedBar
@@ -250,12 +251,11 @@ fun ScenarioStressScreen(
         it.run.scenarioId == selectedScenarioId && ((isRunning && revealResults) || failed)
     }
     val rows = remember(shownRun) { shownRun?.let(::stressRows).orEmpty() }
-    // What the run on screen was started with, when it was started here: a later change is said over the results.
-    val setup = selected?.let { shockSize(it, shocks) } to companies
-    var ranWith by remember { mutableStateOf<Pair<Double?, List<String>>?>(null) }
+    // A size or companies changed after the run on screen: said over its results. The run keeps what it was started
+    // with, so this also holds after a visit to the page that picks the companies.
+    val changed = shownRun?.setup?.let { it != ScenarioStressSetup(selected?.let { s -> shockSize(s, shocks) }, companies) } == true
     val runSelected = {
         revealResults = selected != null
-        ranWith = setup
         onRunScenario(selected?.scenarioId)
     }
     var copied by remember(shownRun) { mutableStateOf(false) }
@@ -369,7 +369,7 @@ fun ScenarioStressScreen(
             if (shownRun != null && failed) {
                 InlineBanner(text = ResearchCopy.RUN_STALE, tone = BannerTone.Attention)
                 Spacer(Modifier.height(ThesisSpace.m))
-            } else if (shownRun != null && !isRunning && ranWith != null && ranWith != setup) {
+            } else if (changed && !isRunning) {
                 InlineBanner(text = StressTuneCopy.CHANGED_SINCE_RUN)
                 Spacer(Modifier.height(ThesisSpace.m))
             }

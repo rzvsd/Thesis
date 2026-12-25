@@ -99,7 +99,8 @@ Deno.test("scenario run: chosen companies and size; the summary says the size on
   const usual = await run({ shock: 50 });
   assertEquals([usual.run.total_names, usual.run.summary.includes("You set it")], [4, false]);
 
-  const many = Array.from({ length: 21 }, (_, i) => `A${String.fromCharCode(65 + i)}`);
+  const letter = (n: number) => String.fromCharCode(65 + n);
+  const many = Array.from({ length: 51 }, (_, i) => `A${letter(i % 26)}${letter(Math.floor(i / 26))}`);
   for (
     const bad of [
       { shock: 0 },

@@ -51,6 +51,10 @@ internal fun compareStart(settings: ResearchSettings, history: List<ReportHistor
     settings.compareTickers.takeIf { it.size >= 2 }
         ?: (deepDiveTickers(history) + symbols(watchlist)).distinct().take(ResearchSettings.COMPARE_MAX)
 
-/** The companies Scenario Stress runs on: the person's pick, else every followed name. */
+/** The companies Scenario Stress runs on: the person's pick, else every followed name, as the server does. */
 internal fun stressCompanies(settings: ResearchSettings, watchlist: List<String>): List<String> =
-    settings.stressTickers.ifEmpty { symbols(watchlist).take(ResearchSettings.STRESS_MAX) }
+    settings.stressTickers.ifEmpty { symbols(watchlist) }
+
+/** [picked] as it is stored: exactly the followed names is "all of them" (empty), so a name followed later is in too. */
+internal fun stressPick(picked: List<String>, watchlist: List<String>): List<String> =
+    if (picked.toSet() == symbols(watchlist).toSet()) emptyList() else picked

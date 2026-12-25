@@ -15,7 +15,7 @@ import { normalizeTicker } from "../../../_lib/store/tickers.ts";
 import type { RouteContext } from "../../router.ts";
 
 // Companies one run can be asked for by name.
-const MAX_TICKERS = 20;
+const MAX_TICKERS = 50;
 
 const upgrade = () =>
   json(

@@ -480,8 +480,13 @@ data class ScenarioStressRuleSuggestionView(
 data class ScenarioStressRunView(
     val run: ScenarioStressRunHeaderView,
     val impacts: List<ScenarioStressImpactView> = emptyList(),
-    val ruleSuggestions: List<ScenarioStressRuleSuggestionView> = emptyList()
+    val ruleSuggestions: List<ScenarioStressRuleSuggestionView> = emptyList(),
+    /** What the run was started with on this phone; null for a run opened from elsewhere. */
+    val setup: ScenarioStressSetup? = null
 )
+
+/** The size of the shock (null: the scenario has none) and the companies of a Scenario Stress run. */
+data class ScenarioStressSetup(val size: Double?, val companies: List<String>)
 
 data class DeepDiveReportView(
     val reportId: String,

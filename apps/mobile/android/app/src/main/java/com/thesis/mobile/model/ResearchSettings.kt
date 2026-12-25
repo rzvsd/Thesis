@@ -41,8 +41,8 @@ data class ResearchSettings(
     companion object {
         const val COMPARE_MAX = 5
 
-        /** The server takes at most this many companies in one Scenario Stress run. */
-        const val STRESS_MAX = 20
+        /** The server takes at most this many companies in one Scenario Stress run: as many as a person can follow. */
+        const val STRESS_MAX = 50
         const val DCF_MAX = 50
 
         fun encode(s: ResearchSettings): String = JSONObject().apply {

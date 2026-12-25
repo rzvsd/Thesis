@@ -19,6 +19,7 @@ import com.thesis.mobile.ui.screens.TickerSearch
 import com.thesis.mobile.ui.screens.compareStart
 import com.thesis.mobile.ui.screens.companyOptions
 import com.thesis.mobile.ui.screens.stressCompanies
+import com.thesis.mobile.ui.screens.stressPick
 
 /*
  * The Research tab: its root and the four tools the person can set up (Compare names, Scenario Stress, Macro Stress,
@@ -181,9 +182,7 @@ internal fun ShellContentScope.ResearchSetupEntry(destination: Destination.Resea
                     }
                 }
                 ResearchSetupFor.Stress -> {
-                    // The very names you follow are stored as "all of them", so a name followed later is in too.
-                    val everyName = tickers.toSet() == stressCompanies(settings.copy(stressTickers = emptyList()), state.watchlist).toSet()
-                    actions.onSetResearch(settings.copy(stressTickers = if (everyName) emptyList() else tickers))
+                    actions.onSetResearch(settings.copy(stressTickers = stressPick(tickers, state.watchlist)))
                     navigator.pop()
                 }
             }

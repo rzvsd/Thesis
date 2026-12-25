@@ -45,6 +45,7 @@ import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.ScenarioOverridesView
+import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.SnapshotPoint
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
@@ -72,6 +73,7 @@ import com.thesis.mobile.ui.navigation.RouteAction
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
+import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
@@ -844,6 +846,7 @@ class MainViewModel(
         val settings = state.researchSettings
         val limits = state.scenarioStressTemplates.firstOrNull { it.scenarioId == normalizedId }?.shock
         val size = settings.shocks[normalizedId]?.takeIf { limits != null && it in limits.min..limits.max }
+        val setup = ScenarioStressSetup(size ?: limits?.default, stressCompanies(settings, state.watchlist))
 
         viewModelScope.launch {
             publish(
@@ -865,7 +868,7 @@ class MainViewModel(
                 publish(
                     state.copy(
                         selectedScenarioStressId = normalizedId,
-                        scenarioStressRun = result,
+                        scenarioStressRun = result.copy(setup = setup),
                         scenarioStressRunError = null,
                     )
                 )
