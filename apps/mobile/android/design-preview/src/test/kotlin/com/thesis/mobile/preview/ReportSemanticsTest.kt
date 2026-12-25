@@ -41,6 +41,11 @@ import com.thesis.mobile.ui.components.DockDetent
 import com.thesis.mobile.ui.components.NoteSaveState
 import com.thesis.mobile.ui.copy.ReportCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
+import com.thesis.mobile.ui.screens.ResearchSetupScreen
+import com.thesis.mobile.ui.screens.ResearchSetupFor
+import com.thesis.mobile.ui.copy.ResearchSetupCopy
+import com.thesis.mobile.ui.screens.TickerSearch
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.ui.platform.HapticKind
 import com.thesis.mobile.ui.platform.PreviewHaptics
 import com.thesis.mobile.ui.screens.DeepDiveLoadingScreen
@@ -176,6 +181,26 @@ class ReportSemanticsTest {
         rule.assertAllLaidOutTargetsAtLeast()
         rule.onNodeWithText(ResearchCopy.COMPARE_ACTION).performClick()
         assertEquals(CompareStep.Reports, step)
+    }
+
+    /** The rows that pick companies, on the one page every Compare opens: the panel of a Deep Dive had its own list. */
+    @Test
+    fun comparePickerRowsAreCheckboxes() {
+        var compared: List<String>? = null
+        set {
+            ResearchSetupScreen(
+                use = ResearchSetupFor.Compare, settings = ResearchSettings(), initial = listOf("AAPL"), history = emptyList(),
+                watchlist = listOf("AAPL", "MSFT", "NVDA"), companyNames = emptyMap(), filingPeriods = emptyMap(),
+                search = TickerSearch(emptyList(), null) {}, onDone = { tickers, _ -> compared = tickers }, onBack = {},
+            )
+        }
+        rule.onNodeWithText(ResearchSetupCopy.compare(1)).assertIsNotEnabled()
+        rule.onNodeWithText("MSFT").assertRole(Role.Checkbox).assertIsOff().performClick()
+        rule.onNodeWithText("MSFT").assertIsOn()
+        rule.onNodeWithText("NVDA").performClick()
+        rule.onNodeWithText(ResearchSetupCopy.compare(3)).assertIsEnabled().performClick()
+        assertEquals(listOf("AAPL", "MSFT", "NVDA"), compared)
+        rule.assertAllLaidOutTargetsAtLeast()
     }
 
     @Test

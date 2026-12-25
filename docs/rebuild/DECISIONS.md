@@ -308,3 +308,18 @@ three tools to be "customizable", for comparing up to 5 companies, and confirmed
   still a question for a lawyer, as for the value range in a Deep Dive.
 - Buying back or issuing shares only changes the number of shares. The cash it costs or brings is not in the sum, and the
   line under the slider says that.
+
+## D13 One set of everyday words in the app (owner, 2026-12-25)
+
+**Pick: the app uses the words of `docs/app-redesign/WORDS.md`, and every action sits where a person needs it.** Razvan
+asked for an audit of how easy the app is to understand for someone new, and approved the new words ("Yes, use the new
+words").
+
+- **A report is what a company publishes. A Deep Dive is what Thesis writes about it.** Names are Companies, the Inbox is
+  Alerts, Macro Stress is Market pressure. Shared words are in `ui/copy/Words.kt`; the lint rule `copy-old-word` keeps the
+  old ones out.
+- **Only the words on the screen change.** Class names, saved keys, API fields and the notification channel id stay.
+- **One Compare page** for every way in: 2 to 5 companies, any US company.
+- **A text says only what is true.** No result is not "no effect", and a missing number is not a zero. Switches of alerts
+  that the server sends to nobody are hidden (`AccountCopy.NOT_SENT`).
+- Texts written by the server (alerts, emails, PDF, stress test summaries) still use old words. That is a later step.
