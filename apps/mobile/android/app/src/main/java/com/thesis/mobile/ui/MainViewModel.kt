@@ -1157,6 +1157,7 @@ class MainViewModel(
 
     override fun onRefreshDeepDiveOffer(ticker: String) {
         if (isBuying) return
+        val before = state.deepDiveOffer
         showOffer(DeepDiveOffer(ticker))
         offerJob?.cancel()
         offerJob = viewModelScope.launch {
@@ -1168,8 +1169,18 @@ class MainViewModel(
                 DeepDiveOffer(ticker, OfferStep.Unavailable, notice = OfferNotice.Offline)
             }
             // A payment found after a new install is followed from here on too.
-            if (offer?.step == OfferStep.Pending || offer?.step == OfferStep.Unconfirmed) keepPurchaseWaiting(true)
-            if (offer == null) startPaidDeepDive(ticker) else showOffer(offer)
+            if (offer?.step?.isPaymentOpen == true) keepPurchaseWaiting(true)
+            when {
+                offer == null -> startPaidDeepDive(ticker)
+                // The server may have the payment although its answer never came, and Google then no longer lists it.
+                // So the build is asked for again, and only another "payment required" puts the report up for sale.
+                offer.step == OfferStep.ForSale && before?.ticker == ticker && before.step.isPaymentOpen -> {
+                    showOffer(before)
+                    selectTicker(ticker)
+                    runDeepDive()
+                }
+                else -> showOffer(offer)
+            }
         }
     }
 

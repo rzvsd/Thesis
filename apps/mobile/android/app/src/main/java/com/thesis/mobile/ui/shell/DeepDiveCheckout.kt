@@ -29,7 +29,10 @@ enum class OfferStep {
     /** Paid, but the server could not confirm it yet. Nobody is asked to pay again from here. */
     Unconfirmed,
     /** Google Play gave no price. */
-    Unavailable
+    Unavailable;
+
+    /** A payment was started and its end is not known. */
+    val isPaymentOpen: Boolean get() = this == Pending || this == Unconfirmed
 }
 
 /** The offer to buy [ticker]'s Deep Dive. [price] is Google's own text ("€9.99"), never made in the app. */
