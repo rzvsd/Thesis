@@ -167,7 +167,14 @@ export const pgAuthStore: AuthStore = {
 
   // Must run before the users row goes: afterwards audit_events.user_id is null (FK on delete set null).
   async stripAuditEmails(userId) {
-    await db()`update audit_events set payload = payload - 'email' where user_id = ${userId}`;
+    // The evaluators and the research tools store a payload as a JSON string, which `-` refuses with an error; that
+    // stopped the whole account delete. Only rows that hold an email are touched, and a string is read first.
+    await db()`
+      update audit_events set payload = payload - 'email'
+       where user_id = ${userId} and jsonb_typeof(payload) = 'object' and payload ? 'email'`;
+    await db()`
+      update audit_events set payload = (payload #>> '{}')::jsonb - 'email'
+       where user_id = ${userId} and jsonb_typeof(payload) = 'string' and payload #>> '{}' like '{%"email"%}'`;
   },
 
   // Deletes the user's rows in every app table with a user_id column (also tables added by M2-M4 later),
