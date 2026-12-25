@@ -81,6 +81,7 @@ import com.thesis.mobile.ui.components.ledeText
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.MacroStressCopy
+import com.thesis.mobile.ui.copy.MacroWeightCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -512,10 +513,20 @@ fun MacroStressScreen(
     padding: PaddingValues = PaddingValues(),
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    /** How much each input counts, by its id; an input missing here counts once (the server's own score). */
+    weights: Map<String, Double> = emptyMap(),
+    /** Sets one input's weight; null leaves the page without "Customize". */
+    onWeight: ((id: String, weight: Double) -> Unit)? = null,
+    onResetWeights: () -> Unit = {},
 ) {
     val fmt = LocalFmt.current
     val range = MacroStressModels.normalizeRange(selectedRangeDays)
-    val model = remember(current, history, range, fmt) { MacroStressModels.build(current, history, range, fmt) }
+    val model = remember(current, history, range, fmt, weights) {
+        MacroStressModels.build(current?.let { MacroWeights.apply(it, weights) }, history.mapNotNull { MacroWeights.apply(it, weights) }, range, fmt)
+    }
+    // The newest day as the server scored it: what the weights work on, and "the usual score".
+    val official = remember(current, history) { MacroStressModels.readings(current, history).lastOrNull()?.snapshot }
+    var weighing by rememberSaveable { mutableStateOf(false) }
     val refresh = onRefresh ?: { onSelectRange(range) }
     val scroll = rememberScrollState()
     val collapsed by rememberTopBarCollapsed(scroll)
@@ -556,10 +567,14 @@ fun MacroStressScreen(
                     failedSubject = MacroStressCopy.LOAD_SUBJECT,
                     loading = { if (showSkeleton) MacroSkeleton() },
                     empty = {
+                        // The person turned off every input that has a reading: the way back is here.
+                        val ownMix = official != null && weights.isNotEmpty()
                         EmptyState(
-                            sentence = MacroStressCopy.EMPTY,
-                            how = MacroStressCopy.EMPTY_HOW,
+                            sentence = if (ownMix) MacroWeightCopy.EMPTY else MacroStressCopy.EMPTY,
+                            how = if (ownMix) null else MacroStressCopy.EMPTY_HOW,
                             modifier = Modifier.padding(top = ThesisSpace.headerTop),
+                            actionLabel = MacroWeightCopy.RESET.takeIf { ownMix },
+                            onAction = onResetWeights,
                         )
                     },
                     failed = {
@@ -577,6 +592,9 @@ fun MacroStressScreen(
                         onRetry = refresh,
                         onSelectRange = onSelectRange,
                         onOpenInfo = { sheetOpen = true },
+                        customize = if (onWeight != null && official != null) ({
+                            MacroWeightEntry(weights.isNotEmpty(), official.score, onOpen = { weighing = true })
+                        }) else null,
                     )
                 }
             }
@@ -611,11 +629,14 @@ fun MacroStressScreen(
                 definition = MacroStressCopy.SHEET_DEFINITION,
                 form = MacroStressCopy.SHEET_FORM,
                 period = model.asOfText?.let(MacroStressCopy::sheetPeriod),
-                derivation = MacroStressCopy.SHEET_DERIVATION,
+                derivation = if (weights.isEmpty()) MacroStressCopy.SHEET_DERIVATION else MacroWeightCopy.DERIVATION,
                 inputs = model.sheetInputs,
             ),
             onDismissRequest = { sheetOpen = false },
         )
+    }
+    if (weighing && official != null && onWeight != null) {
+        MacroWeightSheet(official, weights, onWeight, onResetWeights, onDismiss = { weighing = false })
     }
 }
 
@@ -626,6 +647,7 @@ private fun MacroBody(
     onRetry: () -> Unit,
     onSelectRange: (Int) -> Unit,
     onOpenInfo: () -> Unit,
+    customize: (@Composable () -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth()) {
         if (refreshFailed) {
@@ -638,6 +660,10 @@ private fun MacroBody(
             )
         }
         MacroHeader(model, onOpenInfo, Modifier.padding(top = ThesisSpace.headerTop))
+        if (customize != null) {
+            Spacer(Modifier.height(ThesisSpace.m))
+            customize()
+        }
         Spacer(Modifier.height(ThesisSpace.headerToSection))
         TrendSection(model, onSelectRange)
         Spacer(Modifier.height(ThesisSpace.sectionGapReading))

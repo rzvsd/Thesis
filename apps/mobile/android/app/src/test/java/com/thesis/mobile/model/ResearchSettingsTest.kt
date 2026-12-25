@@ -1,0 +1,54 @@
+package com.thesis.mobile.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ResearchSettingsTest {
+
+    @Test
+    fun `comes back as it was stored`() {
+        val settings = ResearchSettings(
+            compareTickers = listOf("AAPL", "ORCL"),
+            compareRows = listOf("Revenue", "Eps"),
+            macroWeights = mapOf("EIA_WTI_SPOT" to 0.0, "BEA_REAL_GDP" to 2.0),
+            shocks = mapOf("usd_up" to 15.0),
+            stressTickers = listOf("LLY"),
+            dcfTicker = "AAPL",
+            dcf = mapOf("AAPL" to DcfChoice(growth = 8.0, shareChange = -5.0, marketCap = 3e12), "ORCL" to DcfChoice(startCash = 1e10)),
+        )
+        assertEquals(settings, ResearchSettings.decode(ResearchSettings.encode(settings)))
+        assertEquals(ResearchSettings(), ResearchSettings.decode(ResearchSettings.encode(ResearchSettings())))
+    }
+
+    @Test
+    fun `reads as shipped when nothing usable is stored`() {
+        listOf(null, "", "not json", "[1,2]", """{"compare_tickers":"AAPL","dcf":7}""").forEach { raw ->
+            assertEquals(ResearchSettings(), ResearchSettings.decode(raw))
+        }
+        assertNull(ResearchSettings.decode("""{"dcf_ticker":" "}""").dcfTicker)
+        assertEquals(
+            listOf("A", "B", "C", "D", "E"),
+            ResearchSettings.decode("""{"compare_tickers":["a","b","a","c","d","e","f"]}""").compareTickers,
+        )
+    }
+
+    @Test
+    fun `a normal weight and an untouched company are not stored`() {
+        val s = ResearchSettings().withMacroWeight("X", 2.0)
+        assertEquals(mapOf("X" to 2.0), s.macroWeights)
+        assertEquals(ResearchSettings(), s.withMacroWeight("X", 1.0))
+        val d = ResearchSettings().withDcf("AAPL", DcfChoice(growth = 5.0))
+        assertEquals(ResearchSettings(), d.withDcf("AAPL", DcfChoice()))
+    }
+
+    @Test
+    fun `keeps the companies changed last`() {
+        var s = ResearchSettings()
+        repeat(ResearchSettings.DCF_MAX + 5) { i -> s = s.withDcf("T$i", DcfChoice(growth = 1.0)) }
+        s = s.withDcf("T10", DcfChoice(growth = 2.0))
+        assertEquals(ResearchSettings.DCF_MAX, s.dcf.size)
+        assertEquals("T10", s.dcf.keys.last())
+        assertEquals("T5", s.dcf.keys.first())
+    }
+}

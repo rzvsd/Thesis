@@ -34,6 +34,10 @@ class DestinationCodecTest {
         Destination.CompareReports("rep_a", "rep_b"),
         Destination.CompareNames(listOf("AAPL", "MSFT", "GOOGL")),
         Destination.CompareNames(emptyList()),
+        Destination.ResearchSetup("compare", listOf("AAPL", "BRK.B")),
+        Destination.ResearchSetup("stress"),
+        Destination.Dcf(),
+        Destination.Dcf("AAPL"),
         Destination.History(),
         Destination.History("with notes ~ 100% | 10-K"),
         Destination.WarRoom("wr_1"),
@@ -91,6 +95,8 @@ class DestinationCodecTest {
         is Destination.DeepDiveRunning -> "running"
         is Destination.CompareReports -> "compare_reports"
         is Destination.CompareNames -> "compare_names"
+        is Destination.ResearchSetup -> "research_setup"
+        is Destination.Dcf -> "dcf"
         is Destination.History -> "history"
         is Destination.WarRoom -> "war_room"
         is Destination.ScenarioStress -> "scenario"
@@ -99,7 +105,7 @@ class DestinationCodecTest {
         Destination.Search -> "search"
     }
 
-    private val kindCount = 21
+    private val kindCount = 23
 
     @Test
     fun everyDestinationClassIsCovered() {

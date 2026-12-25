@@ -30,10 +30,13 @@ Deno.test("scenario templates list the five active templates in order", async ()
     "created_at",
     "hypothesis",
     "scenario_id",
+    "shock",
     "summary",
     "title",
     "updated_at",
   ]);
+  const dollar = res.body.data.find((t: { scenario_id: string }) => t.scenario_id === "usd_up_10");
+  assertEquals([dollar.shock.min, dollar.shock.max, dollar.shock.default], [1, 40, 10]);
 });
 
 Deno.test("scenario run: create then read it back; other users get 404", async () => {
@@ -73,6 +76,47 @@ Deno.test("scenario run: create then read it back; other users get 404", async (
   });
   assertEquals(other.status, 404);
   assertEquals(other.body.error, "scenario_run_not_found");
+});
+
+Deno.test("scenario run: chosen companies and size; the summary says the size only when it is not the usual", async () => {
+  const deps = memoryDeps();
+  deps.store.tiers.set(USER, "PRO");
+  deps.store.watchlists.set(USER, ["NVDA", "AMD", "MSFT", "KO"]);
+  const run = async (more: Record<string, unknown>) => {
+    const res = await call(scenarioRunCreateHandler(deps), {
+      method: "POST",
+      path: "/v1/scenarios/runs",
+      body: { scenario_id: "ai_hype_burst", ...more },
+    });
+    return { status: res.status, run: res.body.data?.run, impacts: res.body.data?.impacts, body: res.body };
+  };
+  // A name you do not follow can be asked for too, once.
+  const chosen = await run({ tickers: ["nvda", "NVDA", "ORCL"], shock: 100 });
+  assertEquals([chosen.status, chosen.run.total_names], [200, 2]);
+  assertEquals(chosen.impacts.every((i: { ticker: string }) => ["NVDA", "ORCL"].includes(i.ticker)), true);
+  assert(chosen.run.summary.includes("You set it to 100% of three years."));
+
+  const usual = await run({ shock: 50 });
+  assertEquals([usual.run.total_names, usual.run.summary.includes("You set it")], [4, false]);
+
+  const many = Array.from({ length: 21 }, (_, i) => `A${String.fromCharCode(65 + i)}`);
+  for (
+    const bad of [
+      { shock: 0 },
+      { shock: "50" },
+      { shock: null },
+      { tickers: [] },
+      { tickers: "NVDA" },
+      {
+        tickers: ["NVDA", 7],
+      },
+      { tickers: ["not a ticker"] },
+      { tickers: many },
+    ]
+  ) {
+    const res = await run(bad);
+    assertEquals([res.status, res.body.error], [422, "validation_failed"], JSON.stringify(bad));
+  }
 });
 
 Deno.test("scenario run: bad scenario_id or as_of is 422, inactive template is 404", async () => {

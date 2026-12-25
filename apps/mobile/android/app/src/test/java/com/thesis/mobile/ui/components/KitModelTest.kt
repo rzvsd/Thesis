@@ -120,7 +120,7 @@ class KitModelTest {
             CompareTableModel(listOf(CompareColumn("A")), listOf(CompareRow("x", listOf("1", "2"))))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            CompareTableModel((1..5).map { CompareColumn("C$it") }, emptyList())
+            CompareTableModel((1..6).map { CompareColumn("C$it") }, emptyList())
         }
     }
 

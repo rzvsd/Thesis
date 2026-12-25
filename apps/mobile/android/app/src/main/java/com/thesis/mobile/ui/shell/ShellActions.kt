@@ -4,6 +4,7 @@ import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.MessageAction
 import com.thesis.mobile.ui.navigation.ShellTab
@@ -117,11 +118,23 @@ interface ShellActions {
     /** Loads the key numbers, filings and notes of the Name page showing [ticker] again. */
     fun onRetryCompany(ticker: String) {}
 
-    /** Pushes `CompareNames(tickers)` (at most four, the table's limit) and loads each name's latest report. */
+    /** Pushes `CompareNames(tickers)` (at most five, the table's limit) and loads each name's figures. */
     fun onOpenCompareNames(tickers: List<String>) {}
 
     /** A `CompareNames` entry is on screen but `UiState.compareNames` holds other tickers. */
     fun onEnsureCompareNames(tickers: List<String>) {}
+
+    /** Pushes the page that picks a Research tool's companies ([use]: a `ResearchSetupFor` key), [tickers] ticked. */
+    fun onOpenResearchSetup(use: String, tickers: List<String>) {}
+
+    /** Keeps how the person set up the Research tools. */
+    fun onSetResearch(value: ResearchSettings) {}
+
+    /** Pushes the DCF calculator; without a [ticker] it asks for a company. */
+    fun onOpenDcf(ticker: String?) {}
+
+    /** The DCF calculator is open on [ticker] but `UiState.dcfCompany` holds another company, or a failed load. */
+    fun onEnsureDcf(ticker: String) {}
 
     /** Pushes `CompareReports(older, newer)` and loads both reports. */
     fun onOpenCompareReports(reportIdA: String, reportIdB: String) {}

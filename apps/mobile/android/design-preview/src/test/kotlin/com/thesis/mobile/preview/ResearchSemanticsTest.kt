@@ -112,7 +112,7 @@ class ResearchSemanticsTest {
             ScenarioStressScreen(
                 templates = F.templates, selectedScenarioId = "rates_higher_for_longer", run = F.stressRun,
                 templatesError = null, runError = null, isLoadingTemplates = false, isRunning = false,
-                watchlistCount = F.watchlist.size, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
+                companies = F.watchlist, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
                 zone = F.zone,
             )
         }
@@ -189,7 +189,7 @@ class ResearchSemanticsTest {
             ScenarioStressScreen(
                 templates = F.templates, selectedScenarioId = "rates_higher_for_longer", run = F.stressRun,
                 templatesError = null, runError = null, isLoadingTemplates = false, isRunning = false,
-                watchlistCount = F.watchlist.size, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
+                companies = F.watchlist, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
                 zone = F.zone,
             )
         }

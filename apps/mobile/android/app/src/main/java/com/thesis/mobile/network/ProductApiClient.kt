@@ -26,6 +26,7 @@ import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ScenarioOverridesView
+import com.thesis.mobile.model.ScenarioShockParser
 import com.thesis.mobile.model.ScenarioStressImpactView
 import com.thesis.mobile.model.ScenarioStressRouteView
 import com.thesis.mobile.model.ScenarioStressRuleSuggestionView
@@ -403,10 +404,16 @@ class ProductApiClient {
         baseUrl: String,
         accessToken: String,
         scenarioId: String,
-        asOf: String? = null
+        asOf: String? = null,
+        /** The size of the shock; null runs the scenario at its usual size. */
+        shock: Double? = null,
+        /** The companies to test; empty runs on every followed name. */
+        tickers: List<String> = emptyList()
     ): ScenarioStressRunView = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("scenario_id", scenarioId)
+        if (shock != null) body.put("shock", shock)
+        if (tickers.isNotEmpty()) body.put("tickers", JSONArray(tickers))
         if (!asOf.isNullOrBlank()) {
             body.put("as_of", asOf.trim())
         }
@@ -1020,7 +1027,8 @@ class ProductApiClient {
             hypothesis = row.optString("hypothesis").ifBlank { "No hypothesis provided." },
             active = row.optBoolean("active", true),
             createdAt = row.optString("created_at").ifBlank { "" },
-            updatedAt = row.optString("updated_at").ifBlank { "" }
+            updatedAt = row.optString("updated_at").ifBlank { "" },
+            shock = ScenarioShockParser.parse(row.optJSONObject("shock"))
         )
     }
 

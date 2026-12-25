@@ -2,6 +2,7 @@
 // from its own yearly report (scenario_scores.ts, DECISIONS D11).
 import type { ResearchStore } from "./store.ts";
 import { scoreScenario } from "./scenario_scores.ts";
+import { scenarioShocks, shockLabel } from "./scenario_shocks.ts";
 import type { StressReader } from "./stress_companies.ts";
 import type {
   KillSwitchDirection,
@@ -93,30 +94,36 @@ export async function runScenarioStressEvaluation(store: ResearchStore, readComp
   scenarioId: ScenarioStressTemplateId;
   asOf: string;
   nowIso: string;
+  // Only these companies. Missing: every name the user follows.
+  tickers?: string[];
+  // How hard the scenario hits. Missing: its usual size.
+  shock?: number;
 }): Promise<{
   run: ScenarioStressRunRecord;
   impacts: ScenarioStressImpactRecord[];
   suggestions: ScenarioStressRuleSuggestionRecord[];
 }> {
   const profile = scenarioStressTemplateProfiles[input.scenarioId];
-  const watchlist = (await store.listWatchlistTickersByUser(input.userId))
+  const spec = scenarioShocks[input.scenarioId];
+  const shock = input.shock ?? spec.default;
+  const names = (input.tickers ?? await store.listWatchlistTickersByUser(input.userId))
     .map((ticker) => ticker.trim().toUpperCase())
     .filter((ticker) => ticker.length > 0)
     .sort((left, right) => left.localeCompare(right));
-  const companies = await readCompanies(watchlist);
+  const companies = await readCompanies(names);
 
   const impacts: ScenarioStressImpactRecord[] = [];
   const suggestions: ScenarioStressRuleSuggestionRecord[] = [];
   const noFigures: string[] = [];
   const waiting: string[] = [];
 
-  for (const ticker of watchlist) {
+  for (const ticker of names) {
     const company = companies.get(ticker) ?? "waiting";
     if (company === "waiting") {
       waiting.push(ticker);
       continue;
     }
-    const scored = company === "none" ? null : scoreScenario(input.scenarioId, company.facts);
+    const scored = company === "none" ? null : scoreScenario(input.scenarioId, company.facts, shock);
     if (company === "none" || !scored) {
       noFigures.push(ticker);
       continue;
@@ -164,6 +171,8 @@ export async function runScenarioStressEvaluation(store: ResearchStore, readComp
   // scores are made of, and which names have none.
   const summary = [
     profile.rationaleLead,
+    // A run is stored without its size, so the summary says it when it is not the usual one.
+    ...(shock !== spec.default ? [`You set it to ${shockLabel(spec, shock)}.`] : []),
     `Each score comes from the company's latest yearly report: ${profile.scoredOn}. It is not a forecast.`,
     ...(noFigures.length > 0
       ? [`No score, because the reports lack the figures: ${noFigures.join(", ")}.`]
@@ -178,7 +187,7 @@ export async function runScenarioStressEvaluation(store: ResearchStore, readComp
     status: waiting.length > 0 ? "degraded" : "completed",
     runMode: "manual",
     asOf: input.asOf,
-    totalNames: watchlist.length,
+    totalNames: names.length,
     impactedNames: impactsWithRun.filter((impact) => impact.impactLevel !== "none").length,
     criticalNames: criticalCount,
     summary,
@@ -212,6 +221,8 @@ export function toScenarioStressTemplateView(record: ScenarioStressTemplateRecor
     summary: record.summary,
     hypothesis: record.hypothesis,
     active: record.isActive,
+    // Additive: the slider that sets how hard it hits.
+    shock: scenarioShocks[record.templateId],
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };

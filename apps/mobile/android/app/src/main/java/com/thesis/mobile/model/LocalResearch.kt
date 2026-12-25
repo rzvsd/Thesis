@@ -154,14 +154,16 @@ data class CompareReportsState(
 
 /**
  * N names in one table: each ticker's latest report summary, null when it has no report yet or when its report
- * could not be loaded; [errors] holds the latter (ticker to cause), so a failed load never reads as "No report yet".
+ * could not be loaded; [errors] holds the failed loads (ticker to cause), so one never reads as "No figures".
  */
 data class CompareNamesState(
     val tickers: List<String>,
     val summaries: Map<String, ReportSummaryView?> = emptyMap(),
     val isLoading: Boolean = true,
     val error: String? = null,
-    val errors: Map<String, String> = emptyMap()
+    val errors: Map<String, String> = emptyMap(),
+    /** The SEC's yearly figures of each ticker whose report gives none (or that has no report). */
+    val companies: Map<String, CompanyFactsView> = emptyMap()
 )
 
 /** Search across tickers (server), followed names, cached reports and note text. */

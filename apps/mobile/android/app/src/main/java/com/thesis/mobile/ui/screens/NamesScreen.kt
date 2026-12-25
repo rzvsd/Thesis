@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.NamePriceView
@@ -1351,7 +1352,7 @@ internal data class BoardSeed(
 internal val LocalBoardSeed = staticCompositionLocalOf { BoardSeed() }
 
 /** Compare names takes 2 to 4 tickers (5.26). */
-const val COMPARE_MAX = 4
+const val COMPARE_MAX = ResearchSettings.COMPARE_MAX
 
 /** Rows of the field's in-window suggestion list: your names first, then the server's matches (at most 6). */
 internal fun tickerSuggestionsFor(query: String, items: List<TickerSearchItem>, watchlist: List<String>): List<TickerSuggestion> {

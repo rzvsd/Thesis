@@ -129,7 +129,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 
 | Method | Path | Aud | Auth | Kind | Kt | MS | Notes |
 |---|---|---|---|---|---|---|---|
-| GET | /v1/companies/:ticker | app | user JWT | read | next | M1 | Any listed US company, no Deep Dive needed. `{ data: { ticker, company_name, exchange, key_numbers, filings, sec_unavailable, updated_at, source } }`. `key_numbers`: `{ currency, years (up to 5, oldest first), quarter }` or null. `filings`: newest 30, `{ accession, form, title, accepted_at, period_end, url }`. Reads the SEC when the shared copy is over 6 hours old (`COMPANY_REFRESH_HOURS`). `sec_unavailable: true` = older copy, or nothing yet. 404 `ticker_not_found`. |
+| GET | /v1/companies/:ticker | app | user JWT | read | next | M1 | Any listed US company, no Deep Dive needed. `{ data: { ticker, company_name, exchange, key_numbers, history, filings, sec_unavailable, updated_at, source } }`. `key_numbers`: `{ currency, years (up to 5, oldest first), quarter }` or null. `history`: the yearly figures Compare and the DCF calculator use, `{ currency, years }` or null; `years` holds up to 11, oldest first, each `{ fiscal_year, period_end, revenue, gross_margin, operating_margin, net_income, free_cash_flow, cash, debt, shares, eps }` with margins in percent and null for what the company does not report. `filings`: newest 30, `{ accession, form, title, accepted_at, period_end, url }`. Reads the SEC when the shared copy is over 6 hours old (`COMPANY_REFRESH_HOURS`). `sec_unavailable: true` = older copy, or nothing yet. 404 `ticker_not_found`. |
 | GET | /v1/companies/:ticker/note | app | user JWT | read | next | M1 | `{ data: { ticker, content, updated_at } }`. No note = empty content, `updated_at` null. |
 | PUT | /v1/companies/:ticker/note | app | user JWT | write | next | M1 | Body `{ content }`, at most 10000 characters. Empty content removes the note. 404 `ticker_not_found`. 422. |
 | GET | /v1/notes | app | user JWT | read | next | M1 | All of the user's company notes, newest first. |
@@ -204,8 +204,8 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | GET | /v1/names/relationships | app | user JWT | read | no | M3 | Query: `source_ticker`, `target_ticker`, `state` (csv), `min_confidence`, `limit<=250`. 422s. |
 | GET | /v1/research/earnings/state | app | user JWT | read | no | M3 | Query: `as_of`, `window_past_days` (1-30), `window_ahead_days` (1-120), `tickers` (csv). Defaults to the watchlist. |
 | GET | /v1/research/war-room/:id | app | user JWT | read | yes | M3 | **Pro only** (403 `earnings_war_room`). 404 `war_room_not_found`. Also computes the earnings state and evidence pack per request. |
-| GET | /v1/scenarios/templates | app | user JWT | read | yes | M3 | Pro only (403 `scenario_stress`). |
-| POST | /v1/scenarios/runs | app | user JWT | write | yes | M3 | Pro only. 422 for a bad scenario_id or as_of. 404 `scenario_not_found`. Runs a deterministic stress test over the user's names and stores the run. |
+| GET | /v1/scenarios/templates | app | user JWT | read | yes | M3 | Pro only (403 `scenario_stress`). Each template has a `shock`: what the size slider asks and its range. |
+| POST | /v1/scenarios/runs | app | user JWT | write | yes | M3 | Pro only. 422 for a bad scenario_id, as_of, `shock` or `tickers`. `shock` is the size (default: the template's own); `tickers` (1 to 20) are the companies, default the names the user follows. 404 `scenario_not_found`. Runs a deterministic stress test over the user's names and stores the run. |
 | GET | /v1/scenarios/runs/:id | app | user JWT | read | yes | M3 | Pro only. 404 `scenario_run_not_found`. |
 | POST | /v1/reports/:id/scenario | app | user JWT | read | yes | M3 | What-if DCF recompute. A POST, but it saves nothing (audit only). Pro only (403 `what_if_scenario`). 422 `validation_failed` / `scenario_unavailable`. Bare `ScenarioResponse`. |
 | GET | /v1/reports/:id/opposite-case | app | user JWT | read | yes | M3 | Pro only (403 `conviction_intelligence`). 404 `opposite_case_not_found` (Kotlin treats it as "none yet"). |
@@ -442,8 +442,9 @@ interface EarningsEventState { ticker; earnings_event_id; event_date; event_time
   reason_path: { earnings_state_reason?; latest_timeline_reason? };
   timeline: Array<{ war_room_event_id; war_room_id; phase; event_type; reason_text; source_refs; alert_ledger_id?; report_id?; created_at }> } }
 
-// GET /v1/scenarios/templates  200 { data: Array<{ scenario_id; title; summary; hypothesis; active: boolean; created_at; updated_at }> }
-// POST /v1/scenarios/runs  req { scenario_id: ScenarioStressTemplateId; as_of?: "YYYY-MM-DD" }
+// GET /v1/scenarios/templates  200 { data: Array<{ scenario_id; title; summary; hypothesis; active: boolean; shock: Shock; created_at; updated_at }> }
+// type Shock = { question; note; label; title: string | null; min; max; step; default }   "{value}" in label and title is the chosen size
+// POST /v1/scenarios/runs  req { scenario_id: ScenarioStressTemplateId; as_of?: "YYYY-MM-DD"; shock?: number; tickers?: string[] }
 // POST /v1/scenarios/runs, GET /v1/scenarios/runs/:id  200
 { data: {
   run: { scenario_run_id; scenario_id; user_id; status; run_mode; as_of; total_names; impacted_names; critical_names; summary; route: Route; created_at; completed_at? };

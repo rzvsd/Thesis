@@ -287,3 +287,24 @@ said yes to replacing it.
 - No figure means no score, and the run says for which names. Banks and insurers have none for rates, recession and oil.
 - The figures are kept inside `company_sec.key_numbers` (no migration), like the sales by quarter in D9. A run reads at
   most eight companies itself; names left over are named in the run, which is then `degraded`.
+
+## D12 Research tools the user sets up, and a DCF calculator (owner, 2026-12-25)
+
+**Pick: every Research tool can be changed by the user, and a DCF calculator is the fourth tool.** Razvan asked for all
+three tools to be "customizable", for comparing up to 5 companies, and confirmed the fourth one ("Yes dcf").
+
+- **Choices stay on the phone** (`model/ResearchSettings.kt`, in `SessionStore`). No table and no account data. "Back to
+  normal" or "Start over" is always one tap away, and a changed score says that it is the user's own mix.
+- **Compare**: up to 5 companies and any of 14 numbers. A company without a Deep Dive is compared on `history` from
+  `GET /v1/companies/:ticker`: the same SEC figures a Deep Dive starts from. Money in two currencies gets no median.
+- **Scenario Stress**: each scenario has a size (`_lib/research/scenario_shocks.ts`). Without a choice the scores are the
+  ones from D11. The size scales the figure from the yearly report, never the score itself.
+- **Macro Stress**: the score is the plain average of its inputs, so the phone works out the user's weighted average itself,
+  for each day of the chart. Alerts and the Pulse keep using the normal score.
+- **DCF calculator**: `model/Dcf.kt` is the Deep Dive's sum (`_lib/reports/deep_dive_v2/dcf.ts`) in Kotlin, and `DcfTest` holds both to
+  the same results. Change one, change the other.
+- **The user types the share price.** The price feed is licensed for our own use only, so the calculator never shows one.
+- It shows a value from the user's own guesses and says so. Whether the app may show a value at all without a licence is
+  still a question for a lawyer, as for the value range in a Deep Dive.
+- Buying back or issuing shares only changes the number of shares. The cash it costs or brings is not in the sum, and the
+  line under the slider says that.

@@ -415,7 +415,22 @@ data class ScenarioStressTemplateView(
     val hypothesis: String,
     val active: Boolean,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    /** How the size of the shock can be changed; null from a server that runs it at one size only. */
+    val shock: ScenarioShockView? = null
+)
+
+/** One number of a scenario the person can change. `{value}` in [label] and [title] stands for the size. */
+data class ScenarioShockView(
+    val question: String,
+    val note: String,
+    val label: String,
+    /** The scenario's title at another size; null when its title names no size. */
+    val title: String?,
+    val min: Double,
+    val max: Double,
+    val step: Double,
+    val default: Double
 )
 
 data class ScenarioStressRunHeaderView(

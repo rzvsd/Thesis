@@ -1,0 +1,62 @@
+package com.thesis.mobile.ui.screens
+
+import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ResearchSettings
+import com.thesis.mobile.model.TickerSearchItem
+import com.thesis.mobile.ui.copy.ResearchSetupCopy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The page that picks companies: who is on the list, and what a tool opens with. */
+class ResearchSetupModelTest {
+    private fun dive(id: String, ticker: String, day: String) = ReportHistoryItem(id, "j-$id", TYPE_DEEP_DIVE, ticker, "2026-12-${day}T08:00:00Z")
+
+    private val history = listOf(
+        dive("r1", "AAPL", "01"),
+        dive("r2", "nvda", "20"),
+        dive("r3", "AAPL", "10"),
+        ReportHistoryItem("p1", "j", "pulse", null, "2026-12-24T06:00:00Z"),
+    )
+
+    @Test
+    fun deepDivesComeFirstThenFollowedNamesThenTheOnesTyped() {
+        val options = companyOptions(
+            history = history,
+            watchlist = listOf("LLY", "AAPL"),
+            added = listOf("KO", "LLY"),
+            companyNames = mapOf("NVDA" to "NVIDIA Corp."),
+            filingPeriods = mapOf("r3" to "FY2025"),
+        )
+        assertEquals(listOf("NVDA", "AAPL", "LLY", "KO"), options.map { it.ticker })
+        assertEquals("NVIDIA Corp.", options.first().name)
+        assertEquals("the newest report's year", ResearchSetupCopy.deepDive("FY2025"), options[1].note)
+        assertEquals(listOf(ResearchSetupCopy.YOU_FOLLOW, ResearchSetupCopy.ADDED_BY_YOU), options.drop(2).map { it.note })
+    }
+
+    @Test
+    fun compareOpensOnTheLastComparisonElseOnYourDeepDives() {
+        val followed = listOf("LLY", "ORCL", "SPCX", "KO")
+        assertEquals(listOf("NVDA", "AAPL", "LLY", "ORCL", "SPCX"), compareStart(ResearchSettings(), history, followed))
+        val chosen = ResearchSettings(compareTickers = listOf("KO", "PEP"))
+        assertEquals(listOf("KO", "PEP"), compareStart(chosen, history, followed))
+        assertEquals("nothing to compare yet", listOf("LLY"), compareStart(ResearchSettings(), emptyList(), listOf("LLY")))
+    }
+
+    @Test
+    fun stressRunsOnEveryFollowedNameUntilThePersonPicks() {
+        assertEquals(listOf("AAPL", "LLY"), stressCompanies(ResearchSettings(), listOf("aapl", "LLY", " ")))
+        assertEquals(listOf("KO"), stressCompanies(ResearchSettings(stressTickers = listOf("KO")), listOf("AAPL")))
+        assertEquals(ResearchSettings.STRESS_MAX, stressCompanies(ResearchSettings(), (1..30).map { "T$it" }).size)
+    }
+
+    @Test
+    fun theFieldFindsACompanyByTickerOrName() {
+        val results = listOf(TickerSearchItem("KO", "Coca-Cola Co", "NYSE"), TickerSearchItem("COKE", "Coca-Cola Consolidated", "NASDAQ"))
+        assertEquals("KO" to "Coca-Cola Co", companyFor("ko", results, emptyList(), emptyMap()))
+        assertEquals("KO", companyFor("coca", results, emptyList(), emptyMap())?.first)
+        assertEquals("LLY" to "Eli Lilly", companyFor("LLY", emptyList(), listOf("LLY"), mapOf("LLY" to "Eli Lilly")))
+        assertNull(companyFor("ZZZZ", results, emptyList(), emptyMap()))
+        assertNull(companyFor("  ", results, emptyList(), emptyMap()))
+    }
+}

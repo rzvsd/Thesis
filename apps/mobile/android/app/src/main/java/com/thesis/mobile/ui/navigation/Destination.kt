@@ -130,6 +130,19 @@ sealed interface Destination {
         override val fields get() = listOf(tickers.joinToString(","))
     }
 
+    /** The page that picks the companies of a Research tool ([use]: a `ResearchSetupFor` key), [tickers] ticked. */
+    data class ResearchSetup(val use: String, val tickers: List<String> = emptyList()) : Destination {
+        override val tag get() = "research_setup"
+        override val fields get() = listOf(use, tickers.joinToString(","))
+        override val hidesBottomBar get() = true
+    }
+
+    /** The DCF calculator: for [ticker], or its company field when null. */
+    data class Dcf(val ticker: String? = null) : Destination {
+        override val tag get() = "dcf"
+        override val fields get() = listOf(ticker)
+    }
+
     data class History(val filter: String? = null) : Destination {
         override val tag get() = "history"
         override val fields get() = listOf(filter)
@@ -223,9 +236,9 @@ internal object DestinationCodec {
             "report_classic" -> Destination.ReportClassic(req(0), opt(1))
             "deep_dive_running" -> Destination.DeepDiveRunning(req(0))
             "compare_reports" -> Destination.CompareReports(req(0), req(1))
-            "compare_names" -> Destination.CompareNames(
-                opt(0).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            )
+            "compare_names" -> Destination.CompareNames(tickers(opt(0)))
+            "research_setup" -> Destination.ResearchSetup(req(0), tickers(opt(1)))
+            "dcf" -> Destination.Dcf(opt(0))
             "history" -> Destination.History(opt(0))
             "war_room" -> Destination.WarRoom(opt(0))
             "scenario_stress" -> Destination.ScenarioStress(opt(0), opt(1), opt(2))
@@ -235,6 +248,9 @@ internal object DestinationCodec {
             else -> null
         }
     }
+
+    private fun tickers(field: String?): List<String> =
+        field.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun escape(value: String): String = buildString(value.length) {
         value.forEach { c ->

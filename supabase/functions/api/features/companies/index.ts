@@ -52,7 +52,7 @@ function pgDeps(): CompaniesDeps {
   });
   return {
     limit: generalLimit,
-    company: (ticker) => readCompany(sec, ticker, refreshMs()),
+    company: (ticker) => readCompany(sec, ticker, refreshMs(), { withHistory: true }),
     isSupported: isSupportedTicker,
     notes: {
       list: listCompanyNotes,
@@ -85,6 +85,8 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
         company_name: result.name,
         exchange: result.exchange,
         key_numbers: row?.keyNumbers ?? null,
+        // Up to eleven years, as a Deep Dive counts them: for Compare and the DCF tool.
+        history: row?.history ?? null,
         filings: row?.filings ?? [],
         // The SEC could not be read just now: what is shown is older, or nothing yet.
         sec_unavailable: result.stale,

@@ -15,6 +15,13 @@ data class CompanyFactsView(
     val filings: List<CompanyFilingView>,
     /** The SEC could not be read just now: what is here is an older copy, or nothing yet. */
     val secUnavailable: Boolean,
+    /**
+     * Up to eleven fiscal years with margins, cash, debt and shares, oldest first, in the shape of a report's own
+     * yearly rows: Compare and the DCF calculator read a company without a Deep Dive from here.
+     */
+    val history: List<FinancialHistoryRowView> = emptyList(),
+    /** The currency of [history]. */
+    val historyCurrency: String? = null,
 )
 
 data class CompanyKeyNumbersView(
@@ -67,6 +74,27 @@ object CompanyFactsParser {
             keyNumbers = data.optJSONObject("key_numbers")?.let(::keyNumbers),
             filings = data.optJSONArray("filings").objects().mapNotNull(::filing),
             secUnavailable = data.optBoolean("sec_unavailable", false),
+            history = data.optJSONObject("history")?.optJSONArray("years").objects().mapNotNull(::historyRow)
+                .sortedBy { it.fiscalYear },
+            historyCurrency = data.optJSONObject("history")?.text("currency"),
+        )
+    }
+
+    private fun historyRow(y: JSONObject): FinancialHistoryRowView? {
+        val year = y.optInt("fiscal_year", 0).takeIf { it > 0 } ?: return null
+        return FinancialHistoryRowView(
+            period = "$year-FY",
+            periodType = "annual",
+            fiscalYear = year,
+            revenue = y.number("revenue"),
+            // Percent, as in the rows of a live report.
+            grossMargin = y.number("gross_margin"),
+            operatingMargin = y.number("operating_margin"),
+            netIncome = y.number("net_income"),
+            freeCashFlow = y.number("free_cash_flow"),
+            debtTotal = y.number("debt"),
+            cashAndEquivalents = y.number("cash"),
+            sharesOutstanding = y.number("shares"),
         )
     }
 
