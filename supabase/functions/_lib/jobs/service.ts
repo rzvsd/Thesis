@@ -49,6 +49,8 @@ export interface JobsDeps extends SweepDeps {
   effects: CompletionEffects;
   config: JobsConfig;
   sales: DeepDiveSales;
+  // When the company's newest yearly or quarterly report reached the SEC; undefined when not known. Never throws.
+  newestReportFiledAt: (ticker: string) => Promise<string | undefined>;
   // Work after the response (EdgeRuntime.waitUntil in production).
   background: (work: Promise<unknown>) => void;
 }
@@ -118,6 +120,19 @@ async function findReusable(deps: JobsDeps, ticker: string, now: Date) {
       freshAfterIso: new Date(now.getTime() + minLeftHours * 3_600_000).toISOString(),
     },
   });
+}
+
+// When a stored report was made. Copies keep the expiry of the report they copy, so this is the original's time.
+function generatedAt(deps: JobsDeps, report: ReportRecord): string {
+  const { reuseFreshnessHours, precomputeFreshnessHours } = deps.config;
+  const hours = report.fingerprint?.endsWith(`|${UNKNOWN_PERIOD}`)
+    ? reuseFreshnessHours
+    : precomputeFreshnessHours;
+  return report.freshnessExpiresAt ? addHours(report.freshnessExpiresAt, -hours) : report.createdAt;
+}
+
+function isBefore(a: string, b: string | undefined): boolean {
+  return b !== undefined && Date.parse(a) < Date.parse(b);
 }
 
 // Limit for on-demand generation only. One rule for the profile and POST /jobs (audit S8: Pro is capped too).
@@ -190,22 +205,30 @@ export async function createDeepDiveJob(
   const limit = dailyDeepDiveLimitForTier(tier);
   const usageDate = dateInTimeZone(now, deps.config.subscriptionTimezone);
 
-  const reusable = await findReusable(deps, ticker, now);
+  const priced = deps.sales.priced(ticker);
+  const canBuild = isBuildAllowed(deps.config.buildTickers, ticker);
+  let reusable = await findReusable(deps, ticker, now);
+  const paid = priced ? await deps.sales.purchases.findPaidJob(userId, ticker) : undefined;
+  // ticker_coverage only learns about a new filing from the next Deep Dive, so the SEC is asked before an older one is
+  // handed out. A company that may not be built keeps its older report, but it is never sold.
+  const filedAt = reusable || paid ? await deps.newestReportFiledAt(ticker) : undefined;
+  if (reusable && isBefore(generatedAt(deps, reusable), filedAt) && (canBuild || priced)) {
+    reusable = undefined;
+  }
 
   // On sale: each Deep Dive needs its own payment, also when the report already exists. What was paid for opens
   // again for free until a newer filing makes a new report.
   let purchaseId: string | undefined;
-  if (deps.sales.priced(ticker)) {
+  if (priced) {
     const { purchases } = deps.sales;
-    const paid = await purchases.findPaidJob(userId, ticker);
-    if (paid && await isPaidStillCurrent(deps, ticker, paid, reusable, now)) {
+    if (paid && await isPaidStillCurrent(deps, ticker, paid, reusable, filedAt, now)) {
       return json(buildJobStatusResponse(paid.job), 200);
     }
     purchaseId = await purchases.findUnused(userId, ticker);
     if (!purchaseId) {
       // Never ask for money for a Deep Dive that cannot be made. Another customer's open run does not count: it can
       // still fail, and then nothing could be made for this payment.
-      return reusable || isBuildAllowed(deps.config.buildTickers, ticker)
+      return reusable || canBuild
         ? paymentRequired(ticker)
         : apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
     }
@@ -240,7 +263,7 @@ export async function createDeepDiveJob(
 
   // Can follow is not can build: a fresh build starts paid AI work, so it is limited to the build list. Refused
   // before any daily usage is reserved or any runner is dispatched.
-  if (!isBuildAllowed(deps.config.buildTickers, ticker)) {
+  if (!canBuild) {
     logInfo("Deep Dive build not available", { user_id: userId, ticker });
     return apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
   }
@@ -332,8 +355,10 @@ async function isPaidStillCurrent(
   ticker: string,
   paid: PaidDeepDive,
   reusable: ReportRecord | undefined,
+  filedAt: string | undefined,
   now: Date,
 ): Promise<boolean> {
+  if (isBefore(paid.job.completedAt ?? paid.job.createdAt, filedAt)) return false;
   const periodOf = (fingerprint?: string) => {
     const period = fingerprint?.split("|")[2];
     return period && period !== UNKNOWN_PERIOD ? period : undefined;
@@ -489,7 +514,11 @@ export async function claimJob(
 // POST /internal/jobs/:id/complete
 export async function completeJob(
   deps: JobsDeps,
-  input: { jobId: string; body: { report?: unknown; llm_usage?: unknown } | null; requestId: string },
+  input: {
+    jobId: string;
+    body: { report?: unknown; llm_usage?: unknown; test_data?: unknown } | null;
+    requestId: string;
+  },
 ): Promise<Response> {
   const route = "/internal/jobs/:id/complete";
   const { jobId } = input;
@@ -540,7 +569,9 @@ export async function completeJob(
       // latest_filing.period_label, else historical_context.latest_period), so a filing that lands mid-run
       // cannot relabel an older analysis. Only when the report has none does ticker_coverage (what POST /jobs
       // reads) fill in.
-      const fingerprint = report.type === "deep_dive" && report.ticker
+      // A report on made-up test data (the runner's fixture mode) gets no fingerprint: nobody else is ever given it.
+      const shared = report.type === "deep_dive" && input.body.test_data !== true;
+      const fingerprint = shared && report.ticker
         ? deepDiveFingerprint({
           ticker: report.ticker,
           schemaVersion: report.schema_version,

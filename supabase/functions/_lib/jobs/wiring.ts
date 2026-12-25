@@ -8,6 +8,9 @@ import { deepDiveSales } from "../billing/deep_dive_sales.ts";
 import { pushSenderFromEnv } from "../push/index.ts";
 import { enrichAnalysisReportIssuer, fetchStructuralContext } from "../reports/issuer.ts";
 import { pricesLicensed } from "../store/price_licence.ts";
+import { secClient } from "../sec/client.ts";
+import { newestReportFiledAt } from "../sec/company.ts";
+import { pgCompanySecStore } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
   applyCompletionEffects,
@@ -95,6 +98,12 @@ export function jobsDeps(): JobsDeps {
     runner: githubActionsRunner(),
     effects: completionEffects(effectsDeps),
     sales: deepDiveSales(sql),
+    newestReportFiledAt: (ticker) =>
+      newestReportFiledAt({ store: pgCompanySecStore, sec: secClient(), now: () => new Date() }, ticker)
+        .catch(() => {
+          logError("Newest filing lookup failed", { ticker });
+          return undefined;
+        }),
     dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),
     config: {
       dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),

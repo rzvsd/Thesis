@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
-import { type CompanyDeps, readCompany } from "./company.ts";
+import { type CompanyDeps, newestReportFiledAt, readCompany } from "./company.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
 import { type CompanySecRow, numbersFromJson, numbersToJson } from "./store.ts";
@@ -108,6 +108,26 @@ Deno.test("filings: plain titles, links to sec.gov, forms that are not news are 
   assertEquals(filingTitle("8-K", "9.01"), "Company news (8-K)");
   assertEquals(filingTitle("4", ""), undefined);
   assertEquals(filingsFrom({ filings: {} }, "0000320193"), []);
+});
+
+Deno.test("newest report: the yearly or quarterly one, not company news; nothing is stored", async () => {
+  const t = setup();
+  assertEquals(await newestReportFiledAt(t.deps, "MSFT"), "2026-11-03T08:00:00.000Z");
+  assertEquals([t.calls, t.rows.size], [["submissions"], 0]);
+  assertEquals(await newestReportFiledAt(t.deps, "NOCIK"), undefined);
+
+  // The SEC is down: what the stored copy says, or nothing.
+  t.state.down = true;
+  assertEquals(await newestReportFiledAt(t.deps, "MSFT"), undefined);
+  t.state.down = false;
+  await readCompany(t.deps, "MSFT", HOUR);
+  t.advance(2 * HOUR);
+  t.state.down = true;
+  assertEquals(await newestReportFiledAt(t.deps, "MSFT"), "2026-11-03T08:00:00.000Z");
+
+  // An SEC that does not answer is not waited for.
+  t.deps.sec.submissions = () => new Promise(() => {});
+  assertEquals(await newestReportFiledAt(t.deps, "MSFT", HOUR, 5), "2026-11-03T08:00:00.000Z");
 });
 
 Deno.test("company: read once, then from the copy; numbers only again after a new report", async () => {
