@@ -131,11 +131,13 @@ fun ThesisCard(
     eyebrowColor: Color = Color.Unspecified,
     title: String? = null,
     footer: CardFooter? = null,
+    /** The dashed tag of a [CardVariant.NotSeen] card. */
+    notSeenTag: String = "Not seen yet",
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val p = LocalThesisPalette.current
     Column(modifier.fillMaxWidth().cardContainer(p, variant)) {
-        CardBody(variant, eyebrow, eyebrowColor, title, footer, content)
+        CardBody(variant, eyebrow, eyebrowColor, title, footer, notSeenTag, content)
     }
 }
 
@@ -146,6 +148,7 @@ private fun CardBody(
     eyebrowColor: Color,
     title: String?,
     footer: CardFooter?,
+    notSeenTag: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val p = LocalThesisPalette.current
@@ -155,7 +158,7 @@ private fun CardBody(
             .padding(ThesisSpace.cardPadding),
         verticalArrangement = Arrangement.spacedBy(ThesisSpace.cardInnerGap),
     ) {
-        if (variant == CardVariant.NotSeen) DashedTag("Not seen yet")
+        if (variant == CardVariant.NotSeen) DashedTag(notSeenTag)
         if (eyebrow != null || variant == CardVariant.Selected) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Eyebrow(eyebrow.orEmpty(), Modifier.weight(1f), color = eyebrowColor)
@@ -253,7 +256,7 @@ fun PressableCard(
             .thesisPress(interactionSource, scale = true, shape = ThesisShape.card)
             .cardContainer(p, variant),
     ) {
-        CardBody(variant, eyebrow, eyebrowColor, title, footer, content)
+        CardBody(variant, eyebrow, eyebrowColor, title, footer, "Not seen yet", content)
     }
 }
 

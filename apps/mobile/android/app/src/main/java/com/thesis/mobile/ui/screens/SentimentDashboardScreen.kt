@@ -106,20 +106,20 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /*
- * Macro Stress (docs/app-redesign/DESIGN-DIRECTION.md 5.9). File name kept; the composable is MacroStressScreen.
+ * Market pressure (docs/app-redesign/DESIGN-DIRECTION.md 5.9). File name kept; the composable is MacroStressScreen.
  *
- * 1. Own top bar: back, "Macro Stress" (the shell draws no bar on this destination).
- * 2. Header: eyebrow with the reading date, the sentence first ("Stress is Balanced and rose 6 points this week"),
+ * 1. Own top bar: back, "Market pressure" (the shell draws no bar on this destination).
+ * 2. Header: eyebrow with the reading date, the sentence first ("Market pressure is Normal and rose 6 points this week"),
  *    then the score (final on first paint, RollingNumber on refresh) with an info target opening the SourceSheet,
- *    the regime badge, the change against a week ago (rising stress is Unfavourable) and the 0 to 100 ScaleBar.
+ *    the regime badge, the change against a week ago (rising stress is Unfavourable), the 0 to 100 ScaleBar and one line on what the score is.
  * 3. Range: SegmentedControl 7D · 14D · 30D · 90D.
  * 4. Trend: the kit LineChart, featured height, y pinned 0 to 100, regime bands, dates on the x axis, scrub
  *    rewriting the card's readout, morph on a range change, draw-on once per reading date; "Show table" opens the
  *    readings (date, score, change). The top bar's copy action puts them on the clipboard as tab-separated text
  *    (until the kit's ChartCard offers "Copy as table" by its table, HANDOFF-F 9b).
- * 5. What drives it: a generated headline, one row per official input (meter 0 to 100, change since the previous
+ * 5. What drives it: a generated headline, one row per official input (what it is, meter 0 to 100, change since the previous
  *    reading), the source caption, and the missing inputs as a "Not seen yet" card with their reasons.
- * 6. How to read this: a collapsible explanation of the scale and the regimes.
+ * 6. How is this worked out: a collapsible explanation of the scale and the levels.
  *
  * Hero motion: the chart draw-on, then scrub. Refresh: ThesisRefreshBox bound to the ViewModel's isMacroRefreshing.
  */
@@ -160,6 +160,8 @@ internal data class MacroFactor(
     val change: Double?,
     val changeText: String?,
     val changeTone: Tone,
+    /** What the input is, in one plain line. */
+    val means: String?,
     val spoken: String,
 )
 
@@ -342,7 +344,7 @@ internal object MacroStressModels {
      */
     fun shownChange(from: Double, to: Double): Double = shown(to) - shown(from)
 
-    /** "high pressure" / "medium pressure" / "low pressure" for an input's 0 to 100 rating. */
+    /** "high pressure" / "normal pressure" / "low pressure" for an input's 0 to 100 rating. */
     fun pressureWord(score: Double?): String? = when {
         score == null || !score.isFinite() -> null
         score >= PRESSURE_HIGH_FROM -> MacroStressCopy.PRESSURE_HIGH
@@ -391,6 +393,7 @@ internal object MacroStressModels {
         val changeSpoken = change?.let { c -> previousDate?.let { "${Fmt.pts(c)} ${MacroStressCopy.since(it)}" } ?: Fmt.pts(c) }
         val reading = reading(s, fmt)
         val pressure = pressureWord(score)
+        val means = MacroStressCopy.inputMeans(s.inputName)
         val sub = listOfNotNull(reading, pressure).joinToString(" · ").ifEmpty { null }
         return MacroFactor(
             key = s.inputName.trim().uppercase(),
@@ -401,7 +404,8 @@ internal object MacroStressModels {
             change = change,
             changeText = changeText,
             changeTone = change?.let(::macroStressDeltaTone) ?: Tone.Neutral,
-            spoken = MacroStressCopy.factorSpoken(label, Fmt.score(score), pressure, changeSpoken),
+            means = means,
+            spoken = MacroStressCopy.factorSpoken(label, Fmt.score(score), pressure, changeSpoken, means),
         )
     }
 
@@ -736,6 +740,8 @@ private fun MacroHeader(model: MacroStressModel, onOpenInfo: () -> Unit, modifie
             segments = macroStressSegments(),
             contentDescription = "${MacroStressCopy.SHEET_METRIC} ${model.scoreTextSpoken()}, ${model.label}",
         )
+        Spacer(Modifier.height(ThesisSpace.m))
+        Text(MacroStressCopy.SCORE_LINE, style = ThesisType.bodySmall, color = p.ink2)
     }
 }
 
@@ -841,7 +847,7 @@ private fun FactorSection(model: MacroStressModel) {
         }
         if (model.missing.isNotEmpty()) {
             Spacer(Modifier.height(ThesisSpace.cardGap))
-            ThesisCard(variant = CardVariant.NotSeen, title = MacroStressCopy.MISSING_TITLE) {
+            ThesisCard(variant = CardVariant.NotSeen, title = MacroStressCopy.MISSING_TITLE, notSeenTag = MacroStressCopy.MISSING_TAG) {
                 model.missing.forEach { m ->
                     Column(Modifier.semantics(mergeDescendants = true) { }) {
                         Text(m.label, style = ThesisType.rowTitle, color = p.ink2)
@@ -853,7 +859,7 @@ private fun FactorSection(model: MacroStressModel) {
     }
 }
 
-/** One input: the kit DataRow (label and reading; its 0 to 100 rating over the change), a list meter below. */
+/** One input: the kit DataRow (label and reading; its 0 to 100 rating over the change), what it is, a list meter below. */
 @Composable
 private fun FactorRow(f: MacroFactor) {
     // One stop for TalkBack: the label, the rating, its pressure word and the change with its date.
@@ -863,7 +869,7 @@ private fun FactorRow(f: MacroFactor) {
             value = f.scoreText,
             delta = f.changeText,
             deltaTone = f.changeTone,
-            sub = f.sub,
+            sub = listOfNotNull(f.sub, f.means).joinToString("\n").ifEmpty { null },
         )
         Meter(
             (f.score / SCORE_MAX).toFloat(),
@@ -874,7 +880,7 @@ private fun FactorRow(f: MacroFactor) {
     }
 }
 
-/** "How to read this": a row that expands in place into the explanation (`animateContentSize`, `spatial`). */
+/** "How is this worked out?": a row that expands in place into the explanation (`animateContentSize`, `spatial`). */
 @Composable
 private fun HowToRead() {
     val reduced = LocalReducedMotion.current

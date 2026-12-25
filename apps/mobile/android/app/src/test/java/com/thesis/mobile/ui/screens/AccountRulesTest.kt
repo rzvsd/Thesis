@@ -39,12 +39,28 @@ class AccountRulesTest {
     }
 
     @Test
-    fun `notification families read in sentence case`() {
-        assertEquals("Earnings preview", AccountCopy.notificationFamily("earnings_preview"))
-        assertEquals("War Room", AccountCopy.notificationFamily("earnings_war_room"))
-        assertEquals("Filing changes", AccountCopy.notificationFamily("filing_change"))
-        assertEquals("Related names", AccountCopy.notificationFamily("cross_name_propagation"))
+    fun `every kind of alert has one plain name and says what its switch sends`() {
+        assertEquals("Results coming up", AccountCopy.notificationFamily("earnings_preview"))
+        assertEquals("Results day", AccountCopy.notificationFamily("earnings_war_room"))
+        assertEquals("New report", AccountCopy.notificationFamily("filing_change"))
+        assertEquals("Related companies", AccountCopy.notificationFamily("cross_name_propagation"))
+        assertEquals("Price against the story", AccountCopy.notificationFamily("contrarian_alert"))
+        assertEquals("The thesis changed", AccountCopy.notificationFamily("thesis_drift"))
+        assertEquals("Warning line crossed", AccountCopy.notificationFamily("kill_switch"))
+        assertEquals("Morning markets", AccountCopy.notificationFamily("market_pulse_ready"))
+        assertEquals("Your week", AccountCopy.notificationFamily("weekly_digest"))
         assertEquals("Some new family", AccountCopy.notificationFamily("SOME_NEW_FAMILY"))
+        assertNull(AccountCopy.notificationFamilyHow("SOME_NEW_FAMILY"))
+        // The types Settings lists (mergeNotificationPreferences): no two share a name, and each says what it sends.
+        val types = listOf(
+            "earnings_preview", "earnings_war_room", "contrarian_alert", "kill_switch", "freshness_decay",
+            "morning_exception_briefing", "cross_name_propagation", "weekly_digest", "market_pulse_ready", "filing_change",
+        )
+        assertEquals(types.size, types.map(AccountCopy::notificationFamily).distinct().size)
+        assertTrue(types.all { AccountCopy.notificationFamilyHow(it) != null })
+        // Switches of kinds the server sends to nobody are not offered.
+        assertEquals(setOf("market_pulse_ready", "cross_name_propagation"), AccountCopy.NOT_SENT)
+        assertTrue(types.containsAll(AccountCopy.NOT_SENT))
     }
 
     @Test
@@ -61,6 +77,6 @@ class AccountRulesTest {
         val mid = 0.4f
         assertTrue(cascadeAt(mid, 0) > cascadeAt(mid, 1))
         assertTrue(cascadeAt(mid, 1) > cascadeAt(mid, 3))
-        assertEquals(ONBOARDING_PAGE_COUNT, 5)
+        assertEquals(ONBOARDING_PAGE_COUNT, 4)
     }
 }

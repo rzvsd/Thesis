@@ -530,7 +530,7 @@ private fun Chapter(
                 SignalNoise(chapter.signal, chapter.noise)
             }
             ChapterKind.Names -> {
-                val states = monitorSnapshots.associateBy { it.ticker.trim().uppercase() }
+                val states = monitorSnapshots.filter { it.isReading() }.associateBy { it.ticker.trim().uppercase() }
                 RowGroup {
                     chapter.names.forEach { mention ->
                         row(LeadingRowDividerInset) {

@@ -29,14 +29,14 @@ object DeepDiveOfferCopy {
     }
 
     fun lede(step: OfferStep, preview: OfferPreview?): String = when (step) {
-        OfferStep.Confirming -> "This takes a few seconds. The report starts by itself."
+        OfferStep.Confirming -> "This takes a few seconds. The Deep Dive starts by itself."
         OfferStep.Pending -> "Google Play hasn’t received the money yet. You can leave this screen and come back once it has."
         OfferStep.Unconfirmed -> "You don’t need to pay again. Check again in a moment, or open the app later."
         OfferStep.Loading, OfferStep.ForSale, OfferStep.Paying, OfferStep.Unavailable -> when (preview?.unknown ?: 0) {
-            0 -> "Every report runs the same four tests on the company’s own numbers, and shows you why."
-            OfferPreview.TESTS -> "One report from the company’s own filings, in plain words and charts."
-            1 -> "Every report runs the same four tests. For one of them the company gives no numbers."
-            else -> "Every report runs the same four tests. For ${count(preview!!.unknown).lowercase()} of them the company gives no numbers."
+            0 -> "Every Deep Dive runs the same four tests on the company’s own numbers, and shows you why."
+            OfferPreview.TESTS -> "One Deep Dive, made from the company’s own reports, in plain words and charts."
+            1 -> "Every Deep Dive runs the same four tests. For one of them the company gives no numbers."
+            else -> "Every Deep Dive runs the same four tests. For ${count(preview!!.unknown).lowercase()} of them the company gives no numbers."
         }
     }
 
@@ -59,28 +59,28 @@ object DeepDiveOfferCopy {
     const val CHECK_AGAIN = "Check again"
     const val TRY_AGAIN = "Try again"
 
-    fun buy(price: String): String = "Get the report · $price"
+    fun buy(price: String): String = "${Words.GET_DEEP_DIVE} · $price"
     const val LOADING = "Loading"
     const val PAY_ONCE = "Pay once, no subscription"
 
     const val TERMS_TITLE = "What you get"
 
     fun terms(ticker: String): List<String> = listOf(
-        "You pay once, for this $ticker report. It isn’t a subscription.",
-        "You can open the report again for free.",
-        "If the report can’t be built, you can start it again without paying.",
-        "When $ticker files new results, a report on them is a new purchase.",
-        "The report belongs to your recovery code, so keep that code safe.",
+        "You pay once, for this Deep Dive on $ticker. It isn’t a subscription.",
+        "You can open it again for free.",
+        "If Thesis can’t finish it, you can start it again without paying.",
+        "When $ticker publishes new results, a Deep Dive on them is a new purchase.",
+        "It belongs to your recovery code, so keep that code safe.",
         "Google Play takes the payment. Thesis never sees your card.",
-        "It is research to read, not investment advice.",
+        "It is something to read, not investment advice.",
     )
 
     fun notice(notice: OfferNotice): String = when (notice) {
         OfferNotice.Offline -> "Couldn’t reach Google Play or Thesis. Check your connection and try again."
-        OfferNotice.NoGooglePlay -> "Google Play can’t offer this report on this phone right now."
+        OfferNotice.NoGooglePlay -> "Google Play can’t offer this Deep Dive on this phone right now."
         OfferNotice.PaymentFailed -> "The payment didn’t go through."
         OfferNotice.EarlierPaymentOpen -> "Google Play is still finishing an earlier payment. Try again in a few minutes."
         OfferNotice.OtherCode ->
-            "This phone has a payment made with another recovery code. Restore that code under You to use it."
+            "This phone has a payment made with another recovery code. Restore that code in Settings to use it."
     }
 }

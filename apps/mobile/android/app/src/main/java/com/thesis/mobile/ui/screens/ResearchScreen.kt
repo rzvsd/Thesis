@@ -112,8 +112,10 @@ private fun pulseDateOf(item: LastViewedReport): LocalDate? =
     item.referenceDate?.trim()?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
 /**
- * The Research tab root (DESIGN-DIRECTION 5.12): one ticker field whose action says what it will do (open the
- * report you already have, or build one), the recent reports you have opened, and the research tools.
+ * The Research tab root (DESIGN-DIRECTION 5.12), in two parts. "Deep Dives": one company field whose action says what
+ * it will do (open the Deep Dive you already have, or get one), the ones you opened last and the way to all of them.
+ * "Tools": compare, the stress test and what a company could be worth. Your week and Market pressure follow under "The
+ * market": Today links to them too, but only once its page has loaded.
  *
  * Under the shell's root bar (brand, search, avatar): [padding] is the shell's, top included. Running a Deep Dive
  * pushes `DeepDiveRunning(ticker)` and an opened report is a `Report(id)` entry, each showing its own progress and
@@ -134,7 +136,7 @@ fun ResearchScreen(
     onOpenReport: (reportId: String) -> Unit,
     onOpenPulse: (date: String) -> Unit,
     padding: PaddingValues,
-    /** Opens History, the full report list (5.12 "See all"), and the History tool row; null hides both. */
+    /** Opens the full list of Deep Dives, from the row under the recent ones; null hides it. */
     onSeeAllHistory: (() -> Unit)? = null,
     suggestions: List<TickerSearchItem> = emptyList(),
     /** The query [suggestions] answers (`state.tickersQuery`); null while no answer has come back. */
@@ -215,6 +217,13 @@ fun ResearchScreen(
                 modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
             )
             Spacer(Modifier.height(ThesisSpace.headerToSection))
+            SectionHeader(
+                kicker = ResearchCopy.DIVES_KICKER,
+                headline = ResearchCopy.DIVES_HEADLINE,
+                deck = ResearchCopy.DIVES_DECK,
+                modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
+            )
+            Spacer(Modifier.height(ThesisSpace.m))
             TickerField(
                 value = ticker,
                 onValueChange = onTickerChange,
@@ -240,26 +249,18 @@ fun ResearchScreen(
                 modifier = Modifier.padding(horizontal = ThesisSpace.gutter + ThesisSpace.l, vertical = ThesisSpace.xs),
             )
 
-            Spacer(Modifier.height(ThesisSpace.sectionGapData))
-            // The last report: a Pulse brief is not a report, so the headline names the last Deep Dive.
+            Spacer(Modifier.height(ThesisSpace.l))
+            // The last one: an issue of Morning markets is not a Deep Dive, so the line names the last Deep Dive.
             val last = recentHistory.filter { it.type == TYPE_DEEP_DIVE }.maxByOrNull { openedAt(it) ?: Instant.MIN }
             val recentHeadline = ResearchCopy.recentHeadline(
                 openedThisWeek = openedSince(recentHistory, clock.instant().minus(7, ChronoUnit.DAYS), openedAt),
                 lastTicker = last?.ticker?.uppercase(),
                 lastAgo = last?.let(openedAt)?.let(fmt::relative),
             )
-            if (recentHeadline != null) {
-                SectionHeader(
-                    kicker = ResearchCopy.RECENT_KICKER,
-                    headline = recentHeadline,
-                    deck = if (recent.isEmpty()) null else ResearchCopy.RECENT_DECK,
-                    actionLabel = ResearchCopy.SEE_ALL.takeIf { recentHistory.size > RECENT_REPORTS_SHOWN },
-                    onAction = onSeeAllHistory,
-                    modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
-                )
-            } else {
-                // Nothing to report yet: the kicker over the empty state, not a headline that repeats it.
-                Kicker(ResearchCopy.RECENT_KICKER, Modifier.padding(horizontal = ThesisSpace.gutter).semantics { heading() })
+            // Part of "Deep Dives", so a kicker and one quiet line, not a section of its own.
+            Column(Modifier.padding(horizontal = ThesisSpace.gutter)) {
+                Kicker(ResearchCopy.RECENT_KICKER, Modifier.semantics { heading() })
+                if (recentHeadline != null) Text(recentHeadline, style = ThesisType.caption, color = p.ink2)
             }
             Spacer(Modifier.height(ThesisSpace.m))
             if (recent.isEmpty() && continueItem == null) {
@@ -316,24 +317,52 @@ fun ResearchScreen(
                 }
             }
 
-            val tools = researchTools(
-                onOpenCompareNames, onOpenScenarioStress, onOpenMacroStress, onOpenDcf, onOpenWeeklyDigest, onSeeAllHistory,
-            )
-            if (tools.isNotEmpty()) {
-                Spacer(Modifier.height(ThesisSpace.sectionGapData))
-                SectionHeader(
-                    kicker = ResearchCopy.TOOLS_KICKER,
-                    headline = ResearchCopy.toolsHeadline(watchlist.size),
-                    modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
-                )
-                Spacer(Modifier.height(ThesisSpace.m))
+            if (onSeeAllHistory != null) {
+                Spacer(Modifier.height(ThesisSpace.s))
                 RowGroup(Modifier.padding(horizontal = ThesisSpace.gutter)) {
-                    tools.forEach { tool ->
-                        row(LeadingRowDividerInset) {
-                            ActionRow(icon = tool.icon, title = tool.title, caption = tool.caption, onClick = tool.onClick)
-                        }
+                    row {
+                        ActionRow(
+                            icon = ThesisIcons.History,
+                            title = ResearchCopy.HISTORY_TITLE,
+                            caption = ResearchCopy.HISTORY_CAPTION,
+                            onClick = onSeeAllHistory,
+                        )
                     }
                 }
+            }
+
+            ToolSection(
+                ResearchCopy.TOOLS_KICKER,
+                ResearchCopy.TOOLS_HEADLINE,
+                listOfNotNull(
+                    onOpenCompareNames?.let { ResearchTool(ThesisIcons.Compare, ResearchCopy.TOOL_COMPARE, ResearchCopy.TOOL_COMPARE_CAPTION, it) },
+                    onOpenScenarioStress?.let { ResearchTool(ThesisIcons.ScenarioStress, ResearchCopy.TOOL_STRESS, ResearchCopy.TOOL_STRESS_CAPTION, it) },
+                    onOpenDcf?.let { ResearchTool(ThesisIcons.Dcf, DcfCopy.TITLE, DcfCopy.TOOL_CAPTION, it) },
+                ),
+            )
+            ToolSection(
+                ResearchCopy.MARKET_KICKER,
+                ResearchCopy.MARKET_HEADLINE,
+                listOfNotNull(
+                    onOpenWeeklyDigest?.let { ResearchTool(ThesisIcons.Pulse, ResearchCopy.TOOL_DIGEST, ResearchCopy.TOOL_DIGEST_CAPTION, it) },
+                    onOpenMacroStress?.let { ResearchTool(ThesisIcons.MacroStress, ResearchCopy.TOOL_MACRO, ResearchCopy.TOOL_MACRO_CAPTION, it) },
+                ),
+            )
+        }
+    }
+}
+
+/** A heading over its tool rows; nothing without any. */
+@Composable
+private fun ToolSection(kicker: String, headline: String, tools: List<ResearchTool>) {
+    if (tools.isEmpty()) return
+    Spacer(Modifier.height(ThesisSpace.sectionGapData))
+    SectionHeader(kicker = kicker, headline = headline, modifier = Modifier.padding(horizontal = ThesisSpace.gutter))
+    Spacer(Modifier.height(ThesisSpace.m))
+    RowGroup(Modifier.padding(horizontal = ThesisSpace.gutter)) {
+        tools.forEach { tool ->
+            row(LeadingRowDividerInset) {
+                ActionRow(icon = tool.icon, title = tool.title, caption = tool.caption, onClick = tool.onClick)
             }
         }
     }
@@ -341,22 +370,6 @@ fun ResearchScreen(
 
 /** One research tool row (5.12 item 5). */
 private class ResearchTool(val icon: ImageVector, val title: String, val caption: String, val onClick: () -> Unit)
-
-private fun researchTools(
-    compare: (() -> Unit)?,
-    stress: (() -> Unit)?,
-    macro: (() -> Unit)?,
-    dcf: (() -> Unit)?,
-    digest: (() -> Unit)?,
-    history: (() -> Unit)?,
-): List<ResearchTool> = listOfNotNull(
-    compare?.let { ResearchTool(ThesisIcons.Compare, ResearchCopy.TOOL_COMPARE, ResearchCopy.TOOL_COMPARE_CAPTION, it) },
-    stress?.let { ResearchTool(ThesisIcons.ScenarioStress, ResearchCopy.TOOL_STRESS, ResearchCopy.TOOL_STRESS_CAPTION, it) },
-    macro?.let { ResearchTool(ThesisIcons.MacroStress, ResearchCopy.TOOL_MACRO, ResearchCopy.TOOL_MACRO_CAPTION, it) },
-    dcf?.let { ResearchTool(ThesisIcons.Dcf, DcfCopy.TITLE, DcfCopy.TOOL_CAPTION, it) },
-    digest?.let { ResearchTool(ThesisIcons.Pulse, ResearchCopy.TOOL_DIGEST, ResearchCopy.TOOL_DIGEST_CAPTION, it) },
-    history?.let { ResearchTool(ThesisIcons.History, ResearchCopy.TOOL_HISTORY, ResearchCopy.TOOL_HISTORY_CAPTION, it) },
-)
 
 /**
  * The Recent reports rows: newest first, up to three, without the report "Continue reading" already offers

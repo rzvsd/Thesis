@@ -32,7 +32,7 @@ import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
 
 /**
- * You > Your data on a new phone: this phone's recovery code behind a tap (it is the key to everything the person
+ * Settings > Your data on a new phone: what the code is for, this phone's recovery code behind a tap (it is the key to everything the person
  * saved), whether the phone's backup has it, and the way in for a code from another phone. [onUse] answers null when
  * the phone now uses the typed code, else what went wrong.
  */
@@ -54,6 +54,7 @@ fun RecoveryCodeSection(
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
+        Text(AccountCopy.CODE_WHAT, style = ThesisType.bodySmall, color = p.ink2)
         if (shown && code != null) {
             ThesisCard(title = AccountCopy.CODE_CARD_TITLE) {
                 Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {

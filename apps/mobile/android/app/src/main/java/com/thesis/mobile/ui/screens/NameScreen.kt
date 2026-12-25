@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
@@ -69,7 +66,6 @@ import com.thesis.mobile.ui.charts.kit.Timeline
 import com.thesis.mobile.ui.charts.kit.TimelineItem
 import com.thesis.mobile.ui.charts.kit.TimelineState
 import com.thesis.mobile.ui.components.ActionRow
-import com.thesis.mobile.ui.components.Callout
 import com.thesis.mobile.ui.components.CompareColumn
 import com.thesis.mobile.ui.components.CompareRow
 import com.thesis.mobile.ui.components.CompareTable
@@ -80,10 +76,7 @@ import com.thesis.mobile.ui.components.KpiGrid
 import com.thesis.mobile.ui.components.KpiSpec
 import com.thesis.mobile.ui.components.LeadingRowDividerInset
 import com.thesis.mobile.ui.components.LiveDot
-import com.thesis.mobile.ui.components.NoteBlock
-import com.thesis.mobile.ui.components.NoteEntry
 import com.thesis.mobile.ui.components.NoteMark
-import com.thesis.mobile.ui.components.NotesTrail
 import com.thesis.mobile.ui.components.PrimaryButton
 import com.thesis.mobile.ui.components.ReportChange
 import com.thesis.mobile.ui.components.RowPosition
@@ -106,13 +99,13 @@ import com.thesis.mobile.ui.components.ThesisDialog
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.ThesisSheet
 import com.thesis.mobile.ui.components.ThesisTopBar
-import com.thesis.mobile.ui.components.rememberNoteAutosave
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.ScoreCopy
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -350,7 +343,7 @@ fun filingsKpis(f: FilingsFigures): List<KpiSpec> {
         ),
         KpiSpec(
             label = NamesCopy.labelFor(NamesCopy.LABEL_GROWTH, f.period),
-            value = if (f.growth == null) Fmt.NOT_COMPUTED else Fmt.signedPct(f.growth * 100.0),
+            value = if (f.growth == null) missingChange(f.revenue, f.priorRevenue) else Fmt.signedPct(f.growth * 100.0),
             deltaTone = growthTone,
             reference = vs,
         ),
@@ -371,7 +364,7 @@ fun filingsKpis(f: FilingsFigures): List<KpiSpec> {
         netCashKpi(f),
         KpiSpec(
             label = NamesCopy.labelFor(NamesCopy.LABEL_SHARES, f.period),
-            value = if (f.shareChange == null) Fmt.NOT_COMPUTED else Fmt.signedPct(f.shareChange * 100.0),
+            value = if (f.shareChange == null) missingChange(f.shares, f.priorShares) else Fmt.signedPct(f.shareChange * 100.0),
             reference = vs,
         ),
     )
@@ -406,7 +399,7 @@ internal fun netCashKpi(f: FilingsFigures): KpiSpec {
 fun filingsSource(
     f: FilingsFigures,
     index: Int,
-    /** Opens the report the figures were read from: the sheet ends on "Open the FY2025 report" (#47). */
+    /** Opens the report the figures were read from: the sheet ends on "Open the FY2025 Deep Dive" (#47). */
     onOpenReport: (() -> Unit)? = null,
 ): SourceInfo {
     val prior = f.priorPeriod
@@ -496,7 +489,7 @@ fun filingsTable(f: FilingsFigures): CompareTableModel {
 /**
  * "Copy figures as table" (principle 13): the years of [filingsTable], newest first, as tab-separated plain numbers
  * that Excel and Sheets read as numbers, the way Compare names and Compare reports copy theirs: ASCII minus, no
- * grouping, the unit in the row label ("Revenue (USD bn)"), an empty cell when the filing did not give the value.
+ * grouping, the unit in the row label ("Sales (USD bn)"), an empty cell when the filing did not give the value.
  */
 fun filingsTsv(f: FilingsFigures): String {
     val years = f.annual.takeLast(TABLE_YEARS).reversed()
@@ -565,7 +558,7 @@ internal fun comparedReport(summary: ReportSummaryView, notes: List<NameNote>): 
  * Since the last report (5.11 item 3) from the report's change summary: the previous view over the current one,
  * each with its filing line, and up to three changes. Null when the report has no comparison yet (first report),
  * which SinceLastReport shows as its caption. The previous line names a report of yours only through
- * [comparedReport]; otherwise it reads "Previous report". The drift badge waits for `thesisDrift` on
+ * [comparedReport]; otherwise it reads "Previous Deep Dive". The drift badge waits for `thesisDrift` on
  * ReportSummaryView (HANDOFF).
  */
 fun sinceLastReportModel(summary: ReportSummaryView?, notes: List<NameNote>, fmt: Fmt, zone: ZoneId): SinceLastReportModel? {
@@ -650,6 +643,9 @@ fun NameScreen(
     onOpenWarRoom: (String) -> Unit = {},
     onSeeAlerts: (() -> Unit)? = null,
     onCompareWith: (() -> Unit)? = null,
+    /** "Do more with Apple": the stress test and What is it worth? for this company; null hides the row. */
+    onStressTest: (() -> Unit)? = null,
+    onWorth: (() -> Unit)? = null,
     onCompareReports: (String, String) -> Unit = { _, _ -> },
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
@@ -677,7 +673,8 @@ fun NameScreen(
     // change (another report, another name).
     var copied by remember(detail?.summary?.annualHistory) { mutableStateOf(false) }
 
-    val notes = remember(detail) { detail?.let(::nameNotes).orEmpty() }
+    // Your note on the company is "Why this company?"; the trail under Your notes holds the ones on Deep Dives.
+    val notes = remember(detail) { detail?.let(::reportNotes).orEmpty() }
     val figures = remember(detail?.summary) { detail?.summary?.annualHistory?.let(::filingsFigures) }
     val title = companyName?.trim()?.ifBlank { null }
         ?: detail?.summary?.companyName?.trim()?.ifBlank { null }
@@ -698,12 +695,13 @@ fun NameScreen(
     val anchorY = remember { mutableStateMapOf<NameAnchor, Int>() }
     var anchored by rememberSaveable(scrollTo, noteKey) { mutableStateOf(false) }
     // A note search hit's entry, when the trail holds it (else the page opens at "Your notes"); its top in the page.
+    val opensAtWhy = scrollTo == NameAnchor.Notes && detail != null && notesOpenAtWhy(detail, noteKey)
     val focusNoteKey = noteKey?.takeIf { key -> scrollTo == NameAnchor.Notes && notes.any { it.reportId == key } }
     var noteEntryY by remember { mutableStateOf<Int?>(null) }
     // A section's top lands `headerTop` under the bar, as the page's own header does; a note hit's entry lands
     // `headerToSection` under it, so the entry before it (its last lines) does not sit right behind the bar's title.
     val entryNudgePx = with(density) { (ThesisSpace.headerToSection - ThesisSpace.headerTop).roundToPx() }
-    val target = if (focusNoteKey != null) noteEntryY?.let { (it - entryNudgePx).coerceAtLeast(0) } else scrollTo?.let { anchorY[it] }
+    val target = if (focusNoteKey != null) noteEntryY?.let { (it - entryNudgePx).coerceAtLeast(0) } else (if (opensAtWhy) NameAnchor.Why else scrollTo)?.let { anchorY[it] }
     val reducedScroll = LocalReducedMotion.current
     LaunchedEffect(scrollTo, target, detail?.isLoading) {
         if (!anchored && target != null && detail != null && !detail.isLoading) {
@@ -736,6 +734,7 @@ fun NameScreen(
                 }
                 else -> NameBody(
                     detail = detail,
+                    company = CompanyCopy.shortName(title.takeIf { it != symbol }, symbol),
                     notes = notes,
                     figures = figures,
                     now = clock,
@@ -769,6 +768,9 @@ fun NameScreen(
                     onSeeAlerts = onSeeAlerts,
                     onCompareReports = onCompareReports,
                     onRetryCompany = onRetryCompany,
+                    onCompareWith = onCompareWith,
+                    onStressTest = onStressTest,
+                    onWorth = onWorth,
                 )
             }
         }
@@ -1008,8 +1010,11 @@ private fun NameLoading() {
     SkeletonCard()
 }
 
-/** A section Name can open at (`Destination.Name` anchors): "Since the last report" or "Your notes". */
-enum class NameAnchor { Changes, Notes }
+/**
+ * A section Name can open at (`Destination.Name` anchors): "Since the last report" or "Your notes"; a Notes link whose
+ * note is the one on the company itself lands on "Why this company?" ([notesOpenAtWhy]).
+ */
+enum class NameAnchor { Changes, Notes, Why }
 
 /** A zero-size mark that reports its y in the page column, for [NameScreen]'s `scrollTo`. */
 @Composable
@@ -1020,6 +1025,7 @@ private fun AnchorMark(anchor: NameAnchor, onPlaced: (NameAnchor, Int) -> Unit) 
 @Composable
 private fun NameBody(
     detail: NameDetailView,
+    company: String,
     notes: List<NameNote>,
     figures: FilingsFigures?,
     now: Instant,
@@ -1046,18 +1052,26 @@ private fun NameBody(
     onSeeAlerts: (() -> Unit)?,
     onCompareReports: (String, String) -> Unit,
     onRetryCompany: () -> Unit,
+    onCompareWith: (() -> Unit)?,
+    onStressTest: (() -> Unit)?,
+    onWorth: (() -> Unit)?,
 ) {
     val fmt = LocalFmt.current
     val zone = ZoneId.systemDefault()
     val ticker = detail.ticker.trim().uppercase()
-    val snapshot = detail.snapshot
+    val snapshot = detail.snapshot?.takeIf { it.isReading() }
     val summary = detail.summary
     val action = nameReportAction(detail)
 
     // ---- State line and reason (5.11 item 2)
     Spacer(Modifier.height(ThesisSpace.m))
     StateLine(detail, zone, now)
-    snapshot?.reason?.trim()?.ifBlank { null }?.let { reason ->
+    val means = Words.thesisStateMeans(snapshot?.state)
+    if (means != null) {
+        Spacer(Modifier.height(ThesisSpace.s))
+        Text(means, style = ThesisType.bodySmall, color = LocalThesisPalette.current.ink2)
+    }
+    plainReason(snapshot?.reason)?.takeIf { it != means }?.let { reason ->
         Spacer(Modifier.height(ThesisSpace.s))
         Text(reason, style = ThesisType.lede, color = LocalThesisPalette.current.ink2)
     }
@@ -1067,12 +1081,44 @@ private fun NameBody(
     if (tiles.isNotEmpty()) {
         Spacer(Modifier.height(ThesisSpace.headerToSection))
         KpiGrid(items = tiles.map { it.first }, onItemClick = { onSource(tiles[it].second) })
+        if (snapshot != null) {
+            Spacer(Modifier.height(ThesisSpace.s))
+            Text(NamesCopy.SCORE_LINE, style = ThesisType.bodySmall, color = LocalThesisPalette.current.ink2)
+        }
         // With the Alerts tile it explains (5.11 item 3's Inbox link), not under the report-to-report block.
         if (onSeeAlerts != null && detail.alerts.any { it.concerns(ticker) }) {
             Spacer(Modifier.height(ThesisSpace.xs))
             TextAction(NamesCopy.SEE_ALERTS, onSeeAlerts)
         }
     }
+
+    // ---- Why this company?: your own reason, always here.
+    Spacer(Modifier.height(ThesisSpace.sectionGapData))
+    AnchorMark(NameAnchor.Why, onAnchorPlaced)
+    WhyThisCompany(
+        ticker = ticker,
+        note = companyNote(detail),
+        // As the notes trail: no editor until the stored note has arrived, so an empty draft never replaces it.
+        loading = detail.isLoading,
+        unread = detail.companyNoteUnread,
+        focus = focusNote && notes.isEmpty(),
+        onRetry = onRetryCompany,
+        onSaveNote = onSaveNote,
+        onLeaveNote = onLeaveNote,
+        onShareNote = onShareNote,
+    )
+
+    // ---- Do more with this company
+    Spacer(Modifier.height(ThesisSpace.sectionGapData))
+    DoMoreSection(
+        company = company,
+        action = action,
+        onCompare = onCompareWith,
+        onStressTest = onStressTest,
+        onWorth = onWorth,
+        onOpenReport = onOpenReport,
+        onBuildReport = onBuildReport,
+    )
 
     // ---- Since the last report (item 3). Its anchor is placed only with the block: with no block there is
     // nowhere to scroll to, and the page opens at the top.
@@ -1135,26 +1181,25 @@ private fun NameBody(
     Spacer(Modifier.height(ThesisSpace.sectionGapData))
     ReportCard(detail = detail, action = action, notes = notes, onOpenReport = onOpenReport, onBuildReport = onBuildReport)
 
-    // ---- Your notes (item 6)
-    Spacer(Modifier.height(ThesisSpace.sectionGapReading))
-    AnchorMark(NameAnchor.Notes, onAnchorPlaced)
-    NotesSection(
-        ticker = ticker,
-        notes = notes,
-        reportCount = notes.count { !it.onCompany },
-        // The trail arrives after the cached detail (MainViewModel.openName): no editor until it has, so an empty
-        // draft never hides, then overwrites, the stored note.
-        loading = detail.isLoading,
-        focus = focusNote,
-        focusKey = focusNoteKey,
-        onEntryPlaced = onNoteEntryPlaced,
-        unread = detail.companyNoteUnread,
-        onRetry = onRetryCompany,
-        currentReportId = (action as? NameReportAction.Open)?.reportId,
-        onSaveNote = onSaveNote,
-        onLeaveNote = onLeaveNote,
-        onShareNote = onShareNote,
-    )
+    // ---- Your notes on its Deep Dives (item 6); without one there is only the note on the company, above.
+    if (notes.isNotEmpty()) {
+        Spacer(Modifier.height(ThesisSpace.sectionGapReading))
+        AnchorMark(NameAnchor.Notes, onAnchorPlaced)
+        NotesSection(
+            ticker = ticker,
+            notes = notes,
+            // The trail arrives after the cached detail (MainViewModel.openName): no editor until it has, so an empty
+            // draft never hides, then overwrites, the stored note.
+            loading = detail.isLoading,
+            focus = focusNote,
+            focusKey = focusNoteKey,
+            onEntryPlaced = onNoteEntryPlaced,
+            currentReportId = (action as? NameReportAction.Open)?.reportId,
+            onSaveNote = onSaveNote,
+            onLeaveNote = onLeaveNote,
+            onShareNote = onShareNote,
+        )
+    }
 
     // ---- Earnings (item 7)
     if (warRoomId != null) {
@@ -1217,12 +1262,12 @@ private fun EarningsSection(title: String?, live: Boolean, onClick: () -> Unit) 
     }
 }
 
-/** StatusBadge with the state and its change caption: "Was Intact on 21 Nov" or "No state change since 21 Nov". */
+/** StatusBadge with the state and its change caption: "Was “Holds up” on 21 Nov" or "No change since 21 Nov". */
 @Composable
 private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
-    val snapshot = detail.snapshot
+    val snapshot = detail.snapshot?.takeIf { it.isReading() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
         if (snapshot == null) {
             // A stored report with no monitor reading yet is "Not scored yet", never "No Deep Dive yet" beside an
@@ -1232,7 +1277,7 @@ private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
             return@Row
         }
         StatusBadge(stateWordOf(snapshot.state), thesisStateTone(snapshot.state))
-        val previous = detail.delta?.previous
+        val previous = detail.delta?.previous?.takeIf { it.isReading() }
         val caption = previous?.let {
             val on = briefDay(Instant.ofEpochMilli(it.takenAtMs).atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate(), fmt)
             if (detail.delta.stateChanged) NamesCopy.wasState(stateWordOf(it.state), on) else NamesCopy.stateSteadySince(on)
@@ -1245,7 +1290,7 @@ private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
 
 /**
  * The monitor tiles with their SourceSheets (5.11 item 2): score, freshness, alerts, next earnings. Without a
- * date the earnings tile says so ("Not dated yet", principle 11) rather than leave a blank cell in the 2-column grid
+ * date the earnings tile says so ("Not available yet", principle 11) rather than leave a blank cell in the 2-column grid
  * (a spec deviation, HANDOFF-B). The material and unreviewed event counts live in Freshness's SourceSheet: the user
  * cannot clear them until a new report lands (5.10 item 6, Q3), so no tile of their own. Without a monitor snapshot
  * (no report yet) the score and freshness tiles go; alerts and next earnings come from the alert ledger and the War
@@ -1255,9 +1300,9 @@ private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
 internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Instant, fmt: Fmt, zone: ZoneId): List<Pair<KpiSpec, SourceInfo>> {
     val ticker = detail.ticker.trim().uppercase()
     val ledgerTiles = ledgerTiles(detail, ticker, lastVisitAtMs, now, fmt, zone)
-    val s = detail.snapshot ?: return if (ledgerTiles.hasFacts) ledgerTiles.tiles else emptyList()
+    val s = detail.snapshot?.takeIf { it.isReading() } ?: return if (ledgerTiles.hasFacts) ledgerTiles.tiles else emptyList()
     val score = scoreOutOf100(s.score)
-    val previous = detail.delta?.previous
+    val previous = detail.delta?.previous?.takeIf { it.isReading() }
     // Said as the board says it ("+4 since Sat"), so the row and the tile read the same.
     val since = previous?.let { briefDay(Instant.ofEpochMilli(it.takenAtMs).atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate(), fmt) }
     val change = if (previous != null && score != null) scoreOutOf100(previous.score)?.let { score - it } else null
@@ -1268,7 +1313,7 @@ internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Inst
     }
     val reportAt = parseMs(s.lastDeepDiveAt) ?: parseMs(s.reportGeneratedAt)
     val period = periodDisplay(detail.summary?.filingPeriod)
-    val reportAge = reportAt?.let { fmt.reportAge(NamesCopy.REPORT, Instant.ofEpochMilli(it), period) }
+    val reportAge = reportAt?.let { fmt.reportAge(NamesCopy.DEEP_DIVE, Instant.ofEpochMilli(it), period) }
     // The SourceSheet row is already labelled "Report": its value is the period and age alone ("FY2026 · 23 days ago").
     val reportInput = reportAt?.let { listOfNotNull(period, fmt.relative(Instant.ofEpochMilli(it))).joinToString(" · ") }
     // Both scores come from the Deep Dive, so the sheet's Source line names that document and when it was built:
@@ -1291,15 +1336,15 @@ internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Inst
         // The score's place on its 0 to 100 scale (5.11 item 2, principle 4): the page's one subject meter.
         meter = score?.let { (it / 100.0).toFloat().coerceIn(0f, 1f) },
     ) to SourceInfo(
-        metric = ScoreCopy.MONITOR_SCORE,
-        definition = ScoreCopy.MONITOR_DEFINITION,
+        metric = NamesCopy.KPI_SCORE,
+        definition = ScoreCopy.SCORE_DEFINITION,
         form = reportSource,
         period = reportBuilt,
-        derivation = ScoreCopy.MONITOR_DERIVATION,
-        inputs = ScoreCopy.monitorInputs(
+        derivation = ScoreCopy.SCORE_DERIVATION,
+        inputs = ScoreCopy.scoreInputs(
             score = Fmt.score(score),
             state = stateWordOf(s.state),
-            reason = s.reason,
+            reason = plainReason(s.reason),
             report = reportInput,
             previous = previous?.let { "${Fmt.score(scoreOutOf100(it.score))}, ${stateWordOf(it.state)}" + (since?.let { d -> ", $d" } ?: "") },
         ),
@@ -1310,19 +1355,18 @@ internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Inst
         value = freshness,
         reference = reportAge,
     ) to SourceInfo(
-        metric = ScoreCopy.FRESHNESS,
-        definition = ScoreCopy.FRESHNESS_DEFINITION,
+        metric = NamesCopy.KPI_FRESHNESS,
+        definition = ScoreCopy.RECENT_DEFINITION,
         form = reportSource,
         period = reportBuilt,
-        derivation = ScoreCopy.FRESHNESS_DERIVATION,
-        inputs = ScoreCopy.freshnessInputs(
+        derivation = ScoreCopy.RECENT_DERIVATION,
+        inputs = ScoreCopy.recentInputs(
             score = Fmt.score(scoreOutOf100(s.freshnessScore)),
             state = freshness,
             reportAge = reportAge,
-            unreviewed = s.unreviewedEventsCount,
-            material = s.materialEventsCount,
-            killSwitch = s.killSwitchTriggeredAt != null,
-            reason = s.freshnessReason,
+            newEvents = s.unreviewedEventsCount,
+            warningLineCrossed = s.killSwitchTriggeredAt != null,
+            reason = plainReason(s.freshnessReason),
         ),
     )
 
@@ -1344,7 +1388,7 @@ private fun ledgerTiles(detail: NameDetailView, ticker: String, lastVisitAtMs: L
         // The label already says "since your last visit"; its date is in the SourceSheet.
         reference = null,
     ) to SourceInfo(
-        metric = if (visited) ScoreCopy.ALERTS else NamesCopy.KPI_ALERTS_ALL,
+        metric = if (visited) NamesCopy.KPI_ALERTS else NamesCopy.KPI_ALERTS_ALL,
         definition = if (visited) ScoreCopy.ALERTS_DEFINITION else ScoreCopy.ALERTS_ALL_DEFINITION,
         inputs = listOfNotNull(
             NamesCopy.KPI_ALERTS_ALL to Fmt.number(tickerAlerts.size.toLong()),
@@ -1359,7 +1403,7 @@ private fun ledgerTiles(detail: NameDetailView, ticker: String, lastVisitAtMs: L
             value = fmt.marketDate(day),
             reference = if (fromWarRoom) NamesCopy.FROM_WAR_ROOM else NamesCopy.FROM_ALERT,
         ) to SourceInfo(
-            metric = ScoreCopy.EARNINGS,
+            metric = NamesCopy.KPI_EARNINGS,
             definition = ScoreCopy.EARNINGS_DEFINITION,
             inputs = listOf(NamesCopy.KPI_EARNINGS to fmt.marketDate(day)),
         )
@@ -1369,7 +1413,7 @@ private fun ledgerTiles(detail: NameDetailView, ticker: String, lastVisitAtMs: L
             value = NamesCopy.EARNINGS_UNDATED,
             reference = NamesCopy.EARNINGS_UNDATED_WHY,
         ) to SourceInfo(
-            metric = ScoreCopy.EARNINGS,
+            metric = NamesCopy.KPI_EARNINGS,
             definition = ScoreCopy.EARNINGS_DEFINITION,
             inputs = listOf(NamesCopy.KPI_EARNINGS to NamesCopy.EARNINGS_UNDATED),
         )
@@ -1377,7 +1421,7 @@ private fun ledgerTiles(detail: NameDetailView, ticker: String, lastVisitAtMs: L
     return LedgerTiles(listOf(alertsTile, earningsTile), hasFacts = tickerAlerts.isNotEmpty() || next != null)
 }
 
-/** The Report card: Open report when one is stored (with when it was built), Build report only when none is. */
+/** The Deep Dive card: Open the Deep Dive when one is stored (with when it was made), Get a Deep Dive only when none is. */
 @Composable
 private fun ReportCard(
     detail: NameDetailView,
@@ -1411,125 +1455,7 @@ private fun ReportCard(
     }
 }
 
-/** Your notes (5.11 item 6): the trail, newest report first and editable; Carry forward when it has no note yet. */
-@Composable
-private fun NotesSection(
-    ticker: String,
-    notes: List<NameNote>,
-    reportCount: Int,
-    loading: Boolean,
-    focus: Boolean,
-    focusKey: String?,
-    onEntryPlaced: (Int) -> Unit,
-    /** The company note could not be read: no editor, as typing would replace the note the server has. */
-    unread: Boolean,
-    onRetry: () -> Unit,
-    currentReportId: String?,
-    onSaveNote: suspend (String, String) -> Boolean,
-    onLeaveNote: (String, String) -> Unit,
-    onShareNote: ((String) -> Unit)?,
-) {
-    val fmt = LocalFmt.current
-    val zone = ZoneId.systemDefault()
-    val clipboard = LocalClipboardManager.current
-    val written = notes.count { it.text.isNotBlank() }
-    // The conclusion is where the latest note sits (notes are newest report first).
-    val lastWritten = notes.firstOrNull { it.text.isNotBlank() }
-    SectionHeader(
-        kicker = NamesCopy.NOTES_KICKER,
-        headline = NamesCopy.notesHeadline(
-            written = lastWritten != null,
-            unread = unread && lastWritten == null,
-            filing = lastWritten?.filing,
-            date = lastWritten?.atMs?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) },
-            onCompany = lastWritten?.onCompany == true,
-        ),
-        deck = if (reportCount == 0) CompanyCopy.NOTE_CAPTION else NamesCopy.notesDeck(written, reportCount),
-    )
-    Spacer(Modifier.height(ThesisSpace.l))
-    if (loading) {
-        SkeletonCard()
-        return
-    }
-    val newest = notes.firstOrNull() ?: return
-    if (newest.onCompany && unread) {
-        Callout(CompanyCopy.NOTE_UNREAD)
-        TextAction(CompanyCopy.TRY_AGAIN, onRetry)
-        return
-    }
-    // The draft follows the stored note until the user types: a note that arrives (or changes on the server)
-    // while the editor still shows the last stored text replaces it; an edit in progress is never overwritten.
-    var draft by rememberSaveable(newest.reportId) { mutableStateOf(newest.text) }
-    var stored by rememberSaveable(newest.reportId) { mutableStateOf(newest.text) }
-    // One autosave per report, seeded with the stored text, so showing a stored note never saves it again.
-    val autosave = key(newest.reportId) {
-        rememberNoteAutosave(
-            text = draft,
-            save = { text -> onSaveNote(newest.reportId, text) },
-            onLeave = { text -> onLeaveNote(newest.reportId, text) },
-        )
-    }
-    // Synced in an effect, not during composition (rubric P1). A server text the draft follows becomes the
-    // autosave's baseline in the same snapshot, so it is not saved straight back.
-    LaunchedEffect(newest.reportId, newest.text) {
-        if (newest.text != stored) {
-            if (draft == stored) {
-                autosave.lastSaved = newest.text
-                draft = newest.text
-            }
-            stored = newest.text
-        }
-    }
-    val editorFocus = remember { FocusRequester() }
-    var focused by rememberSaveable { mutableStateOf(false) }
-    val entries = notes.mapIndexed { i, n ->
-        NoteEntry(
-            key = n.reportId,
-            filing = if (n.onCompany) CompanyCopy.NOTE else n.filing ?: NamesCopy.DEEP_DIVE,
-            date = n.atMs?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) }
-                ?: if (n.onCompany) CompanyCopy.NOTE_UNDATED else Fmt.NOT_DISCLOSED,
-            text = if (i == 0) draft else n.text,
-            // The Report card right above carries the current report's verdict (its title): not again here.
-            verdict = n.verdict.takeUnless { i == 0 && n.reportId == currentReportId },
-        )
-    }
-    // A note search hit's entry (focusKey): its top in the page is the trail's top plus the entry's top in the trail.
-    var trailY by remember { mutableStateOf<Int?>(null) }
-    var entryTop by remember { mutableStateOf<Int?>(null) }
-    val entryY = trailY?.let { t -> entryTop?.let { t + it } }
-    LaunchedEffect(entryY) { if (entryY != null) onEntryPlaced(entryY) }
-    NotesTrail(
-        entries = entries,
-        modifier = Modifier.onPlaced { trailY = it.positionInParent().y.roundToInt() },
-        focusKey = focusKey,
-        onFocusPlaced = { top -> entryTop = top },
-        onCarryForward = { draft = it.text },
-    ) { entry ->
-        key(entry.key) {
-            NoteBlock(
-                value = draft,
-                onValueChange = { draft = it },
-                // Focus lands on the block's first focus target, its text field, which brings itself into view.
-                modifier = Modifier.focusRequester(editorFocus),
-                // The entry's header right above names the filing and date.
-                filing = null,
-                saveState = autosave.state,
-                onRetry = autosave::retry,
-                onCopy = { clipboard.setText(AnnotatedString(draft)) }.takeIf { draft.isNotBlank() },
-                onShare = onShareNote?.let { share -> { share("$ticker · ${entry.filing}\n\n$draft") } }?.takeIf { draft.isNotBlank() },
-            )
-        }
-    }
-    // Write a note (5.10 item 7): the newest note takes focus once, after the trail has arrived.
-    LaunchedEffect(focus) {
-        if (focus && !focused) {
-            focused = true
-            runCatching { editorFocus.requestFocus() }
-        }
-    }
-}
-
-/** Conviction journal (5.11 item 8): a Timeline. */
+/** The Timeline of what happened with the thesis (5.11 item 8). */
 @Composable
 private fun JournalSection(journal: List<ConvictionJournalEntryView>, zone: ZoneId) {
     val fmt = LocalFmt.current
@@ -1561,7 +1487,7 @@ private const val JOURNAL_MAX = 8
 
 /**
  * The journal's headline and deck, as a conclusion (V3): when the entries carry the monitor state, how long the
- * current state has held ("State held Intact since 31 Jul"); otherwise the latest entry leads and the deck counts.
+ * current state has held ("Holds up since 31 Jul"); otherwise the latest entry leads and the deck counts.
  * [newestFirst] is sorted by event date, newest first, and not empty.
  */
 internal fun journalConclusion(newestFirst: List<ConvictionJournalEntryView>, fmt: Fmt, zone: ZoneId): Pair<String, String> {
@@ -1623,7 +1549,7 @@ private fun ReportsSection(
     Column {
         mine.forEachIndexed { i, report ->
             val note = notes.firstOrNull { it.reportId == report.reportId }
-            val date = parseMs(report.createdAt)?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) } ?: Fmt.NOT_DISCLOSED
+            val date = parseMs(report.createdAt)?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) } ?: Fmt.NOT_COMPUTED
             val title = note?.filing?.let { "${NamesCopy.DEEP_DIVE} · $it" } ?: NamesCopy.reportRow(date)
             val caption = date.takeIf { note?.filing != null }
             val hasNote = note?.text?.isNotBlank() == true

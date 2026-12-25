@@ -158,11 +158,11 @@ class ChartKitSemanticsTest {
             ScaleBar(58.0, macroStressSegments(), "Macro stress 58 of 100, Balanced")
             RangeBar(101.0, 157.0, ChartFixtures.price, base = 128.0, price = 142.0)
         }
-        rule.onNodeWithContentDescription("AAPL, +6 pts, Services margin holds when hardware volumes fall").assertExists()
-        rule.onNodeWithContentDescription("NEWCO, Not computed, No report to stress yet").assertExists()
+        rule.onNodeWithContentDescription("AAPL, +6 points, Services margin holds when hardware volumes fall").assertExists()
+        rule.onNodeWithContentDescription("NEWCO, Not available yet, No report to stress yet").assertExists()
         rule.onNodeWithContentDescription("Monitor score, 81 of 100").assertExists()
         rule.onNodeWithContentDescription("Macro stress 58 of 100, Balanced").assertExists()
-        rule.onNodeWithContentDescription("Bear \$101, base \$128, bull \$157, price \$142").assertExists()
+        rule.onNodeWithContentDescription("Careful \$101, middle \$128, hopeful \$157, price \$142").assertExists()
     }
 
     @Test

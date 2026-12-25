@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.thesis.mobile.model.ScenarioShockView
+import com.thesis.mobile.model.ScenarioStressRunView
 import com.thesis.mobile.model.ScenarioStressTemplateView
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.RowGroup
@@ -15,6 +16,7 @@ import com.thesis.mobile.ui.components.SliderRange
 import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisCard
 import com.thesis.mobile.ui.components.ValueSlider
+import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.StressTuneCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -41,6 +43,39 @@ internal fun shockTitle(template: ScenarioStressTemplateView, shocks: Map<String
     return template.shock?.title?.withValue(size) ?: template.title
 }
 
+/**
+ * The companies [run] was made for: the ones it was started with, else (a run from before that was kept, or one
+ * opened from an alert) the ones in its result when it lists every company it read. Null when that is not known.
+ */
+internal fun testedCompanies(run: ScenarioStressRunView): List<String>? =
+    run.setup?.companies?.takeIf { it.isNotEmpty() }
+        ?: run.impacts.map { it.ticker.trim().uppercase() }.distinct().takeIf { it.isNotEmpty() && it.size == run.run.totalNames }
+
+internal fun sameCompanies(a: List<String>, b: List<String>): Boolean =
+    a.map { it.trim().uppercase() }.toSet() == b.map { it.trim().uppercase() }.toSet()
+
+/**
+ * Whether [run] may show on a page set to [companies]. A page about one company never shows a result of others: it
+ * would read as if it were this company's. The run the page was opened on ([openedRunId]) always shows.
+ */
+internal fun runBelongs(run: ScenarioStressRunView, companies: List<String>, openedRunId: String?): Boolean =
+    companies.size != 1 || run.run.scenarioRunId == openedRunId || testedCompanies(run)?.let { sameCompanies(it, companies) } == true
+
+/** "Compare companies", at the end of a page about one or more companies. */
+@Composable
+internal fun CompareTheseRow(onClick: () -> Unit) {
+    RowGroup {
+        row {
+            ActionRow(
+                icon = ThesisIcons.Compare,
+                title = ResearchCopy.COMPARE_THESE,
+                caption = ResearchCopy.COMPARE_THESE_CAPTION,
+                onClick = onClick,
+            )
+        }
+    }
+}
+
 /** The companies the run reads, and the way to change them. */
 @Composable
 internal fun StressCompanies(companies: List<String>, onChange: () -> Unit) {
@@ -49,7 +84,7 @@ internal fun StressCompanies(companies: List<String>, onChange: () -> Unit) {
             ActionRow(
                 icon = ThesisIcons.Names,
                 title = StressTuneCopy.COMPANIES,
-                caption = StressTuneCopy.companiesLine(companies),
+                caption = StressTuneCopy.companiesCaption(companies),
                 onClick = onChange,
             )
         }

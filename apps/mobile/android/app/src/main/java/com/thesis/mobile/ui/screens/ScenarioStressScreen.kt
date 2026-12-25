@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.ScenarioStressImpactView
 import com.thesis.mobile.model.ScenarioStressRunView
 import com.thesis.mobile.model.ScenarioStressSetup
@@ -87,7 +89,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /*
- * Scenario Stress (DESIGN-DIRECTION 5.20): pick one macro shock, run it across the names you follow, and read which
+ * The Stress test (DESIGN-DIRECTION 5.20): pick one macro shock, run it across the names you follow, and read which
  * name it touches first. Header with the names count, a Pro gate for everyone else, the scenario cards (radio
  * group), a run bar at the bottom, then the results: KPIs, ranked stress bars (descending, toned by level, scale
  * stated, two lines each: score, then the rationale), a by-name list that carries no figure (each score is said
@@ -201,7 +203,7 @@ private fun hostOf(url: String): String = runCatching { URI(url).host?.removePre
 // ---- Screen
 
 /**
- * Scenario Stress. Draws its own top bar (back, "Scenario Stress", Copy as table once a run is in); the shell gives
+ * The Stress test. Draws its own top bar (back, "Stress test", Copy as table once a run is in); the shell gives
  * it none (HANDOFF-E). [onOpenName] opens a name's Name page ("Open NVDA" in an opened row; hidden while null).
  * Nothing on this screen builds a report, and the "Reopen run" button is gone (5.20). With [onBack] null there is no
  * back arrow.
@@ -229,6 +231,10 @@ fun ScenarioStressScreen(
     onShock: ((template: ScenarioStressTemplateView, size: Double) -> Unit)? = null,
     /** Opens the page that picks the companies; null hides that row. */
     onPickCompanies: (() -> Unit)? = null,
+    /** The run this page was opened on (an alert's): it shows whatever companies it was made for. */
+    openedRunId: String? = null,
+    /** Opens Compare with these companies ticked; null hides the row under a result. */
+    onCompare: ((tickers: List<String>) -> Unit)? = null,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val fmt = LocalFmt.current
@@ -247,13 +253,15 @@ fun ScenarioStressScreen(
         if (run != null) lastRun = run else if (!isRunning && runError.isNullOrBlank()) lastRun = null
     }
     val failed = !isRunning && !runError.isNullOrBlank()
-    val shownRun = run ?: lastRun?.takeIf {
+    val shownRun = (run ?: lastRun?.takeIf {
         it.run.scenarioId == selectedScenarioId && ((isRunning && revealResults) || failed)
-    }
+    })?.takeIf { runBelongs(it, companies, openedRunId) }
     val rows = remember(shownRun) { shownRun?.let(::stressRows).orEmpty() }
     // A size or companies changed after the run on screen: said over its results. The run keeps what it was started
     // with, so this also holds after a visit to the page that picks the companies.
     val changed = shownRun?.setup?.let { it != ScenarioStressSetup(selected?.let { s -> shockSize(s, shocks) }, companies) } == true
+    // Another set of companies than the page is set to: its result names them, so it is never read as theirs.
+    val others = shownRun?.let(::testedCompanies)?.takeIf { !sameCompanies(it, companies) }
     val runSelected = {
         revealResults = selected != null
         onRunScenario(selected?.scenarioId)
@@ -292,7 +300,7 @@ fun ScenarioStressScreen(
         bottomBar = if (active.isNotEmpty()) {
             {
                 RunBar(
-                    label = selected?.let { ResearchCopy.runLabel(shockTitle(it, shocks), companies.size) } ?: ResearchCopy.PICK_SCENARIO,
+                    label = selected?.let { ResearchCopy.runLabel(shockTitle(it, shocks), companies) } ?: ResearchCopy.PICK_SCENARIO,
                     onClick = {
                         haptics.press()
                         // Only a run that starts brings the results into view (no scenario starts none).
@@ -316,7 +324,7 @@ fun ScenarioStressScreen(
                 .padding(top = inner.calculateTopPadding() + ThesisSpace.headerTop, bottom = inner.calculateBottomPadding())
                 .padding(horizontal = ThesisSpace.gutter),
         ) {
-            ScreenHeader(title = ResearchCopy.STRESS_TITLE, deck = ResearchCopy.stressDeck(companies.size))
+            ScreenHeader(title = ResearchCopy.STRESS_TITLE, deck = ResearchCopy.stressDeck(companies))
             Spacer(Modifier.height(ThesisSpace.headerToSection))
             if (onPickCompanies != null) {
                 StressCompanies(companies, onPickCompanies)
@@ -369,7 +377,11 @@ fun ScenarioStressScreen(
             if (shownRun != null && failed) {
                 InlineBanner(text = ResearchCopy.RUN_STALE, tone = BannerTone.Attention)
                 Spacer(Modifier.height(ThesisSpace.m))
-            } else if (changed && !isRunning) {
+            }
+            if (others != null && !isRunning) {
+                InlineBanner(text = StressTuneCopy.otherCompanies(others))
+                Spacer(Modifier.height(ThesisSpace.m))
+            } else if (changed && !failed && !isRunning) {
                 InlineBanner(text = StressTuneCopy.CHANGED_SINCE_RUN)
                 Spacer(Modifier.height(ThesisSpace.m))
             }
@@ -400,6 +412,11 @@ fun ScenarioStressScreen(
                         zone = zone,
                         onOpenName = onOpenName,
                     )
+                    if (onCompare != null && rows.isNotEmpty()) {
+                        Spacer(Modifier.height(ThesisSpace.sectionGapData))
+                        // Hit hardest first, as many as a comparison takes.
+                        CompareTheseRow { onCompare(rows.map { it.ticker }.take(ResearchSettings.COMPARE_MAX)) }
+                    }
                 }
             }
         }
@@ -437,7 +454,7 @@ private fun TemplateCards(
                 title = shockTitle(template, shocks),
             ) {
                 val line = template.summary.ifBlank { template.hypothesis }.trim()
-                if (line.isNotEmpty()) Text(line, style = ThesisType.bodySmall, color = p.ink2, maxLines = 2)
+                if (line.isNotEmpty()) Text(line, style = ThesisType.bodySmall, color = p.ink2)
             }
             val shock = template.shock
             val size = shockSize(template, shocks)
@@ -455,6 +472,9 @@ private fun ResultsSkeleton() {
     SkeletonCard(bodyLines = 5)
 }
 
+/** A stress score runs to 100, and so does its bar: 74 never fills the row. */
+private const val STRESS_FULL = 100.0
+
 @Composable
 private fun StressResults(
     run: ScenarioStressRunView,
@@ -467,9 +487,10 @@ private fun StressResults(
     val header = run.run
     val asOf = stressAsOf(header.asOf, fmt, zone)
     val impacted = header.impactedNames.coerceAtLeast(0)
+    val scored = rows.count { it.score != null }
     val top = rows.firstOrNull { it.score != null && it.tone != Tone.Neutral }?.ticker
 
-    SectionHeader(kicker = ResearchCopy.RESULTS_KICKER, headline = ResearchCopy.resultsHeadline(top, impacted, header.totalNames))
+    SectionHeader(kicker = ResearchCopy.RESULTS_KICKER, headline = ResearchCopy.resultsHeadline(top, impacted, header.totalNames, scored))
     // Runs stored before the plain-copy fix carry a summary that only repeats the counts ("followed name(s)").
     if (header.summary.isNotBlank() && !header.summary.contains("followed name(s)")) {
         Spacer(Modifier.height(ThesisSpace.s))
@@ -479,16 +500,19 @@ private fun StressResults(
         Spacer(Modifier.height(ThesisSpace.m))
         InlineBanner(text = ResearchCopy.RUN_DEGRADED, tone = BannerTone.Attention)
     }
-    Spacer(Modifier.height(ThesisSpace.m))
-    // Two KPIs, one row: the as-of date is on the chart's source line, and a third tile left an empty fourth cell
-    // (a deviation from 5.20's three KPIs, noted in HANDOFF-E). Critical stays neutral: KpiSpec cannot tone its
-    // value yet (requested from WP-K).
-    KpiGrid(
-        items = listOf(
-            KpiSpec(ResearchCopy.KPI_AFFECTED, ResearchCopy.ofTotal(impacted, header.totalNames.coerceAtLeast(impacted))),
-            KpiSpec(ResearchCopy.KPI_CRITICAL, Fmt.number(header.criticalNames.toLong())),
-        ),
-    )
+    // No score, no counts: "0 of 1" would read as a company the event does not touch.
+    if (scored > 0) {
+        Spacer(Modifier.height(ThesisSpace.m))
+        // Two KPIs, one row: the as-of date is on the chart's source line, and a third tile left an empty fourth cell
+        // (a deviation from 5.20's three KPIs, noted in HANDOFF-E). Critical stays neutral: KpiSpec cannot tone its
+        // value yet (requested from WP-K).
+        KpiGrid(
+            items = listOf(
+                KpiSpec(ResearchCopy.KPI_AFFECTED, ResearchCopy.ofTotal(impacted, header.totalNames.coerceAtLeast(impacted))),
+                KpiSpec(ResearchCopy.KPI_CRITICAL, Fmt.number(header.criticalNames.toLong())),
+            ),
+        )
+    }
 
     if (rows.isNotEmpty()) {
         Spacer(Modifier.height(ThesisSpace.cardGap))
@@ -498,6 +522,7 @@ private fun StressResults(
         ) {
             RankedBars(
                 items = stressBars(rows),
+                full = STRESS_FULL,
                 scaleLabel = ResearchCopy.STRESS_SCALE,
                 dataKey = header.scenarioRunId,
             )
@@ -558,24 +583,7 @@ private fun StressNameRow(row: StressRow, onOpenName: ((String) -> Unit)?) {
     val interaction = remember { MutableInteractionSource() }
     val badge = stressRowBadge(row)
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = ThesisSpace.rowMinCompact)
-                .thesisPress(interaction)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = if (open) ResearchCopy.HIDE else ResearchCopy.SHOW,
-                    onClick = { open = !open },
-                )
-                .semantics(mergeDescendants = true) {
-                    stateDescription = if (open) ResearchCopy.EXPANDED else ResearchCopy.COLLAPSED
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
-        ) {
+        val name: @Composable () -> Unit = {
             // The level is said by the bar's colour on screen; TalkBack hears it in words here.
             Text(
                 row.ticker,
@@ -584,7 +592,8 @@ private fun StressNameRow(row: StressRow, onOpenName: ((String) -> Unit)?) {
                 modifier = Modifier.semantics { contentDescription = "${row.ticker}, ${row.impact}" },
             )
             badge?.let { StatusBadge(it.text, it.tone) }
-            Spacer(Modifier.weight(1f))
+        }
+        val more: @Composable () -> Unit = {
             // Only a count worth reading: "No sources" on most rows would repeat down the list (the opened row says it).
             if (row.evidence.isNotEmpty()) {
                 Text(ResearchCopy.sourcesCount(row.evidence.size), style = ThesisType.caption, color = p.muted)
@@ -595,6 +604,33 @@ private fun StressNameRow(row: StressRow, onOpenName: ((String) -> Unit)?) {
                 color = p.accent,
                 modifier = Modifier.clearAndSetSemantics { },
             )
+        }
+        val target = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ThesisSpace.rowMinCompact)
+            .thesisPress(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = if (open) ResearchCopy.HIDE else ResearchCopy.SHOW,
+                onClick = { open = !open },
+            )
+            .semantics(mergeDescendants = true) {
+                stateDescription = if (open) ResearchCopy.EXPANDED else ResearchCopy.COLLAPSED
+            }
+        // At a large text size the badge takes the line, so the count and "Show" go under it.
+        if (LocalDensity.current.fontScale > ThesisType.MAX_DISPLAY_SCALE) {
+            Column(target.padding(vertical = ThesisSpace.s), verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
+                StressLine { name() }
+                StressLine { more() }
+            }
+        } else {
+            Row(target, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
+                name()
+                Spacer(Modifier.weight(1f))
+                more()
+            }
         }
         if (open) {
             if (row.evidence.isEmpty()) {
@@ -620,3 +656,7 @@ private fun StressNameRow(row: StressRow, onOpenName: ((String) -> Unit)?) {
         }
     }
 }
+
+@Composable
+private fun StressLine(content: @Composable () -> Unit) =
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) { content() }

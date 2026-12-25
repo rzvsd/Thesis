@@ -33,23 +33,23 @@ object RefreshFailure {
     }
 
     fun cachedPulseMessage(kind: RefreshFailureKind): String = when (kind) {
-        RefreshFailureKind.OFFLINE -> "You're offline. Showing your saved Pulse."
-        RefreshFailureKind.UNREACHABLE -> "Couldn't reach Thesis just now. Showing your saved Pulse."
+        RefreshFailureKind.OFFLINE -> "You're offline. Showing the copy on this phone."
+        RefreshFailureKind.UNREACHABLE -> "Couldn't reach Thesis just now. Showing the copy on this phone."
         RefreshFailureKind.SERVER,
-        RefreshFailureKind.APP -> "Couldn't refresh Pulse just now. Showing your saved copy."
+        RefreshFailureKind.APP -> "Couldn't refresh the morning markets just now. Showing the copy on this phone."
     }
 
     fun cachedMacroStressMessage(kind: RefreshFailureKind): String = when (kind) {
-        RefreshFailureKind.OFFLINE -> "You're offline. Showing saved macro stress."
-        RefreshFailureKind.UNREACHABLE -> "Couldn't reach Thesis just now. Showing saved macro stress."
+        RefreshFailureKind.OFFLINE -> "You're offline. Showing the last market pressure on this phone."
+        RefreshFailureKind.UNREACHABLE -> "Couldn't reach Thesis just now. Showing the last market pressure on this phone."
         RefreshFailureKind.SERVER,
-        RefreshFailureKind.APP -> "Couldn't refresh macro stress just now. Showing saved data."
+        RefreshFailureKind.APP -> "Couldn't refresh market pressure just now. Showing the last one on this phone."
     }
 
     /** Message when there is nothing saved to fall back to, or null to use the generic error text. */
     fun noCacheMessage(kind: RefreshFailureKind): String? = when (kind) {
-        RefreshFailureKind.OFFLINE -> "You're offline. Connect to the internet and retry."
-        RefreshFailureKind.UNREACHABLE -> "Couldn't reach Thesis just now. Please retry."
+        RefreshFailureKind.OFFLINE -> "You're offline. Connect to the internet and try again."
+        RefreshFailureKind.UNREACHABLE -> "Couldn't reach Thesis just now. Please try again."
         RefreshFailureKind.SERVER,
         RefreshFailureKind.APP -> null
     }

@@ -22,8 +22,8 @@ import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.screens.stressPick
 
 /*
- * The Research tab: its root and the four tools the person can set up (Compare names, Scenario Stress, Macro Stress,
- * the DCF calculator). How each is set up is `UiState.researchSettings`, kept on the phone.
+ * The Research tab: its root and the four tools the person can set up (Compare companies, the Stress test,
+ * Market pressure, What is it worth?). How each is set up is `UiState.researchSettings`, kept on the phone.
  */
 
 /** The Research root (5.12). */
@@ -62,16 +62,14 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         openedAtMs = state.reportOpenedAtMs,
         onDismissContinue = actions::onDismissResumeCard,
         onResumeContinue = actions::onResumeLastViewed,
-        // The last comparison, else your Deep Dives and names; with fewer than two companies, the page that picks them.
+        // The same page as every other way in: the companies to tick, the last comparison (else your own) already ticked.
         onOpenCompareNames = {
-            val names = compareStart(state.researchSettings, state.reportHistory, state.watchlist)
-            if (names.size >= 2) {
-                actions.onOpenCompareNames(names)
-            } else {
-                actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, names)
-            }
+            actions.onOpenResearchSetup(
+                ResearchSetupFor.Compare.key,
+                compareStart(state.researchSettings, state.reportHistory, state.watchlist),
+            )
         },
-        onOpenScenarioStress = actions::onOpenScenarioStress,
+        onOpenScenarioStress = { actions.onOpenScenarioStress() },
         onOpenMacroStress = actions::onOpenMacroStress,
         onOpenDcf = { actions.onOpenDcf(state.researchSettings.dcfTicker) },
         onOpenWeeklyDigest = { actions.onOpenWeeklyDigest(state.sentimentCurrent?.marketDate) }
@@ -92,7 +90,7 @@ internal fun ShellContentScope.CompareNamesEntry(entry: NavEntry, destination: D
         // Each report's own score; a summary cached before it carried one has none (the row is then left out).
         disciplines = compare?.summaries?.mapValues { (_, summary) -> summary?.valueDiscipline }.orEmpty(),
         onRetry = { actions.onEnsureCompareNames(tickers) },
-        // "Build report" opens the Research flow with the ticker in the field (no silent build).
+        // "Get a Deep Dive" opens the Research flow with the ticker in the field (no silent build).
         onBuildReport = actions::onOpenResearchFor,
         onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) },
         onOpenReport = { reportId, ticker -> actions.onOpenReport(reportId, ticker) },
@@ -130,7 +128,7 @@ internal fun ShellContentScope.ScenarioStressEntry(entry: NavEntry, destination:
         if (onTop) actions.onEnsureScenarioStress(destination.runId, destination.scenarioId)
     }
     val settings = state.researchSettings
-    val companies = stressCompanies(settings, state.watchlist)
+    val companies = destination.ticker?.let(::listOf) ?: stressCompanies(settings, state.watchlist)
     ScenarioStressScreen(
         templates = state.scenarioStressTemplates,
         selectedScenarioId = state.selectedScenarioStressId,
@@ -151,6 +149,8 @@ internal fun ShellContentScope.ScenarioStressEntry(entry: NavEntry, destination:
             template.shock?.let { actions.onSetResearch(settings.withShock(template.scenarioId, size, usual = it.default)) }
         },
         onPickCompanies = { actions.onOpenResearchSetup(ResearchSetupFor.Stress.key, companies) },
+        openedRunId = destination.runId,
+        onCompare = ::openCompare,
     )
 }
 
@@ -184,6 +184,9 @@ internal fun ShellContentScope.ResearchSetupEntry(destination: Destination.Resea
                 ResearchSetupFor.Stress -> {
                     actions.onSetResearch(settings.copy(stressTickers = stressPick(tickers, state.watchlist)))
                     navigator.pop()
+                    // Opened from one company's page: the picked companies take its place.
+                    val top = navigator.tabTop.destination
+                    if (top is Destination.ScenarioStress && top.ticker != null) navigator.replaceTop(top.copy(ticker = null))
                 }
             }
         },
@@ -216,12 +219,17 @@ internal fun ShellContentScope.DcfEntry(entry: NavEntry, destination: Destinatio
         choice = settings.dcf[ticker] ?: DcfChoice(),
         onChoice = { choice -> actions.onSetResearch(settings.withDcf(ticker, choice)) },
         onOtherCompany = { actions.onOpenDcf(null) },
+        onCompare = { openCompare(listOf(ticker)) },
         onRetry = { actions.onEnsureDcf(ticker) },
         onBack = { actions.onBack() },
         companyName = state.companyNames[ticker],
         padding = padding,
     )
 }
+
+/** Compare, from any page about [tickers]: the page that picks companies and numbers, with these ticked. */
+internal fun ShellContentScope.openCompare(tickers: List<String>) =
+    actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, tickers.take(COMPARE_NAMES_MAX))
 
 @Composable
 private fun ShellContentScope.tickerSearch(): TickerSearch =

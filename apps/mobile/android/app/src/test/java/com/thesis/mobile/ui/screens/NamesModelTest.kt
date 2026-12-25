@@ -68,7 +68,7 @@ class NamesModelTest {
     @Test
     fun `rows keep watchlist order, upper-case tickers and read the score out of 100`() {
         assertEquals(listOf("AAPL", "MSFT", "NVDA", "JPM", "COST"), rows.map { it.ticker })
-        assertEquals("78", rows[0].figure)
+        assertEquals("Score 78", rows[0].figure)
         assertNull(rows.first { it.ticker == "JPM" }.figure)
         assertEquals(Tone.Unknown, rows.first { it.ticker == "JPM" }.stateTone)
     }
@@ -78,7 +78,7 @@ class NamesModelTest {
         val changed = rows.filter { it.changed }.map { it.ticker }
         assertEquals(listOf("AAPL", "MSFT"), changed)
         val msft = rows.first { it.ticker == "MSFT" }
-        assertEquals("Intact → Weakened, today", msft.line2)
+        assertEquals("Holds up → Weaker, today", msft.line2)
         // The short #11 form: no unit, the weekday within the week (21 Nov 2026 is a Saturday).
         assertEquals("+4 since Sat", rows[0].figureCaption)
         assertEquals(Tone.Favourable, rows[0].figureTone)
@@ -101,8 +101,8 @@ class NamesModelTest {
         assertNull(built.first { it.ticker == "NVDA" }.compactCaption)
         assertEquals("+4 since Sat", rows[0].compactCaption)
         // The report's age, relative within 30 days (#11 "10-K · 23 days ago"), then the date.
-        assertEquals("Report · 1 Oct", built.first { it.ticker == "COST" }.figureCaption)
-        assertEquals("Report · 5 days ago", built.first { it.ticker == "NVDA" }.figureCaption)
+        assertEquals("from 1 Oct", built.first { it.ticker == "COST" }.figureCaption)
+        assertEquals("from 5 days ago", built.first { it.ticker == "NVDA" }.figureCaption)
     }
 
     @Test
@@ -186,7 +186,7 @@ class NamesModelTest {
 
     @Test
     fun `follow rejects a ticker already followed and a malformed one`() {
-        assertEquals("AAPL is already in your names.", followError("aapl", listOf("AAPL")))
+        assertEquals("AAPL is already on your list.", followError("aapl", listOf("AAPL")))
         assertTrue(followError("not a ticker!", emptyList()) != null)
         assertNull(followError("BRK.B", listOf("AAPL")))
     }
@@ -211,9 +211,9 @@ class NamesModelTest {
     // Phone test N-03: rows say their state in words, and a name with a last close shows price and day change.
     @Test
     fun `line 2 leads with the state in words`() {
-        assertEquals("Intact · AAPL reason", rows[0].line2)
+        assertEquals("Holds up · AAPL reason", rows[0].line2)
         // A state change already names both states.
-        assertEquals("Intact → Weakened, today", rows.first { it.ticker == "MSFT" }.line2)
+        assertEquals("Holds up → Weaker, today", rows.first { it.ticker == "MSFT" }.line2)
         // No snapshot and no report: the one phrase, not doubled.
         assertEquals(NamesCopy.NO_REPORT, rows.first { it.ticker == "JPM" }.line2)
     }
@@ -232,7 +232,7 @@ class NamesModelTest {
         assertEquals("+1.22% · Tue", aapl.figureCaption)
         assertEquals(Tone.Favourable, aapl.figureTone)
         assertEquals("+1.22% · Tue", aapl.compactCaption)
-        assertEquals("Intact · Score 78 · AAPL reason", aapl.line2)
+        assertEquals("Holds up · Score 78 · AAPL reason", aapl.line2)
         // The score still drives sorting and filters.
         assertEquals(78.0, aapl.score!!, 0.01)
         val cost = built.first { it.ticker == "COST" }
@@ -244,7 +244,7 @@ class NamesModelTest {
         assertEquals("Close · today", jpm.figureCaption)
         assertEquals("Close · today", jpm.compactCaption)
         // A name without a price keeps the score in the trailing block.
-        assertEquals("84", built.first { it.ticker == "NVDA" }.figure)
+        assertEquals("Score 84", built.first { it.ticker == "NVDA" }.figure)
         assertNull(built.first { it.ticker == "NVDA" }.price)
     }
 

@@ -80,9 +80,9 @@ private val ThemeModeOrder = listOf(ThemeMode.System, ThemeMode.Light, ThemeMode
 private val UpDownOrder = listOf(UpDownScheme.Classic, UpDownScheme.ColourBlind)
 
 /**
- * You (DESIGN-DIRECTION 5.22), on the global modal stack: the ScreenHeader "You", then grouped rows under kickers: Appearance (theme, up/down colours with a two-swatch preview, reduce
+ * Settings (DESIGN-DIRECTION 5.22), on the global modal stack: the ScreenHeader "Settings", then grouped rows under kickers: Appearance (theme, up/down colours with a two-swatch preview, reduce
  * motion), Notifications (master and per-family toggles, quiet-until captions, system settings), Security (app
- * lock), Portfolio (import holdings), Your notes (export as Markdown), Your data on a new
+ * lock), Your companies (import a list), Your notes (export as Markdown), Your data on a new
  * phone (the recovery code, [RecoveryCodeSection]), Monthly review, Help and legal (terms, privacy, licences),
  * Your data (delete) and, in debug builds, Developer.
  *
@@ -118,7 +118,7 @@ fun SettingsScreen(
     showDeveloperOptions: Boolean = false,
     /** The "Delete my data" button and dialog (`DeleteAccountSection`, Android-only). */
     deleteAccountSection: @Composable () -> Unit = {},
-    /** You > Appearance (spec Q2: the Auto / Light / Dark setting, Dark by default). */
+    /** Settings > Appearance (spec Q2: the Auto / Light / Dark setting, Dark by default). */
     appearance: AppearancePrefs = AppearancePrefs(),
     onSetAppearance: (AppearancePrefs) -> Unit = {},
     /** The user's cached notes (`UiState.allNotes`), for Your notes. */
@@ -184,7 +184,8 @@ fun SettingsScreen(
                         sub = AccountCopy.NOTIFICATIONS_MASTER_SUB,
                     )
                 }
-                notificationPreferences.forEach { preference ->
+                // A kind turned off from an old alert keeps its switch, so it can be turned on again.
+                notificationPreferences.filterNot { it.enabled && it.type in AccountCopy.NOT_SENT }.forEach { preference ->
                     row {
                         val quiet = preference.quietUntil?.let { quietUntilLabel(it, fmt, now = clock.instant(), zone = clock.zone) }
                         ToggleRow(
@@ -194,7 +195,7 @@ fun SettingsScreen(
                             sub = when {
                                 !notificationsEnabled -> AccountCopy.NOTIFICATIONS_OFF_SUB
                                 preference.enabled && quiet != null -> AccountCopy.quietUntil(quiet)
-                                else -> null
+                                else -> AccountCopy.notificationFamilyHow(preference.type)
                             },
                             enabled = notificationsEnabled,
                         )
@@ -346,7 +347,7 @@ fun SettingsScreen(
     }
 }
 
-/** One You section: its kicker (a heading for TalkBack) above [content]. */
+/** One Settings section: its kicker (a heading for TalkBack) above [content]. */
 private fun LazyListScope.section(key: String, kicker: String, content: @Composable () -> Unit) {
     item(key = key, contentType = "section") {
         Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {

@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.AlertRow
 import com.thesis.mobile.ui.components.ArcSpinner
-import com.thesis.mobile.ui.components.Avatar
 import com.thesis.mobile.ui.components.BadgeSpec
 import com.thesis.mobile.ui.components.BannerTone
 import com.thesis.mobile.ui.components.BigQuestion
@@ -182,14 +181,12 @@ object KitComponentSheets {
                 StatusBadge("No data", Tone.Unknown)
             }
         }
-        Specimen("NoteMark / CountBadge / LiveDot / Avatar", "Avatar: plain and clickable") {
+        Specimen("NoteMark / CountBadge / LiveDot", "note, 3, 12 new, live") {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 NoteMark()
                 CountBadge(3)
                 CountBadge("12 new")
                 LiveDot()
-                Avatar("RB")
-                Avatar("RB", onClick = noop)
             }
         }
         Specimen("Meter", "neutral 0.62, subject 0.81, tone unfavourable 0.28") {

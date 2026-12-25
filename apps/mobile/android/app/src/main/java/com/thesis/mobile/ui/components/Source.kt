@@ -61,9 +61,9 @@ data class SourceInfo(
     val inputs: List<Pair<String, String>> = emptyList(),
     val evidence: List<SourceLink> = emptyList(),
 ) {
-    /** "10-K · FY2025 · filed 14 Nov 2025", or null when nothing is known. */
+    /** "10-K · FY2025 · published 14 Nov 2025", or null when nothing is known. */
     val sourceLine: String?
-        get() = listOfNotNull(form, period, filed?.let { "filed $it" }).joinToString(" · ").ifEmpty { null }
+        get() = listOfNotNull(form, period, filed?.let { "published $it" }).joinToString(" · ").ifEmpty { null }
 }
 
 /** The body of the source sheet, for galleries and for a [DockPanel] host. */
@@ -93,20 +93,20 @@ private fun ColumnScope.SourceBody(info: SourceInfo) {
     val p = LocalThesisPalette.current
     if (info.definition != null) Text(info.definition, style = ThesisType.body, color = p.ink)
     info.sourceLine?.let { line ->
-        Labelled("Source") { Text(line, style = ThesisType.body, color = p.ink) }
+        Labelled("Where it comes from") { Text(line, style = ThesisType.body, color = p.ink) }
     }
     if (info.derivation != null) {
         Labelled("How it is worked out") { Text(info.derivation, style = ThesisType.body, color = p.ink) }
     }
     if (info.inputs.isNotEmpty()) {
-        Labelled("Inputs") {
+        Labelled("The numbers behind it") {
             RowGroup {
                 info.inputs.forEach { (label, value) -> row { DataRow(label = label, value = value) } }
             }
         }
     }
     if (info.evidence.isNotEmpty()) {
-        Labelled("Evidence") {
+        Labelled("Read it yourself") {
             // Every row leads with its kind (2.8, one meaning per glyph): a filing or source document (`description`)
             // or an in-app report (`menu_book`); external links also carry the trailing open_in_new.
             RowGroup {

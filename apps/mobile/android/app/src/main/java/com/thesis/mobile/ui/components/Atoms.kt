@@ -8,8 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,19 +35,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
-import com.thesis.mobile.ui.motion.thesisPress
 import com.thesis.mobile.ui.theme.Kit
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
@@ -64,7 +56,7 @@ import com.thesis.mobile.ui.theme.tnum
 
 /*
  * Small atoms (docs/app-redesign/DESIGN-DIRECTION.md, section 3 #36): Eyebrow, Kicker, NoteMark, CountBadge, Meter,
- * StatusSquare, Avatar, plus PagerDots (#45), dividers and the arc spinner used by loading buttons.
+ * StatusSquare, plus PagerDots (#45), dividers and the arc spinner used by loading buttons.
  * Uppercase is applied here, never by callers.
  */
 
@@ -197,47 +189,6 @@ fun Meter(
                 )
             },
     )
-}
-
-/**
- * The You avatar: a 32 dp circle with initials (chip fill, ink2 `label`). With [onClick] it is a 48 dp target
- * described as [contentDescription].
- */
-@Composable
-fun Avatar(
-    initials: String,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    contentDescription: String = "You",
-) {
-    val p = LocalThesisPalette.current
-    val source = remember { MutableInteractionSource() }
-    val outer = if (onClick != null) {
-        modifier
-            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription }
-            .minimumInteractiveComponentSize()
-    } else {
-        modifier.clearAndSetSemantics { this.contentDescription = contentDescription }
-    }
-    Box(outer, contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(ThesisSpace.avatar)
-                .thesisPress(source, shape = CircleShape, enabled = onClick != null)
-                .clip(CircleShape)
-                .background(p.chip),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                initials.take(2).uppercase(),
-                style = ThesisType.label,
-                color = p.ink2,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
-        }
-    }
 }
 
 /** Pager position (#45): 6 dp dots, current in ink, others in line2; no stretching pill. */

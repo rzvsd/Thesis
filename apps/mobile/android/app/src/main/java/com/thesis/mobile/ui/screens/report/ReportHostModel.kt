@@ -31,9 +31,9 @@ data class ReportHostExtras(
     val reportHistory: List<ReportHistoryItem> = emptyList(),
     /** This ticker's notes trail (newest first), for the earlier note above the field. */
     val notesTrail: List<NoteTrailEntry> = emptyList(),
-    /** Push Compare names with these tickers, the report's ticker first (the subject). */
+    /** Open the page that picks what to compare, with these tickers ticked: the report's own. */
     val onCompareNames: ((List<String>) -> Unit)? = null,
-    /** Push Compare reports: the earlier report's id, then this report's id. */
+    /** Push What changed: the earlier report's id, then this report's id. */
     val onCompareReports: ((earlierReportId: String, reportId: String) -> Unit)? = null,
 )
 
@@ -133,9 +133,6 @@ fun otherNamesFor(ticker: String?, watchlist: List<String>): List<String> {
     val symbol = ticker?.trim()?.uppercase().orEmpty()
     return watchlist.map { it.trim().uppercase() }.filter { it.isNotEmpty() && it != symbol }.distinct()
 }
-
-/** At most this many names next to the subject (Compare names takes 2 to 5 tickers). */
-const val MAX_COMPARE_OTHERS = 4
 
 /** What the overflow is preparing (an inline arc on that item, 5.13 Export). */
 enum class ExportJob { None, Pdf, Card }

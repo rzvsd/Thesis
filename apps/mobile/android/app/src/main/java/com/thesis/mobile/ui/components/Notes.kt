@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.rememberHaptics
@@ -197,7 +198,7 @@ fun NoteBlock(
         ThesisDivider()
         Row(verticalAlignment = Alignment.CenterVertically) {
             SaveStatus(saveState, savedAgo, onRetry, Modifier.weight(1f))
-            Text("${value.length} chars", style = ThesisType.caption, color = p.muted)
+            Text(Fmt.count(value.length, "character", "characters"), style = ThesisType.caption, color = p.muted)
             if (onCopy != null) ThesisIconButton(ThesisIcons.Small.Copy, "Copy note", onCopy)
             if (onShare != null) ThesisIconButton(ThesisIcons.Small.Share, "Share note", onShare)
         }
@@ -467,7 +468,7 @@ private fun OlderNote(entry: NoteEntry, carry: ((NoteEntry) -> Unit)?, focused: 
     ) {
         EntryHeader(entry)
         if (entry.text.isBlank()) {
-            Text("No note for this report.", style = ThesisType.bodySmall, color = p.muted)
+            Text("No note on this Deep Dive.", style = ThesisType.bodySmall, color = p.muted)
         } else {
             Text(
                 entry.text,
@@ -480,7 +481,7 @@ private fun OlderNote(entry: NoteEntry, carry: ((NoteEntry) -> Unit)?, focused: 
             )
             Row(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.l)) {
                 if (clipped) TextAction(if (expanded) "Show less" else "Show all", { expanded = !expanded })
-                if (carry != null) TextAction("Carry forward", { carry(entry) })
+                if (carry != null) TextAction("Copy to this note", { carry(entry) })
             }
         }
     }

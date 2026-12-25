@@ -350,9 +350,9 @@ private fun chapterHead(number: String, title: String, fonts: ExportFonts, accen
     return text
 }
 
-/** "10-K · FY2025": the filing the report reads, when it names one. */
+/** "Yearly report · FY2025": the filing the report reads, when it names one. */
 private fun filingLine(report: DeepDiveReportView): String {
-    val form = report.filingForm().orEmpty()
+    val form = report.filingForm()?.let(com.thesis.mobile.ui.copy.DeepDiveCopy::reportShort).orEmpty()
     val period = periodDisplay(report.filingPeriod() ?: report.latestFilingPeriod()).orEmpty()
     return listOf(form, period).filter { it.isNotEmpty() }.joinToString(" · ")
 }

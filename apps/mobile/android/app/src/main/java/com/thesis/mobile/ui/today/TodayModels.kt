@@ -11,6 +11,7 @@ import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.screens.InboxModels
 import com.thesis.mobile.ui.screens.MacroReading
 import com.thesis.mobile.ui.screens.MacroStressModels
+import com.thesis.mobile.ui.screens.isReading
 import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.macroStressDeltaTone
 import com.thesis.mobile.ui.theme.macroStressLabel
@@ -210,7 +211,7 @@ data class MacroSummary(
     val label: String,
     val tone: Tone,
     val title: String,
-    /** "+6 pts" (null when there is no earlier reading). */
+    /** "+6 points" (null when there is no earlier reading). */
     val deltaValue: String?,
     /** "vs 7 days ago" or "since Mon 17 Nov". */
     val deltaReference: String?,
@@ -363,7 +364,7 @@ object DigestBuilder {
             }
 
         val stateChanges = weeklyDeltas?.filter { it.stateChanged }?.mapNotNull { d ->
-            val prev = d.previous ?: return@mapNotNull null
+            val prev = d.previous?.takeIf { it.isReading() && d.current.isReading() } ?: return@mapNotNull null
             StateChangeRowModel(
                 ticker = d.ticker.trim().uppercase(),
                 line2 = TodayCopy.stateChange(

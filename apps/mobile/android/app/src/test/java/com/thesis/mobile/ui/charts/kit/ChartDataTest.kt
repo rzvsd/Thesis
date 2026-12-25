@@ -128,7 +128,7 @@ class ChartDataTest {
         assertEquals(listOf("FY25", "FY24", "FY23"), t.rows.map { it.label })
         assertEquals(listOf("3", Fmt.NOT_COMPUTED, "1"), t.rows.map { it.values[0] })
         assertTrue(t.columns[0].subject)
-        assertEquals("Fiscal year\tSales\nFY25\t3\nFY24\tNot computed\nFY23\t1", t.toTsv())
+        assertEquals("Fiscal year\tSales\nFY25\t3\nFY24\tNot available yet\nFY23\t1", t.toTsv())
     }
 
     @Test
@@ -187,8 +187,8 @@ class ChartDataTest {
         assertEquals(100.0, s.last().to, 0.0)
         assertTrue(s.zipWithNext().all { (a, b) -> a.to == b.from })
         assertEquals(listOf(Tone.Favourable, Tone.Neutral, Tone.Unfavourable), s.map { it.tone })
-        assertEquals(listOf("Contained", "Balanced", "Elevated"), s.map { it.label })
-        // Integer scores land in their regime: 35 Contained, 36 Balanced, 69 Balanced, 70 Elevated.
+        assertEquals(listOf("Low", "Normal", "High"), s.map { it.label })
+        // Integer scores land in their regime: 35 Low, 36 Normal, 69 Normal, 70 High.
         val edges = s.drop(1).map { it.from }
         assertEquals(listOf(0, 1, 1, 2), listOf(35.0, 36.0, 69.0, 70.0).map { ChartMath.bandOf(it, edges) })
         assertEquals(3, macroStressBands().size)

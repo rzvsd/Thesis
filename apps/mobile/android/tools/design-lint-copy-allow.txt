@@ -3,3 +3,13 @@
 
 # "hold up" means "withstand", not a rating.
 
+# A company buying back its own shares, not advice.
+ui/copy/ResearchToolsCopy.kt:/What it costs to buy them back/ copy-banned-word
+
+# These match the server's words to replace them; they are never shown.
+ui/copy/DeepDiveCopy.kt:/Regex("\\b(?:YoY/ copy-old-word
+ui/copy/DeepDiveCopy.kt:/"yoy" -> basisOnYear/ copy-old-word
+ui/copy/InboxCopy.kt:/"Earnings War Room" to/ copy-old-word
+ui/copy/InboxCopy.kt:/"Weekly digest" to/ copy-old-word
+ui/copy/InboxCopy.kt:/kill switch fired/ copy-old-word
+ui/copy/DeepDiveCopy.kt:/Regex("\\brevenues? (?:growth/ copy-old-word

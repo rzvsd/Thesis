@@ -70,8 +70,8 @@ private const val SKELETON_ROWS = 6
 private const val COMPARE_PICKS = 2
 
 /**
- * History (DESIGN-DIRECTION 5.18): every report you have opened (your job history), one row per filing, grouped by
- * the day you last opened it under sticky day headers, with filters (All, Deep Dives, With notes) and a local ticker
+ * All Deep Dives (DESIGN-DIRECTION 5.18, "History" in the code): every Deep Dive you have opened (your job history), one row per filing, grouped by
+ * the day you last opened it under sticky day headers, with filters (All, With notes) and a local ticker
  * filter. Rows open the report (they capture their bounds for the container transform). Pulse briefs are not listed.
  *
  * Compare mode (the top bar's `compare_arrows`): pick two Deep Dives of one company from like-for-like filings
@@ -278,7 +278,7 @@ fun HistoryScreen(
                     }
                     historyItems.isEmpty() && error != null -> item(key = "error") {
                         ErrorState(
-                            title = KitCopy.couldNotLoad(ResearchCopy.HISTORY_TITLE),
+                            title = KitCopy.couldNotLoad(ResearchCopy.HISTORY_LOAD_SUBJECT),
                             cause = error,
                             onRetry = onRefresh,
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
@@ -370,7 +370,7 @@ fun HistoryScreen(
 }
 
 /**
- * A Deep Dive row's context sheet: the ticker and company as the title, "Open report" and "Open AAPL" (5.25: every
+ * A Deep Dive row's context sheet: the ticker and company as the title, "Open the Deep Dive" and "Open AAPL" (5.25: every
  * visible ticker opens Name). Shown only while the row exists.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -395,7 +395,7 @@ private fun HistoryContextSheet(
     }
 }
 
-/** The three filter chips with their counts, scrolling at 360 dp (ChipRow). */
+/** The filter chips (this list holds Deep Dives only, so [HistoryFilter.DeepDives] would repeat All) with their counts, scrolling at 360 dp (ChipRow). */
 @Composable
 private fun HistoryFilters(
     items: List<ReportHistoryItem>,
@@ -405,7 +405,7 @@ private fun HistoryFilters(
 ) {
     val counts = remember(items, noted) { HistoryFilter.entries.associateWith { f -> filterHistory(items, f, "", noted, emptyMap()).size } }
     ChipRow {
-        HistoryFilter.entries.forEach { f ->
+        HistoryFilter.entries.filter { it != HistoryFilter.DeepDives }.forEach { f ->
             item(key = f.name) {
                 ThesisChip(
                     label = filterLabel(f),
@@ -426,7 +426,7 @@ private fun filterLabel(f: HistoryFilter): String = when (f) {
 
 /** "Today", "Yesterday", "Mon 17 Nov", "24 Nov 2024" (the DayHeader caps it). */
 internal fun dayLabel(date: LocalDate?, today: LocalDate, fmt: Fmt): String = when (date) {
-    null -> ResearchCopy.HISTORY_TITLE
+    null -> ResearchCopy.HISTORY_NO_DATE
     today -> ResearchCopy.TODAY
     today.minusDays(1) -> ResearchCopy.YESTERDAY
     else -> fmt.marketDate(date)
@@ -434,7 +434,7 @@ internal fun dayLabel(date: LocalDate?, today: LocalDate, fmt: Fmt): String = wh
 
 /**
  * The items [filter] and [query] keep, newest [openedAt] first. [query] matches the ticker or the company name (case
- * insensitive); Pulse rows match the word "Pulse".
+ * insensitive); an issue of Morning markets matches its own name.
  */
 internal fun filterHistory(
     items: List<ReportHistoryItem>,

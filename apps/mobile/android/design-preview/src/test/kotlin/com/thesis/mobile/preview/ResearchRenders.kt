@@ -52,6 +52,7 @@ class ResearchRenders {
     @Test fun root360() { renderScreen("research-root-360", widthDp = 360, glow = false) { Root() } }
     @Test fun rootFull() { renderScreen("research-root-full", heightDp = 2400, glow = false) { Root() } }
     // Reduced motion (M3): the first frames already show the final layout (continue row in place, no entrance).
+    @Test fun rootFont20Full() { renderScreen("research-root-font20-full", fontScale = 2.0f, widthDp = 360, heightDp = 4200, glow = false) { Root() } }
     @Test fun rootReduced() { renderScreen("research-root-reduced", reducedMotion = true, settleMs = 100, glow = false) { Root() } }
     @Test fun rootFont20Light() { renderScreen("research-root-font20-360", fontScale = 2.0f, widthDp = 360, glow = false) { Root() } }
 
@@ -146,6 +147,8 @@ class ResearchRenders {
     // The shape the app ships: report summaries carry no value discipline unless the report had one.
     // A name whose report did not load: "Couldn't load" with Try again, and no "Build report" for it.
     @Test fun compareNamesColumnFailed() { renderScreen("research-compare-names-column-failed", heightDp = 2400, glow = false) { Names(F.compareNamesColumnFailed) } }
+    @Test fun compareNamesColumnFailed360() { renderScreen("research-compare-names-column-failed-360", widthDp = 360, glow = false) { Names(F.compareNamesColumnFailed) } }
+    @Test fun compareNamesColumnFailedFont20() { renderScreen("research-compare-names-column-failed-font20", widthDp = 360, heightDp = 2400, fontScale = 2.0f, glow = false) { Names(F.compareNamesColumnFailed) } }
     @Test fun compareNamesNoDiscipline() { renderScreen("research-compare-names-no-discipline", glow = false) { Names(disciplines = emptyMap()) } }
 
     // ---- Search (5.27)
@@ -220,11 +223,15 @@ class ResearchRenders {
             isRunning = running,
             companies = F.watchlist.take(names),
             onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
-            onBack = {}, onOpenName = {},
+            onBack = {}, onOpenName = {}, onPickCompanies = {}, onCompare = {},
             zone = F.zone,
         )
     }
 
+    /** A page opened from a company: the run on hand is of all companies, so it is not shown there. */
+    @Test fun stressOneCompany() { renderScreen("research-stress-one-company", heightDp = 1600, glow = false) { Stress(names = 1) } }
+    @Test fun stressOtherCompanies() { renderScreen("research-stress-other-companies", heightDp = 2600, glow = false) { Stress(names = 2) } }
+    @Test fun stressFont20Full() { renderScreen("research-stress-font20-full", widthDp = 360, heightDp = 4200, fontScale = 2.0f, glow = false) { Stress() } }
     @Test fun stress() { renderScreen("research-stress") { Stress() } }
     @Test fun stressFresh() { renderScreen("research-stress-fresh", glow = false) { Stress(run = null, selected = null) } }
     @Test fun stressRunning() { renderScreen("research-stress-running", glow = false, settleMs = 300) { Stress(run = null, running = true) } }

@@ -1,7 +1,7 @@
 package com.thesis.mobile.ui.copy
 
 /**
- * Copy of the classic (native) Deep Dive and the sample report (docs/app-redesign/DESIGN-DIRECTION.md 5.15, 5.16).
+ * Copy of the classic (native) Deep Dive and the sample (docs/app-redesign/DESIGN-DIRECTION.md 5.15, 5.16).
  * Sentence case; kickers and eyebrows are set in capitals by their components. Describe, never advise (SPEC rule 6):
  * no ratings, no price goals, no "upside"; the model range is a "model range".
  */
@@ -9,86 +9,122 @@ object DeepDiveCopy {
     // ---- Chrome
     const val classicBanner = "Classic view"
     const val openNewView = "Open the new view"
-    const val moreTitle = "This report"
-    const val exportPdf = "Export PDF"
-    const val shareCard = "Share card"
-    const val memoPdf = "Memo as PDF"
-    const val reportFeedback = "Report feedback"
-    const val sampleBadge = "Sample report"
+    const val moreTitle = "This Deep Dive"
+    const val exportPdf = "Save as PDF"
+    const val shareCard = "Share as a picture"
+    const val memoPdf = "Short version as PDF"
+    const val reportFeedback = "Feedback on this Deep Dive"
+    const val sampleBadge = "Example"
     const val sampleNote =
-        "A sample report on Microsoft, built on 8 May 2026 from test data and a test price, so the figures are not current."
+        "This is an example Deep Dive on Microsoft, made on 8 May 2026 from test data and a test price. The numbers are not current."
 
     /** The sample's company: the bundled MSFT asset carries the ticker but no issuer name. */
     const val sampleTicker = "MSFT"
     const val sampleIssuer = "Microsoft"
-    const val followFirstName = "Follow your first name"
-    const val closeSample = "Close sample"
-    const val disclaimer = "A research summary built from SEC filings, not financial advice."
-    const val loadingSample = "Opening the sample report"
-    const val openingReport = "Opening the report"
+    const val followFirstName = "Follow your first company"
+    const val closeSample = "Close the example"
+    const val disclaimer = "Thesis wrote this from the reports the company sent to the SEC, the US market regulator. It is not financial advice."
+    const val loadingSample = "Opening the example"
+    const val openingReport = "Opening the Deep Dive"
 
     // ---- Hero
     const val deepDive = "Deep Dive"
-    fun fromFiling(form: String, period: String): String = "$deepDive · from the $form for $period"
+    fun fromFiling(form: String, period: String): String = "$deepDive · from the ${reportInText(form)} for $period"
     fun fromPeriod(period: String): String = "$deepDive · $period"
-    fun evidenceBadge(count: Int): String = if (count == 1) "Evidence 1 source" else "Evidence $count sources"
-    fun freshnessBadge(state: String): String = when (state.lowercase()) {
-        "fresh" -> "Fresh"
+    fun evidenceBadge(count: Int): String = sourcesCount(count)
+    /** How recent the company data was when the Deep Dive was written: up to 45 days, up to 120 days, older. */
+    fun freshnessState(state: String): String = when (state.trim().lowercase()) {
+        "fresh" -> "New"
         "degraded" -> "Getting old"
-        "stale" -> "Stale"
-        else -> "Freshness not known"
+        "stale" -> "Old"
+        else -> Words.NOT_YET
     }
-    fun confidenceBadge(label: String): String = "Confidence ${label.lowercase()}"
-    fun reportDated(date: String): String = "Report of $date"
+    fun freshnessBadge(state: String): String = "$howRecent: ${freshnessState(state).replaceFirstChar { it.lowercase() }}"
+    const val howRecent = "How recent"
+    const val howRecentMeans = "How new the company’s data was when this was written. Newer is better."
+    /** [label] is the server's: high, medium, low or insufficient_data. */
+    fun confidenceBadge(label: String): String = when (val key = label.trim().lowercase()) {
+        "insufficient_data" -> "Too little data to be sure"
+        else -> "How sure: ${key.replace('_', ' ')}"
+    }
+    const val howSureMeans = "How well the data backs this Deep Dive. High is best."
+    /** One line under the hero's badges: "How sure: how well the data backs this Deep Dive. High is best." */
+    fun badgeMeans(name: String, means: String): String = "$name: ${means.replaceFirstChar { it.lowercase() }}"
+    const val howSure = "How sure"
+    fun reportDated(date: String): String = "Written on $date"
+
+    // ---- What the company publishes. "Yearly report (10-K)" where it is first named, the short name after that.
+    /** The report's name with its form, inside a sentence: "yearly report (10-K)"; another form keeps its own name. */
+    fun reportInText(form: String): String = when (form.trim().uppercase()) {
+        "10-K" -> Words.YEARLY_REPORT.replaceFirstChar { it.lowercase() }
+        "10-Q" -> Words.QUARTERLY_REPORT.replaceFirstChar { it.lowercase() }
+        else -> "report (${form.trim()})"
+    }
+    /** "Yearly report", "Quarterly report"; another form keeps its own name. */
+    fun reportShort(form: String): String = when (form.trim().uppercase()) {
+        "10-K" -> "Yearly report"
+        "10-Q" -> "Quarterly report"
+        else -> form.trim()
+    }
+
+    /** The server's short labels of a figure in the app's words: "Revenue growth" is "Sales growth". */
+    fun metricLabel(raw: String): String = LabelWords.fold(raw.trim()) { s, (re, to) -> s.replace(re, to) }
+        .replaceFirstChar { it.uppercase() }
+    private val LabelWords: List<Pair<Regex, String>> = listOf(
+        Regex("\\brevenues? (?:growth )?(?:YoY|year over year|year-over-year)\\b", RegexOption.IGNORE_CASE) to "sales growth in a year",
+        Regex("\\bnet margin\\b", RegexOption.IGNORE_CASE) to "profit margin",
+        Regex("\\bnet income\\b", RegexOption.IGNORE_CASE) to "profit",
+        Regex("\\brevenues?\\b", RegexOption.IGNORE_CASE) to "sales",
+        Regex("\\bFCF\\b") to "free cash flow",
+        Regex("\\b(?:YoY|year over year|year-over-year)\\b", RegexOption.IGNORE_CASE) to "in a year",
+    )
 
     // ---- Chapter pills and kickers (pill label = kicker)
     const val chSummary = "Summary"
     const val chFindings = "Findings"
-    const val chFiling = "The filing"
+    const val chFiling = "Company report"
     const val chFinancials = "Financials"
     const val chValue = "Price and value"
     const val chRisks = "Risks"
-    const val chEvidence = "Evidence"
+    const val chEvidence = "Sources"
     const val chReading = "Reading notes"
     const val chDesk = "Your notes"
 
     // ---- Chapter titles (static fallbacks; the screen prefers a sentence generated from the data)
     const val summaryTitle = "The story in one minute"
-    const val findingsTitle = "What the report found"
-    const val filingTitle = "What changed in the filing"
+    const val findingsTitle = "What Thesis found"
+    const val filingTitle = "What changed in the company’s report"
     fun filingTitleMoved(label: String, change: String, basis: String): String = "$label $change $basis"
     /** A fiscal year in running text: "fiscal 2025". */
     fun fiscalYearWords(year: Int): String = "fiscal $year"
-    /** A change in words for generated titles: "up 8.2%", "down 300 bps" ([change] carries no sign). */
+    /** A change in words for generated titles: "up 8.2%", "down 3.0 points" ([change] carries no sign). */
     fun movedUp(change: String): String = "up $change"
     fun movedDown(change: String): String = "down $change"
-    /** The basis of a filing headline: "in fiscal 2025", "on the year", "on the quarter". */
+    /** The basis of a filing headline: "in fiscal 2025", "in a year", "in a quarter". */
     fun basisInPeriod(period: String): String = "in $period"
-    const val basisOnYear = "on the year"
-    const val basisOnQuarter = "on the quarter"
+    const val basisOnYear = "in a year"
+    const val basisOnQuarter = "in a quarter"
     const val financialsTitle = "Five years of the business"
     fun financialsTitleGrowth(label: String, change: String, from: String): String = "$label $change since $from"
     const val valueTitle = "What the price assumes"
-    fun valueTitleRange(low: String, high: String): String = "The model range runs from $low to $high"
-    const val risksTitle = "What could change the thesis"
-    fun risksTitleCount(n: Int): String = if (n == 1) "One line would change the thesis" else "$n lines would change the thesis"
-    const val evidenceTitle = "Where the figures come from"
+    fun valueTitleRange(low: String, high: String): String = "One share could be worth $low to $high"
+    const val risksTitle = "What could go wrong"
+    fun risksTitleCount(n: Int): String = if (n == 1) "One warning line to watch" else "$n warning lines to watch"
+    const val evidenceTitle = "Where the numbers come from"
     fun evidenceTitleCount(n: Int, sections: Int): String =
-        if (sections <= 1) "$n sources back this report" else "$n sources across $sections sections"
+        if (sections <= 1) "$n sources back this Deep Dive" else "$n sources in $sections parts"
     const val readingTitle = "How to read the numbers"
     const val deskTitle = "What you think about it"
-    const val deskLede = "Your note for this report, the conviction journal and the tools that run on it."
+    const val deskLede = "Your note on this Deep Dive, the timeline of your thesis and the tools that go with it."
 
     // ---- Summary
     const val bigQuestion = "The big question"
-    const val whyNow = "Why now"
     const val companyAngle = "The company angle"
-    const val readerTakeaway = "The upshot"
+    const val readerTakeaway = "In short"
     const val watchNext = "What to watch next"
-    const val sinceLastReport = "Since the last report"
-    const val previousReport = "Previous report"
-    const val thisReport = "This report"
-    const val memoKicker = "The memo"
+    const val previousReport = "The Deep Dive before"
+    const val thisReport = "This Deep Dive"
+    const val memoKicker = "In more words"
 
     // ---- Filing chapter
     const val theGood = "The good"
@@ -100,32 +136,30 @@ object DeepDiveCopy {
     const val basisFiscal = "Fiscal year"
     fun vsPeriod(period: String): String = "vs $period"
     const val changeHeader = "Change"
-    const val filingSource = "SEC filing data"
+    const val filingSource = "The company’s reports to the SEC"
 
     // ---- Financials chapter
-    const val fiveYearSubtitleRevenue = "Revenue and free cash flow, fiscal years"
-    const val fiveYearSubtitleMargins = "% of revenue, fiscal years"
-    const val fiveYearSubtitleRevenueSelected = "Revenue and free cash flow, selected fiscal years"
-    const val fiveYearSubtitleMarginsSelected = "% of revenue, selected fiscal years"
+    const val fiveYearSubtitleRevenue = "Sales and free cash flow, fiscal years"
+    const val fiveYearSubtitleMargins = "Part of sales, in %, fiscal years"
+    const val fiveYearSubtitleRevenueSelected = "Sales and free cash flow, some fiscal years"
+    const val fiveYearSubtitleMarginsSelected = "Part of sales, in %, some fiscal years"
     const val marginsTitle = "Margins over the same years"
     fun marginsTitleMove(label: String, change: String, from: String): String = "$label $change since $from"
     const val incomeStatement = "Income statement"
     const val incomeAndCashFlow = "Income and cash flow statements"
     const val fiscalYear = "Fiscal year"
-    const val revenue = "Revenue"
+    const val revenue = "Sales"
     const val freeCashFlow = "Free cash flow"
-    const val netIncome = "Net income"
+    const val netIncome = "Profit"
     const val grossMargin = "Gross margin"
     const val operatingMargin = "Operating margin"
     const val trendMetrics = "Trends"
     const val qualityMetrics = "Quality"
-    const val keyIndicators = "Key indicators"
-    const val businessQuality = "Business quality"
     const val cashFlow = "Cash flow"
     const val balanceSheet = "Balance sheet"
-    const val fiveYearRead = "The five-year read"
-    const val omitted = "Left out of this report"
-    const val deltasTitle = "Changes the report tracks"
+    const val fiveYearRead = "The five years in words"
+    const val omitted = "Not in this Deep Dive"
+    const val deltasTitle = "What moved"
     const val now = "Now"
     const val before = "Before"
     fun basisLabel(basis: String): String = when (basis.lowercase()) {
@@ -135,38 +169,37 @@ object DeepDiveCopy {
     }
 
     // ---- Value chapter
-    const val modelRange = "Model range"
     /** The range chart's caption (its subtitle); the title is generated from where the price sits. */
-    const val modelRangeCaption = "Bear to bull model range"
+    const val modelRangeCaption = "What one share could be worth, from a careful to a hopeful guess"
     fun rangeTitleVsBase(pct: String, above: Boolean): String =
-        "Price in report is $pct ${if (above) "above" else "below"} the model's base case"
-    const val rangeTitleAtBase = "Price in report sits at the model's base case"
-    const val rangeTitleBelowBear = "Price in report sits below the bear case"
-    const val rangeTitleAboveBull = "Price in report sits above the bull case"
-    const val rangeTitleInside = "Price in report sits inside the model range"
-    fun rangeTitleBase(base: String): String = "The model's base case is $base"
-    const val priceInReport = "Price in report"
+        "The price was $pct ${if (above) "above" else "below"} the model’s middle guess"
+    const val rangeTitleAtBase = "The price was about the same as the model’s middle guess"
+    const val rangeTitleBelowBear = "The price was below the careful guess"
+    const val rangeTitleAboveBull = "The price was above the hopeful guess"
+    const val rangeTitleInside = "The price was between the careful and the hopeful guess"
+    fun rangeTitleBase(base: String): String = "The model’s middle guess is $base"
+    const val priceInReport = "Price back then"
     fun modelRangeSubtitle(years: Int?, growth: String?, wacc: String?): String = listOfNotNull(
-        years?.let { "Discounted cash flow over $it years" } ?: "Discounted cash flow",
-        growth?.let { "terminal growth $it" },
-        wacc?.let { "discount rate $it" },
+        years?.let { "It adds up the cash of $it years ahead" } ?: "It adds up the cash of the years ahead",
+        growth?.let { "then growth of $it a year" },
+        wacc?.let { "for a return of $it a year" },
     ).joinToString(", ")
-    const val valuationSource = "Thesis model on SEC filings"
-    const val noPriceStored = "No price is stored with this report, so the range is shown without a price marker."
-    const val valueLens = "Value lens"
+    const val valuationSource = "Thesis model, from the company’s reports to the SEC"
+    const val noPriceStored = "This Deep Dive has no share price, so the range shows none."
+    const val valueLens = "Kind of company"
     /**
      * The value lens in product words, for the closed `ValueClassification` set (packages/contracts
      * financial-indicators.ts). Neutral vocabulary (SPEC 4): a price level is described ("at a high multiple"), never
      * judged. Null for a key outside the set (the caller then humanizes it, or says [valueClassOther]).
      */
     fun valueClass(key: String): String? = when (key.trim().lowercase()) {
-        "classic_value" -> "Classic value"
-        "quality_value" -> "Quality value"
-        "quality_growth" -> "Quality growth"
-        "expensive_growth" -> "Growth at a high multiple"
-        "turnaround" -> "Turnaround"
-        "distressed" -> "Distressed"
-        "value_trap_risk" -> "Value trap risk"
+        "classic_value" -> "Low price, healthy cash"
+        "quality_value" -> "Strong profit and cash"
+        "quality_growth" -> "Growing, with strong margins"
+        "expensive_growth" -> "Growing, at a high price"
+        "turnaround" -> "Mixed signs"
+        "distressed" -> "Much debt, little cash"
+        "value_trap_risk" -> "Low price, weak numbers"
         "insufficient_data" -> "Not enough data"
         else -> null
     }
@@ -174,41 +207,57 @@ object DeepDiveCopy {
     /** The value lens for a key outside the known set whose words cannot be shown as they are. */
     const val valueClassOther = "Other profile"
     fun classification(label: String, confidence: String?): String =
-        if (confidence.isNullOrBlank()) label else "$label, ${confidence.lowercase()} confidence"
-    const val trapWarning = "Value trap warning"
-    const val discipline = "Value discipline"
-    fun disciplineTitle(score: Int, max: Int): String = "$score of $max value checks pass"
+        if (confidence.isNullOrBlank()) label else "$label · ${confidenceBadge(confidence).replaceFirstChar { it.lowercase() }}"
+    const val valueLensMeans = "The group Thesis puts the company in, from its own numbers. It is not a grade."
+    const val discipline = "Value checks"
+    fun disciplineMeans(max: Int): String =
+        "${TodayPageCopy.countWord(max, capital = true)} yes or no questions about profit, cash, debt, margins and shares. More passes is better."
+    /** A check's answer; "unavailable" is a missing number, said as one. */
+    fun checkStatus(status: String): String = when (status.trim().lowercase()) {
+        "pass" -> "Passes"
+        "fail" -> "Does not pass"
+        else -> Words.NOT_YET
+    }
+    fun disciplineTitle(score: Int, max: Int): String = "$score of $max checks pass"
     const val doesNotProve = "What this does not prove"
-    const val valuationIndicators = "Multiples"
+    const val valuationIndicators = "Price against the numbers"
 
     // ---- What-if
     const val whatIfKicker = "What if"
-    const val whatIfTitle = "Change the model's assumptions"
-    const val whatIfDeck = "Run the same model with your own inputs. Nothing you type changes the report."
-    const val projectionYears = "Projection years"
+    const val whatIfTitle = "Change the model’s guesses"
+    const val whatIfDeck = "Change the guesses and see roughly how the value moves. It is a quick estimate, not the full model. " +
+        "Nothing you type changes the Deep Dive."
+    const val projectionYears = "Years of cash to add up"
     const val years = "years"
-    const val terminalGrowth = "Terminal growth"
-    const val discountRate = "Discount rate (WACC)"
-    const val runScenario = "Run the model"
+    /** The DCF page's words (`DcfCopy.TERMINAL`), with this model's own number of years: it is not always ten. */
+    fun terminalGrowth(years: Int?): String = when (years) {
+        null -> "Growth after those years (terminal growth)"
+        in 1..10 -> "Growth after year ${TodayPageCopy.countWord(years)} (terminal growth)"
+        else -> "Growth after year $years (terminal growth)"
+    }
+    const val terminalGrowthHelper = DcfCopy.TERMINAL_HELPER
+    const val discountRate = "${DcfCopy.DISCOUNT} (the discount rate)"
+    const val discountRateHelper = "A riskier company needs a higher one, which lowers the value."
+    const val runScenario = "Show the estimate"
     const val running = "Running"
-    const val noValuation = "This report has no model valuation to run with your own inputs."
+    const val noValuation = "This Deep Dive has no model value to try your own guesses on."
     const val errYears = "Use a whole number of years from 1 to 30."
     const val errPercent = "Use a percent, for example 2.5."
-    const val errWaccAboveGrowth = "The discount rate has to be above terminal growth."
-    const val modelValue = "Model value"
-    /** Under the price in report: how far your model value sits from it ("Your value +3.9%"). */
+    const val errWaccAboveGrowth = "The return you want has to be higher than the growth after those years."
+    const val modelValue = "Value per share in the model"
+    /** Under the price back then: how far your value sits from it ("Your value +3.9%"). */
     fun yourValueGap(change: String): String = "Your value $change"
-    const val baseCase = "Report's model"
-    const val yourInputs = "Your inputs"
-    const val modelResultTitle = "Your inputs move the model value"
-    /** The model's name in words ("dcf_v2" is "Discounted cash flow model"); null for a model key we do not know. */
+    const val baseCase = "With the guesses of Thesis"
+    const val yourInputs = "With your guesses"
+    const val modelResultTitle = "What your guesses change"
+    /** The model's name in words ("dcf_v2" is "Discounted cash flow (DCF) model"); null for a model key we do not know. */
     fun modelName(model: String): String? {
         val key = model.trim().lowercase()
         val words = when {
-            key.startsWith("reverse_dcf") -> "Reverse discounted cash flow"
-            key.startsWith("dcf") -> "Discounted cash flow"
+            key.startsWith("reverse_dcf") -> "Reverse discounted cash flow (DCF)"
+            key.startsWith("dcf") -> "Discounted cash flow (DCF)"
             key.startsWith("ddm") -> "Dividend discount"
-            key.startsWith("multiples") || key.startsWith("comps") -> "Trading multiples"
+            key.startsWith("multiples") || key.startsWith("comps") -> "Price against similar companies"
             else -> return null
         }
         return "$words model"
@@ -216,48 +265,60 @@ object DeepDiveCopy {
     const val leftOut = "Left out"
 
     // ---- Risks
-    const val killSwitches = "Kill switches"
-    const val topRisks = "Top risks"
-    fun threshold(text: String): String = "Line: $text"
+    const val killSwitches = Words.WARNING_LINES
+    const val warningLinesMean = "If one of these happens, look at your thesis again."
+    const val topRisks = "Biggest risks"
+    fun threshold(text: String): String = "The line: $text"
 
     // ---- Evidence
-    const val evidenceSource = "Sources cited in the report"
-    const val sourcesPerSection = "Sources per section"
+    const val evidenceSource = "Sources used in this Deep Dive"
+    const val sourcesPerSection = "Sources in each part"
     fun mostSources(section: String): String = "$section has the most sources"
     fun sourcesCount(n: Int): String = if (n == 1) "1 source" else "$n sources"
     const val openSources = "Sources you can open"
     fun showAllSources(n: Int): String = "Show all $n"
     const val showFewer = "Show fewer"
-    const val claims = "Claims and what supports them"
-    const val unsupportedClaims = "Claims without a source"
-    const val missingData = "Missing data"
-    const val contradictions = "Contradictions"
-    const val sectionsTitle = "The report's sections"
+    const val claims = "What Thesis says, and why"
+    const val unsupportedClaims = "Said without a source"
+    const val missingData = "Missing numbers"
+    const val contradictions = "Where the sources do not agree"
+    const val sectionsTitle = "The parts of this Deep Dive"
     fun supportLine(type: String, summary: String): String = "${type.replace('_', ' ').replaceFirstChar { it.uppercase() }}: $summary"
-    const val coverage = "What the report covers"
+    const val coverage = "What this Deep Dive covers"
     const val covered = "Covered"
     const val missing = "Missing"
-    const val dueDiligence = "Due diligence"
-    const val readFull = "Read the full section"
-    const val hideFull = "Hide the full section"
-    const val howToRead = "How to read this report"
-    const val reportChecks = "Report checks"
-    const val checkFreshness = "Freshness"
-    const val checkContradictions = "Contradictions"
-    const val checkValuation = "Valuation"
-    const val checkEvidence = "Evidence"
-    const val noSectionSummary = "This section came back without a summary."
+    const val readFull = "Read all of it"
+    const val hideFull = "Show less"
+    const val howToRead = "How to read this"
+    const val reportChecks = "How solid it is"
+    const val checkFreshness = howRecent
+    const val checkContradictions = "Conflicts between sources"
+    const val contradictionsMean = "Whether two sources say different things. None is best."
+    fun contradictionState(state: String): String = when (state.trim().lowercase()) {
+        "none", "none_found" -> "None found"
+        "present" -> "Found"
+        else -> Words.NOT_YET
+    }
+    const val checkValuation = "Value per share"
+    const val valuationMeans = "Whether the model had all the numbers it needs. Complete is best."
+    fun valuationState(state: String): String = when (state.trim().lowercase()) {
+        "available" -> "Complete"
+        "degraded" -> "Some numbers missing"
+        else -> Words.NOT_YET
+    }
+    const val checkEvidence = "Sources"
+    const val evidenceMeans = "How many places the numbers come from. More is better."
+    const val noSectionSummary = "This part has no text."
     fun coverageState(state: String): String = when (state.lowercase()) {
-        "full" -> "Full coverage"
-        "partial" -> "Partial coverage"
-        "limited" -> "Limited coverage"
+        "full" -> "Complete"
+        "partial" -> "Some numbers missing"
+        "limited" -> "Many numbers missing"
         else -> state.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
     fun sectionStatus(status: String?): String = when (status?.lowercase()) {
         "complete" -> "Complete"
-        "partial" -> "Partial"
-        "failed" -> "Not computed"
-        null, "" -> "Status not known"
+        "partial" -> "Some numbers missing"
+        "failed", null, "" -> Words.NOT_YET
         else -> status.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
@@ -267,19 +328,18 @@ object DeepDiveCopy {
     const val addedToNote = "Added to your note."
     const val copied = "Copied."
     const val quoteSheetTitle = "This paragraph"
-    const val noteSavedPrefix = "Saved"
-    const val stressAction = "Stress this name"
-    const val stressCaption = "Scenario Stress runs market scenarios against this name and your list."
-    const val feedbackTitle = "Was this report useful?"
-    const val feedbackDeck = "Pick what fits; a line of detail helps."
+    const val stressAction = Words.STRESS_TEST
+    const val stressCaption = "See what a shock, such as higher interest rates, could do to this company."
+    const val feedbackTitle = "Was this Deep Dive useful?"
+    const val feedbackDeck = "Pick what fits. A few words more help us."
     const val feedbackDetails = "Details (optional)"
     const val send = "Send"
     const val sent = "Sent. Thank you."
-    const val exportTitle = "Export"
-    const val exportPdfCaption = "The full report as a PDF"
-    const val shareCardCaption = "A one-page image for messages"
-    const val memoCaption = "The memo text as a PDF"
-    const val exportFailed = "Export failed."
+    const val exportTitle = "Save or share"
+    const val exportPdfCaption = "The whole Deep Dive"
+    const val shareCardCaption = "One page, to send in a message"
+    const val memoCaption = "The main points, as text"
+    const val exportFailed = "That did not work. Try again."
     val feedbackOptions: List<Pair<String, String>> = listOf(
         "useful" to "Useful",
         "confusing" to "Confusing",
@@ -287,43 +347,61 @@ object DeepDiveCopy {
         "stale" to "Out of date",
         "bug_report" to "Something is wrong",
     )
-    // ---- Conviction and coherence (sentence case)
-    const val convictionKicker = "Conviction"
-    const val convictionTitle = "What you believed and what changed"
-    const val convictionDeck = "Your journal for this name and the strongest case against the thesis."
-    const val journalTitle = "Journal"
-    const val journalEmpty = "Nothing is in the journal for this name yet."
-    const val refresh = "Refresh"
-    const val oppositeTitle = "The opposite case"
-    const val oppositeEmpty = "Build the strongest case against this thesis from the same evidence."
-    const val oppositeBuild = "Build the opposite case"
-    const val oppositeBuilding = "Building the opposite case"
-    const val decisiveFactors = "Decisive factors"
+    /**
+     * The badge on "this Deep Dive against the one before": the payload's drift status says whether there is anything to
+     * compare with (available, unavailable), older reports send the state itself. Null when there is nothing to say.
+     */
+    fun driftState(status: String): String? = when (status.trim().lowercase()) {
+        "available" -> null
+        "unavailable" -> "Nothing earlier to compare with"
+        else -> Words.thesisState(status)
+    }
 
-    const val coherenceKicker = "Coherence"
-    const val coherenceTitle = "Monthly coherence"
-    const val coherenceDeck = "Patterns across your names: overlap, contradiction and conviction mismatch."
-    const val coherenceEmpty = "No monthly coherence card has been built yet."
-    const val refreshCoherence = "Refresh coherence"
+    /** Which way a number or a point moved, judged for the company: "Stronger", "Weaker"; null for a word of its own. */
+    fun directionWord(raw: String): String? = when (raw.trim().lowercase()) {
+        "stable", "flat", "unchanged" -> "About the same"
+        "deteriorating" -> "Weaker"
+        "improved", "improving", "weakened", "weakening" -> Words.thesisState(raw)
+        else -> null
+    }
+
+    // ---- Conviction and coherence (sentence case)
+    const val convictionKicker = "The story so far"
+    const val convictionTitle = "What changed over time"
+    const val convictionDeck = "What happened to the story of this company, and what speaks against it."
+    const val journalTitle = Words.TIMELINE
+    const val journalEmpty = "Nothing has happened to this story yet."
+    const val refresh = "Refresh"
+    const val oppositeTitle = "The other side"
+    const val oppositeEmpty = "See what could prove this story wrong, from the same sources."
+    const val oppositeBuild = "Show the other side"
+    const val oppositeBuilding = "Writing the other side"
+    const val decisiveFactors = "What will decide it"
+
+    const val coherenceKicker = "Your companies together"
+    const val coherenceTitle = "Do their stories fit together?"
+    const val coherenceDeck = "Once a month: which stories look alike, which point in opposite directions, and which company took most of the attention."
+    const val coherenceEmpty = "There is no monthly check yet."
+    const val refreshCoherence = "Refresh"
     /** A period whose dates did not parse, shown as sent (the caption under a coherence card's title). */
     fun periodRange(start: String, end: String): String = "$start to $end"
     fun eventLabel(type: String): String = when (type.lowercase()) {
-        "kill_switch_alert_fired" -> "Kill switch fired"
-        "freshness_decay_alert_fired" -> "Report getting old"
-        "opposite_case_generated" -> "Opposite case built"
-        "cross_name_alert_fired" -> "Alert across names"
-        "report_generated", "deep_dive_generated" -> "Report built"
+        "kill_switch_alert_fired" -> "Warning line crossed"
+        "freshness_decay_alert_fired" -> "The Deep Dive is getting old"
+        "opposite_case_generated" -> "The other side written"
+        "cross_name_alert_fired" -> "Alert about several companies"
+        "report_generated", "deep_dive_generated" -> "New Deep Dive"
         "note_updated" -> "Note updated"
         else -> type.replace('_', ' ').trim().lowercase().replaceFirstChar { it.uppercase() }
     }
     fun findingLabel(type: String): String = when (type.lowercase()) {
-        "contradiction" -> "Contradiction"
-        "overlap" -> "Overlap"
-        "mismatch" -> "Conviction mismatch"
+        "contradiction" -> "Opposite directions"
+        "overlap" -> "Look alike"
+        "mismatch" -> "Most attention"
         else -> type.replace('_', ' ').trim().lowercase().replaceFirstChar { it.uppercase() }
     }
 
     // ---- Failed and loading states
     const val noLongerRunning = "This Deep Dive is no longer running."
-    const val sampleFailed = "The sample report did not open."
+    const val sampleFailed = "The example did not open."
 }

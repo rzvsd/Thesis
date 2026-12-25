@@ -103,9 +103,9 @@ class MacroInboxSemanticsTest {
         return calls
     }
 
-    /** The Earnings filter chip (a row title may start with "Earnings" too). */
+    /** The Results filter chip (a row title may start with "Results" too). */
     private fun earningsChip() =
-        rule.onNode(hasText("Earnings", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        rule.onNode(hasText("Results", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 
     @Composable
     private fun Fixed(content: @Composable () -> Unit) {
@@ -177,7 +177,7 @@ class MacroInboxSemanticsTest {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
-        rule.onNodeWithText(InboxCopy.filteredEmpty("Macro")).assertExists()
+        rule.onNodeWithText(InboxCopy.filteredEmpty("Market pressure")).assertExists()
         rule.onNodeWithText(driftTitle).assertDoesNotExist()
         rule.onNodeWithText(InboxCopy.SHOW_ALL).performClick()
         rule.waitForIdle()
@@ -351,10 +351,10 @@ class MacroInboxSemanticsTest {
         val calls = setInbox(expanded = earnings.id, host = host)
         rule.onNodeWithContentDescription(InboxCopy.MORE_ACTIONS).performClick()
         rule.onNodeWithText(InboxCopy.TURN_OFF_TYPE).performClick()
-        rule.onNodeWithText(InboxCopy.turnOffTitle("Earnings preview")).assertExists()
+        rule.onNodeWithText(InboxCopy.turnOffTitle("Results coming up")).assertExists()
         rule.onNodeWithText(InboxCopy.TURN_OFF_CONFIRM).performClick()
         rule.waitForIdle()
-        assertEquals(InboxCopy.turnedOff("Earnings preview"), host.currentSnackbarData?.visuals?.message)
+        assertEquals(InboxCopy.turnedOff("Results coming up"), host.currentSnackbarData?.visuals?.message)
         assertTrue(calls.disabled.isEmpty())
         rule.runOnIdle { host.currentSnackbarData!!.dismiss() }
         rule.waitForIdle()
@@ -374,8 +374,8 @@ class MacroInboxSemanticsTest {
 
     @Test
     fun `a load error with nothing to show is a live region with a retry`() {
-        val calls = setInbox(list = emptyList(), error = { "The Inbox service did not answer." })
-        rule.onNodeWithText("The Inbox service did not answer.", substring = true).assertExists()
+        val calls = setInbox(list = emptyList(), error = { "The alerts service did not answer." })
+        rule.onNodeWithText("The alerts service did not answer.", substring = true).assertExists()
         rule.onNodeWithText("Try again").performClick()
         assertEquals(1, calls.refreshed)
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
@@ -409,7 +409,7 @@ class MacroInboxSemanticsTest {
     @Test
     fun `macro title is a heading, the range segment is selected, targets are 48 dp`() {
         setMacro()
-        rule.onNodeWithText("Stress is Balanced", substring = true).assertIsHeading()
+        rule.onNodeWithText("Market pressure is Normal", substring = true).assertIsHeading()
         rule.onNodeWithText("30D").assertIsSelected()
         rule.onNodeWithText("90D").assertIsNotSelected()
         rule.assertAllTouchTargetsAtLeast()
@@ -426,8 +426,9 @@ class MacroInboxSemanticsTest {
     @Test
     fun `the header sentence and the factor headline read from the data`() {
         setMacro()
-        rule.onNodeWithText("Stress is Balanced", substring = true).assertExists()
+        rule.onNodeWithText("Market pressure is Normal", substring = true).assertExists()
         rule.onNodeWithText("Treasury 10-year yield did most of the rise").assertExists()
+        rule.onNodeWithText(MacroStressCopy.SCORE_LINE).assertExists()
         rule.onNodeWithText(MacroStressCopy.MISSING_TITLE).assertExists()
     }
 

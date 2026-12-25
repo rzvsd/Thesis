@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import com.thesis.mobile.ui.copy.TodayPageCopy
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.components.BottomBarItem
 import com.thesis.mobile.ui.components.LoadingHairline
@@ -493,7 +494,6 @@ private fun ShellContentScope.EntryTopBar(entry: NavEntry, bar: ShellTopBar, chr
             if (!shared && rootBarShared) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier
         ) {
             ShellRootTopBar(
-                initials = YOU_INITIAL,
                 onOpenSearch = actions::onOpenSearch,
                 onOpenProfile = actions::onOpenYou,
                 collapsed = chrome.collapsed,
@@ -644,15 +644,15 @@ private fun reportTopBar(reportId: String, ticker: String?, state: UiState): She
 }
 
 internal fun titleOf(destination: Destination): String = when (destination) {
-    // The War Room screen carries its own "War Room" headline and ticker; the bar only goes back (rubric V3).
+    // Results day carries its own headline and ticker; the bar only goes back (rubric V3).
     is Destination.WarRoom -> ""
-    // Scenario Stress carries its own "Scenario Stress" headline; the bar only goes back (rubric V3).
+    // The Stress test carries its own headline; the bar only goes back (rubric V3).
     is Destination.ScenarioStress -> ""
     // Name draws its own bar (back, company on scroll, pager, follow, overflow: one chrome row, 5.11 item 1).
     is Destination.Name -> ""
-    is Destination.CompareReports -> "Compare reports"
-    is Destination.CompareNames -> "Compare names"
-    // You's page carries its own "You" headline; the bar only closes it (no repeated words, rubric V3).
+    is Destination.CompareReports -> Words.WHAT_CHANGED
+    is Destination.CompareNames -> Words.COMPARE_COMPANIES
+    // Settings carries its own "Settings" headline; the bar only closes it (no repeated words, rubric V3).
     Destination.You, is Destination.YouPage -> ""
     Destination.Search -> "Search"
     Destination.TodayCalendar -> TodayPageCopy.CALENDAR
@@ -661,9 +661,6 @@ internal fun titleOf(destination: Destination): String = when (destination) {
 
 /** Whether the tab roots' bar was shared in the last composition ([ThesisShell]). Not snapshot state. */
 private class HeldFlag(var value: Boolean = false)
-
-/** The You avatar's letter: there is no account name to take initials from. */
-private const val YOU_INITIAL = "Y"
 
 /** Shared by every destination's content; see [ShellContentScope.Content] in ShellDestinations.kt. */
 internal class ShellContentScope(

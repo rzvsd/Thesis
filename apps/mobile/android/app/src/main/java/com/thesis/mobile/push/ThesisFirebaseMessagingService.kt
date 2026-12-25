@@ -158,9 +158,7 @@ class ThesisFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) {
-            return
-        }
+        // Made again each time: Android then only takes over a new name, and keeps what the person chose for it.
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.pulse_notification_channel_name),

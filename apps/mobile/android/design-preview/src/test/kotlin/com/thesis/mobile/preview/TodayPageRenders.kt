@@ -32,6 +32,10 @@ class TodayPageRenders {
         }
     }
     @Test fun pageNarrow() { renderScreen("page-today-360", widthDp = narrow, themes = dark) { TodayPagePreview() } }
+    /** A small phone with large text down to the last door (the quiet day, which is short enough for the frame). */
+    @Test fun pageNarrow2xEnd() {
+        renderScreen("page-today-360-2_0x-end", widthDp = narrow, heightDp = 3_600, fontScale = 2f, glow = false, themes = dark) { TodayPagePreview(TodayPageFixtures.quiet) }
+    }
     @Test fun pageEmpty() { renderScreen("page-today-no-companies") { TodayPagePreview(TodayPageFixtures.noCompanies) } }
     @Test fun pageLoading() { renderScreen("page-today-loading") { TodayPagePreview(null, refreshing = true) } }
     @Test fun pageError() { renderScreen("page-today-error") { TodayPagePreview(null, failed = true) } }

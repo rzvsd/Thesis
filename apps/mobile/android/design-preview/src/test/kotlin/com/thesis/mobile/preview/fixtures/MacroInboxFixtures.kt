@@ -149,10 +149,10 @@ object MacroInboxFixtures {
             "2025-11-25T06:30:00Z", "Daily Pulse", pulseDate = "2025-11-25",
         ),
         alert(
-            "a4", "cross_name_propagation", "macro",
-            "Macro stress rose 6 points to 55",
+            "a4", "macro_stress", "macro",
+            "Market pressure rose 6 points to 55",
             "The Treasury 10-year yield moved into high pressure.",
-            "2025-11-24T21:40:00Z", "Macro stress changed by 5 points or more", feedback = "useful",
+            "2025-11-24T21:40:00Z", "Market pressure changed by 5 points or more", feedback = "useful",
         ),
         alert(
             "a5", "contrarian_alert", "thesis_drift",

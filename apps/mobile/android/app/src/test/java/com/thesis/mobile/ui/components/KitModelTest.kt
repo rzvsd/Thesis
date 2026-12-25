@@ -146,7 +146,7 @@ class KitModelTest {
 
     @Test
     fun sourceLineJoinsWhatIsKnown() {
-        assertEquals("10-K · FY2025 · filed 31 Oct 2025", SourceInfo("m", form = "10-K", period = "FY2025", filed = "31 Oct 2025").sourceLine)
+        assertEquals("10-K · FY2025 · published 31 Oct 2025", SourceInfo("m", form = "10-K", period = "FY2025", filed = "31 Oct 2025").sourceLine)
         assertEquals("10-Q", SourceInfo("m", form = "10-Q").sourceLine)
         assertNull(SourceInfo("m").sourceLine)
     }

@@ -28,4 +28,19 @@ class InboxRowTitleTest {
         assertEquals("NVDA", InboxCopy.rowTitle("NVDA", "NVDA"))
         assertEquals("Today’s Pulse is ready", InboxCopy.rowTitle("Today’s Pulse is ready", null))
     }
+
+    @Test
+    fun `the server's fixed titles read in the app's words, every other title as it comes`() {
+        assertEquals("Price against the story: AAPL", InboxCopy.title("Contrarian alert: AAPL"))
+        assertEquals("Price against the story", InboxCopy.rowTitle("Contrarian alert: AAPL", "AAPL"))
+        assertEquals("Results day: BRK.B", InboxCopy.title("Earnings War Room: BRK.B"))
+        assertEquals("Results coming up", InboxCopy.rowTitle("Earnings preview: MSFT", "MSFT"))
+        assertEquals("NVDA: warning line crossed", InboxCopy.title("NVDA kill switch fired"))
+        assertEquals("Warning line crossed", InboxCopy.rowTitle("NVDA kill switch fired", "NVDA"))
+        assertEquals("Your week is ready", InboxCopy.rowTitle("Weekly digest", null))
+        assertEquals("Morning markets is ready", InboxCopy.title("Your Pulse is ready"))
+        listOf("Weekly digest of the war", "Earnings preview: margins fell", "Your AAPL Deep Dive is 50 days old").forEach {
+            assertEquals(it, InboxCopy.title(it))
+        }
+    }
 }

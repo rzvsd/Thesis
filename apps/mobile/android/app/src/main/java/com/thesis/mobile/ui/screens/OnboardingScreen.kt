@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -48,10 +49,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.ChapterHeader
 import com.thesis.mobile.ui.components.Eyebrow
 import com.thesis.mobile.ui.components.HeroBand
 import com.thesis.mobile.ui.components.PagerDots
+import com.thesis.mobile.ui.components.LeadingRowDividerInset
 import com.thesis.mobile.ui.components.LegalLinks
 import com.thesis.mobile.ui.components.PrimaryButton
 import com.thesis.mobile.ui.components.RowGroup
@@ -59,6 +62,8 @@ import com.thesis.mobile.ui.components.TertiaryButton
 import com.thesis.mobile.ui.components.TickerRow
 import com.thesis.mobile.ui.components.ledeText
 import com.thesis.mobile.ui.copy.AccountCopy
+import com.thesis.mobile.ui.copy.Words
+import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.platform.ThesisBackHandler
 import com.thesis.mobile.ui.shell.HeroUnderBars
@@ -67,19 +72,19 @@ import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
 import com.thesis.mobile.ui.theme.Tone
+import com.thesis.mobile.ui.theme.thesisStateTone
 import kotlinx.coroutines.launch
 
 /** One onboarding page: the product fragment it shows, then its eyebrow, title and lede. */
 private enum class OnboardingPage(val eyebrow: String, val title: String, val lede: String) {
-    Desk(AccountCopy.ONBOARDING_DESK_EYEBROW, AccountCopy.ONBOARDING_DESK_TITLE, AccountCopy.ONBOARDING_DESK_LEDE),
-    Pulse(AccountCopy.ONBOARDING_PULSE_EYEBROW, AccountCopy.ONBOARDING_PULSE_TITLE, AccountCopy.ONBOARDING_PULSE_LEDE),
+    Follow(AccountCopy.ONBOARDING_FOLLOW_EYEBROW, AccountCopy.ONBOARDING_FOLLOW_TITLE, AccountCopy.ONBOARDING_FOLLOW_LEDE),
+    Thesis(AccountCopy.ONBOARDING_THESIS_EYEBROW, AccountCopy.ONBOARDING_THESIS_TITLE, AccountCopy.ONBOARDING_THESIS_LEDE),
+    Tools(AccountCopy.ONBOARDING_TOOLS_EYEBROW, AccountCopy.ONBOARDING_TOOLS_TITLE, AccountCopy.ONBOARDING_TOOLS_LEDE),
     DeepDive(AccountCopy.ONBOARDING_DIVE_EYEBROW, AccountCopy.ONBOARDING_DIVE_TITLE, AccountCopy.ONBOARDING_DIVE_LEDE),
-    Names(AccountCopy.ONBOARDING_NAMES_EYEBROW, AccountCopy.ONBOARDING_NAMES_TITLE, AccountCopy.ONBOARDING_NAMES_LEDE),
-    Advice(AccountCopy.ONBOARDING_ADVICE_EYEBROW, AccountCopy.ONBOARDING_ADVICE_TITLE, AccountCopy.ONBOARDING_ADVICE_LEDE),
 }
 
 /** Number of onboarding pages (for tests and renders). */
-const val ONBOARDING_PAGE_COUNT = 5
+const val ONBOARDING_PAGE_COUNT = 4
 
 /**
  * Steps of a page's entrance cascade (5.2: eyebrow, title, lede at 0 / 60 / 120 ms). The product fragment above the
@@ -88,8 +93,9 @@ const val ONBOARDING_PAGE_COUNT = 5
 private const val CASCADE_STEPS = 3
 
 /**
- * Onboarding (DESIGN-DIRECTION 5.2): one full-screen HeroBand with a pager of five pages, each a real product
- * fragment (the T mark, the Pulse morning line, a Deep Dive chapter opening, two followed names) above an eyebrow,
+ * Onboarding (DESIGN-DIRECTION 5.2): one full-screen HeroBand with a pager of four pages in the order a person meets
+ * the app, each a product fragment (the T mark and a sentence of Today, two companies with their thesis, the three tools, a Deep Dive
+ * chapter opening; samples with numbers are labelled "Example") above an eyebrow,
  * a serif title and a lede, left-aligned on the gutter. Under the pager: page dots, the gold primary button
  * ("Continue", then "Get started") and "Skip" (on the last page, the research-tool disclaimer).
  *
@@ -265,9 +271,6 @@ private fun OnboardingPageContent(
         translationY = (1f - t) * rise
     }
 
-    // The cover's T mark is the masthead of the title block: anchored one fixed step above the eyebrow, it moves
-    // with the words instead of floating in the free height above them.
-    val anchorFragment = page == OnboardingPage.Desk
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageHeight = maxHeight
         val scroll = rememberScrollState()
@@ -304,7 +307,7 @@ private fun OnboardingPageContent(
             val fragment = measurables[0].measure(loose)
             val words = measurables[1].measure(loose)
             val top = ThesisSpace.xxl.roundToPx()
-            val gap = (if (anchorFragment) ThesisSpace.xxl else ThesisSpace.x4).roundToPx()
+            val gap = ThesisSpace.x4.roundToPx()
             val bottom = ThesisSpace.l.roundToPx()
             val page = pageHeight.roundToPx()
             val width = constraints.maxWidth
@@ -312,9 +315,9 @@ private fun OnboardingPageContent(
             if (needed <= page || fragment.height == 0) {
                 // It fits: the words sit low on every page (their top at the same place whatever the fragment).
                 // A product fragment floats above them, the page's free height split 4 : 1 above it and between it
-                // and the eyebrow; the cover's mark stays on the words, [gap] above the eyebrow.
+                // and the eyebrow.
                 val free = (page - needed).coerceAtLeast(0)
-                val above = if (anchorFragment) free else free * 4 / 5
+                val above = free * 4 / 5
                 layout(width, maxOf(page, needed)) {
                     fragment.place(0, top + above)
                     words.place(0, top + above + fragment.height + gap + (free - above))
@@ -347,54 +350,89 @@ internal fun cascadeAt(driver: Float, index: Int): Float {
 private fun PageFragment(page: OnboardingPage) {
     val p = LocalThesisPalette.current
     when (page) {
-        OnboardingPage.Desk -> ThesisSeal(Modifier.size(ThesisSpace.x5 * 2))
-        // A plain caption names the fragment: the page's own ruled eyebrow ("Pulse") is the only kicker (V3).
-        OnboardingPage.Pulse -> Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-            Text(AccountCopy.ONBOARDING_PULSE_FRAGMENT_EYEBROW, style = ThesisType.caption, color = p.ink2)
-            Text(AccountCopy.ONBOARDING_PULSE_FRAGMENT, style = ThesisType.heroLine, color = p.ink)
+        // The first page opens with the T mark: the app's own face over its first sentence.
+        OnboardingPage.Follow -> Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.xxl)) {
+            ThesisSeal(Modifier.size(ThesisSpace.x5 * 2))
+            Sample { Text(AccountCopy.ONBOARDING_FOLLOW_FRAGMENT, style = ThesisType.heroLine, color = p.ink) }
         }
-        OnboardingPage.DeepDive -> ChapterHeader(
-            numeral = 2,
-            label = AccountCopy.ONBOARDING_DIVE_CHAPTER,
-            title = AccountCopy.ONBOARDING_DIVE_CHAPTER_TITLE,
-            lede = ledeText(AccountCopy.ONBOARDING_DIVE_CHAPTER_LEAD, AccountCopy.ONBOARDING_DIVE_CHAPTER_REST, p),
-            small = true,
-        )
-        OnboardingPage.Names -> NamesFragment()
-        OnboardingPage.Advice -> Unit
+        OnboardingPage.Thesis -> Picture(AccountCopy.ONBOARDING_THESIS_FRAGMENT_DESCRIPTION) { Sample(AccountCopy.ONBOARDING_EXAMPLE_SCORES) { ThesisRows() } }
+        OnboardingPage.Tools -> Picture(ToolSamples.joinToString(" ") { "${it.title}: ${it.how}" }) { ToolRows() }
+        OnboardingPage.DeepDive -> Sample {
+            ChapterHeader(
+                numeral = 2,
+                label = AccountCopy.ONBOARDING_DIVE_CHAPTER,
+                title = AccountCopy.ONBOARDING_DIVE_CHAPTER_TITLE,
+                lede = ledeText(AccountCopy.ONBOARDING_DIVE_CHAPTER_LEAD, AccountCopy.ONBOARDING_DIVE_CHAPTER_REST, p),
+                small = true,
+            )
+        }
     }
 }
 
-/** Two followed names as rows ([AccountCopy.ONBOARDING_NAMES_SAMPLE]); a picture of the Names list, so it takes no taps and reads as one description. */
+/** A sample under a plain caption that says it is one: the page's own ruled eyebrow is the only kicker (V3). */
 @Composable
-private fun NamesFragment() {
+private fun Sample(label: String = AccountCopy.ONBOARDING_EXAMPLE, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
+        Text(label, style = ThesisType.caption, color = LocalThesisPalette.current.ink2)
+        content()
+    }
+}
+
+/** Rows of the app as a picture: they take no taps, and TalkBack reads [description] in their place. */
+@Composable
+private fun Picture(description: String, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .clearAndSetSemantics { contentDescription = AccountCopy.ONBOARDING_NAMES_FRAGMENT_DESCRIPTION },
+            .clearAndSetSemantics { contentDescription = description },
     ) {
-        RowGroup {
-            AccountCopy.ONBOARDING_NAMES_SAMPLE.forEach { name ->
-                row {
-                    TickerRow(
-                        ticker = name.ticker,
-                        stateTone = if (name.holding) Tone.Favourable else Tone.Attention,
-                        onClick = {},
-                        company = name.company,
-                        line2 = name.line2,
-                        figure = name.score,
-                        figureCaption = name.change,
-                        figureCaptionTone = if (name.up) Tone.Favourable else Tone.Unfavourable,
-                        stateLabel = name.state,
-                    )
-                }
-            }
-        }
+        content()
         // Swallows taps: the rows are a picture here, not navigation.
         Box(
             Modifier
                 .matchParentSize()
                 .pointerInput(Unit) { detectTapGestures { } },
         )
+    }
+}
+
+/** Two followed companies ([AccountCopy.ONBOARDING_THESIS_SAMPLE]), as the Companies list shows them. */
+@Composable
+private fun ThesisRows() {
+    RowGroup {
+        AccountCopy.ONBOARDING_THESIS_SAMPLE.forEach { sample ->
+            row {
+                TickerRow(
+                    ticker = sample.ticker,
+                    stateTone = thesisStateTone(sample.state),
+                    onClick = {},
+                    company = sample.company,
+                    line2 = sample.line2,
+                    figure = sample.score,
+                    figureCaption = sample.change,
+                    figureCaptionTone = if (sample.up) Tone.Favourable else Tone.Unfavourable,
+                    stateLabel = Words.thesisState(sample.state),
+                )
+            }
+        }
+    }
+}
+
+private class ToolSample(val icon: ImageVector, val title: String, val how: String)
+
+private val ToolSamples: List<ToolSample>
+    get() = listOf(
+        ToolSample(ThesisIcons.Compare, Words.COMPARE_COMPANIES, AccountCopy.ONBOARDING_TOOL_COMPARE_HOW),
+        ToolSample(ThesisIcons.ScenarioStress, Words.STRESS_TEST, AccountCopy.ONBOARDING_TOOL_STRESS_HOW),
+        ToolSample(ThesisIcons.Dcf, Words.WORTH, AccountCopy.ONBOARDING_TOOL_WORTH_HOW),
+    )
+
+/** The three tools, as the company page lists them. */
+@Composable
+private fun ToolRows() {
+    RowGroup {
+        ToolSamples.forEach { tool ->
+            row(dividerInset = LeadingRowDividerInset) { ActionRow(icon = tool.icon, title = tool.title, caption = tool.how, onClick = {}) }
+        }
     }
 }

@@ -78,15 +78,13 @@ object TodayPageCopy {
     const val RESULTS_DUE = "results"
     fun nothingSince(day: String) = "Nothing new since its last results on $day."
     const val NOTHING_THIS_WEEK = "It has not published anything new this week."
-    fun kept(money: String) = "It kept $money of its latest sales as profit."
-    fun lost(money: String) = "It lost $money in its latest report."
     fun next(day: String, confirmed: Boolean) =
         if (confirmed) "Next results: $day. The company has confirmed it."
         else "Next results: around $day. The company has not confirmed it yet."
     const val NEXT_UNKNOWN = "Next results: no date yet."
     fun open(name: String) = "Open $name"
     const val ADD_COMPANY = "Add a company"
-    fun seeAll(n: Int) = "See all $n in Names"
+    fun seeAll(n: Int) = "See all $n in ${Words.COMPANIES}"
 
     // ---- Dates
     const val OPEN_CALENDAR = "Open the full calendar"
@@ -120,14 +118,20 @@ object TodayPageCopy {
     const val LOAD_FAILED = "Today could not load."
     const val LOAD_FAILED_HOW = "Check your connection and try again."
     fun older(stamp: String) = "Could not refresh. This is from $stamp."
-    const val READ_PULSE = "Read the morning Pulse"
+
+    // ---- The doors at the end of the page: where each one leads, in one line
+    const val MARKETS = "Morning markets"
+    const val MARKETS_HOW = "The market news of the morning: what moved, and why."
+    const val WEEK_HOW = "What happened to your companies in the last seven days."
+    fun pressureHow(level: String?) =
+        if (level == null) "How much pressure there is on the US economy." else "Latest level: $level. How much pressure there is on the US economy."
 
     // ---- Story
     const val STORY = "Today in one minute"
 
     // ---- Reminders
     const val REMINDER_CHANNEL = "Date reminders"
-    const val NOTIFICATIONS_OFF = "Reminder saved, but notifications are off for Thesis. Turn them on in You."
+    const val NOTIFICATIONS_OFF = "Reminder saved, but notifications are off for Thesis. Turn them on in ${Words.SETTINGS}."
     fun reminderTitle(title: String) = "Today: $title"
     const val REMINDER_TODAY = "This is today."
     const val REMINDER_EXPECTED = "We expect this today. The company has not confirmed the date."

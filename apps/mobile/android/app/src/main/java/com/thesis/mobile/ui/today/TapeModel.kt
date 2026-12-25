@@ -5,6 +5,7 @@ import com.thesis.mobile.model.MarketTapeFamily
 import com.thesis.mobile.model.MarketTapeMoveView
 import com.thesis.mobile.model.MarketTapeView
 import com.thesis.mobile.ui.components.TapeItem
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.marketTone
@@ -84,14 +85,14 @@ object TapeModel {
         val rows = lines(tape)
         if (rows.isEmpty()) return ""
         val moves = tape!!.moves.associateBy { it.instrumentId }
-        val header = listOf("Instrument", "Level", "Change", "Change %").joinToString("\t")
+        val header = listOf("Market", "Level", "Change", "Change, %").joinToString("\t")
         val body = rows.map { line ->
             val move = moves[line.id]
             listOf(
                 line.name,
                 line.level,
                 move?.let { changeText(it) } ?: "",
-                move?.dailyChangePct?.let { Fmt.signedPct(it) } ?: Fmt.NA,
+                move?.dailyChangePct?.let { Fmt.signedPct(it) } ?: Words.NOT_YET,
             ).joinToString("\t")
         }
         val credit = credit(rows)?.let { "${it.label}\t${it.url}" }
@@ -125,7 +126,7 @@ object TapeModel {
         MarketTapeFamily.Unknown -> 7
     }
 
-    /** True when the level is a rate in percent: changes are then basis points, never "%". */
+    /** True when the level is a rate in percent: changes are then points, never "%". */
     private fun isRate(move: MarketTapeMoveView): Boolean =
         move.unit?.lowercase() == "percent" || move.family == MarketTapeFamily.Rates
 
@@ -141,28 +142,32 @@ object TapeModel {
         }
     }
 
+    /** A rate's change in points, two decimals as the level has ("4.29%"): "−0.03 points", "0.00 points". */
+    private fun ratePoints(c: Double): String =
+        (if (Math.round(c * 100) > 0L) "+" else "") + Fmt.number(c, 2) + " points"
+
     /** Points change for non-rates: "+40.44", "−0.78". */
     private fun changeText(move: MarketTapeMoveView): String {
-        val c = move.dailyChange ?: return Fmt.NA
-        if (isRate(move)) return Fmt.bpsFromPoints(c)
+        val c = move.dailyChange ?: return Words.NOT_YET
+        if (isRate(move)) return ratePoints(c)
         val sign = if (Math.round(c * 100) == 0L) "" else if (c > 0) "+" else ""
         return sign + Fmt.number(c, 2)
     }
 
     private fun compactChange(move: MarketTapeMoveView): String = when {
-        isRate(move) && move.dailyChange != null -> Fmt.bpsFromPoints(move.dailyChange)
+        isRate(move) && move.dailyChange != null -> ratePoints(move.dailyChange)
         move.dailyChangePct != null -> Fmt.signedPct(move.dailyChangePct)
         move.dailyChange != null -> changeText(move)
-        else -> Fmt.NA
+        else -> Words.NOT_YET
     }
 
     private fun rowDelta(move: MarketTapeMoveView): String = when {
-        isRate(move) && move.dailyChange != null -> Fmt.bpsFromPoints(move.dailyChange)
+        isRate(move) && move.dailyChange != null -> ratePoints(move.dailyChange)
         move.dailyChange != null && move.dailyChangePct != null ->
             "${changeText(move)} · ${Fmt.signedPct(move.dailyChangePct)}"
         move.dailyChangePct != null -> Fmt.signedPct(move.dailyChangePct)
         move.dailyChange != null -> changeText(move)
-        else -> Fmt.NA
+        else -> Words.NOT_YET
     }
 
     private val ShortById = mapOf(
@@ -183,8 +188,8 @@ object TapeModel {
         "DCOILBRENTEU" to "Brent",
         "DTWEXBGS" to "Dollar",
         "DXY" to "DXY",
-        "BAMLH0A0HYM2" to "HY spread",
-        "BAMLC0A0CM" to "IG spread",
+        "BAMLH0A0HYM2" to "Risky debt",
+        "BAMLC0A0CM" to "Safe debt",
     )
 
     private val LongById = mapOf(
@@ -205,8 +210,8 @@ object TapeModel {
         "DCOILBRENTEU" to "Brent crude, $ a barrel",
         "DTWEXBGS" to "Dollar index, broad",
         "DXY" to "Dollar index (DXY)",
-        "BAMLH0A0HYM2" to "High-yield spread",
-        "BAMLC0A0CM" to "Investment-grade spread",
+        "BAMLH0A0HYM2" to "Extra interest on risky company debt",
+        "BAMLC0A0CM" to "Extra interest on safe company debt",
     )
 
     fun shortName(move: MarketTapeMoveView): String {
@@ -216,7 +221,7 @@ object TapeModel {
         return when {
             label.contains("Dow Jones", ignoreCase = true) -> "Dow"
             label.contains("dollar", ignoreCase = true) -> "Dollar"
-            label.contains("high yield", ignoreCase = true) -> "HY spread"
+            label.contains("high yield", ignoreCase = true) -> "Risky debt"
             label.contains("Nasdaq Composite", ignoreCase = true) -> "Nasdaq"
             else -> label
         }

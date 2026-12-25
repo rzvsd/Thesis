@@ -80,7 +80,7 @@ fun DcfPickScreen(
     val collapsed by rememberTopBarCollapsed(scroll)
     ResearchBarPage(title = DcfCopy.TITLE, onBack = onBack, padding = padding, collapsed = collapsed) { inner ->
         DcfColumn(Modifier.verticalScroll(scroll), inner) {
-            ScreenHeader(eyebrow = DcfCopy.TITLE, title = DcfCopy.PICK_TITLE, deck = DcfCopy.PICK_DECK)
+            ScreenHeader(title = DcfCopy.TITLE, deck = DcfCopy.PICK_DECK)
             Spacer(Modifier.height(ThesisSpace.headerToSection))
             CompanyField(
                 label = DcfCopy.PICK_FIELD,
@@ -128,6 +128,8 @@ fun DcfScreen(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     companyName: String? = null,
+    /** Opens Compare with this company ticked; null hides the row. */
+    onCompare: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(),
 ) {
     val scroll = rememberScrollState()
@@ -201,6 +203,10 @@ fun DcfScreen(
                     }
                     Spacer(Modifier.height(ThesisSpace.sectionGapData))
                     Callout(DcfCopy.NOTE)
+                    if (onCompare != null) {
+                        Spacer(Modifier.height(ThesisSpace.m))
+                        CompareTheseRow(onCompare)
+                    }
                 }
             }
         }

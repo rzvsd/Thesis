@@ -47,7 +47,7 @@ import kotlin.math.min
  */
 
 /**
- * One ranked bar. [valueText] is the formatted value with its unit ("+6 pts"); a missing [value] shows
+ * One ranked bar. [valueText] is the formatted value with its unit ("+6 points"); a missing [value] shows
  * [valueText] (one of the three words of 2.4) in place of the bar. [rationale] makes the two-line (52 dp) row.
  */
 @Immutable
@@ -73,12 +73,14 @@ fun RankedBars(
     sorted: Boolean = true,
     dataKey: Any? = null,
     emptyText: String = ChartCopy.NO_DATA,
+    /** The value of a full bar, for a score on a fixed scale; null: the largest value fills the row. */
+    full: Double? = null,
 ) {
     val p = LocalThesisPalette.current
     val rows = remember(items, sorted) { if (sorted) ChartMath.rankedDescending(items) { it.value } else items }
     val finite = rows.mapNotNull { it.value.finiteOrNull() }
     val lo = min(0.0, finite.minOrNull() ?: 0.0)
-    val hi = max(0.0, finite.maxOrNull() ?: 0.0)
+    val hi = max(full ?: 0.0, finite.maxOrNull() ?: 0.0)
     val span = (hi - lo).takeIf { it > 0.0 } ?: 1.0
     val zero = ((0.0 - lo) / span).toFloat()
     val reveal = rememberDrawOn(DrawOnKind.Ranked, dataKey)

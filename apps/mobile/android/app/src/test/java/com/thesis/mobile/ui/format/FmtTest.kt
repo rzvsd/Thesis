@@ -69,8 +69,8 @@ class FmtTest {
         assertEquals("+120 bps", Fmt.bps(120.0))
         assertEquals("+120 bps", Fmt.bpsFromPoints(1.2))
         assertEquals("0 bps", Fmt.bps(0.2))
-        assertEquals("+6 pts", Fmt.pts(6.0))
-        assertEquals("−1 pt", Fmt.pts(-1.0))
+        assertEquals("+6 points", Fmt.pts(6.0))
+        assertEquals("−1 point", Fmt.pts(-1.0))
         assertEquals("28.4×", Fmt.multiple(28.43))
         assertEquals("62", Fmt.score(61.5))
         assertEquals("61", Fmt.score(61.49))
@@ -81,13 +81,13 @@ class FmtTest {
 
     @Test
     fun missingValuesUseThreeWordsNeverADash() {
-        assertEquals("Not disclosed", Fmt.money(null))
-        assertEquals("n/a", Fmt.pct(Double.NaN))
-        assertEquals("n/a", Fmt.multiple(Double.POSITIVE_INFINITY))
-        assertEquals("Not computed", Fmt.score(null))
-        assertEquals("Not computed", Fmt.pct(null, missing = Missing.NotComputed))
-        assertEquals("n/a", Fmt.bps(null, missing = Missing.NotMeaningful))
-        assertEquals(listOf("Not disclosed", "n/a", "Not computed"), Missing.entries.map(Fmt::missing))
+        assertEquals("Not reported", Fmt.money(null))
+        assertEquals("Does not apply", Fmt.pct(Double.NaN))
+        assertEquals("Does not apply", Fmt.multiple(Double.POSITIVE_INFINITY))
+        assertEquals("Not available yet", Fmt.score(null))
+        assertEquals("Not available yet", Fmt.pct(null, missing = Missing.NotComputed))
+        assertEquals("Does not apply", Fmt.bps(null, missing = Missing.NotMeaningful))
+        assertEquals(listOf("Not reported", "Does not apply", "Not available yet"), Missing.entries.map(Fmt::missing))
     }
 
     @Test

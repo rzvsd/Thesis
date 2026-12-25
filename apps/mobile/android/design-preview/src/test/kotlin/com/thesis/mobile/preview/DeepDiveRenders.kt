@@ -132,7 +132,7 @@ class DeepDiveRenders {
     /** A stored report opening (a Report entry passes its retry label): the page's skeleton, no build steps. */
     @Test
     fun classicOpening() = check(
-        renderScreen("dd-classic-opening") { Classic(null, isLoading = true, retryLabel = "Open report again") },
+        renderScreen("dd-classic-opening") { Classic(null, isLoading = true, retryLabel = "Open the Deep Dive again") },
     )
 
     /** The classic view when the new view can open: the "Classic view" banner with "Open the new view" (5.15 item 1). */

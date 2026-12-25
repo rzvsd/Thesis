@@ -88,13 +88,14 @@ class CompareModelTest {
         assertEquals(listOf(Fmt.money(391e9), Fmt.money(416e9)), revenue.values)
         assertEquals(Fmt.signedPct((416.0 / 391.0 - 1) * 100), revenue.delta)
         val op = m.table.rows.first { it.label == ResearchCopy.ROW_OPERATING }
-        assertEquals(Fmt.bpsFromPoints(0.5), op.delta)
+        assertEquals("+0.5 points", op.delta)
         // The result leads with its basis, so each figure in the title has a period (C1).
-        assertTrue(m.headline!!.startsWith("FY2025 vs FY2024: revenue up"))
+        assertTrue(m.headline!!.startsWith("FY2025 vs FY2024: sales up"))
         assertTrue(m.headline!!.contains("operating margin"))
-        // Header row 2 is the form only (the build dates are in the deck), so the columns fit a phone.
-        assertEquals(listOf(ResearchCopy.FORM_10K, ResearchCopy.FORM_10K), m.table.columns.map { it.filing })
+        // Header row 2 is the kind of report only (the build dates are in the deck), so the columns fit a phone.
+        assertEquals(listOf(ResearchCopy.FORM_ANNUAL, ResearchCopy.FORM_ANNUAL), m.table.columns.map { it.filing })
         assertTrue(m.deck.contains("12 Nov"))
+        assertTrue(m.deck.startsWith("One company, then and now."))
         // The basis is in the title and the table header, not repeated in the deck.
         assertEquals(ResearchCopy.basis("FY2025", "FY2024", sameQuarter = false), m.table.labelHeader)
         assertFalse(m.deck.contains("FY2025"))
@@ -102,11 +103,11 @@ class CompareModelTest {
 
     @Test
     fun keyFiguresHeadlineSaysFlatUpOrDown() {
-        // Words, not notation: "up 50 bps", never "+50 bps", in a sentence.
-        assertEquals("Revenue flat, operating margin up 50 bps", ResearchCopy.compareReportsHeadline(0.01, 50.0))
-        assertEquals("Revenue up 6.4%, operating margin flat", ResearchCopy.compareReportsHeadline(6.4, 0.0))
-        assertEquals("Revenue down 3.0%", ResearchCopy.compareReportsHeadline(-3.0, null))
-        assertEquals("Operating margin down 20 bps", ResearchCopy.compareReportsHeadline(null, -20.0))
+        // Words, not notation: "up 0.5 points", never "+0.5 points", in a sentence.
+        assertEquals("Sales flat, operating margin up 0.5 points", ResearchCopy.compareReportsHeadline(0.01, 0.5))
+        assertEquals("Sales up 6.4%, operating margin flat", ResearchCopy.compareReportsHeadline(6.4, 0.0))
+        assertEquals("Sales down 3.0%", ResearchCopy.compareReportsHeadline(-3.0, null))
+        assertEquals("Operating margin down 0.2 points", ResearchCopy.compareReportsHeadline(null, -0.2))
         assertNull(ResearchCopy.compareReportsHeadline(null, null))
     }
 
@@ -173,18 +174,18 @@ class CompareModelTest {
     }
 
     @Test
-    fun aNameWithNoReportHasBlankCellsAndTheHeadlineCountsOnlyNamesWithTheFigure() {
+    fun aCompanyWithNothingFoundSaysNotAvailableYetAndTheHeadlineCountsOnlyCompaniesWithTheFigure() {
         val cols = compareNameColumns(state, emptyMap())
         val nvda = cols.first { it.ticker == "NVDA" }
-        assertEquals("", cellText(nvda, NameMetric.Revenue))
-        assertEquals("", cellText(nvda, NameMetric.Discipline))
-        // Two of the three have an operating margin: "of the two", never "of the three".
-        assertEquals("MSFT has the widest operating margin of the two", compareNamesHeadline(cols))
+        assertEquals(Fmt.NOT_COMPUTED, cellText(nvda, NameMetric.Revenue))
+        assertEquals(Fmt.NOT_COMPUTED, cellText(nvda, NameMetric.Discipline))
+        // Two of the three have an operating margin: "of the two with this number", never "of the three".
+        assertEquals("MSFT has the highest operating margin of the two with this number", compareNamesHeadline(cols))
     }
 
     @Test
     fun aNameWhoseReportDidNotLoadSaysSoAndIsNotOfferedABuild() {
-        // MSFT has a report, but neither the cache nor the server gave it back: "Couldn't load", not "No report yet".
+        // MSFT has a report, but neither the cache nor the server gave it back: "Couldn't load", with "Try again" in the header.
         val failed = state.copy(summaries = state.summaries + ("MSFT" to null), errors = mapOf("MSFT" to "Could not reach Thesis."))
         val cols = compareNameColumns(failed, emptyMap())
         val msft = cols.first { it.ticker == "MSFT" }
@@ -194,7 +195,9 @@ class CompareModelTest {
         assertFalse("no report, no error: a build is offered", nvda.loadFailed)
         val table = compareNamesTable(cols)
         assertTrue(table.columns.any { it.period == "MSFT\n${ResearchCopy.COLUMN_LOAD_FAILED}" })
-        assertTrue(table.columns.any { it.period == "NVDA\n${ResearchCopy.NO_REPORT_YET}" })
+        assertTrue(table.columns.any { it.period == "NVDA\n${Fmt.NOT_COMPUTED}" })
+        assertEquals(listOf("MSFT"), table.columns.filter { it.action != null }.map { it.period.substringBefore('\n') })
+        assertEquals(Fmt.NOT_COMPUTED, cellText(msft, NameMetric.Revenue))
         assertEquals("Couldn’t load the figures of MSFT.", ResearchCopy.columnsLoadFailed(listOf("MSFT")))
         assertEquals("Couldn’t load the figures of MSFT, NVDA and AMD.", ResearchCopy.columnsLoadFailed(listOf("MSFT", "NVDA", "AMD")))
     }
@@ -234,7 +237,7 @@ class CompareModelTest {
         assertTrue(r.series.all { line -> line.values.all { it != null } })
         // Growth from FY2023: MSFT 1.40, AAPL 1.25, COST 1.15.
         assertEquals("MSFT", r.leader)
-        assertEquals("MSFT grew revenue the most since fiscal 2023", ResearchCopy.chartTitle(r.leader, r.baseYear))
+        assertEquals("MSFT grew its sales the most since fiscal 2023", ResearchCopy.chartTitle(r.leader, r.baseYear))
     }
 
     @Test
@@ -250,7 +253,7 @@ class CompareModelTest {
         val r = revenueSeries(s, compareNameColumns(s, emptyMap()))
         assertTrue(r.years.isEmpty())
         assertNull(r.leader)
-        assertEquals("Revenue over the years", ResearchCopy.chartTitle(r.leader, r.baseYear))
+        assertEquals("Sales over the years", ResearchCopy.chartTitle(r.leader, r.baseYear))
     }
 
     @Test
@@ -270,18 +273,22 @@ class CompareModelTest {
         assertEquals(12, wide.padding)
         assertEquals(2000, wide.width)
         assertTrue(wide.hidden.isEmpty())
-        // Narrower: a compact density, every column (the median too) in view, no scroll ("No report yet" on two lines).
-        // The label column's floor is "Growth, YoY", one word as drawn (its unit joins with a non-breaking space).
-        assertEquals("Growth,\u00A0YoY", table.labelShown(table.rows[1]))
-        assertEquals("Growth, YoY", table.labelOf(table.rows[1]))
-        assertEquals("Growth, YoY".length * 7, needs.labelWord)
-        val phone = fitCompareTable(needs, 350, densities, scroll)
+        // Narrower: a compact density, every column (the median too) in view, no scroll ("Not available yet" on two lines).
+        // The label column's floor is its longest word, drawn whole ("Operating"); a missing word breaks onto two lines.
+        assertEquals("Operating".length * 7, needs.labelWord)
+        assertEquals("Not available".length * 7, needs.valueWide[2])
+        // 412 dp less the page's gutters.
+        val phone = fitCompareTable(needs, 380, densities, scroll)
         assertFalse(phone.scrolls)
         assertTrue(phone.hidden.isEmpty())
         assertTrue(phone.padding < 12)
-        assertTrue(phone.width <= 350)
+        assertTrue(phone.width <= 380)
         // A figure is never narrower than its text: each column holds its widest value plus the padding.
         phone.columnWidths.forEachIndexed { c, w -> assertTrue(w >= needs.valueWide[c] + 2 * phone.padding) }
+        // A little narrower: the missing words take a line each before any column leaves the screen.
+        val tight = fitCompareTable(needs, 350, densities, scroll)
+        assertFalse(tight.scrolls)
+        assertTrue(tight.columnWidths[2] < needs.valueWide[2] + 2 * tight.padding)
         // Too narrow even then: it scrolls, the first column stays in view and the median is named as past the edge.
         val narrow = fitCompareTable(needs, 200, densities, scroll)
         assertTrue(narrow.scrolls)
@@ -295,12 +302,15 @@ class CompareModelTest {
         assertEquals(listOf("AAPL", "MSFT", "NVDA"), sortColumns(cols, null).map { it.ticker })
         assertEquals(listOf("MSFT", "AAPL", "NVDA"), sortColumns(cols, NameMetric.Operating).map { it.ticker })
         assertEquals(listOf("AAPL", "MSFT", "NVDA"), sortColumns(cols, NameMetric.Revenue).map { it.ticker })
+        // Lowest first turns the figures around, never the gaps.
+        assertEquals(listOf("AAPL", "MSFT", "NVDA"), sortColumns(cols, NameMetric.Operating, highFirst = false).map { it.ticker })
+        assertEquals(listOf("MSFT", "AAPL", "NVDA"), sortColumns(cols, NameMetric.Revenue, highFirst = false).map { it.ticker })
     }
 
     @Test
-    fun tableShowsNoReportYetAndTheMedian() {
+    fun tableShowsWhatIsMissingAndTheMedian() {
         val table = compareNamesTable(compareNameColumns(state, emptyMap()))
-        assertTrue(table.columns[2].period.contains(ResearchCopy.NO_REPORT_YET))
+        assertTrue(table.columns[2].period.contains(Fmt.NOT_COMPUTED))
         assertTrue(table.columns[0].subject)
         val op = table.rows.first { it.label == ResearchCopy.ROW_OPERATING }
         assertEquals(Fmt.pct((32.0 + 45.6) / 2, dp = 1), op.delta)
@@ -315,7 +325,7 @@ class CompareModelTest {
         val src = compareNamesSource(aapl, NameMetric.Revenue, null) { id, t -> opened = id to t }
         assertEquals(ResearchCopy.FORM_ANNUAL, src.form)
         val link = src.evidence.single()
-        assertEquals("Open the AAPL FY2025 report", link.label)
+        assertEquals("Open the AAPL FY2025 Deep Dive", link.label)
         assertFalse(link.external)
         link.onOpen()
         assertEquals(aapl.reportId to "AAPL", opened)
@@ -329,8 +339,8 @@ class CompareModelTest {
         val tsv = compareNamesTsv(compareNameColumns(state, emptyMap()), fmt, zone)
         val lines = tsv.split("\n")
         assertEquals(listOf(ResearchCopy.METRIC, "AAPL", "MSFT", "NVDA", ResearchCopy.MEDIAN), lines[0].split("\t"))
-        assertEquals(listOf(ResearchCopy.PERIOD, "FY2025", "FY2025", ResearchCopy.NO_REPORT_YET, ""), lines[1].split("\t"))
-        // A summary names no form (a 20-F filer's annual report is not a 10-K): the line says "Annual filing".
+        assertEquals(listOf(ResearchCopy.PERIOD, "FY2025", "FY2025", Fmt.NOT_COMPUTED, ""), lines[1].split("\t"))
+        // A summary names no form (a 20-F filer's annual report is not a 10-K): the line says "Yearly report".
         assertTrue(lines[2].startsWith(ResearchCopy.FILING + "\t" + ResearchCopy.FORM_ANNUAL))
         assertFalse(tsv.contains(ResearchCopy.FORM_10K))
         // No column has a value-discipline score here, so that row is left out (shownMetrics).
@@ -338,7 +348,7 @@ class CompareModelTest {
         lines.forEach { assertEquals(5, it.split("\t").size) }
         // Plain numbers a spreadsheet reads as numbers, the unit in the label; no report or no figure: empty.
         val revenue = lines.first { it.startsWith(metricTsvLabel(NameMetric.Revenue) + "\t") }.split("\t")
-        assertEquals("Revenue (USD bn)", revenue[0])
+        assertEquals("Sales (USD bn)", revenue[0])
         assertEquals("416.00", revenue[1])
         assertEquals("", revenue[3])
         val netCash = lines.first { it.startsWith(metricTsvLabel(NameMetric.NetCash) + "\t") }.split("\t")
@@ -349,19 +359,51 @@ class CompareModelTest {
     }
 
     @Test
-    fun noRowWearsTheMedianTintAndTheCaptionSaysWhatTheNextTapDoes() {
+    fun noRowWearsTheMedianTintAndTheSortListsTheShownNumbers() {
         val cols = compareNameColumns(state, emptyMap())
         // The kit's median row flag means a median; the median here is a column, so no row is tinted.
         assertTrue(compareNamesTable(sortColumns(cols, NameMetric.Operating)).rows.none { it.median })
         // Until a figure picks a row, a header tap sorts by the row the title speaks of.
         assertEquals(NameMetric.Operating, headlineMetric(cols))
-        assertEquals(ResearchCopy.pickedRow(ResearchCopy.ROW_OPERATING), sortCaption(null, NameMetric.Operating))
-        assertEquals(ResearchCopy.SORT_HINT, sortCaption(null, null))
-        assertEquals(ResearchCopy.sortedBy(ResearchCopy.ROW_OPERATING), sortCaption(NameMetric.Operating, NameMetric.Operating))
-        assertEquals(
-            ResearchCopy.sortedThenPicked(ResearchCopy.ROW_OPERATING, ResearchCopy.ROW_GROSS),
-            sortCaption(NameMetric.Operating, NameMetric.Gross),
+        // No column has value checks here, so the table and its sort list leave them out.
+        assertEquals(NameMetric.Usual - NameMetric.Discipline, sortOptions(cols))
+        assertEquals(listOf(NameMetric.Debt), sortOptions(cols, listOf(NameMetric.Debt)))
+    }
+
+    @Test
+    fun everyCellSaysAFigureOrOneOfTheThreeWords() {
+        val words = Missing.entries.map(Fmt::missing)
+        val noSales = summary("MSFT", "Microsoft", 281e9, 45.6).copy(
+            annualHistory = listOf(fy(2024, 0.0, 1.0), fy(2025, 0.0, 1.0).copy(operatingMargin = null, grossMargin = null)),
         )
+        val cols = compareNameColumns(state.copy(summaries = state.summaries + ("MSFT" to noSales), errors = mapOf("NVDA" to "x")), emptyMap())
+        val table = compareNamesTable(cols, NameMetric.entries)
+        assertTrue(table.rows.flatMap { it.values + it.delta }.all { !it.isNullOrBlank() })
+        val msft = cols.first { it.ticker == "MSFT" }
+        assertEquals("a margin on no sales", Fmt.NA, cellText(msft, NameMetric.Operating))
+        assertEquals("growth from zero", Fmt.NA, cellText(msft, NameMetric.Growth))
+        val nvda = cols.first { it.ticker == "NVDA" }
+        assertTrue(NameMetric.entries.all { cellText(nvda, it) in words })
+    }
+
+    /** A Deep Dive without yearly figures, whose company could not be read either: a failed load, not a gap. */
+    @Test
+    fun aDeepDiveWhoseFiguresDidNotLoadIsAFailedColumn() {
+        val bare = summary("MSFT", "Microsoft", 281e9, 45.6).copy(annualHistory = emptyList())
+        val withBare = state.copy(summaries = state.summaries + ("MSFT" to bare))
+        assertFalse(compareNameColumns(withBare, emptyMap()).first { it.ticker == "MSFT" }.loadFailed)
+        val msft = compareNameColumns(withBare.copy(errors = mapOf("MSFT" to "x")), emptyMap()).first { it.ticker == "MSFT" }
+        assertTrue(msft.loadFailed)
+        assertTrue("it has a Deep Dive, so none is offered", msft.hasReport)
+    }
+
+    @Test
+    fun aMissingChangeTakesTheWordOfTheMissingSide() {
+        val older = report("old", "AAPL", fy(2024, 391e9, 31.5).copy(freeCashFlow = null))
+        val newer = report("new", "AAPL", fy(2024, 391e9, 31.5), fy(2025, 416e9, 32.0))
+        val rows = (compareReportsModel(older, newer, fmt, zone) as ReportPair.Ready).model.table.rows.associateBy { it.label }
+        assertEquals(Fmt.NOT_DISCLOSED, rows.getValue(ResearchCopy.ROW_FCF_FULL).delta)
+        assertEquals("no year before on record", Fmt.NOT_COMPUTED, rows.getValue(ResearchCopy.ROW_GROWTH).delta)
     }
 
     private fun drifted(r: DeepDiveReportView, comparableId: String?) = r.copy(
@@ -388,9 +430,9 @@ class CompareModelTest {
     }
 
     @Test
-    fun bpsChangesComeFromTheShownPercentagesAndSharesKeepTheirMissingWord() {
-        // 1.96% then 6.40% show as +2.0% and +6.4%: the change reads +440 bps (what the reader works out), not the
-        // +444 bps of the unrounded inputs.
+    fun pointChangesComeFromTheShownPercentagesAndSharesKeepTheirMissingWord() {
+        // 1.96% then 6.40% show as +2.0% and +6.4%: the change reads +4.4 points, what the reader works
+        // out from the two.
         assertEquals(4.4, shownPointsChange(1.96, 6.40)!!, 1e-9)
         assertEquals(4.5, shownPointsChange(2.04, 6.45)!!, 1e-9)
         assertNull(shownPointsChange(null, 6.4))
@@ -406,20 +448,20 @@ class CompareModelTest {
         val m = (compareReportsModel(older, newer, fmt, zone) as ReportPair.Ready).model
         val lines = compareReportsTsv(m).split("\n")
         assertEquals(listOf(m.basis, "FY2024", "FY2025", ResearchCopy.CHANGE, ResearchCopy.CHANGE_UNIT), lines[0].split("\t"))
-        val revenue = lines.first { it.startsWith("Revenue (USD bn)\t") }.split("\t")
+        val revenue = lines.first { it.startsWith("Sales (USD bn)\t") }.split("\t")
         assertEquals(listOf("391.00", "416.00", "6.4", ResearchCopy.UNIT_PCT), revenue.drop(1))
         val op = lines.first { it.startsWith(ResearchCopy.withUnit(ResearchCopy.ROW_OPERATING, ResearchCopy.UNIT_PCT)) }.split("\t")
-        assertEquals(listOf("31.5", "32.0", "50", ResearchCopy.UNIT_BPS), op.drop(1))
+        assertEquals(listOf("31.5", "32.0", "0.5", ResearchCopy.UNIT_POINTS), op.drop(1))
         assertFalse(compareReportsTsv(m).contains(Fmt.MINUS))
         m.table.rows.indices.forEach { r ->
             val src = compareReportsSource(m, r, 1)!!
-            assertEquals(ResearchCopy.FORM_10K, src.form)
+            assertEquals("Yearly report (10-K)", src.form)
             assertEquals("FY2025", src.period)
         }
         assertEquals("FY2024", compareReportsSource(m, 0, 0)!!.period)
         var opened: String? = null
         val link = compareReportsSource(m, 0, 1) { opened = it }!!.evidence.single()
-        assertEquals("Open the FY2025 report", link.label)
+        assertEquals("Open the FY2025 Deep Dive", link.label)
         link.onOpen()
         assertEquals("new", opened)
         assertNull(compareReportsSource(m, 0, 2))
@@ -453,18 +495,18 @@ class CompareModelTest {
         val row = compareNamesTable(cols).rows.first { it.label == ResearchCopy.ROW_DISCIPLINE }
         // 3 of 6 and 4 of 5 are not on one basis: every cell and the median read as the share of signals met.
         assertEquals(Fmt.pct((0.5 + 0.8) / 2 * 100.0, dp = 0), row.delta)
-        assertTrue(row.values.filter { it.isNotEmpty() }.all { it.endsWith("%") })
+        assertTrue(row.values.filter { it != Fmt.NOT_COMPUTED }.let { v -> v.size == 2 && v.all { it.endsWith("%") } })
         assertEquals(NameMetric.Usual, shownMetrics(cols))
         // On one basis the cells say "3 of 6" and the median says the same unit.
         val same = compareNamesTable(compareNameColumns(state, mapOf("AAPL" to discipline(3, 6), "MSFT" to discipline(4, 6))))
             .rows.first { it.label == ResearchCopy.ROW_DISCIPLINE }
         assertEquals("3.5 of 6", same.delta)
-        assertTrue(same.values.filter { it.isNotEmpty() }.all { it.endsWith(" of 6") })
+        assertTrue(same.values.filter { it != Fmt.NOT_COMPUTED }.let { v -> v.size == 2 && v.all { it.endsWith(" of 6") } })
     }
 
     @Test
     fun theDisciplineRowIsLeftOutWhenNoColumnHasAScore() {
-        // The shipped shape before a summary carries its report's score: never a row of "Not computed".
+        // The shipped shape before a summary carries its report's score: never a row of "Not available yet".
         val cols = compareNameColumns(state, emptyMap())
         assertFalse(NameMetric.Discipline in shownMetrics(cols))
         assertTrue(compareNamesTable(cols).rows.none { it.label == ResearchCopy.ROW_DISCIPLINE })

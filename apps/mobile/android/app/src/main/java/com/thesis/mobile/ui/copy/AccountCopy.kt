@@ -3,8 +3,8 @@ package com.thesis.mobile.ui.copy
 import com.thesis.mobile.ui.format.Fmt
 
 /**
- * Copy of the entry screens and You (DESIGN-DIRECTION 5.2, 5.22): Onboarding, Setup, the recovery code and You. Sentence case, product vocabulary, typographic apostrophes (U+2019), no
- * advice words (SPEC section 4). Numbers and dates are formatted by the screens through `Fmt`.
+ * Copy of the entry screens and Settings (DESIGN-DIRECTION 5.2, 5.22): Onboarding, Setup, the recovery code and
+ * Settings. Sentence case, the words of [Words], typographic apostrophes (U+2019), no advice words (SPEC section 4). Numbers and dates are formatted by the screens through `Fmt`.
  */
 object AccountCopy {
 
@@ -36,34 +36,25 @@ object AccountCopy {
     const val ONBOARDING_START = "Get started"
     const val ONBOARDING_SKIP = "Skip"
 
-    const val ONBOARDING_DESK_EYEBROW = "Thesis"
-    const val ONBOARDING_DESK_TITLE = "A private research desk"
-    const val ONBOARDING_DESK_LEDE = "Company research from SEC filings, written plainly, for the names you own and watch."
+    /** Over every sample with numbers in it: they are made up to show the page, not today's. */
+    const val ONBOARDING_EXAMPLE = "Example"
 
-    const val ONBOARDING_PULSE_EYEBROW = "Pulse"
-    const val ONBOARDING_PULSE_TITLE = "Know what changed before the open"
-    const val ONBOARDING_PULSE_LEDE = "Each morning: how markets closed, what moved, and what your names filed overnight."
-    const val ONBOARDING_PULSE_FRAGMENT_EYEBROW = "The morning line"
-    const val ONBOARDING_PULSE_FRAGMENT =
-        "Stocks rose for a third day as yields eased, and two of your names filed overnight."
+    const val ONBOARDING_EXAMPLE_SCORES = "Example, with scores from 0 to 100"
 
-    const val ONBOARDING_DIVE_EYEBROW = "Deep Dive"
-    const val ONBOARDING_DIVE_TITLE = "One report for every filing"
-    const val ONBOARDING_DIVE_LEDE = "Every 10-${FORM_JOIN}K and 10-${FORM_JOIN}Q from ${ProductCopy.coverage}, read in chapters, with the " +
-        "filing\u2019s own figures beside each finding."
-    const val ONBOARDING_DIVE_CHAPTER = "Business"
-    const val ONBOARDING_DIVE_CHAPTER_TITLE = "How Apple makes money"
-    const val ONBOARDING_DIVE_CHAPTER_LEAD = "Services carry the margin."
-    const val ONBOARDING_DIVE_CHAPTER_REST = "iPhone is still half of revenue; services earn about twice the gross " +
-        "margin of hardware."
+    const val ONBOARDING_FOLLOW_EYEBROW = "Welcome to $BRAND"
+    const val ONBOARDING_FOLLOW_TITLE = "Follow the companies you own or watch"
+    const val ONBOARDING_FOLLOW_LEDE = "Today tells you their dates and results in plain sentences. You can follow up " +
+        "to ${ProductCopy.watchlistLimit} companies, and there is no sign-up."
+    const val ONBOARDING_FOLLOW_FRAGMENT =
+        "Apple\u2019s results are out. It sold $102 billion from July to September, 8% more than a year earlier."
 
-    const val ONBOARDING_NAMES_EYEBROW = "Your names"
-    const val ONBOARDING_NAMES_TITLE = "Follow what you own and watch"
-    const val ONBOARDING_NAMES_LEDE = "Follow up to ${ProductCopy.watchlistLimit} names, " +
-        "free. Each one shows whether its thesis still holds up."
+    const val ONBOARDING_THESIS_EYEBROW = "The idea"
+    const val ONBOARDING_THESIS_TITLE = "What is a thesis?"
+    const val ONBOARDING_THESIS_LEDE = Words.THESIS_EXPLAINED + " It does that in a Deep Dive, after reading the company\u2019s own reports."
+
     /**
-     * One row of the Names page's sample list (5.2: "two TickerRows from a fixture"). [holding]: the thesis still
-     * holds (favourable state) rather than needing a look; [up]: the score change since the last report is a rise.
+     * One row of the thesis page's sample list (5.2: "two TickerRows from a fixture"). [state] is the server's word;
+     * the row shows it through [Words.thesisState]. [up]: the score rose since the last Deep Dive.
      */
     data class SampleName(
         val ticker: String,
@@ -72,48 +63,60 @@ object AccountCopy {
         val score: String,
         val change: String,
         val state: String,
-        val holding: Boolean,
         val up: Boolean,
     )
 
-    val ONBOARDING_NAMES_SAMPLE: List<SampleName> = listOf(
-        SampleName("AAPL", "Apple", "Intact", "72", "+4 since Tue", "Intact", holding = true, up = true),
-        SampleName("NVDA", "Nvidia", "Intact → Watch, Tue", "58", "−6 since Tue", "Watch", holding = false, up = false),
+    val ONBOARDING_THESIS_SAMPLE: List<SampleName> = listOf(
+        SampleName("AAPL", "Apple", "Holds up", "72", "+4 since Tue", "intact", up = true),
+        SampleName("NVDA", "Nvidia", "Holds up → Weaker", "58", "−6 since Tue", "weakened", up = false),
     )
-    const val ONBOARDING_NAMES_FRAGMENT_DESCRIPTION =
-        "Example: Apple, thesis intact, score 72. Nvidia, thesis moved from intact to watch, score 58."
+    const val ONBOARDING_THESIS_FRAGMENT_DESCRIPTION =
+        "Example: Apple, the thesis holds up, score 72 of 100. Nvidia, the thesis got weaker, score 58 of 100."
 
-    const val ONBOARDING_ADVICE_EYEBROW = "Before you start"
-    const val ONBOARDING_ADVICE_TITLE = "Research, not advice"
-    // No promise of "export from You" here until the shell wires You > Your notes (HANDOFF-G 5): the page must not
-    // point to a row the user cannot find.
-    const val ONBOARDING_ADVICE_LEDE = "Thesis explains what companies report and how it changed. Decisions stay " +
-        "with you, and the notes you write are private. There is no sign-up."
+    const val ONBOARDING_TOOLS_EYEBROW = "Tools"
+    const val ONBOARDING_TOOLS_TITLE = "Three tools to look closer"
+    const val ONBOARDING_TOOLS_LEDE = "They help you think about a company before you decide. You find them under " +
+        "${ShellCopy.RESEARCH_TAB} and on the page of each company."
+    const val ONBOARDING_TOOL_COMPARE_HOW = "Put the numbers of several companies side by side."
+    const val ONBOARDING_TOOL_STRESS_HOW = "See how a shock, such as a recession, could touch them."
+    const val ONBOARDING_TOOL_WORTH_HOW = "Work out a value per share from your own guesses."
+
+    const val ONBOARDING_DIVE_EYEBROW = Words.DEEP_DIVE
+    const val ONBOARDING_DIVE_TITLE = "Long reports, in plain words"
+    const val ONBOARDING_DIVE_LEDE = "A Deep Dive is what Thesis writes after reading a company\u2019s reports: how the " +
+        "company makes money, what changed and what could go wrong. It works for ${ProductCopy.coverage}."
+    const val ONBOARDING_DIVE_CHAPTER = "Business"
+    const val ONBOARDING_DIVE_CHAPTER_TITLE = "How Apple makes money"
+    const val ONBOARDING_DIVE_CHAPTER_LEAD = "Services earn the most on each sale."
+    const val ONBOARDING_DIVE_CHAPTER_REST = "The iPhone is still half of sales, but services keep about twice as much " +
+        "of every dollar as devices do."
 
     // ---- Setup: this phone gets its ID ---------------------------------------------------------------------------
 
-    const val SETUP_WORKING = "Getting your research desk ready."
+    const val SETUP_WORKING = "Getting the app ready."
     const val SETUP_FAILED_TITLE = "Not ready yet"
     const val SETUP_RETRY = "Try again"
     const val SETUP_DELETED_TITLE = "Your data is deleted"
-    const val SETUP_DELETED = "Your names, notes and alerts are gone from Thesis. You can start again from empty."
+    const val SETUP_DELETED = "Your companies, notes and alerts are gone from Thesis. You can start again from empty."
     const val SETUP_START_AGAIN = "Start again"
 
-    // ---- Recovery code (You) -------------------------------------------------------------------------------------
+    // ---- Recovery code (Settings) -------------------------------------------------------------------------------------
 
     const val SECTION_CODE = "Your data on a new phone"
+    /** Over the rows: what the code is for. */
+    const val CODE_WHAT = "Thesis has no accounts. Your recovery code brings your companies and notes to another phone."
     const val CODE_SHOW = "Show my recovery code"
-    const val CODE_BACKED_UP = "Also kept in this phone\u2019s Google backup, if backup is on"
-    const val CODE_NOT_BACKED_UP = "Not in this phone\u2019s backup. Write it down to keep your names and notes"
+    const val CODE_BACKED_UP = "This phone\u2019s Google backup keeps it too, if backup is on"
+    const val CODE_NOT_BACKED_UP = "Not in this phone\u2019s backup. Write it down to keep your companies and notes"
     const val CODE_CARD_TITLE = "Recovery code"
-    const val CODE_CARD_BODY = "Write it down and keep it safe. It brings your names and notes back on a new phone. " +
-        "Anyone who has it can read them, and we can\u2019t send it to you again."
+    const val CODE_CARD_BODY = "Write it down and keep it safe. It brings your companies and notes back on a new phone. " +
+        "Anyone who has it can read, change and delete them, and we can\u2019t send it to you again."
     const val CODE_COPY = "Copy the code"
     const val CODE_COPIED = "Copied"
     const val CODE_USE = "Use a code from another phone"
-    const val CODE_USE_SUB = "Brings the names and notes of that phone here"
+    const val CODE_USE_SUB = "Brings the companies and notes of that phone here"
     const val CODE_USE_TITLE = "Use another code?"
-    const val CODE_USE_BODY = "This phone will show the names and notes behind the code you type. To come back to " +
+    const val CODE_USE_BODY = "This phone will show the companies and notes behind the code you type. To come back to " +
         "the ones here now, you need this phone\u2019s own code, so write it down first."
     const val CODE_FIELD = "Recovery code"
     const val CODE_USE_CONFIRM = "Use this code"
@@ -123,9 +126,9 @@ object AccountCopy {
     const val API_BASE_URL = "API base URL"
     const val SAVE_API_URL = "Save URL"
 
-    // ---- You / Settings (5.22) -----------------------------------------------------------------------------------
+    // ---- Settings (5.22) -----------------------------------------------------------------------------------
 
-    const val YOU_TITLE = "You"
+    const val YOU_TITLE = Words.SETTINGS
 
     const val SECTION_APPEARANCE = "Appearance"
     const val THEME = "Theme"
@@ -135,37 +138,37 @@ object AccountCopy {
     const val UP_DOWN_CLASSIC_SUB = "Green for up, red for down"
     const val UP_DOWN_COLOUR_BLIND_SUB = "Blue for up, clay for down"
     const val UP_DOWN_TOGGLE = "Colour-blind colours"
-    const val REDUCE_MOTION = "Reduce motion"
-    const val REDUCE_MOTION_SUB = "Also on when the system turns animations off"
+    const val REDUCE_MOTION = "Fewer animations"
+    const val REDUCE_MOTION_SUB = "Pages move less. Also on when your phone turns animations off"
 
     const val SECTION_NOTIFICATIONS = "Notifications"
     const val NOTIFICATIONS_MASTER = "Allow notifications"
-    const val NOTIFICATIONS_MASTER_SUB = "Filing changes, earnings and your morning Pulse"
-    const val NOTIFICATIONS_OFF_SUB = "Applies when notifications are on"
-    const val SYSTEM_NOTIFICATIONS = "System notification settings"
+    const val NOTIFICATIONS_MASTER_SUB = "News about your companies, and a summary each week"
+    const val NOTIFICATIONS_OFF_SUB = "Works only when notifications are on"
+    const val SYSTEM_NOTIFICATIONS = "Notification settings of your phone"
     const val SYSTEM_NOTIFICATIONS_SUB = "Sound, badges and the lock screen"
 
     fun quietUntil(formatted: String): String = "Quiet until $formatted"
 
     const val SECTION_SECURITY = "Security"
     const val APP_LOCK = "App lock"
-    const val APP_LOCK_SUB = "Asks to unlock (biometrics or screen lock) after 5 minutes away"
+    const val APP_LOCK_SUB = "Asks for your fingerprint, face or screen lock after 5 minutes away"
 
-    const val SECTION_PORTFOLIO = "Portfolio"
-    const val IMPORT_HOLDINGS = "Import holdings"
-    const val IMPORT_HOLDINGS_SUB = "Follow the names in a CSV file"
+    const val SECTION_PORTFOLIO = "Your companies"
+    const val IMPORT_HOLDINGS = NamesCopy.IMPORT_CSV
+    const val IMPORT_HOLDINGS_SUB = "Follow every company in a file from Excel or your bank"
 
     const val SECTION_NOTES = "Your notes"
     const val EXPORT_NOTES = "Export my notes"
     const val NOTES_NONE = "None yet"
-    const val NOTES_NONE_SUB = "Notes you write on a report can be exported here as a Markdown file"
+    const val NOTES_NONE_SUB = "Notes you write on a company or a Deep Dive can be saved here as a text file (Markdown)"
 
-    fun exportNotesSub(notes: Int, names: Int): String =
-        "${Fmt.count(notes, "note", "notes")} on ${Fmt.count(names, "name", "names")}, as a Markdown file"
+    fun exportNotesSub(notes: Int, companies: Int): String =
+        "${Fmt.count(notes, "note", "notes")} on ${Fmt.count(companies, "company", "companies")}, as a text file (Markdown)"
 
     const val SECTION_REVIEW = "Monthly review"
     const val REVIEW_EMPTY = "Your first monthly review is not ready yet."
-    const val REVIEW_EMPTY_HOW = "It appears after a month of following names."
+    const val REVIEW_EMPTY_HOW = "It appears after a month of following companies."
     const val REVIEW_REFRESH = "Refresh"
 
     const val SECTION_LEGAL = "Help and legal"
@@ -177,26 +180,60 @@ object AccountCopy {
     const val SECTION_DEVELOPER = "Developer"
     const val SHOW_OFFER = "Preview the Deep Dive offer"
 
-    /** Sentence-case label of a notification family (the API's type key). */
+    // ---- Kinds of alerts: one name each, on Alerts and in Settings
+
+    const val FAMILY_THESIS_CHANGED = "The thesis changed"
+    const val FAMILY_PRICE = "Price against the story"
+    const val FAMILY_WARNING_LINE = "Warning line crossed"
+    const val FAMILY_RESULTS_SOON = "Results coming up"
+    const val FAMILY_THIS_MORNING = "Your companies this morning"
+    const val FAMILY_RELATED = "Related companies"
+
+    /** The name of a kind of alert (the API's type key). */
     fun notificationFamily(type: String): String = when (type) {
-        "earnings_preview" -> "Earnings preview"
-        "contrarian_alert" -> "Thesis drift"
-        "kill_switch" -> "Kill switch"
-        "freshness_decay" -> "Report freshness"
-        "morning_exception_briefing" -> "Morning briefing"
-        "earnings_war_room" -> "War Room"
-        "filing_change" -> "Filing changes"
-        "cross_name_propagation" -> "Related names"
-        "weekly_digest" -> "Weekly digest"
-        "market_pulse_ready" -> "Pulse ready"
+        "earnings_preview" -> FAMILY_RESULTS_SOON
+        "contrarian_alert" -> FAMILY_PRICE
+        "thesis_drift" -> FAMILY_THESIS_CHANGED
+        "kill_switch" -> FAMILY_WARNING_LINE
+        "freshness_decay" -> "Deep Dive out of date"
+        "morning_exception_briefing" -> FAMILY_THIS_MORNING
+        "earnings_war_room" -> Words.RESULTS_DAY
+        "filing_change" -> "New report"
+        "cross_name_propagation" -> FAMILY_RELATED
+        "weekly_digest" -> Words.YOUR_WEEK
+        "market_pulse_ready" -> TodayPageCopy.MARKETS
+        "macro_stress" -> Words.MARKET_PRESSURE
         else -> type.replace('_', ' ').trim().lowercase().replaceFirstChar { it.titlecase() }
+    }
+
+    /**
+     * Kinds the server lists but sends to nobody today, so their switches are not shown: the first goes to the old Free
+     * plan, which has no members since the app became free (`_lib/store/access.ts`), and the daily job hands the second no
+     * events. Take a kind out of here when the server sends it. "earnings_preview" stays: it is sent when the page for a
+     * results day could not be made (`fallback_user_ids`).
+     */
+    val NOT_SENT: Set<String> = setOf("market_pulse_ready", "cross_name_propagation")
+
+    /** What the switch of a kind of alert sends, in one line; null for a kind this version does not know. */
+    fun notificationFamilyHow(type: String): String? = when (type) {
+        "earnings_preview" -> "The day before a company you follow shows its results"
+        "contrarian_alert" -> "When the share price moves 5% or more against what your Deep Dive found"
+        "kill_switch" -> "When the thesis turns Weaker or Unclear, or the price crosses a line set in your Deep Dive"
+        "freshness_decay" -> "When a Deep Dive is missing, over 45 days old, or a lot has happened since"
+        "morning_exception_briefing" -> "Which of your companies needs a look today"
+        "earnings_war_room" -> "When the page for a company\u2019s results day opens or changes"
+        "filing_change" -> "When a company you follow publishes a report or company news"
+        "cross_name_propagation" -> "When news at one company may touch another one you follow"
+        "weekly_digest" -> "A short summary of your companies, once a week"
+        "market_pulse_ready" -> "When the market news of the morning is ready"
+        else -> null
     }
 
     // ---- Delete my data (5.22) -----------------------------------------------------------------------------------
 
     const val DELETE_ACCOUNT = "Delete my data"
     const val DELETE_TITLE = "Delete your data?"
-    const val DELETE_BODY = "This permanently deletes your names, notes, alerts, reports and everything else Thesis " +
+    const val DELETE_BODY = "This permanently deletes your companies, notes, alerts, Deep Dives and everything else Thesis " +
         "holds for you, and your recovery code stops working. It can’t be undone."
     const val DELETE_CONFIRM_WORD = "DELETE"
     const val DELETE_CONFIRM_LABEL = "Type $DELETE_CONFIRM_WORD to confirm"

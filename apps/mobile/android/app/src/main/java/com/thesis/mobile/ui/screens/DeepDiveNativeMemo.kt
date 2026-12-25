@@ -59,7 +59,7 @@ internal object ClassicFormat {
         return if (p.quarter != null) Fmt.period(PeriodKind.Q, p.year, p.quarter) else DeepDiveCopy.fiscalYearWords(p.year)
     }
 
-    /** "10-Q Q4 FY25", "10-K FY2025", or what is known of it. */
+    /** "10-Q Q4 FY25", "10-K FY2025", or what is known of it: the source named in a quote (as `ReportQuote`). */
     fun filingLabel(form: String?, period: String?): String? =
         listOfNotNull(form?.trim()?.ifBlank { null }, periodLabel(period)).joinToString(" ").ifBlank { null }
 
@@ -89,11 +89,11 @@ internal object ClassicFormat {
     }
 
     /**
-     * A filing delta's change: margins and other percent lines changed by points, shown in bps; everything else as a
-     * signed percent.
+     * A filing delta's change: margins and other percent lines in points ("+3.0 points"); everything else as a signed
+     * percent.
      */
     fun change(d: FilingMetricDeltaView): String? = d.deltaPct?.takeIf { it.isFinite() }?.let { pct ->
-        if (d.unit.equals("pct", ignoreCase = true)) Fmt.bpsFromPoints(pct) else Fmt.signedPct(pct)
+        if (d.unit.equals("pct", ignoreCase = true)) Fmt.marginPoints(pct) else Fmt.signedPct(pct)
     }
 
     /** The worker's own judgement of the line (improved / weakened); never a market direction. */
@@ -169,7 +169,7 @@ internal object ClassicFormat {
     /** A percent axis tick in whole percent: "50%". */
     fun wholePct(v: Double): String = Fmt.pct(v, 0)
 
-    /** "up 8.2%" / "down 300 bps": a signed change in words for generated titles (the sign is dropped). */
+    /** "up 8.2%" / "down 3.0 points": a signed change in words for generated titles (the sign is dropped). */
     fun moved(positive: Boolean, change: String): String =
         change.trimStart('+', Fmt.MINUS.first()).let { if (positive) DeepDiveCopy.movedUp(it) else DeepDiveCopy.movedDown(it) }
 
@@ -323,7 +323,7 @@ internal fun heroKpis(report: DeepDiveReportView, fiveYear: FiveYearSeries?): Li
             .map { d ->
                 val period = ClassicFormat.periodLabel(d.currentPeriod)
                 KpiSpec(
-                    label = listOfNotNull(d.label, period).joinToString(", "),
+                    label = listOfNotNull(DeepDiveCopy.metricLabel(d.label), period).joinToString(", "),
                     value = ClassicFormat.value(d.currentValue, d.unit),
                     delta = ClassicFormat.change(d),
                     deltaTone = ClassicFormat.tone(d.direction),
@@ -337,9 +337,9 @@ internal fun heroKpis(report: DeepDiveReportView, fiveYear: FiveYearSeries?): Li
     return if (kpis.size % 2 == 1 && kpis.size > 1) kpis.dropLast(1) else kpis
 }
 
-/** The smallest change the KPI shows: 0.1% for money lines, 1 bp (0.01 points) for margins. */
+/** The smallest change the KPI shows: 0.1% for money lines, 0.1 points for margins. */
 private const val PCT_STEP = 0.1
-private const val BPS_STEP = 0.01
+private const val POINTS_STEP = 0.1
 
 /**
  * The tone of a history line's change, which has no worker judgement: the hero's lines (revenue, operating margin,
@@ -376,8 +376,8 @@ private fun historyKpis(rows: List<FinancialHistoryRowView>): List<KpiSpec> {
         return KpiSpec(
             label = "$label, $period",
             value = Fmt.pct(now, 1),
-            delta = before?.let { Fmt.bpsFromPoints(now - it) },
-            deltaTone = before?.let { signTone(now - it, BPS_STEP) } ?: Tone.Neutral,
+            delta = before?.let { Fmt.marginPoints(now - it) },
+            deltaTone = before?.let { signTone(now - it, POINTS_STEP) } ?: Tone.Neutral,
             reference = reference.takeIf { before != null },
         )
     }
@@ -422,15 +422,20 @@ internal fun DeltaBasis.label(): String = when (this) {
     DeltaBasis.Quarter -> DeepDiveCopy.basisQuarter
 }
 
+/** A change that shows as 0.0 is no change to a reader. */
+internal const val MOVED_POINTS = 0.05
+
+private fun FilingMetricDeltaView.moved(): Boolean = abs(deltaPct ?: 0.0) >= MOVED_POINTS
+
 /**
- * The filing chapter's headline, generated from the data: the first preferred line that moved, "Revenue rose 8.2%
- * in fiscal 2025" style ("Operating margin up 300 bps on the year"); the static title when nothing moved.
+ * The filing chapter's headline, generated from the data: the first preferred line that moved, "Sales up 8.2%
+ * in fiscal 2025" style ("Operating margin up 3.0 points in a year"); the static title when nothing moved.
  */
 internal fun filingHeadline(deltas: List<FilingMetricDeltaView>): String {
     val table = deltaTables(deltas).firstOrNull() ?: return DeepDiveCopy.filingTitle
     val line = heroOrder.firstNotNullOfOrNull { name ->
-        table.rows.firstOrNull { it.label.equals(name, ignoreCase = true) && (it.deltaPct ?: 0.0) != 0.0 }
-    } ?: table.rows.firstOrNull { (it.deltaPct ?: 0.0) != 0.0 } ?: return DeepDiveCopy.filingTitle
+        table.rows.firstOrNull { it.label.equals(name, ignoreCase = true) && it.moved() }
+    } ?: table.rows.firstOrNull { it.moved() } ?: return DeepDiveCopy.filingTitle
     val change = ClassicFormat.change(line) ?: return DeepDiveCopy.filingTitle
     val basis = when (table.basis) {
         DeltaBasis.Fiscal -> ClassicFormat.periodWords(line.currentPeriod)?.let(DeepDiveCopy::basisInPeriod)
@@ -438,7 +443,7 @@ internal fun filingHeadline(deltas: List<FilingMetricDeltaView>): String {
         DeltaBasis.Year -> DeepDiveCopy.basisOnYear
         DeltaBasis.Quarter -> DeepDiveCopy.basisOnQuarter
     }
-    return DeepDiveCopy.filingTitleMoved(line.label, ClassicFormat.moved((line.deltaPct ?: 0.0) > 0, change), basis)
+    return DeepDiveCopy.filingTitleMoved(DeepDiveCopy.metricLabel(line.label), ClassicFormat.moved((line.deltaPct ?: 0.0) > 0, change), basis)
 }
 
 /** Indicators grouped as the payload groups them, groups in payload order, labels humanised. */

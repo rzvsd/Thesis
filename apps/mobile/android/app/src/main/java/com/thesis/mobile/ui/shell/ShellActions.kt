@@ -89,7 +89,9 @@ interface ShellActions {
 
     /** A `WarRoom(id)` entry is on screen but another War Room (or none) is loaded. */
     fun onEnsureWarRoom(warRoomId: String) {}
-    fun onOpenScenarioStress() {}
+
+    /** Pushes the stress test: on one company ([ticker], from its page), else on the companies the person picked. */
+    fun onOpenScenarioStress(ticker: String? = null) {}
 
     /**
      * A `ScenarioStress` entry is on screen (restored after process death, or revisited): loads the templates when
@@ -104,7 +106,7 @@ interface ShellActions {
      */
     fun onOpenNameIn(ticker: String, pagerScope: String?, anchor: String?) { onOpenName(ticker) }
 
-    /** A thesis drift alert: Name at "Since the last report" (5.21.5). */
+    /** A thesis drift alert: Name at "Since the last Deep Dive" (5.21.5). */
     fun onOpenNameAtChanges(ticker: String) {
         onOpenNameIn(ticker, null, com.thesis.mobile.ui.navigation.Destination.Name.ANCHOR_CHANGES)
     }

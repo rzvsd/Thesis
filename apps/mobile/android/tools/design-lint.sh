@@ -125,7 +125,9 @@ my @PATTERNS = (
 );
 # Copy pattern ids (docs/deep-dive/SPEC.md section 4).
 my $BANNED = qr/\b(?:buy|sell|hold|accumulate|overweight|underweight|outperform|undervalued|overvalued|cheap|expensive|upside|downside|target|entry|exit|stop|opportunity|attractive|bullish|bearish)\b/i;
-my @COPY_IDS = ('copy-banned-word', 'copy-em-dash', 'copy-exclamation');
+# Words the app no longer uses (docs/app-redesign/WORDS.md says which word replaced each).
+my $OLD_WORDS = qr/\b(?:(?i:names|inbox|monitor (?:score|reading)s?|kill[- ]switch(?:es)?|thesis drift|value discipline|conviction journal|war rooms?|weekly digest|macro stress|scenario stress|build (?:a |the )?report|filings?|revenues?|net income|yoy|bps|not computed|not disclosed|n\/a)|Contained|Balanced|Elevated)\b/;
+my @COPY_IDS = ('copy-banned-word', 'copy-old-word', 'copy-em-dash', 'copy-exclamation');
 my @ALL_IDS = ((map { $_->[0] } @PATTERNS), @COPY_IDS);
 my %KNOWN_ID = map { $_ => 1 } @ALL_IDS;
 my %IS_COPY_ID = map { $_ => 1 } @COPY_IDS; # routes findings to the copy allowlist (not by prefix: copy-alpha is a token id)
@@ -252,6 +254,7 @@ sub lint_file {
     $plain =~ s/\\u2014/\x{2014}/g;
     my $line = line_of($code, $offset);
     while ($plain =~ /($BANNED)/g) { push @found, ['copy-banned-word', $line, "\"$1\" in: " . line_text($text, $line)] }
+    while ($plain =~ /($OLD_WORDS)/g) { push @found, ['copy-old-word', $line, "\"$1\" in: " . line_text($text, $line)] }
     while ($plain =~ /\x{2014}/g) { push @found, ['copy-em-dash', $line, line_text($text, $line)] }
     while ($plain =~ /!(?!=)/g) { push @found, ['copy-exclamation', $line, line_text($text, $line)] }
   }

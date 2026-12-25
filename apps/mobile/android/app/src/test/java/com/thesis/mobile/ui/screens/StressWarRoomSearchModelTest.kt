@@ -2,6 +2,7 @@ package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.ReportSearchHit
+import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.ScenarioStressImpactView
 import com.thesis.mobile.model.ScenarioStressRouteView
 import com.thesis.mobile.model.ScenarioStressRunHeaderView
@@ -91,10 +92,32 @@ class StressWarRoomSearchModelTest {
         // Only a name with a badge or sources gets its own By name row; the rest are one line of ticker links.
         assertTrue(stressRowHasDetail(rows.getValue("NVDA")))
         assertEquals(rows.getValue("KO").evidence.isNotEmpty(), stressRowHasDetail(rows.getValue("KO")))
-        // The By name headline is a result: how many names could see their thesis break.
+        // The By name headline is a result: how many companies show stress.
         assertEquals(ResearchCopy.byNameHeadline(2), ResearchCopy.byNameHeadline(rows.values.count { stressRowBadge(it) != null }))
-        assertEquals("2 names could see their thesis break", ResearchCopy.byNameHeadline(2))
+        assertEquals("2 companies show clear stress", ResearchCopy.byNameHeadline(2))
         assertEquals("1 source", ResearchCopy.sourcesCount(1))
+    }
+
+    @Test
+    fun aTestWithoutAScoreNeverSaysThatNothingWouldHappen() {
+        assertEquals("No result for this company", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 0))
+        assertEquals("No result for these companies", ResearchCopy.resultsHeadline(null, impacted = 0, total = 3, scored = 0))
+        assertEquals("No clear effect on the company found", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 1))
+        assertEquals("This could hit NVDA the hardest", ResearchCopy.resultsHeadline("NVDA", impacted = 2, total = 3, scored = 3))
+    }
+
+    @Test
+    fun aPageAboutOneCompanyNeverShowsAResultOfOthers() {
+        val all = listOf("MSFT", "NVDA", "KO", "AAPL")
+        val ofAll = run.copy(run = run.run.copy(totalNames = all.size))
+        assertEquals("every company it read is in it", all, testedCompanies(ofAll))
+        assertNull("some it read are not in it", testedCompanies(run.copy(run = run.run.copy(totalNames = all.size + 1))))
+        assertFalse(runBelongs(ofAll, listOf("AAPL"), openedRunId = null))
+        assertTrue("an alert opened this very result", runBelongs(ofAll, listOf("AAPL"), openedRunId = run.run.scenarioRunId))
+        assertTrue("several companies: it shows, with their names over it", runBelongs(ofAll, listOf("AAPL", "KO"), openedRunId = null))
+        val ofOne = ofAll.copy(setup = ScenarioStressSetup(size = null, companies = listOf("AAPL")))
+        assertTrue(runBelongs(ofOne, listOf("aapl"), openedRunId = null))
+        assertFalse(runBelongs(ofOne, listOf("MSFT"), openedRunId = null))
     }
 
     private fun phase(p: String, status: String? = null, reportId: String? = null) =
@@ -115,6 +138,9 @@ class StressWarRoomSearchModelTest {
         assertTrue(warRoomClosed(room.copy(status = "closed")))
         // A scheduled phase is not written yet.
         assertEquals(2, phasesWritten(listOf(phase("pre", "complete"), phase("live", "in_progress"), phase("post", "scheduled"))))
+        assertEquals("2 parts written so far", ResearchCopy.phasesHeadline(2, 3, closed = false))
+        assertEquals("2 of 3 parts were written", ResearchCopy.phasesHeadline(2, 3, closed = true))
+        assertEquals("All three parts are in", ResearchCopy.phasesHeadline(3, 3, closed = true))
     }
 
     @Test

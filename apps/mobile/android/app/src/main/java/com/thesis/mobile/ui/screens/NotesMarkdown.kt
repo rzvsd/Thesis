@@ -2,6 +2,7 @@ package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.isCompanyNoteKey
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import java.time.Instant
 import java.time.LocalDate
@@ -53,7 +54,7 @@ object NotesMarkdown {
         return buildString {
             append("# Thesis notes\n\n")
             append("Exported ${today.format(DateFormat)} · ")
-            append(Fmt.count(count, "note", "notes")).append(" on ").append(Fmt.count(names, "name", "names"))
+            append(Fmt.count(count, "note", "notes")).append(" on ").append(Fmt.count(names, "company", "companies"))
             append("\n")
             groups.forEach { (ticker, entries) ->
                 append("\n## ").append(ticker).append("\n")
@@ -74,10 +75,10 @@ object NotesMarkdown {
     private fun instantOf(note: NoteTrailEntry): Instant? =
         note.updatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
-    /** "FY2025 report · 24 Nov 2026"; without a period "Report · 24 Nov 2026"; without a date the period alone. */
+    /** "FY2025 Deep Dive · 24 Nov 2026"; without a period "Deep Dive · 24 Nov 2026"; without a date the period alone. */
     private fun headingOf(note: NoteTrailEntry, zone: ZoneId): String {
         val period = note.filingPeriod?.trim()?.takeIf { it.isNotEmpty() }
-        val report = if (isCompanyNoteKey(note.reportId)) "Company note" else if (period != null) "$period report" else "Report"
+        val report = if (isCompanyNoteKey(note.reportId)) Words.WHY_THIS_COMPANY else if (period != null) "$period Deep Dive" else Words.DEEP_DIVE
         val date = instantOf(note)?.atZone(zone)?.toLocalDate()?.format(DateFormat)
         return if (date != null) "$report · $date" else report
     }

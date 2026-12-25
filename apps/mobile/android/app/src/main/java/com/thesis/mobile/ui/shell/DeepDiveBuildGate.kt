@@ -50,4 +50,4 @@ fun decideDeepDiveStart(
 }
 
 internal fun stillBuildingMessage(running: String, requested: String): String =
-    "The $running Deep Dive is still building. Start $requested when it is ready."
+    "The $running Deep Dive is still being written. Start $requested when it is ready."

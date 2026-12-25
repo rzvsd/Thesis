@@ -58,7 +58,7 @@ class MacroStressModelTest {
         assertEquals("and rose 6 points this week.", m.changeClause)
         assertEquals(MacroStressCopy.VS_WEEK_AGO, m.deltaReference)
         assertEquals(Fmt.pts(6.0), m.deltaText)
-        assertEquals("Stress is Balanced", m.leadClause)
+        assertEquals("Market pressure is Normal", m.leadClause)
     }
 
     @Test
@@ -69,7 +69,7 @@ class MacroStressModelTest {
 
         val flat = build(listOf(snap("2025-11-17", 50.2), snap("2025-11-24", 50.0)))
         assertEquals(Tone.Neutral, flat.deltaTone)
-        assertEquals("and held steady this week.", flat.changeClause)
+        assertEquals("and stayed the same this week.", flat.changeClause)
     }
 
     @Test
@@ -104,12 +104,12 @@ class MacroStressModelTest {
         assertEquals(listOf("10 Nov", "17 Nov", "20 Nov", "24 Nov").map(MacroStressModels::nb), month.chart.xLabels)
         assertEquals(listOf(38.0, 40.0, 43.0, 46.0), month.chart.series.single().values)
         // 15 days of history in a 30-day range: the text names where the readings start and how many there are.
-        assertEquals("Stress rose from 38 to 46 since ${MacroStressModels.nb("10 Nov")}, 4 readings", month.chartTitle)
-        assertEquals("Score 0 to 100, higher is more pressure, since ${MacroStressModels.nb("10 Nov")}, 4 readings", month.chartSubtitle)
-        assertTrue(month.chartSummary.contains("Since ${MacroStressModels.nb("10 Nov")}, 4 readings"))
+        assertEquals("Market pressure rose from 38 to 46 since ${MacroStressModels.nb("10 Nov")}, 4 scores", month.chartTitle)
+        assertEquals("Score 0 to 100, higher is more pressure, since ${MacroStressModels.nb("10 Nov")}, 4 scores", month.chartSubtitle)
+        assertTrue(month.chartSummary.contains("Since ${MacroStressModels.nb("10 Nov")}, 4 scores"))
         // History that covers the whole range keeps the range's days.
         val week = build(listOf(snap("2025-11-17", 40.0), snap("2025-11-20", 43.0), snap("2025-11-24", 46.0)), range = 7)
-        assertEquals("Stress rose from 43 to 46 over 7 days", week.chartTitle)
+        assertEquals("Market pressure rose from 43 to 46 over 7 days", week.chartTitle)
         assertEquals(MacroStressCopy.chartSubtitle(7), week.chartSubtitle)
     }
 
@@ -122,7 +122,7 @@ class MacroStressModelTest {
         val m = build(listOf(snap("2025-11-17", 32.82), snap("2025-11-24", 38.40)))
         assertEquals(5.0, m.delta!!, 0.0)
         assertEquals("and rose 5 points this week.", m.changeClause)
-        assertEquals("Stress rose from 33 to 38 since ${MacroStressModels.nb("17 Nov")}, 2 readings", m.chartTitle)
+        assertEquals("Market pressure rose from 33 to 38 since ${MacroStressModels.nb("17 Nov")}, 2 scores", m.chartTitle)
         assertEquals("+5", m.table!!.rows.first().delta)
     }
 
@@ -131,14 +131,14 @@ class MacroStressModelTest {
         val m = build(listOf(snap("2025-11-10", 38.0), snap("2025-11-24", 46.0)))
         assertEquals("10\u00A0Nov", m.windowStartText)
         assertEquals("Mon\u00A024\u00A0Nov", m.asOfText)
-        assertEquals("Macro stress · as\u00A0of\u00A024\u00A0Nov", MacroStressCopy.eyebrow(MacroStressModels.nb("24 Nov")))
+        assertEquals("Market pressure · as\u00A0of\u00A024\u00A0Nov", MacroStressCopy.eyebrow(MacroStressModels.nb("24 Nov")))
     }
 
     @Test
     fun `the readout's change names the window's first reading as its basis`() {
         val history = listOf(snap("2025-11-10", 38.0), snap("2025-11-24", 46.0))
         assertEquals(MacroStressModels.nb("10 Nov"), build(history).windowStartText)
-        assertEquals("+8 pts since 10 Nov", MacroStressCopy.changeSinceStart(Fmt.pts(8.0), "10 Nov"))
+        assertEquals("+8 points since 10 Nov", MacroStressCopy.changeSinceStart(Fmt.pts(8.0), "10 Nov"))
         // One reading: no change, so no basis.
         assertNull(build(listOf(snap("2025-11-24", 46.0))).windowStartText)
     }
@@ -180,8 +180,10 @@ class MacroStressModelTest {
         val treasury = m.factors.first { it.key == "TREASURY_DAILY_10Y" }
         assertEquals(30.0, treasury.change!!, 1e-9)
         assertEquals(Tone.Unfavourable, treasury.changeTone)
-        assertEquals("+30 pts", treasury.changeText)
-        assertTrue(treasury.spoken.endsWith("+30 pts since ${MacroStressModels.nb("Fri 21 Nov")}"))
+        assertEquals("+30 points", treasury.changeText)
+        assertEquals("The interest the US government pays to borrow for ten years.", treasury.means)
+        assertTrue(treasury.spoken.startsWith("Treasury 10-year yield. The interest the US government pays to borrow for ten years. 85 of 100"))
+        assertTrue(treasury.spoken.endsWith("+30 points since ${MacroStressModels.nb("Fri 21 Nov")}"))
         assertEquals(MacroStressCopy.changeSince(MacroStressModels.nb("Fri 21 Nov")), m.factorDeck)
     }
 

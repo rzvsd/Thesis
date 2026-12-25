@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui.format
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.thesis.mobile.ui.copy.Words
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
@@ -111,9 +112,9 @@ class Fmt(
     companion object {
         /** U+2212, the typographic minus. */
         const val MINUS = "−"
-        const val NOT_DISCLOSED = "Not disclosed"
-        const val NA = "n/a"
-        const val NOT_COMPUTED = "Not computed"
+        const val NOT_DISCLOSED = Words.NOT_REPORTED
+        const val NA = Words.DOES_NOT_APPLY
+        const val NOT_COMPUTED = Words.NOT_YET
 
         /** Beyond this many days, [relative] shows the date. */
         const val RELATIVE_DAYS_MAX = 30L
@@ -251,12 +252,12 @@ class Fmt(
             return signOf(x, 1, plus = true) + digits(abs(x), 1) + " points"
         }
 
-        /** Score changes only (macro stress, monitor score): "+6 pts", "−1 pt", "0 pts". */
+        /** Score changes only (macro stress, monitor score): "+6 points", "−1 point", "0 points". */
         fun pts(v: Double?, missing: Missing = Missing.NotDisclosed): String {
             absent(v, missing)?.let { return it }
             val x = v!!
             val n = abs(x).roundToLong()
-            return signOf(x, 0, plus = true) + digits(n.toDouble(), 0) + if (n == 1L) " pt" else " pts"
+            return signOf(x, 0, plus = true) + digits(n.toDouble(), 0) + if (n == 1L) " point" else " points"
         }
 
         /** Valuation multiple: "28.4×". */

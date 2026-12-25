@@ -10,9 +10,9 @@ object ChartCopy {
     const val HIDE_TABLE = "Hide table"
 
     /** The honest absence inside a chart's dashed box. */
-    const val NO_DATA = "No readings yet"
+    const val NO_DATA = Words.NOT_YET
 
-    /** The spoken summary of a chart (ChartMath.summary): "Macro stress, 30 days, from 41 to 58, now 58, Balanced". */
+    /** The spoken summary of a chart (ChartMath.summary): "Market pressure, 30 days, from 41 to 58, now 58, Normal". */
     fun summaryRange(from: String, to: String): String = "from $from to $to"
     fun summaryNow(value: String): String = "now $value"
 
@@ -25,14 +25,14 @@ object ChartCopy {
     /** The figure number above a chart card's title ("Chart 3"; the eyebrow sets it in capitals). */
     fun figure(number: Int): String = "Chart $number"
 
-    /** RangeBar: the scenario names and the two marker labels. */
-    const val BEAR = "Bear"
-    const val BASE = "Base"
-    const val BULL = "Bull"
+    /** RangeBar: the guesses, in the words of the DCF page (DcfCopy.CASES), and the two marker labels. */
+    const val BEAR = "Careful"
+    const val BASE = "Middle"
+    const val BULL = "Hopeful"
     const val PRICE = "Price"
     const val YOUR_VALUE = "Your value"
 
-    /** RangeBar label when bear and bull are the same figure ("Bear and bull $120"). */
+    /** RangeBar label when both ends are the same figure ("Careful and hopeful $120"). */
     fun sameRange(bear: String, bull: String, figure: String): String = "$bear and ${bull.lowercase()} $figure"
 
     /** Timeline item states, read by TalkBack. */

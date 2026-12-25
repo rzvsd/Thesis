@@ -38,8 +38,8 @@ class NameCompanyTest {
     @Test
     fun `a missing year is never bridged and a missing figure says so`() {
         val gap = values(CompanyKeyNumbersView("USD", listOf(y2024.copy(fiscalYear = 2022), y2025.copy(cash = null)), null))
-        assertEquals("Not computed", gap["Revenue growth, FY2025"])
-        assertEquals("Not disclosed", gap["Cash, FY2025"])
+        assertEquals("Not available yet", gap["Sales growth, FY2025"])
+        assertEquals("Not reported", gap["Cash, FY2025"])
     }
 
     @Test
@@ -51,14 +51,14 @@ class NameCompanyTest {
 
     @Test
     fun `figures keep the company's own currency`() {
-        assertEquals("€100B", values(CompanyKeyNumbersView("EUR", listOf(y2025), null))["Revenue, FY2025"])
+        assertEquals("€100B", values(CompanyKeyNumbersView("EUR", listOf(y2025), null))["Sales, FY2025"])
     }
 
     @Test
     fun `the quarter reads as one sentence with what it has`() {
         val quarter = CompanyQuarterView("2026-09-30", 27e9, 30e9, 3e9, 2e9)
         assertEquals(
-            "Quarter to 2026-09-30: revenue $27.0B, down 10.0% on a year before; net income $3.00B.",
+            "Quarter to 2026-09-30: sales $27.0B, down 10.0% in a year; profit $3.00B.",
             quarterLine(quarter, "USD", day),
         )
         assertNull(quarterLine(quarter.copy(revenue = null, netIncome = null), "USD", day))
@@ -82,6 +82,6 @@ class NameCompanyTest {
     @Test
     fun `the export names a company note as one`() {
         val note = NoteTrailEntry(companyNoteKey("JPM"), "JPM", "Watch deposits", "2026-12-20T10:00:00Z", null, null)
-        assertTrue(NotesMarkdown.build(listOf(note), LocalDate.of(2026, 12, 22), ZoneOffset.UTC).contains("### Company note · 20 Dec 2026"))
+        assertTrue(NotesMarkdown.build(listOf(note), LocalDate.of(2026, 12, 22), ZoneOffset.UTC).contains("### Why this company? · 20 Dec 2026"))
     }
 }

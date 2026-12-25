@@ -65,6 +65,7 @@ object PulseText {
         s = s.replace(FreshnessMove) { m ->
             "${m.groupValues[1]}’s thesis went from ${freshness(m.groupValues[2])} to ${freshness(m.groupValues[3])}"
         }
+        PressureWords.forEach { (re, to) -> s = s.replace(re, to) }
         s = s.replace(SnakeParen, "")
         s = s.replace(PressureTag, "")
         s = s.replace(PressureParen, "")
@@ -153,15 +154,31 @@ object PulseText {
     // "AAPL: AAPL moved": a ticker of two or more capitals, a colon, then the same ticker as the first word.
     private val DoubledTicker = Regex("\\b([A-Z][A-Z0-9.]{1,6}): \\1 ")
 
-    // The server's raw freshness states ("AAPL moved from current to triggered"), in the words Names uses.
+    // The server's raw freshness states ("AAPL moved from current to triggered"), in everyday words.
     private val FreshnessMove = Regex("\\b([A-Z][A-Z0-9.]{0,6}) moved from (current|fresh|aging|stale|triggered) to (current|fresh|aging|stale|triggered)\\b")
 
-    private fun freshness(state: String): String = if (state == "triggered") "needs review" else if (state == "fresh") "current" else state
+    private fun freshness(state: String): String = when (state) {
+        "triggered" -> "needs another look"
+        "aging" -> "getting old"
+        "stale" -> "too old"
+        else -> "up to date"
+    }
+
+    // The server's sentence about the economy, in the words and levels of the Market pressure page (the server cuts the
+    // same score at the same 36 and 70: macro_stress.ts stateFromInputs, Semantic.kt macroStressLabel).
+    private val PressureWords = listOf(
+        Regex("(?i)\\bmacro pressure is elevated\\b") to "Market pressure is high",
+        Regex("(?i)\\bmacro pressure is mixed with cross-currents in\\b") to "Market pressure is normal, with mixed signs from",
+        Regex("(?i)\\bmacro pressure is mixed\\b") to "Market pressure is normal",
+        Regex("(?i)\\bmacro pressure remains stable\\b") to "Market pressure is low",
+        Regex("\\bMacro Stress\\b") to "Market pressure",
+        Regex("\\bmacro stress\\b") to "market pressure",
+    )
 
     private val BoundedContextNone = Regex("(?i)no bounded context headlines were available for this (?:cycle|run|issue)\\.?")
 
     private val NoteRewrites = listOf(
-        Regex("(?i)^issuer filing coverage (?:this cycle|for this run|in this run)\\s*:") to "Filings covered in this issue:",
+        Regex("(?i)^issuer filing coverage (?:this cycle|for this run|in this run)\\s*:") to "Company reports in this issue:",
         Regex("(?i)\\s+(?:are|is) optional in M\\d+ and\\b") to "",
         Regex("(?i)\\s+in the approved free live path(?: for this run)?") to " for this issue",
         Regex("(?i)\\b(?:in|for|during) (?:this|the) (?:run|cycle)\\b") to "for this issue",

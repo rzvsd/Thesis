@@ -59,7 +59,7 @@ class ResearchHistoryModelTest {
     fun openedThisWeekCountsReportsNotPulseBriefs() {
         // r1, r3 and p1 are within the week; p1 is a Pulse brief.
         assertEquals(2, openedSince(history, now.minusDays(7).toInstant()))
-        assertEquals("You opened 2 reports this week", ResearchCopy.recentHeadline(2, "AAPL", "3 h ago"))
+        assertEquals("You opened 2 Deep Dives this week", ResearchCopy.recentHeadline(2, "AAPL", "3 h ago"))
         assertNull(ResearchCopy.recentHeadline(0, null, null))
     }
 
@@ -186,9 +186,9 @@ class ResearchHistoryModelTest {
     @Test
     fun historyMetaCountsReportsAndPulseBriefsApart() {
         // The time keeps together: no break inside "2 h ago" at 2.0x.
-        assertEquals("9 reports · 2 Pulse briefs · latest 2\u00A0h\u00A0ago", ResearchCopy.historyMeta(9, 2, "2 h ago"))
-        assertEquals("1 report", ResearchCopy.historyMeta(1, 0, null))
-        assertEquals("1 Pulse brief", ResearchCopy.historyMeta(0, 1, null))
+        assertEquals("9 Deep Dives · 2 Morning markets issues · latest 2\u00A0h\u00A0ago", ResearchCopy.historyMeta(9, 2, "2 h ago"))
+        assertEquals("1 Deep Dive", ResearchCopy.historyMeta(1, 0, null))
+        assertEquals("1 Morning markets issue", ResearchCopy.historyMeta(0, 1, null))
     }
 
     // ---- last opened (phone test D-09, D-12) ----------------------------------------------------------------------
