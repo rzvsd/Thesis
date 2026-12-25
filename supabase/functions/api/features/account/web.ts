@@ -1,6 +1,8 @@
 // Web delete-account flow (store listing requirement). Markup copied from apps/product-api account-routes.ts.
-// Forms post to absolute paths with urlencoded bodies. The deletion code goes out by email.
+// Forms post to absolute paths with urlencoded bodies. A phone proves itself with its recovery code (DECISIONS D8);
+// an old email account still gets a deletion code by email.
 import { rules } from "../../../_lib/store/rate_limit.ts";
+import { deviceCredentials, normalizeRecoveryCode } from "../../../_lib/auth/device.ts";
 import {
   createOpaqueToken,
   hashOpaqueToken,
@@ -33,6 +35,7 @@ export function page(status: number, title: string, body: string): Response {
 body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
 label { display: block; margin: 1rem 0; }
 input { display: block; width: 100%; padding: 0.5rem; margin-top: 0.25rem; box-sizing: border-box; }
+input[type="checkbox"] { display: inline; width: auto; margin: 0 0.5rem 0 0; }
 button { padding: 0.6rem 1rem; }
 .note { color: #555; font-size: 0.9rem; }
 </style>
@@ -64,10 +67,17 @@ export function formPage(get: () => AuthDeps) {
     return page(
       200,
       "Delete your Thesis account",
-      `<p>Enter the email of your Thesis account. We will email you a confirmation code.
-Deleting your account permanently removes your profile, watchlists, notes, alerts,
-devices and all other personal data. This cannot be undone.</p>
-<p>You can also delete your account in the app: You &gt; Delete account.</p>
+      `<p>This permanently removes your names, holdings, notes, alerts, reports and everything else
+Thesis keeps for you. This cannot be undone.</p>
+<p>In the app: You &gt; Your data &gt; Delete my data.</p>
+<p>Without the app, use your recovery code. The app shows it under You &gt; Show my recovery code.</p>
+<form method="post" action="/auth/delete-account/confirm">
+<label>Recovery code <input type="text" name="recovery_code" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80"></label>
+<label><input type="checkbox" name="sure" value="yes" required>Delete all my data for good</label>
+<button type="submit">Delete my data</button>
+</form>
+<h2>Older accounts with an email</h2>
+<p>If you signed up with an email, we will send a confirmation code to it.</p>
 <form method="post" action="/auth/delete-account">
 <label>Email <input type="email" name="email" required autocomplete="email"></label>
 <button type="submit">Send confirmation code</button>
@@ -190,6 +200,7 @@ export function confirmDelete(get: () => AuthDeps) {
     const limited = await d.rateLimit(req, rules().login, "/auth/delete-account/confirm");
     if (limited) return limited;
     const form = await readForm(req);
+    if (form.has("recovery_code")) return await deleteByRecoveryCode(d, form);
     const token = form.get("token")?.trim();
     const email = normalizeEmail(form.get("email") ?? "");
     const userId = token ? await consumeDeletionCode(d, token, email) : undefined;
@@ -202,11 +213,40 @@ export function confirmDelete(get: () => AuthDeps) {
       );
     }
     await deleteAccount(d, userId, "web");
-    return page(
-      200,
-      "Account deleted",
-      `<p>Your Thesis account and its personal data have been deleted.</p>
-<p class="note">${STORE_SUBSCRIPTION_NOTICE}</p>`,
-    );
+    return deletedPage();
   };
+}
+
+function deletedPage(): Response {
+  return page(
+    200,
+    "Account deleted",
+    `<p>Your Thesis account and its personal data have been deleted.</p>
+<p class="note">${STORE_SUBSCRIPTION_NOTICE}</p>`,
+  );
+}
+
+function recoveryCodeProblem(status: number, text: string): Response {
+  return page(status, "Nothing was deleted", `<p>${text}</p><p><a href="/auth/delete-account">Back</a></p>`);
+}
+
+// The recovery code is the whole secret of a phone's ID, so it is proof enough. It never creates an ID here.
+async function deleteByRecoveryCode(d: AuthDeps, form: URLSearchParams): Promise<Response> {
+  if (form.get("sure") !== "yes") {
+    return recoveryCodeProblem(422, "Tick the box to confirm that you want to delete your data.");
+  }
+  const code = normalizeRecoveryCode(form.get("recovery_code"));
+  if (!code) return recoveryCodeProblem(422, "That recovery code is not complete. Check it again.");
+  const { email, password } = await deviceCredentials(code);
+  const grant = await d.gotrue.passwordGrant(email, password);
+  // 400 is an unknown code. Anything else is an outage or a rate limit, and must not read as "no data".
+  if (!grant.ok && grant.status === 400) {
+    return recoveryCodeProblem(404, "No Thesis data was found for that recovery code.");
+  }
+  const userId = grant.ok ? grant.data.user?.id : undefined;
+  if (!userId) {
+    return recoveryCodeProblem(503, "Thesis can't be reached right now. Try again in a few minutes.");
+  }
+  await deleteAccount(d, userId, "web");
+  return deletedPage();
 }

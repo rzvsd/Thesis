@@ -7,10 +7,10 @@ import { rules } from "../../../_lib/store/rate_limit.ts";
 import type { RouteContext } from "../../router.ts";
 import { audit, type AuthDeps } from "../auth/deps.ts";
 
+// The name and the store_subscription_notice field below are from the time of the Pro plan (contract.md keeps them).
 export const STORE_SUBSCRIPTION_NOTICE =
-  "Deleting your account does not cancel a Google Play subscription. " +
-  "To stop billing, open the Google Play Store app, tap your profile icon, " +
-  "then Payments & subscriptions > Subscriptions > Thesis > Cancel subscription.";
+  "Deep Dives you bought are deleted too, and deleting your data does not give the money back. " +
+  "For a refund, ask Google Play first.";
 
 export async function deleteAccount(
   d: AuthDeps,

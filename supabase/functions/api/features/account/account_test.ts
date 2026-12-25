@@ -198,3 +198,40 @@ Deno.test("[supabase] typed untagged codes never reach the hashed-token lookup",
   assertEquals(forged.status, 400);
   assertEquals(t.fake.users.has(id), true);
 });
+
+const PHONE_CODE = "7K3QXW9RZT0V5B2M8NHC4DPEGA";
+
+Deno.test("web deletion with a recovery code removes only that phone's data, once", async () => {
+  const t = setup();
+  await t.call("POST", "/auth/device", { code: PHONE_CODE });
+  const [id] = [...t.store.users.keys()];
+  await t.call("POST", "/auth/device", { code: PHONE_CODE.replace("7", "8") });
+  const form = { recovery_code: "7k3qx-w9rzt-0v5b2-m8nhc-4dpeg-a", sure: "yes" };
+  const r = await t.call("POST", "/auth/delete-account/confirm", undefined, { form });
+  assertEquals(r.status, 200);
+  assertStringIncludes(r.text, "Your Thesis account and its personal data have been deleted.");
+  assert(!r.text.includes(PHONE_CODE));
+  assertEquals(t.fake.users.has(id), false);
+  assertEquals(t.store.deletedUserIds, [id]);
+  assertEquals(t.filesDeleted, [id]);
+  assertEquals(t.store.users.size, 1);
+  assert(!JSON.stringify(t.store.audit).includes(PHONE_CODE));
+  const again = await t.call("POST", "/auth/delete-account/confirm", undefined, { form });
+  assertEquals(again.status, 404);
+  assertEquals(t.fake.users.size, 1); // an unknown code makes no new ID
+});
+
+Deno.test("web deletion with a recovery code: unticked box, bad code and an outage delete nothing", async () => {
+  const t = setup();
+  await t.call("POST", "/auth/device", { code: PHONE_CODE });
+  const send = (form: Record<string, string>) =>
+    t.call("POST", "/auth/delete-account/confirm", undefined, { form });
+  assertEquals((await send({ recovery_code: PHONE_CODE })).status, 422);
+  assertEquals((await send({ recovery_code: "<b>abc</b>", sure: "yes" })).status, 422);
+  t.fake.failNext["POST /token"] = 500;
+  const down = await send({ recovery_code: PHONE_CODE, sure: "yes" });
+  assertEquals(down.status, 503);
+  assertStringIncludes(down.text, "Nothing was deleted");
+  assertEquals(t.fake.users.size, 1);
+  assertEquals(t.store.deletedUserIds, []);
+});
