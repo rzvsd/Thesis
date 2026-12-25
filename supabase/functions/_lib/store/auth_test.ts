@@ -151,6 +151,20 @@ Deno.test({
       const audit = await db()`select payload from audit_events where user_id = ${u.id}`;
       assertEquals(audit[0].payload, { route: "/t" });
 
+      // Payloads kept as a JSON string, as the evaluators and the research tools write them, do not stop the delete.
+      const text = async (id: string, payload: unknown) =>
+        await db()`
+          insert into audit_events (id, user_id, event_type, payload, created_at)
+          values (${id}, ${u.id}, 'auth.test', to_jsonb(${JSON.stringify(payload)}::text), now())`;
+      const [plain, withEmail] = [crypto.randomUUID(), crypto.randomUUID()];
+      await text(plain, { route: "/t", row_count: 3 });
+      await text(withEmail, { route: "/t", email: "x@example.test" });
+      await s.stripAuditEmails(u.id);
+      const payloadOf = async (id: string) =>
+        (await db()`select payload from audit_events where id = ${id}`)[0].payload;
+      assertEquals(await payloadOf(plain), JSON.stringify({ route: "/t", row_count: 3 }));
+      assertEquals(await payloadOf(withEmail), { route: "/t" });
+
       await db()`insert into watchlists (id, user_id, ticker, added_at) values (${crypto.randomUUID()}, ${u.id}, 'AAPL', now())`;
       await db()`insert into jobs (id, type, status, user_id, created_at) values (${jobId}, 'deep_dive', 'queued', ${u.id}, now())`;
       // A table without a foreign key (like one a later milestone might add) is swept too.
