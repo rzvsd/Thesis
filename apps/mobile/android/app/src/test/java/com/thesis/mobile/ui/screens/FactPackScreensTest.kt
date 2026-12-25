@@ -51,7 +51,7 @@ class FactPackScreensTest {
 
     @Test
     fun theClassicHeroNamesTheReportsFilingAndFigures() {
-        assertEquals("Deep Dive · from the 10-K for fiscal 2026", heroEyebrow(report))
+        assertEquals("Deep Dive · from the yearly report (10-K) for fiscal 2026", heroEyebrow(report))
         val kpis = heroKpis(report, classicPlan(report, null, withDesk = true).fiveYear)
         assertTrue(kpis.toString(), kpis.first().label.endsWith("FY2026"))
         assertEquals("$479B", kpis.first().value)
@@ -69,7 +69,7 @@ class FactPackScreensTest {
         assertEquals(perSection, evidenceTotal(structured))
         assertTrue(heroBadges(structured, sample = false).any { it.text == DeepDiveCopy.evidenceBadge(perSection) })
         val trust = com.thesis.mobile.model.TrustScorecardPanelView(title = "Checks", evidenceCount = 2)
-        assertEquals(DeepDiveCopy.sourcesCount(perSection), trustScorecardRows(trust, evidenceTotal(structured)).last().second)
+        assertEquals(DeepDiveCopy.sourcesCount(perSection), trustScorecardRows(trust, evidenceTotal(structured)).last().value)
         assertNull(evidenceTotal(report))
     }
 
@@ -98,11 +98,11 @@ class FactPackScreensTest {
     fun theShareCardOfAFactPackReportLeadsWithItsFigures() {
         val summary = exportSummary(report)
         assertTrue(summary, summary != ReportCopy.EXPORT_NO_SUMMARY)
-        assertEquals("FY2026 · revenue \$479B · operating margin 33.0% · FCF \$136B", summary)
+        assertEquals("FY2026 · sales \$479B · operating margin 33.0% · free cash flow \$136B", summary)
         assertEquals(
             listOf(
-                "FY2026 · revenue \$479B · operating margin 33.0% · FCF \$136B",
-                "FY2025 · revenue \$400B · operating margin 30.0% · FCF \$100B",
+                "FY2026 · sales \$479B · operating margin 33.0% · free cash flow \$136B",
+                "FY2025 · sales \$400B · operating margin 30.0% · free cash flow \$100B",
             ),
             factPackYearLines(report),
         )

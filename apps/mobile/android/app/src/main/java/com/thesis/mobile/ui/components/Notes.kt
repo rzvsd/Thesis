@@ -467,7 +467,7 @@ private fun OlderNote(entry: NoteEntry, carry: ((NoteEntry) -> Unit)?, focused: 
     ) {
         EntryHeader(entry)
         if (entry.text.isBlank()) {
-            Text("No note for this report.", style = ThesisType.bodySmall, color = p.muted)
+            Text("No note on this Deep Dive.", style = ThesisType.bodySmall, color = p.muted)
         } else {
             Text(
                 entry.text,
@@ -480,7 +480,7 @@ private fun OlderNote(entry: NoteEntry, carry: ((NoteEntry) -> Unit)?, focused: 
             )
             Row(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.l)) {
                 if (clipped) TextAction(if (expanded) "Show less" else "Show all", { expanded = !expanded })
-                if (carry != null) TextAction("Carry forward", { carry(entry) })
+                if (carry != null) TextAction("Copy to this note", { carry(entry) })
             }
         }
     }

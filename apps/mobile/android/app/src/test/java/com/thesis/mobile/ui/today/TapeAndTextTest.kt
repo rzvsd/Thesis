@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The tape view model (marketTone by family, bps for rates, reading order) and the Pulse prose clean-up. */
+/** The tape view model (marketTone by family, points for rates, reading order) and the Pulse prose clean-up. */
 class TapeAndTextTest {
 
     private fun move(id: String, label: String, family: MarketTapeFamily, value: Double, change: Double, pct: Double, unit: String) =
@@ -76,10 +76,10 @@ class TapeAndTextTest {
         assertEquals("10Y", ten.short)
         assertEquals("10-year Treasury yield", ten.name)
         assertEquals("4.29%", ten.level)
-        assertEquals("−3 bps", ten.change)
-        assertEquals("−3 bps", ten.delta)
+        assertEquals("−0.03 points", ten.change)
+        assertEquals("−0.03 points", ten.delta)
         assertEquals("$63.02", lines.first { it.id == "DCOILWTICO" }.level)
-        assertEquals("+4 bps", lines.first { it.id == "BAMLH0A0HYM2" }.change)
+        assertEquals("+0.04 points", lines.first { it.id == "BAMLH0A0HYM2" }.change)
         assertEquals("Dollar", lines.first { it.id == "DTWEXBGS" }.short)
     }
 
@@ -115,7 +115,7 @@ class TapeAndTextTest {
             listOf(
                 "Sector leadership was not available for this issue.",
                 "IMF forecast inputs were not available for this issue.",
-                "Filings covered in this issue: AAPL, MSFT.",
+                "Company reports in this issue: AAPL, MSFT.",
                 "Market tape data is incomplete.",
             ),
             notes,
@@ -132,9 +132,9 @@ class TapeAndTextTest {
     @Test
     fun copyAsTableIsTabSeparatedWithAHeader() {
         val rows = TapeModel.tsv(tape).lines()
-        assertEquals("Instrument\tLevel\tChange\tChange %", rows.first())
+        assertEquals("Market\tLevel\tChange\tChange, %", rows.first())
         assertEquals("S&P 500\t5,525.21\t+40.44\t+0.7%", rows[1])
-        assertEquals("10-year Treasury yield\t4.29%\t−3 bps\t−0.7%", rows[2])
+        assertEquals("10-year Treasury yield\t4.29%\t−0.03 points\t−0.7%", rows[2])
         assertEquals("", TapeModel.tsv(null))
     }
 
@@ -185,7 +185,7 @@ class TapeAndTextTest {
     @Test
     fun pressureLevelsAndCoverageNotesAreNotStoryText() {
         assertEquals(
-            "Macro pressure is elevated: CPI-U All Items, Treasury 10Y.",
+            "Market pressure is high: CPI-U All Items, Treasury 10Y.",
             PulseText.clean("Macro pressure is elevated: CPI-U All Items (high), Treasury 10Y (medium)."),
         )
         val (story, notes) = PulseText.splitCoverage(PulseText.clean("Issuer filing coverage this cycle: AAPL, MSFT."))
@@ -220,5 +220,22 @@ class TapeAndTextTest {
         val cut = PulseText.oneSentence(long, limit = 30)
         assertEquals("word word word word word word…", cut)
         assertEquals("sec.gov", PulseText.host("https://www.sec.gov/AAPL"))
+    }
+
+    @Test
+    fun aRateMovesInPointsAndAMissingChangeSaysSo() {
+        fun rate(change: Double) = TapeModel.lines(tape.copy(crossAsset = listOf(move("DGS10", "Treasury 10Y", MarketTapeFamily.Rates, 4.29, change, 0.1, "percent")))).last().change
+        assertEquals("+0.10 points", rate(0.1))
+        assertEquals("0.00 points", rate(0.001))
+        assertEquals("0.00 points", rate(-0.001))
+        val bare = tape.indices.first().copy(dailyChange = null, dailyChangePct = null)
+        assertEquals("Not available yet", TapeModel.lines(tape.copy(indices = listOf(bare))).first().change)
+    }
+
+    @Test
+    fun theServersPressureWordsBecomeTheAppsLevels() {
+        assertEquals("Market pressure is normal: oil.", PulseText.clean("Macro pressure is mixed: oil."))
+        assertEquals("Market pressure is low.", PulseText.clean("Macro pressure remains stable."))
+        assertEquals("Market pressure is normal, with mixed signs from oil.", PulseText.clean("Macro pressure is mixed with cross-currents in oil."))
     }
 }

@@ -77,6 +77,7 @@ import com.thesis.mobile.ui.components.ThesisDivider
 import com.thesis.mobile.ui.components.ThesisRefreshBox
 import com.thesis.mobile.ui.copy.TodayCardCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.motion.ShimmerHost
 import com.thesis.mobile.ui.motion.ThesisMotion
@@ -108,7 +109,7 @@ import kotlinx.coroutines.launch
  * pages.
  */
 
-/** Cards on the page; the rest are one tap away in Names. */
+/** Cards on the page; the rest are one tap away in Companies. */
 private const val MAX_CARDS = 6
 
 @Composable
@@ -126,7 +127,11 @@ fun TodayScreen(
     /** With the place of its button in the window: the story opens out of it. */
     onOpenStory: (Rect?) -> Unit,
     onOpenPulse: () -> Unit,
+    onOpenWeek: () -> Unit,
+    onOpenPressure: () -> Unit,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
+    /** The latest level of market pressure in words ("Normal"); null until it is loaded. */
+    pressure: String? = null,
     memory: TodayMemory = TodayMemory(),
     onGuess: (TodayGuess) -> Unit = {},
     onSalesSeen: (String, LocalDate) -> Unit = { _, _ -> },
@@ -143,9 +148,16 @@ fun TodayScreen(
         when {
             page != null && view != null -> ThesisRefreshBox(refreshing = refreshing, onRefresh = onRefresh, indicatorTop = top) {
                 TodayList(
-                    page, view, failed, reminders, top, onOpenName, onOpenNames, onAddName, onOpenCalendar, onOpenStory,
-                    onOpenPulse, onSetReminder, onGuess, onSalesSeen, setOpen,
-                )
+                    page, view, failed, reminders, top, onOpenName, onOpenNames, onAddName, onOpenStory,
+                    onSetReminder, onGuess, onSalesSeen, setOpen,
+                ) {
+                    EndPart(page) {
+                        WayOn(TodayPageCopy.OPEN_CALENDAR, onOpenCalendar)
+                        WayOn(TodayPageCopy.MARKETS, onOpenPulse, TodayPageCopy.MARKETS_HOW)
+                        WayOn(Words.YOUR_WEEK, onOpenWeek, TodayPageCopy.WEEK_HOW)
+                        WayOn(Words.MARKET_PRESSURE, onOpenPressure, TodayPageCopy.pressureHow(pressure))
+                    }
+                }
             }
             failed && !refreshing -> Box(Modifier.padding(top = top).padding(ThesisSpace.gutter)) {
                 ErrorState(TodayPageCopy.LOAD_FAILED, cause = TodayPageCopy.LOAD_FAILED_HOW, onRetry = onRefresh)
@@ -168,13 +180,12 @@ private fun TodayList(
     onOpenName: (String) -> Unit,
     onOpenNames: () -> Unit,
     onAddName: () -> Unit,
-    onOpenCalendar: () -> Unit,
     onOpenStory: (Rect?) -> Unit,
-    onOpenPulse: () -> Unit,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
     onGuess: (TodayGuess) -> Unit,
     onSalesSeen: (String, LocalDate) -> Unit,
     onOpenDate: (OpenDate) -> Unit,
+    end: @Composable () -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
     val scope = rememberCoroutineScope()
@@ -239,7 +250,7 @@ private fun TodayList(
                     )
                 }
             }
-            item(key = PagePart.End) { EndPart(page, onOpenCalendar, onOpenPulse) }
+            item(key = PagePart.End) { end() }
         }
         if (engraving.beadFlies) FlyingBead(land, engraving, topPx)
     }
@@ -377,19 +388,16 @@ private fun CompaniesPart(
     }
 }
 
-/** The way on, and then the page says that it is over. */
+/** The ways on ([doors]), and then the page says that it is over. */
 @Composable
-private fun EndPart(page: TodayPage, onOpenCalendar: () -> Unit, onOpenPulse: () -> Unit) {
+private fun EndPart(page: TodayPage, doors: @Composable () -> Unit) {
     val p = LocalThesisPalette.current
     Column(
         column().padding(horizontal = ThesisSpace.xl).padding(top = ThesisSpace.x3),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThesisDivider()
-        WayOn(TodayPageCopy.OPEN_CALENDAR, onOpenCalendar)
-        ThesisDivider()
-        WayOn(TodayPageCopy.READ_PULSE, onOpenPulse)
-        ThesisDivider()
+        doors()
         Spacer(
             Modifier
                 .padding(top = ThesisSpace.x4, bottom = ThesisSpace.s)
@@ -402,8 +410,9 @@ private fun EndPart(page: TodayPage, onOpenCalendar: () -> Unit, onOpenPulse: ()
     }
 }
 
+/** One way on, closed by its line; [how] says in one line what is behind it. */
 @Composable
-private fun WayOn(text: String, onClick: () -> Unit) {
+private fun WayOn(text: String, onClick: () -> Unit, how: String? = null) {
     val p = LocalThesisPalette.current
     val t = TodayPageTokens
     val source = remember { MutableInteractionSource() }
@@ -417,7 +426,10 @@ private fun WayOn(text: String, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.weight(1f), style = ThesisType.rowTitle, color = p.ink)
+        Column(Modifier.weight(1f)) {
+            Text(text, style = ThesisType.rowTitle, color = p.ink)
+            if (how != null) Text(how, style = ThesisType.bodySmall, color = p.ink2)
+        }
         Spacer(
             Modifier.padding(end = ThesisSpace.xs).size(t.chevron / 2, t.chevron).drawBehind {
                 val line = t.chevronLine.toPx()
@@ -426,6 +438,7 @@ private fun WayOn(text: String, onClick: () -> Unit) {
             },
         )
     }
+    ThesisDivider()
 }
 
 @Composable

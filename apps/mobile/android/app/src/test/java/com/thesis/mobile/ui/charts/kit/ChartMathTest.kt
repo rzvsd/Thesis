@@ -318,7 +318,7 @@ class ChartMathTest {
     @Test
     fun summaryReadsEveryShape() {
         val fmt: (Double) -> String = { it.toInt().toString() }
-        assertEquals("Macro stress, 30 days, no readings yet", ChartMath.summary("Macro stress", emptyList(), fmt, "30 days", "Balanced"))
+        assertEquals("Macro stress, 30 days, not available yet", ChartMath.summary("Macro stress", emptyList(), fmt, "30 days", "Balanced"))
         assertEquals("Macro stress, now 58, Balanced", ChartMath.summary("Macro stress", listOf(Double.NaN, 58.0), fmt, qualifier = "Balanced"))
         assertEquals(
             "Macro stress, 30 days, from 41 to 58, now 58, Balanced",

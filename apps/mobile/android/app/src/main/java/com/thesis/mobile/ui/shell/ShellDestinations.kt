@@ -56,6 +56,7 @@ import com.thesis.mobile.ui.screens.namesBoardOrder
 import com.thesis.mobile.ui.screens.report.ReportHostExtras
 import com.thesis.mobile.ui.screens.report.ReportOpeningBar
 import com.thesis.mobile.ui.theme.LocalReducedMotion
+import com.thesis.mobile.ui.theme.macroStressLabel
 import com.thesis.mobile.ui.today.ChapterKind
 import com.thesis.mobile.ui.today.todayNotes
 import java.time.LocalDate
@@ -612,6 +613,9 @@ private fun ShellContentScope.TodayHome(padding: PaddingValues) {
         onOpenCalendar = actions::onOpenTodayCalendar,
         onOpenStory = { button -> navigator.pushFrom(button) { actions.onOpenTodayStory() } },
         onOpenPulse = { actions.onOpenPulse(null) },
+        onOpenWeek = { actions.onOpenWeeklyDigest(state.sentimentCurrent?.marketDate) },
+        onOpenPressure = actions::onOpenMacroStress,
+        pressure = state.sentimentCurrent?.score?.takeUnless { it.isNaN() }?.let(::macroStressLabel),
         onSetReminder = actions::onSetReminder,
         memory = memory,
         onGuess = actions::onGuess,

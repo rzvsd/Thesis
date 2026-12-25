@@ -203,10 +203,14 @@ fun TodayPagePreview(
     onGuess: (TodayGuess) -> Unit = {},
     onSalesSeen: (String, LocalDate) -> Unit = { _, _ -> },
     clock: Clock = TodayPageFixtures.clock,
+    onOpenPulse: () -> Unit = {},
+    onOpenWeek: () -> Unit = {},
+    onOpenPressure: () -> Unit = {},
+    pressure: String? = "Normal",
 ) = TodayPageLocals(clock) {
     TodayScreen(
-        view, refreshing, failed, reminders, PaddingValues(), onRefresh, onOpenName, {}, onAddName, onOpenCalendar, onOpenStory, {}, onSetReminder,
-        memory, onGuess, onSalesSeen,
+        view, refreshing, failed, reminders, PaddingValues(), onRefresh, onOpenName, {}, onAddName, onOpenCalendar, onOpenStory, onOpenPulse,
+        onOpenWeek, onOpenPressure, onSetReminder, pressure, memory, onGuess, onSalesSeen,
     )
 }
 
