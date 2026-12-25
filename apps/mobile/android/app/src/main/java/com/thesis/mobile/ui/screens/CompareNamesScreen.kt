@@ -233,6 +233,10 @@ fun CompareNamesScreen(
                             }
                         },
                     )
+                    if (model.rows.any { Fmt.NOT_DISCLOSED in it.values }) {
+                        Spacer(Modifier.height(ThesisSpace.s))
+                        Text(ResearchCopy.NOT_REPORTED_MEANS, style = ThesisType.caption, color = p.muted)
+                    }
                     if (leftOut.isNotEmpty()) {
                         Spacer(Modifier.height(ThesisSpace.s))
                         Text(ResearchCopy.namesLeftOut(leftOut, CompareTableModel.MAX_COLUMNS), style = ThesisType.caption, color = p.muted)

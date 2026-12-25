@@ -60,7 +60,6 @@ import com.thesis.mobile.ui.screens.report.ReportQuote
 import com.thesis.mobile.ui.screens.report.earlierNoteFor
 import com.thesis.mobile.ui.screens.report.earlierNoteOf
 import com.thesis.mobile.ui.screens.report.earlierReportsFor
-import com.thesis.mobile.ui.screens.report.otherNamesFor
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -478,7 +477,6 @@ private fun ReportWebHost(
                 ticker = ticker,
                 step = compareStep,
                 onStep = { compareStep = it },
-                otherNames = otherNamesFor(ticker, extras.watchlist),
                 earlierReports = earlierReportsFor(report.reportId, ticker, extras.reportHistory, report.generatedAt),
                 onCompareNames = extras.onCompareNames?.let { open ->
                     { tickers: List<String> ->

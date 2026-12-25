@@ -53,7 +53,6 @@ import com.thesis.mobile.ui.screens.report.ReportHostFrame
 import com.thesis.mobile.ui.screens.report.ReportNotesPanel
 import com.thesis.mobile.ui.screens.report.ReportOverflowContent
 import com.thesis.mobile.ui.screens.report.earlierReportsFor
-import com.thesis.mobile.ui.screens.report.otherNamesFor
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
 import org.junit.Assert.assertEquals
@@ -208,7 +207,6 @@ class ReportSemanticsTest {
             Column {
                 ReportCompareContent(
                     ticker = "AAPL", step = step, onStep = { step = it },
-                    otherNames = otherNamesFor("AAPL", ReportFixtures.watchlist),
                     earlierReports = earlierReportsFor("rep-aapl-2025", "AAPL", ReportFixtures.history),
                     onCompareNames = {}, onCompareReport = {},
                 )

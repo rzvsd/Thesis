@@ -35,7 +35,6 @@ import com.thesis.mobile.ui.screens.report.ReportNotesPanel
 import com.thesis.mobile.ui.screens.report.ReportOpeningBar
 import com.thesis.mobile.ui.screens.report.ReportOverflowContent
 import com.thesis.mobile.ui.screens.report.earlierReportsFor
-import com.thesis.mobile.ui.screens.report.otherNamesFor
 import kotlinx.coroutines.delay
 import org.junit.Test
 
@@ -155,7 +154,6 @@ class ReportRenders {
                 ticker = "AAPL",
                 step = step,
                 onStep = {},
-                otherNames = otherNamesFor("AAPL", ReportFixtures.watchlist),
                 earlierReports = earlierReportsFor("rep-aapl-2025", "AAPL", ReportFixtures.history),
                 onCompareNames = {},
                 onCompareReport = {},

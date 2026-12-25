@@ -179,8 +179,8 @@ class CompareModelTest {
         val nvda = cols.first { it.ticker == "NVDA" }
         assertEquals(Fmt.NOT_COMPUTED, cellText(nvda, NameMetric.Revenue))
         assertEquals(Fmt.NOT_COMPUTED, cellText(nvda, NameMetric.Discipline))
-        // Two of the three have an operating margin: "of the two", never "of the three".
-        assertEquals("MSFT has the highest operating margin of the two", compareNamesHeadline(cols))
+        // Two of the three have an operating margin: "of the two with this number", never "of the three".
+        assertEquals("MSFT has the highest operating margin of the two with this number", compareNamesHeadline(cols))
     }
 
     @Test

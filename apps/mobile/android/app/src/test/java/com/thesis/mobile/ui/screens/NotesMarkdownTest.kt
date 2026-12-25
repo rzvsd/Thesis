@@ -32,7 +32,7 @@ class NotesMarkdownTest {
         val expected = """
             # Thesis notes
 
-            Exported 25 Nov 2026 · 3 notes on 2 names
+            Exported 25 Nov 2026 · 3 notes on 2 companies
 
             ## NVDA
 
@@ -65,7 +65,7 @@ class NotesMarkdownTest {
             note(" msft ", "Azure growth.", "2026-11-21T10:00:00Z", verdict = "  Line one\n line two  "),
         )
         val md = NotesMarkdown.build(notes, today, zone)
-        assertTrue(md.contains("2 notes on 2 names"))
+        assertTrue(md.contains("2 notes on 2 companies"))
         assertTrue(md.contains("## MSFT\n\n### FY2025 Deep Dive · 21 Nov 2026\n\n> Line one line two\n\nAzure growth.\n"))
         assertTrue(md.contains("## ${NotesMarkdown.NO_TICKER}\n\n### Deep Dive\n\nGeneral reading list.\n"))
         // A name with a dated note comes before the undated group.
@@ -87,7 +87,7 @@ class NotesMarkdownTest {
     @Test
     fun `single note and name read in the singular`() {
         val md = NotesMarkdown.build(listOf(note("AAPL", "One.", "2026-11-20T15:00:00Z")), today, zone)
-        assertTrue(md.contains("1 note on 1 name\n"))
+        assertTrue(md.contains("1 note on 1 company\n"))
     }
 
     @Test

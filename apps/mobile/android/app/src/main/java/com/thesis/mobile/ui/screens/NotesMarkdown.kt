@@ -54,7 +54,7 @@ object NotesMarkdown {
         return buildString {
             append("# Thesis notes\n\n")
             append("Exported ${today.format(DateFormat)} · ")
-            append(Fmt.count(count, "note", "notes")).append(" on ").append(Fmt.count(names, "name", "names"))
+            append(Fmt.count(count, "note", "notes")).append(" on ").append(Fmt.count(names, "company", "companies"))
             append("\n")
             groups.forEach { (ticker, entries) ->
                 append("\n## ").append(ticker).append("\n")

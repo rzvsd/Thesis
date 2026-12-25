@@ -82,6 +82,6 @@ class NameCompanyTest {
     @Test
     fun `the export names a company note as one`() {
         val note = NoteTrailEntry(companyNoteKey("JPM"), "JPM", "Watch deposits", "2026-12-20T10:00:00Z", null, null)
-        assertTrue(NotesMarkdown.build(listOf(note), LocalDate.of(2026, 12, 22), ZoneOffset.UTC).contains("### Company note · 20 Dec 2026"))
+        assertTrue(NotesMarkdown.build(listOf(note), LocalDate.of(2026, 12, 22), ZoneOffset.UTC).contains("### Why this company? · 20 Dec 2026"))
     }
 }

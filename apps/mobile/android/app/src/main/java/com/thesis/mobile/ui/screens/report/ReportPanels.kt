@@ -150,8 +150,6 @@ fun ColumnScope.ReportCompareContent(
     ticker: String,
     step: CompareStep,
     onStep: (CompareStep) -> Unit,
-    /** Not used any more: the page that opens takes any US company. The caller still passes it. */
-    @Suppress("UNUSED_PARAMETER") otherNames: List<String> = emptyList(),
     earlierReports: List<ReportHistoryItem>,
     onCompareNames: ((List<String>) -> Unit)?,
     onCompareReport: ((String) -> Unit)?,

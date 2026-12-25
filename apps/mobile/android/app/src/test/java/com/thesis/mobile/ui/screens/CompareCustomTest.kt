@@ -59,7 +59,7 @@ class CompareCustomTest {
         val cols = compareNameColumns(state, emptyMap())
         assertEquals(NameMetric.Operating, headlineMetric(cols))
         val money = listOf(NameMetric.Revenue, NameMetric.Debt)
-        assertEquals("AAPL has the most sales of the two", compareNamesHeadline(cols, money))
+        assertEquals("AAPL has the most sales of the two with this number", compareNamesHeadline(cols, money))
         assertEquals(NameMetric.Revenue, sortMetricFor(cols, money))
         // Neither of the two title rows is shown: the title names the companies, and a header tap sorts by a shown row.
         val own = listOf(NameMetric.Debt, NameMetric.NetIncome)

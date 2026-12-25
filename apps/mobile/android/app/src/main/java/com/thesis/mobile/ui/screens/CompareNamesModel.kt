@@ -499,7 +499,7 @@ private fun ranks(columns: List<CompareNameColumn>, metric: NameMetric): Boolean
 
 /**
  * The screen title as a result: the widest operating margin, else the largest revenue (principle 4). The group
- * ("of the three") counts only the names that have the figure, never a name with no report. Revenue in different
+ * ("of the three") counts only the names that have the figure ("of the two with this number"). Revenue in different
  * currencies ranks nobody.
  */
 internal fun compareNamesHeadline(columns: List<CompareNameColumn>, chosen: List<NameMetric> = NameMetric.Usual): String? {
@@ -508,9 +508,9 @@ internal fun compareNamesHeadline(columns: List<CompareNameColumn>, chosen: List
     val ranked = columns.filter { metricValue(it, metric) != null }
     val first = ranked.maxBy { metricValue(it, metric)!! }.ticker
     return if (metric == NameMetric.Operating) {
-        ResearchCopy.widestMarginHeadline(first, ranked.size)
+        ResearchCopy.widestMarginHeadline(first, ranked.size, columns.size)
     } else {
-        ResearchCopy.largestRevenueHeadline(first, ranked.size)
+        ResearchCopy.largestRevenueHeadline(first, ranked.size, columns.size)
     }
 }
 

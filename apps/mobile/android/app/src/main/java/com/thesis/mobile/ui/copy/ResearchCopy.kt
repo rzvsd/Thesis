@@ -282,11 +282,20 @@ object ResearchCopy {
         else -> null
     }
 
-    /** "MSFT has the highest operating margin of the three": [n] counts the companies that have the figure. */
-    fun widestMarginHeadline(ticker: String, n: Int): String? = ofThe(n)?.let { "$ticker has the highest operating margin $it" }
+    /** "of the three", or "of the two with this number" when [all] companies are in the table and [n] have the figure. */
+    private fun ofThose(n: Int, all: Int): String? = ofThe(n)?.let { if (n < all) "$it with this number" else it }
+
+    /** "MSFT has the highest operating margin of the three". */
+    fun widestMarginHeadline(ticker: String, n: Int, all: Int): String? =
+        ofThose(n, all)?.let { "$ticker has the highest operating margin $it" }
 
     /** "AAPL has the most sales of the three". */
-    fun largestRevenueHeadline(ticker: String, n: Int): String? = ofThe(n)?.let { "$ticker has the most sales $it" }
+    fun largestRevenueHeadline(ticker: String, n: Int, all: Int): String? =
+        ofThose(n, all)?.let { "$ticker has the most sales $it" }
+
+    /** Under a table with that word in it: it says what was looked for, not that the company hides something. */
+    const val NOT_REPORTED_MEANS =
+        "${Words.NOT_REPORTED}: we did not find this number, or the numbers behind it, in the company’s own report."
 
     /** Under a table wider than the phone: which columns are past the edge. */
     fun swipeFor(hidden: List<String>): String? = when (hidden.size) {
