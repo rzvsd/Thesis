@@ -1,5 +1,6 @@
 // The company figures behind a Scenario Stress run, from the shared SEC copy (_lib/sec). A run may read a few companies
 // itself; the rest is said to be waiting, and the next run finds it.
+import { cik10 } from "../sec/client.ts";
 import { type CompanyDeps, readCompany } from "../sec/company.ts";
 import type { CompanySecRow } from "../sec/store.ts";
 import type { StressFacts } from "../sec/stress_facts.ts";
@@ -31,10 +32,17 @@ export function secStressReader(d: CompanyDeps): StressReader {
     const fresh = (row?: CompanySecRow) =>
       complete(row) && now - Date.parse(row!.filingsFetchedAt) < MAX_AGE_MS;
 
-    // Those without any figures first: an older copy is still a copy.
-    const due = tickers.filter((t) => !fresh(rows.get(t)))
-      .sort((a, b) => Number(complete(rows.get(a))) - Number(complete(rows.get(b)))).slice(0, MAX_READS);
+    // A name the SEC does not know is never kept, so it must not take the place of one that can be read.
     const notAtTheSec = new Set<string>();
+    await Promise.all(
+      tickers.filter((t) => !rows.get(t)).map(async (ticker) => {
+        if (!cik10((await d.store.company(ticker))?.cik)) notAtTheSec.add(ticker);
+      }),
+    );
+
+    // Those without any figures first: an older copy is still a copy.
+    const due = tickers.filter((t) => !fresh(rows.get(t)) && !notAtTheSec.has(t))
+      .sort((a, b) => Number(complete(rows.get(a))) - Number(complete(rows.get(b)))).slice(0, MAX_READS);
     for (let i = 0; i < due.length; i += AT_ONCE) {
       await Promise.all(
         due.slice(i, i + AT_ONCE).map(async (ticker) => {

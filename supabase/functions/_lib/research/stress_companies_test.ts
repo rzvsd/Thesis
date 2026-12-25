@@ -16,7 +16,9 @@ function setup(over: { down?: boolean; now?: string } = {}) {
       get: (t) => Promise.resolve(rows.get(t)),
       company: (t) =>
         Promise.resolve(
-          t === "GONE" ? undefined : { name: t, exchange: "NYSE", cik: t === "NOCIK" ? undefined : "1" },
+          t === "GONE"
+            ? undefined
+            : { name: t, exchange: "NYSE", cik: t.startsWith("NOCIK") ? undefined : "1" },
         ),
       save: (row) => Promise.resolve(void rows.set(row.ticker, row)),
     },
@@ -56,6 +58,9 @@ Deno.test("stress reader: eight companies a run, the others wait and come next",
   const names = Array.from({ length: 10 }, (_, i) => `A${i}`);
   const waiting = async () => [...(await t.read(names)).values()].filter((v) => v === "waiting").length;
   assertEquals([await waiting(), await waiting()], [2, 0]);
+  // Names the SEC does not know do not keep the others waiting.
+  const unknown = Array.from({ length: 9 }, (_, i) => `NOCIK${i}`);
+  assertEquals(typeof (await setup().read([...unknown, "AAA"])).get("AAA"), "object");
 });
 
 Deno.test("stress reader: no figures is not the same as not read", async () => {
