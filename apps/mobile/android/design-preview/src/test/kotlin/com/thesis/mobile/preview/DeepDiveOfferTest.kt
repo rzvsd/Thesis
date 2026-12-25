@@ -6,12 +6,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferNotice
+import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
@@ -67,7 +69,35 @@ class DeepDiveOfferTest {
         assertEquals(0, bought)
     }
 
-    private companion object {
+    @Test
+    fun theLightsSayHowManyTestsFailAndTheTermsOpen() {
+        offer = DeepDiveOffer("MSFT", OfferStep.ForSale, PRICE)
+        var preview by mutableStateOf<OfferPreview?>(null)
+        rule.setContent {
+            ThesisTheme(mode = ThemeMode.Light, reduceMotion = true) {
+                DeepDiveOfferScreen(offer, onBuy = { bought++ }, onCheckAgain = { checked++ }, preview = preview)
+            }
+        }
+        rule.onNodeWithText(DeepDiveOfferCopy.SALES).assertDoesNotExist()
+        rule.onNodeWithText(DeepDiveOfferCopy.buy(PRICE)).assertHasClickAction()
+        preview = MICROSOFT
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Four warning lights, 1 on").assertExists()
+        rule.onNodeWithText("One of four warning lights is on.\nWhich one?").assertExists()
+        rule.onNodeWithText("$40 of every $100").assertExists()
+        preview = MICROSOFT.copy(failed = 3, profitPer100 = -12, salesBefore = null, salesBeforeYears = null)
+        rule.waitForIdle()
+        rule.onNodeWithText("Three of four warning lights are on.\nWhich ones?").assertExists()
+        rule.onNodeWithText("$12 on every $100").assertExists()
+        rule.onNodeWithText(DeepDiveOfferCopy.TERMS_TITLE).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(DeepDiveOfferCopy.terms("MSFT").first()).assertExists()
+    }
+
+    companion object {
         const val PRICE = "€9.99"
+
+        /** Microsoft's own numbers for the year to June 2026, as the server answers them. */
+        val MICROSOFT = OfferPreview("MSFT", "Microsoft", 1, 0, "USD", 331_839_000_000.0, 40, 91_154_000_000.0, 10)
     }
 }

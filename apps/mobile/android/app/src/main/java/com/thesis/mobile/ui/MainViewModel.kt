@@ -1148,10 +1148,22 @@ class MainViewModel(
     private fun offerDeepDive(ticker: String, justPaid: Boolean) {
         publish(state.copy(isDeepDiveRunning = false, jobStatus = null, deepDiveOffer = DeepDiveOffer(ticker)))
         trackEvent("deep_dive_offered", mapOf("ticker" to ticker))
+        loadOfferPreview(ticker)
         if (justPaid) {
             showOffer(DeepDiveOffer(ticker, OfferStep.Unconfirmed))
         } else {
             onRefreshDeepDiveOffer(ticker)
+        }
+    }
+
+    /** The offer sells without it too, so a failure says nothing. */
+    private fun loadOfferPreview(ticker: String) {
+        if (state.deepDiveOfferPreview?.ticker == ticker) return
+        viewModelScope.launch {
+            runAuthorizedWithRefresh {
+                val preview = client.getDeepDiveOfferPreview(state.apiBaseUrl, requireTokens().accessToken, ticker)
+                if (state.deepDiveOffer?.ticker == ticker) publish(state.copy(deepDiveOfferPreview = preview))
+            }
         }
     }
 
