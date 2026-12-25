@@ -8,5 +8,4 @@
     <color name="thesis_bg_paper">#FFF5F1E8</color>
     <!-- The window background follows the app's default theme, which stays Dark until PR-3 (spec Q2). -->
     <color name="thesis_background">@color/thesis_bg_ink</color>
-    <color name="ic_launcher_background">#FF0A0A0A</color>
 </resources>

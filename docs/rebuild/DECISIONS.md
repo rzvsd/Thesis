@@ -247,3 +247,15 @@ one-minute story of the same content.** Razvan chose it from mock-ups ("Start im
   interest, premiums or another total worth 5% or more of that, only the `Revenues` tag counts. Without it, `sales` is null.
 - The quarters are kept inside `company_sec.key_numbers` (no migration). Older copies are read once more when they are due.
   The filing sweep reads the numbers of at most eight companies per call, to stay under the processor limit.
+
+## D10 The seal and the plasma globe (owner, 2026-12-25)
+
+**Pick: the gold seal is the Thesis icon, and a golden plasma globe shows while a Deep Dive is being made.** Razvan chose
+both from mock-ups ("Yes, build it").
+
+- Every icon file is drawn by `apps/mobile/android/branding/scripts/generate_seal_icons.py`; the app draws the same seal
+  in `ui/screens/ThesisSeal.kt`.
+- The globe (`ui/screens/PlasmaGlobe.kt`, its movement in `ui/globe/PlasmaField.kt`) says nothing about how far a build is:
+  the stages under it do, from the server's status only.
+- A build can be ready in 8 seconds. So a finished one keeps its screen for about two seconds, and the globe is seen
+  becoming the seal before the report opens (`GlobeTokens.SEAL_SHOWN`).
