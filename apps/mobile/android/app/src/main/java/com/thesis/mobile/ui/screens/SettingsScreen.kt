@@ -184,7 +184,8 @@ fun SettingsScreen(
                         sub = AccountCopy.NOTIFICATIONS_MASTER_SUB,
                     )
                 }
-                notificationPreferences.filterNot { it.type in AccountCopy.NOT_SENT }.forEach { preference ->
+                // A kind turned off from an old alert keeps its switch, so it can be turned on again.
+                notificationPreferences.filterNot { it.enabled && it.type in AccountCopy.NOT_SENT }.forEach { preference ->
                     row {
                         val quiet = preference.quietUntil?.let { quietUntilLabel(it, fmt, now = clock.instant(), zone = clock.zone) }
                         ToggleRow(

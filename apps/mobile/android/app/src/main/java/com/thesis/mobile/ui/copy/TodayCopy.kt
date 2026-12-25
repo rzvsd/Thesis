@@ -75,8 +75,8 @@ object TodayCopy {
     fun namesHeadline(total: Int, monitored: Int, changed: Int, review: Int, intact: Int): String = when {
         total == 0 -> "You don’t follow any companies yet"
         // [changed] counts changes of the thesis only, while the rows below also show score moves.
-        changed > 0 && total == 1 -> "The thesis of your one company changed since your last visit"
-        changed > 0 -> "The thesis of ${of(changed, total).replaceFirstChar { it.lowercase() }} changed since your last visit"
+        changed > 0 && total == 1 -> "The story of your one company changed since your last visit"
+        changed > 0 -> "The story of ${of(changed, total).replaceFirstChar { it.lowercase() }} changed since your last visit"
         review > 0 && total == 1 -> "Your one company needs another look"
         review > 0 -> "${of(review, total)} ${if (review == 1) "needs" else "need"} another look"
         monitored == 0 -> "Thesis has not checked your companies yet"
@@ -295,7 +295,7 @@ object TodayCopy {
 
     /**
      * The lede of the week, built from facts: "Market pressure rose 6 points; 2 of your companies have a new Deep
-     * Dive; 1 thesis changed; 5 alerts." Parts with no data are left out; [stateChanges] null means the history is not
+     * Dive; 1 story changed; 5 alerts." Parts with no data are left out; [stateChanges] null means the history is not
      * available. The count is of Deep Dives written this week (the monitor snapshot's report time), not of what the
      * companies published.
      */
@@ -318,9 +318,9 @@ object TodayCopy {
         }
         if (stateChanges != null && total > 0) {
             parts += when (stateChanges) {
-                0 -> "no thesis changed"
-                1 -> "1 thesis changed"
-                else -> "${num(stateChanges)} theses changed"
+                0 -> "no story changed"
+                1 -> "1 story changed"
+                else -> "${num(stateChanges)} stories changed"
             }
         }
         parts += Fmt.count(alerts, "alert", "alerts")
@@ -329,7 +329,7 @@ object TodayCopy {
 
     const val KPI_MACRO = "${Words.MARKET_PRESSURE} now"
     const val KPI_FILINGS = "New Deep Dives"
-    const val KPI_STATE_CHANGES = "Theses that changed"
+    const val KPI_STATE_CHANGES = "Stories that changed"
     const val KPI_ALERTS = "Alerts"
     fun amongNames(total: Int): String = "among your ${Fmt.count(total, "company", "companies")}"
     const val LAST_7_DAYS = "last 7 days"
@@ -347,14 +347,14 @@ object TodayCopy {
     fun stateChangesHeadline(n: Int?, sinceDay: String? = null): String {
         val span = sinceDay?.let { since(it) } ?: "this week"
         return when (n) {
-            null -> "There is nothing earlier to compare your theses with yet"
-            0 -> "No thesis changed $span"
-            1 -> "1 thesis changed $span"
-            else -> "${num(n)} theses changed $span"
+            null -> "There is nothing earlier to compare with yet"
+            0 -> "No story changed $span"
+            1 -> "1 story changed $span"
+            else -> "${num(n)} stories changed $span"
         }
     }
 
-    /** The number of theses that changed, before this phone has an earlier reading to compare with. */
+    /** The number of stories that changed, before this phone has an earlier reading to compare with. */
     const val NO_EARLIER_READING = "nothing earlier to compare with"
 
     const val ALERTS_KICKER = "${Words.ALERTS} by kind"

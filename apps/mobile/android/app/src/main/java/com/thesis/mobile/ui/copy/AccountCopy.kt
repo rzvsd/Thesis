@@ -207,11 +207,12 @@ object AccountCopy {
     }
 
     /**
-     * Kinds the server lists but sends to nobody today, so their switches are not shown: the first two go to the old Free
-     * plan, which has no members since the app became free (`_lib/store/access.ts`), and the daily job hands the third no
-     * events. Take a kind out of here when the server sends it.
+     * Kinds the server lists but sends to nobody today, so their switches are not shown: the first goes to the old Free
+     * plan, which has no members since the app became free (`_lib/store/access.ts`), and the daily job hands the second no
+     * events. Take a kind out of here when the server sends it. "earnings_preview" stays: it is sent when the page for a
+     * results day could not be made (`fallback_user_ids`).
      */
-    val NOT_SENT: Set<String> = setOf("market_pulse_ready", "earnings_preview", "cross_name_propagation")
+    val NOT_SENT: Set<String> = setOf("market_pulse_ready", "cross_name_propagation")
 
     /** What the switch of a kind of alert sends, in one line; null for a kind this version does not know. */
     fun notificationFamilyHow(type: String): String? = when (type) {

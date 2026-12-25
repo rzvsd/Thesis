@@ -59,7 +59,7 @@ class AccountRulesTest {
         assertEquals(types.size, types.map(AccountCopy::notificationFamily).distinct().size)
         assertTrue(types.all { AccountCopy.notificationFamilyHow(it) != null })
         // Switches of kinds the server sends to nobody are not offered.
-        assertEquals(setOf("market_pulse_ready", "earnings_preview", "cross_name_propagation"), AccountCopy.NOT_SENT)
+        assertEquals(setOf("market_pulse_ready", "cross_name_propagation"), AccountCopy.NOT_SENT)
         assertTrue(types.containsAll(AccountCopy.NOT_SENT))
     }
 

@@ -94,14 +94,14 @@ class StressWarRoomSearchModelTest {
         assertEquals(rows.getValue("KO").evidence.isNotEmpty(), stressRowHasDetail(rows.getValue("KO")))
         // The By name headline is a result: how many companies show stress.
         assertEquals(ResearchCopy.byNameHeadline(2), ResearchCopy.byNameHeadline(rows.values.count { stressRowBadge(it) != null }))
-        assertEquals("2 companies show stress", ResearchCopy.byNameHeadline(2))
+        assertEquals("2 companies show clear stress", ResearchCopy.byNameHeadline(2))
         assertEquals("1 source", ResearchCopy.sourcesCount(1))
     }
 
     @Test
     fun aTestWithoutAScoreNeverSaysThatNothingWouldHappen() {
-        assertEquals("No result for this company yet", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 0))
-        assertEquals("No result for these companies yet", ResearchCopy.resultsHeadline(null, impacted = 0, total = 3, scored = 0))
+        assertEquals("No result for this company", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 0))
+        assertEquals("No result for these companies", ResearchCopy.resultsHeadline(null, impacted = 0, total = 3, scored = 0))
         assertEquals("No clear effect on the company found", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 1))
         assertEquals("This could hit NVDA the hardest", ResearchCopy.resultsHeadline("NVDA", impacted = 2, total = 3, scored = 3))
     }
@@ -138,6 +138,9 @@ class StressWarRoomSearchModelTest {
         assertTrue(warRoomClosed(room.copy(status = "closed")))
         // A scheduled phase is not written yet.
         assertEquals(2, phasesWritten(listOf(phase("pre", "complete"), phase("live", "in_progress"), phase("post", "scheduled"))))
+        assertEquals("2 parts written so far", ResearchCopy.phasesHeadline(2, 3, closed = false))
+        assertEquals("2 of 3 parts were written", ResearchCopy.phasesHeadline(2, 3, closed = true))
+        assertEquals("All three parts are in", ResearchCopy.phasesHeadline(3, 3, closed = true))
     }
 
     @Test

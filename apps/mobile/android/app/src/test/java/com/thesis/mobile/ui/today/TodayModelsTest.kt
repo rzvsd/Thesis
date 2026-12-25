@@ -49,7 +49,7 @@ class TodayModelsTest {
         val s = HomeNames.summary(watchlist, snaps, deltas, setOf("aapl"), clock, fmt)
         assertEquals(listOf("NVDA", "JPM", "MSFT", "XOM", "AAPL"), s.rows.map { it.ticker })
         assertEquals(2, s.more)
-        assertEquals("The thesis of 1 of your companies changed since your last visit", s.headline)
+        assertEquals("The story of 1 of your companies changed since your last visit", s.headline)
 
         val jpm = s.rows[1]
         assertEquals("Holds up → Needs a look, today", jpm.line2)
@@ -187,7 +187,7 @@ class TodayModelsTest {
         assertEquals("Thesis", d.topAlertLabel)
         // The phone's readings cover the whole week: no "since".
         assertNull(d.stateChangesSince)
-        assertEquals("Market pressure rose 6 points; 1 of your companies has a new Deep Dive; 1 thesis changed; 3 alerts.", d.lede)
+        assertEquals("Market pressure rose 6 points; 1 of your companies has a new Deep Dive; 1 story changed; 3 alerts.", d.lede)
         assertFalse(d.isEmpty)
     }
 
@@ -211,7 +211,7 @@ class TodayModelsTest {
         assertNull(d.topAlertLabel)
         assertEquals("4 alerts this week", TodayCopy.alertsHeadline(d.alertsTotal, d.topAlertLabel))
         assertEquals("Sat 21 Nov", d.stateChangesSince)
-        assertEquals("1 thesis changed since Sat 21 Nov", TodayCopy.stateChangesHeadline(d.stateChanges?.size, d.stateChangesSince))
+        assertEquals("1 story changed since Sat 21 Nov", TodayCopy.stateChangesHeadline(d.stateChanges?.size, d.stateChangesSince))
     }
 
     @Test
@@ -232,15 +232,15 @@ class TodayModelsTest {
         assertEquals("0 alerts.", TodayCopy.digestLede(null, 0, null, 0, 0))
         assertEquals("Market pressure stayed the same; no new Deep Dives on your companies; 0 alerts.", TodayCopy.digestLede(0.2, 0, null, 0, 4))
         assertEquals(
-            "Market pressure fell 3 points; 2 of your companies have a new Deep Dive; no thesis changed; 1 alert.",
+            "Market pressure fell 3 points; 2 of your companies have a new Deep Dive; no story changed; 1 alert.",
             TodayCopy.digestLede(-3.0, 2, 0, 1, 4),
         )
         assertEquals(
-            "1 of your companies has a new Deep Dive; 1 thesis changed; 2 alerts.",
+            "1 of your companies has a new Deep Dive; 1 story changed; 2 alerts.",
             TodayCopy.digestLede(null, 1, 1, 2, 4),
         )
         // Numerals in every generated headline (house style).
-        assertEquals("1 thesis changed this week", TodayCopy.stateChangesHeadline(1))
+        assertEquals("1 story changed this week", TodayCopy.stateChangesHeadline(1))
         assertEquals("1 of your companies has a new Deep Dive", TodayCopy.filingsHeadline(1))
     }
 

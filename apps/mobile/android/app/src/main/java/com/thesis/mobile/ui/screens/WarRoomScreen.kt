@@ -275,7 +275,7 @@ private fun WarRoomBody(
     Spacer(Modifier.height(ThesisSpace.sectionGapReading))
     SectionHeader(
         kicker = ResearchCopy.PHASES_KICKER,
-        headline = ResearchCopy.phasesHeadline(phasesWritten(phases), closed && phasesWritten(phases) >= WarRoomStep.entries.size),
+        headline = ResearchCopy.phasesHeadline(phasesWritten(phases), WarRoomStep.entries.size, closed),
     )
     Spacer(Modifier.height(ThesisSpace.m))
     if (phases.isEmpty()) {

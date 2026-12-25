@@ -143,7 +143,7 @@ object ResearchCopy {
     fun compareRun(ticker: String, older: String, newer: String): String = "What changed for $ticker, $older to $newer"
 
     const val WHY_PULSE = "This is market news, not a Deep Dive"
-    const val WHY_OTHER_COMPANY = "Another company. Pick the same one."
+    const val WHY_OTHER_COMPANY = "Another company. Pick two of the same company."
     const val WHY_NOT_LIKE = "One is on a full year, the other on a quarter"
     /**
      * The pick covers the same period as the first one. Worded on the period, not the company's report: until the list
@@ -297,7 +297,7 @@ object ResearchCopy {
     const val NOT_REPORTED_MEANS =
         "${Words.NOT_REPORTED}: we did not find this number, or the numbers behind it, in the company’s own report."
     /** Under the table: what its last column is. */
-    const val MEDIAN_MEANS = "Median: the middle one of these companies."
+    const val MEDIAN_MEANS = "Median: the middle value. Half of these companies are above it, half below."
 
     /** Under a table wider than the phone: which columns are past the edge. */
     fun swipeFor(hidden: List<String>): String? = when (hidden.size) {
@@ -425,8 +425,10 @@ object ResearchCopy {
     const val STEP_POST = "After"
     fun updated(ago: String): String = "Updated ${keepTogether(ago)}"
     const val PHASES_KICKER = "Step by step"
-    fun phasesHeadline(written: Int, complete: Boolean): String = when {
-        complete -> "All three parts are in"
+    fun phasesHeadline(written: Int, total: Int, closed: Boolean): String = when {
+        closed && written >= total -> "All three parts are in"
+        // Closed: nothing more is coming.
+        closed -> "$written of $total parts were written"
         written <= 0 -> "Nothing written yet"
         else -> "${Fmt.count(written, "part", "parts")} written so far"
     }
@@ -473,7 +475,7 @@ object ResearchCopy {
     const val RESULTS_KICKER = "Result"
     /** [scored]: how many companies have a score at all. Without one there is no result, which is not "no effect". */
     fun resultsHeadline(topTicker: String?, impacted: Int, total: Int, scored: Int): String = when {
-        scored == 0 -> if (total == 1) "No result for this company yet" else "No result for these companies yet"
+        scored == 0 -> if (total == 1) "No result for this company" else "No result for these companies"
         impacted == 0 || topTicker == null ->
             if (total == 1) "No clear effect on the company found" else "No clear effect on these companies found"
         total == 1 -> "This could hit $topTicker"
@@ -482,7 +484,7 @@ object ResearchCopy {
     const val NO_RUN = "No result yet."
     const val NO_RUN_HOW = "Pick an event above, then start the test."
     const val RUN_FAILED = "The test didn’t finish"
-    const val KPI_AFFECTED = "Companies hit"
+    const val KPI_AFFECTED = "Touched at least a little"
     fun ofTotal(n: Int, total: Int): String = "${Fmt.number(n.toLong())} of ${Fmt.number(total.toLong())}"
     const val KPI_CRITICAL = "Hit very hard"
     const val STRESS_SCALE = "From 0 to 100: how hard this could hit the company. Lower is better."
@@ -490,9 +492,9 @@ object ResearchCopy {
     const val BY_NAME = "Company by company"
     /** How many companies show some or high stress. The test looks at their numbers, not at a thesis. */
     fun byNameHeadline(stressed: Int): String = when (stressed) {
-        0 -> "No company shows much stress"
-        1 -> "1 company shows stress"
-        else -> "${companies(stressed)} show stress"
+        0 -> "No company shows clear stress"
+        1 -> "1 company shows clear stress"
+        else -> "${companies(stressed)} show clear stress"
     }
     /** A row's evidence count: "1 source", "2 sources". */
     fun sourcesCount(n: Int): String = Fmt.count(n, "source", "sources")

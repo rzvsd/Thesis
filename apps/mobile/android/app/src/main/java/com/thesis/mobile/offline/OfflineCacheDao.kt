@@ -94,13 +94,20 @@ interface OfflineCacheDao {
     @Query("SELECT * FROM monitor_snapshot_history WHERE ticker = :ticker ORDER BY takenAtMs DESC LIMIT :limit")
     suspend fun getSnapshotHistory(ticker: String, limit: Int): List<MonitorSnapshotHistoryEntity>
 
+    // Both skip the server's placeholder of a company without a Deep Dive, the same rule as `isReading` (NameReading.kt):
+    // compared with a placeholder, a real change after it would be lost.
     @Query(
         "SELECT * FROM monitor_snapshot_history WHERE ticker = :ticker AND takenAtMs <= :atOrBeforeMs " +
+            "AND (LOWER(TRIM(state)) != 'unresolved' OR (TRIM(IFNULL(reportId, '')) != '' AND score > 0)) " +
             "ORDER BY takenAtMs DESC LIMIT 1"
     )
     suspend fun getSnapshotAtOrBefore(ticker: String, atOrBeforeMs: Long): MonitorSnapshotHistoryEntity?
 
-    @Query("SELECT * FROM monitor_snapshot_history WHERE ticker = :ticker ORDER BY takenAtMs ASC LIMIT 1")
+    @Query(
+        "SELECT * FROM monitor_snapshot_history WHERE ticker = :ticker " +
+            "AND (LOWER(TRIM(state)) != 'unresolved' OR (TRIM(IFNULL(reportId, '')) != '' AND score > 0)) " +
+            "ORDER BY takenAtMs ASC LIMIT 1"
+    )
     suspend fun getOldestSnapshot(ticker: String): MonitorSnapshotHistoryEntity?
 
     @Query("DELETE FROM monitor_snapshot_history WHERE takenAtMs < :olderThanMs")
