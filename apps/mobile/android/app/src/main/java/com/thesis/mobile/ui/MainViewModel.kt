@@ -1167,6 +1167,8 @@ class MainViewModel(
             } catch (_: Exception) {
                 DeepDiveOffer(ticker, OfferStep.Unavailable, notice = OfferNotice.Offline)
             }
+            // A payment found after a new install is followed from here on too.
+            if (offer?.step == OfferStep.Pending || offer?.step == OfferStep.Unconfirmed) keepPurchaseWaiting(true)
             if (offer == null) startPaidDeepDive(ticker) else showOffer(offer)
         }
     }
