@@ -73,7 +73,7 @@ class ResearchToolsRenders {
         var choice by remember { mutableStateOf(first) }
         DcfScreen(
             ticker = ticker, company = F.dcf(ticker), choice = choice, onChoice = { choice = it },
-            onOtherCompany = {}, onRetry = {}, onBack = {},
+            onOtherCompany = {}, onCompare = {}, onRetry = {}, onBack = {},
         )
     }
 

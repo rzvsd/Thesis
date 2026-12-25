@@ -67,7 +67,7 @@ import com.thesis.mobile.ui.theme.Tone
 
 /*
  * War Room (DESIGN-DIRECTION 5.19): an earnings event read in three steps. Header on paper (a utility screen opened
- * often, so no hero band): eyebrow "Earnings · AAPL", the event title, a Pre-open · Live · After close stepper with
+ * often, so no hero band): eyebrow "New results · AAPL", the event title, a Before · Live · After stepper with
  * the live mark on Live only, "Updated 12 min ago", the summary as a lede. Phases follow as collapsible cards (the
  * current one open), each with its status badge in a wrapping row, a relative time and its highlights as plain
  * paragraphs. Related names are chips into Name; "Open the Deep Dive" opens the report the room reads against.
@@ -135,7 +135,7 @@ private fun stepLabel(step: WarRoomStep): String = when (step) {
 }
 
 /**
- * The War Room. Draws its own top bar ("War Room", subtitle the ticker); the shell gives it none (HANDOFF-E).
+ * Results day. Draws its own top bar (its name, subtitle the ticker); the shell gives it none (HANDOFF-E).
  * Pull-to-refresh is on except while Live, when the shell refreshes every 60 s. A failed refresh keeps the room on
  * screen under a banner. [onOpenName] opens a related ticker's Name page (while it is null the related tickers show
  * as plain text, not as buttons that do nothing) and [onOpenReport] the Deep Dive the room reads against. With [onBack] null (the shell's own bar still showing, until WP-INT wires it) there is no back
@@ -183,7 +183,7 @@ fun WarRoomScreen(
             ) {
                 when {
                     warRoom == null && (isLoading || (refreshing && errorMessage == null)) -> WarRoomSkeleton()
-                    // No room: the state's own sentence is the message, under the bar's "War Room" (no header
+                    // No room: the state's own sentence is the message, under the bar's title (no header
                     // repeating it, V3).
                     warRoom == null && !errorMessage.isNullOrBlank() -> {
                         ErrorState(

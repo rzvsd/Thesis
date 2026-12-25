@@ -165,7 +165,9 @@ class ReportRenders {
 
     @Test fun compareChoose() { renderScreen("report-compare-choose") { Compare(CompareStep.Choose) } }
 
-    @Test fun compareNames() { renderScreen("report-compare-names") { Compare(CompareStep.Names) } }
+    @Test fun compareChoose360() { renderScreen("report-compare-choose-360", widthDp = 360, glow = false) { Compare(CompareStep.Choose) } }
+
+    @Test fun compareChooseFont20() { renderScreen("report-compare-choose-font20", widthDp = 360, fontScale = 2.0f, glow = false) { Compare(CompareStep.Choose) } }
 
     @Test fun compareReports() { renderScreen("report-compare-reports") { Compare(CompareStep.Reports) } }
 

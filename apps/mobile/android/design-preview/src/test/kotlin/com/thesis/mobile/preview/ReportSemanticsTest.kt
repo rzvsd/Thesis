@@ -40,6 +40,7 @@ import com.thesis.mobile.preview.fixtures.StandInReportPage
 import com.thesis.mobile.ui.components.DockDetent
 import com.thesis.mobile.ui.components.NoteSaveState
 import com.thesis.mobile.ui.copy.ReportCopy
+import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.platform.HapticKind
 import com.thesis.mobile.ui.platform.PreviewHaptics
 import com.thesis.mobile.ui.screens.DeepDiveLoadingScreen
@@ -155,26 +156,27 @@ class ReportSemanticsTest {
         rule.assertAllLaidOutTargetsAtLeast()
     }
 
+    /** Compare companies leaves for the page every way in opens, with this company; What changed stays in the panel. */
     @Test
-    fun comparePickerRowsAreCheckboxes() {
+    fun compareOffersTwoChoices() {
         var compared: List<String>? = null
+        var step by mutableStateOf(CompareStep.Choose)
         set {
             Column {
                 ReportCompareContent(
-                    ticker = "AAPL", step = CompareStep.Names, onStep = {},
-                    otherNames = otherNamesFor("AAPL", ReportFixtures.watchlist),
+                    ticker = "AAPL", step = step, onStep = { step = it },
                     earlierReports = earlierReportsFor("rep-aapl-2025", "AAPL", ReportFixtures.history),
                     onCompareNames = { compared = it }, onCompareReport = {},
                 )
             }
         }
-        rule.onNodeWithText(ReportCopy.PICK_A_NAME).assertIsNotEnabled()
-        rule.onNodeWithText("MSFT").assertRole(Role.Checkbox).assertIsOff().performClick()
-        rule.onNodeWithText("MSFT").assertIsOn()
-        rule.onNodeWithText("NVDA").performClick()
-        rule.onNodeWithText(ReportCopy.compareNamesAction(3)).assertIsEnabled().performClick()
-        assertEquals(listOf("AAPL", "MSFT", "NVDA"), compared)
+        rule.onNodeWithText(ResearchCopy.WHAT_CHANGED_LINE, substring = true).assertExists()
+        rule.onNodeWithText(ResearchCopy.COMPARE_THESE).performClick()
+        assertEquals(listOf("AAPL"), compared)
+        assertEquals("no picker of its own", CompareStep.Choose, step)
         rule.assertAllLaidOutTargetsAtLeast()
+        rule.onNodeWithText(ResearchCopy.COMPARE_ACTION).performClick()
+        assertEquals(CompareStep.Reports, step)
     }
 
     @Test
@@ -201,7 +203,7 @@ class ReportSemanticsTest {
 
     @Test
     fun compareStepsHaveAWayBackToTheChoice() {
-        var step by mutableStateOf(CompareStep.Names)
+        var step by mutableStateOf(CompareStep.Reports)
         set {
             Column {
                 ReportCompareContent(

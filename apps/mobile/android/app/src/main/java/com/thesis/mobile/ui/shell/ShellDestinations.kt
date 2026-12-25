@@ -754,7 +754,7 @@ private fun ShellContentScope.DeepDiveScreenFor(
             watchlist = state.watchlist,
             reportHistory = state.reportHistory,
             notesTrail = symbol?.let { state.notesTrails[it] }.orEmpty(),
-            onCompareNames = { tickers -> actions.onOpenCompareNames(tickers.take(COMPARE_NAMES_MAX)) },
+            onCompareNames = ::openCompare,
             onCompareReports = actions::onOpenCompareReports
         )
     )

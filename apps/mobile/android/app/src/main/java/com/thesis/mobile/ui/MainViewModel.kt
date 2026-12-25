@@ -3663,8 +3663,8 @@ class MainViewModel(
                 .forEach { (symbol, read) ->
                     val (facts, error) = read
                     if (facts != null) companies[symbol] = facts
-                    // A name with a report keeps it: only its figures are missing.
-                    if (error != null && summaries[symbol] == null) errors[symbol] = error
+                    // With or without a report: no figures because they could not be read is a failed load.
+                    if (error != null) errors[symbol] = error
                 }
             if (state.compareNames?.tickers != symbols) return@launch
             publish(

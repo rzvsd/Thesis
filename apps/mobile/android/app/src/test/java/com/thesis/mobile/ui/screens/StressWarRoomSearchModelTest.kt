@@ -2,6 +2,7 @@ package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.ReportSearchHit
+import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.ScenarioStressImpactView
 import com.thesis.mobile.model.ScenarioStressRouteView
 import com.thesis.mobile.model.ScenarioStressRunHeaderView
@@ -93,8 +94,22 @@ class StressWarRoomSearchModelTest {
         assertEquals(rows.getValue("KO").evidence.isNotEmpty(), stressRowHasDetail(rows.getValue("KO")))
         // The By name headline is a result: how many names could see their thesis break.
         assertEquals(ResearchCopy.byNameHeadline(2), ResearchCopy.byNameHeadline(rows.values.count { stressRowBadge(it) != null }))
-        assertEquals("2 names could see their thesis break", ResearchCopy.byNameHeadline(2))
+        assertEquals("The thesis of 2 companies could break", ResearchCopy.byNameHeadline(2))
         assertEquals("1 source", ResearchCopy.sourcesCount(1))
+    }
+
+    @Test
+    fun aPageAboutOneCompanyNeverShowsAResultOfOthers() {
+        val all = listOf("MSFT", "NVDA", "KO", "AAPL")
+        val ofAll = run.copy(run = run.run.copy(totalNames = all.size))
+        assertEquals("every company it read is in it", all, testedCompanies(ofAll))
+        assertNull("some it read are not in it", testedCompanies(run.copy(run = run.run.copy(totalNames = all.size + 1))))
+        assertFalse(runBelongs(ofAll, listOf("AAPL"), openedRunId = null))
+        assertTrue("an alert opened this very result", runBelongs(ofAll, listOf("AAPL"), openedRunId = run.run.scenarioRunId))
+        assertTrue("several companies: it shows, with their names over it", runBelongs(ofAll, listOf("AAPL", "KO"), openedRunId = null))
+        val ofOne = ofAll.copy(setup = ScenarioStressSetup(size = null, companies = listOf("AAPL")))
+        assertTrue(runBelongs(ofOne, listOf("aapl"), openedRunId = null))
+        assertFalse(runBelongs(ofOne, listOf("MSFT"), openedRunId = null))
     }
 
     private fun phase(p: String, status: String? = null, reportId: String? = null) =

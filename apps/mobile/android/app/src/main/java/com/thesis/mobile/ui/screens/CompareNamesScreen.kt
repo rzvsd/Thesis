@@ -73,15 +73,15 @@ private const val LARGE_FONT_SCALE = 1.3f
 // ---- Screen
 
 /**
- * Compare names (DESIGN-DIRECTION 5.26), the primary compare: 2 to 5 tickers side by side, from each name's latest
- * report, else from the yearly figures it gave the SEC (never builds). One `CompareTable` with tickers as columns,
- * the subject column (the first ticker) in accent: ticker and fiscal period; the [rows] the person picked; the peer
- * median in the last column. [onCustomize] opens the page that picks companies and rows. A tap on a figure opens its
- * source and picks that row; a tap on a column header then sorts the columns by the picked row, highest first. "Show chart": revenue indexed (first common year = 100) or side by
- * side (small multiples). "Copy as table" puts TSV on the clipboard. A ticker with no report says so in its column
- * and offers "Build report" (never builds silently).
+ * Compare companies (DESIGN-DIRECTION 5.26), the primary compare: 2 to 5 tickers side by side, from each company's
+ * latest Deep Dive, else from the yearly figures it gave the SEC (never builds). One `CompareTable` with tickers as
+ * columns, the subject column (the first ticker) in accent; the [rows] the person picked; the median in the last
+ * column. [onCustomize] opens the page that picks companies and rows. [CompareSortBar] over the table names the number
+ * it is sorted by and changes it; a tap on a column header sorts too, by the row last tapped. A tap on a figure opens
+ * its source. A company whose figures did not load says so in its header, with "Try again" there. "Show chart": sales
+ * indexed (first common year = 100) or side by side. "Copy as table" puts TSV on the clipboard.
  *
- * Draws its own top bar ("Compare" + the tickers); the shell gives it none (HANDOFF-E). Frozen report figures: no
+ * Draws its own top bar (its name and the tickers); the shell gives it none (HANDOFF-E). Frozen report figures: no
  * motion beyond the push.
  */
 @Composable
@@ -113,6 +113,7 @@ fun CompareNamesScreen(
     val collapsed by rememberTopBarCollapsed(scroll)
     val fontScale = LocalDensity.current.fontScale
     var sortMetric by rememberSaveable { mutableStateOf(initialSortMetric) }
+    var highFirst by rememberSaveable { mutableStateOf(true) }
     // The row the next header tap sorts by: the last row whose figure was tapped, else the row the title speaks of.
     var pickedRow by rememberSaveable { mutableStateOf(initialSortMetric) }
     var showChart by rememberSaveable { mutableStateOf(initialShowChart) }
@@ -123,9 +124,12 @@ fun CompareNamesScreen(
     val subject = tickers.firstOrNull().orEmpty()
     val others = tickers.drop(1)
     val base = remember(state, disciplines, fiscalYearEnds) { state?.let { compareNameColumns(it, disciplines, fiscalYearEnds) }.orEmpty() }
-    val columns = remember(base, sortMetric) { sortColumns(base, sortMetric) }
+    val sortable = remember(base, rows) { sortOptions(base, rows) }
+    // A number the person has since left out of the table no longer orders it.
+    val sorted = sortMetric?.takeIf { it in sortable }
+    val columns = remember(base, sorted, highFirst) { sortColumns(base, sorted, highFirst) }
     val leftOut = state?.let(::leftOutNames).orEmpty()
-    val nextSort = pickedRow ?: sortMetricFor(base, rows)
+    val nextSort = pickedRow?.takeIf { it in sortable } ?: sortMetricFor(base, rows)
     val model = remember(columns, rows) { if (columns.isEmpty()) null else compareNamesTable(columns, rows) }
     // No haptic for a copy (4.7 keeps confirm for a saved note, a finished export, a ready Deep Dive): the check is the feedback.
     // Keyed on what was copied: after a re-sort or new data the clipboard holds the old table, so the check goes.
@@ -167,7 +171,7 @@ fun CompareNamesScreen(
             if (tickers.size >= 2) {
                 val headline = if (state?.isLoading == false) compareNamesHeadline(columns, rows) else null
                 ScreenHeader(
-                    eyebrow = ResearchCopy.COMPARE_NAMES_EYEBROW,
+                    eyebrow = ResearchCopy.COMPARE_THESE,
                     title = headline ?: ResearchCopy.compareNamesTitle(subject, others),
                     deck = if (base.any { it.figures != null } && base.filter { it.figures != null }.all { it.fyEnd != null }) {
                         ResearchCopy.COMPARE_NAMES_DECK_YEAR_ENDS
@@ -189,7 +193,7 @@ fun CompareNamesScreen(
             }
             when {
                 state == null || tickers.size < 2 -> EmptyState(
-                    sentence = ResearchCopy.COMPARE_NAMES_TOO_FEW,
+                    sentence = ResearchSetupCopy.PICK_TWO,
                     how = ResearchCopy.COMPARE_NAMES_TOO_FEW_HOW,
                     icon = ThesisIcons.Compare,
                     actionLabel = ResearchCopy.PICK_COMPANIES.takeIf { onCustomize != null },
@@ -198,17 +202,27 @@ fun CompareNamesScreen(
                 state.isLoading -> {
                     SkeletonCard(bodyLines = 6)
                 }
-                (state.error != null || state.errors.isNotEmpty()) && base.none { it.hasReport || it.figures != null } -> ErrorState(
+                base.none { it.figures != null } && (state.error != null || base.all { it.loadFailed }) -> ErrorState(
                     title = KitCopy.couldNotLoad(ResearchCopy.COMPARE_NAMES_FAILED),
                     cause = state.error ?: state.errors.values.first(),
                     onRetry = onRetry,
                 )
                 model != null -> {
+                    CompareSortBar(
+                        metric = sorted,
+                        highFirst = highFirst,
+                        options = sortable,
+                        onSort = { sortMetric = it },
+                        onFlip = { highFirst = !highFirst },
+                    )
+                    Spacer(Modifier.height(ThesisSpace.s))
                     FittedCompareTable(
                         model = model,
                         columnNames = columns.map { it.ticker },
                         deltaName = ResearchCopy.THE_MEDIAN,
-                        onHeaderClick = { sortMetric = nextSort },
+                        onHeaderClick = { c ->
+                            if (columns[c].loadFailed) onRetry() else sortMetric = nextSort
+                        },
                         onCellClick = { r, c ->
                             val metric = shownMetrics(columns, rows)[r]
                             pickedRow = metric
@@ -219,14 +233,8 @@ fun CompareNamesScreen(
                             }
                         },
                     )
-                    Spacer(Modifier.height(ThesisSpace.s))
-                    Text(
-                        sortCaption(sortMetric, nextSort),
-                        style = ThesisType.caption,
-                        color = p.muted,
-                    )
                     if (leftOut.isNotEmpty()) {
-                        Spacer(Modifier.height(ThesisSpace.xs))
+                        Spacer(Modifier.height(ThesisSpace.s))
                         Text(ResearchCopy.namesLeftOut(leftOut, CompareTableModel.MAX_COLUMNS), style = ThesisType.caption, color = p.muted)
                     }
                     // A column header sorts (5.26), so each ticker opens its Name from here (5.25).
@@ -238,18 +246,17 @@ fun CompareNamesScreen(
                         horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (sortMetric != null) TextAction(ResearchCopy.ORIGINAL_ORDER, onClick = { sortMetric = null })
                         TextAction(
                             if (showChart) ResearchCopy.HIDE_CHART else ResearchCopy.SHOW_CHART,
                             onClick = { showChart = !showChart },
                         )
                     }
-                    // The chart sits with the table it charts; the "Build report" rows come after both.
+                    // The chart sits with the table it charts; the Deep Dive rows come after both.
                     if (showChart) {
                         Spacer(Modifier.height(ThesisSpace.m))
                         RevenueChart(state, columns, chartMode, onMode = { chartMode = it })
                     }
-                    // Names whose report did not load: one line with Try again (principle 11: never "No report yet").
+                    // Names whose report did not load: one line with Try again (principle 11).
                     val failed = columns.filter { it.loadFailed }
                     if (failed.isNotEmpty()) {
                         Spacer(Modifier.height(if (showChart) ThesisSpace.sectionGapData else ThesisSpace.m))
@@ -261,7 +268,7 @@ fun CompareNamesScreen(
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
-                    // "Build report" only for a name that has none (compareNamesReportId found no report).
+                    // A Deep Dive is offered only for a company that has none (compareNamesReportId found no report).
                     val missing = columns.filter { !it.hasReport && !it.loadFailed }
                     if (missing.isNotEmpty()) {
                         Spacer(Modifier.height(if (showChart) ThesisSpace.sectionGapData else ThesisSpace.m))
@@ -285,13 +292,13 @@ fun CompareNamesScreen(
     source?.let { info -> SourceSheet(info = info.closingOnOpen { source = null }, onDismissRequest = { source = null }) }
 }
 
-/** "Open a name" and one link per compared ticker, in the table's column order. */
+/** "Open a company" and one link per compared ticker, in the table's column order. */
 @Composable
 private fun NameLinks(columns: List<CompareNameColumn>, onOpenName: (String) -> Unit) =
     TickerLinkLine(columns.map { it.ticker to (it.company ?: it.ticker) }, onOpenName)
 
 /**
- * "Open a name" and one ticker link per name ([tickers]: ticker to the name TalkBack hears, "Open Apple"): the one
+ * "Open a company" and one ticker link per name ([tickers]: ticker to the name TalkBack hears, "Open Apple"): the one
  * line that opens Name for names a screen lists elsewhere (Compare names' table, Scenario Stress's bars).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -320,15 +327,7 @@ internal fun TickerLinkLine(tickers: List<Pair<String, String>>, onOpenName: (St
     }
 }
 
-/** The caption under the table: the sort in force, and what the next header tap will do. */
-internal fun sortCaption(sorted: NameMetric?, picked: NameMetric?): String = when {
-    sorted != null && picked != null && picked != sorted -> ResearchCopy.sortedThenPicked(metricLabel(sorted), metricLabel(picked))
-    sorted != null -> ResearchCopy.sortedBy(metricLabel(sorted))
-    picked != null -> ResearchCopy.pickedRow(metricLabel(picked))
-    else -> ResearchCopy.SORT_HINT
-}
-
-/** "Show chart" (5.26): revenue indexed to the first common fiscal year, or side by side on a shared scale. */
+/** "Show chart" (5.26): sales indexed to the first common fiscal year, or side by side on a shared scale. */
 @Composable
 private fun RevenueChart(state: CompareNamesState, columns: List<CompareNameColumn>, mode: Int, onMode: (Int) -> Unit) {
     val revenue = remember(state, columns) { revenueSeries(state, columns) }

@@ -1,20 +1,20 @@
 package com.thesis.mobile.ui.copy
 
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.ui.format.Fmt
-import kotlin.math.roundToLong
+import kotlin.math.abs
 
 /**
  * Copy of the Research area (WP-E, docs/app-redesign/DESIGN-DIRECTION.md 5.12, 5.17 to 5.20, 5.26, 5.27): the
- * Research root, History, Compare reports, Compare names, Search, War Room and Scenario Stress. Sentence case,
+ * Research root, All Deep Dives, What changed, Compare companies, Search, Results day and Stress test. Sentence case,
  * product vocabulary, typographic quotes and apostrophes (U+2018, U+2019, U+201C, U+201D), no em dash. Section
  * headlines are sentences built from data; the static ones are the fallbacks for when there is no data (rubric C1).
  */
 object ResearchCopy {
     // ---- Shared
 
-    const val DEEP_DIVE = "Deep Dive"
-    const val PULSE = "Pulse"
-    const val COMPARE = "Compare"
+    const val DEEP_DIVE = Words.DEEP_DIVE
+    const val PULSE = TodayPageCopy.MARKETS
     const val COPY_TABLE = "Copy as table"
     const val COPIED = "Copied"
     const val SHOW_ALL = "Show all"
@@ -23,28 +23,37 @@ object ResearchCopy {
     const val TODAY = "Today"
     const val YESTERDAY = "Yesterday"
 
-    /** "Deep Dive · FY2025", or "Deep Dive" while the filing is not known. */
+    /** "Deep Dive · FY2025", or "Deep Dive" while the period is not known. */
     fun deepDiveLine(period: String?): String = if (period.isNullOrBlank()) DEEP_DIVE else "$DEEP_DIVE · $period"
 
-    /** "8 names". */
-    fun names(n: Int): String = Fmt.count(n, "name", "names")
+    /** "8 companies". */
+    fun companies(n: Int): String = Fmt.count(n, "company", "companies")
+
+    /** The row that leads to Compare from a page about one or more companies. */
+    /** The bar's title: the page says the whole name under it, and a bar has one line. */
+    const val COMPARE = "Compare"
+    const val COMPARE_THESE = Words.COMPARE_COMPANIES
+    const val COMPARE_THESE_CAPTION = "See sales, profit and debt next to other companies"
 
     // ---- Research root (5.12)
 
     const val RESEARCH_TITLE = "Research"
     /** The coverage claim is ProductCopy's, as on onboarding and the empty states (one promise everywhere). */
-    const val RESEARCH_DECK = "Read ${ProductCopy.coverage} from their filings."
-    const val TICKER_LABEL = "Ticker"
-    const val OPEN_REPORT = "Open report"
-    const val BUILD_REPORT = "Build report"
-    const val FIELD_HELPER_EMPTY = "Type a ticker to open its report, or build one from its filings."
+    const val RESEARCH_DECK = "Look closer at ${ProductCopy.coverage}."
+    const val DIVES_KICKER = "Deep Dives"
+    const val DIVES_HEADLINE = "Get to know one company"
+    const val DIVES_DECK = "A Deep Dive is what Thesis writes after reading the company’s own reports."
+    const val TICKER_LABEL = "Company"
+    const val OPEN_REPORT = Words.OPEN_DEEP_DIVE
+    const val BUILD_REPORT = Words.GET_DEEP_DIVE
+    const val FIELD_HELPER_EMPTY = "Type a company’s name or its ticker, such as AAPL."
 
     /** What the field's action will do for [ticker], said before the tap (principle 11). */
     fun fieldHelper(ticker: String, opens: Boolean, openedAgo: String?): String =
         if (opens) {
-            "You read $ticker ${openedAgo?.let(::keepTogether) ?: "before"}. Open report shows it again; nothing is rebuilt."
+            "You read $ticker ${openedAgo?.let(::keepTogether) ?: "before"}. This opens the same Deep Dive again."
         } else {
-            "Builds $ticker from its latest 10-K and 10-Q at the SEC, or joins a build already running."
+            "Thesis reads the latest yearly report (10-K) and quarterly report (10-Q) of $ticker, then writes."
         }
 
     /** The typed ticker is no listed company's (T-06): nothing to build, and a pointer to what will work. */
@@ -55,26 +64,24 @@ object ResearchCopy {
             "No NYSE or Nasdaq company has the ticker $ticker. Check the spelling, or type the company’s name."
         }
 
-    const val RECENT_KICKER = "Recent reports"
-    const val RECENT_DECK = "Reports you have opened, newest first."
-    const val SEE_ALL = "See all"
-    const val RECENT_EMPTY = "Reports you open will appear here."
-    const val RECENT_EMPTY_HOW = "Type a ticker above to read the company’s latest filings."
+    const val RECENT_KICKER = "Opened recently"
+    const val RECENT_EMPTY = "The Deep Dives you open will appear here."
+    const val RECENT_EMPTY_HOW = "Type a company above to get your first one."
 
     /**
-     * The Recent reports headline: a result, not a label. [openedThisWeek] counts Deep Dives only (a Pulse brief is
-     * not a report). Null when there is nothing to report: the section then shows its kicker and empty state only.
+     * The headline over the recent list: a result, not a label. [openedThisWeek] counts Deep Dives only (Morning
+     * markets is not one). Null when there is nothing to say: the section then shows its kicker and empty state only.
      */
     fun recentHeadline(openedThisWeek: Int, lastTicker: String?, lastAgo: String?): String? = when {
-        openedThisWeek >= 2 -> "You opened ${Fmt.count(openedThisWeek, "report", "reports")} this week"
-        lastTicker != null && lastAgo != null -> "$lastTicker was the last report you opened, ${keepTogether(lastAgo)}"
-        lastTicker != null -> "$lastTicker was the last report you opened"
+        openedThisWeek >= 2 -> "You opened ${Fmt.count(openedThisWeek, "Deep Dive", "Deep Dives")} this week"
+        lastTicker != null && lastAgo != null -> "$lastTicker was the last Deep Dive you opened, ${keepTogether(lastAgo)}"
+        lastTicker != null -> "$lastTicker was the last Deep Dive you opened"
         else -> null
     }
 
     fun continueReading(ticker: String): String = "Continue reading $ticker"
-    /** A past Pulse issue left mid-way: "Continue the Pulse of 24 Nov". */
-    fun continuePulse(date: String): String = if (date.isBlank()) "Continue the Pulse" else "Continue the Pulse of $date"
+    /** A past issue of Morning markets left mid-way: "Continue Morning markets of 24 Nov". */
+    fun continuePulse(date: String): String = if (date.isBlank()) "Continue $PULSE" else "Continue $PULSE of $date"
 
     /** "Where you left it, 19 h ago": the time never breaks across lines ("19 / h ago" at 2.0x). */
     fun continueCaption(ago: String): String = "Where you left it, ${keepTogether(ago)}"
@@ -84,122 +91,120 @@ object ResearchCopy {
     const val DISMISS = "Dismiss"
 
     const val TOOLS_KICKER = "Tools"
+    const val TOOLS_HEADLINE = "Try things out yourself"
+    const val TOOL_COMPARE = Words.COMPARE_COMPANIES
+    const val TOOL_COMPARE_CAPTION = "See 2 to ${ResearchSettings.COMPARE_MAX} companies side by side, on the numbers you choose"
+    const val TOOL_STRESS = Words.STRESS_TEST
+    const val TOOL_STRESS_CAPTION = "See how hard a recession or a high oil price could hit a company"
 
-    fun toolsHeadline(namesCount: Int): String =
-        if (namesCount > 0) "Work across your ${names(namesCount)}" else "Work across the companies you follow"
+    const val MARKET_KICKER = "The market"
+    const val MARKET_HEADLINE = "What is going on around your companies"
+    const val TOOL_MACRO = Words.MARKET_PRESSURE
+    const val TOOL_MACRO_CAPTION = "Is the economy calm or tense right now?"
+    const val TOOL_DIGEST = Words.YOUR_WEEK
+    const val TOOL_DIGEST_CAPTION = TodayPageCopy.WEEK_HOW
 
-    const val TOOL_COMPARE = "Compare names"
-    const val TOOL_COMPARE_CAPTION = "Line up to 5 companies on the numbers you pick"
-    const val TOOL_STRESS = "Scenario Stress"
-    const val TOOL_STRESS_CAPTION = "Pick a macro shock and its size, see how it would touch your names"
-    const val TOOL_MACRO = "Macro Stress"
-    const val TOOL_MACRO_CAPTION = "Where the market backdrop stands today"
-    const val TOOL_DIGEST = "Weekly digest"
-    const val TOOL_DIGEST_CAPTION = "What changed across your names this week"
-    const val TOOL_HISTORY = "History"
-    const val TOOL_HISTORY_CAPTION = "Every report you have opened"
+    // ---- All Deep Dives (5.18; "History" in the code). Morning markets is not in this list (owner decision B1).
 
-    // ---- History (5.18)
-
-    const val HISTORY_TITLE = "History"
-    const val HISTORY_DECK = "Reports you have opened, newest first."
-    /** "9 reports · 2 Pulse briefs · latest 2 h ago": a Pulse brief is not a report, so each is counted on its own. */
+    const val HISTORY_TITLE = "All Deep Dives"
+    const val HISTORY_CAPTION = "The full list, with your notes"
+    const val HISTORY_DECK = "Every Deep Dive you have, the last one you opened first."
+    /** "9 Deep Dives · latest 2 h ago". An issue of Morning markets is not a Deep Dive, so it is counted on its own. */
     fun historyMeta(reports: Int, briefs: Int, latestAgo: String?): String =
         listOfNotNull(
-            Fmt.count(reports, "report", "reports").takeIf { reports > 0 || briefs == 0 },
-            Fmt.count(briefs, "Pulse brief", "Pulse briefs").takeIf { briefs > 0 },
+            Fmt.count(reports, "Deep Dive", "Deep Dives").takeIf { reports > 0 || briefs == 0 },
+            Fmt.count(briefs, "$PULSE issue", "$PULSE issues").takeIf { briefs > 0 },
             latestAgo?.let { "latest ${keepTogether(it)}" },
         ).joinToString(" · ")
 
     const val FILTER_ALL = "All"
     const val FILTER_DEEP_DIVES = "Deep Dives"
     const val FILTER_NOTES = "With notes"
-    const val FILTER_FIELD = "Filter by ticker"
-    const val HISTORY_EMPTY = "Reports you open will appear here."
-    const val HISTORY_EMPTY_HOW = "Open a report from Research or from one of your names."
-    const val HISTORY_NO_NOTES = "None of these reports has a note yet."
-    fun historyNoMatch(query: String): String = "Nothing in History matches “$query”."
-    const val HISTORY_REFRESH_FAILED = "History couldn’t refresh. What you see may be out of date."
-    const val PULSE_LINE = "Morning brief before the open"
+    const val FILTER_FIELD = "Find a company"
+    const val HISTORY_EMPTY = "The Deep Dives you open will appear here."
+    const val HISTORY_EMPTY_HOW = "Get one in Research, or on the page of a company."
+    const val HISTORY_NO_NOTES = "You have not written a note on a Deep Dive yet."
+    fun historyNoMatch(query: String): String = "No Deep Dive matches “$query”."
+    const val HISTORY_REFRESH_FAILED = "The list couldn’t refresh. What you see may be out of date."
+    const val HISTORY_LOAD_SUBJECT = "your Deep Dives"
+    /** The day header of a Deep Dive whose date is not readable. */
+    const val HISTORY_NO_DATE = "Date not known"
+    const val PULSE_LINE = "The market news of the morning"
 
-    const val COMPARE_ACTION = "Compare two reports"
+    // ---- What changed (5.17; "Compare reports" in the code): one company's Deep Dive next to an earlier one
+
+    const val WHAT_CHANGED_LINE = "One company, then and now."
+    const val COMPARE_ACTION = Words.WHAT_CHANGED
     const val COMPARE_CANCEL = "Cancel"
-    const val COMPARE_BANNER = "Pick two Deep Dives of one company, from the same kind of filing."
-    const val COMPARE_PICK_TWO = "Pick two reports"
+    const val COMPARE_BANNER = "$WHAT_CHANGED_LINE Pick two Deep Dives of the same company: two on yearly reports, " +
+        "or two on the same quarter."
+    const val COMPARE_PICK_TWO = "Pick two Deep Dives"
     const val COMPARE_PICK_ONE_MORE = "1 of 2 picked"
-    fun compareRun(ticker: String, older: String, newer: String): String = "Compare $ticker $older with $newer"
+    fun compareRun(ticker: String, older: String, newer: String): String = "What changed for $ticker, $older to $newer"
 
-    const val WHY_PULSE = "A Pulse brief has no filing to compare"
-    const val WHY_OTHER_COMPANY = "Another company: Compare names lines up two companies"
-    const val WHY_NOT_LIKE = "Not the same kind of filing as your first pick"
+    const val WHY_PULSE = "This is market news, not a Deep Dive"
+    const val WHY_OTHER_COMPANY = "Another company. To see two companies, use ${Words.COMPARE_COMPANIES}"
+    const val WHY_NOT_LIKE = "One is on a full year, the other on a quarter"
     /**
-     * The pick covers the same period as the first one. Worded on the period, not the filing: until History gets
-     * each report's own filing (HANDOFF-E), the period is the latest annual row the report holds.
+     * The pick covers the same period as the first one. Worded on the period, not the company's report: until the list
+     * knows which one each Deep Dive read (HANDOFF-E), the period is the latest annual row it holds.
      */
     fun whySamePeriod(annual: Boolean): String =
-        if (annual) "Covers the same fiscal year as your first pick" else "Covers the same quarter as your first pick"
-    const val WHY_UNKNOWN_FILING = "Filing not known yet: open this report once"
-    const val WHY_TWO_PICKED = "Two reports picked already"
+        if (annual) "Covers the same year as your first pick" else "Covers the same quarter as your first pick"
+    const val WHY_UNKNOWN_FILING = "Open this Deep Dive once, so Thesis knows its period"
+    const val WHY_TWO_PICKED = "You have picked two already"
 
-    // ---- Compare reports (5.17)
+    fun compareReportsSubtitle(ticker: String, older: String, newer: String): String = "$ticker · $older to $newer"
 
-    fun compareReportsSubtitle(ticker: String, older: String, newer: String): String = "$ticker · $older vs $newer"
-
-    /**
-     * The deck under the result title: what was compared (company, filing kind, when each report was built). The
-     * basis ("FY2025 vs FY2024") is said once, in the table header.
-     */
-    fun compareReportsDeck(company: String, form: String, olderBuilt: String?, newerBuilt: String?): String =
-        if (olderBuilt != null && newerBuilt != null) {
-            "Two reports on $company’s $form filings, built $olderBuilt and $newerBuilt."
-        } else {
-            "Two reports on $company’s $form filings."
-        }
-
-    /**
-     * The key-figure result in words: "Revenue up 6.4%, operating margin up 50 bps"; null when neither is known.
-     * [operatingMarginBps] is the change in basis points between the two margins as shown.
-     */
-    fun compareReportsHeadline(revenueChangePct: Double?, operatingMarginBps: Double?): String? {
-        val revenue = revenueChangePct?.let {
-            when {
-                kotlin.math.abs(it) < 0.05 -> "revenue flat"
-                it > 0 -> "revenue up ${Fmt.pct(kotlin.math.abs(it), dp = 1)}"
-                else -> "revenue down ${Fmt.pct(kotlin.math.abs(it), dp = 1)}"
-            }
-        }
-        val margin = operatingMarginBps?.let {
-            val n = kotlin.math.abs(it).roundToLong()
-            when {
-                n == 0L -> "operating margin flat"
-                it > 0 -> "operating margin up ${Fmt.number(n)} bps"
-                else -> "operating margin down ${Fmt.number(n)} bps"
-            }
-        }
-        return listOfNotNull(revenue, margin).joinToString(", ").ifBlank { null }?.replaceFirstChar { it.uppercase() }
+    /** The deck under the result title: what is compared, and when each Deep Dive was written. */
+    fun compareReportsDeck(company: String, annual: Boolean, olderBuilt: String?, newerBuilt: String?): String {
+        val kind = if (annual) "yearly reports" else "quarterly reports"
+        val written = if (olderBuilt != null && newerBuilt != null) ", written $olderBuilt and $newerBuilt" else ""
+        return "$WHAT_CHANGED_LINE Two Deep Dives on the $kind of $company$written."
     }
-    /** "FY2025 vs FY2024: revenue up 6.4%, operating margin up 50 bps": the result with its basis first. */
+
+    /**
+     * The key-figure result in words: "Sales up 6.4%, operating margin up 0.5 points"; null when neither is known.
+     * [operatingMarginPoints] is the change in points between the two margins as shown.
+     */
+    fun compareReportsHeadline(revenueChangePct: Double?, operatingMarginPoints: Double?): String? {
+        val sales = revenueChangePct?.let {
+            when {
+                abs(it) < 0.05 -> "sales flat"
+                it > 0 -> "sales up ${Fmt.pct(abs(it), dp = 1)}"
+                else -> "sales down ${Fmt.pct(abs(it), dp = 1)}"
+            }
+        }
+        val margin = operatingMarginPoints?.let {
+            when {
+                abs(it) < 0.05 -> "operating margin flat"
+                it > 0 -> "operating margin up ${Fmt.number(abs(it), 1)} points"
+                else -> "operating margin down ${Fmt.number(abs(it), 1)} points"
+            }
+        }
+        return listOfNotNull(sales, margin).joinToString(", ").ifBlank { null }?.replaceFirstChar { it.uppercase() }
+    }
+    /** "FY2025 vs FY2024: sales up 6.4%, operating margin up 0.5 points": the result with its basis first. */
     fun withBasis(newer: String, older: String, result: String): String =
         "$newer vs $older: ${result.replaceFirstChar { it.lowercase() }}"
     fun basis(newer: String, older: String, sameQuarter: Boolean): String =
         if (sameQuarter) "$newer vs $older, same quarter" else "$newer vs $older"
     const val KEY_FIGURES_KICKER = "Key figures"
-    const val KEY_FIGURES_FALLBACK = "The figures each report was built on"
-    const val VERDICTS_KICKER = "Verdicts"
-    const val VERDICTS_HEADLINE = "What each report concluded"
-    const val NO_VERDICT = "This report has no one-line verdict."
+    const val KEY_FIGURES_FALLBACK = "The company’s numbers, then and now"
+    const val VERDICTS_KICKER = "In one sentence"
+    const val VERDICTS_HEADLINE = "What each Deep Dive said"
+    const val NO_VERDICT = "This Deep Dive has no one-sentence summary."
     const val NOTES_KICKER = "Your notes"
     fun notesHeadline(count: Int): String =
-        if (count == 0) "No notes on these two reports yet" else "${Fmt.count(count, "note", "notes")} on these two reports"
-    const val NO_NOTE = "No note on this report."
-    const val OPEN_THIS_REPORT = "Open report"
-    const val COMPARE_REPORTS_FAILED = "these two reports"
-    const val NOT_LIKE_FOR_LIKE = "These two reports cover different kinds of filings."
-    const val NOT_LIKE_FOR_LIKE_HOW = "Compare a 10-K with a 10-K, or the same quarter a year apart."
-    const val SAME_FILING = "These two reports read the same filing."
-    const val SAME_FILING_HOW = "Pick a report on an earlier year to see what changed."
-    const val OTHER_COMPANIES = "These reports are on different companies."
-    const val OTHER_COMPANIES_HOW = "Compare names lines up two or more companies on the same figures."
+        if (count == 0) "No notes on these two Deep Dives yet" else "${Fmt.count(count, "note", "notes")} on these two Deep Dives"
+    const val OPEN_THIS_REPORT = Words.OPEN_DEEP_DIVE
+    const val COMPARE_REPORTS_FAILED = "these two Deep Dives"
+    const val NOT_LIKE_FOR_LIKE = "One of these Deep Dives is on a full year, the other on a quarter."
+    const val NOT_LIKE_FOR_LIKE_HOW = "Pick two on yearly reports, or two on the same quarter a year apart."
+    const val SAME_FILING = "Both Deep Dives read the same report, so nothing changed."
+    const val SAME_FILING_HOW = "Pick one on an earlier year to see what changed."
+    const val OTHER_COMPANIES = "These Deep Dives are on different companies."
+    const val OTHER_COMPANIES_HOW = "To see two or more companies side by side, use ${Words.COMPARE_COMPANIES}."
     const val CHANGE = "Change"
     const val CHANGE_UNIT = "Change unit"
     const val YOUR_NOTE = "Your note"
@@ -212,16 +217,15 @@ object ResearchCopy {
     const val UNIT_USD = "USD"
     const val UNIT_MILLIONS = "millions"
     const val UNIT_PCT = "%"
-    const val UNIT_BPS = "bps"
+    const val UNIT_POINTS = "points"
 
-    /** "Revenue (USD bn)". */
+    /** "Sales (USD bn)". */
     fun withUnit(name: String, unit: String): String = "$name ($unit)"
 
-    // ---- Compare names (5.26)
+    // ---- Compare companies (5.26; "Compare names" in the code)
 
-    const val COMPARE_NAMES_EYEBROW = "Compare names"
-    /** The caption over the ticker links under the table (5.25: every visible ticker opens its Name). */
-    const val OPEN_A_NAME = "Open a name"
+    /** The caption over the ticker links under the table (5.25: every visible ticker opens its page). */
+    const val OPEN_A_NAME = "Open a company"
     fun openNameDescription(name: String): String = "Open $name"
     fun compareNamesSubtitle(subject: String, others: List<String>): String =
         if (others.isEmpty()) subject else "$subject with ${others.joinToString(", ")}"
@@ -232,14 +236,13 @@ object ResearchCopy {
     }
     /** Until each column carries its fiscal year-end (HANDOFF-E), the deck does not claim the columns name it. */
     const val COMPARE_NAMES_DECK =
-        "Each company’s latest annual figures, from its own annual filing. Fiscal years can end in different months."
+        "The numbers of each company’s latest yearly report. A company’s year can end in any month."
     const val COMPARE_NAMES_DECK_YEAR_ENDS =
-        "Each company’s latest annual figures, from its own annual filing. Year-ends differ, so every column names its own."
-    const val COMPARE_NAMES_TOO_FEW = "Pick at least two names to compare."
-    const val COMPARE_NAMES_TOO_FEW_HOW = "Pick the companies, then the numbers to compare them on."
-    const val PICK_COMPANIES = "Pick companies"
-    const val COMPARE_NAMES_FAILED = "these names"
-    /** A compared name's column whose report exists but did not load. */
+        "The numbers of each company’s latest yearly report. Over each column you see the month that year ended."
+    const val COMPARE_NAMES_TOO_FEW_HOW = "Then choose the numbers you want to see."
+    const val PICK_COMPANIES = "Choose companies"
+    const val COMPARE_NAMES_FAILED = "these companies"
+    /** The header of a company whose figures did not load, over the way to load them again. */
     const val COLUMN_LOAD_FAILED = "Couldn’t load"
 
     /** "Couldn’t load the figures of MSFT." / "Couldn’t load the figures of MSFT and NVDA." */
@@ -249,16 +252,23 @@ object ResearchCopy {
         } else {
             "Couldn’t load the figures of ${tickers.dropLast(1).joinToString(", ")} and ${tickers.last()}."
         }
-    const val NO_REPORT_YET = "No report yet"
-    const val NO_ANNUAL_FIGURES = "No annual figures"
 
-    /** A column's filing line in "Copy as table": "Annual filing · built 24 Nov" (the report's date; no filed date yet). */
-    fun formBuilt(form: String, built: String): String = "$form · built $built"
+    // The sort control over the table.
+    fun sortBy(what: String): String = "Sort by: $what"
+    const val SORT_TITLE = "Sort by"
+    const val SORT_YOUR_ORDER = "Your order"
+    const val SORT_HIGH_FIRST = "Highest first"
+    const val SORT_LOW_FIRST = "Lowest first"
+    /** What a tap on the direction does, for a screen reader. */
+    fun sortFlip(highFirst: Boolean): String = if (highFirst) "Show the lowest first" else "Show the highest first"
 
-    /** A value-discipline cell: "4 of 6" signals met. */
+    /** A column's filing line in "Copy as table": "Yearly report · Deep Dive of 24 Nov". */
+    fun formBuilt(form: String, built: String): String = "$form · $DEEP_DIVE of $built"
+
+    /** A value-checks cell: 4 of 6 checks pass. */
     fun signalsMet(met: Int, available: Int): String = "${Fmt.number(met.toLong())} of ${Fmt.number(available.toLong())}"
 
-    /** The peer median of signals met, in the cells' unit: "4 of 6", "3.5 of 6". */
+    /** The median of the checks that pass, in the cells' unit: "4 of 6", "3.5 of 6". */
     fun signalsMetMedian(met: Double, available: Int): String {
         val dp = if (met == kotlin.math.floor(met)) 0 else 1
         return "${Fmt.number(met, dp)} of ${Fmt.number(available.toLong())}"
@@ -272,11 +282,11 @@ object ResearchCopy {
         else -> null
     }
 
-    /** "MSFT has the widest operating margin of the three": [n] counts the names that have the figure. */
-    fun widestMarginHeadline(ticker: String, n: Int): String? = ofThe(n)?.let { "$ticker has the widest operating margin $it" }
+    /** "MSFT has the highest operating margin of the three": [n] counts the companies that have the figure. */
+    fun widestMarginHeadline(ticker: String, n: Int): String? = ofThe(n)?.let { "$ticker has the highest operating margin $it" }
 
-    /** "AAPL is the largest by revenue of the three". */
-    fun largestRevenueHeadline(ticker: String, n: Int): String? = ofThe(n)?.let { "$ticker is the largest by revenue $it" }
+    /** "AAPL has the most sales of the three". */
+    fun largestRevenueHeadline(ticker: String, n: Int): String? = ofThe(n)?.let { "$ticker has the most sales $it" }
 
     /** Under a table wider than the phone: which columns are past the edge. */
     fun swipeFor(hidden: List<String>): String? = when (hidden.size) {
@@ -286,127 +296,106 @@ object ResearchCopy {
     }
     const val THE_MEDIAN = "the median"
     const val THE_CHANGE = "the change"
-    fun buildReportFor(ticker: String): String = "Build report for $ticker"
-    const val NO_REPORT_CAPTION = "Its figures here come straight from the SEC. A Deep Dive adds the full story."
-    const val OPEN_FILING = "Open the annual filing at the SEC"
-    const val METRIC = "Metric"
+    fun buildReportFor(ticker: String): String = "Get a Deep Dive on $ticker"
+    const val NO_REPORT_CAPTION = "It tells the story behind the numbers."
+    const val OPEN_FILING = "Open the yearly report at the SEC"
+    const val METRIC = "Number"
     const val PERIOD = "Period"
-    const val FILING = "Filing"
-    const val LATEST_FY = "Latest FY"
+    const val FILING = "Report"
+    const val LATEST_FY = "Latest year"
     const val MEDIAN = "Median"
     /** The zero gridline of a money axis: "$0", not "$0.00". */
     const val ZERO_DOLLARS = "\$0"
-    /** Names past the table's [max] columns: "Not in the table: AMZN. It holds 4 names at a time." */
-    fun namesLeftOut(names: List<String>, max: Int): String =
-        "Not in the table: ${names.joinToString(", ")}. It holds ${Fmt.number(max.toLong())} names at a time."
-    const val ROW_REVENUE = "Revenue"
-    const val ROW_GROWTH = "Revenue growth, YoY"
-    const val ROW_GROSS = "Gross margin"
-    const val ROW_OPERATING = "Operating margin"
-    const val ROW_FCF = "FCF margin"
-    /**
-     * Signed (negative is net debt), named as Name's years table names it, so a figure reads the same on Name and in
-     * both compare tables.
-     */
+    /** Companies past the table's [max] columns: "Not in the table: AMZN. It fits 5 companies at a time." */
+    fun namesLeftOut(tickers: List<String>, max: Int): String =
+        "Not in the table: ${tickers.joinToString(", ")}. It fits ${companies(max)} at a time."
+
+    // The same labels as the company page, so a number has one name in the whole app.
+    const val ROW_REVENUE = NamesCopy.LABEL_REVENUE
+    const val ROW_GROWTH = NamesCopy.LABEL_GROWTH
+    const val ROW_GROSS = NamesCopy.LABEL_GROSS
+    const val ROW_OPERATING = NamesCopy.LABEL_OPERATING
+    const val ROW_FCF = NamesCopy.LABEL_FCF
+    /** Signed: negative is net debt. */
     const val ROW_NET_CASH = NamesCopy.LABEL_NET_CASH_SIGNED
-    const val ROW_SHARES = "Share count, YoY"
-    const val ROW_SHARES_CHANGE = "Share count change, YoY"
-    const val ROW_DISCIPLINE_SIGNALS = "Value discipline, signals met"
-    const val ROW_FCF_FULL = "Free cash flow"
-    const val ROW_SHARES_FULL = "Shares outstanding"
-    const val ROW_DISCIPLINE = "Value discipline"
-    const val ROW_EPS = "EPS, derived"
-    const val ROW_EPS_SHORT = "EPS"
-    const val ROW_NET_INCOME = "Net profit"
-    const val ROW_NET_MARGIN = "Net margin"
+    const val ROW_SHARES = NamesCopy.LABEL_SHARES
+    const val ROW_DISCIPLINE_SIGNALS = "Value checks that pass"
+    const val ROW_FCF_FULL = NamesCopy.LABEL_FCF_ABS
+    const val ROW_SHARES_FULL = NamesCopy.LABEL_SHARES_ABS
+    const val ROW_DISCIPLINE = "Value checks"
+    const val ROW_EPS = "Profit per share"
+    const val ROW_NET_INCOME = NamesCopy.LABEL_NET_INCOME
+    const val ROW_NET_MARGIN = "Profit margin"
     const val ROW_CASH = "Cash"
     const val ROW_DEBT = "Debt"
-
-    // Compare reports' and Compare names' row labels: the conventional short forms of a filings table, so the label
-    // column leaves room for both years and the change on a 412 dp phone. The source sheet and the spoken row keep
-    // the meaning. "YoY" goes in the row's unit (CompareRow.unit), which the table joins to the label with a
-    // non-breaking space ("Growth, YoY" never leaves "YoY" alone on a line); spoken and copied text keep a plain one.
-    const val ROW_GROWTH_SHORT = "Growth"
-    const val ROW_FCF_SHORT = "FCF"
-    const val ROW_SHARES_SHORT = "Shares"
-    const val UNIT_YOY = "YoY"
     const val UP = "Up"
     const val DOWN = "Down"
     const val CHANGED = "Changed"
-    const val COMPARE_REPORTS_EYEBROW = "Compare reports"
-    fun sortedBy(metric: String): String = "Columns sorted by ${metric.replaceFirstChar { it.lowercase() }}, highest first."
-
-    /** Sorted by one row, another row picked: what the next header tap will do. */
-    fun sortedThenPicked(sorted: String, picked: String): String =
-        "Columns sorted by ${sorted.replaceFirstChar { it.lowercase() }}. Tap a column header to sort by ${picked.replaceFirstChar { it.lowercase() }}."
-
-    /** A row picked, nothing sorted yet. */
-    fun pickedRow(metric: String): String =
-        "Tap a column header to sort by ${metric.replaceFirstChar { it.lowercase() }}, or a figure to pick another row."
-    const val SORT_HINT = "Tap a figure to choose a row, then a column header to sort by it."
-    const val ORIGINAL_ORDER = "Original order"
     const val SHOW_CHART = "Show chart"
     const val HIDE_CHART = "Hide chart"
-    const val CHART_INDEXED = "Indexed"
-    const val CHART_SIDE_BY_SIDE = "Side by side"
+    const val CHART_INDEXED = "Growth"
+    const val CHART_SIDE_BY_SIDE = "Amounts"
     /** [firstYear] is the first fiscal year every line has (the index base). */
     fun chartTitle(leader: String?, firstYear: Int?): String =
-        if (leader != null && firstYear != null) "$leader grew revenue the most since fiscal $firstYear" else "Revenue over the years"
-    const val CHART_INDEXED_SUB = "Revenue, fiscal years, first common year = 100"
-    const val CHART_SIDE_SUB = "Revenue, fiscal years, shared scale"
-    const val CHART_SOURCE = "Income statements in each company’s annual filing."
+        if (leader != null && firstYear != null) "$leader grew its sales the most since fiscal $firstYear" else "Sales over the years"
+    const val CHART_INDEXED_SUB = "Sales by fiscal year. Every line starts at 100, so you see who grew faster"
+    const val CHART_SIDE_SUB = "Sales by fiscal year, all on the same scale"
+    const val CHART_SOURCE = "The yearly reports of each company."
 
-    const val DEF_REVENUE = "Total revenue for the fiscal year, as reported in the income statement."
-    const val DEF_GROWTH = "Revenue for the year against the year before."
-    const val DEF_GROSS = "Gross profit as a share of revenue."
-    const val DEF_OPERATING = "Operating income as a share of revenue."
-    const val DEF_FCF = "Free cash flow as a share of revenue."
-    const val DEF_NET_CASH = "Cash, equivalents and marketable securities minus total debt at the fiscal year-end. Negative means net debt."
-    const val DEF_SHARES = "Shares outstanding at the year-end against the year before. Falling means buybacks."
+    const val DEF_REVENUE = "Everything the company sold in the year."
+    const val DEF_GROWTH = "How much sales changed in a year."
+    const val DEF_GROSS = "What is left of sales after the cost of making the products, as a share of sales."
+    const val DEF_OPERATING = "What is left of sales after the costs of running the business, as a share of sales."
+    const val DEF_FCF = "The cash left after bills and investments, as a share of sales."
+    const val DEF_NET_CASH = "Cash and securities minus all debt, at the end of the fiscal year. Below zero means more debt than cash."
+    const val DEF_SHARES = "How much the number of shares changed in a year. Fewer shares means each one owns a bigger part of the company."
     const val DEF_DISCIPLINE =
-        "How many of the report’s value-discipline signals are met, out of those available. It describes the evidence; it is not a rating."
-    const val DERIVE_GROWTH = "Revenue ÷ prior-year revenue − 1"
-    const val DERIVE_GROWTH_QUARTER = "Revenue ÷ revenue of the same quarter a year earlier − 1"
-    const val DERIVE_EPS = "Net income ÷ shares outstanding"
-    const val DEF_REVENUE_PERIOD = "Total revenue for the period, as reported in the income statement."
-    const val DEF_GROWTH_QUARTER = "Revenue for the quarter against the same quarter a year earlier."
-    const val DEF_FCF_AMOUNT = "Free cash flow for the period: cash from operations less capital expenditure."
-    const val DEF_NET_CASH_PERIOD = "Cash, equivalents and marketable securities minus total debt at the period end. Negative means net debt."
-    const val DEF_SHARES_OUTSTANDING = "Shares outstanding at the period end."
-    const val DEF_EPS = "Earnings per share worked out from the filing: net income over shares outstanding at the period end. It can differ from the diluted EPS the company reports."
-    const val DEF_NET_INCOME = "What is left of revenue after every cost, interest and tax."
-    const val DEF_NET_MARGIN = "Net profit as a share of revenue."
-    const val DEF_CASH = "Cash, equivalents and marketable securities at the fiscal year-end."
-    const val DEF_DEBT = "What the company has borrowed, short and long term, at the fiscal year-end."
-    const val DERIVE_NET_MARGIN = "Net profit ÷ revenue"
-    const val DERIVE_FCF = "Free cash flow ÷ revenue"
-    const val DERIVE_NET_CASH = "Cash and equivalents − total debt"
-    const val DERIVE_SHARES = "Shares outstanding ÷ prior-year shares − 1"
-    const val DERIVE_DISCIPLINE = "Signals met ÷ signals available"
+        "How many of the Deep Dive’s value checks pass, out of those it could do. It describes the numbers; it is not a rating."
+    const val DERIVE_GROWTH = "Sales ÷ sales of the year before − 1"
+    const val DERIVE_GROWTH_QUARTER = "Sales ÷ sales of the same quarter a year earlier − 1"
+    const val DERIVE_EPS = "Profit ÷ shares outstanding"
+    const val DEF_REVENUE_PERIOD = "Everything the company sold in this period."
+    const val DEF_GROWTH_QUARTER = "Sales of the quarter against the same quarter a year earlier."
+    const val DEF_FCF_AMOUNT = "The cash left in the period after bills and investments."
+    const val DEF_NET_CASH_PERIOD = "Cash and securities minus all debt, at the end of the period. Below zero means more debt than cash."
+    const val DEF_SHARES_OUTSTANDING = "How many shares there were at the end of the period."
+    const val DEF_EPS = "Profit divided by the number of shares at the end of the period. The company’s own figure can differ a little."
+    const val DEF_NET_INCOME = "What is left of sales after every cost, interest and tax."
+    const val DEF_NET_MARGIN = "Profit as a share of sales."
+    const val DEF_CASH = "Cash and securities at the end of the fiscal year."
+    const val DEF_DEBT = "What the company has borrowed, short and long term, at the end of the fiscal year."
+    const val DERIVE_NET_MARGIN = "Profit ÷ sales"
+    const val DERIVE_FCF = "Free cash flow ÷ sales"
+    const val DERIVE_NET_CASH = "Cash and securities − total debt"
+    const val DERIVE_SHARES = "Shares outstanding ÷ shares of the year before − 1"
+    const val DERIVE_DISCIPLINE = "Checks that pass ÷ checks that could be done"
     const val FORM_10K = "10-K"
     const val FORM_10Q = "10-Q"
     /**
-     * The filing when the payload does not name its form: a summary carries none, and a 20-F or 40-F filer's annual
-     * report is not a 10-K (2.4), so no form is claimed until the filing-form field lands (HANDOFF-D, deferred).
+     * The company's report, without its form when the payload does not name one: a summary carries none, and a 20-F or
+     * 40-F filer's yearly report is not a 10-K (2.4).
      */
-    const val FORM_ANNUAL = "Annual filing"
-    const val FORM_QUARTERLY = "Quarterly filing"
+    const val FORM_ANNUAL = "Yearly report"
+    const val FORM_QUARTERLY = "Quarterly report"
+    fun reportKind(annual: Boolean): String = if (annual) FORM_ANNUAL else FORM_QUARTERLY
+    /** "Yearly report (10-K)". */
+    fun reportKind(annual: Boolean, form: String): String = "${reportKind(annual)} ($form)"
 
     // ---- Search (5.27)
 
     const val SEARCH_TITLE = "Search"
     const val SEARCH_LABEL = "Search"
-    const val SEARCH_PLACEHOLDER = "Ticker, company or a word from your notes"
-    const val GROUP_NAMES = "Your names"
-    const val GROUP_COMPANIES = "Companies"
-    const val GROUP_REPORTS = "Reports"
+    const val SEARCH_PLACEHOLDER = "A company, or a word from your notes"
+    const val GROUP_NAMES = "Your companies"
+    const val GROUP_COMPANIES = "Other companies"
+    const val GROUP_REPORTS = "Deep Dives"
     const val GROUP_NOTES = "Notes"
     const val RECENT_SEARCHES = "Recent searches"
-    const val SEARCH_START = "Search your names, companies, reports and notes."
-    const val SEARCH_START_HOW = "Tickers and companies come from the SEC list; reports and notes stay on this phone."
+    const val SEARCH_START = "Find any US company, your Deep Dives and your notes."
+    const val SEARCH_START_HOW = "Type a name such as Apple, or a ticker such as AAPL."
     fun searchNoMatch(query: String): String = "Nothing matches “$query”."
-    const val SEARCH_NO_MATCH_HOW = "Try a ticker, such as AAPL, or a word from one of your notes."
-    const val IN_YOUR_NAMES = "In your names"
+    const val SEARCH_NO_MATCH_HOW = "Try a company’s name, a ticker such as AAPL, or a word from one of your notes."
+    const val IN_YOUR_NAMES = "You follow it"
     const val SEARCHING = "Searching companies"
     const val CLEAR_SEARCH = "Clear search"
     const val CLEAR_RECENT = "Clear"
@@ -415,32 +404,31 @@ object ResearchCopy {
     const val EXCERPT_CLIPPED = "… "
     fun showAll(n: Int): String = "Show all ${Fmt.number(n.toLong())}"
 
-    // ---- War Room (5.19)
+    // ---- Results day (5.19; "War Room" in the code)
 
-    const val WAR_ROOM_TITLE = "War Room"
-    fun warRoomEyebrow(ticker: String?): String = if (ticker.isNullOrBlank()) "Earnings" else "Earnings · $ticker"
-    const val WAR_ROOM_FALLBACK_TITLE = "Earnings room"
-    const val STEP_PRE = "Pre-open"
+    const val WAR_ROOM_TITLE = Words.RESULTS_DAY
+    fun warRoomEyebrow(ticker: String?): String = if (ticker.isNullOrBlank()) "New results" else "New results · $ticker"
+    const val WAR_ROOM_FALLBACK_TITLE = "The company’s new results"
+    const val STEP_PRE = "Before"
     const val STEP_LIVE = "Live"
-    const val STEP_POST = "After close"
+    const val STEP_POST = "After"
     fun updated(ago: String): String = "Updated ${keepTogether(ago)}"
-    const val PHASES_KICKER = "The room"
+    const val PHASES_KICKER = "Step by step"
     fun phasesHeadline(written: Int, complete: Boolean): String = when {
-        complete -> "All three phases are in"
+        complete -> "All three parts are in"
         written <= 0 -> "Nothing written yet"
-        else -> "${Fmt.count(written, "phase", "phases")} written so far"
+        else -> "${Fmt.count(written, "part", "parts")} written so far"
     }
-    const val PHASES_EMPTY = "The room fills in as the event moves from pre-open to after close."
-    const val SHOW_PHASE = "Show phase"
-    const val HIDE_PHASE = "Hide phase"
+    const val PHASES_EMPTY = "This page fills in before, during and after the results."
     const val RELATED_KICKER = "Related"
-    fun relatedHeadline(n: Int): String = "${Fmt.count(n, "name", "names")} tied to this event"
-    const val OPEN_DEEP_DIVE = "Open the Deep Dive"
-    const val OPEN_DEEP_DIVE_CAPTION = "The report this room reads against"
-    const val WAR_ROOM_EMPTY = "No War Room is open."
-    const val WAR_ROOM_EMPTY_HOW = "A War Room opens around a name’s earnings. Inbox tells you when one starts."
-    const val WAR_ROOM_FAILED = "the War Room"
-    const val WAR_ROOM_REFRESH_FAILED = "The War Room couldn’t refresh. What you see may be out of date."
+    fun relatedHeadline(n: Int): String =
+        if (n == 1) "1 company these results also say something about" else "${companies(n)} these results also say something about"
+    const val OPEN_DEEP_DIVE = Words.OPEN_DEEP_DIVE
+    const val OPEN_DEEP_DIVE_CAPTION = "What Thesis wrote about this company"
+    const val WAR_ROOM_EMPTY = "No company has a results day right now."
+    const val WAR_ROOM_EMPTY_HOW = "This page opens when one of your companies publishes its results. ${Words.ALERTS} tells you when."
+    const val WAR_ROOM_FAILED = "the results"
+    const val WAR_ROOM_REFRESH_FAILED = "This page couldn’t refresh. What you see may be out of date."
     const val PHASE_COMPLETE = "Complete"
     const val PHASE_IN_PROGRESS = "In progress"
     const val PHASE_SCHEDULED = "Scheduled"
@@ -452,73 +440,74 @@ object ResearchCopy {
     const val EXPANDED = "Expanded"
     const val COLLAPSED = "Collapsed"
 
-    // ---- Scenario Stress (5.20)
+    // ---- Stress test (5.20; "Scenario Stress" in the code)
 
-    const val STRESS_TITLE = "Scenario Stress"
-    fun stressDeck(namesCount: Int): String =
-        if (namesCount > 0) {
-            "Pick a macro shock, set its size and see how it would touch ${names(namesCount)}."
-        } else {
-            "Follow a few names, or pick companies, to see how a macro shock would touch them."
-        }
-    const val SCENARIOS_KICKER = "Scenarios"
-    fun scenariosHeadline(n: Int): String = "${Fmt.count(n, "scenario", "scenarios")} ready to run"
-    const val SCENARIOS_FAILED = "the scenarios"
-    const val NO_SCENARIOS = "No scenarios are available right now."
-    const val NO_SCENARIOS_HOW = "They come back once the scenario library is published again."
-    const val PICK_SCENARIO = "Pick a scenario to run"
+    const val STRESS_TITLE = Words.STRESS_TEST
+    /** Names the company when there is one ("AAPL"), else how many are tested. */
+    fun stressDeck(companies: List<String>): String = when (companies.size) {
+        0 -> "Choose a company, then pick something that could happen in the economy."
+        1 -> "Pick something that could happen in the economy, and see how hard it could hit ${companies.single()}."
+        else -> "Pick something that could happen in the economy, and see how hard it could hit ${companies(companies.size)}."
+    }
+    const val SCENARIOS_KICKER = "What could happen"
+    fun scenariosHeadline(n: Int): String = "Pick one of ${Fmt.count(n, "event", "events")}"
+    const val SCENARIOS_FAILED = "the events"
+    const val NO_SCENARIOS = "There is nothing to test right now."
+    const val NO_SCENARIOS_HOW = "The list of events is empty. Try again later."
+    const val PICK_SCENARIO = "Pick an event to test"
     const val SELECTED_SCENARIO = "Selected"
-    fun runLabel(title: String, namesCount: Int): String = "Run ‘$title’ on ${names(namesCount)}"
-    const val RUN_NEEDS_NAMES = "Pick at least one company to run a scenario."
-    const val RESULTS_KICKER = "Results"
+    fun runLabel(title: String, companies: List<String>): String =
+        "Test ‘$title’ on ${companies.singleOrNull() ?: companies(companies.size)}"
+    const val RUN_NEEDS_NAMES = "Choose at least one company to test."
+    const val RESULTS_KICKER = "Result"
     fun resultsHeadline(topTicker: String?, impacted: Int, total: Int): String = when {
-        impacted == 0 || topTicker == null -> "None of your names is under stress in this scenario"
-        total == 1 -> "$topTicker is under stress in this scenario"
-        else -> "$topTicker is the most exposed of your names"
+        impacted == 0 || topTicker == null ->
+            if (total == 1) "This would not touch the company" else "This would touch none of these companies"
+        total == 1 -> "This would hit $topTicker"
+        else -> "This would hit $topTicker the hardest"
     }
-    const val NO_RUN = "No run yet."
-    const val NO_RUN_HOW = "Pick a scenario above and run it on your names."
-    const val RUN_FAILED = "The run didn’t finish"
-    const val KPI_AFFECTED = "Names affected"
+    const val NO_RUN = "No result yet."
+    const val NO_RUN_HOW = "Pick an event above, then start the test."
+    const val RUN_FAILED = "The test didn’t finish"
+    const val KPI_AFFECTED = "Companies hit"
     fun ofTotal(n: Int, total: Int): String = "${Fmt.number(n.toLong())} of ${Fmt.number(total.toLong())}"
-    const val KPI_CRITICAL = "Critical"
-    const val STRESS_SCALE = "Stress score 0 to 100, higher is more exposed"
-    fun stressSource(asOf: String): String = "Scenario Stress run · as of $asOf"
-    const val BY_NAME = "By name"
-    /** The By name result: how many names could see their thesis break (likely or possible). */
+    const val KPI_CRITICAL = "Hit very hard"
+    const val STRESS_SCALE = "From 0 to 100: how hard this could hit the company. Lower is better."
+    fun stressSource(asOf: String): String = "Stress test of $asOf"
+    const val BY_NAME = "Company by company"
+    /** How many companies could see their thesis break (likely or possible). */
     fun byNameHeadline(breaks: Int): String = when (breaks) {
-        0 -> "No thesis looks likely to break in this scenario"
-        1 -> "1 name could see its thesis break"
-        else -> "${Fmt.number(breaks.toLong())} names could see their thesis break"
+        0 -> "No thesis looks likely to break"
+        1 -> "The thesis of 1 company could break"
+        else -> "The thesis of ${companies(breaks)} could break"
     }
-    /** A By name row's evidence count: "1 source", "2 sources". */
+    /** A row's evidence count: "1 source", "2 sources". */
     fun sourcesCount(n: Int): String = Fmt.count(n, "source", "sources")
     fun openName(ticker: String): String = "Open $ticker"
-    const val NO_EVIDENCE = "No linked evidence for this name."
-    const val GUARDRAILS_KICKER = "Guardrails"
-    fun guardrailsHeadline(n: Int): String = "${Fmt.count(n, "line", "lines")} worth watching after this run"
-    const val BREAK_LIKELY = "Break likely"
-    const val BREAK_POSSIBLE = "Break possible"
-    const val BREAK_UNLIKELY = "Break unlikely"
-    const val TABLE_TICKER = "Name"
-    const val TABLE_SCORE = "Stress score (0 to 100)"
-    const val TABLE_IMPACT = "Impact"
-    const val TABLE_BREAK = "Thesis break"
-    const val STRESS_CHART_TITLE = "Stress score by name"
-    const val RUN_DEGRADED = "Part of this run used incomplete data. Treat the lower scores with care."
-    const val RUN_STALE = "This run didn’t finish. You are looking at the previous one."
-    const val EVIDENCE = "Evidence"
+    const val NO_EVIDENCE = "No linked sources for this company."
+    const val GUARDRAILS_KICKER = Words.WARNING_LINES
+    fun guardrailsHeadline(n: Int): String = "${Fmt.count(n, "thing", "things")} worth watching after this test"
+    const val BREAK_LIKELY = "Likely to break"
+    const val BREAK_POSSIBLE = "Could break"
+    const val BREAK_UNLIKELY = "Unlikely to break"
+    const val TABLE_TICKER = "Company"
+    const val TABLE_SCORE = "Stress score (0 to 100, lower is better)"
+    const val TABLE_IMPACT = "How hard"
+    const val TABLE_BREAK = "Thesis"
+    const val STRESS_CHART_TITLE = "Stress score"
+    const val RUN_DEGRADED = "Some numbers were missing for this test. Read the low scores with care."
+    const val RUN_STALE = "This test didn’t finish. You are looking at the previous one."
+    const val EVIDENCE = "Source"
     fun impactWord(raw: String?): String = when (raw?.trim()?.lowercase()) {
-        "critical" -> "Critical"
-        "high" -> "High stress"
-        "elevated" -> "Elevated"
-        "watch" -> "Watch"
+        "critical" -> KPI_CRITICAL
+        "high" -> "Hit hard"
+        "elevated" -> "Hit"
+        "watch" -> "Touched a little"
         "none" -> "Not touched"
-        else -> humanize(raw) ?: "Not rated"
+        else -> humanize(raw) ?: Fmt.NOT_COMPUTED
     }
     /** Older runs put the ticker in the condition too; it is said once. */
     fun guardrailLine(ticker: String, condition: String): String = "$ticker: ${condition.removePrefix("$ticker:").trim()}"
-    const val RUNNING = "Running the scenario on your names"
 
     /** A raw enum word ("thesis_drift", "AT_RISK") as sentence-case text ("Thesis drift", "At risk"). */
     fun humanize(raw: String?): String? {

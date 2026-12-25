@@ -1,22 +1,24 @@
 package com.thesis.mobile.ui.copy
 
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.ui.format.Fmt
 import kotlin.math.abs
 
-/** Copy of the page that sets up Compare names and Scenario Stress: which companies, and which numbers. */
+/** Copy of the page that sets up Compare companies and the Stress test: which companies, and which numbers. */
 object ResearchSetupCopy {
-    const val CUSTOMIZE = "Customize"
-    const val COMPARE_TITLE = "Set up your comparison"
-    fun compareDeck(max: Int): String =
-        "Pick 2 to $max companies and the numbers you care about. Any US company works, with or without a Deep Dive."
+    const val CUSTOMIZE = "Change companies or numbers"
+    /** The one sentence about how many companies fit: on the page that picks them, and wherever too few are picked. */
+    const val PICK_LIMIT = "Pick 2 to ${ResearchSettings.COMPARE_MAX} companies"
+    const val COMPARE_TITLE = Words.COMPARE_COMPANIES
+    const val COMPARE_DECK = "$PICK_LIMIT and the numbers you care about. Any US company works, with or without a Deep Dive."
     const val STRESS_TITLE = "Companies to test"
-    const val STRESS_DECK = "Pick the companies the scenario runs on. Any US company works."
+    const val STRESS_DECK = "Pick the companies you want to test. Any US company works."
 
     const val COMPANIES = "Companies"
     fun picked(n: Int, max: Int): String = "${Fmt.number(n.toLong())} of ${Fmt.number(max.toLong())} picked"
     fun full(max: Int): String = "That is the most at one time ($max). Untick one to add another."
     const val ADD_COMPANY = "Add a company"
-    const val ADD_COMPANY_HOW = "Type a ticker or a name, then pick it from the list."
+    const val ADD_COMPANY_HOW = "Type a name such as Apple or a ticker such as AAPL, then pick it from the list."
     const val ADD = "Add"
 
     fun deepDive(period: String?): String = ResearchCopy.deepDiveLine(period)
@@ -30,19 +32,18 @@ object ResearchSetupCopy {
     fun compare(n: Int): String = "Compare ${companies(n)}"
     fun use(n: Int): String = "Use ${companies(n)}"
     fun companies(n: Int): String = Fmt.count(n, "company", "companies")
-    const val PICK_TWO = "Pick at least two companies."
+    const val PICK_TWO = "$PICK_LIMIT."
     const val PICK_ONE = "Pick at least one company."
     const val PICK_A_NUMBER = "Pick at least one number."
 }
 
-/** Copy of the DCF calculator. Plain words first: a DCF is explained where it is used, for someone who never saw one. */
+/** Copy of "What is it worth?", the DCF calculator. Plain words first: a DCF is explained where it is used, for someone who never saw one. */
 object DcfCopy {
-    const val TITLE = "DCF calculator"
-    const val TOOL_CAPTION = "Play with growth, price and shares to see what a company could be worth"
+    const val TITLE = Words.WORTH
+    const val TOOL_CAPTION = "Make your own guesses and see what one share could be worth"
 
     // ---- Choosing a company
 
-    const val PICK_TITLE = "What could a company be worth?"
     const val PICK_DECK = "A DCF (discounted cash flow) adds up the cash a company could make in the years ahead and turns it " +
         "into a value per share today. You set the guesses."
     const val PICK_FIELD = "Company"
@@ -151,7 +152,7 @@ object DcfCopy {
         } else {
             "$company does not report the figures for its free cash flow. Type the cash you think it makes in a normal year."
         }
-    fun useProfit(amount: String): String = "Use its net profit, $amount"
+    fun useProfit(amount: String): String = "Use its profit, $amount"
     const val NO_SHARES = "The number of shares is missing. Type it below."
 
     // ---- Parts
@@ -206,15 +207,21 @@ object MacroWeightCopy {
     fun scoreLine(score: String): String = "Your score: $score"
 }
 
-/** Copy of the part of Scenario Stress that changes the shock and the companies. */
+/** Copy of the part of the Stress test that changes the event and the companies. */
 object StressTuneCopy {
-    const val COMPANIES = "Companies to test"
+    const val COMPANIES = "Companies in this test"
+    const val CHANGE = "Tap to choose others."
+    /** Under [COMPANIES]: who is tested, and that it can be changed. */
+    fun companiesCaption(tickers: List<String>): String = "${companiesLine(tickers)}. $CHANGE"
     fun companiesLine(tickers: List<String>): String = when {
         tickers.isEmpty() -> "None yet"
         tickers.size <= LISTED -> tickers.joinToString(", ")
         else -> "${tickers.take(LISTED).joinToString(", ")} and ${tickers.size - LISTED} more"
     }
     const val RESET = "Back to the usual size"
-    const val CHANGED_SINCE_RUN = "You changed the setup after this run. Run it again to see the new result."
+    const val CHANGED_SINCE_RUN = "You changed the test after this result. Start it again to see the new one."
+    /** The result on screen is of other companies than the ones now chosen. */
+    fun otherCompanies(tested: List<String>): String =
+        "This result is for ${companiesLine(tested)}. Start the test again for the companies you chose now."
     private const val LISTED = 5
 }

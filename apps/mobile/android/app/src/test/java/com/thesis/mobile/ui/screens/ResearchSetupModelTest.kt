@@ -1,5 +1,7 @@
 package com.thesis.mobile.ui.screens
 
+import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.components.CompareTableModel
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.TickerSearchItem
@@ -67,5 +69,13 @@ class ResearchSetupModelTest {
         assertEquals("LLY" to "Eli Lilly", companyFor("LLY", emptyList(), listOf("LLY"), mapOf("LLY" to "Eli Lilly")))
         assertNull(companyFor("ZZZZ", results, emptyList(), emptyMap()))
         assertNull(companyFor("  ", results, emptyList(), emptyMap()))
+    }
+
+    @Test
+    fun theLimitIsOneNumberAndOneSentence() {
+        assertEquals("Pick 2 to 5 companies", ResearchSetupCopy.PICK_LIMIT)
+        assertEquals(ResearchSetupCopy.PICK_LIMIT, NamesCopy.COMPARE_PICK)
+        assertEquals("the table holds what a person may pick", CompareTableModel.MAX_COLUMNS, ResearchSettings.COMPARE_MAX)
+        assertEquals(COMPARE_MAX, ResearchSettings.COMPARE_MAX)
     }
 }

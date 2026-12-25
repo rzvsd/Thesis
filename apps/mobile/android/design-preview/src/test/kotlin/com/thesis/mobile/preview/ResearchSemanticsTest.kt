@@ -143,10 +143,16 @@ class ResearchSemanticsTest {
                 zone = F.zone,
             )
         }
-        rule.onAllNodesWithText(StressTuneCopy.CHANGED_SINCE_RUN).assertCountEquals(0)
+        rule.onAllNodesWithText(StressTuneCopy.otherCompanies(F.watchlist)).assertCountEquals(0)
+        rule.onAllNodesWithText(ResearchCopy.STRESS_CHART_TITLE).assertCountEquals(1)
+        companies = listOf("KO", "AAPL")
+        rule.waitForIdle()
+        rule.onAllNodesWithText(StressTuneCopy.otherCompanies(F.watchlist)).assertCountEquals(1)
+        // On a page about one company a result of others would read as its own, so there is none.
         companies = listOf("KO")
         rule.waitForIdle()
-        rule.onAllNodesWithText(StressTuneCopy.CHANGED_SINCE_RUN).assertCountEquals(1)
+        rule.onAllNodesWithText(ResearchCopy.STRESS_CHART_TITLE).assertCountEquals(0)
+        rule.onNodeWithText(ResearchCopy.NO_RUN).assertExists()
     }
 
     @Test
@@ -160,21 +166,47 @@ class ResearchSemanticsTest {
         // row the title speaks of: operating margin).
         val header = rule.onNode(hasText("MSFT", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasClickAction())
         header.assertRole(Role.Button)
-        rule.onAllNodesWithText(ResearchCopy.sortedBy(ResearchCopy.ROW_OPERATING)).assertCountEquals(0)
+        rule.onNodeWithText(ResearchCopy.sortBy(ResearchCopy.SORT_YOUR_ORDER)).assertRole(Role.Button)
         // Copied, then re-sorted: the check goes, since the clipboard holds the old column order.
         rule.onNodeWithContentDescription(ResearchCopy.COPY_TABLE).performClick()
         rule.onNodeWithContentDescription(ResearchCopy.COPIED).assertExists()
         header.performClick()
-        rule.onNodeWithText(ResearchCopy.sortedBy(ResearchCopy.ROW_OPERATING)).assertExists()
+        rule.onNodeWithText(ResearchCopy.sortBy(ResearchCopy.ROW_OPERATING)).assertExists()
         rule.onNodeWithContentDescription(ResearchCopy.COPY_TABLE).assertExists()
         // A row is one button that reads the whole row and opens a figure's source, with one action per name; a name
         // with no report says so once, not "Not computed".
-        val row = rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Revenue: ", substring = true))
+        val row = rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Sales: ", substring = true))
         val actions = row.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
         // Sorted by operating margin above: MSFT first.
         assertEquals(listOf("MSFT", "AAPL", "COST"), actions.take(3).map { it.removePrefix("Source for ").substringBefore(' ') })
-        rule.onAllNodesWithText(com.thesis.mobile.ui.format.Fmt.NOT_COMPUTED).assertCountEquals(0)
-        rule.onAllNodesWithText(ResearchCopy.NO_REPORT_YET, substring = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+        rule.onAllNodesWithText(com.thesis.mobile.ui.format.Fmt.NOT_COMPUTED, substring = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+    }
+
+    @Test
+    fun theSortControlPicksTheNumberAndTurnsTheOrderAround() {
+        set { CompareNamesScreen(state = F.compareNames, onBack = {}, disciplines = F.disciplines, zone = F.zone) }
+        fun order() = rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Sales: ", substring = true))
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label.removePrefix("Source for ").substringBefore(' ') }
+        rule.onAllNodesWithText(ResearchCopy.SORT_HIGH_FIRST).assertCountEquals(0)
+        rule.onNodeWithText(ResearchCopy.sortBy(ResearchCopy.SORT_YOUR_ORDER)).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText(ResearchCopy.ROW_OPERATING) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(ResearchCopy.sortBy(ResearchCopy.ROW_OPERATING)).assertExists()
+        assertEquals(listOf("MSFT", "AAPL", "COST"), order().take(3))
+        rule.onNodeWithText(ResearchCopy.SORT_HIGH_FIRST).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(ResearchCopy.SORT_LOW_FIRST).assertExists()
+        assertEquals("the company without the figure stays last", listOf("COST", "AAPL", "MSFT"), order().take(3))
+    }
+
+    @Test
+    fun aCompanyThatDidNotLoadOffersTryAgainInItsHeader() {
+        var retried = 0
+        set { CompareNamesScreen(state = F.compareNamesColumnFailed, onBack = {}, onRetry = { retried++ }, zone = F.zone) }
+        rule.onNode(hasText(ResearchCopy.COLUMN_LOAD_FAILED, substring = true) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasClickAction())
+            .assert(hasText(com.thesis.mobile.ui.copy.KitCopy.TRY_AGAIN)).performClick()
+        assertEquals(1, retried)
     }
 
     @Test
@@ -188,13 +220,13 @@ class ResearchSemanticsTest {
         rule.onNodeWithContentDescription(ResearchCopy.COPY_TABLE).assertExists().assertRole(Role.Button)
         rule.onAllNodesWithText(ResearchCopy.COPY_TABLE).assertCountEquals(0)
         // Every key figure opens its source (5.25); the notes carry no "Edit" until the shell can open the editor.
-        val figures = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Revenue: ", substring = true))
+        val figures = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Sales: ", substring = true))
         assertTrue(figures.fetchSemanticsNodes().isNotEmpty())
         figures.fetchSemanticsNodes().forEach { node ->
             assertTrue(node.config[SemanticsActions.CustomActions].any { it.label == "Source for FY2025" })
         }
         rule.onAllNodesWithText("Edit").assertCountEquals(0)
-        // The basis alone is the table header; the title leads with it ("FY2025 vs FY2024: revenue up …").
+        // The basis alone is the table header; the title leads with it ("FY2025 vs FY2024: sales up …").
         rule.onAllNodesWithText("FY2025 vs FY2024").assertCountEquals(1)
     }
 

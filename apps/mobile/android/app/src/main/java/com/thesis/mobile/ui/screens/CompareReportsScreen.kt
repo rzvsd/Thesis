@@ -57,6 +57,7 @@ import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.ScoreCopy
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.format.Missing
@@ -117,7 +118,7 @@ internal fun likeForLike(a: FilingKey, b: FilingKey): Boolean =
 /** A report's period display ("FY2025", "Q3 FY25") from a raw period string, or the raw text when unreadable. */
 internal fun periodDisplay(raw: String?): String? = filingKeyOf(raw)?.let(::periodLabel) ?: raw?.trim()?.ifBlank { null }
 
-// ---- Compare reports model
+// ---- What changed model
 
 /** One side of the comparison: the report, its filing and its verdict. */
 @Immutable
@@ -127,12 +128,14 @@ internal data class ReportSide(
     val form: String,
     val at: Instant?,
 ) {
-    /** "10-K FY2025". */
-    val label: String get() = "$form ${periodLabel(key)}"
+    /** "FY2025". */
+    val label: String get() = periodLabel(key)
+    /** "Yearly report". */
+    val kind: String get() = ResearchCopy.reportKind(key.annual)
     val verdict: String? get() = report.verdictSentence()
 }
 
-/** What Compare reports can show for a pair (5.17: like-for-like pairs only). */
+/** What the page can show for a pair (5.17: like-for-like pairs only). */
 internal sealed interface ReportPair {
     data object OtherCompanies : ReportPair
     data object NotLikeForLike : ReportPair
@@ -140,12 +143,12 @@ internal sealed interface ReportPair {
     data class Ready(val model: CompareReportsModel) : ReportPair
 }
 
-/** The key figures of Compare reports (5.17), in table order. */
+/** The key figures of What changed (5.17), in table order. */
 internal enum class ReportMetric { Revenue, Growth, Gross, Operating, Fcf, NetCash, Shares, Eps }
 
 /**
  * One key-figure row as numbers, for "Copy as table": each side's value in [unit] ("USD bn", "%") and the change
- * in [changeUnit] ("%", "bps", "USD bn"), rounded as the screen shows them; null when missing or not meaningful.
+ * in [changeUnit] ("%", "points", "USD bn"), rounded as the screen shows them; null when missing or not meaningful.
  */
 @Immutable
 internal data class RawRow(
@@ -169,7 +172,7 @@ internal data class CompareReportsModel(
     val table: CompareTableModel,
     /** The table's rows as numbers, in table order (Copy as table, the source sheets). */
     val raw: List<RawRow>,
-    /** The result ("Revenue up 6.4%, operating margin up 50 bps"), the screen title; null when neither is known. */
+    /** The result ("Sales up 6.4%, operating margin up 0.5 points"), the screen title; null when neither is known. */
     val headline: String?,
     /** What was compared: company, filing kind and when each report was built. */
     val deck: String,
@@ -201,7 +204,7 @@ internal fun roundTo(v: Double, dp: Int): Double = BigDecimal.valueOf(v).setScal
 
 /**
  * The change in points between two percentages as the reader sees them: both rounded to one decimal first, so
- * "+2.0%" and "+6.4%" give +440 bps, never the +444 of the unrounded inputs.
+ * "+2.0%" and "+6.4%" give +4.4 points, whatever the unrounded inputs say.
  */
 internal fun shownPointsChange(older: Double?, newer: Double?): Double? =
     if (older == null || newer == null) null else roundTo(roundTo(newer, 1) - roundTo(older, 1), 1)
@@ -239,9 +242,9 @@ private const val BN = 1e9
 private const val MN = 1e6
 
 /**
- * The pair [a], [b] as Compare reports shows it: older first, like for like only, with the key-figure table
+ * The pair [a], [b] as What changed shows it: older first, like for like only, with the key-figure table
  * (each report's own figures for its own filing), the change column named by its basis, a headline built from the
- * revenue and operating-margin changes, and the newer report's "Since the last report" block when the older one
+ * sales and operating-margin changes, and the newer report's "Since the last report" block when the older one
  * is verifiably the report it was compared with ([sinceVerified]).
  */
 internal fun compareReportsModel(a: DeepDiveReportView, b: DeepDiveReportView, fmt: Fmt, zone: ZoneId): ReportPair {
@@ -263,6 +266,13 @@ internal fun compareReportsModel(a: DeepDiveReportView, b: DeepDiveReportView, f
     fun money(f: Figure?) = Fmt.money(v(f), missing = word(f))
     fun pctDelta(o: Figure?, n: Figure?) = pctChange(v(o), v(n))
 
+    /** The change, else why there is none: the word of the side that is missing, or that growth has no meaning here. */
+    fun change(o: Figure?, n: Figure?, text: String?): String = text ?: when {
+        v(o) == null -> Fmt.missing(word(o))
+        v(n) == null -> Fmt.missing(word(n))
+        else -> Fmt.NA
+    }
+
     val revD = pctDelta(fo?.revenue, fn?.revenue)
     val growthD = shownPointsChange(v(fo?.revenueGrowthPct), v(fn?.revenueGrowthPct))
     val grossD = shownPointsChange(v(fo?.grossMarginPct), v(fn?.grossMarginPct))
@@ -273,41 +283,40 @@ internal fun compareReportsModel(a: DeepDiveReportView, b: DeepDiveReportView, f
     val epsD = pctDelta(fo?.eps, fn?.eps)
 
     val rows = listOf(
-        CompareRow(ResearchCopy.ROW_REVENUE, listOf(money(fo?.revenue), money(fn?.revenue)), delta = revD?.let { Fmt.signedPct(it) }, deltaTone = toneOf(revD)),
+        CompareRow(ResearchCopy.ROW_REVENUE, listOf(money(fo?.revenue), money(fn?.revenue)), delta = change(fo?.revenue, fn?.revenue, revD?.let { Fmt.signedPct(it) }), deltaTone = toneOf(revD)),
         CompareRow(
-            ResearchCopy.ROW_GROWTH_SHORT,
+            ResearchCopy.ROW_GROWTH,
             listOf(Fmt.signedPct(v(fo?.revenueGrowthPct), missing = word(fo?.revenueGrowthPct)), Fmt.signedPct(v(fn?.revenueGrowthPct), missing = word(fn?.revenueGrowthPct))),
-            unit = ResearchCopy.UNIT_YOY,
-            delta = growthD?.let { Fmt.bpsFromPoints(it) },
+            delta = change(fo?.revenueGrowthPct, fn?.revenueGrowthPct, growthD?.let { Fmt.marginPoints(it) }),
         ),
-        marginRow(ResearchCopy.ROW_GROSS, fo?.grossMarginPct, fn?.grossMarginPct, grossD),
-        marginRow(ResearchCopy.ROW_OPERATING, fo?.operatingMarginPct, fn?.operatingMarginPct, opD),
-        CompareRow(ResearchCopy.ROW_FCF_SHORT, listOf(money(fo?.freeCashFlow), money(fn?.freeCashFlow)), delta = fcfD?.let { Fmt.signedPct(it) }, deltaTone = toneOf(fcfD)),
-        CompareRow(ResearchCopy.ROW_NET_CASH, listOf(money(fo?.netCash), money(fn?.netCash)), delta = signedMoney(cashD), deltaTone = toneOf(cashD)),
+        marginRow(ResearchCopy.ROW_GROSS, fo?.grossMarginPct, fn?.grossMarginPct, grossD, ::change),
+        marginRow(ResearchCopy.ROW_OPERATING, fo?.operatingMarginPct, fn?.operatingMarginPct, opD, ::change),
+        CompareRow(ResearchCopy.ROW_FCF_FULL, listOf(money(fo?.freeCashFlow), money(fn?.freeCashFlow)), delta = change(fo?.freeCashFlow, fn?.freeCashFlow, fcfD?.let { Fmt.signedPct(it) }), deltaTone = toneOf(fcfD)),
+        CompareRow(ResearchCopy.ROW_NET_CASH, listOf(money(fo?.netCash), money(fn?.netCash)), delta = change(fo?.netCash, fn?.netCash, signedMoney(cashD)), deltaTone = toneOf(cashD)),
         CompareRow(
-            ResearchCopy.ROW_SHARES_SHORT,
+            ResearchCopy.ROW_SHARES_FULL,
             listOf(compactCount(v(fo?.shares), word(fo?.shares)), compactCount(v(fn?.shares), word(fn?.shares))),
-            delta = sharesD?.let { Fmt.signedPct(it) },
+            delta = change(fo?.shares, fn?.shares, sharesD?.let { Fmt.signedPct(it) }),
         ),
-        CompareRow(ResearchCopy.ROW_EPS, listOf(money(fo?.eps), money(fn?.eps)), delta = epsD?.let { Fmt.signedPct(it) }, deltaTone = toneOf(epsD)),
+        CompareRow(ResearchCopy.ROW_EPS, listOf(money(fo?.eps), money(fn?.eps)), delta = change(fo?.eps, fn?.eps, epsD?.let { Fmt.signedPct(it) }), deltaTone = toneOf(epsD)),
     )
     fun scaled(f: Figure?, by: Double) = v(f)?.div(by)
     val raw = listOf(
         RawRow(ReportMetric.Revenue, ResearchCopy.UNIT_USD_BN, scaled(fo?.revenue, BN), scaled(fn?.revenue, BN), revD, ResearchCopy.UNIT_PCT, 2, 1),
-        RawRow(ReportMetric.Growth, ResearchCopy.UNIT_PCT, v(fo?.revenueGrowthPct), v(fn?.revenueGrowthPct), growthD?.times(100), ResearchCopy.UNIT_BPS, 1, 0),
-        RawRow(ReportMetric.Gross, ResearchCopy.UNIT_PCT, v(fo?.grossMarginPct), v(fn?.grossMarginPct), grossD?.times(100), ResearchCopy.UNIT_BPS, 1, 0),
-        RawRow(ReportMetric.Operating, ResearchCopy.UNIT_PCT, v(fo?.operatingMarginPct), v(fn?.operatingMarginPct), opD?.times(100), ResearchCopy.UNIT_BPS, 1, 0),
+        RawRow(ReportMetric.Growth, ResearchCopy.UNIT_PCT, v(fo?.revenueGrowthPct), v(fn?.revenueGrowthPct), growthD, ResearchCopy.UNIT_POINTS, 1, 1),
+        RawRow(ReportMetric.Gross, ResearchCopy.UNIT_PCT, v(fo?.grossMarginPct), v(fn?.grossMarginPct), grossD, ResearchCopy.UNIT_POINTS, 1, 1),
+        RawRow(ReportMetric.Operating, ResearchCopy.UNIT_PCT, v(fo?.operatingMarginPct), v(fn?.operatingMarginPct), opD, ResearchCopy.UNIT_POINTS, 1, 1),
         RawRow(ReportMetric.Fcf, ResearchCopy.UNIT_USD_BN, scaled(fo?.freeCashFlow, BN), scaled(fn?.freeCashFlow, BN), fcfD, ResearchCopy.UNIT_PCT, 2, 1),
         RawRow(ReportMetric.NetCash, ResearchCopy.UNIT_USD_BN, scaled(fo?.netCash, BN), scaled(fn?.netCash, BN), cashD?.div(BN), ResearchCopy.UNIT_USD_BN, 2, 2),
         RawRow(ReportMetric.Shares, ResearchCopy.UNIT_MILLIONS, scaled(fo?.shares, MN), scaled(fn?.shares, MN), sharesD, ResearchCopy.UNIT_PCT, 1, 1),
         RawRow(ReportMetric.Eps, ResearchCopy.UNIT_USD, v(fo?.eps), v(fn?.eps), epsD, ResearchCopy.UNIT_PCT, 2, 1),
     )
-    // Header row 2 is the filing form only: the build dates go in the deck, so label, both values and the change
+    // Header row 2 is the kind of report only: the build dates go in the deck, so label, both values and the change
     // fit a phone instead of the date line setting each column's width.
     val table = CompareTableModel(
         columns = listOf(
-            CompareColumn(period = olderLabel, filing = older.form),
-            CompareColumn(period = newerLabel, filing = newer.form, subject = true),
+            CompareColumn(period = olderLabel, filing = older.kind),
+            CompareColumn(period = newerLabel, filing = newer.kind, subject = true),
         ),
         rows = rows,
         labelHeader = basis,
@@ -326,14 +335,21 @@ internal fun compareReportsModel(a: DeepDiveReportView, b: DeepDiveReportView, f
             table = table,
             raw = raw,
             // The basis leads the result, so every figure in the title carries its period (C1).
-            headline = ResearchCopy.compareReportsHeadline(revD, opD?.times(100))?.let { ResearchCopy.withBasis(newerLabel, olderLabel, it) },
-            deck = ResearchCopy.compareReportsDeck(company ?: ticker, newer.form, olderBuilt, newerBuilt),
+            headline = ResearchCopy.compareReportsHeadline(revD, opD)?.let { ResearchCopy.withBasis(newerLabel, olderLabel, it) },
+            deck = ResearchCopy.compareReportsDeck(company ?: ticker, newer.key.annual, olderBuilt, newerBuilt),
             since = if (sinceVerified(older, newer)) sinceLastReportOf(older, newer, fmt, zone) else null,
         ),
     )
 }
 
-private fun marginRow(label: String, older: Figure?, newer: Figure?, change: Double?): CompareRow {
+private fun marginRow(
+    label: String,
+    older: Figure?,
+    newer: Figure?,
+    change: Double?,
+    /** The change as text, else why there is none. */
+    changeText: (Figure?, Figure?, String?) -> String,
+): CompareRow {
     val o = older?.value?.takeIf { it.isFinite() }
     val n = newer?.value?.takeIf { it.isFinite() }
     return CompareRow(
@@ -342,7 +358,7 @@ private fun marginRow(label: String, older: Figure?, newer: Figure?, change: Dou
             Fmt.pct(o, dp = 1, missing = older?.missing ?: Missing.NotComputed),
             Fmt.pct(n, dp = 1, missing = newer?.missing ?: Missing.NotComputed),
         ),
-        delta = change?.let { Fmt.bpsFromPoints(it) },
+        delta = changeText(older, newer, change?.let { Fmt.marginPoints(it) }),
         deltaTone = toneOf(change),
     )
 }
@@ -353,14 +369,14 @@ internal fun rawCell(v: Double?, dp: Int): String =
 
 /**
  * "Copy as table" (5.17): tab-separated numbers that Excel and Sheets read as numbers. Header lines: the basis
- * with both periods, then the filing forms; one line per figure with its unit in the label ("Revenue (USD bn)"),
+ * with both periods, then the kinds of report; one line per figure with its unit in the label ("Sales (USD bn)"),
  * the change and the change's unit in its own column. A missing value is an empty cell.
  */
 internal fun compareReportsTsv(model: CompareReportsModel): String {
     fun cell(s: String) = s.replace('\t', ' ').replace('\n', ' ').trim()
     val lines = mutableListOf<List<String>>()
     lines += listOf(model.basis, periodLabel(model.older.key), periodLabel(model.newer.key), ResearchCopy.CHANGE, ResearchCopy.CHANGE_UNIT)
-    lines += listOf("", model.older.form, model.newer.form, "", "")
+    lines += listOf("", model.older.kind, model.newer.kind, "", "")
     model.raw.forEach { r ->
         lines += listOf(
             ResearchCopy.withUnit(reportMetricName(r.metric), r.unit),
@@ -419,7 +435,7 @@ internal fun compareReportsSource(
     return SourceInfo(
         metric = "${model.ticker} ${reportMetricName(r.metric).replaceFirstChar { it.lowercase() }}, $period",
         definition = definition,
-        form = side.form,
+        form = ResearchCopy.reportKind(annual, side.form),
         period = period,
         derivation = derivation,
         evidence = listOfNotNull(
@@ -490,21 +506,21 @@ private fun sinceLastReportOf(older: ReportSide, newer: ReportSide, fmt: Fmt, zo
                 whyItMatters = c.whyItMatters.ifBlank { null },
             )
         },
-        drift = drift?.status?.let { s -> ResearchCopy.humanize(s)?.let { BadgeSpec(it, thesisStateTone(s).takeIf { t -> t != Tone.Unknown } ?: Tone.Neutral) } },
+        drift = drift?.status?.let { s -> Words.thesisState(s)?.let { BadgeSpec(it, thesisStateTone(s).takeIf { t -> t != Tone.Unknown } ?: Tone.Neutral) } },
     )
 }
 
 // ---- Screen
 
 /**
- * Compare reports (DESIGN-DIRECTION 5.17), secondary to Compare names: two reports of one ticker, like for like
+ * What changed (DESIGN-DIRECTION 5.17): two Deep Dives of one company, then and now, like for like
  * only (10-K with 10-K, or the same fiscal quarter). "Since the last report" first (from the newer report, when
  * the older one is verifiably the report it compared with), then the key figures each report was built on with the
  * change named by its basis (a tap on a figure opens its source), what each report concluded, and your notes on
  * both. Copy as table (the bar's action) puts the figures on the clipboard as numbers. Frozen figures: no motion
  * beyond the push.
  *
- * Draws its own top bar ("Compare" + "AAPL · 10-K FY2024 vs 10-K FY2025"); the shell gives it none (HANDOFF-E).
+ * Draws its own top bar ("What changed" + "AAPL · FY2024 to FY2025"); the shell gives it none (HANDOFF-E).
  * [notes] is the ticker's notes trail (`state.notesTrails[ticker]`). [onEditNote] opens a report's note in its
  * editor; while it is null the notes show without an action, so no "Edit" that only opens the report.
  */
@@ -542,7 +558,7 @@ fun CompareReportsScreen(
     }
 
     ResearchBarPage(
-        title = ResearchCopy.COMPARE,
+        title = ResearchCopy.COMPARE_ACTION,
         subtitle = ready?.let { ResearchCopy.compareReportsSubtitle(it.ticker, it.older.label, it.newer.label) },
         titleAlwaysVisible = true,
         onBack = onBack,
@@ -568,7 +584,7 @@ fun CompareReportsScreen(
                 .padding(horizontal = ThesisSpace.gutter),
         ) {
             when {
-                // The fallback states carry their own sentence; no header repeating the bar's "Compare" (V3).
+                // The fallback states carry their own sentence; no header repeating the bar's "What changed" (V3).
                 state == null || (state.isLoading && pair == null) -> {
                     SkeletonCard(bodyLines = 4)
                     Spacer(Modifier.height(ThesisSpace.cardGap))
@@ -621,12 +637,12 @@ private fun ColumnScope.CompareReportsBody(
     val p = LocalThesisPalette.current
     // The title is the result; the deck says what was compared; the basis is said once, in the table header.
     ScreenHeader(
-        eyebrow = "${ResearchCopy.COMPARE_REPORTS_EYEBROW} · ${model.ticker}",
+        eyebrow = "${ResearchCopy.COMPARE_ACTION} · ${model.ticker}",
         title = model.headline ?: model.company ?: model.ticker,
         deck = model.deck,
     )
     if (onOpenName != null) {
-        // The ticker the eyebrow names, as a link to its page, as Compare names' "Open a name" line does.
+        // The ticker the eyebrow names, as a link to its page, as Compare's "Open a company" line does.
         TextAction(
             ResearchCopy.openName(model.ticker),
             onClick = { onOpenName(model.ticker) },

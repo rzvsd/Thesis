@@ -112,7 +112,7 @@ fun ResearchSetupScreen(
         ) {
             ScreenHeader(
                 title = if (compare) ResearchSetupCopy.COMPARE_TITLE else ResearchSetupCopy.STRESS_TITLE,
-                deck = if (compare) ResearchSetupCopy.compareDeck(max) else ResearchSetupCopy.STRESS_DECK,
+                deck = if (compare) ResearchSetupCopy.COMPARE_DECK else ResearchSetupCopy.STRESS_DECK,
             )
             Spacer(Modifier.height(ThesisSpace.headerToSection))
             SectionHeader(kicker = ResearchSetupCopy.COMPANIES, headline = ResearchSetupCopy.picked(picked.size, max))

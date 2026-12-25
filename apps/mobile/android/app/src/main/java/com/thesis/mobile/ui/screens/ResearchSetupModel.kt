@@ -12,7 +12,7 @@ data class CompanyOption(val ticker: String, val name: String?, val note: String
 private fun symbols(tickers: List<String>): List<String> =
     tickers.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
 
-/** The companies with a Deep Dive, the newest report first. */
+/** The companies with a Deep Dive, the newest first. */
 internal fun deepDiveTickers(history: List<ReportHistoryItem>): List<String> =
     symbols(history.filter { it.type == TYPE_DEEP_DIVE }.sortedByDescending { it.createdAt }.mapNotNull { it.ticker })
 
@@ -44,14 +44,14 @@ internal fun companyOptions(
 }
 
 /**
- * What Compare opens with: the last comparison, else the companies with a Deep Dive filled up with followed names.
- * Fewer than two means there is nothing to compare yet, and the setup page opens instead.
+ * What the setup page of Compare opens with, ticked, when the person did not come from a company: the last
+ * comparison, else the companies with a Deep Dive filled up with followed ones.
  */
 internal fun compareStart(settings: ResearchSettings, history: List<ReportHistoryItem>, watchlist: List<String>): List<String> =
     settings.compareTickers.takeIf { it.size >= 2 }
         ?: (deepDiveTickers(history) + symbols(watchlist)).distinct().take(ResearchSettings.COMPARE_MAX)
 
-/** The companies Scenario Stress runs on: the person's pick, else every followed name, as the server does. */
+/** The companies the Stress test runs on: the person's pick, else every followed name, as the server does. */
 internal fun stressCompanies(settings: ResearchSettings, watchlist: List<String>): List<String> =
     settings.stressTickers.ifEmpty { symbols(watchlist) }
 

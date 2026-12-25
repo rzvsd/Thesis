@@ -11,6 +11,7 @@ import com.thesis.mobile.ui.components.CompareRow
 import com.thesis.mobile.ui.components.CompareTableModel
 import com.thesis.mobile.ui.components.SourceInfo
 import com.thesis.mobile.ui.components.SourceLink
+import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.ScoreCopy
 import com.thesis.mobile.ui.format.Fmt
@@ -21,14 +22,14 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 /*
- * The figures, columns and rows of Compare names (CompareNamesScreen), pure and unit-tested (CompareModelTest).
+ * The figures, columns and rows of Compare companies (CompareNamesScreen), pure and unit-tested (CompareModelTest).
  */
 
-// ---- Figures from a report's history rows (shared with Compare reports)
+// ---- Figures from a report's history rows (shared with What changed)
 
 /**
- * One figure and, when it is missing, why (2.4): `Not disclosed` (absent from the filing), `n/a` (not meaningful:
- * a margin on no revenue, growth from zero) or `Not computed` (a gap on our side, such as no prior year on record).
+ * One figure and, when it is missing, why (2.4): "Not reported" (absent from the company's report), "Does not apply"
+ * (a margin on no sales, growth from zero) or "Not available yet" (a gap on our side, such as no prior year on record).
  */
 @Immutable
 internal data class Figure(val value: Double?, val missing: Missing = Missing.NotDisclosed) {
@@ -88,12 +89,15 @@ internal fun figuresFor(rows: List<FinancialHistoryRowView>, key: FilingKey? = n
         revenue <= 0.0 -> Figure.NotMeaningful
         else -> Figure(part / revenue * 100.0)
     }
+    // The company's own margin; on no sales there is none to report.
+    fun margin(own: Double?): Figure =
+        if (own == null && revenue != null && revenue <= 0.0) Figure.NotMeaningful else Figure(own?.times(scale))
     return PeriodFigures(
         key = k,
         revenue = Figure(revenue),
         revenueGrowthPct = ratio(revenue, prior?.revenue),
-        grossMarginPct = Figure(row.grossMargin?.times(scale)),
-        operatingMarginPct = Figure(row.operatingMargin?.times(scale)),
+        grossMarginPct = margin(row.grossMargin),
+        operatingMarginPct = margin(row.operatingMargin),
         freeCashFlow = Figure(row.freeCashFlow),
         fcfMarginPct = share(row.freeCashFlow),
         netCash = if (row.cashAndEquivalents != null && row.debtTotal != null) {
@@ -151,7 +155,7 @@ internal data class CompareNameColumn(
     val hasReport: Boolean,
     val subject: Boolean,
     val fyEnd: YearMonth? = null,
-    /** The name has a report that could not be loaded ([CompareNamesState.errors]): "Couldn't load", not "No report yet". */
+    /** Its figures could not be loaded ([CompareNamesState.errors]): the header says so and offers "Try again". */
     val loadFailed: Boolean = false,
     /** The report the column's figures come from (its source sheet's "Open the AAPL FY2025 report"). */
     val reportId: String? = null,
@@ -212,16 +216,17 @@ internal fun compareNameColumns(
     val summary = state.summaries[t]
     val company = state.companies[t]
     val ownRows = summary?.annualHistory?.isNotEmpty() == true
+    val figures = figuresFor(annualRows(state, t))
     CompareNameColumn(
         ticker = t,
         company = summary?.companyName ?: company?.companyName,
-        figures = figuresFor(annualRows(state, t)),
+        figures = figures,
         discipline = disciplines[t]?.let { DisciplineScore(it.score, it.availableSignals.takeIf { n -> n > 0 } ?: it.maxScore) },
         reportAt = parseInstant(summary?.generatedAt),
         hasReport = summary != null,
         subject = i == 0,
         fyEnd = fiscalYearEnds[t],
-        loadFailed = summary == null && company == null && t in state.errors,
+        loadFailed = figures == null && company == null && t in state.errors,
         reportId = summary?.reportId,
         filingUrl = if (ownRows) null else company?.annualFilingUrl(),
         filingsRead = company != null,
@@ -272,28 +277,6 @@ internal fun metricLabel(metric: NameMetric): String = when (metric) {
     NameMetric.Discipline -> ResearchCopy.ROW_DISCIPLINE
 }
 
-/**
- * The row label in the table: the conventional short forms ("Growth" and "Shares", with [metricShortUnit] "YoY";
- * operating margin keeps its full name, as on Name and the Deep Dive), so the pinned label column leaves room for a
- * third name on a 412 dp phone. The source sheet, the sort caption and "Copy as table" keep the full name
- * ([metricLabel]).
- */
-internal fun metricShortLabel(metric: NameMetric): String = when (metric) {
-    NameMetric.Growth -> ResearchCopy.ROW_GROWTH_SHORT
-    NameMetric.Shares -> ResearchCopy.ROW_SHARES_SHORT
-    NameMetric.Eps -> ResearchCopy.ROW_EPS_SHORT
-    else -> metricLabel(metric)
-}
-
-/**
- * The unit after a short row label ("YoY"): the table joins it with a non-breaking space ("Growth, YoY"), so a
- * wrapped label never leaves "YoY" alone on its own line. TalkBack and the kit's copy read it with a plain space.
- */
-internal fun metricShortUnit(metric: NameMetric): String? = when (metric) {
-    NameMetric.Growth, NameMetric.Shares -> ResearchCopy.UNIT_YOY
-    else -> null
-}
-
 /** A formatted value; one of the three words when missing (never a dash). */
 internal fun formatMetric(
     metric: NameMetric,
@@ -309,18 +292,22 @@ internal fun formatMetric(
 }
 
 /**
- * A cell's text. A name whose figures did not load leaves its cells blank (its header says why): "Not computed" is
- * for a gap on our side (2.4), such as the value discipline of a company without a Deep Dive.
+ * Why a company has no figures at all, from its true cause: its reports were read and hold no yearly ones ("Not
+ * reported"), or Thesis does not have them (nothing found yet, or the load failed: "Not available yet").
  */
+private fun noFigures(column: CompareNameColumn): Missing =
+    if (column.filingsRead) Missing.NotDisclosed else Missing.NotComputed
+
+/** A cell's text: the figure, or the word that says why there is none. Never empty. */
 internal fun cellText(column: CompareNameColumn, metric: NameMetric, disciplineAsShare: Boolean = false): String {
-    if (column.figures == null) return if (column.hasReport) Fmt.NOT_COMPUTED else ""
     if (metric == NameMetric.Discipline) {
-        val d = column.discipline ?: return Fmt.NOT_COMPUTED
-        if (disciplineAsShare) return formatMetric(metric, d.ratio, Missing.NotComputed)
-        return ResearchCopy.signalsMet(d.met, d.available)
+        // Only a Deep Dive checks these, so a company without one has none yet.
+        val d = column.discipline?.takeIf { it.available > 0 } ?: return Fmt.NOT_COMPUTED
+        return if (disciplineAsShare) formatMetric(metric, d.ratio) else ResearchCopy.signalsMet(d.met, d.available)
     }
-    val fig = figureOf(column, metric) ?: return Fmt.NOT_COMPUTED
-    return formatMetric(metric, fig.value?.takeIf { it.isFinite() }, fig.missing, column.currency)
+    val fig = figureOf(column, metric) ?: return Fmt.missing(noFigures(column))
+    // A figure that is no number (a division that has no answer) reads "Does not apply" through Fmt.
+    return formatMetric(metric, fig.value, fig.missing, column.currency)
 }
 
 /**
@@ -349,25 +336,30 @@ internal fun median(values: List<Double>): Double? {
     return if (v.size % 2 == 1) v[mid] else (v[mid - 1] + v[mid]) / 2.0
 }
 
-/** [columns] sorted by [metric], highest first, gaps last; the order is kept for ties and when [metric] is null. */
-internal fun sortColumns(columns: List<CompareNameColumn>, metric: NameMetric?): List<CompareNameColumn> {
+/**
+ * [columns] sorted by [metric], highest first or, without [highFirst], lowest first; gaps last either way. The order
+ * is kept for ties and when [metric] is null.
+ */
+internal fun sortColumns(columns: List<CompareNameColumn>, metric: NameMetric?, highFirst: Boolean = true): List<CompareNameColumn> {
     if (metric == null) return columns
+    fun rank(c: CompareNameColumn) = (metricValue(c, metric) ?: 0.0).let { if (highFirst) -it else it }
     return columns.withIndex()
-        .sortedWith(compareBy<IndexedValue<CompareNameColumn>> { metricValue(it.value, metric) == null }
-            .thenByDescending { metricValue(it.value, metric) ?: 0.0 }
-            .thenBy { it.index })
+        .sortedWith(compareBy({ metricValue(it.value, metric) == null }, { rank(it.value) }, { it.index }))
         .map { it.value }
 }
+
+/** The numbers the table can be sorted by: the shown ones, without money when the companies report in different currencies. */
+internal fun sortOptions(columns: List<CompareNameColumn>, chosen: List<NameMetric> = NameMetric.Usual): List<NameMetric> =
+    shownMetrics(columns, chosen).filter { !it.isMoney || commonCurrency(columns) != null }
 
 /** "FY2025" / "Q3 FY25" for a key. */
 internal fun periodLabel(key: FilingKey): String =
     if (key.annual) Fmt.period(PeriodKind.FY, key.fiscalYear) else Fmt.period(PeriodKind.Q, key.fiscalYear, key.quarter)
 
-/** A column's period header: "FY Sep-25" once its year-end is known, else "FY2025"; the gap word otherwise. */
+/** A column's period header: "FY Sep-25" once its year-end is known, else "FY2025"; what is missing otherwise. */
 private fun columnPeriod(column: CompareNameColumn): String = when {
     column.loadFailed -> ResearchCopy.COLUMN_LOAD_FAILED
-    column.figures == null && !column.hasReport && !column.filingsRead -> ResearchCopy.NO_REPORT_YET
-    column.figures == null -> ResearchCopy.NO_ANNUAL_FIGURES
+    column.figures == null -> Fmt.missing(noFigures(column))
     column.figures.key.annual && column.fyEnd != null ->
         Fmt.period(PeriodKind.FY, column.figures.key.fiscalYear, fyEnd = column.fyEnd, header = true)
     else -> periodLabel(column.figures.key)
@@ -381,7 +373,7 @@ private fun formOf(column: CompareNameColumn): String? = when {
 }
 
 /**
- * "10-K · built 12 Nov" (the report's date; the payload has no filed date yet), for "Copy as table". The table's
+ * "Yearly report · Deep Dive of 12 Nov" (the report's date; the payload has no filed date yet), for "Copy as table". The table's
  * header shows the form only, so four columns stay as narrow as their figures on a phone.
  */
 private fun filingLine(column: CompareNameColumn, fmt: Fmt, zone: ZoneId): String? {
@@ -399,7 +391,7 @@ private fun filingLine(column: CompareNameColumn, fmt: Fmt, zone: ZoneId): Strin
  */
 /**
  * The rows the table shows: the [chosen] ones, except value discipline when no column has a score (a summary cached
- * before it carried one): a row of "Not computed" would be untrue, since the report did compute it.
+ * before it carried one): a row of "Not available yet" would be untrue, since the Deep Dive did do the checks.
  */
 internal fun shownMetrics(columns: List<CompareNameColumn>, chosen: List<NameMetric> = NameMetric.Usual): List<NameMetric> =
     if (columns.any { it.discipline != null }) chosen else (chosen - NameMetric.Discipline).ifEmpty { chosen }
@@ -413,7 +405,8 @@ internal fun compareNamesTable(
             CompareColumn(
                 // Two header lines in one cell until the kit grows a title line (HANDOFF-E, WP-K).
                 period = "${c.ticker}\n${columnPeriod(c)}",
-                // No form line: "Latest FY" and the period already say it is the annual filing, and the header
+                action = KitCopy.TRY_AGAIN.takeIf { c.loadFailed },
+                // No form line: "Latest year" and the period already say it is the annual filing, and the header
                 // stays one line shorter on a phone. The form is in Copy as table and the source sheet.
                 filing = null,
                 subject = c.subject,
@@ -423,8 +416,7 @@ internal fun compareNamesTable(
             val med = medianOf(columns, m)
             val share = !disciplineSharesOneBasis(columns)
             CompareRow(
-                label = metricShortLabel(m),
-                unit = metricShortUnit(m),
+                label = metricLabel(m),
                 values = columns.map { cellText(it, m, disciplineAsShare = share) },
                 delta = if (m == NameMetric.Discipline) disciplineMedianText(columns) else formatMetric(m, med, Missing.NotMeaningful, commonCurrency(columns) ?: USD),
             )
@@ -453,7 +445,7 @@ internal fun metricTsvLabel(metric: NameMetric, currency: String? = USD): String
     NameMetric.Debt -> ResearchCopy.withUnit(ResearchCopy.ROW_DEBT, ResearchCopy.unitBillions(currency))
     NameMetric.Fcf -> ResearchCopy.withUnit(ResearchCopy.ROW_FCF, ResearchCopy.UNIT_PCT)
     NameMetric.NetCash -> ResearchCopy.withUnit(ResearchCopy.ROW_NET_CASH, ResearchCopy.unitBillions(currency))
-    NameMetric.Shares -> ResearchCopy.withUnit(ResearchCopy.ROW_SHARES_CHANGE, ResearchCopy.UNIT_PCT)
+    NameMetric.Shares -> ResearchCopy.withUnit(ResearchCopy.ROW_SHARES, ResearchCopy.UNIT_PCT)
     NameMetric.Discipline -> ResearchCopy.withUnit(ResearchCopy.ROW_DISCIPLINE_SIGNALS, ResearchCopy.UNIT_PCT)
 }
 
@@ -468,8 +460,8 @@ private fun metricRaw(metric: NameMetric, value: Double?): String = when (metric
 
 /**
  * "Copy as table" (5.26): tab-separated plain numbers that Excel and Sheets read as numbers (ASCII minus, no
- * grouping, the unit in each row label: "Revenue (USD bn)"). Header lines: tickers, fiscal periods, filings; then
- * one line per metric with the peer median last. A missing value, or a name with no report, is an empty cell.
+ * grouping, the unit in each row label: "Sales (USD bn)"). Header lines: tickers, fiscal periods, filings; then
+ * one line per metric with the peer median last. A missing value is an empty cell, so a spreadsheet reads numbers only.
  */
 internal fun compareNamesTsv(
     columns: List<CompareNameColumn>,
@@ -499,7 +491,7 @@ internal fun headlineMetric(columns: List<CompareNameColumn>, chosen: List<NameM
 /** The row a column-header tap sorts by until a figure picks another: the title's, else the first that ranks names. */
 internal fun sortMetricFor(columns: List<CompareNameColumn>, chosen: List<NameMetric> = NameMetric.Usual): NameMetric =
     headlineMetric(columns, chosen)
-        ?: shownMetrics(columns, chosen).firstOrNull { ranks(columns, it) }
+        ?: sortOptions(columns, chosen).firstOrNull { ranks(columns, it) }
         ?: chosen.firstOrNull()
         ?: NameMetric.Revenue
 

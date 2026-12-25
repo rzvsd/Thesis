@@ -45,17 +45,6 @@ object ReportCopy {
     fun compareTitle(ticker: String): String = "Compare $ticker"
     /** The back control of a Compare step (to the choice). */
     fun compareBack(ticker: String): String = "Back to Compare $ticker"
-    const val WITH_OTHER_NAMES = Words.COMPARE_COMPANIES
-    const val WITH_EARLIER_REPORT = Words.WHAT_CHANGED
-    fun pickNamesTitle(ticker: String): String = "Compare $ticker with"
-    const val PICK_NAMES_HOW = "Pick up to 4 of your companies."
-    fun noOtherNames(ticker: String): String = "Follow other companies to compare them with $ticker."
-    const val PICK_A_NAME = "Pick a company"
-    /** The names picker with no subject : 2 to 5 of your names. */
-    const val PICK_NAMES_ANY_TITLE = Words.COMPARE_COMPANIES
-    const val PICK_NAMES_ANY_HOW = "Pick 2 to 5 of your companies."
-    const val PICK_TWO_NAMES = "Pick two companies"
-    fun compareNamesAction(count: Int): String = "Compare $count companies"
     const val EARLIER_REPORTS_TITLE = "What changed since an earlier Deep Dive"
     fun noEarlierReport(ticker: String): String =
         "There is no earlier Deep Dive on $ticker yet. After the next one you can see here what changed."
@@ -98,7 +87,7 @@ object ReportCopy {
     const val STAGE_STOPPED = "Stopped here"
     /** Shown only while the build is queued or running. No push is sent when it ends, so no promise of one. */
     const val CAN_LEAVE =
-        "You can leave this screen. Thesis keeps writing, and the Deep Dive appears in History when it’s ready."
+        "You can leave this screen. Thesis keeps writing, and the Deep Dive appears in Research when it’s ready."
     const val CONTENTS_KICKER = "What you will get"
     const val CONTENTS_HEADLINE = "Thirteen chapters, in the same order for every company"
     /**

@@ -59,7 +59,7 @@ class CompareCustomTest {
         val cols = compareNameColumns(state, emptyMap())
         assertEquals(NameMetric.Operating, headlineMetric(cols))
         val money = listOf(NameMetric.Revenue, NameMetric.Debt)
-        assertEquals("AAPL is the largest by revenue of the two", compareNamesHeadline(cols, money))
+        assertEquals("AAPL has the most sales of the two", compareNamesHeadline(cols, money))
         assertEquals(NameMetric.Revenue, sortMetricFor(cols, money))
         // Neither of the two title rows is shown: the title names the companies, and a header tap sorts by a shown row.
         val own = listOf(NameMetric.Debt, NameMetric.NetIncome)
@@ -69,6 +69,7 @@ class CompareCustomTest {
         // Revenue in two currencies ranks nobody.
         val abroad = cols.map { if (it.ticker == "LLY") it.copy(currency = "EUR") else it }
         assertNull(compareNamesHeadline(abroad, money))
+        assertTrue("nor can it sort them", sortOptions(abroad, money).isEmpty())
     }
 
     @Test
@@ -89,7 +90,10 @@ class CompareCustomTest {
     fun aCompanyTheSecHasNoYearsForSaysSoInsteadOfAskingForAReport() {
         val table = compareNamesTable(compareNameColumns(state, emptyMap()))
         val orcl = table.columns.first { it.period.orEmpty().startsWith("ORCL") }
-        assertFalse(orcl.period.orEmpty().contains(ResearchCopy.NO_REPORT_YET))
+        assertEquals("ORCL\n${Fmt.NOT_DISCLOSED}", orcl.period)
+        val column = compareNameColumns(state, emptyMap()).first { it.ticker == "ORCL" }
+        assertEquals("its reports were read and hold no yearly sales", Fmt.NOT_DISCLOSED, cellText(column, NameMetric.Revenue))
+        assertEquals("only a Deep Dive checks this", Fmt.NOT_COMPUTED, cellText(column, NameMetric.Discipline))
     }
 
     @Test
