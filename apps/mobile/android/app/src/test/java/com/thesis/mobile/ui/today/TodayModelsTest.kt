@@ -177,7 +177,7 @@ class TodayModelsTest {
         assertEquals(listOf("MSFT"), d.stateChanges!!.map { it.ticker })
         assertEquals("Holds up → Watch, since Tue 17 Nov", d.stateChanges!!.single().line2)
         assertEquals(3, d.alertsTotal)
-        assertEquals(listOf("Thesis" to 2, "Earnings" to 1), d.alerts.map { it.label to it.count })
+        assertEquals(listOf("Thesis" to 2, "Results" to 1), d.alerts.map { it.label to it.count })
         assertEquals("Thesis", d.topAlertLabel)
         // The phone's readings cover the whole week: no "since".
         assertNull(d.stateChangesSince)

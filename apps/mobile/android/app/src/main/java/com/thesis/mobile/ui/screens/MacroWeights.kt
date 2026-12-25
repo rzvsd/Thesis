@@ -43,7 +43,7 @@ import java.math.RoundingMode
 internal data class MacroWeightRow(val id: String, val label: String, val weight: Double, val share: Double, val pressure: String?)
 
 /**
- * The person's own mix of Macro Stress. The server's score is the plain average of the inputs it has that day, each rated
+ * The person's own mix of Market pressure. The server's score is the plain average of the inputs it has that day, each rated
  * 25, 55 or 85; the person's own score is the same average with their weights, so with every weight at 1 the two are
  * equal. Worked out on the phone for each day of the history, since every day carries its inputs.
  */

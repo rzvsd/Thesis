@@ -115,11 +115,10 @@ class AccountSemanticsTest {
                 }
             }
             listOf(
-                AccountCopy.ONBOARDING_DESK_TITLE to AccountCopy.ONBOARDING_DESK_LEDE,
-                AccountCopy.ONBOARDING_PULSE_TITLE to AccountCopy.ONBOARDING_PULSE_LEDE,
+                AccountCopy.ONBOARDING_FOLLOW_TITLE to AccountCopy.ONBOARDING_FOLLOW_LEDE,
+                AccountCopy.ONBOARDING_THESIS_TITLE to AccountCopy.ONBOARDING_THESIS_LEDE,
+                AccountCopy.ONBOARDING_TOOLS_TITLE to AccountCopy.ONBOARDING_TOOLS_LEDE,
                 AccountCopy.ONBOARDING_DIVE_TITLE to AccountCopy.ONBOARDING_DIVE_LEDE,
-                AccountCopy.ONBOARDING_NAMES_TITLE to AccountCopy.ONBOARDING_NAMES_LEDE,
-                AccountCopy.ONBOARDING_ADVICE_TITLE to AccountCopy.ONBOARDING_ADVICE_LEDE,
             ).forEachIndexed { i, (title, lede) ->
                 page = i
                 waitForIdle()
@@ -240,22 +239,35 @@ class AccountSemanticsTest {
         var completed = 0
         set { OnboardingScreen(AccountFixtures.API, onComplete = { completed++ }) }
         rule.assertAllTouchTargetsAtLeast()
-        rule.onNodeWithText(AccountCopy.ONBOARDING_DESK_TITLE).assertIsHeading()
-        rule.onNodeWithContentDescription("Page 1 of 5").assertExists()
+        rule.onNodeWithText(AccountCopy.ONBOARDING_FOLLOW_TITLE).assertIsHeading()
+        rule.onNodeWithContentDescription("Page 1 of 4").assertExists()
         rule.onNodeWithText(AccountCopy.ONBOARDING_CONTINUE).performClick()
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Page 2 of 5").assertExists()
+        rule.onNodeWithContentDescription("Page 2 of 4").assertExists()
         rule.onNodeWithText(AccountCopy.ONBOARDING_SKIP).performClick()
         assertEquals(1, completed)
     }
 
     @Test
-    fun `last onboarding page offers get started and the disclaimer, and the names picture takes no taps`() {
+    fun `last onboarding page offers get started and the disclaimer`() {
         var completed = 0
-        set { OnboardingScreen(AccountFixtures.API, onComplete = { completed++ }, initialPage = 4) }
+        set { OnboardingScreen(AccountFixtures.API, onComplete = { completed++ }, initialPage = 3) }
         rule.onNodeWithText(AccountCopy.DISCLAIMER).assertExists()
         rule.onNodeWithText(AccountCopy.ONBOARDING_START).performClick()
         assertEquals(1, completed)
+    }
+
+    @Test
+    fun `the first welcome page labels its sample as an example`() {
+        set { OnboardingScreen(AccountFixtures.API, onComplete = {}) }
+        rule.onNodeWithText(AccountCopy.ONBOARDING_EXAMPLE).assertExists()
+    }
+
+    @Test
+    fun `the picture of the tools is read as words, not as buttons`() {
+        set { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 2) }
+        rule.onNodeWithContentDescription("Stress test", substring = true).assertExists()
+        rule.onAllNodesWithText("Stress test").assertCountEquals(0)
     }
 
     // ---- You ------------------------------------------------------------------------------------------------------
@@ -263,7 +275,7 @@ class AccountSemanticsTest {
     @Test
     fun `your notes stays hidden until the export is wired`() {
         set { AccountFixtures.You(onExportNotes = null) }
-        // Portfolio and Your data on a new phone are its neighbours: with them composed, Your notes would be too.
+        // Your companies and Your data on a new phone are its neighbours: with them composed, Your notes would be too.
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(AccountCopy.SECTION_PORTFOLIO.uppercase()))
         rule.onNodeWithText(AccountCopy.SECTION_CODE.uppercase()).assertExists()
         rule.onAllNodesWithText(AccountCopy.SECTION_NOTES.uppercase()).assertCountEquals(0)

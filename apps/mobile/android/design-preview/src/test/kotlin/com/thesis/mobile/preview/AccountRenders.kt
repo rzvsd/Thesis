@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import com.thesis.mobile.preview.fixtures.AccountFixtures
 import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.screens.DeleteAccountControl
+import com.thesis.mobile.ui.screens.ONBOARDING_PAGE_COUNT
 import com.thesis.mobile.ui.screens.OnboardingScreen
 import com.thesis.mobile.ui.screens.RecoveryCodeSection
 import com.thesis.mobile.ui.screens.SetupScreen
@@ -50,22 +51,23 @@ class AccountRenders {
 
     // ---- Onboarding (5.2) -----------------------------------------------------------------------------------------
 
-    @Test fun onboardingDesk() = render("account-onboarding-1-desk") { OnboardingScreen(AccountFixtures.API, onComplete = {}) }
-    @Test fun onboardingPulse() = render("account-onboarding-2-pulse") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 1) }
-    @Test fun onboardingDeepDive() = render("account-onboarding-3-deep-dive") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 2) }
-    @Test fun onboardingNames() = render("account-onboarding-4-names") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 3) }
-    @Test fun onboardingAdvice() = render("account-onboarding-5-advice") { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 4) }
-
-    @Test fun onboardingScale13() =
-        render("account-onboarding-3-deep-dive-scale1.3", fontScale = 1.3f) { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 2) }
-
-    @Test fun onboardingScale20() =
-        render("account-onboarding-4-names-scale2.0", fontScale = 2f) { OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 3) }
-
-    @Test fun onboarding360Scale20() =
-        render("account-onboarding-2-pulse-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
-            OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = 1)
+    private fun onboarding(name: String, page: Int, widthDp: Int = PhoneSpec.WIDTH_DP, fontScale: Float = 1f) =
+        render("account-onboarding-$name", widthDp = widthDp, fontScale = fontScale) {
+            OnboardingScreen(AccountFixtures.API, onComplete = {}, initialPage = page)
         }
+
+    @Test fun onboardingFollow() = onboarding("1-follow", 0)
+    @Test fun onboardingThesis() = onboarding("2-thesis", 1)
+    @Test fun onboardingTools() = onboarding("3-tools", 2)
+    @Test fun onboardingDeepDive() = onboarding("4-deep-dive", 3)
+
+    @Test fun onboardingScale13() = onboarding("4-deep-dive-scale1.3", 3, fontScale = 1.3f)
+
+    /** A4: every page on the narrow phone, and there at 2.0x. */
+    @Test fun onboarding360() = (0 until ONBOARDING_PAGE_COUNT).forEach { onboarding("${it + 1}-360", it, widthDp = PhoneSpec.NARROW_WIDTH_DP) }
+    @Test fun onboarding360Scale20() = (0 until ONBOARDING_PAGE_COUNT).forEach {
+        onboarding("${it + 1}-360-scale2.0", it, widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f)
+    }
 
     /** Mid-cascade (120 ms in): the fragment is further along than the title, the lede has not started. */
     @Test fun onboardingCascade() = render("account-onboarding-1-cascade-120ms", settleMs = 120) { OnboardingScreen(AccountFixtures.API, onComplete = {}) }

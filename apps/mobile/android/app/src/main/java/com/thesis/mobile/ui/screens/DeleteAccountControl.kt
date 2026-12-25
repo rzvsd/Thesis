@@ -33,7 +33,7 @@ import com.thesis.mobile.ui.theme.ThesisType
 fun deleteConfirmed(typed: String): Boolean = typed.trim() == AccountCopy.DELETE_CONFIRM_WORD
 
 /**
- * You > Your data > "Delete my data" (DESIGN-DIRECTION 5.22): a [DestructiveButton] that opens a [ThesisDialog]. The
+ * Settings > Your data > "Delete my data" (DESIGN-DIRECTION 5.22): a [DestructiveButton] that opens a [ThesisDialog]. The
  * dialog says what is deleted, and its "Delete permanently"
  * stays disabled (visibly muted) until the user types DELETE. On confirm the dialog closes (`reject()` haptic, 4.7),
  * the button shows its loading state while [onDelete] runs, and an error comes back as an announced banner under

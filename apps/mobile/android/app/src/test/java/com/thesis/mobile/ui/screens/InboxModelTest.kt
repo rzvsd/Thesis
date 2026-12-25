@@ -74,7 +74,7 @@ class InboxModelTest {
         )
         val filters = InboxModels.filters(alerts)
         assertEquals(listOf(null, "thesis_drift", "earnings", "macro", "system"), filters.map { it.key })
-        assertEquals(listOf(InboxCopy.ALL, "Thesis", "Earnings", "Macro", "System"), filters.map { it.label })
+        assertEquals(listOf(InboxCopy.ALL, "Thesis", "Results", "Market pressure", "Other"), filters.map { it.label })
         assertEquals(listOf(5, 1, 2, 1, 1), filters.map { it.count })
     }
 
@@ -86,13 +86,13 @@ class InboxModelTest {
         assertEquals("earnings", InboxModels.categoryKey(alert("c", category = "earnings", type = "filing_change")))
         assertEquals("briefing", InboxModels.categoryKey(alert("d", category = "macro", type = "morning_exception_briefing")))
         assertEquals("briefing", InboxModels.categoryKey(alert("e", category = "macro", type = "market_pulse_ready")))
-        // Related names always sit under Macro, whichever category the server sends.
-        assertEquals("macro", InboxModels.categoryKey(alert("f", category = "macro", type = "cross_name_propagation")))
-        assertEquals("macro", InboxModels.categoryKey(alert("g", category = "thesis_drift", type = "cross_name_propagation")))
-        assertEquals("Briefings", InboxCopy.category("briefing"))
-        // The row names the family, as the You toggle does.
-        assertEquals("Morning briefing", InboxCopy.family("morning_exception_briefing"))
-        assertEquals("Report freshness", InboxCopy.family("freshness_decay"))
+        // Related companies sit with the thesis they may touch, as the server files them; never under Market pressure.
+        assertEquals("thesis_drift", InboxModels.categoryKey(alert("f", category = "macro", type = "cross_name_propagation")))
+        assertEquals("thesis_drift", InboxModels.categoryKey(alert("g", category = "thesis_drift", type = "cross_name_propagation")))
+        assertEquals("Summaries", InboxCopy.category("briefing"))
+        // The row names the family, as the switch in Settings does.
+        assertEquals("Your companies this morning", InboxCopy.family("morning_exception_briefing"))
+        assertEquals("Deep Dive out of date", InboxCopy.family("freshness_decay"))
     }
 
     @Test

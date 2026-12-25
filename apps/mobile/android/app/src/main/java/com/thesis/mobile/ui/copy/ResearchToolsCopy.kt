@@ -182,13 +182,13 @@ object DcfCopy {
     private const val FLAT_GROWTH = 0.05
 }
 
-/** Copy of the person's own mix of Macro Stress: what counts, and how much. */
+/** Copy of the person's own mix of Market pressure: what counts, and how much. */
 object MacroWeightCopy {
     const val TITLE = "What counts, and how much"
-    const val HOW = "Move an input to 0 to leave it out, or up to make it count more. The score and the chart on this page follow."
+    const val HOW = "Move a number to 0 to leave it out, or up to make it count more. The score and the chart on this page follow."
     fun yoursLine(official: String): String = "Your own mix. The usual score is $official."
     const val OFF = "Off"
-    const val NORMAL = "Normal"
+    const val NORMAL = "As usual"
     fun times(weight: Double): String = when (weight) {
         0.0 -> OFF
         1.0 -> NORMAL
@@ -197,11 +197,11 @@ object MacroWeightCopy {
     fun share(pct: Double, pressure: String?): String =
         listOfNotNull("${Fmt.pct(pct, dp = 0)} of the score", pressure).joinToString(" · ")
     const val LEFT_OUT = "Not in your score"
-    const val DERIVATION = "Each available input is rated low (25), medium (55) or high (85) pressure against fixed " +
-        "levels; the score is their average with your own weights. Inputs you turned off and missing ones are left out."
-    const val EMPTY = "None of the inputs you kept has a reading right now."
-    const val KEEP_ONE = "One input has to stay on."
-    const val RESET = "Back to normal"
+    const val DERIVATION = "Each official number gets 25 points for low pressure, 55 for normal or 85 for high, by " +
+        "limits that do not change. The score is their average in your own mix. Numbers you turned off and missing ones are left out."
+    const val EMPTY = "None of the numbers you kept is available right now."
+    const val KEEP_ONE = "One number has to stay on."
+    const val RESET = "Back to usual"
     const val DONE = "Done"
     fun scoreLine(score: String): String = "Your score: $score"
 }
