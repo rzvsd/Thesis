@@ -42,6 +42,7 @@ object AppMessages {
     const val DEEP_DIVE_READY = "Deep Dive ready."
     const val DEEP_DIVE_FAILED = "The Deep Dive could not be built."
     const val DEEP_DIVE_TIMED_OUT = "The Deep Dive took too long. Try again."
+    fun deepDivePaid(ticker: String): String = "Your payment for the $ticker Deep Dive went through."
     const val REPORTS_NOT_LOADED = "One of the reports could not be loaded."
 
     // ---- Pulse

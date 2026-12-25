@@ -52,6 +52,9 @@ interface ShellActions {
      */
     fun onRetryDeepDive(ticker: String) {}
 
+    /** The offer of [ticker]'s Deep Dive again: its price, and any payment still waiting to be confirmed. */
+    fun onRefreshDeepDiveOffer(ticker: String) {}
+
     /** Research tab root with [ticker] in the field (no build). */
     fun onOpenResearchFor(ticker: String) {}
 
@@ -275,6 +278,8 @@ interface ShellActions {
 class ShellPlatform(
     val exportPulsePdf: () -> Unit = {},
     val openSystemNotificationSettings: () -> Unit = {},
+    /** Opens Google Play's payment window for [com.thesis.mobile.ui.UiState.deepDiveOffer]; it needs the Activity. */
+    val buyDeepDive: (ticker: String) -> Unit = {},
     /** `BuildConfig.DEBUG`: the API base URL switch in You. */
     val showDeveloperOptions: Boolean = false,
     val sampleDeepDive: @androidx.compose.runtime.Composable (

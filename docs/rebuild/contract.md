@@ -189,7 +189,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | GET | /jobs/:id | app | user JWT | read | yes | M2 | 404 `job_not_found` for someone else's job too. The app polls this. |
 | POST | /internal/timer | internal | Worker timer (`x-thesis-edge-token` and `x-thesis-timer: 1`) | write | no | M2 | **New in the rebuild.** No body. Starts the GitHub jobs that are due and not yet started. 200 `{ started, already_started, failed }` (workflow files), 502 when one failed, 404 for any other caller. Caller: the Cloudflare Worker, every 15 minutes in the morning. |
 | POST | /internal/jobs/:id/claim | internal | internal token | write | no | M2 | 200 `{ job, analysis_request }`. **409 `job_not_claimable`**. Called by dexter-worker. |
-| POST | /internal/jobs/:id/complete | internal | internal token | long | no | M2 | Body `{ report, llm_usage? }`. Stores the artifact and report row, then derives contrarian anchors, kill-switch rules, name relationships, monitor snapshots and the conviction journal. Responds 200 `{status:"ok", report_id}`, **then** sends filing-change alerts (push/email) after the response. In an Edge Function that tail needs `waitUntil`. 422 / 404 / 500. |
+| POST | /internal/jobs/:id/complete | internal | internal token | long | no | M2 | Body `{ report, llm_usage?, test_data? }`. With `test_data: true` the report is never handed out again to a later request. Stores the artifact and report row, then derives contrarian anchors, kill-switch rules, name relationships, monitor snapshots and the conviction journal. Responds 200 `{status:"ok", report_id}`, **then** sends filing-change alerts (push/email) after the response. In an Edge Function that tail needs `waitUntil`. 422 / 404 / 500. |
 | POST | /internal/jobs/:id/fail | internal | internal token | write | no | M2 | Body `{ error_message? }`. 200 `{status:"ok"}`. 404 `job_not_found`. |
 | GET | /internal/reports/comparable-latest | internal | internal token | read | no | M2 | `?ticker&schema_major=2&lookback_days`. 200 `{ missing, data }`. Called by dexter-worker. |
 
@@ -493,7 +493,7 @@ interface AlertView { id; user_id; notification_type; category; route; title; bo
 
 ```ts
 // POST /internal/jobs/:id/claim   200 { job: JobStatusResponse; analysis_request: { request_id; type; ticker?; user_id?; job_id; requested_at } }
-// POST /internal/jobs/:id/complete req { report: AnalysisReport; llm_usage?: object }  200 { status: "ok"; report_id }
+// POST /internal/jobs/:id/complete req { report: AnalysisReport; llm_usage?: object; test_data?: boolean }  200 { status: "ok"; report_id }
 // POST /internal/jobs/:id/fail     req { error_message?: string }  200 { status: "ok" }
 // GET  /internal/reports/comparable-latest  200 { missing: boolean; data: { report_id; generated_at; schema_version; ticker?; signal_value?;
 //        confidence_label?; confidence_score?; thesis_statement?; valuation_mid?; trust_metadata? } | null }

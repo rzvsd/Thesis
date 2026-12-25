@@ -19,6 +19,9 @@ import com.thesis.mobile.ui.components.showThesisSnackbar
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.DeepDiveOffer
+import com.thesis.mobile.ui.shell.OfferNotice
+import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.ThesisShell
 import com.thesis.mobile.ui.theme.ThemeMode
@@ -92,6 +95,23 @@ class ShellRenders {
      * Fallback only: MainViewModel removes a running entry restored with no job left (dropIdleRunningEntries).
      * Should one still show, it says the build is no longer running, with a retry, rather than an endless spinner.
      */
+    /** The offer to buy a Deep Dive in the place of its build (DECISIONS D9), at every step that looks different. */
+    private fun offer(name: String, offer: DeepDiveOffer, fontScale: Float = 1f, heightDp: Int = PhoneSpec.HEIGHT_DP) = shell(
+        name, ShellTab.Research, push = Destination.DeepDiveRunning(offer.ticker),
+        state = ShellFixtures.state.copy(deepDiveOffer = offer), fontScale = fontScale, heightDp = heightDp
+    )
+
+    @Test fun deepDiveOffer() = offer("shell-deep-dive-offer", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"))
+    @Test fun deepDiveOfferLong() =
+        offer("shell-deep-dive-offer-long", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"), heightDp = 1900)
+    @Test fun deepDiveOfferFailed() = offer(
+        "shell-deep-dive-offer-failed", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99", OfferNotice.PaymentFailed)
+    )
+    @Test fun deepDiveOfferUnconfirmed() =
+        offer("shell-deep-dive-offer-unconfirmed", DeepDiveOffer("MSFT", OfferStep.Unconfirmed))
+    @Test fun deepDiveOfferLargeText() =
+        offer("shell-deep-dive-offer-2x", DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"), fontScale = 2f)
+
     @Test fun deepDiveRunningEnded() = shell(
         "shell-research-running-ended", ShellTab.Research, push = Destination.DeepDiveRunning("AAPL")
     )

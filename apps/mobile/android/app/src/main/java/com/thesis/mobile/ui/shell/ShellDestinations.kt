@@ -29,6 +29,7 @@ import com.thesis.mobile.ui.navigation.warRoomsInEarningsWindow
 import com.thesis.mobile.ui.screens.BoardInputs
 import com.thesis.mobile.ui.screens.CompareNamesScreen
 import com.thesis.mobile.ui.screens.CompareReportsScreen
+import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
 import com.thesis.mobile.ui.screens.DeepDiveScreen
 import com.thesis.mobile.ui.screens.DeepDiveWebPageAccess
 import com.thesis.mobile.ui.screens.HistoryFilter
@@ -201,6 +202,16 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
         // (started from another tab after this one ended) never shows here: neither its progress nor its error.
         // Retry always builds this entry's ticker, never the shared selectedTicker (the Research field).
         is Destination.DeepDiveRunning -> {
+            val offer = state.deepDiveOffer?.takeIf { it.ticker.equals(destination.ticker, ignoreCase = true) }
+            if (offer != null) {
+                DeepDiveOfferScreen(
+                    offer = offer,
+                    padding = padding,
+                    onBuy = { platform.buyDeepDive(offer.ticker) },
+                    onCheckAgain = { actions.onRefreshDeepDiveOffer(offer.ticker) }
+                )
+                return
+            }
             val own = state.deepDiveBuildTicker?.equals(destination.ticker, ignoreCase = true) == true
             DeepDiveScreenFor(
                 report = null,

@@ -257,6 +257,8 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     // The recovery code in the phone's own backup (data/BlockStoreBackup).
     implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
+    // Google Play's payment window for one Deep Dive (docs/rebuild/DECISIONS.md D9). Unused while sales are off.
+    implementation("com.android.billingclient:billing:9.2.1")
     implementation(platform("com.google.firebase:firebase-bom:33.9.0"))
     implementation("com.google.firebase:firebase-messaging-ktx")
 
