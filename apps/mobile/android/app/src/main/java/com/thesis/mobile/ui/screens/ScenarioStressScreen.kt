@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import com.thesis.mobile.model.ScenarioStressImpactView
 import com.thesis.mobile.model.ScenarioStressRunView
+import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.ScenarioStressTemplateView
 import com.thesis.mobile.ui.charts.kit.ChartCard
 import com.thesis.mobile.ui.charts.kit.RankedBar
@@ -67,6 +68,7 @@ import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
+import com.thesis.mobile.ui.copy.StressTuneCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -213,13 +215,20 @@ fun ScenarioStressScreen(
     runError: String?,
     isLoadingTemplates: Boolean,
     isRunning: Boolean,
-    watchlistCount: Int,
+    /** The companies a run reads: the person's pick, else the names they follow. */
+    companies: List<String>,
     onRefreshTemplates: () -> Unit,
     onSelectTemplate: (String) -> Unit,
     onRunScenario: (String?) -> Unit,
     onBack: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(),
     onOpenName: ((ticker: String) -> Unit)? = null,
+    /** The sizes the person set, by scenario id. */
+    shocks: Map<String, Double> = emptyMap(),
+    /** Sets the size of a scenario's shock; null hides the slider. */
+    onShock: ((template: ScenarioStressTemplateView, size: Double) -> Unit)? = null,
+    /** Opens the page that picks the companies; null hides that row. */
+    onPickCompanies: (() -> Unit)? = null,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val fmt = LocalFmt.current
@@ -242,6 +251,13 @@ fun ScenarioStressScreen(
         it.run.scenarioId == selectedScenarioId && ((isRunning && revealResults) || failed)
     }
     val rows = remember(shownRun) { shownRun?.let(::stressRows).orEmpty() }
+    // A size or companies changed after the run on screen: said over its results. The run keeps what it was started
+    // with, so this also holds after a visit to the page that picks the companies.
+    val changed = shownRun?.setup?.let { it != ScenarioStressSetup(selected?.let { s -> shockSize(s, shocks) }, companies) } == true
+    val runSelected = {
+        revealResults = selected != null
+        onRunScenario(selected?.scenarioId)
+    }
     var copied by remember(shownRun) { mutableStateOf(false) }
     // After a run the user started, the results are brought into view (under the top bar) once they are laid out.
     var resultsTop by remember { mutableIntStateOf(0) }
@@ -276,16 +292,15 @@ fun ScenarioStressScreen(
         bottomBar = if (active.isNotEmpty()) {
             {
                 RunBar(
-                    label = selected?.let { ResearchCopy.runLabel(it.title, watchlistCount) } ?: ResearchCopy.PICK_SCENARIO,
+                    label = selected?.let { ResearchCopy.runLabel(shockTitle(it, shocks), companies.size) } ?: ResearchCopy.PICK_SCENARIO,
                     onClick = {
                         haptics.press()
                         // Only a run that starts brings the results into view (no scenario starts none).
-                        revealResults = selected != null
-                        onRunScenario(selected?.scenarioId)
+                        runSelected()
                     },
-                    // A run reads the names you follow: with none there is nothing to run, and the caption says so.
-                    caption = ResearchCopy.RUN_NEEDS_NAMES.takeIf { watchlistCount <= 0 },
-                    enabled = selected != null && !isRunning && watchlistCount > 0,
+                    // With no company there is nothing to run, and the caption says so.
+                    caption = ResearchCopy.RUN_NEEDS_NAMES.takeIf { companies.isEmpty() },
+                    enabled = selected != null && !isRunning && companies.isNotEmpty(),
                     loading = isRunning,
                 )
             }
@@ -301,8 +316,12 @@ fun ScenarioStressScreen(
                 .padding(top = inner.calculateTopPadding() + ThesisSpace.headerTop, bottom = inner.calculateBottomPadding())
                 .padding(horizontal = ThesisSpace.gutter),
         ) {
-            ScreenHeader(title = ResearchCopy.STRESS_TITLE, deck = ResearchCopy.stressDeck(watchlistCount))
+            ScreenHeader(title = ResearchCopy.STRESS_TITLE, deck = ResearchCopy.stressDeck(companies.size))
             Spacer(Modifier.height(ThesisSpace.headerToSection))
+            if (onPickCompanies != null) {
+                StressCompanies(companies, onPickCompanies)
+                Spacer(Modifier.height(ThesisSpace.sectionGapData))
+            }
             SectionHeader(
                 kicker = ResearchCopy.SCENARIOS_KICKER,
                 headline = if (active.isEmpty()) ResearchCopy.PICK_SCENARIO else ResearchCopy.scenariosHeadline(active.size),
@@ -330,6 +349,8 @@ fun ScenarioStressScreen(
                     templates = active,
                     selectedId = selected?.scenarioId,
                     enabled = !isRunning,
+                    shocks = shocks,
+                    onShock = onShock,
                     onSelect = {
                         haptics.segment()
                         onSelectTemplate(it)
@@ -348,10 +369,13 @@ fun ScenarioStressScreen(
             if (shownRun != null && failed) {
                 InlineBanner(text = ResearchCopy.RUN_STALE, tone = BannerTone.Attention)
                 Spacer(Modifier.height(ThesisSpace.m))
+            } else if (changed && !isRunning) {
+                InlineBanner(text = StressTuneCopy.CHANGED_SINCE_RUN)
+                Spacer(Modifier.height(ThesisSpace.m))
             }
             StateCrossfade(
                 state = results,
-                onRetry = { onRunScenario(selected?.scenarioId) },
+                onRetry = runSelected,
                 loading = { ResultsSkeleton() },
                 empty = {
                     // With no scenario on screen (none loaded, or the load failed) the how-line would point at a
@@ -364,10 +388,7 @@ fun ScenarioStressScreen(
                     ErrorState(
                         title = ResearchCopy.RUN_FAILED,
                         cause = it.cause,
-                        onRetry = if (it.retryable) ({
-                            revealResults = true
-                            onRunScenario(selected?.scenarioId)
-                        }) else null,
+                        onRetry = if (it.retryable) runSelected else null,
                     )
                 },
             ) { ready ->
@@ -390,6 +411,8 @@ private fun TemplateCards(
     templates: List<ScenarioStressTemplateView>,
     selectedId: String?,
     enabled: Boolean,
+    shocks: Map<String, Double>,
+    onShock: ((template: ScenarioStressTemplateView, size: Double) -> Unit)?,
     onSelect: (String) -> Unit,
 ) {
     val p = LocalThesisPalette.current
@@ -411,10 +434,15 @@ private fun TemplateCards(
                 variant = if (isSelected) CardVariant.Selected else CardVariant.Plain,
                 // The Selected variant draws its check in the eyebrow row; give that row a word instead of a gap.
                 eyebrow = if (isSelected) ResearchCopy.SELECTED_SCENARIO else null,
-                title = template.title,
+                title = shockTitle(template, shocks),
             ) {
                 val line = template.summary.ifBlank { template.hypothesis }.trim()
                 if (line.isNotEmpty()) Text(line, style = ThesisType.bodySmall, color = p.ink2, maxLines = 2)
+            }
+            val shock = template.shock
+            val size = shockSize(template, shocks)
+            if (isSelected && shock != null && size != null && onShock != null) {
+                StressShock(shock, size, onSize = { onShock(template, it) }, enabled = enabled)
             }
         }
     }

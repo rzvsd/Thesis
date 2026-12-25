@@ -179,7 +179,7 @@ data class CompareTableModel(
     }
 
     companion object {
-        const val MAX_COLUMNS = 4
+        const val MAX_COLUMNS = 5
 
         /** A header as one spoken line ("AAPL\nFY2025" reads "AAPL FY2025"). */
         internal fun spoken(text: String): String = text.split('\n').joinToString(" ") { it.trim() }.trim()

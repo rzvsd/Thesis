@@ -24,6 +24,7 @@ import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.model.CompareReportsState
+import com.thesis.mobile.model.DcfCompany
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
@@ -42,7 +43,9 @@ import com.thesis.mobile.model.RecoveryCode
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportSummaryView
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.ScenarioOverridesView
+import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.SnapshotPoint
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
@@ -70,6 +73,7 @@ import com.thesis.mobile.ui.navigation.RouteAction
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
+import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
@@ -101,6 +105,8 @@ import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -278,6 +284,7 @@ class MainViewModel(
                 recoveryCode = identity.code,
                 lastViewedReport = sessionStore.getLastViewedReport(),
                 reportOpenedAtMs = sessionStore.getReportOpens(),
+                researchSettings = sessionStore.getResearchSettings(),
                 today = todayStore.loadPage(),
                 todayReminders = TodayReminders.shown(todayStore.loadReminders(), LocalDate.now()),
                 todayMemory = todayRecord.memory,
@@ -835,6 +842,12 @@ class MainViewModel(
             return
         }
 
+        // The person's own size of the shock and their own companies; neither is sent when they changed nothing.
+        val settings = state.researchSettings
+        val limits = state.scenarioStressTemplates.firstOrNull { it.scenarioId == normalizedId }?.shock
+        val size = settings.shocks[normalizedId]?.takeIf { limits != null && it in limits.min..limits.max }
+        val setup = ScenarioStressSetup(size ?: limits?.default, stressCompanies(settings, state.watchlist))
+
         viewModelScope.launch {
             publish(
                 state.copy(
@@ -848,12 +861,14 @@ class MainViewModel(
                 val result = client.runScenarioStress(
                     state.apiBaseUrl,
                     requireTokens().accessToken,
-                    normalizedId
+                    normalizedId,
+                    shock = size,
+                    tickers = settings.stressTickers
                 )
                 publish(
                     state.copy(
                         selectedScenarioStressId = normalizedId,
-                        scenarioStressRun = result,
+                        scenarioStressRun = result.copy(setup = setup),
                         scenarioStressRunError = null,
                     )
                 )
@@ -2490,6 +2505,7 @@ class MainViewModel(
         DateReminders.cancelAll(getApplication<Application>())
         sessionStore.clearLastViewedReport()
         sessionStore.clearReportOpens()
+        sessionStore.clearResearchSettings()
         sessionStore.clearTokens()
         deepDivePoll?.cancel()
         activeDeepDiveJobId = null
@@ -2576,6 +2592,8 @@ class MainViewModel(
                 allNotes = emptyList(),
                 compareReports = null,
                 compareNames = null,
+                researchSettings = ResearchSettings(),
+                dcfCompany = null,
                 searchResults = null,
                 pulseFailureKind = null,
                 isExportingPulse = false,
@@ -3085,9 +3103,42 @@ class MainViewModel(
     override fun onOpenCompareNames(tickers: List<String>) {
         val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().take(COMPARE_NAMES_MAX)
         if (symbols.isEmpty()) return
+        // Research opens Compare on the last comparison.
+        if (symbols.size >= 2) onSetResearch(state.researchSettings.copy(compareTickers = symbols))
         navigator.closeModals()
         navigator.push(Destination.CompareNames(symbols))
         loadCompareNames(symbols)
+    }
+
+    override fun onOpenResearchSetup(use: String, tickers: List<String>) {
+        navigator.push(Destination.ResearchSetup(use, tickers))
+    }
+
+    override fun onSetResearch(value: ResearchSettings) {
+        if (value == state.researchSettings) return
+        sessionStore.saveResearchSettings(value)
+        publish(state.copy(researchSettings = value))
+    }
+
+    override fun onOpenDcf(ticker: String?) {
+        val symbol = ticker?.trim()?.uppercase()?.ifBlank { null }
+        navigator.closeModals()
+        // The calculator is one page: another company takes its place, so Back always leaves the tool.
+        if (navigator.tabTop.destination is Destination.Dcf) {
+            navigator.replaceTop(Destination.Dcf(symbol))
+        } else {
+            navigator.push(Destination.Dcf(symbol))
+        }
+        if (symbol != null) {
+            onSetResearch(state.researchSettings.copy(dcfTicker = symbol))
+            loadDcf(symbol)
+        }
+    }
+
+    override fun onEnsureDcf(ticker: String) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        val held = state.dcfCompany
+        if (held == null || held.ticker != symbol || held.error != null) loadDcf(symbol)
     }
 
     override fun onEnsureCompareNames(tickers: List<String>) {
@@ -3532,7 +3583,55 @@ class MainViewModel(
         return report ?: runCatchingNonCancellation { cacheStore.getCachedDeepDive(reportId) }.getOrNull()
     }
 
-    /** Compare names: each ticker's latest report (by its monitor snapshot's `reportId`) as a cached summary. */
+    /**
+     * [symbol]'s yearly figures from the SEC (through the server), kept for the session once read. The second value
+     * says why they could not be read. Both are null for a company Thesis does not know: an answer, not a failure.
+     */
+    private suspend fun readFigures(symbol: String): Pair<CompanyFactsView?, String?> {
+        companyFacts[symbol]?.takeIf { it.history.isNotEmpty() }?.let { return it to null }
+        var facts: CompanyFactsView? = null
+        val error = runAuthorizedWithRefresh {
+            facts = client.getCompany(state.apiBaseUrl, requireTokens().accessToken, symbol)
+        }
+        val read = facts
+        if (read != null) companyFacts[symbol] = read
+        return when {
+            error is ProductApiException && error.code == 404 -> null to null
+            error != null -> null to toMessage(error)
+            read != null && read.secUnavailable && read.history.isEmpty() -> null to AppMessages.LOAD_FAILED
+            else -> read to null
+        }
+    }
+
+    /** The DCF calculator's company: its yearly figures from the SEC, else those of its newest Deep Dive. */
+    private fun loadDcf(symbol: String) {
+        publish(state.copy(dcfCompany = DcfCompany(symbol, state.companyNames[symbol])))
+        viewModelScope.launch {
+            val (facts, error) = readFigures(symbol)
+            if (state.dcfCompany?.ticker != symbol) return@launch
+            val rows = facts?.history.orEmpty().ifEmpty {
+                state.reportSummaries.values.filter { it.ticker.equals(symbol, ignoreCase = true) }
+                    .maxByOrNull { it.generatedAt.orEmpty() }?.annualHistory.orEmpty()
+            }
+            publish(
+                state.copy(
+                    dcfCompany = DcfCompany(
+                        ticker = symbol,
+                        name = facts?.companyName ?: state.companyNames[symbol],
+                        rows = rows,
+                        currency = facts?.historyCurrency ?: "USD",
+                        isLoading = false,
+                        error = error.takeIf { rows.isEmpty() }
+                    )
+                )
+            )
+        }
+    }
+
+    /**
+     * Compare names: each ticker's latest report (by its monitor snapshot's `reportId`) as a cached summary, and for
+     * a ticker without a report, or with one that has no yearly figures, what the company gave the SEC.
+     */
     fun loadCompareNames(tickers: List<String>) {
         val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
         publish(state.copy(compareNames = CompareNamesState(symbols)))
@@ -3554,8 +3653,23 @@ class MainViewModel(
                 // its column says "Couldn't load" with Try again, never "No report yet" with "Build report".
                 if (reportId != null && summaries[symbol] == null) errors[symbol] = AppMessages.LOAD_FAILED
             }
+            // Side by side: the server reads a company it has not seen before from the SEC, which takes a moment.
+            val companies = LinkedHashMap<String, CompanyFactsView>()
+            symbols.filter { it !in errors && summaries[it]?.annualHistory.isNullOrEmpty() }
+                .map { symbol -> async { symbol to readFigures(symbol) } }
+                .awaitAll()
+                .forEach { (symbol, read) ->
+                    val (facts, error) = read
+                    if (facts != null) companies[symbol] = facts
+                    // A name with a report keeps it: only its figures are missing.
+                    if (error != null && summaries[symbol] == null) errors[symbol] = error
+                }
             if (state.compareNames?.tickers != symbols) return@launch
-            publish(state.copy(compareNames = CompareNamesState(symbols, summaries, isLoading = false, errors = errors)))
+            publish(
+                state.copy(
+                    compareNames = CompareNamesState(symbols, summaries, isLoading = false, errors = errors, companies = companies)
+                )
+            )
         }
     }
 

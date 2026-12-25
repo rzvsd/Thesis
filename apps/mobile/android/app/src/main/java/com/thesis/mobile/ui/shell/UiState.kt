@@ -10,6 +10,7 @@ import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.ConvictionInsightCardView
 import com.thesis.mobile.model.ConvictionJournalEntryView
+import com.thesis.mobile.model.DcfCompany
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.NameDetailView
@@ -20,6 +21,7 @@ import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportSummaryView
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.ScenarioResultView
 import com.thesis.mobile.model.ScenarioStressRunView
 import com.thesis.mobile.model.ScenarioStressTemplateView
@@ -186,6 +188,10 @@ data class UiState(
     val allNotes: List<NoteTrailEntry> = emptyList(),
     val compareReports: CompareReportsState? = null,
     val compareNames: CompareNamesState? = null,
+    /** How the person set up the Research tools (SessionStore). */
+    val researchSettings: ResearchSettings = ResearchSettings(),
+    /** The company the DCF calculator last loaded. */
+    val dcfCompany: DcfCompany? = null,
     val searchResults: SearchResultsView? = null,
     /** The last eight submitted searches, newest first (SessionStore). */
     val recentSearches: List<String> = emptyList(),

@@ -45,6 +45,9 @@ internal object Kit {
     /** Meter track height for the one subject meter. */
     val meterTrackSubject: Dp = 8.dp
 
+    /** ValueSlider thumb. */
+    val sliderThumb: Dp = 22.dp
+
     /** PagerDots dot. */
     val pagerDot: Dp = 6.dp
 

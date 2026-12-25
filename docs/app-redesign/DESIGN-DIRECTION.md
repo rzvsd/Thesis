@@ -421,7 +421,8 @@ Concentric rule: an element inset by `i` inside a shape of radius `r` uses `r âˆ
   Pulse `article`, Macro Stress `speed`, Deep Dive `menu_book`, War Room `event_note`, Scenario Stress
   `stacked_line_chart`, History `history`, Notes `edit_note`, Compare `compare_arrows`, Export PDF `picture_as_pdf`,
   Share `share`, Copy `content_copy`, Follow `bookmark` (outline / FILL=1), overflow `more_vert`, open external
-  `open_in_new`, back `arrow_back`, close `close`, sort `sort`, density `density_medium`/`density_small`, info `info`.
+  `open_in_new`, back `arrow_back`, close `close`, sort `sort`, density `density_medium`/`density_small`, info `info`,
+  DCF calculator `calculate`, customize a tool `tune`.
 - **No chevrons in lists.** The whole row is the target (a chevron is an iOS idiom and an extra trailing atom).
   External links keep `open_in_new`.
 - Status is a 7 dp radius-2 colour square inside a bordered badge (DD phase badge), not a coloured icon.

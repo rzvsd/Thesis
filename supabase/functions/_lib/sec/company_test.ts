@@ -203,6 +203,27 @@ Deno.test("company: the quarters are kept inside the key numbers and never sent 
   }]);
 });
 
+Deno.test("company: a copy from before the history is read again at once, only for who asks for the history", async () => {
+  const t = setup();
+  await readCompany(t.deps, "AAPL", 6 * HOUR);
+  const { history, ...old } = t.rows.get("AAPL")!;
+  assertEquals(history?.years.map((y) => [y.fiscal_year, y.revenue, y.debt]), [[2026, 100, null]]);
+  t.rows.set("AAPL", old);
+  t.advance(HOUR);
+  t.calls.length = 0;
+  await readCompany(t.deps, "AAPL", 6 * HOUR);
+  assertEquals(t.calls, []);
+  const res = await readCompany(t.deps, "AAPL", 6 * HOUR, { withHistory: true });
+  assertEquals([t.calls, res.kind === "found" && res.row?.history], [["submissions", "facts"], history]);
+  // Kept inside the key numbers, like the quarters, and never sent with them.
+  const row = t.rows.get("AAPL")!;
+  assertEquals(numbersFromJson(JSON.parse(numbersToJson(row)!)).history, history);
+  assertEquals("history" in numbersFromJson(JSON.parse(numbersToJson(row)!)).keyNumbers!, false);
+  t.calls.length = 0;
+  await readCompany(t.deps, "AAPL", 6 * HOUR, { withHistory: true });
+  assertEquals(t.calls, []);
+});
+
 Deno.test("company: a corrected report is listed, read for its numbers, and not alerted", async () => {
   const t = setup();
   await readCompany(t.deps, "AAPL", HOUR);

@@ -173,8 +173,8 @@ class NamesSemanticsTest {
     }
 
     @Test
-    fun aFifthComparePickSaysWhyItIsRefused() {
-        board(seed = BoardSeed(selected = listOf("AAPL", "MSFT", "NVDA", "AMZN")))
+    fun aSixthComparePickSaysWhyItIsRefused() {
+        board(seed = BoardSeed(selected = listOf("AAPL", "MSFT", "NVDA", "AMZN", "GOOGL")))
         rule.onNodeWithText(NamesCopy.COMPARE_MAX).assertDoesNotExistCompat()
         rule.onNodeWithText("COST").performScrollTo().performClick()
         rule.onNodeWithText(NamesCopy.COMPARE_MAX).assertExists().assertIsLiveRegion()

@@ -129,6 +129,14 @@ object ThesisIcons {
         )
     }
 
+    /** DCF calculator. Symbols `calculate`, opsz 24. */
+    val Dcf: ImageVector by lazy {
+        symbol(
+            name = "Dcf", size = 24, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
+            "M326.15-246.15h47.7v-80h80v-47.7h-80v-80h-47.7v80h-80v47.7h80v80Zm200-30h187.7v-47.7h-187.7v47.7Zm0-100h187.7v-47.7h-187.7v47.7ZM564-531.23l56-56 56 56 33.54-33.54-56-57.23 56-56L676-711.54l-56 56-56-56L530.46-678l56 56-56 57.23L564-531.23Zm-307.85-66.92h187.7v-47.7h-187.7v47.7ZM212.31-140Q182-140 161-161q-21-21-21-51.31v-535.38Q140-778 161-799q21-21 51.31-21h535.38Q778-820 799-799q21 21 21 51.31v535.38Q820-182 799-161q-21 21-51.31 21H212.31Zm0-60h535.38q4.62 0 8.46-3.85 3.85-3.84 3.85-8.46v-535.38q0-4.62-3.85-8.46-3.84-3.85-8.46-3.85H212.31q-4.62 0-8.46 3.85-3.85 3.84-3.85 8.46v535.38q0 4.62 3.85 8.46 3.84 3.85 8.46 3.85ZM200-760v560-560Z",
+        )
+    }
+
     /** History. Symbols `history`, opsz 24. */
     val History: ImageVector by lazy {
         symbol(
@@ -321,11 +329,19 @@ object ThesisIcons {
         )
     }
 
-    /** add a name. Symbols `add`, opsz 24. */
+    /** add a name; one step more on a slider. Symbols `add`, opsz 24. */
     val Add: ImageVector by lazy {
         symbol(
             name = "Add", size = 24, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
             "M450-450H220v-60h230v-230h60v230h230v60H510v230h-60v-230Z",
+        )
+    }
+
+    /** one step less on a slider. Symbols `remove`, opsz 24. */
+    val Less: ImageVector by lazy {
+        symbol(
+            name = "Less", size = 24, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
+            "M220-450v-60h520v60H220Z",
         )
     }
 
@@ -361,10 +377,10 @@ object ThesisIcons {
         )
     }
 
-    /** filters. Symbols `tune`, opsz 24. */
-    val Filter: ImageVector by lazy {
+    /** customize a tool: what it counts, and how much. Symbols `tune`, opsz 24. */
+    val Customize: ImageVector by lazy {
         symbol(
-            name = "Filter", size = 24, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
+            name = "Customize", size = 24, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
             "M450-130v-220h60v80h320v60H510v80h-60Zm-320-80v-60h220v60H130Zm160-160v-80H130v-60h160v-80h60v220h-60Zm160-80v-60h380v60H450Zm160-160v-220h60v80h160v60H670v80h-60Zm-480-80v-60h380v60H130Z",
         )
     }
@@ -496,6 +512,14 @@ object ThesisIcons {
             symbol(
                 name = "ScenarioStress20", size = 20, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
                 "M147-159.39 111.39-195l274.15-274.15 157 157 269.69-307 37.15 36.38-303.07 344.61-160.77-160.76L147-159.39Zm0-213L111.39-408l274.15-275.15 157 157 269.69-306 37.15 36.38-303.07 344.61-160.77-160.76L147-372.39Z",
+            )
+        }
+
+        /** DCF calculator. Symbols `calculate`, opsz 20. */
+        val Dcf: ImageVector by lazy {
+            symbol(
+                name = "Dcf20", size = 20, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
+                "M366.15-294.15h35.7v-72h72v-35.7h-72v-72h-35.7v72h-72v35.7h72v72Zm168-36h131.7v-35.7h-131.7v35.7Zm0-72h131.7v-35.7h-131.7v35.7ZM549-512.23l51-50 51 51 25.54-25.54-51-50.23 51-51L651-663.54l-51 51-51-51L523.46-638l51 50-51 50.23L549-512.23Zm-254.85-56.92h131.7v-35.7h-131.7v35.7ZM228.31-164q-27.01 0-45.66-18.65Q164-201.3 164-228.31v-503.38q0-27.01 18.65-45.66Q201.3-796 228.31-796h503.38q27.01 0 45.66 18.65Q796-758.7 796-731.69v503.38q0 27.01-18.65 45.66Q758.7-164 731.69-164H228.31Zm0-52h503.38q4.62 0 8.46-3.85 3.85-3.84 3.85-8.46v-503.38q0-4.62-3.85-8.46-3.84-3.85-8.46-3.85H228.31q-4.62 0-8.46 3.85-3.85 3.84-3.85 8.46v503.38q0 4.62 3.85 8.46 3.84 3.85 8.46 3.85ZM216-744v528-528Z",
             )
         }
 
@@ -691,11 +715,19 @@ object ThesisIcons {
             )
         }
 
-        /** add a name. Symbols `add`, opsz 20. */
+        /** add a name; one step more on a slider. Symbols `add`, opsz 20. */
         val Add: ImageVector by lazy {
             symbol(
                 name = "Add20", size = 20, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
                 "M454-454H260v-52h194v-194h52v194h194v52H506v194h-52v-194Z",
+            )
+        }
+
+        /** one step less on a slider. Symbols `remove`, opsz 20. */
+        val Less: ImageVector by lazy {
+            symbol(
+                name = "Less20", size = 20, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
+                "M252-454v-52h456v52H252Z",
             )
         }
 
@@ -731,10 +763,10 @@ object ThesisIcons {
             )
         }
 
-        /** filters. Symbols `tune`, opsz 20. */
-        val Filter: ImageVector by lazy {
+        /** customize a tool: what it counts, and how much. Symbols `tune`, opsz 20. */
+        val Customize: ImageVector by lazy {
             symbol(
-                name = "Filter20", size = 20, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
+                name = "Customize20", size = 20, viewport = 960f to 960f, translateY = 960f, autoMirror = false,
                 "M466-154v-220h52v84h288v52H518v84h-52Zm-312-84v-52h220v52H154Zm144-132v-84H154v-52h144v-84h52v220h-52Zm144-84v-52h364v52H442Zm144-132v-220h52v84h168v52H638v84h-52Zm-432-84v-52h364v52H154Z",
             )
         }

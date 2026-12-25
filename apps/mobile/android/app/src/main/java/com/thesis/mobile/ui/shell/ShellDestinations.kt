@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.ui.RefreshFailure
 import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.components.showThesisSnackbar
@@ -27,7 +28,6 @@ import com.thesis.mobile.ui.navigation.DeepLinkRouter
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.navigation.warRoomsInEarningsWindow
 import com.thesis.mobile.ui.screens.BoardInputs
-import com.thesis.mobile.ui.screens.CompareNamesScreen
 import com.thesis.mobile.ui.screens.CompareReportsScreen
 import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
 import com.thesis.mobile.ui.screens.DeepDiveScreen
@@ -38,14 +38,11 @@ import com.thesis.mobile.ui.screens.TodayCalendarScreen
 import com.thesis.mobile.ui.screens.TodayScreen
 import com.thesis.mobile.ui.screens.TodayStoryScreen
 import com.thesis.mobile.ui.screens.InboxScreen
-import com.thesis.mobile.ui.screens.MacroStressScreen
 import com.thesis.mobile.ui.screens.NameAnchor
 import com.thesis.mobile.ui.screens.NameScreen
 import com.thesis.mobile.ui.screens.NamesScreen
 import com.thesis.mobile.ui.screens.NotesMarkdown
 import com.thesis.mobile.ui.screens.PulseScreen
-import com.thesis.mobile.ui.screens.ResearchScreen
-import com.thesis.mobile.ui.screens.ScenarioStressScreen
 import com.thesis.mobile.ui.screens.SearchScreen
 import com.thesis.mobile.ui.screens.SettingsScreen
 import com.thesis.mobile.ui.screens.WarRoomScreen
@@ -137,17 +134,7 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             onClose = { actions.onBack() },
             memory = state.todayMemory,
         )
-        Destination.MacroStress -> MacroStressScreen(
-            current = state.sentimentCurrent,
-            history = state.sentimentHistory,
-            selectedRangeDays = state.sentimentRangeDays,
-            sentimentError = state.sentimentError,
-            onSelectRange = actions::onSelectMacroRange,
-            onBack = { actions.onBack() },
-            padding = padding,
-            refreshing = state.isMacroRefreshing,
-            onRefresh = actions::onRefreshMacro
-        )
+        Destination.MacroStress -> MacroStressEntry(padding)
         is Destination.WeeklyDigest -> WeeklyDigestScreen(
             digestDate = destination.date,
             sentimentCurrent = state.sentimentCurrent,
@@ -260,31 +247,7 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
                 onOpenReport = { reportId -> actions.onOpenReport(reportId) }
             )
         }
-        is Destination.ScenarioStress -> {
-            // Like WarRoom(id): a restored entry (process death skips the Research tab refresh for 5 minutes)
-            // loads its templates and the run it was opened on.
-            // Only while it is the top entry, not as the page under a held back gesture.
-            val onTop = navigator.tabTop.entryId == entry.entryId
-            LaunchedEffect(entry.entryId, onTop) {
-                if (onTop) actions.onEnsureScenarioStress(destination.runId, destination.scenarioId)
-            }
-            ScenarioStressScreen(
-                templates = state.scenarioStressTemplates,
-                selectedScenarioId = state.selectedScenarioStressId,
-                run = state.scenarioStressRun,
-                templatesError = state.scenarioStressTemplatesError,
-                runError = state.scenarioStressRunError,
-                isLoadingTemplates = state.isLoadingScenarioStressTemplates,
-                isRunning = state.isRunningScenarioStress,
-                watchlistCount = state.watchlist.size,
-                onRefreshTemplates = actions::onRefreshScenarioTemplates,
-                onSelectTemplate = actions::onSelectScenarioTemplate,
-                onRunScenario = actions::onRunScenarioStress,
-                onBack = { actions.onBack() },
-                padding = padding,
-                onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) }
-            )
-        }
+        is Destination.ScenarioStress -> ScenarioStressEntry(entry, destination, padding)
         Destination.You, is Destination.YouPage -> SettingsScreen(
             padding = padding,
             currentApiBaseUrl = state.apiBaseUrl,
@@ -316,67 +279,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
         is Destination.Name -> NameEntry(entry, destination, padding)
         is Destination.CompareReports -> CompareReportsEntry(entry, destination, padding)
         is Destination.CompareNames -> CompareNamesEntry(entry, destination, padding)
-    }
-}
-
-/** The Research root (5.12), with the names picker Tools > Compare names opens when you follow more than four. */
-@Composable
-private fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
-    var pickNames by rememberSaveable { mutableStateOf(false) }
-    val rowBounds = remember { RowBounds() }
-    ResearchScreen(
-        ticker = state.selectedTicker.orEmpty(),
-        recentHistory = state.reportHistory,
-        onTickerChange = { typed ->
-            actions.onTickerChange(typed)
-            actions.onSearchTickers(typed)
-        },
-        onRunReport = { actions.onRunDeepDive(state.selectedTicker.orEmpty()) },
-        // A recent report grows from its row (4.5 container transform; PR-4b). A Pulse issue keeps the shared axis.
-        // Opening a report leaves the root: the ticker field is cleared, so Back finds it empty (phone test D-12).
-        onOpenReport = { reportId ->
-            actions.onTickerChange("")
-            navigator.pushFrom(rowBounds.take()) { actions.onOpenReport(reportId) }
-        },
-        onOpenPulse = { date ->
-            rowBounds.take()
-            actions.onOpenPulse(date)
-        },
-        onReportBounds = { _, bounds -> rowBounds.capture(bounds) },
-        padding = padding,
-        // History on the Research stack (5.12 "See all"); the root lists only the three latest.
-        onSeeAllHistory = actions::onOpenHistory,
-        suggestions = state.tickers,
-        suggestionsQuery = state.tickersQuery,
-        watchlist = state.watchlist,
-        companyNames = state.companyNames,
-        filingPeriods = state.filingPeriods,
-        notedReportIds = state.notedReportIds,
-        continueReading = state.lastViewedReport,
-        openedAtMs = state.reportOpenedAtMs,
-        onDismissContinue = actions::onDismissResumeCard,
-        onResumeContinue = actions::onResumeLastViewed,
-        // Compare names (the table takes 2 to 4): up to four followed names line up at once; with more, the names
-        // picker asks which. Hidden with fewer than two.
-        onOpenCompareNames = state.watchlist.takeIf { it.size >= 2 }?.let { names ->
-            {
-                if (names.size <= COMPARE_NAMES_MAX) actions.onOpenCompareNames(names) else pickNames = true
-            }
-        },
-        onOpenScenarioStress = actions::onOpenScenarioStress,
-        onOpenMacroStress = actions::onOpenMacroStress,
-        onOpenWeeklyDigest = { actions.onOpenWeeklyDigest(state.sentimentCurrent?.marketDate) }
-    )
-    if (pickNames) {
-        CompareNamesPickerSheet(
-            ticker = null,
-            otherNames = state.watchlist.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct(),
-            onDismiss = { pickNames = false },
-            onCompare = { tickers ->
-                pickNames = false
-                actions.onOpenCompareNames(tickers.take(COMPARE_NAMES_MAX))
-            }
-        )
+        is Destination.ResearchSetup -> ResearchSetupEntry(destination, padding)
+        is Destination.Dcf -> DcfEntry(entry, destination, padding)
     }
 }
 
@@ -441,8 +345,8 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
 }
 
 /**
- * The names picker for "Compare with…" ([subject]; null shows nothing): up to three of the other followed names,
- * then Compare names. Research > Tools passes no subject through [CompareNamesPickerSheet] directly.
+ * The names picker for "Compare with…" ([subject]; null shows nothing): up to four of the other followed names,
+ * then Compare names.
  */
 @Composable
 private fun ShellContentScope.CompareWithPicker(subject: String?, onDismiss: () -> Unit) {
@@ -458,8 +362,8 @@ private fun ShellContentScope.CompareWithPicker(subject: String?, onDismiss: () 
     )
 }
 
-/** Most names Compare names lines up (the kit table's four value columns). */
-internal const val COMPARE_NAMES_MAX = 4
+/** Most names Compare names lines up (the kit table's value columns). */
+internal const val COMPARE_NAMES_MAX = ResearchSettings.COMPARE_MAX
 
 /** Tickers whose War Room is in its Live phase (the open room's status, `WAR_ROOM_LIVE`). */
 private fun ShellContentScope.liveWarRoomTickers(): Set<String> =
@@ -659,27 +563,6 @@ private fun ShellContentScope.CompareReportsEntry(entry: NavEntry, destination: 
         onOpenReport = { reportId -> actions.onOpenReport(reportId, ticker) },
         onOpenChange = { reportId, _ -> actions.onOpenReport(reportId, ticker) },
         onOpenName = { t -> actions.onOpenNameIn(t, null, null) }
-    )
-}
-
-/** A `CompareNames(tickers)` entry (5.26): loads its names when the ViewModel holds others, only while on top. */
-@Composable
-private fun ShellContentScope.CompareNamesEntry(entry: NavEntry, destination: Destination.CompareNames, padding: PaddingValues) {
-    val tickers = destination.tickers.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
-    val onTop = navigator.tabTop.entryId == entry.entryId
-    LaunchedEffect(tickers, onTop) { if (onTop) actions.onEnsureCompareNames(tickers) }
-    val compare = state.compareNames?.takeIf { it.tickers == tickers.take(COMPARE_NAMES_MAX) }
-    CompareNamesScreen(
-        state = compare,
-        onBack = { actions.onBack() },
-        padding = padding,
-        // Each report's own score; a summary cached before it carried one has none (the row is then left out).
-        disciplines = compare?.summaries?.mapValues { (_, summary) -> summary?.valueDiscipline }.orEmpty(),
-        onRetry = { actions.onEnsureCompareNames(tickers) },
-        // "Build report" opens the Research flow with the ticker in the field (no silent build).
-        onBuildReport = actions::onOpenResearchFor,
-        onOpenName = { ticker -> actions.onOpenNameIn(ticker, null, null) },
-        onOpenReport = { reportId, ticker -> actions.onOpenReport(reportId, ticker) }
     )
 }
 

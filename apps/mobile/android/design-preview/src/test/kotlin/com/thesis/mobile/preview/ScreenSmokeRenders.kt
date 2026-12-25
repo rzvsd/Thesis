@@ -117,7 +117,7 @@ class ScreenSmokeRenders {
             ScenarioStressScreen(
                 templates = emptyList(), selectedScenarioId = null, run = null,
                 templatesError = null, runError = null, isLoadingTemplates = false, isRunning = false,
-                watchlistCount = names.size, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
+                companies = names, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
             )
         }
     }

@@ -89,9 +89,9 @@ object ResearchCopy {
         if (namesCount > 0) "Work across your ${names(namesCount)}" else "Work across the companies you follow"
 
     const val TOOL_COMPARE = "Compare names"
-    const val TOOL_COMPARE_CAPTION = "Line up 2 to 4 names on the same figures"
+    const val TOOL_COMPARE_CAPTION = "Line up to 5 companies on the numbers you pick"
     const val TOOL_STRESS = "Scenario Stress"
-    const val TOOL_STRESS_CAPTION = "See how a macro shock would touch your names"
+    const val TOOL_STRESS_CAPTION = "Pick a macro shock and its size, see how it would touch your names"
     const val TOOL_MACRO = "Macro Stress"
     const val TOOL_MACRO_CAPTION = "Where the market backdrop stands today"
     const val TOOL_DIGEST = "Weekly digest"
@@ -206,6 +206,9 @@ object ResearchCopy {
 
     // Units in "Copy as table": the cells are plain numbers, the unit is in the label or its own column.
     const val UNIT_USD_BN = "USD bn"
+    const val UNIT_OWN_CURRENCY = "own currency"
+    /** "EUR bn"; [currency] is null when the columns report in different ones. */
+    fun unitBillions(currency: String?): String = if (currency == null) "$UNIT_OWN_CURRENCY, bn" else "$currency bn"
     const val UNIT_USD = "USD"
     const val UNIT_MILLIONS = "millions"
     const val UNIT_PCT = "%"
@@ -233,19 +236,20 @@ object ResearchCopy {
     const val COMPARE_NAMES_DECK_YEAR_ENDS =
         "Each company’s latest annual figures, from its own annual filing. Year-ends differ, so every column names its own."
     const val COMPARE_NAMES_TOO_FEW = "Pick at least two names to compare."
-    const val COMPARE_NAMES_TOO_FEW_HOW = "Choose them on Names, or from a report’s Compare."
+    const val COMPARE_NAMES_TOO_FEW_HOW = "Pick the companies, then the numbers to compare them on."
+    const val PICK_COMPANIES = "Pick companies"
     const val COMPARE_NAMES_FAILED = "these names"
-    const val NO_REPORT_YET = "No report yet"
     /** A compared name's column whose report exists but did not load. */
     const val COLUMN_LOAD_FAILED = "Couldn’t load"
 
-    /** "Couldn’t load the MSFT report." / "Couldn’t load the MSFT and NVDA reports." */
+    /** "Couldn’t load the figures of MSFT." / "Couldn’t load the figures of MSFT and NVDA." */
     fun columnsLoadFailed(tickers: List<String>): String =
         if (tickers.size == 1) {
-            "Couldn’t load the ${tickers.single()} report."
+            "Couldn’t load the figures of ${tickers.single()}."
         } else {
-            "Couldn’t load the ${tickers.dropLast(1).joinToString(", ")} and ${tickers.last()} reports."
+            "Couldn’t load the figures of ${tickers.dropLast(1).joinToString(", ")} and ${tickers.last()}."
         }
+    const val NO_REPORT_YET = "No report yet"
     const val NO_ANNUAL_FIGURES = "No annual figures"
 
     /** A column's filing line in "Copy as table": "Annual filing · built 24 Nov" (the report's date; no filed date yet). */
@@ -264,6 +268,7 @@ object ResearchCopy {
         2 -> "of the two"
         3 -> "of the three"
         4 -> "of the four"
+        5 -> "of the five"
         else -> null
     }
 
@@ -282,7 +287,8 @@ object ResearchCopy {
     const val THE_MEDIAN = "the median"
     const val THE_CHANGE = "the change"
     fun buildReportFor(ticker: String): String = "Build report for $ticker"
-    const val NO_REPORT_CAPTION = "Compare never builds on its own: building reads the latest filings at the SEC."
+    const val NO_REPORT_CAPTION = "Its figures here come straight from the SEC. A Deep Dive adds the full story."
+    const val OPEN_FILING = "Open the annual filing at the SEC"
     const val METRIC = "Metric"
     const val PERIOD = "Period"
     const val FILING = "Filing"
@@ -310,6 +316,11 @@ object ResearchCopy {
     const val ROW_SHARES_FULL = "Shares outstanding"
     const val ROW_DISCIPLINE = "Value discipline"
     const val ROW_EPS = "EPS, derived"
+    const val ROW_EPS_SHORT = "EPS"
+    const val ROW_NET_INCOME = "Net profit"
+    const val ROW_NET_MARGIN = "Net margin"
+    const val ROW_CASH = "Cash"
+    const val ROW_DEBT = "Debt"
 
     // Compare reports' and Compare names' row labels: the conventional short forms of a filings table, so the label
     // column leaves room for both years and the change on a 412 dp phone. The source sheet and the spoken row keep
@@ -363,6 +374,11 @@ object ResearchCopy {
     const val DEF_NET_CASH_PERIOD = "Cash, equivalents and marketable securities minus total debt at the period end. Negative means net debt."
     const val DEF_SHARES_OUTSTANDING = "Shares outstanding at the period end."
     const val DEF_EPS = "Earnings per share worked out from the filing: net income over shares outstanding at the period end. It can differ from the diluted EPS the company reports."
+    const val DEF_NET_INCOME = "What is left of revenue after every cost, interest and tax."
+    const val DEF_NET_MARGIN = "Net profit as a share of revenue."
+    const val DEF_CASH = "Cash, equivalents and marketable securities at the fiscal year-end."
+    const val DEF_DEBT = "What the company has borrowed, short and long term, at the fiscal year-end."
+    const val DERIVE_NET_MARGIN = "Net profit ÷ revenue"
     const val DERIVE_FCF = "Free cash flow ÷ revenue"
     const val DERIVE_NET_CASH = "Cash and equivalents − total debt"
     const val DERIVE_SHARES = "Shares outstanding ÷ prior-year shares − 1"
@@ -441,9 +457,9 @@ object ResearchCopy {
     const val STRESS_TITLE = "Scenario Stress"
     fun stressDeck(namesCount: Int): String =
         if (namesCount > 0) {
-            "See how a macro shock would touch your ${names(namesCount)}."
+            "Pick a macro shock, set its size and see how it would touch ${names(namesCount)}."
         } else {
-            "Follow a few names to see how a macro shock would touch them."
+            "Follow a few names, or pick companies, to see how a macro shock would touch them."
         }
     const val SCENARIOS_KICKER = "Scenarios"
     fun scenariosHeadline(n: Int): String = "${Fmt.count(n, "scenario", "scenarios")} ready to run"
@@ -453,7 +469,7 @@ object ResearchCopy {
     const val PICK_SCENARIO = "Pick a scenario to run"
     const val SELECTED_SCENARIO = "Selected"
     fun runLabel(title: String, namesCount: Int): String = "Run ‘$title’ on ${names(namesCount)}"
-    const val RUN_NEEDS_NAMES = "Follow at least one name to run a scenario."
+    const val RUN_NEEDS_NAMES = "Pick at least one company to run a scenario."
     const val RESULTS_KICKER = "Results"
     fun resultsHeadline(topTicker: String?, impacted: Int, total: Int): String = when {
         impacted == 0 || topTicker == null -> "None of your names is under stress in this scenario"

@@ -213,7 +213,7 @@ private val BackGlyphInset = (ThesisSpace.touchMin - ThesisSpace.iconL) / 2
 
 /**
  * The names picker. With a subject [ticker] (the report dock, Name's "Compare with…"): up to
- * [MAX_COMPARE_OTHERS] of [otherNames] beside it. With none (Research > Tools > Compare names): 2 to
+ * [MAX_COMPARE_OTHERS] of [otherNames] beside it. With none: 2 to
  * [MAX_COMPARE_OTHERS] + 1 of [otherNames]. [onBack] shows the step head (the dock's Compare steps); null when a
  * sheet of its own titles it ([CompareNamesPickerSheet]).
  */

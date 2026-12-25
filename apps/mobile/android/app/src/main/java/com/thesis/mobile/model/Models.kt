@@ -415,7 +415,22 @@ data class ScenarioStressTemplateView(
     val hypothesis: String,
     val active: Boolean,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    /** How the size of the shock can be changed; null from a server that runs it at one size only. */
+    val shock: ScenarioShockView? = null
+)
+
+/** One number of a scenario the person can change. `{value}` in [label] and [title] stands for the size. */
+data class ScenarioShockView(
+    val question: String,
+    val note: String,
+    val label: String,
+    /** The scenario's title at another size; null when its title names no size. */
+    val title: String?,
+    val min: Double,
+    val max: Double,
+    val step: Double,
+    val default: Double
 )
 
 data class ScenarioStressRunHeaderView(
@@ -465,8 +480,13 @@ data class ScenarioStressRuleSuggestionView(
 data class ScenarioStressRunView(
     val run: ScenarioStressRunHeaderView,
     val impacts: List<ScenarioStressImpactView> = emptyList(),
-    val ruleSuggestions: List<ScenarioStressRuleSuggestionView> = emptyList()
+    val ruleSuggestions: List<ScenarioStressRuleSuggestionView> = emptyList(),
+    /** What the run was started with on this phone; null for a run opened from elsewhere. */
+    val setup: ScenarioStressSetup? = null
 )
+
+/** The size of the shock (null: the scenario has none) and the companies of a Scenario Stress run. */
+data class ScenarioStressSetup(val size: Double?, val companies: List<String>)
 
 data class DeepDiveReportView(
     val reportId: String,

@@ -8,6 +8,7 @@ import com.thesis.mobile.BuildConfig
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportOpens
+import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import java.time.Instant
 import java.util.UUID
@@ -170,6 +171,17 @@ class SessionStore(context: Context) : CodeStore {
         prefs.edit().remove(KEY_REPORT_OPENS).apply()
     }
 
+    /** How the person set up the Research tools, on this phone. */
+    fun getResearchSettings(): ResearchSettings = ResearchSettings.decode(prefs.getString(KEY_RESEARCH_SETTINGS, null))
+
+    fun saveResearchSettings(value: ResearchSettings) {
+        prefs.edit().putString(KEY_RESEARCH_SETTINGS, ResearchSettings.encode(value)).apply()
+    }
+
+    fun clearResearchSettings() {
+        prefs.edit().remove(KEY_RESEARCH_SETTINGS).apply()
+    }
+
     fun saveBiometricLockEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK_ENABLED, enabled).apply()
     }
@@ -247,6 +259,7 @@ class SessionStore(context: Context) : CodeStore {
         private const val KEY_LAST_VIEWED_REFERENCE_DATE = "last_viewed_reference_date"
         private const val KEY_LAST_VIEWED_TIMESTAMP = "last_viewed_timestamp"
         private const val KEY_REPORT_OPENS = "report_opens"
+        private const val KEY_RESEARCH_SETTINGS = "research_settings"
         private const val KEY_BIOMETRIC_LOCK_ENABLED = "biometric_lock_enabled"
         private const val KEY_APP_BACKGROUNDED_AT_MS = "app_backgrounded_at_ms"
         private const val KEY_THEME_MODE = "appearance_theme_mode"

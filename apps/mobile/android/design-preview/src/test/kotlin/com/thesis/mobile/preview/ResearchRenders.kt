@@ -38,7 +38,7 @@ class ResearchRenders {
             filingPeriods = F.filingPeriods,
             notedReportIds = F.noted,
             continueReading = if (empty) null else F.continueReading,
-            onOpenCompareNames = {}, onOpenScenarioStress = {}, onOpenMacroStress = {}, onOpenWeeklyDigest = {},
+            onOpenCompareNames = {}, onOpenScenarioStress = {}, onOpenMacroStress = {}, onOpenDcf = {}, onOpenWeeklyDigest = {},
             clock = F.clock,
         )
     }
@@ -218,7 +218,7 @@ class ResearchRenders {
             runError = runError,
             isLoadingTemplates = loadingTemplates,
             isRunning = running,
-            watchlistCount = names,
+            companies = F.watchlist.take(names),
             onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
             onBack = {}, onOpenName = {},
             zone = F.zone,

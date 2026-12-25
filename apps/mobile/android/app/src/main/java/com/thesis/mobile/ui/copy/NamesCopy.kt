@@ -134,7 +134,7 @@ object NamesCopy {
     const val COMPARE_PICK = "Pick 2 to 4 names"
     fun compareSelected(n: Int): String = "${Fmt.count(n, "name", "names")} selected"
     fun compareRun(n: Int): String = if (n < 2) "Compare names" else "Compare ${Fmt.count(n, "name", "names")}"
-    const val COMPARE_MAX = "Compare takes up to 4 names."
+    const val COMPARE_MAX = "Compare takes up to 5 names."
     const val CANCEL = "Cancel"
 
     // CSV import (5.10 item 9).

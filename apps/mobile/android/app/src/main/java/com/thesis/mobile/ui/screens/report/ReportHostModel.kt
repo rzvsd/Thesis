@@ -134,8 +134,8 @@ fun otherNamesFor(ticker: String?, watchlist: List<String>): List<String> {
     return watchlist.map { it.trim().uppercase() }.filter { it.isNotEmpty() && it != symbol }.distinct()
 }
 
-/** At most this many names next to the subject (Compare names takes 2 to 4 tickers). */
-const val MAX_COMPARE_OTHERS = 3
+/** At most this many names next to the subject (Compare names takes 2 to 5 tickers). */
+const val MAX_COMPARE_OTHERS = 4
 
 /** What the overflow is preparing (an inline arc on that item, 5.13 Export). */
 enum class ExportJob { None, Pdf, Card }

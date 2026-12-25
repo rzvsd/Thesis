@@ -2,6 +2,9 @@ package com.thesis.mobile.preview
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,9 +23,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.preview.fixtures.ResearchFixtures as F
 import com.thesis.mobile.ui.copy.ResearchCopy
+import com.thesis.mobile.ui.copy.StressTuneCopy
 import com.thesis.mobile.ui.screens.CompareNamesScreen
 import com.thesis.mobile.ui.screens.CompareReportsScreen
 import com.thesis.mobile.ui.screens.HistoryScreen
@@ -112,7 +117,7 @@ class ResearchSemanticsTest {
             ScenarioStressScreen(
                 templates = F.templates, selectedScenarioId = "rates_higher_for_longer", run = F.stressRun,
                 templatesError = null, runError = null, isLoadingTemplates = false, isRunning = false,
-                watchlistCount = F.watchlist.size, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
+                companies = F.watchlist, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
                 zone = F.zone,
             )
         }
@@ -123,6 +128,25 @@ class ResearchSemanticsTest {
         rule.onAllNodesWithText("a1b2c3d4", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("run-7", substring = true).assertCountEquals(0)
         rule.assertAllTouchTargetsAtLeast()
+    }
+
+    /** The run keeps what it was started with, so a change is said also when the screen was left in between. */
+    @Test
+    fun aChangedSetupIsSaidOverTheOldResults() {
+        var companies by mutableStateOf(F.watchlist)
+        set {
+            ScenarioStressScreen(
+                templates = F.templates, selectedScenarioId = "rates_higher_for_longer",
+                run = F.stressRun.copy(setup = ScenarioStressSetup(size = null, companies = F.watchlist)),
+                templatesError = null, runError = null, isLoadingTemplates = false, isRunning = false,
+                companies = companies, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
+                zone = F.zone,
+            )
+        }
+        rule.onAllNodesWithText(StressTuneCopy.CHANGED_SINCE_RUN).assertCountEquals(0)
+        companies = listOf("KO")
+        rule.waitForIdle()
+        rule.onAllNodesWithText(StressTuneCopy.CHANGED_SINCE_RUN).assertCountEquals(1)
     }
 
     @Test
@@ -189,7 +213,7 @@ class ResearchSemanticsTest {
             ScenarioStressScreen(
                 templates = F.templates, selectedScenarioId = "rates_higher_for_longer", run = F.stressRun,
                 templatesError = null, runError = null, isLoadingTemplates = false, isRunning = false,
-                watchlistCount = F.watchlist.size, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
+                companies = F.watchlist, onRefreshTemplates = {}, onSelectTemplate = {}, onRunScenario = {},
                 zone = F.zone,
             )
         }

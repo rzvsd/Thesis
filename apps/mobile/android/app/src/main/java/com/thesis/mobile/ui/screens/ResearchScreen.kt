@@ -63,6 +63,7 @@ import com.thesis.mobile.ui.components.TickerSuggestion
 import com.thesis.mobile.ui.components.LeadingRowDividerInset
 import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.rowGroupSegment
+import com.thesis.mobile.ui.copy.DcfCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -153,6 +154,7 @@ fun ResearchScreen(
     onOpenCompareNames: (() -> Unit)? = null,
     onOpenScenarioStress: (() -> Unit)? = null,
     onOpenMacroStress: (() -> Unit)? = null,
+    onOpenDcf: (() -> Unit)? = null,
     onOpenWeeklyDigest: (() -> Unit)? = null,
     /** The tapped report row's window bounds, just before [onOpenReport] (4.5 container transform). */
     onReportBounds: ((reportId: String, bounds: Rect) -> Unit)? = null,
@@ -315,7 +317,7 @@ fun ResearchScreen(
             }
 
             val tools = researchTools(
-                onOpenCompareNames, onOpenScenarioStress, onOpenMacroStress, onOpenWeeklyDigest, onSeeAllHistory,
+                onOpenCompareNames, onOpenScenarioStress, onOpenMacroStress, onOpenDcf, onOpenWeeklyDigest, onSeeAllHistory,
             )
             if (tools.isNotEmpty()) {
                 Spacer(Modifier.height(ThesisSpace.sectionGapData))
@@ -344,12 +346,14 @@ private fun researchTools(
     compare: (() -> Unit)?,
     stress: (() -> Unit)?,
     macro: (() -> Unit)?,
+    dcf: (() -> Unit)?,
     digest: (() -> Unit)?,
     history: (() -> Unit)?,
 ): List<ResearchTool> = listOfNotNull(
     compare?.let { ResearchTool(ThesisIcons.Compare, ResearchCopy.TOOL_COMPARE, ResearchCopy.TOOL_COMPARE_CAPTION, it) },
     stress?.let { ResearchTool(ThesisIcons.ScenarioStress, ResearchCopy.TOOL_STRESS, ResearchCopy.TOOL_STRESS_CAPTION, it) },
     macro?.let { ResearchTool(ThesisIcons.MacroStress, ResearchCopy.TOOL_MACRO, ResearchCopy.TOOL_MACRO_CAPTION, it) },
+    dcf?.let { ResearchTool(ThesisIcons.Dcf, DcfCopy.TITLE, DcfCopy.TOOL_CAPTION, it) },
     digest?.let { ResearchTool(ThesisIcons.Pulse, ResearchCopy.TOOL_DIGEST, ResearchCopy.TOOL_DIGEST_CAPTION, it) },
     history?.let { ResearchTool(ThesisIcons.History, ResearchCopy.TOOL_HISTORY, ResearchCopy.TOOL_HISTORY_CAPTION, it) },
 )

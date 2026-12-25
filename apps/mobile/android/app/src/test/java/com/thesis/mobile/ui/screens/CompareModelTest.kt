@@ -195,8 +195,8 @@ class CompareModelTest {
         val table = compareNamesTable(cols)
         assertTrue(table.columns.any { it.period == "MSFT\n${ResearchCopy.COLUMN_LOAD_FAILED}" })
         assertTrue(table.columns.any { it.period == "NVDA\n${ResearchCopy.NO_REPORT_YET}" })
-        assertEquals("Couldn’t load the MSFT report.", ResearchCopy.columnsLoadFailed(listOf("MSFT")))
-        assertEquals("Couldn’t load the MSFT, NVDA and AMD reports.", ResearchCopy.columnsLoadFailed(listOf("MSFT", "NVDA", "AMD")))
+        assertEquals("Couldn’t load the figures of MSFT.", ResearchCopy.columnsLoadFailed(listOf("MSFT")))
+        assertEquals("Couldn’t load the figures of MSFT, NVDA and AMD.", ResearchCopy.columnsLoadFailed(listOf("MSFT", "NVDA", "AMD")))
     }
 
     @Test
@@ -334,7 +334,7 @@ class CompareModelTest {
         assertTrue(lines[2].startsWith(ResearchCopy.FILING + "\t" + ResearchCopy.FORM_ANNUAL))
         assertFalse(tsv.contains(ResearchCopy.FORM_10K))
         // No column has a value-discipline score here, so that row is left out (shownMetrics).
-        assertEquals(3 + NameMetric.entries.size - 1, lines.size)
+        assertEquals(3 + NameMetric.Usual.size - 1, lines.size)
         lines.forEach { assertEquals(5, it.split("\t").size) }
         // Plain numbers a spreadsheet reads as numbers, the unit in the label; no report or no figure: empty.
         val revenue = lines.first { it.startsWith(metricTsvLabel(NameMetric.Revenue) + "\t") }.split("\t")
@@ -427,18 +427,18 @@ class CompareModelTest {
     }
 
     @Test
-    fun moreThanFourNamesKeepTheFirstFourAndNameTheRest() {
-        val five = state.copy(
-            tickers = listOf("AAPL", "MSFT", "NVDA", "COST", "AMZN"),
-            summaries = state.summaries + mapOf("COST" to summary("COST", "Costco", 275e9, 3.6), "AMZN" to summary("AMZN", "Amazon", 640e9, 10.8)),
+    fun moreThanFiveNamesKeepTheFirstFiveAndNameTheRest() {
+        val six = state.copy(
+            tickers = listOf("AAPL", "MSFT", "NVDA", "COST", "KO", "AMZN"),
+            summaries = state.summaries + mapOf("COST" to summary("COST", "Costco", 275e9, 3.6), "KO" to summary("KO", "Coca-Cola", 47e9, 21.0), "AMZN" to summary("AMZN", "Amazon", 640e9, 10.8)),
         )
-        val cols = compareNameColumns(five, emptyMap())
-        assertEquals(4, cols.size)
+        val cols = compareNameColumns(six, emptyMap())
+        assertEquals(5, cols.size)
         assertFalse(cols.any { it.ticker == "AMZN" })
-        assertEquals(listOf("AMZN"), leftOutNames(five))
-        // Building the kit table must not throw (it takes at most four value columns).
-        assertEquals(4, compareNamesTable(cols).columns.size)
-        assertTrue(ResearchCopy.namesLeftOut(leftOutNames(five), 4).contains("AMZN"))
+        assertEquals(listOf("AMZN"), leftOutNames(six))
+        // Building the kit table must not throw (it takes at most five value columns).
+        assertEquals(5, compareNamesTable(cols).columns.size)
+        assertTrue(ResearchCopy.namesLeftOut(leftOutNames(six), 5).contains("AMZN"))
     }
 
     @Test
@@ -454,7 +454,7 @@ class CompareModelTest {
         // 3 of 6 and 4 of 5 are not on one basis: every cell and the median read as the share of signals met.
         assertEquals(Fmt.pct((0.5 + 0.8) / 2 * 100.0, dp = 0), row.delta)
         assertTrue(row.values.filter { it.isNotEmpty() }.all { it.endsWith("%") })
-        assertEquals(NameMetric.entries, shownMetrics(cols))
+        assertEquals(NameMetric.Usual, shownMetrics(cols))
         // On one basis the cells say "3 of 6" and the median says the same unit.
         val same = compareNamesTable(compareNameColumns(state, mapOf("AAPL" to discipline(3, 6), "MSFT" to discipline(4, 6))))
             .rows.first { it.label == ResearchCopy.ROW_DISCIPLINE }

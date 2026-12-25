@@ -64,4 +64,25 @@ class CompanyFactsParserTest {
         assertEquals("", none.text)
         assertNull(none.updatedAt)
     }
+
+    @Test
+    fun `reads the yearly history in the shape of a report's rows`() {
+        val facts = CompanyFactsParser.parse(
+            JSONObject(
+                """{"data":{"ticker":"LLY","history":{"currency":"USD","years":[
+                {"fiscal_year":2025,"period_end":"2025-12-31","revenue":65,"gross_margin":82.5,"operating_margin":null,
+                 "net_income":20,"free_cash_flow":null,"cash":3,"debt":40,"shares":0.9,"eps":22.1},
+                {"fiscal_year":2024,"revenue":45},{"fiscal_year":0}]}}}""",
+            ),
+        )!!
+        assertEquals(listOf(2024, 2025), facts.history.map { it.fiscalYear })
+        assertEquals("USD", facts.historyCurrency)
+        with(facts.history.last()) {
+            assertEquals(82.5, grossMargin!!, 0.0)
+            assertNull(operatingMargin)
+            assertNull(freeCashFlow)
+            assertEquals(40.0, debtTotal!!, 0.0)
+        }
+        assertTrue(CompanyFactsParser.parse(JSONObject(answer))!!.history.isEmpty())
+    }
 }

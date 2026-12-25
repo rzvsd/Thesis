@@ -14,4 +14,8 @@ object KitCopy {
     /** The error title (#26): "Couldn’t load your names"; "Couldn’t load this" without a [subject]. */
     fun couldNotLoad(subject: String? = null): String =
         "Couldn’t load ${subject?.takeIf { it.isNotBlank() } ?: "this"}"
+
+    /** The buttons at the two ends of a slider, for TalkBack: "Less, Discount rate". */
+    fun less(label: String): String = "Less, $label"
+    fun more(label: String): String = "More, $label"
 }

@@ -626,7 +626,8 @@ private fun topBarBelowRoot(destination: Destination, state: UiState): ShellTopB
     // These screens draw their own ThesisTopBar (title, subtitle, actions); a shell bar would be a second one.
     is Destination.Pulse, is Destination.WeeklyDigest, Destination.MacroStress, is Destination.History,
     is Destination.WarRoom, is Destination.ScenarioStress, is Destination.CompareReports,
-    is Destination.CompareNames, is Destination.Name, Destination.TodayStory -> ShellTopBar.None
+    is Destination.CompareNames, is Destination.ResearchSetup, is Destination.Dcf, is Destination.Name,
+    Destination.TodayStory -> ShellTopBar.None
     is Destination.Report -> reportTopBar(destination.reportId, destination.ticker, state)
     is Destination.ReportClassic -> reportTopBar(destination.reportId, destination.ticker, state)
     else -> ShellTopBar.Back

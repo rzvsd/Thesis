@@ -299,7 +299,7 @@ object KitComponentSheets {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ThesisChip("Disabled", selected = false, onClick = noop, enabled = false)
-                ThesisChip("Filter", selected = false, onClick = noop, leadingIcon = ThesisIcons.Small.Filter)
+                ThesisChip("Filter", selected = false, onClick = noop, leadingIcon = ThesisIcons.Small.Customize)
             }
         }
         Specimen("ChipRow (DD chip nav)", "horizontal, gutter padding") {
