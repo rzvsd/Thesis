@@ -36,18 +36,18 @@ class NotesMarkdownTest {
 
             ## NVDA
 
-            ### Q3 FY2026 report · 23 Nov 2026
+            ### Q3 FY2026 Deep Dive · 23 Nov 2026
 
             Watch the China line.\
             And inventory.
 
             ## AAPL
 
-            ### Report · 22 Nov 2026
+            ### Deep Dive · 22 Nov 2026
 
             Buyback pace slowed.
 
-            ### FY2025 report · 20 Nov 2026
+            ### FY2025 Deep Dive · 20 Nov 2026
 
             > Thesis intact.
 
@@ -66,8 +66,8 @@ class NotesMarkdownTest {
         )
         val md = NotesMarkdown.build(notes, today, zone)
         assertTrue(md.contains("2 notes on 2 names"))
-        assertTrue(md.contains("## MSFT\n\n### FY2025 report · 21 Nov 2026\n\n> Line one line two\n\nAzure growth.\n"))
-        assertTrue(md.contains("## ${NotesMarkdown.NO_TICKER}\n\n### Report\n\nGeneral reading list.\n"))
+        assertTrue(md.contains("## MSFT\n\n### FY2025 Deep Dive · 21 Nov 2026\n\n> Line one line two\n\nAzure growth.\n"))
+        assertTrue(md.contains("## ${NotesMarkdown.NO_TICKER}\n\n### Deep Dive\n\nGeneral reading list.\n"))
         // A name with a dated note comes before the undated group.
         assertTrue(md.indexOf("## MSFT") < md.indexOf("## ${NotesMarkdown.NO_TICKER}"))
         assertFalse(md.contains("   \n"))
@@ -111,7 +111,7 @@ class NotesMarkdownTest {
     fun `a note with a heading line stays under its ticker and report headings`() {
         val md = NotesMarkdown.build(listOf(note("AAPL", "# My take\n> quoted", "2026-11-20T15:00:00Z")), today, zone)
         val headings = md.lines().filter { it.startsWith("#") }
-        assertEquals(listOf("# Thesis notes", "## AAPL", "### FY2025 report · 20 Nov 2026"), headings)
+        assertEquals(listOf("# Thesis notes", "## AAPL", "### FY2025 Deep Dive · 20 Nov 2026"), headings)
         assertTrue(md.contains("\\# My take\\\n\\> quoted"))
         assertFalse(md.lines().any { it.startsWith(">") })
     }

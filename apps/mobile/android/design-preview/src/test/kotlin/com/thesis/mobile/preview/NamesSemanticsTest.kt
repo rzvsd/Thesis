@@ -243,7 +243,7 @@ class NamesSemanticsTest {
                 }
             }
         }
-        rule.onNodeWithText(Words.THESIS_EXPLAINED).assertExists()
+        rule.onNodeWithText(Words.THESIS_WRITE).assertExists()
         rule.onNodeWithText(CompanyCopy.WHY_WRITE).performScrollTo().performClick()
         rule.onNode(isFocused()).performTextInput("People keep their phones.")
         // Closing the editor before the autosave ran still saves.

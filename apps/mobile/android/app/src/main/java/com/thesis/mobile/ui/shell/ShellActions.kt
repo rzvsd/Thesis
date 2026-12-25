@@ -106,7 +106,7 @@ interface ShellActions {
      */
     fun onOpenNameIn(ticker: String, pagerScope: String?, anchor: String?) { onOpenName(ticker) }
 
-    /** A thesis drift alert: Name at "Since the last report" (5.21.5). */
+    /** A thesis drift alert: Name at "Since the last Deep Dive" (5.21.5). */
     fun onOpenNameAtChanges(ticker: String) {
         onOpenNameIn(ticker, null, com.thesis.mobile.ui.navigation.Destination.Name.ANCHOR_CHANGES)
     }

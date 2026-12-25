@@ -24,6 +24,7 @@ for the other.
 | Macro Stress; Contained, Balanced, Elevated | Market pressure; Low, Normal, High |
 | DCF calculator | What is it worth? (DCF) |
 | Weekly digest | Your week |
+| Pulse, morning brief | Morning markets |
 | War Room | Results day |
 | Monitor score | Thesis score |
 | Intact, Improved, Weakened, Drifting, Unresolved | Holds up, Stronger, Weaker, Weaker, Unclear |
@@ -45,8 +46,10 @@ Never an empty cell, never a dash, never "n/a".
 
 ## The word "thesis"
 
-It stays, and it is explained where it first matters (the company page and the welcome pages): "Your thesis is your
-reason to own a company. Thesis checks if the company's own numbers still support it."
+It stays, and it is explained where it first matters. On the welcome pages: "A thesis is the reason to own a company.
+Thesis checks if the company's own numbers still support it." On the company page, over the box where a person writes
+their own: "Your thesis is your reason to own a company. Write it here in your own words, and read it again when the
+numbers change." Never say that Thesis checks what a person wrote: the score judges the story of the Deep Dive.
 
 ## What does not change
 

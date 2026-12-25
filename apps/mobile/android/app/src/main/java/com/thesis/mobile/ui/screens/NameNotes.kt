@@ -168,7 +168,7 @@ internal fun WhyThisCompany(
     }
     ThesisCard(title = Words.WHY_THIS_COMPANY) {
         if (draft.text.isBlank()) {
-            Text(Words.THESIS_EXPLAINED, style = ThesisType.bodySmall, color = p.ink2)
+            Text(Words.THESIS_WRITE, style = ThesisType.bodySmall, color = p.ink2)
             SecondaryButton(CompanyCopy.WHY_WRITE, { editing = true })
         } else {
             Text(draft.text, style = ThesisType.story, color = p.ink)

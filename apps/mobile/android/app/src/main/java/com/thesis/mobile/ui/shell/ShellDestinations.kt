@@ -673,7 +673,7 @@ internal fun reportEntryLoading(reportId: String, state: UiState): Boolean =
 private fun buildEndedMessage(ticker: String): String = "The ${ticker.uppercase()} Deep Dive is no longer running."
 
 /** The failed report entry's button says what it does: open the stored report again (principle 11). */
-private const val OPEN_REPORT_AGAIN = "Open report again"
+private const val OPEN_REPORT_AGAIN = "Open the Deep Dive again"
 
 private const val NOT_ASKED = "\u0000not-asked"
 private const val NONE_HELD = "\u0000none"
