@@ -1,6 +1,6 @@
 // Reads a company from the SEC and keeps the shared copy fresh. Filings are read again after `maxAgeMs`; the numbers
 // (a large file) only when a new or corrected annual or quarterly report is out, or once more when the copy is from
-// before the sales by quarter were kept.
+// before the sales by quarter or the stress figures were kept.
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
 import { carriesNumbers, companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
@@ -9,6 +9,7 @@ import { keyNumbersFrom } from "./key_numbers.ts";
 import { resultsDatesFrom } from "./results_dates.ts";
 import { salesQuartersFrom } from "./sales_quarters.ts";
 import type { CompanySecRow, CompanySecStore } from "./store.ts";
+import { sicOf, stressFactsFrom } from "./stress_facts.ts";
 
 export interface CompanyDeps {
   store: CompanySecStore;
@@ -56,6 +57,7 @@ export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: numb
       numbersAccession: cached?.numbersAccession ?? null,
       numbersFetchedAt: cached?.numbersFetchedAt ?? null,
       ...(cached?.quarters ? { quarters: cached.quarters } : {}),
+      ...(cached?.stress !== undefined ? { stress: cached.stress } : {}),
       resultsDates: resultsDatesFrom(submissions),
     };
     const report = filings.find((f) => carriesNumbers(f.form));
@@ -66,6 +68,7 @@ export async function readCompany(d: CompanyDeps, ticker: string, maxAgeMs: numb
         row.keyNumbers = numbers ?? row.keyNumbers;
         // Empty is an answer too: it is not asked for again until the next report.
         row.quarters = numbers ? salesQuartersFrom(facts) : row.quarters ?? [];
+        row.stress = numbers ? stressFactsFrom(facts, sicOf(submissions)) : row.stress ?? null;
         row.numbersAccession = report?.accession ?? null;
         row.numbersFetchedAt = fetchedAt;
       } catch (err) {
@@ -122,7 +125,7 @@ function numbersNeeded(
   nowMs: number,
 ): boolean {
   if (!row.numbersFetchedAt) return true;
-  if (row.keyNumbers && !row.quarters) return true;
+  if (row.keyNumbers && (!row.quarters || row.stress === undefined)) return true;
   if (!report) return false;
   if (report.accession !== row.numbersAccession) return true;
   // Read within a day of the report: read once more after that day.

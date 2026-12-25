@@ -271,3 +271,19 @@ both from mock-ups ("Yes, build it").
   the stages under it do, from the server's status only.
 - A build can be ready in 8 seconds. So a finished one keeps its screen for about two seconds, and the globe is seen
   becoming the seal before the report opens (`GlobeTokens.SEAL_SHOWN`).
+
+## D11 Scenario Stress scores come from yearly reports (owner, 2026-12-25)
+
+**Pick: every score is a fixed sum on figures from the company's own yearly report at the SEC, shown next to the score.**
+Before, a score was a starting value per scenario, a hand-made list of "leaders" and a small random-like part. Razvan
+said yes to replacing it.
+
+- The figures are in `_lib/sec/stress_facts.ts`, the sums in `_lib/research/scenario_scores.ts`. There is no random part
+  and no list of names. The line under each bar gives the figure, and its source is the report itself.
+- AI excitement fades: three-year sales growth (only where the SEC's industry code is technology) and how much more of its
+  sales a company spends on equipment. **No report gives "sales from AI" as a number, so this is exposure, not a forecast.**
+- Rates: interest against operating profit. Recession: the worst year for sales since 2008, and the margin. Dollar: the
+  share of profit made abroad. Oil: fuel against operating profit, or only the margin when no fuel cost is given.
+- No figure means no score, and the run says for which names. Banks and insurers have none for rates, recession and oil.
+- The figures are kept inside `company_sec.key_numbers` (no migration), like the sales by quarter in D9. A run reads at
+  most eight companies itself; names left over are named in the run, which is then `degraded`.

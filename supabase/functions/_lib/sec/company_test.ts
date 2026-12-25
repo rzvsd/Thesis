@@ -195,6 +195,9 @@ Deno.test("company: the quarters are kept inside the key numbers and never sent 
   assertEquals(numbersFromJson(saved), { keyNumbers, quarters });
   // An older copy, and a company without numbers.
   assertEquals(numbersFromJson(JSON.parse(numbersToJson({ keyNumbers })!)), { keyNumbers });
+  // So are the stress figures; "none" is remembered too.
+  const none = { keyNumbers, quarters, stress: null };
+  assertEquals(numbersFromJson(JSON.parse(numbersToJson(none)!)), none);
   assertEquals([numbersToJson({ keyNumbers: null, quarters: [] }), numbersFromJson(null)], [null, {
     keyNumbers: null,
   }]);

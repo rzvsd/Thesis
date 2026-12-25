@@ -1,7 +1,8 @@
-// Scenario stress cards. Logic copied from apps/product-api/src/server.ts (AGENTS rule 3):
-// template profiles, the deterministic per-ticker score, runScenarioStressEvaluation and the views.
-import { createHash } from "node:crypto";
+// Scenario stress cards: template profiles, a run over the followed names, and the views. The score of a name comes
+// from its own yearly report (scenario_scores.ts, DECISIONS D11).
 import type { ResearchStore } from "./store.ts";
+import { scoreScenario } from "./scenario_scores.ts";
+import type { StressReader } from "./stress_companies.ts";
 import type {
   KillSwitchDirection,
   KillSwitchSignalType,
@@ -10,7 +11,6 @@ import type {
   ScenarioStressRunRecord,
   ScenarioStressTemplateId,
   ScenarioStressTemplateRecord,
-  ThesisMonitorSnapshotRecord,
 } from "./types.ts";
 import { clampNumber, createId, roundTo } from "./util.ts";
 
@@ -18,9 +18,9 @@ interface ScenarioStressTemplateProfile {
   scenarioId: ScenarioStressTemplateId;
   signalType: KillSwitchSignalType;
   direction: KillSwitchDirection;
-  baseSensitivity: number;
-  stressLeaders: string[];
   rationaleLead: string;
+  // What the score is made of, in one sentence.
+  scoredOn: string;
   conditionFragment: string;
 }
 
@@ -29,55 +29,45 @@ const scenarioStressTemplateProfiles: Record<ScenarioStressTemplateId, ScenarioS
     scenarioId: "rates_higher_for_longer",
     signalType: "macro_regime",
     direction: "above",
-    baseSensitivity: 0.27,
-    stressLeaders: ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "META", "GOOG"],
-    rationaleLead: "When rates stay high, shares priced on far-off growth fall more easily.",
+    rationaleLead: "When rates stay high, companies with a lot of debt pay more for it.",
+    scoredOn: "how much of its operating profit goes to interest on its debt",
     conditionFragment: "rates stay high and valuation support weakens",
   },
   recession_in_6m: {
     scenarioId: "recession_in_6m",
     signalType: "thesis_state",
     direction: "below",
-    baseSensitivity: 0.31,
-    stressLeaders: ["DIS", "NKE", "TGT", "HD", "LOW", "F", "GM", "AMZN"],
     rationaleLead: "A recession cuts demand, which can hurt growth and margins faster than expected.",
+    scoredOn: "its worst year for sales since 2008 and how much of each sale it keeps as profit",
     conditionFragment: "demand stays soft and your confidence in the thesis drops",
   },
   usd_up_10: {
     scenarioId: "usd_up_10",
     signalType: "macro_regime",
     direction: "above",
-    baseSensitivity: 0.24,
-    stressLeaders: ["AAPL", "MSFT", "NVDA", "KO", "PG", "MCD", "GOOG"],
     rationaleLead: "A strong dollar shrinks what companies earn abroad.",
+    scoredOn: "how much of its profit is made abroad",
     conditionFragment: "the dollar stays strong and overseas assumptions weaken",
   },
   ai_hype_burst: {
     scenarioId: "ai_hype_burst",
     signalType: "news_sentiment",
     direction: "below",
-    baseSensitivity: 0.34,
-    stressLeaders: ["NVDA", "AMD", "MSFT", "GOOG", "META", "AAPL", "TSLA"],
     rationaleLead:
       "If AI excitement fades, high growth hopes and high share prices both come under pressure.",
+    scoredOn:
+      "how fast a technology company's sales grew in three years, and how much more of its sales it spends on equipment such as data centres",
     conditionFragment: "AI sentiment sours and results start to disappoint",
   },
   oil_120_spike: {
     scenarioId: "oil_120_spike",
     signalType: "macro_regime",
     direction: "above",
-    baseSensitivity: 0.22,
-    stressLeaders: ["DAL", "UAL", "AAL", "AMZN", "WMT", "TSLA", "F", "GM"],
     rationaleLead: "High energy costs squeeze margins and can cut demand.",
+    scoredOn: "what it spends on fuel and how much of each sale it keeps as profit",
     conditionFragment: "energy costs stay high and margin assumptions weaken",
   },
 };
-
-function deterministicUnit(seed: string): number {
-  const digest = createHash("sha256").update(seed).digest("hex");
-  const value = Number.parseInt(digest.slice(0, 12), 16);
-  return value / 0xffffffffffff;
-}
 
 export function scenarioStressImpactLevelFromScore(
   score: number,
@@ -98,59 +88,7 @@ function scenarioStressThesisBreakLikelihoodFromScore(
   return "low";
 }
 
-export function scenarioStressScoreForTicker(input: {
-  scenarioId: ScenarioStressTemplateId;
-  ticker: string;
-  asOf: string;
-  snapshot?: ThesisMonitorSnapshotRecord;
-}): number {
-  const profile = scenarioStressTemplateProfiles[input.scenarioId];
-  const ticker = input.ticker.trim().toUpperCase();
-  const snapshot = input.snapshot;
-  const monitorBias = snapshot
-    ? snapshot.state === "unresolved"
-      ? 0.22
-      : snapshot.state === "weakened"
-      ? 0.18
-      : snapshot.state === "intact"
-      ? -0.04
-      : -0.07
-    : 0.03;
-  const freshnessBias = snapshot
-    ? snapshot.freshnessState === "triggered"
-      ? 0.24
-      : snapshot.freshnessState === "stale"
-      ? 0.12
-      : snapshot.freshnessState === "aging"
-      ? 0.06
-      : -0.02
-    : 0.02;
-  const monitorScore = snapshot ? clampNumber(snapshot.score, 0, 1) : 0.5;
-  const freshnessScore = snapshot ? clampNumber(snapshot.freshnessScore, 0, 1) : 0.5;
-  const scoreBias = (1 - monitorScore) * 0.11;
-  const freshnessScoreBias = (1 - freshnessScore) * 0.09;
-  const leaderBias = profile.stressLeaders.includes(ticker) ? 0.16 : 0.04;
-  const jitter = (deterministicUnit(`${input.scenarioId}:${ticker}:${input.asOf}`) - 0.5) * 0.08;
-  const score = profile.baseSensitivity + leaderBias + monitorBias + freshnessBias + scoreBias +
-    freshnessScoreBias + jitter;
-  return roundTo(clampNumber(score, 0, 1), 4);
-}
-
-// The line under a name's bar: what its thesis check says, in plain words. No score (the bar shows it) and no
-// ticker (the bar's label shows it). "unresolved" mostly means there is no readable report or clear evidence.
-function nameStressLine(snapshot?: ThesisMonitorSnapshotRecord): string {
-  if (!snapshot) return "No thesis check on this name yet.";
-  const line = !snapshot.lastDeepDiveAt
-    ? "No Deep Dive on this name yet, so your thesis is unchecked."
-    : snapshot.state === "intact" || snapshot.state === "improved"
-    ? "Your thesis still holds."
-    : snapshot.state === "weakened"
-    ? "Recent evidence weakens your thesis."
-    : "No readable recent report or clear evidence on this name.";
-  return snapshot.freshnessState === "triggered" ? `${line} A kill switch fired recently.` : line;
-}
-
-export async function runScenarioStressEvaluation(store: ResearchStore, input: {
+export async function runScenarioStressEvaluation(store: ResearchStore, readCompanies: StressReader, input: {
   userId: string;
   scenarioId: ScenarioStressTemplateId;
   asOf: string;
@@ -165,34 +103,28 @@ export async function runScenarioStressEvaluation(store: ResearchStore, input: {
     .map((ticker) => ticker.trim().toUpperCase())
     .filter((ticker) => ticker.length > 0)
     .sort((left, right) => left.localeCompare(right));
-  const snapshotsByTicker = new Map<string, ThesisMonitorSnapshotRecord>();
-  for (const snapshot of await store.listThesisMonitorSnapshotsByUser(input.userId)) {
-    snapshotsByTicker.set(snapshot.ticker.trim().toUpperCase(), snapshot);
-  }
+  const companies = await readCompanies(watchlist);
 
   const impacts: ScenarioStressImpactRecord[] = [];
   const suggestions: ScenarioStressRuleSuggestionRecord[] = [];
+  const noFigures: string[] = [];
+  const waiting: string[] = [];
 
   for (const ticker of watchlist) {
-    const snapshot = snapshotsByTicker.get(ticker);
-    const stressScore = scenarioStressScoreForTicker({
-      scenarioId: input.scenarioId,
-      ticker,
-      asOf: input.asOf,
-      snapshot,
-    });
+    const company = companies.get(ticker) ?? "waiting";
+    if (company === "waiting") {
+      waiting.push(ticker);
+      continue;
+    }
+    const scored = company === "none" ? null : scoreScenario(input.scenarioId, company.facts);
+    if (company === "none" || !scored) {
+      noFigures.push(ticker);
+      continue;
+    }
+    const stressScore = scored.score;
     const impactLevel = scenarioStressImpactLevelFromScore(stressScore);
-    if (impactLevel === "none") continue;
+    // A name the scenario hardly touches is kept too: its figure says why.
     const thesisBreakLikelihood = scenarioStressThesisBreakLikelihoodFromScore(stressScore);
-    const rationale = nameStressLine(snapshot);
-    const evidenceRefs = snapshot
-      ? [
-        `monitor_state:${snapshot.state}`,
-        `freshness_state:${snapshot.freshnessState}`,
-        `monitor_score:${roundTo(clampNumber(snapshot.score, 0, 1), 2)}`,
-        `freshness_score:${roundTo(clampNumber(snapshot.freshnessScore, 0, 1), 2)}`,
-      ]
-      : ["monitor_state:unavailable", "freshness_state:unavailable"];
     impacts.push({
       id: createId(),
       scenarioRunId: "",
@@ -201,8 +133,8 @@ export async function runScenarioStressEvaluation(store: ResearchStore, input: {
       impactLevel,
       thesisBreakLikelihood,
       stressScore,
-      rationale,
-      evidenceRefs,
+      rationale: scored.line,
+      evidenceRefs: [company.reportUrl],
       createdAt: input.nowIso,
     });
 
@@ -228,18 +160,26 @@ export async function runScenarioStressEvaluation(store: ResearchStore, input: {
   const impactsWithRun = impacts.map((impact) => ({ ...impact, scenarioRunId: runId }));
   const suggestionsWithRun = suggestions.map((suggestion) => ({ ...suggestion, scenarioRunId: runId }));
   const criticalCount = impactsWithRun.filter((impact) => impact.impactLevel === "critical").length;
-  // The counts are in the run's fields (the app shows them as KPIs), so the summary says what the scenario does.
-  const summary = profile.rationaleLead;
+  // The counts are in the run's fields (the app shows them as KPIs). The summary says what the scenario does, what the
+  // scores are made of, and which names have none.
+  const summary = [
+    profile.rationaleLead,
+    `Each score comes from the company's latest yearly report: ${profile.scoredOn}. It is not a forecast.`,
+    ...(noFigures.length > 0
+      ? [`No score, because the reports lack the figures: ${noFigures.join(", ")}.`]
+      : []),
+    ...(waiting.length > 0 ? [`Not read yet: ${waiting.join(", ")}. Run this again in a minute.`] : []),
+  ].join(" ");
 
   const run = await store.createScenarioStressRun({
     id: runId,
     scenarioId: input.scenarioId,
     userId: input.userId,
-    status: "completed",
+    status: waiting.length > 0 ? "degraded" : "completed",
     runMode: "manual",
     asOf: input.asOf,
     totalNames: watchlist.length,
-    impactedNames: impactsWithRun.length,
+    impactedNames: impactsWithRun.filter((impact) => impact.impactLevel !== "none").length,
     criticalNames: criticalCount,
     summary,
     createdAt: input.nowIso,
