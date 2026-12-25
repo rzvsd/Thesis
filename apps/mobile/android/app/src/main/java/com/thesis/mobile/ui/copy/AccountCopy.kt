@@ -175,6 +175,7 @@ object AccountCopy {
     const val SECTION_DATA = "Your data"
 
     const val SECTION_DEVELOPER = "Developer"
+    const val SHOW_OFFER = "Preview the Deep Dive offer"
 
     /** Sentence-case label of a notification family (the API's type key). */
     fun notificationFamily(type: String): String = when (type) {
