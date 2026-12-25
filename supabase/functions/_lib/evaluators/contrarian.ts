@@ -60,7 +60,7 @@ export async function evaluateContrarian(
 
     const route = notificationRoute("contrarian_alert");
     const move = Math.abs(movePct).toFixed(1);
-    const reasonText = `Price moved ${move}% against your ${anchor.signalValue} thesis.`;
+    const reasonText = `The share price moved ${move}% against what your Deep Dive found.`;
     const result = await deliverAlert(deps, {
       alertId: await stableId(`contrarian_alert:${anchor.id}`),
       userId: anchor.userId,
@@ -68,8 +68,9 @@ export async function evaluateContrarian(
       notificationType: "contrarian_alert",
       route,
       title: notificationTitle("contrarian_alert", anchor.ticker),
-      body:
-        `Your thesis on ${anchor.ticker} (${anchor.signalValue}) is diverging by ${move}%. Tap to review the Deep Dive.`,
+      body: `The ${anchor.ticker} share price ${
+        movePct < 0 ? "fell" : "rose"
+      } ${move}% since your Deep Dive, which was ${anchor.signalValue} about the company. Open it to check the reasons.`,
       reasonCode: "thesis_shift_detected",
       reasonText,
       pushData: {

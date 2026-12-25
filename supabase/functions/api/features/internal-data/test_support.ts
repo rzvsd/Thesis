@@ -10,17 +10,44 @@ import type {
   SubscriptionTier,
   ThesisMonitorSnapshotRecord,
 } from "../../../_lib/evaluators/types.ts";
+import { assertNewWords } from "../../../_lib/testing/old_words.ts";
 import { setInternalDataDeps } from "./index.ts";
 
 export const TOKEN = "test-internal-token";
 // Friday 2026-11-20, a US trading day.
 export const NOW = new Date("2026-11-20T15:00:00.000Z");
 
+let current: MemoryEvaluatorStore | undefined;
+
+/** Every text the routes write for a person uses the app's words. */
+function checkWords(store: MemoryEvaluatorStore): void {
+  for (const a of store.alerts) {
+    assertNewWords([a.title, a.body, a.reasonText], `Alert ${a.notificationType}`);
+  }
+  for (const e of store.timeline) assertNewWords([e.reasonText], "Results day");
+  for (const s of store.snapshots) assertNewWords([s.reason, s.freshnessReason], "Thesis check");
+  for (const c of store.insightCards) {
+    assertNewWords(
+      [c.title, c.summary, ...c.findings.flatMap((f) => [f.title, f.summary])],
+      "Monthly review",
+    );
+  }
+  for (const { state } of store.researchStates) {
+    for (const n of state.names) {
+      assertNewWords(
+        [n.daily_delta.title, n.what_changed, n.why_it_matters, n.what_to_watch],
+        "Morning markets",
+      );
+    }
+  }
+}
+
 export function setup(overrides: Partial<EvaluatorDeps> = {}, now: Date = NOW) {
   Deno.env.set("INTERNAL_API_TOKEN", TOKEN);
   const store = new MemoryEvaluatorStore();
   const deps = makeDeps(store, { now: () => now, ...overrides });
   setInternalDataDeps(deps);
+  current = store;
   return { store, deps };
 }
 
@@ -40,6 +67,7 @@ export async function call(
     }),
     () => Promise.resolve(null),
   );
+  if (current) checkWords(current);
   return { status: res.status, body: await res.json() };
 }
 

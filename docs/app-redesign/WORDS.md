@@ -1,7 +1,9 @@
 # The words of the app
 
-One thing has one name, on every screen. The app takes the shared words from `ui/copy/Words.kt`, and
-`tools/design-lint.sh` (rule `copy-old-word`) fails when an old word comes back in a shown text.
+One thing has one name, on every screen, in every alert, email and PDF. The app takes the shared words from
+`ui/copy/Words.kt`, and `tools/design-lint.sh` (rule `copy-old-word`) fails when an old word comes back in a shown text.
+The server takes them from `supabase/functions/_lib/words.ts`, and its tests fail when an alert uses an old word
+(`_lib/testing/old_words.ts`). The two files say the same: change both.
 
 **The main rule:** a *report* is what a company publishes. A *Deep Dive* is what Thesis writes about it. Never use one
 for the other.
@@ -59,3 +61,4 @@ numbers change." Never say that Thesis checks what a person wrote: the score jud
   They are not shown, and renaming them would break saved data.
 - The words a company or the SEC uses in a quote.
 - The text inside the Deep Dive web page. It is made on the server and is a separate piece of work.
+- Alerts sent before 25 December 2026. The app shows their old titles in the new words (`InboxCopy.title`).

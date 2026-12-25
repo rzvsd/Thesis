@@ -1,5 +1,6 @@
 // Conviction journal, insights and opposite case. Copied from apps/product-api/src/server.ts (AGENTS rule 3).
 import { logInfo } from "../../_shared/log.ts";
+import { viewWord } from "../words.ts";
 import type { ReportBodyReader } from "./ports.ts";
 import type { ResearchStore } from "./store.ts";
 import type {
@@ -174,15 +175,14 @@ export function buildOppositeCaseReportRecord(input: {
   const ticker = input.report.ticker?.trim().toUpperCase() ?? "UNKNOWN";
   const thesisSummary = extractThesisStatement(input.report) ??
     input.report.signal?.reasons?.[0] ??
-    `${ticker} thesis summary is unavailable in the source report.`;
+    `The Deep Dive on ${ticker} has no short summary of its story.`;
   const signalLanguage = input.report.signal?.value
-    ? `The source signal is ${input.report.signal.value}.`
-    : "The source signal is not explicit.";
-  const firstReason = input.report.signal?.reasons?.[0] ??
-    "The evidence set is limited, so the opposite case should stay conservative.";
+    ? `The Deep Dive is ${viewWord(input.report.signal.value)} about the company.`
+    : "The Deep Dive takes no side.";
+  const firstReason = input.report.signal?.reasons?.[0];
   const valuationLanguage = input.report.valuation?.fair_value_mid
-    ? `The valuation midpoint of ${input.report.valuation.fair_value_mid} can break if the assumptions prove too optimistic.`
-    : "Valuation support is unavailable, so the thesis depends more heavily on qualitative evidence.";
+    ? `The Deep Dive puts the value of a share near ${input.report.valuation.fair_value_mid}. It is lower if the guesses behind it are too hopeful.`
+    : "There is no estimate of the value, so the story leans more on words than on numbers.";
   const sharedEvidenceRefs = convictionEvidenceRefsFromReport(input.report);
 
   return {
@@ -193,26 +193,31 @@ export function buildOppositeCaseReportRecord(input: {
     promptVersion: convictionOppositeCasePromptVersion,
     thesisSummary,
     oppositeCaseSummary:
-      `The strongest case against the ${ticker} thesis is that the evidence may not be durable enough to support the current conviction. ${signalLanguage}`,
+      `The strongest case against the ${ticker} story: the facts behind it may not last. ${signalLanguage}`,
     keyPoints: [
       {
-        title: "Evidence durability risk",
-        summary: `The opposite case challenges whether this remains true: ${firstReason}`,
+        title: "The facts may not last",
+        summary: firstReason
+          ? `Ask if this stays true: ${firstReason}`
+          : "The Deep Dive has few facts, so be careful with both sides.",
         evidence_refs: sharedEvidenceRefs,
       },
-      { title: "Assumption sensitivity", summary: valuationLanguage, evidence_refs: sharedEvidenceRefs },
       {
-        title: "Timing risk",
-        summary:
-          "Even if the thesis is directionally right, the market may require fresher proof before rewarding it.",
+        title: "The guesses may be too hopeful",
+        summary: valuationLanguage,
+        evidence_refs: sharedEvidenceRefs,
+      },
+      {
+        title: "It may take longer",
+        summary: "Even if the story is right, the share price may wait for newer proof.",
         evidence_refs: sharedEvidenceRefs,
       },
     ],
     sharedEvidenceRefs,
     decisiveFactors: [
-      "Whether the latest thesis evidence remains durable after new material events.",
-      "Whether valuation and confidence assumptions survive the next review.",
-      "Whether future evidence confirms or weakens the core thesis statement.",
+      "If the facts still hold after the next results.",
+      "If the estimate of the value still stands in the next Deep Dive.",
+      "If new numbers support the story or speak against it.",
     ],
     generatedAt: input.nowIso,
     createdAt: input.nowIso,
@@ -368,8 +373,8 @@ export async function recordConvictionJournalEntryFromAlertFeedback(
     sourceType: "alert_ledger",
     sourceId: alert.id,
     eventAt: new Date().toISOString(),
-    title: `Feedback recorded for ${alert.title}`,
-    summary: `User marked the alert as ${feedback}.`,
+    title: `You rated an alert: ${alert.title}`,
+    summary: `You marked it as ${feedback.replace(/_/g, " ")}.`,
     thesisSnapshot: snapshot,
     evidenceRefs: [
       { kind: "alert_ledger", ref_id: alert.id, label: alert.title, ticker, captured_at: alert.updatedAt },

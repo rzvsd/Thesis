@@ -73,7 +73,7 @@ export function exportsRoutes(deps: ExportsDeps = pgExportsDeps): Route[] {
     const reportId = params.id;
     const record = await deps.reports.getReportById(reportId);
     if (!record || !(await deps.reports.hasReportAccessForUser(userId, record.id))) {
-      return apiError(404, "report_not_found", "Report not found.");
+      return apiError(404, "report_not_found", "This Deep Dive was not found.");
     }
     if ((await deps.tier(userId)) !== "PRO") {
       const body = upgradeRequiredBody("report_export", "PDF export is available on the Pro tier.");
@@ -81,7 +81,7 @@ export function exportsRoutes(deps: ExportsDeps = pgExportsDeps): Route[] {
     }
     const report = await loadAnalysisReport(deps.reports, record);
     if (!report || report.type !== "deep_dive") {
-      return apiError(404, "report_not_found", "Deep Dive report artifact missing.");
+      return apiError(404, "report_not_found", "The file of this Deep Dive is missing.");
     }
     try {
       const pdf = deps.renderReport(report);
@@ -137,7 +137,7 @@ export function exportsRoutes(deps: ExportsDeps = pgExportsDeps): Route[] {
         user_id: userId,
         error_message: error instanceof Error ? error.message : String(error),
       });
-      return apiError(500, "internal_error", "Pulse PDF export failed.");
+      return apiError(500, "internal_error", "The PDF of Morning markets could not be made.");
     }
   };
 
@@ -145,7 +145,7 @@ export function exportsRoutes(deps: ExportsDeps = pgExportsDeps): Route[] {
     const limited = await deps.pulse.rateLimit(ctx.req, "/pulse/:date");
     if (limited) return limited;
     const record = await deps.pulse.getLatestReportByType("market_pulse");
-    return sendPulsePdf(ctx, record, "No Market Pulse report is available yet.");
+    return sendPulsePdf(ctx, record, "Morning markets is not available yet.");
   };
 
   const pulseByDate = async (ctx: RouteContext): Promise<Response> => {
@@ -154,7 +154,7 @@ export function exportsRoutes(deps: ExportsDeps = pgExportsDeps): Route[] {
     const reportDate = normalizeDateInput(ctx.params.date ?? "");
     if (!reportDate) return apiError(422, "validation_failed", "date must be in YYYY-MM-DD format.");
     const record = await deps.pulse.getReportByTypeAndDate("market_pulse", reportDate);
-    return sendPulsePdf(ctx, record, "Market Pulse report not found for the requested date.", reportDate);
+    return sendPulsePdf(ctx, record, "There is no Morning markets for that day.", reportDate);
   };
 
   return [

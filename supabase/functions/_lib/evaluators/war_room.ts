@@ -14,6 +14,7 @@ import { addTally, deliverAlert, emptyTally } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { findEarningsState, getEarningsEventStateListForUser } from "./earnings_state.ts";
+import { dayWords } from "./pulse/official_editorial.ts";
 import { type EvalMeta, type EvalResult, ok } from "./result.ts";
 import type {
   EarningsEventState,
@@ -310,19 +311,19 @@ export async function dispatchEarningsWarRoom(
           warRoomId: room.id,
           phase: "pre",
           eventType: "prepared",
-          reasonText: `${ticker} reports on ${lead.eventDate}. War Room prep is ready.`,
+          reasonText: `${ticker} shows its results on ${dayWords(lead.eventDate)}. This page is ready.`,
           sourceRefs: [{
             kind: "calendar_event",
             ref_id: lead.id,
-            label: `${ticker} earnings ${lead.eventDate}`,
+            label: `${ticker} results ${lead.eventDate}`,
           }],
           metadata: { ticker, event_date: lead.eventDate, ...earningsMeta(e) },
           createdAt: now,
         });
 
-        const reasonText = `${ticker} reports on ${lead.eventDate}. Timing is ${e.timing} (${
-          e.source.replace("_", " ")
-        }). Open War Room to review thesis watchpoints.`;
+        const reasonText = `${ticker} shows its results on ${dayWords(lead.eventDate)}${
+          e.timing === "estimated" ? " (the date is an estimate)" : ""
+        }. Open Results day to follow it.`;
         const data = {
           ticker,
           war_room_id: room.id,
@@ -361,7 +362,7 @@ export async function dispatchEarningsWarRoom(
             sourceRefs: [{
               kind: "alert_ledger",
               ref_id: result.alert.id,
-              label: "War Room pre-event alert",
+              label: "Results day alert, before",
             }],
             metadata: { ticker, event_date: lead.eventDate, ...earningsMeta(e) },
           });
@@ -420,10 +421,10 @@ export async function dispatchEarningsWarRoom(
         phase: "live",
         eventType: cadence.transitioned ? "cadence_changed" : "live_cycle_completed",
         reasonText: cadence.transitioned
-          ? `Cadence changed from ${room.currentCadenceMin} min to ${updated.currentCadenceMin} min (${
-            cadence.triggerType ?? "rule"
-          }).`
-          : `Live cycle completed with status ${cycle.status}.`,
+          ? `Thesis now checks the sources every ${updated.currentCadenceMin} minutes, not every ${room.currentCadenceMin}.`
+          : cycle.status === "success"
+          ? "Thesis checked the sources."
+          : "Some sources did not answer. Thesis tries again at the next check.",
         sourceRefs: [{
           kind: "live_cycle_metrics",
           ref_id: `${room.id}:${now}`,
@@ -443,8 +444,8 @@ export async function dispatchEarningsWarRoom(
       const recovered = cadence.triggerType === "healthy_recovery";
       const reasonCode = recovered ? "war_room_cadence_recovered" : "war_room_cadence_fallback";
       const reasonText = recovered
-        ? `${room.ticker} War Room recovered to 15-minute cadence.`
-        : `${room.ticker} War Room shifted to 30-minute cadence due to source degradation.`;
+        ? `The sources for ${room.ticker} answer well again. Thesis checks them every 15 minutes.`
+        : `The sources for ${room.ticker} answer slowly today. Thesis checks them every 30 minutes.`;
       const data = {
         ticker: room.ticker,
         war_room_id: room.id,
@@ -475,7 +476,7 @@ export async function dispatchEarningsWarRoom(
           eventType: "alert_emitted",
           reasonText,
           alertLedgerId: result.alert.id,
-          sourceRefs: [{ kind: "alert_ledger", ref_id: result.alert.id, label: "War Room cadence alert" }],
+          sourceRefs: [{ kind: "alert_ledger", ref_id: result.alert.id, label: "Results day alert, during" }],
         });
       }
     }
@@ -517,7 +518,7 @@ export async function dispatchEarningsWarRoom(
           triggerKey,
           outcome: "skipped",
           reasonCode: "war_room_post_recheck",
-          reasonText: "Post-earnings re-evaluation queued from War Room closure.",
+          reasonText: "The results day is over. This warning line is checked again with the new Deep Dive.",
           createdAt: now,
           updatedAt: now,
         });
@@ -533,12 +534,12 @@ export async function dispatchEarningsWarRoom(
           materialEventsCount: 0,
           unreviewedEventsCount: 0,
           killSwitchTriggeredAt: undefined,
-          freshnessReason: "War Room post-event closure reset freshness and queued Deep Dive review.",
+          freshnessReason: "The results day is over and a new Deep Dive is being made.",
           updatedAt: now,
         });
       }
 
-      const reasonText = `${room.ticker} post-event review started. Deep Dive refresh has been queued.`;
+      const reasonText = `The results day of ${room.ticker} is over. A new Deep Dive is being made.`;
       const data = {
         ticker: room.ticker,
         war_room_id: room.id,
@@ -577,7 +578,7 @@ export async function dispatchEarningsWarRoom(
         reasonText,
         alertLedgerId: result.alert?.id,
         reportId: queued?.reportId,
-        sourceRefs: [{ kind: "job", ref_id: queued?.id ?? triggerKey, label: "Deep Dive refresh queued" }],
+        sourceRefs: [{ kind: "job", ref_id: queued?.id ?? triggerKey, label: "New Deep Dive" }],
         metadata: {
           trigger_key: triggerKey,
           closed: true,

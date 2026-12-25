@@ -69,17 +69,17 @@ def test_clean_company_name_drops_legal_endings() -> None:
 
 def test_filing_headline_is_in_our_own_words() -> None:
     headline = company_filings.filing_headline
-    assert headline("Apple Inc.", "8-K", "2.02,9.01") == "Apple Inc. filed an 8-K: results of operations"
+    assert headline("Apple Inc.", "8-K", "2.02,9.01") == "Apple Inc. published company news (8-K): results of operations"
     assert headline("Apple Inc.", "8-K", "5.02,7.01") == (
-        "Apple Inc. filed an 8-K: a director or officer change and a Regulation FD disclosure"
+        "Apple Inc. published company news (8-K): a director or officer change and a Regulation FD disclosure"
     )
     assert headline("Apple Inc.", "8-K", "1.01,2.03,8.01,9.01") == (
-        "Apple Inc. filed an 8-K: a material agreement and a new financial obligation and more"
+        "Apple Inc. published company news (8-K): a material agreement and a new financial obligation and more"
     )
-    assert headline("Apple Inc.", "8-K/A", "") == "Apple Inc. amended an 8-K"
-    assert headline("Apple Inc.", "8-K", "9.01,99.99") == "Apple Inc. filed an 8-K"
-    assert headline("Apple Inc.", "10-Q", "") == "Apple Inc. filed its quarterly report (10-Q)"
-    assert headline("Apple Inc.", "10-K", "") == "Apple Inc. filed its annual report (10-K)"
+    assert headline("Apple Inc.", "8-K/A", "") == "Apple Inc. corrected company news (8-K)"
+    assert headline("Apple Inc.", "8-K", "9.01,99.99") == "Apple Inc. published company news (8-K)"
+    assert headline("Apple Inc.", "10-Q", "") == "Apple Inc. published its quarterly report (10-Q)"
+    assert headline("Apple Inc.", "10-K", "") == "Apple Inc. published its yearly report (10-K)"
     # Insider forms and the rest are not company news.
     assert headline("Apple Inc.", "4", "") is None
     assert headline("Apple Inc.", "SC 13G", "") is None
@@ -90,8 +90,8 @@ def test_fixture_filings_become_linked_headlines_inside_the_window() -> None:
     articles, status = company_filings.company_filing_articles(["aapl", "MSFT", "ZZZZ"], keep, NOW, env={})
     assert status == {"source": "sec-edgar-filings", "ok": True, "article_count": 2}
     assert [(a["title"], a["published_at"]) for a in articles] == [
-        ("Apple Inc. filed an 8-K: a director or officer change", "2026-03-13T10:02:11Z"),
-        ("Apple Inc. filed an 8-K: results of operations and a Regulation FD disclosure and more",
+        ("Apple Inc. published company news (8-K): a director or officer change", "2026-03-13T10:02:11Z"),
+        ("Apple Inc. published company news (8-K): results of operations and a Regulation FD disclosure and more",
          "2026-03-12T20:31:05Z"),
     ]
     first = articles[0]

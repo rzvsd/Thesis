@@ -112,8 +112,8 @@ Deno.test("GET /reports/:id is 404 report_not_found for no row, no access, no ar
     h.read(ctx(jsonRequest("GET", `/reports/${id}`), { userId, params: { id } }));
 
   const cases: Array<[string, string, string]> = [];
-  cases.push([OWNER, "missing-report", "Report not found."]);
-  cases.push([OTHER, REPORT_ID, "Report not found."]);
+  cases.push([OWNER, "missing-report", "This Deep Dive was not found."]);
+  cases.push([OTHER, REPORT_ID, "This Deep Dive was not found."]);
   for (const [userId, id, message] of cases) {
     const res = await read(userId, id);
     assertEquals(res.status, 404);
@@ -124,12 +124,12 @@ Deno.test("GET /reports/:id is 404 report_not_found for no row, no access, no ar
   s.artifacts[key] = { report_id: REPORT_ID, type: "deep_dive" };
   const invalid = await read(OWNER, REPORT_ID);
   assertEquals(invalid.status, 404);
-  assertEquals((await invalid.json()).error_message, "Report artifact missing.");
+  assertEquals((await invalid.json()).error_message, "The file of this Deep Dive is missing.");
 
   delete s.artifacts[key];
   const missing = await read(OWNER, REPORT_ID);
   assertEquals(missing.status, 404);
-  assertEquals((await missing.json()).error_message, "Report artifact missing.");
+  assertEquals((await missing.json()).error_message, "The file of this Deep Dive is missing.");
 });
 
 Deno.test("POST /v1/reports/:id/share is 201 once, then 200 with the same token", async () => {

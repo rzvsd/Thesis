@@ -1,4 +1,5 @@
 // Thesis monitor snapshot: state (intact / improved / weakened / unresolved) and freshness of a followed name.
+import { storyReason } from "../../words.ts";
 import type { AnalysisReport } from "../types.ts";
 import {
   clampNumber,
@@ -90,7 +91,7 @@ export function computeMonitorFreshness(input: {
 
   if (isTriggered) {
     freshnessState = "triggered";
-    freshnessReason = `A kill switch fired recently, and ${
+    freshnessReason = `A warning line was crossed recently, and ${
       newEvents(Math.max(1, unreviewedEventsCount))
     } arrived since your Deep Dive.`;
   } else if (ageDays === undefined) {
@@ -160,9 +161,7 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
   ) {
     return {
       state: "unresolved",
-      reason: contradictionPresent
-        ? "The evidence points both ways."
-        : "The evidence is too old or too thin to confirm the thesis.",
+      reason: contradictionPresent ? storyReason.bothWays : storyReason.tooThin,
       score,
     };
   }
@@ -173,13 +172,13 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
     driftSummary.includes("risk") ||
     report.signal?.value === "negative"
   ) {
-    return { state: "weakened", reason: "New evidence weakens the thesis.", score };
+    return { state: "weakened", reason: storyReason.weaker, score };
   }
 
   if (driftSummary.includes("improv") || driftSummary.includes("strengthen")) {
     return {
       state: "improved",
-      reason: "New evidence supports the thesis more strongly.",
+      reason: storyReason.stronger,
       score,
     };
   }
@@ -187,14 +186,14 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
   if (report.signal?.value === "positive" && !driftUnavailable) {
     return {
       state: "improved",
-      reason: "Recent signals support the thesis.",
+      reason: storyReason.stronger,
       score,
     };
   }
 
   return {
     state: "intact",
-    reason: "New evidence still fits the thesis.",
+    reason: storyReason.holdsUp,
     score,
   };
 }

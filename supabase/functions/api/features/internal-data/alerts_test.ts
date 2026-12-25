@@ -67,9 +67,9 @@ Deno.test("kill switch: alerts once per episode, and again after the condition c
   store.prices.push(price("AAPL", 90));
   await post(KS, { as_of: "2026-11-20" });
   assertEquals(store.alerts.length, 1);
-  assertEquals(store.alerts[0].title, "AAPL kill switch fired");
-  assertEquals(store.alerts[0].body, "AAPL moved 10.0% since your Deep Dive.");
-  assertEquals(store.alerts[0].reasonText, "Price moved 10.0%, past the 5.0% limit.");
+  assertEquals(store.alerts[0].title, "AAPL: warning line crossed");
+  assertEquals(store.alerts[0].body, "The AAPL share price moved 10.0% since your Deep Dive.");
+  assertEquals(store.alerts[0].reasonText, "The price moved 10.0%, past the warning line of 5.0%.");
 
   // Still met on the next day: no new alert, recorded as still met (not as a match).
   now = new Date("2026-11-23T15:00:00.000Z");
@@ -187,7 +187,7 @@ Deno.test("freshness decay: stale names only, once per state, empty user_ids mea
   assertEquals([res.body.evaluated, res.body.fired], [3, 1]);
   assertEquals(store.alerts[0].context.ticker, "AAPL");
   assertEquals(store.alerts[0].title, "Your AAPL Deep Dive is 50 days old");
-  assertEquals(store.alerts[0].body, "Run a new Deep Dive to bring it up to date.");
+  assertEquals(store.alerts[0].body, "Get a new Deep Dive to bring it up to date.");
   const again = await post(url, { as_of: "2026-11-20" });
   assertEquals(again.body.fired, 0);
   // The next days, with the same state and the same Deep Dive: no reminder.
@@ -306,5 +306,5 @@ Deno.test("weekly digest: disabled email and push still write the inbox row", as
   assertEquals(res.body.next_cursor, "pro");
   assertEquals(store.alerts.length, 1);
   assertEquals(store.alerts[0].deliveryState, "not_sent");
-  assert(String(store.alerts[0].body).includes("Macro stress is not ready yet."));
+  assert(String(store.alerts[0].body).includes("Market pressure is not available yet."));
 });

@@ -45,7 +45,7 @@ export function officialPlan(report: MarketPulseReport, plan: PulseBriefPlan): P
       calendar_narrative:
         "Dates from the calendars of the Fed, the US statistics offices and the New York exchange.",
       headlines_narrative: "The titles as the source published them. The full text is on its site.",
-      ...(names ? { names_narrative: "How the companies you follow moved, for context." } : {}),
+      ...(names ? { names_narrative: "What is new at the companies you follow." } : {}),
       mood: "calm",
     },
   };

@@ -51,7 +51,7 @@ object CompanyCopy {
         "8-K" -> "Company news (8-K)"
         else -> form
     }
-    /** The server's name of a report, with the app's word for a yearly one. */
+    /** The server's name of a report. Names stored before 25 December 2026 say "Annual report". */
     fun filingTitle(raw: String): String = raw.replace("Annual report", "Yearly report").replace("annual report", "yearly report")
     const val FILINGS_DECK = "Each one opens on the SEC’s own site."
     fun showAll(n: Int): String = "Show all ${Fmt.number(n.toLong())}"

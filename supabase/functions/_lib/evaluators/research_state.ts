@@ -40,7 +40,7 @@ function reportEvidence(report: ReportMeta, ticker?: string): UserResearchEviden
   return {
     kind: report.type === "market_pulse" ? "pulse" : "report",
     ref_id: report.id,
-    label: report.type === "market_pulse" ? "Market Pulse" : "Deep Dive",
+    label: report.type === "market_pulse" ? "Morning markets" : "Deep Dive",
     ticker,
     captured_at: report.createdAt,
   };
@@ -74,7 +74,7 @@ function thesisSummary(
   const statement = report ? extractThesisStatement(report) : undefined;
   if (statement) return statement;
   if (snapshot?.reason.trim()) return snapshot.reason.trim();
-  return "Research state is waiting for a completed Deep Dive.";
+  return "No Deep Dive yet.";
 }
 
 function buildDelta(input: {
@@ -98,12 +98,16 @@ function buildDelta(input: {
   if (!input.report) {
     return d(
       "needs_deep_dive_refresh",
-      "Deep Dive needed",
-      `${t} does not yet have a completed Deep Dive in the user's research state.`,
+      "No Deep Dive yet",
+      `${t} has no Deep Dive yet.`,
     );
   }
   if (!input.previous) {
-    return d("unchanged", "Baseline established", `${t} is now tracked in the user's research state.`);
+    return d(
+      "unchanged",
+      "New on your list",
+      `${t} is new on your list. From now on you see here what changes.`,
+    );
   }
   if (
     input.snapshot && input.previous.freshness_state &&
@@ -111,29 +115,35 @@ function buildDelta(input: {
   ) {
     return d(
       "thesis_freshness_changed",
-      "Thesis freshness changed",
-      `${t}'s thesis went from ${freshnessWord(input.previous.freshness_state)} to ${
-        freshnessWord(input.snapshot.freshnessState)
+      "How recent the Deep Dive is",
+      `${t}: the Deep Dive is now ${freshnessWord(input.snapshot.freshnessState)}. It was ${
+        freshnessWord(input.previous.freshness_state)
       }.`,
     );
   }
   if (input.calendarEvents.length > 0 || input.newCanonicalEvents > 0) {
-    return d("new_event", "New event context", `${t} has new calendar or canonical event context to review.`);
+    return input.calendarEvents.length > 0
+      ? d("new_event", "Results are coming", `${t} shows its results in the next 7 days.`)
+      : d("new_event", "Something new", `${t} has published something new.`);
   }
   if (input.pulse?.macro_news && input.pulse.macro_news.state !== "calm") {
     return d(
       "macro_context_changed",
-      "Macro context changed",
-      `${t} should be read against the current macro-news backdrop.`,
+      "Big news in the markets",
+      `${t} has nothing new itself, but there is big news in the markets.`,
     );
   }
   if (input.omissions.length !== input.previous.omissions.length) {
-    return d("coverage_changed", "Coverage changed", `${t} has a changed research coverage state.`);
+    return d(
+      "coverage_changed",
+      "Other facts than last time",
+      `${t}: Thesis has other facts about it than last time.`,
+    );
   }
   return d(
     "unchanged",
-    "No material research-state change",
-    `${t} has no material user-research-state change for this cycle.`,
+    "Nothing new",
+    `${t} has nothing new since the last issue.`,
   );
 }
 
@@ -150,7 +160,7 @@ async function latestReport(deps: EvaluatorDeps, reports: ReportMeta[], ticker: 
         family: "deep_dive",
         code: "deep_dive_missing",
         ticker,
-        reason: "No completed Deep Dive exists yet for this name.",
+        reason: "No Deep Dive yet for this company.",
       } as UserResearchOmission,
     };
   }
@@ -163,7 +173,7 @@ async function latestReport(deps: EvaluatorDeps, reports: ReportMeta[], ticker: 
         family: "deep_dive",
         code: "deep_dive_unreadable",
         ticker,
-        reason: "Latest Deep Dive artifact is not readable as a Deep Dive report.",
+        reason: "The latest Deep Dive can’t be opened.",
       },
     };
   } catch {
@@ -173,7 +183,7 @@ async function latestReport(deps: EvaluatorDeps, reports: ReportMeta[], ticker: 
         family: "deep_dive",
         code: "deep_dive_artifact_unavailable",
         ticker,
-        reason: "Latest Deep Dive artifact could not be loaded.",
+        reason: "The latest Deep Dive could not be loaded.",
       },
     };
   }
@@ -189,7 +199,7 @@ async function latestPulse(
       omission: {
         family: "pulse",
         code: "pulse_missing",
-        reason: "No Market Pulse report exists for the requested as-of date.",
+        reason: "There is no Morning markets for that day.",
       },
     };
   }
@@ -203,7 +213,7 @@ async function latestPulse(
       omission: {
         family: "pulse",
         code: "pulse_unreadable",
-        reason: "Latest Market Pulse artifact is not readable.",
+        reason: "The latest Morning markets can’t be opened.",
       },
     };
   } catch {
@@ -212,7 +222,7 @@ async function latestPulse(
       omission: {
         family: "pulse",
         code: "pulse_artifact_unavailable",
-        reason: "Latest Market Pulse artifact could not be loaded.",
+        reason: "The latest Morning markets could not be loaded.",
       },
     };
   }
@@ -286,7 +296,7 @@ export async function refreshResearchState(
           family: "monitor_snapshot",
           code: "monitor_snapshot_missing",
           ticker,
-          reason: "No thesis monitor snapshot exists yet for this name.",
+          reason: "There is no thesis check for this company yet.",
         });
       }
       const evidenceRefs: UserResearchEvidenceRef[] = [
@@ -335,11 +345,11 @@ export async function refreshResearchState(
         summary: thesisSummary(report, snapshot),
         what_changed: delta.body,
         why_it_matters: latest.metadata
-          ? `${ticker} should be read through the latest Deep Dive and current macro/Pulse context.`
-          : `${ticker} needs a completed Deep Dive before Thesis can give a stronger user-specific read.`,
+          ? `${ticker} has a Deep Dive. It says what the story of the company depends on.`
+          : `${ticker} has no Deep Dive yet, so Thesis can say little about it.`,
         what_to_watch: calendarEvents.length > 0
-          ? `${ticker} has an earnings event inside the next seven days.`
-          : `Watch for new official filings, earnings calendar changes, or thesis freshness movement for ${ticker}.`,
+          ? `${ticker} shows its results in the next 7 days.`
+          : `${ticker} has no results day in the next 7 days.`,
         evidence_refs: evidenceRefs,
         omissions: tickerOmissions,
       });
@@ -392,18 +402,18 @@ export async function refreshResearchState(
   });
 }
 
-/** Reader words for a thesis freshness state, as the app's Names screen says them (NamesCopy.freshnessWord). */
+/** Reader words for a thesis freshness state, as the app's Companies page says them (NamesCopy.freshnessWord). */
 function freshnessWord(state: string | undefined | null): string {
   switch (state?.trim().toLowerCase()) {
     case "current":
     case "fresh":
-      return "current";
+      return "up to date";
     case "aging":
-      return "aging";
+      return "getting old";
     case "stale":
-      return "stale";
+      return "out of date";
     case "triggered":
-      return "needs review";
+      return "in need of a look";
     default:
       return state ?? "unknown";
   }

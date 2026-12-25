@@ -36,17 +36,17 @@ const ITEMS: Record<string, string> = {
 };
 
 const PERIODIC: Record<string, string> = {
-  "10-K": "Annual report (10-K)",
+  "10-K": "Yearly report (10-K)",
   "10-Q": "Quarterly report (10-Q)",
-  "20-F": "Annual report (20-F)",
-  "40-F": "Annual report (40-F)",
+  "20-F": "Yearly report (20-F)",
+  "40-F": "Yearly report (40-F)",
 };
 // A correction to a yearly or quarterly report. It can change the numbers, so it is listed and they are read again.
 const AMENDED: Record<string, string> = {
-  "10-K/A": "Corrected annual report (10-K/A)",
+  "10-K/A": "Corrected yearly report (10-K/A)",
   "10-Q/A": "Corrected quarterly report (10-Q/A)",
-  "20-F/A": "Corrected annual report (20-F/A)",
-  "40-F/A": "Corrected annual report (40-F/A)",
+  "20-F/A": "Corrected yearly report (20-F/A)",
+  "40-F/A": "Corrected yearly report (40-F/A)",
 };
 const MAX_FILINGS = 30;
 

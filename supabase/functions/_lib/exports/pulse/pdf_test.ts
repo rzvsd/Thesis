@@ -40,19 +40,19 @@ Deno.test("normal or event issue renders every section in order", () => {
   assertXrefOffsets(bytes);
   assert(pageCount >= 2, `long issue flows across pages (got ${pageCount})`);
   const order = [
-    "(MORNING BRIEF)",
-    "(THE READ)",
+    "(MORNING MARKETS)",
+    "(THE STORY OF THE MORNING)",
     "(S&P 500)",
-    "(SECTOR LEADERSHIP)",
-    "(FIVE-DAY CONTEXT)",
+    "(THE BEST AND THE WORST SECTORS)",
+    "(THE LAST FIVE DAYS)",
     "(THE ONE THING)",
     "(CHANGED)",
-    "(YOUR NAMES)",
+    "(YOUR COMPANIES)",
     "(NVDA)",
-    "(THINGS TO WATCH)",
-    "(HEADLINES WORTH KNOWING)",
-    "(THE HONEST READ)",
-    "(SOURCES AND METHOD)",
+    "(DATES TO WATCH)",
+    "(NEWS WORTH KNOWING)",
+    "(IN SHORT)",
+    "(WHERE THE NUMBERS COME FROM)",
   ];
   let cursor = 0;
   for (const marker of order) {
@@ -71,20 +71,22 @@ Deno.test("quiet issue renders the short form", () => {
   const { bytes, pageCount } = buildMarketPulsePdf(report);
   const text = assertValidPdf(bytes, pageCount);
   assertXrefOffsets(bytes);
-  assertStringIncludes(text, "(QUIET TAPE)");
-  assertStringIncludes(text, "(NOTHING MOVED THE NEEDLE)");
-  assertStringIncludes(text, "(QUIET DAY - 30 SECOND READ)");
+  assertStringIncludes(text, "(QUIET MARKETS)");
+  assertStringIncludes(text, "(A QUIET DAY)");
+  assertStringIncludes(text, "(QUIET DAY, 30 SECONDS TO READ)");
   assert(!text.includes("(THE ONE THING)"));
-  assert(!text.includes("(YOUR NAMES)"));
+  assert(!text.includes("(YOUR COMPANIES)"));
 });
 
 Deno.test("personalised issue with a user research state renders the user's names", () => {
   const report = withUserResearchState(createPulseReport(), createResearchState());
   const { bytes, pageCount } = buildMarketPulsePdf(report);
   const text = assertValidPdf(bytes, pageCount);
-  assertStringIncludes(text, "(YOUR NAMES)");
+  assertStringIncludes(text, "(YOUR COMPANIES)");
   assertStringIncludes(text, "(TSLA)");
-  assertStringIncludes(text, "(tracked)");
+  // Without a price the card says what is new at the company, and claims no price move.
+  assertStringIncludes(text, "(TSLA had no new filing since the last issue.)");
+  assert(!text.includes("hardly moved"));
 });
 
 Deno.test("sparse report without tape or morning edition still renders", () => {
@@ -97,7 +99,7 @@ Deno.test("sparse report without tape or morning edition still renders", () => {
   };
   const { bytes, pageCount } = buildMarketPulsePdf(report);
   const text = assertValidPdf(bytes, pageCount);
-  assertStringIncludes(text, "(Sources: No approved sources were attached");
+  assertStringIncludes(text, "(Sources: No sources were attached");
 });
 
 Deno.test("render is fast", () => {

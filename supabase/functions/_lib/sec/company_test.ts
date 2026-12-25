@@ -102,7 +102,7 @@ Deno.test("filings: plain titles, links to sec.gov, forms that are not news are 
   const list = filingsFrom(setup().state.submissions, "0000320193");
   assertEquals(list.map((f) => f.title), [
     "Company news (8-K): results of operations",
-    "Annual report (10-K)",
+    "Yearly report (10-K)",
   ]);
   assertEquals(list[0].url, "https://www.sec.gov/Archives/edgar/data/320193/000032019326000011/doc.htm");
   assertEquals(filingTitle("8-K", "9.01"), "Company news (8-K)");
@@ -238,7 +238,7 @@ Deno.test("company: a corrected report is listed, read for its numbers, and not 
   t.state.facts = facts(90);
   const res = await readCompany(t.deps, "AAPL", HOUR);
   const row = res.kind === "found" ? res.row : undefined;
-  assertEquals(row?.filings[0].title, "Corrected annual report (10-K/A)");
+  assertEquals(row?.filings[0].title, "Corrected yearly report (10-K/A)");
   assertEquals([row?.numbersAccession, row?.keyNumbers?.years[0].revenue], [fix, 90]);
   assertEquals(row?.filings.map(isAlertWorthy), [false, true]);
 });

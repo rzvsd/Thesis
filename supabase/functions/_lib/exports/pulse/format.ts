@@ -1,4 +1,4 @@
-// Formatting helpers for the Market Pulse PDF.
+// Formatting helpers for the Morning markets PDF.
 // Ported from apps/product-api/src/pulse-brief-render.ts (M4). Logic kept as is; only plumbing changed.
 import type { Loose } from "../../reports/types.ts";
 import type { PulseBriefCopy, PulseBriefFactPack, PulseBriefMove, PulseBriefUserNameRow } from "./plan.ts";
@@ -7,33 +7,33 @@ export type PulseTone = "positive" | "negative" | "caution" | "flat";
 
 export function modeLabel(factPack: PulseBriefFactPack): string {
   if (factPack.mode === "quiet") {
-    return "Quiet day - 30 second read";
+    return "Quiet day, 30 seconds to read";
   }
   if (factPack.official) {
     return "Made of official numbers";
   }
   if (factPack.mode === "event") {
-    return "Event day - deeper read";
+    return "A day with big news";
   }
-  return "Normal day - market story";
+  return "A normal day";
 }
 
 export function tapeHeading(factPack: PulseBriefFactPack, copy: PulseBriefCopy): string {
   if (factPack.tape.breadth === "quiet") {
-    return "Quiet Tape";
+    return "Quiet markets";
   }
   return copy.tape_color;
 }
 
 export function deltaHeading(factPack: PulseBriefFactPack): string {
   if (factPack.deltas.baseline) {
-    return "Baseline Issue";
+    return "The first issue";
   }
   const count = factPack.deltas.vs_yesterday.length;
   if (count === 0) {
-    return "Nothing Moved The Needle";
+    return "Nothing big changed";
   }
-  return count === 1 ? "One Thing Changed" : `${count} Things Changed`;
+  return count === 1 ? "One thing changed" : `${count} things changed`;
 }
 
 export function formatMove(move: PulseBriefMove): string {
@@ -46,7 +46,7 @@ export function formatMove(move: PulseBriefMove): string {
   if (typeof move.change === "number") {
     return `${move.change > 0 ? "+" : ""}${trimNumber(move.change)}`;
   }
-  return "n/a";
+  return "Not available yet";
 }
 
 export function formatNamePriceLine(row: PulseBriefUserNameRow): string | undefined {
@@ -56,7 +56,7 @@ export function formatNamePriceLine(row: PulseBriefUserNameRow): string | undefi
   if (typeof row.previousClose === "number" && Number.isFinite(row.previousClose)) {
     return `${formatUsd(row.previousClose)} to ${formatUsd(row.latestPrice)}`;
   }
-  return `Latest close ${formatUsd(row.latestPrice)}`;
+  return `Last price ${formatUsd(row.latestPrice)}`;
 }
 
 // The HTML "toneClass": for stress gauges (VIX, rates, credit) down is good news.

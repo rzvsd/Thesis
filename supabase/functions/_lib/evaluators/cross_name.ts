@@ -126,7 +126,7 @@ export async function evaluateCrossName(
 
       const route = notificationRoute("cross_name_propagation");
       const reasonText = fixture.reason_text ??
-        `${rel.sourceTicker} has a ${fixture.signal_type} signal linked to ${rel.targetTicker}.`;
+        `News at ${rel.sourceTicker} may also touch ${rel.targetTicker}.`;
       const shared = {
         source_ticker: rel.sourceTicker,
         affected_ticker: rel.targetTicker,
@@ -150,8 +150,9 @@ export async function evaluateCrossName(
         category: fixture.event_category === "macro" ? "macro" : "thesis_drift",
         route,
         title: notificationTitle("cross_name_propagation", rel.targetTicker),
-        body: `${rel.sourceTicker} may affect your ${rel.targetTicker} thesis ` +
-          `through a ${rel.relationshipType} relationship: ${rel.rationale}`,
+        body: `News at ${rel.sourceTicker} may also touch ${rel.targetTicker} (${
+          rel.relationshipType.replace(/_/g, " ")
+        }). ${rel.rationale}`,
         reasonCode: "cross_name_signal",
         reasonText,
         pushData: shared,

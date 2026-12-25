@@ -250,7 +250,7 @@ function smallSteps(small: Change[]): string {
   ).join(", ");
 }
 
-const PRESSURE: Record<string, string> = { elevated: "high", mixed: "medium", stable: "low" };
+const PRESSURE: Record<string, string> = { elevated: "high", mixed: "normal", stable: "low" };
 
 function economyWords(macro: MacroStressSnapshot): string {
   const value = (id: string) => macro.inputs.find((input) => input.registry_id === id)?.value;
@@ -363,7 +363,7 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
       kind: "market_tape",
       title: "Nothing to compare with yet",
       body: isTestTape(input.previousReport?.market_tape)
-        ? "This is the first Pulse made of real numbers only. The next one will say what changed since this one."
+        ? "This is the first issue made of real numbers only. The next one will say what changed since this one."
         : "There is no earlier issue to compare with. The next one will say what changed since this one.",
       freshness_state: "baseline",
       importance: "medium",

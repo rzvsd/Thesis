@@ -28,6 +28,7 @@ import {
   pageLimit,
   stableId,
 } from "./util.ts";
+import { unclearStory, weakerStory } from "../words.ts";
 
 const defaultThresholdPct = 5;
 const stillMetCode = "kill_switch_still_met";
@@ -68,7 +69,7 @@ export function evaluatePriceMoveRule(rule: KillSwitchRuleRecord, currentPrice: 
     return {
       outcome: "skipped",
       reasonCode: "price_unavailable",
-      reasonText: "Price move could not be evaluated because anchor or current price is unavailable.",
+      reasonText: "The price could not be checked: the price of today or of the Deep Dive is missing.",
     };
   }
   const movePct = (((currentPrice as number) - anchor) / anchor) * 100;
@@ -85,14 +86,16 @@ export function evaluatePriceMoveRule(rule: KillSwitchRuleRecord, currentPrice: 
     return {
       outcome: "matched",
       reasonCode: "kill_switch_price_move",
-      reasonText: `Price moved ${Math.abs(movePct).toFixed(1)}%, past the ${threshold.toFixed(1)}% limit.`,
+      reasonText: `The price moved ${Math.abs(movePct).toFixed(1)}%, past the warning line of ${
+        threshold.toFixed(1)
+      }%.`,
       observedValue: Number(movePct.toFixed(4)),
     };
   }
   return {
     outcome: "not_matched",
     reasonCode: "kill_switch_no_match",
-    reasonText: `Price move ${Math.abs(movePct).toFixed(1)}% did not cross threshold ${
+    reasonText: `The price moved ${Math.abs(movePct).toFixed(1)}%, which does not cross the warning line of ${
       threshold.toFixed(1)
     }%.`,
     observedValue: Number(movePct.toFixed(4)),
@@ -169,7 +172,7 @@ export async function evaluateKillSwitch(
     const evaluationId = createId();
     let outcome: "matched" | "not_matched" | "skipped" = "not_matched";
     let reasonCode = "kill_switch_no_match";
-    let reasonText = "No material signal crossed this kill-switch condition.";
+    let reasonText = "Nothing crossed this warning line.";
     let observedValue: number | undefined;
     let alertBody = rule.conditionText;
 
@@ -179,19 +182,21 @@ export async function evaluateKillSwitch(
         prices.get(rule.ticker),
       ));
       if (observedValue !== undefined) {
-        alertBody = `${rule.ticker} moved ${Math.abs(observedValue).toFixed(1)}% since your Deep Dive.`;
+        alertBody = `The ${rule.ticker} share price moved ${
+          Math.abs(observedValue).toFixed(1)
+        }% since your Deep Dive.`;
       }
     } else if (rule.signalType === "thesis_state") {
       const snapshot = snapshots.get(`${rule.userId}:${rule.ticker}`);
       if (!snapshot) {
         outcome = "skipped";
         reasonCode = "snapshot_unavailable";
-        reasonText = "Thesis monitor snapshot is unavailable for this rule.";
+        reasonText = "There is no thesis check for this company yet.";
       } else if (snapshot.state === "weakened") {
         outcome = "matched";
         reasonCode = "kill_switch_thesis_state";
-        reasonText = "The latest evidence points against the thesis.";
-        alertBody = `New evidence weakens your ${rule.ticker} thesis.`;
+        reasonText = "You get this when the thesis turns Weaker.";
+        alertBody = weakerStory(rule.ticker);
         observedValue = snapshot.score;
       } else if (snapshot.state === "unresolved") {
         outcome = "matched";
@@ -200,11 +205,11 @@ export async function evaluateKillSwitch(
         const age = Math.floor((Date.parse(`${asOf}T12:00:00.000Z`) - lastMs) / dayMs);
         reasonText = Number.isFinite(age) && age >= 14
           ? `Your Deep Dive is ${age} days old.`
-          : "The evidence in your Deep Dive is too thin or conflicting to confirm the thesis.";
-        alertBody = `The evidence behind your ${rule.ticker} thesis can’t be confirmed.`;
+          : "The Deep Dive has too little to go on, or its facts do not agree.";
+        alertBody = unclearStory(rule.ticker);
         observedValue = snapshot.score;
       } else {
-        reasonText = `Monitor state is ${snapshot.state}; threshold state not reached.`;
+        reasonText = "The thesis has not turned Weaker or Unclear.";
         observedValue = snapshot.score;
       }
     } else if (fixture) {
@@ -231,7 +236,7 @@ export async function evaluateKillSwitch(
         targets: targetsByUser.get(rule.userId) ?? [],
         notificationType: "kill_switch",
         route,
-        title: `${rule.ticker} kill switch fired`,
+        title: `${rule.ticker}: warning line crossed`,
         body: alertBody,
         reasonCode,
         reasonText,

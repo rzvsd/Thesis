@@ -8,6 +8,7 @@ import { addTally, deliverAlert, emptyTally } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { getEarningsEventStateListForUser } from "./earnings_state.ts";
+import { dayWords } from "./pulse/official_editorial.ts";
 import { type EvalMeta, type EvalResult, ok } from "./result.ts";
 import type { AudienceMember } from "./types.ts";
 import {
@@ -88,11 +89,9 @@ export async function dispatchEarningsPreview(
     const leadState = stateList.states.find((s) => s.ticker === lead && s.event_date === nextBiz);
     const timingState = leadState?.timing_state ?? "estimated";
     const sourceState = leadState?.source_state ?? "derived";
-    const reasonText = estimated.length > 0
-      ? `${tickers.join(", ")} has estimated earnings timing for next market session.`
-      : `${tickers.join(", ")} is expected to report by next market session (${timingState}, ${
-        sourceState.replace("_", " ")
-      }).`;
+    const reasonText = timingState === "estimated"
+      ? `${tickers.join(", ")}: results expected on ${dayWords(nextBiz)}. The date is an estimate.`
+      : `${tickers.join(", ")}: results on ${dayWords(nextBiz)}.`;
     const route = notificationRoute("earnings_preview");
     const shared = {
       ticker: lead,
@@ -109,7 +108,7 @@ export async function dispatchEarningsPreview(
       notificationType: "earnings_preview",
       route,
       title: notificationTitle("earnings_preview", lead),
-      body: `${reasonText} Tap to run a Deep Dive.`,
+      body: `${reasonText} Read the Deep Dive before that day.`,
       reasonCode: "earnings_preview_due",
       reasonText,
       pushData: {

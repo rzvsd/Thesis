@@ -322,4 +322,6 @@ words").
 - **One Compare page** for every way in: 2 to 5 companies, any US company.
 - **A text says only what is true.** No result is not "no effect", and a missing number is not a zero. Switches of alerts
   that the server sends to nobody are hidden (`AccountCopy.NOT_SENT`).
-- Texts written by the server (alerts, emails, PDF, stress test summaries) still use old words. That is a later step.
+- **The server uses the same words** in alerts, emails, the Morning markets PDF and the stress test texts
+  (`_lib/words.ts`). No table changed: the stored stress test rows still say "your names", and `rows.ts` reads them as
+  "your companies". The text inside the Deep Dive web page is a later step.

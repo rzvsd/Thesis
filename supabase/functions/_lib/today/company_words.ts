@@ -41,7 +41,7 @@ export function filingWords(filing: CompanyFiling): { kind: NewsKind; did: strin
   const { form, title } = filing;
   if (form === "10-Q") return { kind: "report", did: "published its full quarterly report" };
   if (["10-K", "20-F", "40-F"].includes(form)) {
-    return { kind: "report", did: "published its full annual report" };
+    return { kind: "report", did: "published its full yearly report" };
   }
   if (form.endsWith("/A")) return { kind: "news", did: "corrected something it published earlier" };
   const about = title.includes(": ") ? title.slice(title.indexOf(": ") + 2) : "";

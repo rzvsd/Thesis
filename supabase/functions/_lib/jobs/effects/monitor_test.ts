@@ -71,7 +71,7 @@ Deno.test("computeMonitorFreshness: recent kill-switch trigger wins", () => {
   assertEquals(triggered.freshnessState, "triggered");
   assertEquals(
     triggered.freshnessReason,
-    "A kill switch fired recently, and 1 new event arrived since your Deep Dive.",
+    "A warning line was crossed recently, and 1 new event arrived since your Deep Dive.",
   );
   assertAlmostEquals(triggered.freshnessScore, 0.8, 1e-9);
 
@@ -88,7 +88,7 @@ Deno.test("computeMonitorFreshness: recent kill-switch trigger wins", () => {
 Deno.test("summarizeMonitorState covers each state", () => {
   assertEquals(summarizeMonitorState(deepDiveFixture({ generated_at: asOf }), asOf), {
     state: "improved",
-    reason: "Recent signals support the thesis.",
+    reason: "The latest numbers support the story better than before.",
     score: 0.7,
   });
   assertEquals(
@@ -100,7 +100,7 @@ Deno.test("summarizeMonitorState covers each state", () => {
       deepDiveFixture({ generated_at: asOf, trust_metadata: { contradictions: [{}] } }),
       asOf,
     ).reason,
-    "The evidence points both ways.",
+    "Some facts support the story and some speak against it.",
   );
   assertEquals(
     summarizeMonitorState(
@@ -109,7 +109,7 @@ Deno.test("summarizeMonitorState covers each state", () => {
     ),
     {
       state: "intact",
-      reason: "New evidence still fits the thesis.",
+      reason: "The latest numbers still support the story.",
       score: 1,
     },
   );
@@ -136,7 +136,7 @@ Deno.test("summarizeMonitorState covers each state", () => {
     ),
     {
       state: "intact",
-      reason: "New evidence still fits the thesis.",
+      reason: "The latest numbers still support the story.",
       score: 0.5,
     },
   );

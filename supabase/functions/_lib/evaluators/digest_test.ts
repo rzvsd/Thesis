@@ -24,11 +24,14 @@ Deno.test("digest macro sentence says a stressed market is elevated, with the ap
   assertEquals(app.state, "elevated");
   assertEquals(
     macroSentence(legacySnapshotToMacroStress(legacy)),
-    `Macro stress is elevated at ${Math.round(app.score!)} of 100.`,
+    `Market pressure is high, ${Math.round(app.score!)} of 100.`,
   );
 });
 
 Deno.test("digest macro sentence has no number without enough inputs", () => {
-  assertEquals(macroSentence(legacySnapshotToMacroStress(stored([]))), "Macro stress is not ready yet.");
-  assertEquals(macroSentence(undefined), "Macro stress is not ready yet.");
+  assertEquals(
+    macroSentence(legacySnapshotToMacroStress(stored([]))),
+    "Market pressure is not available yet.",
+  );
+  assertEquals(macroSentence(undefined), "Market pressure is not available yet.");
 });

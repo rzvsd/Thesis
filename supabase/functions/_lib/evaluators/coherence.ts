@@ -51,6 +51,13 @@ function keywords(text: string | undefined): Set<string> {
   return out;
 }
 
+// What an entry says about its company. An alert's text is one of our own fixed sentences: two alerts share its words
+// and that says nothing about the two companies.
+function storyOf(entry: ConvictionJournalEntryRecord): string {
+  const own = entry.sourceType === "report" ? entry.summary : "";
+  return `${own} ${entry.thesisSnapshot.thesis_summary ?? ""}`;
+}
+
 function ref(entry: ConvictionJournalEntryRecord): ConvictionEvidenceRef {
   return {
     kind: "journal_entry",
@@ -74,16 +81,16 @@ export function buildCoherenceFindings(entries: ConvictionJournalEntryRecord[]):
     const left = latest[i];
     for (let j = i + 1; j < latest.length; j += 1) {
       const right = latest[j];
-      const lk = keywords(`${left.summary} ${left.thesisSnapshot.thesis_summary ?? ""}`);
-      const rk = keywords(`${right.summary} ${right.thesisSnapshot.thesis_summary ?? ""}`);
+      const lk = keywords(storyOf(left));
+      const rk = keywords(storyOf(right));
       const shared = [...lk].filter((k) => rk.has(k));
       if (shared.length >= 2 && findings.every((f) => f.finding_type !== "overlap")) {
         findings.push({
           finding_type: "overlap",
-          title: "Thesis overlap detected",
-          summary: `${left.ticker} and ${right.ticker} lean on similar language: ${
+          title: "Two companies, the same reasons",
+          summary: `The stories of ${left.ticker} and ${right.ticker} share these words: ${
             shared.slice(0, 3).join(", ")
-          }.`,
+          }. Check that you do not count on the same thing twice.`,
           tickers: [left.ticker, right.ticker],
           evidence_refs: [ref(left), ref(right)],
           confidence: roundTo(Math.min(0.95, 0.6 + shared.length * 0.05), 2),
@@ -97,9 +104,9 @@ export function buildCoherenceFindings(entries: ConvictionJournalEntryRecord[]):
       ) {
         findings.push({
           finding_type: "contradiction",
-          title: "Opposing thesis signals",
+          title: "Two stories that point in opposite directions",
           summary:
-            `${left.ticker} and ${right.ticker} carry opposite latest thesis signals. Review whether both assumptions can be true together.`,
+            `The latest Deep Dive on ${left.ticker} is ${ls} and the one on ${right.ticker} is ${rs}. Check if both can be true at the same time.`,
           tickers: [left.ticker, right.ticker],
           evidence_refs: [ref(left), ref(right)],
           confidence: 0.72,
@@ -114,10 +121,10 @@ export function buildCoherenceFindings(entries: ConvictionJournalEntryRecord[]):
   if (busiest && busiest[1] >= 3) {
     findings.push({
       finding_type: "mismatch",
-      title: "Conviction attention is concentrated",
-      summary: `${busiest[0]} produced ${
-        busiest[1]
-      } conviction event(s) this period. Review whether attention is matching thesis importance.`,
+      title: "A lot happened at one company",
+      summary: `${busiest[1]} things happened at ${
+        busiest[0]
+      }. Check if it deserves that much of your attention.`,
       tickers: [busiest[0]],
       evidence_refs: entries.filter((e) => e.ticker === busiest[0]).slice(0, 3).map(ref),
       confidence: 0.68,
@@ -172,14 +179,14 @@ export async function evaluateCoherence(
         periodEnd,
         insightType: "monthly_coherence",
         status,
-        title: findings.length > 0
-          ? "Monthly conviction review"
-          : "Monthly conviction review: nothing unusual",
+        title: findings.length > 0 ? "What stood out this month" : "Nothing unusual this month",
         summary: findings.length > 0
-          ? `${findings.length} conviction pattern(s) need a quick review.`
+          ? findings.length === 1
+            ? "1 thing needs a quick look."
+            : `${findings.length} things need a quick look.`
           : entries.length < 2
-          ? "Not enough conviction history exists yet for a strong monthly pattern."
-          : "No overlap, contradiction, or mismatch pattern stood out this month.",
+          ? "Too little has happened yet to compare."
+          : "Your companies do not repeat or contradict each other.",
         findings,
         sourceJournalEntryIds: entries.map((e) => e.id),
         generatedAt,

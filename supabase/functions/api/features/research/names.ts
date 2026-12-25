@@ -140,7 +140,8 @@ export function warRoomHandler({ store }: ResearchDeps) {
   return async ({ req, path, params, auth }: RouteContext): Promise<Response> => {
     const userId = requireUserId(auth.userId);
     const warRoomId = params.id.trim();
-    const notFound = () => json({ error: "war_room_not_found", error_message: "War Room not found." }, 404);
+    const notFound = () =>
+      json({ error: "war_room_not_found", error_message: "This results day was not found." }, 404);
     if (!warRoomId) return notFound();
     if ((await store.getSubscriptionTier(userId)) !== "PRO") {
       return json(

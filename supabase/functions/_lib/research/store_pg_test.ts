@@ -152,7 +152,7 @@ Deno.test({
         ...as,
       });
       assertEquals(opp.status, 404);
-      assertEquals(opp.body.error_message, "Report artifact missing.");
+      assertEquals(opp.body.error_message, "The file of this Deep Dive is missing.");
       const oppGet = await call(route("GET", "/v1/reports/:id/opposite-case").handler, {
         path: `/v1/reports/${u}-rep/opposite-case`,
         params: { id: `${u}-rep` },

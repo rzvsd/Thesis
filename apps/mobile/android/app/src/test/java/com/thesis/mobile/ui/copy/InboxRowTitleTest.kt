@@ -43,4 +43,20 @@ class InboxRowTitleTest {
             assertEquals(it, InboxCopy.title(it))
         }
     }
+
+    @Test
+    fun `the titles the server writes now are shown as they come, without the ticker in a row`() {
+        mapOf(
+            "AAPL: warning line crossed" to "Warning line crossed",
+            "Price against the story: AAPL" to "Price against the story",
+            "Results coming up: AAPL" to "Results coming up",
+            "Results day: AAPL" to "Results day",
+            "AAPL published its quarterly report (10-Q)" to "Published its quarterly report (10-Q)",
+            "AAPL needs a look" to "Needs a look",
+            "Your week is ready" to "Your week is ready",
+        ).forEach { (title, row) ->
+            assertEquals(title, InboxCopy.title(title))
+            assertEquals(row, InboxCopy.rowTitle(title, "AAPL"))
+        }
+    }
 }

@@ -277,30 +277,31 @@ export function groupTargets(members: AudienceMember[]): Map<string, PushTarget[
 
 // ---- Notifications ----
 
+// The names of the alerts, as the app says them (AccountCopy.notificationFamily and InboxCopy.title).
 function notificationTypeLabel(type: NotificationType): string {
   switch (type) {
     case "earnings_preview":
-      return "Earnings preview";
+      return "Results coming up";
     case "earnings_war_room":
-      return "Earnings War Room";
+      return "Results day";
     case "contrarian_alert":
-      return "Contrarian alert";
+      return "Price against the story";
     case "kill_switch":
-      return "Kill-switch alert";
+      return "Warning line crossed";
     case "freshness_decay":
-      return "Freshness decay";
+      return "Deep Dive out of date";
     case "morning_exception_briefing":
-      return "Morning briefing";
+      return "Your companies this morning";
     case "cross_name_propagation":
-      return "Cross-name alert";
+      return "Related companies";
     case "weekly_digest":
-      return "Weekly digest";
+      return "Your week is ready";
     case "market_pulse_ready":
-      return "Market Pulse";
+      return "Morning markets";
     case "filing_change":
-      return "Filing change";
+      return "New report";
     case "pulse_email":
-      return "Pulse email";
+      return "Morning markets by email";
   }
 }
 
