@@ -231,3 +231,16 @@ def test_a_busy_site_gets_one_more_try_and_a_refusal_none(monkeypatch, status: i
         with pytest.raises(HTTPError):
             official_live.fetch_text(DOLLAR_URL)
     assert calls == [DOLLAR_URL] * tries
+
+
+def test_the_request_asks_for_every_kind_of_file_read_here(monkeypatch) -> None:
+    """The Fed's web page answers 406 to a request that names only XML and JSON."""
+    asked: list[str] = []
+
+    def answer(request, timeout):
+        asked.append(request.get_header("Accept"))
+        return io.BytesIO(b"page")
+
+    monkeypatch.setattr(official_live, "urlopen", answer)
+    official_live.fetch_text(DOLLAR_URL)
+    assert set(asked[0].split(",")) == {"application/xml", "application/json", "text/csv", "text/html"}

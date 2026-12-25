@@ -49,6 +49,9 @@ MAX_DOLLAR_AGE_DAYS = 14
 # Answers that say "busy, come back": one more try. Any other refusal is final.
 BUSY_STATUS = frozenset({429, 500, 502, 503, 504})
 RETRY_WAIT_SECONDS = 3
+# Every kind of file read here: the Treasury's XML, JSON from the BLS, the OFR's CSV and the Fed's web page. The Fed
+# answers 406 ("not acceptable") to a request that does not ask for a web page.
+ACCEPT = "application/xml,application/json,text/csv,text/html"
 
 
 @dataclass(frozen=True)
@@ -73,7 +76,7 @@ def fetch_text(url: str) -> str:
 
 
 def _read(url: str) -> str:
-    request = Request(url, headers={"user-agent": "Thesis data job", "accept": "application/xml,application/json"})
+    request = Request(url, headers={"user-agent": "Thesis data job", "accept": ACCEPT})
     with urlopen(request, timeout=20) as response:  # noqa: S310 - fixed https government URLs
         return response.read(MAX_BYTES).decode("utf-8", errors="replace")
 
