@@ -482,9 +482,11 @@ private fun MonthlyReview(
     }
 }
 
-/** Debug builds: point the app at another product-api. */
+/** Debug builds: point the app at another product-api, and look at the buying screen while sales are off. */
 @Composable
 private fun DeveloperApi(currentApiBaseUrl: String, onSave: (String) -> Unit) {
+    var showsOffer by rememberSaveable { mutableStateOf(false) }
+    if (showsOffer) OfferDemo(onClose = { showsOffer = false })
     var baseUrl by rememberSaveable(currentApiBaseUrl) { mutableStateOf(currentApiBaseUrl) }
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
         ThesisTextField(
@@ -494,6 +496,7 @@ private fun DeveloperApi(currentApiBaseUrl: String, onSave: (String) -> Unit) {
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
         )
         SecondaryButton(AccountCopy.SAVE_API_URL, { onSave(baseUrl.trim()) }, enabled = baseUrl.isNotBlank())
+        SecondaryButton(AccountCopy.SHOW_OFFER, { showsOffer = true })
     }
 }
 

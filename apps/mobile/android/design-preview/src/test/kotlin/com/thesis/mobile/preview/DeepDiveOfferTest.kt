@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
+import com.thesis.mobile.ui.screens.OfferDemo
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferNotice
 import com.thesis.mobile.ui.shell.OfferPreview
@@ -92,6 +93,17 @@ class DeepDiveOfferTest {
         rule.onNodeWithText(DeepDiveOfferCopy.TERMS_TITLE).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(DeepDiveOfferCopy.terms("MSFT").first()).assertExists()
+    }
+
+    @Test
+    fun theTestVersionShowsTheScreenAndItsButtonOnlyClosesIt() {
+        var open by mutableStateOf(true)
+        rule.setContent {
+            ThesisTheme(mode = ThemeMode.Light, reduceMotion = true) { if (open) OfferDemo(onClose = { open = false }) }
+        }
+        rule.onNodeWithContentDescription("Four warning lights, 1 on").assertExists()
+        rule.onNodeWithText(DeepDiveOfferCopy.buy(PRICE)).performClick()
+        rule.runOnIdle { assertEquals(false, open) }
     }
 
     companion object {
