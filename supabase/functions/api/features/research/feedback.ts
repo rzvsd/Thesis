@@ -69,7 +69,8 @@ export function reportFeedbackHandler({ store }: ResearchDeps) {
     const common = validateCommon(body);
     if (!common.ok) return common.response;
 
-    const notFound = () => json({ error: "report_not_found", error_message: "Report not found." }, 404);
+    const notFound = () =>
+      json({ error: "report_not_found", error_message: "This Deep Dive was not found." }, 404);
     const report = await store.getReportById(reportId);
     if (!report) return notFound();
     if (!(await store.hasReportAccessForUser(userId, report.id))) return notFound();

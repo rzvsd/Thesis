@@ -5,6 +5,7 @@
 // Report bodies: while the report reader is disabled (M2 owns Storage), a name that has a Deep Dive keeps
 // its stored thesis state, reason and score; only the freshness fields are recomputed, using the report's
 // created_at as the last Deep Dive time. Names without a stored snapshot get "unresolved".
+import { storyReason } from "../words.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { isAnalysisReport } from "./journal.ts";
@@ -81,7 +82,7 @@ export function computeMonitorFreshness(input: {
   let reason: string;
   if (isTriggered) {
     state = "triggered";
-    reason = `A kill switch fired recently, and ${
+    reason = `A warning line was crossed recently, and ${
       newEvents(Math.max(1, unreviewed))
     } arrived since your Deep Dive.`;
   } else if (age === undefined) {
@@ -141,9 +142,7 @@ export function summarizeMonitorState(
   ) {
     return {
       state: "unresolved",
-      reason: contradiction
-        ? "The evidence points both ways."
-        : "The evidence is too old or too thin to confirm the thesis.",
+      reason: contradiction ? storyReason.bothWays : storyReason.tooThin,
       score,
     };
   }
@@ -151,25 +150,27 @@ export function summarizeMonitorState(
     drift.includes("weaken") || drift.includes("deteriorat") || drift.includes("risk") ||
     report.signal?.value === "negative"
   ) {
-    return { state: "weakened", reason: "New evidence weakens the thesis.", score };
+    // Only a negative view, and nothing that says it was better before: say just that.
+    const drifted = /weaken|deteriorat|risk/.test(drift);
+    return { state: "weakened", reason: drifted ? storyReason.weaker : storyReason.negative, score };
   }
   if (drift.includes("improv") || drift.includes("strengthen")) {
     return {
       state: "improved",
-      reason: "New evidence supports the thesis more strongly.",
+      reason: storyReason.stronger,
       score,
     };
   }
   if (report.signal?.value === "positive" && !driftUnavailable) {
     return {
       state: "improved",
-      reason: "Recent signals support the thesis.",
+      reason: storyReason.positive,
       score,
     };
   }
   return {
     state: "intact",
-    reason: "New evidence still fits the thesis.",
+    reason: storyReason.holdsUp,
     score,
   };
 }
@@ -273,7 +274,7 @@ export async function recomputeMonitor(
         record = unresolved(
           entry.userId,
           ticker,
-          "No Deep Dive yet for this name.",
+          "No Deep Dive yet for this company.",
           asOfIso,
           updatedAt,
         );
@@ -295,7 +296,7 @@ export async function recomputeMonitor(
           userId: entry.userId,
           ticker,
           state: prev?.state ?? "unresolved",
-          reason: prev?.reason ?? "The report can’t be read yet.",
+          reason: prev?.reason ?? "The Deep Dive can’t be opened yet.",
           score: prev?.score ?? 0,
           reportId: prev?.reportId ?? latest.id,
           reportGeneratedAt: prev?.reportGeneratedAt,
@@ -314,7 +315,7 @@ export async function recomputeMonitor(
           record = unresolved(
             entry.userId,
             ticker,
-            "The report file is missing.",
+            "The file of the Deep Dive is missing.",
             asOfIso,
             updatedAt,
           );
@@ -322,7 +323,7 @@ export async function recomputeMonitor(
           record = unresolved(
             entry.userId,
             ticker,
-            "The latest Deep Dive can’t be read.",
+            "The latest Deep Dive can’t be opened.",
             asOfIso,
             updatedAt,
           );

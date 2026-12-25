@@ -10,6 +10,7 @@ import {
   type TickerSearchResult,
 } from "../../../_lib/store/tickers.ts";
 import { bucketOf, generalLimit, type Limiter, validationFailed } from "../user/http.ts";
+import { unknownTicker } from "../../../_lib/words.ts";
 
 export interface TickersDeps {
   limit: Limiter;
@@ -35,7 +36,7 @@ export function tickersRoutes(deps: TickersDeps = pgTickersDeps): Route[] {
     if (!query) return validationFailed("query parameter q is required.");
     const results = await deps.search(query, SEARCH_LIMIT);
     if (results.length === 0) {
-      return apiError(404, "ticker_not_found", "Ticker not found in supported NYSE/NASDAQ universe.");
+      return apiError(404, "ticker_not_found", unknownTicker);
     }
     return json({ data: results });
   };

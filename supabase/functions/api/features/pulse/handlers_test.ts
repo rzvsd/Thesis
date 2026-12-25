@@ -165,7 +165,7 @@ Deno.test(
     assertMatch(report.sections.why_it_matters.body, /services/);
     assertMatch(report.sections.what_to_watch.body, /AAPL/);
     assertEquals(report.sections.portfolio_radar.status, "complete");
-    assertEquals(report.sections.portfolio_radar.evidence[0].source_name, "User Research State");
+    assertEquals(report.sections.portfolio_radar.evidence[0].source_name, "Your companies in Thesis");
     assertEquals(report.morning_edition.portfolio_radar[0].ticker, "AAPL");
     assertEquals(report.morning_edition.portfolio_radar[0].direction, "flat");
     // The six base sections stay.
@@ -190,7 +190,7 @@ Deno.test(
     assertEquals(missing.status, 404);
     assertEquals(await missing.json(), {
       error: "report_not_found",
-      error_message: "Market Pulse report not found for the requested date.",
+      error_message: "There is no Morning markets for that day.",
     });
     // A stored body without the six required sections is treated as missing.
     s.artifacts["market_pulse/2026-03-21/pulse-21.json"] = {
@@ -222,7 +222,7 @@ Deno.test(
     assertEquals(none.status, 404);
     assertEquals(await none.json(), {
       error: "report_not_found",
-      error_message: "No Market Pulse report is available yet.",
+      error_message: "Morning markets is not available yet.",
     });
   }),
 );

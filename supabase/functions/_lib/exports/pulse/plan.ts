@@ -26,6 +26,7 @@ import {
   isCustomerSafeDelta,
   joinCopy,
 } from "./plan_util.ts";
+import { pressureWord } from "../../words.ts";
 
 export * from "./plan_types.ts";
 export { buildDeterministicPulseBriefCopy } from "./plan_copy.ts";
@@ -277,9 +278,7 @@ function buildNameContext(
   const magnitude = Math.abs(row.changePct ?? 0);
   const tapeRelation = classifyNameTapeRelation(row, breadth);
   const pendingEvent = findPendingNameEvent(report, row.ticker);
-  const macroRead = report.macro_stress.state === "elevated"
-    ? `macro remains ${report.macro_stress.state}`
-    : undefined;
+  const macroRead = report.macro_stress.state === "elevated" ? "market pressure is high" : undefined;
   const contextLine = buildNameContextLine(row, tapeRelation, pendingEvent, macroRead, magnitude);
   return {
     tape_relation: tapeRelation,
@@ -330,33 +329,35 @@ function buildNameContextLine(
   macroRead: string | undefined,
   magnitude: number,
 ): string {
+  // Without a price there is no move to explain: the row says what is new at the company.
+  if (typeof row.changePct !== "number") return row.note;
   const company = row.companyName ?? row.ticker;
   if (pendingEvent) {
-    return `${company} has a near-term calendar item, so tape movement should be checked against company evidence.`;
+    return `${company} has a date coming up. Until then, a price move alone does not change its story.`;
   }
   if (magnitude < 0.5) {
-    return `${company} was quiet; no company-specific evidence changed the morning read.`;
+    return `The price of ${company} hardly moved.`;
   }
   if (tapeRelation === "led") {
-    return `${company} outpaced the tape, but no approved company-specific catalyst stood out.`;
+    return `${company} did better than the market. A price move alone does not change its story.`;
   }
   if (tapeRelation === "lagged") {
-    return `${company} lagged the tape; treat it as context unless first-party evidence confirms more.`;
+    return `${company} did worse than the market. A price move alone does not change its story.`;
   }
   if (macroRead) {
-    return `${company} moved with the tape while ${macroRead}; this is context, not thesis change.`;
+    return `${company} moved with the market, while ${macroRead}. A price move alone does not change its story.`;
   }
-  return `${company} moved with broader market context rather than a confirmed company-specific catalyst.`;
+  return `${company} moved with the market. A price move alone does not change its story.`;
 }
 
 function defaultUserRowNote(direction: "up" | "down" | "flat"): string {
   if (direction === "up") {
-    return "Moved with the tape. No new company-specific evidence.";
+    return "The price went up. That alone does not change its story.";
   }
   if (direction === "down") {
-    return "Lagged the tape. No thesis-level change.";
+    return "The price went down. That alone does not change its story.";
   }
-  return "No material price move. No thesis-level change.";
+  return "The price hardly moved.";
 }
 
 function sanitizeUserRowNote(
@@ -372,7 +373,7 @@ function sanitizeUserRowNote(
     )
   ) {
     if (!hasMove) {
-      return "Tracked for context. No company-specific evidence changed.";
+      return "Thesis has no new price for it.";
     }
     return defaultUserRowNote(direction);
   }
@@ -399,8 +400,8 @@ function buildDeltaItems(
 
   if (items.length === 0 && breadth !== "quiet" && breadth !== "thin") {
     items.push({
-      label: "Tape direction",
-      detail: `The reviewed tape is ${breadth}.`,
+      label: "The market",
+      detail: `Share prices are ${breadth}.`,
       importance: breadth === "mixed" ? "medium" : "high",
     });
   }
@@ -417,7 +418,7 @@ function buildDeltaItems(
 }
 
 function normalizeDeltaDetail(detail: string): string {
-  let clean = detail.replace(/\bMacro Stress\b/g, "macro regime");
+  let clean = detail.replace(/\bMacro Stress\b/g, "market pressure");
   clean = clean.replace(
     /\bmoved from (higher|lower|mixed|quiet|thin) to \1\b/gi,
     (_match, state: string) => `remained ${state.toLowerCase()}`,
@@ -428,16 +429,16 @@ function normalizeDeltaDetail(detail: string): string {
 function buildUnchangedItems(report: MarketPulseReport, deltaItems: PulseBriefDeltaItem[]): string[] {
   const unchanged: string[] = [];
   const macroState = report.macro_stress.state;
-  if (!deltaItems.some((item) => /macro/i.test(item.detail))) {
-    unchanged.push(`Macro regime remains ${macroState}.`);
+  if (!deltaItems.some((item) => /macro|market pressure/i.test(item.detail))) {
+    unchanged.push(`Market pressure is still ${pressureWord(macroState)}.`);
   }
   if ((report.morning_edition?.portfolio_radar ?? []).length === 0) {
-    unchanged.push("No tracked-name price rows cleared the approved input path.");
+    unchanged.push("There are no new prices for your companies.");
   } else if (!deltaItems.some((item) => /portfolio|company|filing/i.test(item.detail))) {
-    unchanged.push("No new high-confidence tracked-name catalyst was confirmed.");
+    unchanged.push("There is no big news from your companies.");
   }
   if ((report.macro_news?.items ?? []).length === 0) {
-    unchanged.push("No approved macro headline changed the issue mode.");
+    unchanged.push("There is no big news about the economy.");
   }
   return unchanged.slice(0, 3);
 }
@@ -612,7 +613,8 @@ function collectSources(report: MarketPulseReport): string[] {
   for (const item of report.macro_news?.items ?? []) {
     sources.add(item.source_name);
   }
-  return [...sources].filter(Boolean).slice(0, 8);
+  // Some evidence carries the pipeline's own key ("official_macro") as its source: no name to a reader.
+  return [...sources].filter((name) => name && !/^[a-z0-9]+(_[a-z0-9]+)+$/.test(name)).slice(0, 8);
 }
 
 function classifyMode(input: {

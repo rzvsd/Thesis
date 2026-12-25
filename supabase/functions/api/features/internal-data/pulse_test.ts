@@ -67,9 +67,9 @@ Deno.test("pulse: fresh build stores the artifact and the reports row, then answ
   assertEquals(types, ["free1:market_pulse_ready", "pro1:morning_exception_briefing"]);
   for (const alert of store.alerts) assertEquals(alert.context.pulse_date, "2026-03-27");
   const briefing = store.alerts.find((a) => a.userId === "pro1")!;
-  assertEquals(briefing.title, "AAPL needs a review");
+  assertEquals(briefing.title, "AAPL needs a look");
   assertEquals(briefing.body, "Your AAPL Deep Dive is out of date.");
-  assertEquals(store.alerts.find((a) => a.userId === "free1")!.title, "Your Pulse is ready");
+  assertEquals(store.alerts.find((a) => a.userId === "free1")!.title, "Morning markets is ready");
   assertEquals(push.sent.length, 2);
   assert(store.audit.some((a) => a.eventType === "market_pulse.push_delivery"));
 });
@@ -217,8 +217,8 @@ Deno.test("pulse: a briefing identical to the last one is not sent again; a chan
     inputs,
   });
   assertEquals(store.alerts.length, 2);
-  assertEquals(store.alerts[1].title, "2 names need a review");
-  assertEquals(store.alerts[1].body, "Your AAPL Deep Dive is out of date. 1 more name is flagged.");
+  assertEquals(store.alerts[1].title, "2 companies need a look");
+  assertEquals(store.alerts[1].body, "Your AAPL Deep Dive is out of date. 1 more company needs a look.");
 });
 
 Deno.test("pulse: bad bodies are 422 and the route needs the internal token", async () => {

@@ -26,8 +26,9 @@ object InboxCopy {
     const val MARK_ALL_SEEN = "Mark all as seen"
 
     /**
-     * The titles the server writes word for word ("Contrarian alert: AAPL", `notificationTitle` in
-     * `_lib/evaluators/util.ts`), in the app's words. Only an exact match changes; any other title is shown as it comes.
+     * The titles the server wrote until 25 December 2026 ("Contrarian alert: AAPL"), in the app's words: alerts from
+     * before keep them. Since then the server writes the app's words itself (`_lib/evaluators/util.ts`). Only an exact
+     * match changes; any other title is shown as it comes.
      */
     fun title(raw: String): String {
         val text = raw.trim()

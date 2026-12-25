@@ -371,7 +371,8 @@ export function mapScenarioStressTemplateRecord(row: Row): ScenarioStressTemplat
   return {
     templateId: String(row.scenario_id) as ScenarioStressTemplateId,
     title: String(row.title ?? ""),
-    summary: String(row.summary ?? ""),
+    // The stored rows still say "your names" (migration 20261223212306); the app says companies.
+    summary: String(row.summary ?? "").replace("your names", "your companies"),
     hypothesis: String(row.hypothesis ?? ""),
     displayOrder: Number(row.display_order ?? 0),
     isActive: Boolean(row.is_active),

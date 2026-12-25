@@ -119,7 +119,7 @@ Cloudflare, Google, GitHub and Supabase are US companies or have US parent compa
 
 ## 8. Delete your data
 
-- In the app: You > Your data > Delete my data.
+- In the app: Settings > Your data > Delete my data.
 - Without the app: open /auth/delete-account on this website and enter your recovery code.
 
 This deletes your hidden ID, list, holdings, notes, alerts, settings, notification address, share links and our record of your purchases. Reports about companies can stay, because they are not about you. The log keeps the random number of the deleted ID for up to 90 days as proof of the deletion.
@@ -217,7 +217,7 @@ You must not:
 
 - We may change or stop parts of the Service. If a change takes away something you paid for, your legal rights stay in place.
 - We may change these terms for a good reason, such as a new law or a new feature. If a change matters, we tell you in the app at least 30 days before. If you do not agree, you can stop using the Service and delete your data.
-- You can stop at any time: You > Your data > Delete my data.
+- You can stop at any time: Settings > Your data > Delete my data.
 - We may block use that breaks these terms or the law. Where we can, we tell you first and say why.
 
 ## 10. Our responsibility

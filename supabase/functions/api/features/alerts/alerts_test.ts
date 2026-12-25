@@ -80,7 +80,7 @@ Deno.test("alert feedback: stores it, writes a Pro journal entry, validates", as
   assertEquals(ok.body.data.feedback_state, "useful");
   assertEquals(deps.store.journal.length, 1);
   assertEquals(deps.store.journal[0].eventType, "alert_feedback_recorded");
-  assertEquals(deps.store.journal[0].summary, "User marked the alert as useful.");
+  assertEquals(deps.store.journal[0].summary, "You marked it as useful.");
 
   const bad = await call(h, {
     method: "POST",

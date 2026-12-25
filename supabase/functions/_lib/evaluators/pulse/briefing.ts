@@ -10,6 +10,7 @@ import type {
   NotificationType,
   ThesisMonitorSnapshotRecord,
 } from "../types.ts";
+import { unclearStory, weakerStory } from "../../words.ts";
 import { notificationTitle } from "../util.ts";
 
 export type MorningExceptionBriefingMode = "no_change" | "exceptions_present";
@@ -113,7 +114,7 @@ export function buildMorningExceptionBriefing(input: {
         route: "research",
         reasonCode: "morning_exception_kill_switch",
         stateKey: `kill_switch@${matchedEvaluation.createdAt}`,
-        sentence: `A kill switch fired for ${ticker}.`,
+        sentence: `${ticker} crossed a warning line.`,
         reportId: snapshot?.reportId,
       });
       continue;
@@ -126,7 +127,7 @@ export function buildMorningExceptionBriefing(input: {
         route: "names",
         reasonCode: "morning_exception_freshness",
         stateKey: `kill_switch@${snapshot.killSwitchTriggeredAt ?? ""}`,
-        sentence: `A kill switch fired for ${ticker} since your last Deep Dive.`,
+        sentence: `${ticker} crossed a warning line after your last Deep Dive.`,
         reportId: snapshot.reportId,
       });
       continue;
@@ -156,9 +157,7 @@ export function buildMorningExceptionBriefing(input: {
         route: "names",
         reasonCode: "morning_exception_thesis_state",
         stateKey: snapshot.state,
-        sentence: snapshot.state === "weakened"
-          ? `New evidence weakens your ${ticker} thesis.`
-          : `The evidence behind your ${ticker} thesis can’t be confirmed.`,
+        sentence: snapshot.state === "weakened" ? weakerStory(ticker) : unclearStory(ticker),
         reportId: snapshot.reportId,
       });
     }
@@ -174,10 +173,10 @@ export function buildMorningExceptionBriefing(input: {
 
   if (candidates.length === 0) {
     const noChangeBody = normalizedWatchlist.length === 0
-      ? "You don’t follow any names yet. Follow names to get a briefing on them."
+      ? "You don’t follow any companies yet. Follow a company to read here when it needs a look."
       : normalizedWatchlist.length === 1
-      ? "Nothing changed on the name you follow."
-      : `Nothing changed on the ${normalizedWatchlist.length} names you follow.`;
+      ? "Nothing changed at the company you follow."
+      : `Nothing changed at the ${normalizedWatchlist.length} companies you follow.`;
     return {
       mode: "no_change",
       watchlistCount: normalizedWatchlist.length,
@@ -200,19 +199,19 @@ export function buildMorningExceptionBriefing(input: {
   const more = remaining === 0
     ? ""
     : remaining === 1
-    ? " 1 more name is flagged."
-    : ` ${remaining} more names are flagged.`;
+    ? " 1 more company needs a look."
+    : ` ${remaining} more companies need a look.`;
 
   return {
     mode: "exceptions_present",
     watchlistCount: normalizedWatchlist.length,
     exceptionsCount: candidates.length,
     title: candidates.length === 1
-      ? `${lead.ticker} needs a review`
-      : `${candidates.length} names need a review`,
+      ? `${lead.ticker} needs a look`
+      : `${candidates.length} companies need a look`,
     body: `${lead.sentence}${more}`,
     reasonCode: lead.reasonCode,
-    reasonText: "Sent with each Pulse issue for the names you follow.",
+    reasonText: "You get this when something changes at the companies that need a look.",
     leadRoute: lead.route,
     leadTicker: lead.ticker,
     leadReportId: lead.reportId,

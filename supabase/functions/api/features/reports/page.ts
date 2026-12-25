@@ -31,7 +31,7 @@ export function pageOptions(url: URL): Pick<RenderOptions, "theme" | "embed" | "
   };
 }
 
-function notFound(message = "Report not found."): Response {
+function notFound(message = "This Deep Dive was not found."): Response {
   return html(reportNotFoundHtml(message), 404, PAGE_HEADERS, READER_CSP);
 }
 
@@ -50,7 +50,7 @@ export async function reportPage(
     return notFound();
   }
   const report = await loadDeepDive(deps.readArtifact, record);
-  if (!report) return notFound("Report artifact missing.");
+  if (!report) return notFound("The file of this Deep Dive is missing.");
   const page = await renderDeepDivePage(deps, record.id, report, {
     downloadUrl: appDownloadUrl(),
     ...pageOptions(ctx.url),

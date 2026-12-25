@@ -76,7 +76,7 @@ Deno.test("applyCompletionEffects runs every effect in handler order for a PRO f
   assertEquals(entry.ticker, "AAPL");
   assertEquals(entry.eventType, "deep_dive_generated");
   assertEquals(entry.sourceId, "rpt_1");
-  assertEquals(entry.title, "AAPL thesis recorded");
+  assertEquals(entry.title, "New Deep Dive on AAPL");
   assertEquals(entry.summary, "Services growth carries margins.");
   assertEquals(entry.eventAt, "2026-11-20T12:00:00.000Z");
   assertEquals(entry.thesisSnapshot.monitor_state, "improved");

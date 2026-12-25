@@ -67,10 +67,10 @@ export function formPage(get: () => AuthDeps) {
     return page(
       200,
       "Delete your Thesis account",
-      `<p>This permanently removes your names, holdings, notes, alerts, reports and everything else
+      `<p>This permanently removes your companies, notes, alerts, Deep Dives and everything else
 Thesis keeps for you. This cannot be undone.</p>
-<p>In the app: You &gt; Your data &gt; Delete my data.</p>
-<p>Without the app, use your recovery code. The app shows it under You &gt; Show my recovery code.</p>
+<p>In the app: Settings &gt; Your data &gt; Delete my data.</p>
+<p>Without the app, use your recovery code. The app shows it under Settings &gt; Show my recovery code.</p>
 <form method="post" action="/auth/delete-account/confirm">
 <label>Recovery code <input type="text" name="recovery_code" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80"></label>
 <label><input type="checkbox" name="sure" value="yes" required>Delete all my data for good</label>

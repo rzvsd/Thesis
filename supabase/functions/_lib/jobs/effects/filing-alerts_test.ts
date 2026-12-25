@@ -1,3 +1,4 @@
+import { assertNewWords } from "../../testing/old_words.ts";
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import {
   dispatchFilingChangeAlerts,
@@ -62,11 +63,12 @@ Deno.test("noopNotifier: every follower gets an inbox row marked not_sent, with 
   assertEquals(first.deliveryState, "not_sent");
   assertEquals(second.userId, "u2");
   assertEquals(second.deliveryState, "not_sent");
-  assertEquals(first.title, "AAPL filed its 10-Q");
-  assertEquals(first.body, "4 things changed since the last Deep Dive (2026Q3).");
+  assertEquals(first.title, "AAPL published its quarterly report (10-Q)");
+  assertNewWords([first.title, first.body, first.reasonText], "New report alert");
+  assertEquals(first.body, "4 things changed since the last Deep Dive (Q3 FY26).");
   assertEquals(
     first.detailBody,
-    "- Revenue fell\n- Buyback paused\n- Debt up\n- Signal moved from positive to negative since the last Deep Dive.",
+    "- Revenue fell\n- Buyback paused\n- Debt up\n- The last Deep Dive was positive about the company. This one is negative.",
   );
   assertEquals(first.context, {
     ticker: "AAPL",
@@ -156,12 +158,12 @@ Deno.test("filingAlertEmailText shows changes to PRO and the headline to FREE", 
     form: "10-Q",
     period: "2026Q3",
     filingKey: "k",
-    title: "AAPL filed its 10-Q",
-    body: "1 thing changed since the last Deep Dive (2026Q3).",
+    title: "AAPL published its quarterly report (10-Q)",
+    body: "1 thing changed since the last Deep Dive (Q3 FY26).",
     changes: ["Revenue fell"],
   };
   assertEquals(filingAlertEmailText(change, undefined, true).includes("- Revenue fell"), true);
   const free = filingAlertEmailText(change, "https://u", false);
-  assertEquals(free.includes("Upgrade to Thesis Pro"), true);
+  assertEquals(free.includes("Open Thesis to see what changed."), true);
   assertEquals(free.endsWith("Stop all Thesis notification emails: https://u"), true);
 });

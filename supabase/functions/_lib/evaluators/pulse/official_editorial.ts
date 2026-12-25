@@ -250,7 +250,7 @@ function smallSteps(small: Change[]): string {
   ).join(", ");
 }
 
-const PRESSURE: Record<string, string> = { elevated: "high", mixed: "medium", stable: "low" };
+const PRESSURE: Record<string, string> = { elevated: "high", mixed: "normal", stable: "low" };
 
 function economyWords(macro: MacroStressSnapshot): string {
   const value = (id: string) => macro.inputs.find((input) => input.registry_id === id)?.value;
@@ -319,10 +319,14 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
   }));
   const [report] = input.headlineItems ?? [];
   if (report) {
+    // Our own SEC headlines already say who published what: "Apple Inc. published its quarterly report (10-Q)".
+    const headline = report.headline.replace(/[.\s]+$/, "");
     what.push({
       kind: "context",
       title: "New from official sources",
-      body: `${report.source_name} published: ${report.headline.replace(/[.\s]+$/, "")}.`,
+      body: report.source_name === "SEC EDGAR"
+        ? `${headline}.`
+        : `${report.source_name} published: ${headline}.`,
       freshness_state: "new",
       importance: "medium",
       evidence: report.evidence,
@@ -363,7 +367,7 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
       kind: "market_tape",
       title: "Nothing to compare with yet",
       body: isTestTape(input.previousReport?.market_tape)
-        ? "This is the first Pulse made of real numbers only. The next one will say what changed since this one."
+        ? "This is the first issue made of real numbers only. The next one will say what changed since this one."
         : "There is no earlier issue to compare with. The next one will say what changed since this one.",
       freshness_state: "baseline",
       importance: "medium",

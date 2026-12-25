@@ -148,10 +148,10 @@ export async function recordConvictionJournalEntryFromReport(
     sourceType: "report",
     sourceId: input.report.report_id,
     eventAt: input.report.generated_at,
-    title: `${ticker} thesis recorded`,
+    title: `New Deep Dive on ${ticker}`,
     summary: extractThesisStatement(input.report) ??
       input.report.signal?.reasons?.[0] ??
-      `${ticker} Deep Dive completed.`,
+      `The Deep Dive on ${ticker} is ready.`,
     thesisSnapshot: convictionThesisSnapshotFromReport(input.report, monitorSnapshot),
     evidenceRefs: convictionEvidenceRefsFromReport(input.report),
     reportId: input.report.report_id,

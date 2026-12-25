@@ -50,10 +50,10 @@ function researchStateEvidence(state: UserResearchState, name?: UserResearchName
   return [
     toEvidence(
       "article",
-      "User Research State",
+      "Your companies in Thesis",
       name
-        ? `${name.ticker} research state refreshed for ${state.as_of}.`
-        : `User research state refreshed for ${state.as_of}.`,
+        ? `What Thesis knows about ${name.ticker}, ${state.as_of}.`
+        : `What Thesis knows about your companies, ${state.as_of}.`,
       state.generated_at,
     ),
   ];
@@ -106,10 +106,10 @@ function sectionFromResearchNames(
       .join(" "),
   } satisfies Record<typeof sectionId, string>;
   const titleBySection = {
-    portfolio_radar: "Portfolio Radar",
-    what_changed: "What Changed",
-    why_it_matters: "Why It Matters",
-    what_to_watch: "What To Watch",
+    portfolio_radar: "Your companies",
+    what_changed: "What changed",
+    why_it_matters: "Why it matters",
+    what_to_watch: "What to watch",
   } satisfies Record<typeof sectionId, string>;
   return section(
     sectionId,

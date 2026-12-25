@@ -1,5 +1,5 @@
 // Alerts sent when a new Pulse issue is stored. Copied from processMarketPulseJob in apps/product-api/src/server.ts:
-// Free users with market_pulse_ready on get "Your Pulse is ready"; Pro users with
+// Free users with market_pulse_ready on get "Morning markets is ready"; Pro users with
 // morning_exception_briefing on get the Morning briefing.
 // Changes: push goes through the PushSender port (disabled until M4) and the inbox row is written either way;
 // users come from listAudience (devices may be empty) in pages; the alert id is stable per user, type and
@@ -73,7 +73,7 @@ export async function notifyPulseReady(
       out.free_deduped += 1;
       continue;
     }
-    const reasonText = "Your latest Pulse is ready with the market regime and the biggest movers.";
+    const reasonText = "You get this when the market news of the morning is ready.";
     const route = notificationRoute("market_pulse_ready");
     const result = await deliverAlert(deps, {
       alertId: await stableId(`market_pulse_ready:${userId}:${pulseDate}`),
@@ -81,7 +81,7 @@ export async function notifyPulseReady(
       targets,
       notificationType: "market_pulse_ready",
       route,
-      title: "Your Pulse is ready",
+      title: "Morning markets is ready",
       body: "Here is what moved since the last issue.",
       reasonCode: "market_pulse_ready",
       reasonText,

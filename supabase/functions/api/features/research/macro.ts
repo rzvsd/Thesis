@@ -23,7 +23,7 @@ export function macroStressCurrentHandler({ store }: ResearchDeps) {
     if (!legacy) {
       return json({
         error: "macro_stress_not_found",
-        error_message: "No Macro Stress snapshot is available yet.",
+        error_message: "Market pressure is not available yet.",
       }, 404);
     }
     const snapshot = toAppMacroStress(legacy);

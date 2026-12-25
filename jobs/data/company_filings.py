@@ -4,7 +4,7 @@ Every listed company must file an 8-K when something material happens, so EDGAR 
 covers every name and is free to reuse. For each ticker this reads https://data.sec.gov/submissions/CIK<cik>.json
 (the same file official.py reads) and turns each recent 8-K, 10-Q and 10-K into one headline in our own words:
 
-    "Apple Inc. filed an 8-K: results of operations"
+    "Apple Inc. published company news (8-K): results of operations"
 
 The link goes to the filing on sec.gov. No filing text is copied. Tickers come from the coverage universe
 (fixtures/sp500_universe.csv); a ticker without a CIK there is skipped and counted.
@@ -61,8 +61,8 @@ ITEM_LABELS: Mapping[str, str] = {
 # Items that say nothing on their own (9.01 is "financial statements and exhibits").
 _FILLER_ITEMS = frozenset({"9.01"})
 PERIODIC_FORMS: Mapping[str, str] = {
-    "10-Q": "filed its quarterly report (10-Q)",
-    "10-K": "filed its annual report (10-K)",
+    "10-Q": "published its quarterly report (10-Q)",
+    "10-K": "published its yearly report (10-K)",
 }
 
 FetchJson = Callable[..., dict[str, Any]]
@@ -74,7 +74,7 @@ def filing_headline(company_name: str, form: str, items: str) -> str | None:
         return f"{company_name} {PERIODIC_FORMS[form]}"
     if form not in {"8-K", "8-K/A"}:
         return None
-    verb = "amended an 8-K" if form == "8-K/A" else "filed an 8-K"
+    verb = "corrected company news (8-K)" if form == "8-K/A" else "published company news (8-K)"
     codes = [code.strip() for code in items.split(",") if code.strip() and code.strip() not in _FILLER_ITEMS]
     labels = [ITEM_LABELS[code] for code in codes if code in ITEM_LABELS]
     if not labels:

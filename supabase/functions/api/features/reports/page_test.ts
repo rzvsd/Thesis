@@ -131,9 +131,9 @@ Deno.test("GET /v1/reports/:id/page is a 404 page for no row, no access, not a D
   s.reports.push({ ...s.reports[0], id: "pulse-1", type: "market_pulse" });
   s.access[OWNER].push("pulse-1");
   const cases: Array<[string, string, string]> = [
-    [OWNER, "missing-report", "Report not found."],
-    [OTHER, REPORT_ID, "Report not found."],
-    [OWNER, "pulse-1", "Report not found."],
+    [OWNER, "missing-report", "This Deep Dive was not found."],
+    [OTHER, REPORT_ID, "This Deep Dive was not found."],
+    [OWNER, "pulse-1", "This Deep Dive was not found."],
   ];
   const key = s.reports[0].artifactKey;
   const check = async ([userId, id, message]: [string, string, string]) => {
@@ -148,9 +148,9 @@ Deno.test("GET /v1/reports/:id/page is a 404 page for no row, no access, not a D
   };
   for (const c of cases) await check(c);
   s.artifacts[key] = { report_id: REPORT_ID, type: "deep_dive" };
-  await check([OWNER, REPORT_ID, "Report artifact missing."]);
+  await check([OWNER, REPORT_ID, "The file of this Deep Dive is missing."]);
   delete s.artifacts[key];
-  await check([OWNER, REPORT_ID, "Report artifact missing."]);
+  await check([OWNER, REPORT_ID, "The file of this Deep Dive is missing."]);
   assertEquals(s.audits.length, 0);
 });
 

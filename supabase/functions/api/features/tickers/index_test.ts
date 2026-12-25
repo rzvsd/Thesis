@@ -16,7 +16,7 @@ Deno.test("ticker search returns supported symbols and 404 when nothing matches"
   assertEquals(missing.status, 404);
   assertEquals(missing.body, {
     error: "ticker_not_found",
-    error_message: "Ticker not found in supported NYSE/NASDAQ universe.",
+    error_message: "Thesis does not know this ticker. It covers companies on NYSE and NASDAQ.",
   });
 
   const alias = await call(routes, "GET", "/tickers?q=micro", { userId: "u1" });

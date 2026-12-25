@@ -202,7 +202,7 @@ function drawPulseFrame(commands: string[], frame: FrameInfo, pageNumber: number
   const headerBaseline = pageHeight - 28;
   appendText(commands, left, headerBaseline, 9.5, "THESIS", gold, "bodyBold", 1.1);
   resetTracking(commands, 1.1);
-  const centre = "MORNING BRIEF";
+  const centre = "MORNING MARKETS";
   appendText(
     commands,
     pageWidth / 2 - estimateTextWidth(centre, 8.5, "bodyBold", 0.6) / 2,

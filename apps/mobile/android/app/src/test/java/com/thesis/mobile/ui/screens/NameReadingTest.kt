@@ -9,6 +9,7 @@ import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import java.time.Clock
 import java.time.Instant
@@ -61,6 +62,11 @@ class NameReadingTest {
             plainReason("A kill switch fired recently, and 2 new events arrived since your Deep Dive."),
         )
         assertEquals("Services carry margins.", plainReason(" Services carry margins. "))
+        // What the server writes now (`storyReason` in supabase/functions/_lib/words.ts) is what the app says itself.
+        assertEquals("The latest numbers still support the story.", Words.thesisStateMeans("intact"))
+        assertEquals("The latest numbers support the story better than before.", Words.thesisStateMeans("improved"))
+        assertEquals("The latest numbers support the story less than before.", Words.thesisStateMeans("weakened"))
+        assertEquals("Some facts support the story and some speak against it.", NamesCopy.REASON_BOTH_WAYS)
         assertNull(plainReason(" "))
     }
 

@@ -18,6 +18,7 @@ import {
   watchlistLimitForTier,
 } from "../../../_lib/store/profile_limits.ts";
 import { generalLimit, type Limiter, readJsonBody, validationFailed } from "../user/http.ts";
+import { unknownTicker } from "../../../_lib/words.ts";
 
 export interface WatchlistDeps {
   limit: Limiter;
@@ -73,7 +74,7 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
     const ticker = normalizeTicker(read.body.ticker);
     if (!ticker) return validationFailed(BAD_TICKER);
     if (!(await deps.isSupported(ticker))) {
-      return apiError(404, "ticker_not_found", "Ticker not found in supported NYSE/NASDAQ universe.");
+      return apiError(404, "ticker_not_found", unknownTicker);
     }
     const current = await deps.list(userId);
     const tier = await deps.tier(userId);

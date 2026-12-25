@@ -75,7 +75,7 @@ export function pulseHandlers(deps: PulseDeps = pgPulseDeps) {
     if (limited) return limited;
     const userId = ctx.auth.userId!;
     const loaded = await loadFromRecord(deps, await deps.getLatestReportByType("market_pulse"));
-    if (!loaded) return apiError(404, "report_not_found", "No Market Pulse report is available yet.");
+    if (!loaded) return apiError(404, "report_not_found", "Morning markets is not available yet.");
     const personalized = await personalizePulseForUser(
       deps,
       loaded.report,
@@ -99,7 +99,7 @@ export function pulseHandlers(deps: PulseDeps = pgPulseDeps) {
     if (!reportDate) return apiError(422, "validation_failed", "date must be in YYYY-MM-DD format.");
     const loaded = await loadFromRecord(deps, await deps.getReportByTypeAndDate("market_pulse", reportDate));
     if (!loaded) {
-      return apiError(404, "report_not_found", "Market Pulse report not found for the requested date.");
+      return apiError(404, "report_not_found", "There is no Morning markets for that day.");
     }
     const personalized = await personalizePulseForUser(deps, loaded.report, userId, reportDate);
     await deps.audit("pulse.report_retrieved", {

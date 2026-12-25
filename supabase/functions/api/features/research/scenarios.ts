@@ -55,7 +55,7 @@ export function scenarioRunCreateHandler({ store, readStressCompanies }: Researc
 
     const template = await store.getScenarioStressTemplate(scenarioId);
     if (!template || !template.isActive) {
-      return json({ error: "scenario_not_found", error_message: "Scenario template was not found." }, 404);
+      return json({ error: "scenario_not_found", error_message: "This stress test was not found." }, 404);
     }
 
     let asOf = dateInTimeZone(new Date(), "America/New_York");
@@ -119,7 +119,10 @@ export function scenarioRunGetHandler({ store }: ResearchDeps) {
     const scenarioRunId = params.id;
     const run = await store.getScenarioStressRun({ id: scenarioRunId, userId });
     if (!run) {
-      return json({ error: "scenario_run_not_found", error_message: "Scenario run not found." }, 404);
+      return json(
+        { error: "scenario_run_not_found", error_message: "This stress test was not found." },
+        404,
+      );
     }
     const impacts = await store.listScenarioStressImpactsByRun({ scenarioRunId, userId });
     const suggestions = await store.listScenarioStressRuleSuggestionsByRun({ scenarioRunId, userId });

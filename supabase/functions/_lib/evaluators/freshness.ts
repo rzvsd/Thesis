@@ -58,13 +58,13 @@ function freshnessCopy(lead: ThesisMonitorSnapshotRecord, asOf: string) {
   if (!Number.isFinite(age)) {
     return {
       title: `${lead.ticker} has no current Deep Dive`,
-      body: "Run a Deep Dive to check the thesis.",
-      reason: "You get this when a company you follow has no readable Deep Dive.",
+      body: "Get a Deep Dive to see what its numbers say.",
+      reason: "You get this when a company you follow has no current Deep Dive.",
     };
   }
   const reason =
     `You get this when a Deep Dive is over ${staleDays} days old or 3 new events arrive after it.`;
-  const body = "Run a new Deep Dive to bring it up to date.";
+  const body = "Get a new Deep Dive to bring it up to date.";
   if (age > staleDays || events < 3) {
     return { title: `Your ${lead.ticker} Deep Dive is ${age} days old`, body, reason };
   }

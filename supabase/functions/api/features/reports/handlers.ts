@@ -59,7 +59,7 @@ function bucket(path: string): string {
   return p.startsWith("/reports/") ? "/reports/:id" : p;
 }
 
-function reportNotFound(message = "Report not found."): Response {
+function reportNotFound(message = "This Deep Dive was not found."): Response {
   return apiError(404, "report_not_found", message);
 }
 
@@ -105,7 +105,7 @@ export function reportsHandlers(deps: ReportsDeps = pgReportsDeps) {
     if (!record) return reportNotFound();
     if (!(await deps.hasReportAccessForUser(userId, record.id))) return reportNotFound();
     const report = await loadAnalysisReport(deps, record);
-    if (!report) return reportNotFound("Report artifact missing.");
+    if (!report) return reportNotFound("The file of this Deep Dive is missing.");
     await deps.audit("report.retrieved", {
       request_id: requestId(ctx.req),
       route: ctx.path,
@@ -130,7 +130,7 @@ export function reportsHandlers(deps: ReportsDeps = pgReportsDeps) {
     if (blocked) return blocked;
     const reportId = ctx.params.id;
     const existing = await deps.getReportNote(reportId, ctx.auth.userId!);
-    if (!existing) return apiError(404, "note_not_found", "No note is saved for this report.");
+    if (!existing) return apiError(404, "note_not_found", "There is no note for this Deep Dive.");
     return json({ data: { report_id: reportId, content: existing.content, updated_at: existing.updatedAt } });
   };
 

@@ -129,7 +129,7 @@ export async function resolveFollower(
       return result.job;
     }
     if (result.kind === "lost") return result.job ?? job;
-    return await failWith("Report artifact missing. Please retry.");
+    return await failWith("The file of this Deep Dive is missing. Please try again.");
   } catch {
     logError("Attaching the followed report failed", { job_id: job.id });
     return await failWith("Deep Dive could not be finished. Please retry.");

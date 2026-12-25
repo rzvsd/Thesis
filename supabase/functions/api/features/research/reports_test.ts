@@ -95,7 +95,10 @@ Deno.test("opposite case: unreadable body answers like the old missing artifact"
   deps.store.tiers.set(USER, "PRO");
   const res = await call(oppositeCaseCreateHandler(deps), ctx("POST", "opposite-case"));
   assertEquals(res.status, 404);
-  assertEquals(res.body, { error: "report_not_found", error_message: "Report artifact missing." });
+  assertEquals(res.body, {
+    error: "report_not_found",
+    error_message: "The file of this Deep Dive is missing.",
+  });
 });
 
 Deno.test("what-if scenario: Pro only, bare response, 422s", async () => {
@@ -132,5 +135,5 @@ Deno.test("what-if scenario: no valuation is 422 scenario_unavailable; no body i
   missing.store.tiers.set(USER, "PRO");
   const gone = await call(reportScenarioHandler(missing), ctx("POST", "scenario", { body: {} }));
   assertEquals(gone.status, 404);
-  assertEquals(gone.body.error_message, "Report artifact missing.");
+  assertEquals(gone.body.error_message, "The file of this Deep Dive is missing.");
 });

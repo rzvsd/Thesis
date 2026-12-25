@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { logError, logInfo } from "../../../_shared/log.ts";
 import { deliveryStateFor } from "../../push/delivery_state.ts";
 import type { AnalysisReport, ReportRecord } from "../types.ts";
+import { periodWords, reportWords, viewWord } from "../../words.ts";
 import { nowIso } from "./helpers.ts";
 import type { EffectsDeps, EffectsStore, FilingAlertNotifier, PushTarget } from "./types.ts";
 
@@ -66,7 +67,7 @@ export function describeFilingChange(
   const filing = filingIntelligence?.latest_filing;
   const form = filing && filing.form && filing.form !== "unknown"
     ? filing.form
-    : "quarterly or annual report";
+    : "quarterly or annual report"; // Part of the alert id when there is no accession number: never change it.
 
   // Filing intelligence already compares this filing with the prior filings; add the memo-level
   // change (signal) versus the prior Deep Dive.
@@ -82,7 +83,11 @@ export function describeFilingChange(
   const priorSignal = priorReport?.signal?.value;
   const currentSignal = report.signal?.value;
   if (priorSignal && currentSignal && priorSignal !== currentSignal) {
-    changes.push(`Signal moved from ${priorSignal} to ${currentSignal} since the last Deep Dive.`);
+    changes.push(
+      `The last Deep Dive was ${viewWord(priorSignal)} about the company. This one is ${
+        viewWord(currentSignal)
+      }.`,
+    );
   }
 
   const count = changes.length;
@@ -93,10 +98,12 @@ export function describeFilingChange(
     period,
     filingKey: filing?.accession_number ?? `${form}:${period}`,
     accession: filing?.accession_number,
-    title: `${ticker} filed its ${form}`,
+    title: `${ticker} published its ${reportWords(form)}`,
     body: count > 0
-      ? `${count} ${count === 1 ? "thing" : "things"} changed since the last Deep Dive (${period}).`
-      : `The Deep Dive is updated for ${period}.`,
+      ? `${count} ${count === 1 ? "thing" : "things"} changed since the last Deep Dive (${
+        periodWords(period)
+      }).`
+      : `There is a new Deep Dive for ${periodWords(period)}.`,
     changes,
   };
 }
@@ -112,11 +119,11 @@ export function filingAlertEmailText(
   unsubscribeUrl: string | undefined,
   isPro: boolean,
 ): string {
-  const lines = [`${change.title} (${change.period}).`, ""];
+  const lines = [`${change.title} for ${periodWords(change.period)}.`, ""];
   if (change.changes.length > 0 && isPro) {
     lines.push("What changed:", ...change.changes.map((item) => `- ${item}`), "");
   } else if (change.changes.length > 0) {
-    lines.push(change.body, "Upgrade to Thesis Pro in the app to see what changed.", "");
+    lines.push(change.body, "Open Thesis to see what changed.", "");
   }
   lines.push(
     "Open Thesis to read the full Deep Dive.",
@@ -124,7 +131,7 @@ export function filingAlertEmailText(
     `You get this email because you follow ${change.ticker} in Thesis.`,
     unsubscribeUrl
       ? `Stop all Thesis notification emails: ${unsubscribeUrl}`
-      : "Turn these emails off in the Thesis app under notification settings.",
+      : "You can turn these emails off in Thesis: Settings, then Notifications.",
   );
   return lines.join("\n");
 }
@@ -263,7 +270,9 @@ export async function dispatchFilingChangeAlerts(
         body: change.body,
         ...(detailBody ? { detailBody } : {}),
         reasonCode: "new_filing",
-        reasonText: `${ticker} filed a new ${change.form} for ${change.period}.`,
+        reasonText: `You get this when a company you follow publishes a report. This one is for ${
+          periodWords(change.period)
+        }.`,
         deliveryState: deliveryStateFor({ delivered: userDelivered, failed: userFailed }),
         context: {
           ticker,

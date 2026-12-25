@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import { buildMarketPulsePdf } from "../../exports/pulse/pdf.ts";
+import { assertNewWords } from "../../testing/old_words.ts";
 import { assertIncomingMarketPulseReport } from "./validation.ts";
 import { datesAhead, dateWords, readingWords } from "./official_editorial.ts";
 import { filing, officialIssue, ROWS, testTape } from "./official_testdata.ts";
@@ -57,7 +58,7 @@ Deno.test("official issue: never compared with a made-up one", () => {
   const issue = report.editorial_issue!;
   assertEquals(issue.freshness_state, "baseline");
   assertEquals(issue.prior_cycle_end, undefined);
-  assert(body(report, "what_changed").startsWith("This is the first Pulse made of real numbers only."));
+  assert(body(report, "what_changed").startsWith("This is the first issue made of real numbers only."));
   // The one after it has something to compare with.
   const next = officialIssue({ previous: report, day: "2026-12-24" });
   assertEquals(next.editorial_issue!.prior_cycle_end, report.cycle_end);
@@ -184,6 +185,7 @@ Deno.test("official issue: the PDF prints the issue's own words", () => {
     for (const old of ["tape", "needle", "Indices", "Volatility", "cape", "THE ONE THING"]) {
       assert(!words.includes(old), `${old}: ${words}`);
     }
+    assertNewWords([words], "The PDF");
     assertStringIncludes(words, "WHY IT MATTERS");
     assertStringIncludes(words, "Thesis has no licence to show them.");
   }

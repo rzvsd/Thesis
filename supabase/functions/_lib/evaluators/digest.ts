@@ -10,9 +10,11 @@ import {
   type MacroStressSnapshot,
   stressScore,
 } from "../research/macro_stress.ts";
+import { countCompanies, pressureWord } from "../words.ts";
 import { recordAlertLedgerItem, sendPush } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
+import { dayWords } from "./pulse/official_editorial.ts";
 import { type EvalMeta, type EvalResult, ok } from "./result.ts";
 import {
   addDaysToIsoDate,
@@ -29,18 +31,14 @@ import {
 
 const lookaheadDays = 7;
 
-// The macro sentence in the app's words and with the app's number: the stress score (high = stressed), not the
+// Market pressure in the app's words and with the app's number: the stress score (high = stressed), not the
 // stored fear and greed score, which runs the other way. The state uses the same bands as the app (35 and 69).
 export function macroSentence(macro: MacroStressSnapshot | undefined): string {
   const score = macro ? stressScore(macro) : null;
-  if (!macro || score === null) return "Macro stress is not ready yet.";
-  const word = macro.state === "elevated" ? "elevated" : macro.state === "stable" ? "contained" : "balanced";
-  return `Macro stress is ${word} at ${Math.round(score)} of 100.`;
+  if (!macro || score === null) return "Market pressure is not available yet.";
+  return `Market pressure is ${pressureWord(macro.state)}, ${Math.round(score)} of 100.`;
 }
 
-function countNames(n: number): string {
-  return n === 1 ? "1 name" : `${n} names`;
-}
 export const digestPageSize = 200;
 
 export async function dispatchWeeklyDigest(
@@ -90,17 +88,19 @@ export async function dispatchWeeklyDigest(
     const parts = [
       macroSentence(macro),
       watchlist.length > 0
-        ? `You follow ${countNames(watchlist.length)}.`
-        : "You don’t follow any names yet.",
+        ? `You follow ${countCompanies(watchlist.length)}.`
+        : "You don’t follow any companies yet.",
       watchlist.length === 0
         ? ""
         : upcoming.length > 0
-        ? `${countNames(upcoming.length)} ${
-          upcoming.length === 1 ? "reports" : "report"
-        } earnings in the next ${lookaheadDays} days.`
-        : `None of them report earnings in the next ${lookaheadDays} days.`,
+        ? `${countCompanies(upcoming.length)} ${
+          upcoming.length === 1 ? "shows its" : "show their"
+        } results in the next ${lookaheadDays} days.`
+        : `Thesis knows of no results day for ${
+          watchlist.length === 1 ? "it" : "them"
+        } in the next ${lookaheadDays} days.`,
     ].filter((part) => part !== "");
-    const reasonText = "Your weekly summary of the names you follow.";
+    const reasonText = "Your weekly summary of the companies you follow.";
 
     const push = await sendPush(deps, targets, {
       notificationType: "weekly_digest",
@@ -128,7 +128,7 @@ export async function dispatchWeeklyDigest(
     const target = emailByUser.get(userId);
     const email = target
       ? await deps.email.send([target], {
-        subject: `Thesis Weekly Digest - ${digestDate}`,
+        subject: `Thesis: your week, ${dayWords(digestDate)}`,
         text: parts.join("\n"),
       })
       : { attempted: 0, delivered: 0, failed: 0, skipped: 0 };

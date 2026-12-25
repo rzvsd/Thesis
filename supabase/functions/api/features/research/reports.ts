@@ -19,7 +19,7 @@ import { buildUpgradeRequiredPayload, isFiniteNumber } from "../../../_lib/resea
 import { computeScenarioResponse } from "../../../_lib/research/what_if.ts";
 import type { RouteContext } from "../../router.ts";
 
-const reportNotFound = (message = "Report not found.") =>
+const reportNotFound = (message = "This Deep Dive was not found.") =>
   json({ error: "report_not_found", error_message: message }, 404);
 
 // Same order as the old server: report exists, the user may read it.
@@ -53,7 +53,7 @@ export function oppositeCaseGetHandler({ store }: ResearchDeps) {
     if (!existing) {
       return json({
         error: "opposite_case_not_found",
-        error_message: "No opposite-case report exists for this Deep Dive yet.",
+        error_message: "The other side of this Deep Dive is not written yet.",
       }, 404);
     }
     await appendAudit(store, "conviction.opposite_case_retrieved", {
@@ -86,11 +86,11 @@ export function oppositeCaseCreateHandler(deps: ResearchDeps) {
     if (existing) return json({ data: toOppositeCaseView(existing) });
 
     const report = await readDeepDiveArtifact(deps, reportMetadata);
-    if (!report) return reportNotFound("Report artifact missing.");
+    if (!report) return reportNotFound("The file of this Deep Dive is missing.");
     if (report.type !== "deep_dive" || !report.ticker) {
       return json({
         error: "validation_failed",
-        error_message: "Opposite-case generation is only supported for Deep Dive reports.",
+        error_message: "Only a Deep Dive has another side.",
       }, 422);
     }
 
@@ -105,7 +105,7 @@ export function oppositeCaseCreateHandler(deps: ResearchDeps) {
       sourceType: "opposite_case",
       sourceId: oppositeCase.id,
       eventAt: oppositeCase.generatedAt,
-      title: `${oppositeCase.ticker} opposite case generated`,
+      title: `The other side of ${oppositeCase.ticker}`,
       summary: oppositeCase.oppositeCaseSummary,
       thesisSnapshot: convictionThesisSnapshotFromReport(report),
       evidenceRefs: [
@@ -149,14 +149,14 @@ export function reportScenarioHandler(deps: ResearchDeps) {
     }
 
     const report = await readDeepDiveArtifact(deps, reportMetadata);
-    if (!report) return reportNotFound("Report artifact missing.");
+    if (!report) return reportNotFound("The file of this Deep Dive is missing.");
     if (report.type !== "deep_dive") {
-      return invalid("Scenario requests are only supported for Deep Dive reports.");
+      return invalid("This works only with a Deep Dive.");
     }
     if (!report.valuation) {
       return json({
         error: "scenario_unavailable",
-        error_message: "Valuation block is required for scenario analysis.",
+        error_message: "This Deep Dive has no company value to test.",
       }, 422);
     }
 
