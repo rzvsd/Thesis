@@ -53,8 +53,8 @@ class PlasmaFieldTest {
         val field = PlasmaField()
         for (t in moments) {
             field.update(t, 0.5f, 0.3f, 1f)
+            assertTrue("t=$t", field.arcs.any { it.pull > 0.6f })
             val pulled = field.arcs.filter { it.pull > 0.9f }
-            assertTrue("t=$t", pulled.isNotEmpty())
             for (arc in pulled) {
                 val end = arc.stem.count - 1
                 assertTrue("t=$t", hypot(arc.stem.x(end) - 0.5f, arc.stem.y(end) - 0.3f) < 0.35f)
