@@ -98,9 +98,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 
 /*
- * Inbox (docs/app-redesign/DESIGN-DIRECTION.md 5.21), a bottom tab under the shell's root bar.
+ * Alerts (docs/app-redesign/DESIGN-DIRECTION.md 5.21), a bottom tab under the shell's root bar.
  *
- * 1. ScreenHeader "Inbox" with the lede "3 new since your last visit" and "Mark all as seen".
+ * 1. ScreenHeader "Alerts" with the lede "3 new since your last visit" and "Mark all as seen".
  * 2. ChipRow category filters with counts, keyed by the category key ("thesis_drift"), never the English label;
  *    a filter change fades the list in (150 ms).
  * 3. Day-grouped list: sticky DayHeaders (Today, Yesterday, then dates), AlertRows on rowGroupSegment cards.
@@ -109,7 +109,7 @@ import java.time.ZoneId
  * 4. A tap expands the row in place: the change, the reason, Open (route), Useful / Not useful
  *    (single-select, kept), and More actions: Quiet for 24 hours, Turn off this type (dialog, then Undo).
  * 5. Routing: thesis drift opens the Name at "Since the last report", kill switch and freshness the Name at its top,
- *    earnings with a War Room open the War Room.
+ *    earnings with a Results day page open that.
  *
  * States: skeleton rows on first load, pull to refresh bound to isInboxRefreshing, action errors never wipe the
  * list (the ViewModel's snackbar reports them), a refresh failure with alerts loaded is a banner over the list.
@@ -151,15 +151,16 @@ internal object InboxModels {
     fun typeKey(alert: AlertLedgerItemView): String = alert.notificationType.trim().lowercase()
 
     /**
-     * The alert's group, by its notification type, so each family sits in one group: "thesis_drift" (Thesis),
-     * "earnings", "briefing", "macro" (Related names). Unknown types take the server's category: "macro",
+     * The alert's group, by its notification type, so each family sits in one group: "thesis_drift" (Thesis, with related
+     * companies, as the server files them: they may touch a thesis),
+     * "earnings", "briefing". Unknown types take the server's category: "macro",
      * "thesis_drift", "system" or the server's own key.
      */
     fun categoryKey(alert: AlertLedgerItemView): String = when (typeKey(alert)) {
         "contrarian_alert", "thesis_drift", "kill_switch", "freshness_decay" -> "thesis_drift"
         "earnings_preview", "earnings_war_room", "filing_change" -> "earnings"
         "morning_exception_briefing", "weekly_digest", "market_pulse_ready", "pulse_email" -> "briefing"
-        "cross_name_propagation" -> "macro"
+        "cross_name_propagation" -> "thesis_drift"
         else -> when (val key = alert.category.trim().lowercase().replace(' ', '_').replace('-', '_')) {
             "", "other" -> "system"
             "drift", "thesisdrift" -> "thesis_drift"
@@ -190,7 +191,7 @@ internal object InboxModels {
     }
 
     /**
-     * Whether the alert is quiet now. A quiet covers the alert's whole type (the server's quiet time, which You
+     * Whether the alert is quiet now. A quiet covers the alert's whole type (the server's quiet time, which Settings
      * shows): with [quietUntilByType] (null until the preferences have loaded), a listed type is quiet until its
      * time. Otherwise the alert's own mute decides: muted less than 24 hours ago. An unreadable time counts as quiet.
      */
@@ -388,7 +389,7 @@ fun InboxScreen(
         }
     }
 
-    // Once the preferences carry a type's quiet time, they hide its rows: a later clear in You brings them back.
+    // Once the preferences carry a type's quiet time, they hide its rows: a later clear in Settings brings them back.
     LaunchedEffect(quietUntilByType) {
         val types = quietUntilByType ?: return@LaunchedEffect
         val confirmed = currentAlerts.filter {
@@ -610,7 +611,7 @@ fun InboxScreen(
                                     canOpenWarRoom = onOpenWarRoom != null,
                                 )
                                 val quietNow = InboxModels.isQuiet(alert, now, quietUntilByType) || alert.id in committed
-                                // The type's quiet end, as You shows it; the alert's own mute time without one.
+                                // The type's quiet end, as Settings shows it; the alert's own mute time without one.
                                 val quietUntil = quietUntilByType?.get(InboxModels.typeKey(alert))
                                     ?.let { quietUntilLabel(it, fmt, now = now, zone = clock.zone) }
                                 InboxRow(
@@ -671,7 +672,7 @@ fun InboxScreen(
     }
 
     menuFor?.let { alert ->
-        ThesisSheet(onDismissRequest = { menuFor = null }, title = alert.title) {
+        ThesisSheet(onDismissRequest = { menuFor = null }, title = InboxCopy.title(alert.title)) {
             if (!InboxModels.isQuiet(alert, now, quietUntilByType) && alert.id !in committed) {
                 SheetActionRow(
                     icon = ThesisIcons.Quiet,
@@ -814,7 +815,7 @@ private fun InboxRow(
     onMore: () -> Unit,
 ) {
     val ticker = alert.ticker?.trim()?.takeIf { it.isNotEmpty() }
-    // The family, as You names its toggle ("Morning briefing"); the square's colour stays the group's.
+    // The family, as Settings names its toggle ("Your companies this morning"); the square's colour stays the group's.
     val family = InboxCopy.family(alert.notificationType)
     SwipeToQuiet(onQuiet = onQuiet, enabled = swipeEnabled, actionLabel = InboxCopy.QUIET_24H) {
         AlertRow(

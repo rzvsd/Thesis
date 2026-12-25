@@ -38,11 +38,18 @@ object AccountFixtures {
     const val API = "https://api.example.invalid"
     const val CODE = "7K2M9QXA0123456789ABCDEFGH"
 
+    /** Every kind the server sends. */
     val notificationPreferences = listOf(
         NotificationPreferenceView("earnings_preview", enabled = true),
+        NotificationPreferenceView("earnings_war_room", enabled = true),
         NotificationPreferenceView("contrarian_alert", enabled = true, quietUntil = "2026-11-26T14:00:00Z"),
+        NotificationPreferenceView("kill_switch", enabled = true),
+        NotificationPreferenceView("freshness_decay", enabled = true),
         NotificationPreferenceView("morning_exception_briefing", enabled = false),
+        NotificationPreferenceView("cross_name_propagation", enabled = true),
         NotificationPreferenceView("weekly_digest", enabled = true),
+        NotificationPreferenceView("market_pulse_ready", enabled = true),
+        NotificationPreferenceView("filing_change", enabled = true),
     )
 
     val notes = listOf(

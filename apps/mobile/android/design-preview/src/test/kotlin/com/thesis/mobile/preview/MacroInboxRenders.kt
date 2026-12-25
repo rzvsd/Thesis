@@ -148,7 +148,7 @@ class MacroInboxRenders {
     @Test fun inboxEmpty() = render("inbox-empty", glow = false) { Inbox(alerts = emptyList()) }
 
     @Test fun inboxError() = render("inbox-error", glow = false) {
-        Inbox(alerts = emptyList(), error = "The Inbox service did not answer.")
+        Inbox(alerts = emptyList(), error = "The alerts service did not answer.")
     }
 
     /** Every alert quiet: says so, and the footer offers them. */
@@ -157,7 +157,7 @@ class MacroInboxRenders {
     }
 
     @Test fun inboxRefreshFailed() = render("inbox-refresh-failed", glow = false, themes = listOf(PreviewTheme.LIGHT)) {
-        Inbox(error = "The Inbox service did not answer.", refreshError = "The Inbox service did not answer.")
+        Inbox(error = "The alerts service did not answer.", refreshError = "The alerts service did not answer.")
     }
 
     /** An action failed (feedback could not save): the list stays, nothing replaces it. */
