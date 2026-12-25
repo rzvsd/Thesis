@@ -9,9 +9,14 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -24,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
@@ -70,6 +77,7 @@ import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.story
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /*
@@ -95,8 +103,12 @@ fun TodayStoryScreen(
     val page = rememberTodayPage(view, memory)
     LaunchedEffect(Unit) { if (view == null) onRefresh() }
     val pages = remember(page, reminders) { page?.story(reminders) }
+    // The shell gives this entry no top bar, so its padding does not hold the clock and camera line. Without it the
+    // cross lies under the clock, where the system takes the tap.
+    val underClock = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues().calculateTopPadding()
     BoxWithConstraints(Modifier.fillMaxSize().background(TodayStoryColors.frame)) {
         val room = StoryRoom.of(maxWidth, maxHeight, padding, LocalLayoutDirection.current, LocalDensity.current.fontScale)
+            .clearOf(underClock)
         if (pages == null) StoryWaiting(failed, room, onClose)
         else Story(pages, reminders, room, startAt, onSetReminder, onClose)
     }
@@ -140,6 +152,14 @@ private fun Story(
     fun turn(by: Int) = go((if (state.isScrollInProgress) state.targetPage else state.currentPage) + by)
     val tap by rememberUpdatedState { left: Boolean, from: Int -> go(if (left) from - 1 else from + 1) }
 
+    // The second tap of a double tap on the button that opened the story is not meant for its first page.
+    val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    var listening by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(doubleTap)
+        listening = true
+    }
+
     val close by rememberUpdatedState(onClose)
     val density = LocalDensity.current
     val pull = remember(density, reduced, haptics) {
@@ -154,7 +174,7 @@ private fun Story(
             StoryBar(pages.size, position, room, onClose)
             HorizontalPager(
                 state = state,
-                modifier = Modifier.pointerInput(state) { detectPageTaps(state) { x, from -> tap(x < size.width / 3f, from) } },
+                modifier = Modifier.pointerInput(state) { detectPageTaps(state) { x, from -> if (listening) tap(x < size.width / 3f, from) } },
                 // The page beside this one is ready before the finger asks for it.
                 beyondViewportPageCount = 1,
                 flingBehavior = PagerDefaults.flingBehavior(state, snapAnimationSpec = if (reduced) ThesisMotion.timed(true, 0) else ThesisMotion.handOpen()),

@@ -100,6 +100,9 @@ internal fun lookOf(page: StoryPage): StoryLook = page.hue?.let(TodayStoryColors
  */
 @Immutable
 internal data class StoryRoom(val start: Dp, val end: Dp, val top: Dp, val bottom: Dp, val text: Dp, val beside: Boolean, val low: Boolean) {
+    /** The same room, with nothing above [line]: the lower edge of the phone's clock and camera. */
+    fun clearOf(line: Dp): StoryRoom = if (top >= line) this else copy(top = line)
+
     companion object {
         fun of(width: Dp, height: Dp, bars: PaddingValues, direction: LayoutDirection, fontScale: Float): StoryRoom {
             val start = bars.calculateStartPadding(direction) + TodayStorySize.side

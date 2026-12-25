@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  HTTPS only, checked against the phone's own list of trusted authorities. No pinned certificates: Cloudflare and
+  Supabase renew theirs on their own schedule, and a pin would cut off every installed app (DECISIONS D3).
+-->
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">@string/release_api_host</domain>
-        <pin-set expiration="2028-01-01">
-            <pin digest="SHA-256">@string/release_cert_pin_primary</pin>
-            <pin digest="SHA-256">@string/release_cert_pin_backup</pin>
-        </pin-set>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

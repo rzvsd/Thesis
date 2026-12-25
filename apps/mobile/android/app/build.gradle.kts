@@ -42,22 +42,6 @@ fun ensureNoReleasePlaceholder(value: String, fieldName: String) {
     }
 }
 
-fun ensureSha256Pin(pin: String, fieldName: String) {
-    val pattern = Regex("^[A-Za-z0-9+/]{43}=$")
-    if (!pattern.matches(pin)) {
-        throw GradleException("$fieldName must be a base64-encoded SHA-256 pin (43 chars + '=')")
-    }
-    if (pin.removeSuffix("=").toSet().size == 1) {
-        throw GradleException("$fieldName uses a repeated-character placeholder pin value")
-    }
-}
-
-fun ensureDistinctPins(primary: String, backup: String) {
-    if (primary == backup) {
-        throw GradleException("RELEASE_CERT_PIN_PRIMARY and RELEASE_CERT_PIN_BACKUP must be different")
-    }
-}
-
 fun parseReleaseBaseUrlHost(value: String): String {
     val uri = try {
         URI(value)
@@ -68,33 +52,6 @@ fun parseReleaseBaseUrlHost(value: String): String {
         throw GradleException("API_BASE_URL_RELEASE must use https://")
     }
     return uri.host ?: throw GradleException("API_BASE_URL_RELEASE must include a hostname")
-}
-
-fun ensureReleaseApiHostLiteral(value: String) {
-    if (
-        value.contains("://") ||
-        value.contains("/") ||
-        value.contains("?") ||
-        value.contains("#") ||
-        value.contains(":") ||
-        value.contains(" ")
-    ) {
-        throw GradleException("RELEASE_API_HOST must be a hostname only (no scheme, path, query, or port)")
-    }
-}
-
-fun ensureReleaseHostMatchesBaseUrl(baseUrlHost: String, releaseApiHost: String) {
-    val normalizedBaseHost = baseUrlHost.lowercase()
-    val normalizedReleaseHost = releaseApiHost.lowercase()
-    val matches =
-        normalizedBaseHost == normalizedReleaseHost ||
-            normalizedBaseHost.endsWith(".$normalizedReleaseHost")
-    if (!matches) {
-        throw GradleException(
-            "RELEASE_API_HOST must match API_BASE_URL_RELEASE host or its parent domain " +
-                "(base_host=$normalizedBaseHost, release_host=$normalizedReleaseHost)"
-        )
-    }
 }
 
 val posthogEnabled = (project.findProperty("POSTHOG_ENABLED")?.toString() ?: "false").toBoolean()
@@ -116,27 +73,9 @@ val apiBaseUrlRelease = requiredReleaseProp(
     "API_BASE_URL_RELEASE",
     releaseTaskRequested = releaseTaskRequested
 )
-val releaseApiHost = requiredReleaseProp(
-    "RELEASE_API_HOST",
-    releaseTaskRequested = releaseTaskRequested
-)
-val releaseCertPinPrimary = requiredReleaseProp(
-    "RELEASE_CERT_PIN_PRIMARY",
-    releaseTaskRequested = releaseTaskRequested
-)
-val releaseCertPinBackup = requiredReleaseProp(
-    "RELEASE_CERT_PIN_BACKUP",
-    releaseTaskRequested = releaseTaskRequested
-)
 if (releaseTaskRequested) {
     ensureNoReleasePlaceholder(apiBaseUrlRelease, "API_BASE_URL_RELEASE")
-    val releaseBaseUrlHost = parseReleaseBaseUrlHost(apiBaseUrlRelease)
-    ensureNoReleasePlaceholder(releaseApiHost, "RELEASE_API_HOST")
-    ensureReleaseApiHostLiteral(releaseApiHost)
-    ensureReleaseHostMatchesBaseUrl(releaseBaseUrlHost, releaseApiHost)
-    ensureSha256Pin(releaseCertPinPrimary, "RELEASE_CERT_PIN_PRIMARY")
-    ensureSha256Pin(releaseCertPinBackup, "RELEASE_CERT_PIN_BACKUP")
-    ensureDistinctPins(releaseCertPinPrimary, releaseCertPinBackup)
+    ensureNoReleasePlaceholder(parseReleaseBaseUrlHost(apiBaseUrlRelease), "API_BASE_URL_RELEASE")
 }
 val googleServicesFile = file("google-services.json")
 val googleServicesJsonExists = googleServicesFile.exists()
@@ -146,12 +85,12 @@ val googleServicesMatchesApplicationId =
 
 android {
     namespace = "com.thesis.mobile"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = defaultApplicationId
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = androidVersionCode
         versionName = androidVersionName
 
@@ -180,6 +119,21 @@ android {
         }
     }
 
+    // The store version is signed with the owner's upload key. The key and its passwords come only from the
+    // environment, never from a file in this public repository. Without them the bundle is built unsigned.
+    val uploadKeystore = System.getenv("THESIS_UPLOAD_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    val uploadSigning = uploadKeystore?.let { keystore ->
+        check(keystore.isFile) { "THESIS_UPLOAD_KEYSTORE points to a missing file: $keystore" }
+        fun secret(name: String) =
+            System.getenv(name)?.takeIf { it.isNotBlank() } ?: throw GradleException("Missing $name")
+        signingConfigs.create("upload") {
+            storeFile = keystore
+            storePassword = secret("THESIS_UPLOAD_STORE_PASSWORD")
+            keyAlias = secret("THESIS_UPLOAD_KEY_ALIAS")
+            keyPassword = secret("THESIS_UPLOAD_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("debug")
@@ -187,11 +141,9 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"${escapeBuildString(apiBaseUrlDebug)}\"")
         }
         release {
+            signingConfig = uploadSigning
             manifestPlaceholders["usesCleartextTraffic"] = "false"
             buildConfigField("String", "API_BASE_URL", "\"${escapeBuildString(apiBaseUrlRelease)}\"")
-            resValue("string", "release_api_host", escapeBuildString(releaseApiHost))
-            resValue("string", "release_cert_pin_primary", escapeBuildString(releaseCertPinPrimary))
-            resValue("string", "release_cert_pin_backup", escapeBuildString(releaseCertPinBackup))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
