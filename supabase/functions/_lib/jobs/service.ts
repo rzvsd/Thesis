@@ -423,7 +423,7 @@ async function reuseReport(
     });
     if (result.kind === "artifact_missing") {
       await deps.store.markJobFailed(reuseJob.id, stamp(deps), "Reusable report artifact missing.");
-      return apiError(404, "report_not_found", "Thesis could not open this Deep Dive. Try again.");
+      return apiError(404, "report_not_found", "The file of this Deep Dive is missing.");
     }
     if (result.kind === "lost") {
       await deps.store.markJobFailed(reuseJob.id, stamp(deps), "Failed to attach reusable report.");

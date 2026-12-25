@@ -211,7 +211,7 @@ export function buildMorningExceptionBriefing(input: {
       : `${candidates.length} companies need a look`,
     body: `${lead.sentence}${more}`,
     reasonCode: lead.reasonCode,
-    reasonText: "You get this when the list of your companies that need a look changes.",
+    reasonText: "You get this when something changes at the companies that need a look.",
     leadRoute: lead.route,
     leadTicker: lead.ticker,
     leadReportId: lead.reportId,

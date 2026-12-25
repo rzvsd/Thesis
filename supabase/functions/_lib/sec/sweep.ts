@@ -129,7 +129,7 @@ async function alertFollowers(
         notificationType: "filing_change",
         route: "names",
         title: `${ticker}: ${filing.title}`,
-        body: `New from ${companyName}. Open the company to read it.`,
+        body: `${companyName} has published something new. Open the company to read it.`,
         reasonCode: "new_filing",
         reasonText: "You get this when a company you follow publishes a report or company news.",
         pushData: { ...data, deep_link: `thesis://name/${ticker}` },

@@ -33,7 +33,8 @@ function buildScenarioInputOmissions(valuation: ValuationBlock): ScenarioInputOm
   if (isFiniteNumber(valuation.assumptions.beta)) {
     omissions.push({
       omission_code: "legacy_beta_ignored",
-      omission_text: "This Deep Dive has an old number for that. It is not used here.",
+      omission_text:
+        "This Deep Dive has an old number for how much the share moves with the market. It is not used here.",
       affects_fields: ["assumptions.beta"],
     });
   }

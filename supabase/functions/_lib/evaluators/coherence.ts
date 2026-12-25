@@ -122,10 +122,10 @@ export function buildCoherenceFindings(entries: ConvictionJournalEntryRecord[]):
   if (busiest && busiest[1] >= 3) {
     findings.push({
       finding_type: "mismatch",
-      title: "One company got most of your attention",
+      title: "Many entries on one company",
       summary: `Your timeline has ${busiest[1]} entries on ${
         busiest[0]
-      }. Check if it deserves that much of your attention.`,
+      } for this period. Check if it deserves that much of your attention.`,
       tickers: [busiest[0]],
       evidence_refs: entries.filter((e) => e.ticker === busiest[0]).slice(0, 3).map(ref),
       confidence: 0.68,

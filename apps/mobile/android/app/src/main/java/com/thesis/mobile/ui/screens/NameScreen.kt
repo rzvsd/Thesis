@@ -1066,14 +1066,11 @@ private fun NameBody(
     // ---- State line and reason (5.11 item 2)
     Spacer(Modifier.height(ThesisSpace.m))
     StateLine(detail, zone, now)
-    val means = Words.thesisStateMeans(snapshot?.state)
-    if (means != null) {
+    // The server's reason is about this company; the general meaning of the word only stands in when there is none.
+    val why = plainReason(snapshot?.reason) ?: Words.thesisStateMeans(snapshot?.state)
+    if (why != null) {
         Spacer(Modifier.height(ThesisSpace.s))
-        Text(means, style = ThesisType.bodySmall, color = LocalThesisPalette.current.ink2)
-    }
-    plainReason(snapshot?.reason)?.takeIf { it != means }?.let { reason ->
-        Spacer(Modifier.height(ThesisSpace.s))
-        Text(reason, style = ThesisType.lede, color = LocalThesisPalette.current.ink2)
+        Text(why, style = ThesisType.bodySmall, color = LocalThesisPalette.current.ink2)
     }
 
     // ---- Monitor KPIs. Without a snapshot the score and freshness tiles go, but the alert ledger's facts stay.

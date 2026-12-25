@@ -425,7 +425,9 @@ export async function dispatchEarningsWarRoom(
         reasonText: cadence.transitioned
           ? `Thesis now checks the sources every ${updated.currentCadenceMin} minutes, not every ${room.currentCadenceMin}.`
           : cycle.status === "success"
-          ? `Today is the results day of ${room.ticker}.`
+          ? e.timing === "estimated"
+            ? `${room.ticker} should show its results today (the date is an estimate).`
+            : `Today is the results day of ${room.ticker}.`
           : "Some sources did not answer. Thesis tries again at the next check.",
         sourceRefs: [{
           kind: "live_cycle_metrics",
