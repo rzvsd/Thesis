@@ -118,7 +118,7 @@ export async function underKeyedLimit(
 export function newDeviceRules() {
   return {
     perIp: { bucket: "device_new_ip", max: intEnv("DEVICE_NEW_PER_IP_HOURLY", 60), windowSeconds: 3600 },
-    total: { bucket: "device_new_all", max: intEnv("DEVICE_NEW_DAILY", 3000), windowSeconds: 86_400 },
+    total: { bucket: "device_new_all", max: intEnv("DEVICE_NEW_DAILY", 20_000), windowSeconds: 86_400 },
   } satisfies Record<string, LimitRule>;
 }
 
