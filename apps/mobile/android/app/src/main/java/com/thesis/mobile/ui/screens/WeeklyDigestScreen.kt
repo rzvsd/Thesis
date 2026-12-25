@@ -58,7 +58,7 @@ import com.thesis.mobile.ui.today.PulseBrief
 import com.thesis.mobile.ui.today.PulseText
 
 /*
- * The weekly digest, "This week" (docs/app-redesign/DESIGN-DIRECTION.md 5.8): built only from data the app already
+ * "Your week", the weekly digest (docs/app-redesign/DESIGN-DIRECTION.md 5.8): built only from data the app already
  * has (monitor snapshots, the macro stress history, the alert ledger, the snapshot history and the latest Pulse).
  * A top bar with the week's range, a lede generated from facts, four result KPIs, then the week's new filings,
  * macro stress over seven days, state changes, alerts by category and the latest Pulse line. Nothing daily is

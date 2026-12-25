@@ -106,7 +106,7 @@ class DeepDiveSemanticsTest {
     fun visibleTargetsAreAtLeast48dp() {
         setReport()
         rule.assertAllTouchTargetsAtLeast()
-        scrollTo("Revenue up 6.4% in fiscal 2025")
+        scrollTo("Sales up 6.4% in fiscal 2025")
         rule.assertAllTouchTargetsAtLeast()
     }
 

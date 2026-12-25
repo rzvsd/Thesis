@@ -448,7 +448,7 @@ data class PulseBrief(
         }
 
         // "Macro pressure is elevated: CPI-U All Items (high), Treasury 10Y (medium)."
-        private val MacroPressure = Regex("^(?i)(macro pressure is [a-z ]+?)\\s*:\\s*(.+?)\\.?$")
+        private val MacroPressure = Regex("^(?i)(market pressure is [a-z ]+?)\\s*:\\s*(.+?)\\.?$")
 
         /**
          * The macro reading as a reader's sentence: the pipeline's series labels read as words ("Macro pressure is

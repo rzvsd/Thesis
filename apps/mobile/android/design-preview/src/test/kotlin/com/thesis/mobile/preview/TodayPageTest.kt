@@ -1,5 +1,6 @@
 package com.thesis.mobile.preview
 
+import com.thesis.mobile.ui.copy.Words
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -224,5 +225,29 @@ class TodayPageTest {
     @Test fun theCalendarFitsASmallPhoneWithLargeText() {
         set(widthDp = 360, heightDp = 780, fontScale = 2f) { TodayCalendarPreview() }
         rule.assertAllTouchTargetsAtLeast()
+    }
+
+    @Test
+    fun theDoorsAtTheEndOpenTheWeekAndTheMarketPressure() {
+        val opened = mutableListOf<String>()
+        var level by mutableStateOf<String?>("Normal")
+        set {
+            TodayPagePreview(
+                onOpenPulse = { opened += "markets" }, onOpenWeek = { opened += "week" },
+                onOpenPressure = { opened += "pressure" }, pressure = level,
+            )
+        }
+        listOf(TodayPageCopy.MARKETS, Words.YOUR_WEEK, Words.MARKET_PRESSURE).forEach {
+            rule.onNode(vertical).performScrollToNode(hasText(it))
+            rule.onNodeWithText(it).performScrollTo().assertRole(Role.Button).performClick()
+            rule.waitForIdle()
+        }
+        assertEquals(listOf("markets", "week", "pressure"), opened)
+        rule.onNodeWithText("Latest level: Normal.", substring = true).assertExists()
+        // Not loaded: the door says what the page is, and no level.
+        level = null
+        rule.waitForIdle()
+        rule.onNodeWithText("Latest level", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(TodayPageCopy.pressureHow(null), substring = true).assertExists()
     }
 }

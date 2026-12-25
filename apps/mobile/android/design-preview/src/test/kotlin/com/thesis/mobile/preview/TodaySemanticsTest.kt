@@ -53,6 +53,7 @@ class TodaySemanticsTest {
 
     /** The screen's list (the tape and the pills scroll sideways). */
     private val vertical = hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    private val horizontal = hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
 
     private fun set(widthDp: Int = 412, heightDp: Int = 915, fontScale: Float? = null, content: @Composable () -> Unit) {
         rule.setContent {
@@ -81,7 +82,7 @@ class TodaySemanticsTest {
         rule.onNodeWithText("US risk assets were broadly higher on the day.").assertIsHeading()
         rule.onNodeWithContentDescription(TodayCopy.EXPORT_PDF).assertRole(Role.Button)
         rule.onNodeWithContentDescription(TodayCopy.COPY_AS_TEXT).performClick()
-        assertTrue(copied.orEmpty(), copied.orEmpty().startsWith("Pulse · Tue 24 Nov"))
+        assertTrue(copied.orEmpty(), copied.orEmpty().startsWith("Morning markets · Tue 24 Nov"))
         assertTrue(copied.orEmpty(), copied.orEmpty().contains("02 What changed"))
     }
 
@@ -112,6 +113,8 @@ class TodaySemanticsTest {
     @Test
     fun aTappedShortChapterKeepsItsPill() {
         set { TodayPulse(PulseState.Loaded) }
+        // The pill waits outside a phone's width: the row is moved to it first.
+        rule.onNode(horizontal).performScrollToNode(hasText(TodayCopy.CHAPTER_HEADLINES))
         rule.onNodeWithText(TodayCopy.CHAPTER_HEADLINES).performClick()
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(2_000)

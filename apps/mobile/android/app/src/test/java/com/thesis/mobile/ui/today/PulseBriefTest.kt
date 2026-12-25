@@ -38,7 +38,7 @@ class PulseBriefTest {
         assertEquals("US risk assets were broadly higher on the day.", brief.morningLine)
         // The macro reading in reader words, never the raw series labels ("CPI-U All Items, Treasury 10Y").
         assertEquals(
-            "Macro pressure is elevated, led by consumer prices and the 10-year Treasury yield.",
+            "Market pressure is high, led by consumer prices and the 10-year Treasury yield.",
             brief.leadConclusion,
         )
         assertFalse(brief.leadConclusion == brief.morningLine)
@@ -75,7 +75,7 @@ class PulseBriefTest {
         // A list with no sentence of its own is headed by a count, and every event stays in the list.
         val watch = b.chapter(ChapterKind.Watch)!!
         assertEquals(TodayCopy.watchHeadline(2), watch.title)
-        assertEquals("2 events to watch", watch.title)
+        assertEquals("2 events coming up", watch.title)
         assertEquals(listOf("Durable goods orders, Wed 08:30.", "FOMC minutes, Wed 14:00."), watch.items)
         // Home's row under "Watch" names the first event rather than repeating the count.
         assertEquals("Durable goods orders, Wed 08:30; 1 more.", watch.rowSentence(b.leadConclusion))
@@ -113,7 +113,7 @@ class PulseBriefTest {
     fun whatChangedListsTheEventsAndNeverLeadsWithOne() {
         val changed = brief.chapter(ChapterKind.Changed)!!
         // The headline is the issue's prose (the macro reading), not an event fragment or a list of series labels.
-        assertEquals("Macro pressure is elevated, led by consumer prices and the 10-year Treasury yield.", changed.title)
+        assertEquals("Market pressure is high, led by consumer prices and the 10-year Treasury yield.", changed.title)
         // Events are a compact list, never story paragraphs; the two filings are told by Your names.
         assertTrue(changed.paragraphs.toString(), changed.paragraphs.isEmpty())
         assertEquals(listOf("CPI update published."), changed.items)
@@ -135,7 +135,7 @@ class PulseBriefTest {
         val events = pulse.sections.first { it.sectionId == "canonical_events" }
         val b = PulseBrief.from(pulse.copy(sections = listOf(events)), emptyList())
         val changed = b.chapter(ChapterKind.Changed)!!
-        assertEquals("2 filings and 1 macro release in this issue", changed.title)
+        assertEquals("2 company reports and 1 economic figure", changed.title)
         assertEquals(3, changed.items.size)
         assertTrue(changed.items.none { it == changed.title })
     }
@@ -171,7 +171,7 @@ class PulseBriefTest {
     @Test
     fun theSourcesHeadlineIsAPlainCount() {
         val sources = brief.chapter(ChapterKind.Sources)!!
-        assertEquals("This issue cites ${sources.sources.size} references", sources.title)
+        assertEquals("${sources.sources.size} sources behind this page", sources.title)
         assertFalse(sources.title.contains("every", ignoreCase = true))
     }
 

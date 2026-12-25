@@ -61,14 +61,14 @@ import com.thesis.mobile.ui.theme.ThesisType
  * Building one ([building] true): the generation screen. A HeroBand under the top bar with the [PlasmaGlobe] (it
  * thinks while the build runs, becomes the Thesis seal when it is ready and goes dark when it stopped; the owner's
  * pick of 25 December 2026), then the words ("Deep Dive · AAPL",
- * "Building the report"; "The report is ready" and "The build stopped" once it ends, so the heading never
+ * "Writing the Deep Dive"; "The Deep Dive is ready" and "The Deep Dive stopped" once it ends, so the heading never
  * contradicts the state), then [StageProgress] driven by [jobStatus] alone (the server's queued, running, complete,
  * failed; see [GenerationStages]), with no timers and no invented sub-steps. Below it the 13 chapters the report
  * will hold, so the wait teaches the structure. "You can leave this screen" shows only while the build is queued
  * or running. When the job completes the last ring fills with the kit's reward pulse and a confirm haptic; the
  * caller then crossfades into the report. The title is a polite live region, so each change of phase is announced.
  *
- * A failed job: the hero's "The build stopped" is the one sentence that says so (no lede under it), the stages show
+ * A failed job: the hero's "The Deep Dive stopped" is the one sentence that says so (no lede under it), the stages show
  * how far the build got ("Stopped here" on the stage it reached), and an [ErrorState] says what trying again does,
  * with [onRetry].
  *
@@ -224,7 +224,7 @@ private fun GenerationContent(
     }
 }
 
-/** "What this report will contain": the 13 chapter names, muted, numbered as the page's chapter kickers. */
+/** "What you will get": the 13 chapter names, muted, numbered as the page's chapter kickers. */
 @Composable
 private fun ChapterList(modifier: Modifier = Modifier) {
     val p = LocalThesisPalette.current

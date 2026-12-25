@@ -35,7 +35,7 @@ class TodayPhoneFixesTest {
     fun `a Pulse line that already names its ticker is not prefixed twice`() {
         assertEquals("AAPL moved on.", PulseText.clean("AAPL: AAPL moved on."))
         assertEquals(
-            "AAPL’s thesis went from current to needs review.",
+            "AAPL’s thesis went from up to date to needs another look.",
             PulseText.clean("AAPL: AAPL moved from current to triggered."),
         )
     }

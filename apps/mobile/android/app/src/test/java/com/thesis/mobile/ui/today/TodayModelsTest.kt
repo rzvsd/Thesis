@@ -49,10 +49,10 @@ class TodayModelsTest {
         val s = HomeNames.summary(watchlist, snaps, deltas, setOf("aapl"), clock, fmt)
         assertEquals(listOf("NVDA", "JPM", "MSFT", "XOM", "AAPL"), s.rows.map { it.ticker })
         assertEquals(2, s.more)
-        assertEquals("1 of your names changed state since your last visit", s.headline)
+        assertEquals("The thesis of 1 of your companies changed since your last visit", s.headline)
 
         val jpm = s.rows[1]
-        assertEquals("Intact → Watch, today", jpm.line2)
+        assertEquals("Holds up → Watch, today", jpm.line2)
         assertEquals("69", jpm.figure)
         // The last visit was a week ago, so the day carries its date.
         assertEquals("${Fmt.MINUS}1 since 17 Nov", jpm.figureCaption)
@@ -76,13 +76,13 @@ class TodayModelsTest {
 
     @Test
     fun theNamesHeadlineStatesTheResult() {
-        assertEquals("You don’t follow any names yet", TodayCopy.namesHeadline(0, 0, 0, 0, 0))
-        assertEquals("2 of your names need a review", TodayCopy.namesHeadline(12, 12, 0, 2, 10))
-        assertEquals("1 of your names needs a review", TodayCopy.namesHeadline(12, 12, 0, 1, 11))
-        assertEquals("All 12 of your names are intact", TodayCopy.namesHeadline(12, 12, 0, 0, 12))
-        assertEquals("Both your names are intact", TodayCopy.namesHeadline(2, 2, 0, 0, 2))
-        assertEquals("No monitor readings for your names yet", TodayCopy.namesHeadline(3, 0, 0, 0, 0))
-        assertEquals("Report · 23 days ago", HomeNames.summary(listOf("A"), listOf(snap("A", "intact", 70.0)), emptyMap(), emptySet(), clock, fmt).rows.single().figureCaption)
+        assertEquals("You don’t follow any companies yet", TodayCopy.namesHeadline(0, 0, 0, 0, 0))
+        assertEquals("2 of your companies need another look", TodayCopy.namesHeadline(12, 12, 0, 2, 10))
+        assertEquals("1 of your companies needs another look", TodayCopy.namesHeadline(12, 12, 0, 1, 11))
+        assertEquals("The numbers still support all 12 of your theses", TodayCopy.namesHeadline(12, 12, 0, 0, 12))
+        assertEquals("The numbers still support both your theses", TodayCopy.namesHeadline(2, 2, 0, 0, 2))
+        assertEquals("Thesis has not checked your companies yet", TodayCopy.namesHeadline(3, 0, 0, 0, 0))
+        assertEquals("Deep Dive · 23 days ago", HomeNames.summary(listOf("A"), listOf(snap("A", "intact", 70.0)), emptyMap(), emptySet(), clock, fmt).rows.single().figureCaption)
     }
 
     @Test
@@ -95,7 +95,7 @@ class TodayModelsTest {
             row.line2Forms,
         )
         // The report is 23 days old.
-        assertEquals("Report · 23d", row.figureCaptionShort)
+        assertEquals("Deep Dive · 23d", row.figureCaptionShort)
     }
 
     // ---- macro ----------------------------------------------------------------------------------------------------
@@ -106,7 +106,7 @@ class TodayModelsTest {
     fun macroComparesWithTheReadingSevenDaysEarlier() {
         val history = listOf(reading("2026-11-13", 40.0), reading("2026-11-16", 46.0), reading("2026-11-20", 50.0))
         val m = MacroModel.summary(reading("2026-11-23", 52.0), history, fmt)!!
-        assertEquals("Macro stress is Balanced and rising", m.title)
+        assertEquals("Market pressure is normal and rising", m.title)
         assertEquals("+6 pts", m.deltaValue)
         assertEquals(TodayCopy.VS_7_DAYS, m.deltaReference)
         assertEquals(Tone.Unfavourable, m.deltaTone)
@@ -116,12 +116,12 @@ class TodayModelsTest {
     @Test
     fun macroFallsBackToTheEarliestReadingAndSaysSince() {
         val m = MacroModel.summary(reading("2026-11-23", 30.0), listOf(reading("2026-11-19", 33.0)), fmt)!!
-        assertEquals("Macro stress is Contained and easing", m.title)
+        assertEquals("Market pressure is low and easing", m.title)
         assertEquals("${Fmt.MINUS}3 pts", m.deltaValue)
         assertEquals("since Thu 19 Nov", m.deltaReference)
         assertEquals(Tone.Favourable, m.deltaTone)
         val first = MacroModel.summary(reading("2026-11-23", 75.0), emptyList(), fmt)!!
-        assertEquals("Macro stress is Elevated", first.title)
+        assertEquals("Market pressure is high", first.title)
         assertNull(first.deltaValue)
         assertNull(MacroModel.summary(null, emptyList(), fmt))
     }
@@ -175,13 +175,13 @@ class TodayModelsTest {
         assertEquals(LocalDate.of(2026, 11, 18), d.start)
         assertEquals(listOf("AAPL"), d.filings.map { it.ticker })
         assertEquals(listOf("MSFT"), d.stateChanges!!.map { it.ticker })
-        assertEquals("Intact → Watch, since Tue 17 Nov", d.stateChanges!!.single().line2)
+        assertEquals("Holds up → Watch, since Tue 17 Nov", d.stateChanges!!.single().line2)
         assertEquals(3, d.alertsTotal)
         assertEquals(listOf("Thesis" to 2, "Earnings" to 1), d.alerts.map { it.label to it.count })
         assertEquals("Thesis", d.topAlertLabel)
         // The phone's readings cover the whole week: no "since".
         assertNull(d.stateChangesSince)
-        assertEquals("Macro stress rose 6 points; 1 of your names has a new report; 1 name changed state; 3 alerts.", d.lede)
+        assertEquals("Market pressure rose 6 points; 1 of your companies has a new Deep Dive; 1 thesis changed; 3 alerts.", d.lede)
         assertFalse(d.isEmpty)
     }
 
@@ -205,7 +205,7 @@ class TodayModelsTest {
         assertNull(d.topAlertLabel)
         assertEquals("4 alerts this week", TodayCopy.alertsHeadline(d.alertsTotal, d.topAlertLabel))
         assertEquals("Sat 21 Nov", d.stateChangesSince)
-        assertEquals("1 name changed state since Sat 21 Nov", TodayCopy.stateChangesHeadline(d.stateChanges?.size, d.stateChangesSince))
+        assertEquals("1 thesis changed since Sat 21 Nov", TodayCopy.stateChangesHeadline(d.stateChanges?.size, d.stateChangesSince))
     }
 
     @Test
@@ -224,18 +224,18 @@ class TodayModelsTest {
     @Test
     fun theDigestLedeLeavesOutWhatItDoesNotKnow() {
         assertEquals("0 alerts.", TodayCopy.digestLede(null, 0, null, 0, 0))
-        assertEquals("Macro stress held level; no new reports on your names; 0 alerts.", TodayCopy.digestLede(0.2, 0, null, 0, 4))
+        assertEquals("Market pressure stayed the same; no new Deep Dives on your companies; 0 alerts.", TodayCopy.digestLede(0.2, 0, null, 0, 4))
         assertEquals(
-            "Macro stress eased 3 points; 2 of your names have new reports; no name changed state; 1 alert.",
+            "Market pressure fell 3 points; 2 of your companies have a new Deep Dive; no thesis changed; 1 alert.",
             TodayCopy.digestLede(-3.0, 2, 0, 1, 4),
         )
         assertEquals(
-            "1 of your names has a new report; 1 name changed state; 2 alerts.",
+            "1 of your companies has a new Deep Dive; 1 thesis changed; 2 alerts.",
             TodayCopy.digestLede(null, 1, 1, 2, 4),
         )
         // Numerals in every generated headline (house style).
-        assertEquals("1 name changed state this week", TodayCopy.stateChangesHeadline(1))
-        assertEquals("1 of your names has a new report this week", TodayCopy.filingsHeadline(1))
+        assertEquals("1 thesis changed this week", TodayCopy.stateChangesHeadline(1))
+        assertEquals("1 of your companies has a new Deep Dive", TodayCopy.filingsHeadline(1))
     }
 
     // ---- market calendar -----------------------------------------------------------------------------------------
@@ -284,7 +284,7 @@ class TodayModelsTest {
         assertNull(staleDataDay(null, today))
         assertNull(staleDataDay(today.plusDays(1), today)) // a zone ahead of the issue's: never "from" a later day
         assertEquals("From Mon 23 Nov", TodayCopy.fromDay(fmt.marketDate(LocalDate.of(2026, 11, 23))))
-        assertEquals("Tape · from Mon 23 Nov", TodayCopy.tapeCaption(null, null, "Mon 23 Nov"))
+        assertEquals("Markets · from Mon 23 Nov", TodayCopy.tapeCaption(null, null, "Mon 23 Nov"))
     }
 
     @Test

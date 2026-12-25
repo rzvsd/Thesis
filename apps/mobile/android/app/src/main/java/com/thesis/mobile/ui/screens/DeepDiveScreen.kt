@@ -455,7 +455,10 @@ private fun deskBlocks(
                 isSaving = t.isSavingNote,
                 onNoteChange = t.onReportNoteChange,
                 onSave = t.onSaveReportNote,
-                filing = listOfNotNull(report.ticker?.uppercase(), filing).joinToString(" ").ifBlank { null },
+                filing = listOfNotNull(
+                    report.filingForm()?.ifBlank { null }?.let(DeepDiveCopy::reportShort),
+                    ClassicFormat.periodLabel(report.filingPeriod()),
+                ).joinToString(" ").ifBlank { null },
             )
         },
     )
@@ -581,8 +584,8 @@ private suspend fun LazyListState.jumpToEntry(index: Int, reduced: Boolean) {
 // -------------------------------------------------------------------------------------------------------------
 
 /**
- * The bundled sample as the classic page: hero under the root bar ("Sample report" badge), the sample note, its
- * chapters (no desk, no pills: the root bar sits where they would stick) and a sticky "Follow your first name"
+ * The bundled sample as the classic page: hero under the root bar ("Example" badge), the sample note, its
+ * chapters (no desk, no pills: the root bar sits where they would stick) and a sticky "Follow your first company"
  * bar. [report] null while the asset is parsed (a skeleton), [failed] when it could not be read.
  */
 @Composable
@@ -780,8 +783,15 @@ internal fun ScenarioSection(
         var wacc by rememberSaveable(valuation) { mutableStateOf(ScenarioInput.fieldText(a?.wacc)) }
         val (yearsError, growthError, waccError) = ScenarioInput.errors(years, growth, wacc)
         NumberField(years, { years = it }, DeepDiveCopy.projectionYears, unit = DeepDiveCopy.years, error = yearsError)
-        NumberField(growth, { growth = it }, DeepDiveCopy.terminalGrowth, unit = "%", error = growthError)
-        NumberField(wacc, { wacc = it }, DeepDiveCopy.discountRate, unit = "%", error = waccError)
+        val growthAfter = if (years.isBlank()) a?.projectionYears else ScenarioInput.years(years)
+        NumberField(
+            growth, { growth = it }, DeepDiveCopy.terminalGrowth(growthAfter), unit = "%",
+            helper = DeepDiveCopy.terminalGrowthHelper, error = growthError,
+        )
+        NumberField(
+            wacc, { wacc = it }, DeepDiveCopy.discountRate, unit = "%",
+            helper = DeepDiveCopy.discountRateHelper, error = waccError,
+        )
         val valid = yearsError == null && growthError == null && waccError == null
         SecondaryButton(
             text = if (isRunning) DeepDiveCopy.running else DeepDiveCopy.runScenario,
@@ -866,7 +876,7 @@ private fun ScenarioResultCard(result: ScenarioResultView) {
 /** A model value as the range bar writes it; a value the model did not compute says so. */
 private fun modelMoney(v: Double?): String = v?.let(ClassicFormat::rangeMoney) ?: Fmt.money(null, missing = Missing.NotComputed)
 
-/** "Was this report useful?": chips with no preselection, an optional line, and Send with a sent state. */
+/** "Was this Deep Dive useful?": chips with no preselection, an optional line, and Send with a sent state. */
 @Composable
 internal fun ReportFeedbackSection(onSubmit: (String, String) -> Unit) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }

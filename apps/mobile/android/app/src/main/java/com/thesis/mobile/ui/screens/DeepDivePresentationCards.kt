@@ -198,7 +198,6 @@ private fun growthWords(label: String, growth: Pair<Int, Double>): String =
 
 /** The header of [chapter], its title generated from the data where the data says something. */
 internal fun chapterHead(report: DeepDiveReportView, plan: ClassicPlan, chapter: ClassicChapter): ChapterHead {
-    val filing = ClassicFormat.filingLabel(report.filingForm(), report.filingPeriod())
     return when (chapter) {
         ClassicChapter.Summary -> ChapterHead(
             title = report.storyHeader?.headline?.takeIf { it.isNotBlank() && it != heroLine(report) }
@@ -209,7 +208,7 @@ internal fun chapterHead(report: DeepDiveReportView, plan: ClassicPlan, chapter:
         ClassicChapter.Filing -> ChapterHead(
             title = filingHeadline(report.filingRead?.metricDeltas.orEmpty()),
             lede = filingLede(report),
-            source = filing?.let { "${DeepDiveCopy.filingSource}, $it" } ?: DeepDiveCopy.filingSource,
+            source = DeepDiveCopy.filingSource,
         )
         ClassicChapter.Financials -> {
             val five = plan.fiveYear
@@ -279,7 +278,7 @@ internal fun heroLine(report: DeepDiveReportView): String? =
         ?: ClassicFormat.clean(report.filingRead?.theFilingRead)?.let { ClassicFormat.splitLead(it).first }
         ?: ClassicFormat.clean(report.indicatorsRead?.takeaway)?.let { ClassicFormat.splitLead(it).first }
 
-/** "Deep Dive · from the 10-Q for Q4 FY25" (the Eyebrow sets it in capitals). */
+/** "Deep Dive · from the quarterly report (10-Q) for Q4 FY25" (the Eyebrow sets it in capitals). */
 internal fun heroEyebrow(report: DeepDiveReportView): String {
     // The fact pack's filing first (the page's), so both views name the same filing (phone test D-01).
     val form = report.filingForm()
@@ -308,6 +307,14 @@ internal fun heroBadges(report: DeepDiveReportView, sample: Boolean): List<Badge
         add(BadgeSpec(DeepDiveCopy.confidenceBadge(it), Tone.Neutral))
     }
 }
+
+/** What the hero's two ratings are and which way is good, one line for each the report states. */
+internal fun heroBadgeLines(report: DeepDiveReportView): List<String> = listOfNotNull(
+    DeepDiveCopy.badgeMeans(DeepDiveCopy.howRecent, DeepDiveCopy.howRecentMeans)
+        .takeIf { report.trustMetadata?.freshnessState.has() },
+    DeepDiveCopy.badgeMeans(DeepDiveCopy.howSure, DeepDiveCopy.howSureMeans)
+        .takeIf { (report.confidence?.label ?: report.confidenceLabel).has() },
+)
 
 /**
  * The report's one evidence count (phone test D-10): the sources its sections list, which the Evidence chapter's
@@ -470,6 +477,12 @@ private fun Points(items: List<String>, tone: Tone = Tone.Neutral) {
     }
 }
 
+/** The one plain line next to a score: what it is and which way is good. */
+@Composable
+private fun ScoreLine(text: String) {
+    Text(text, style = ThesisType.bodySmall, color = LocalThesisPalette.current.ink2)
+}
+
 /** A kicker and the block under it. */
 @Composable
 private fun Group(label: String, content: @Composable ColumnScope.() -> Unit) {
@@ -543,7 +556,8 @@ internal fun ClassicHero(
     val fmt = LocalFmt.current
     HeroBand(underTopBar = underTopBar) {
         val p = LocalThesisPalette.current
-        Eyebrow(heroEyebrow(report), maxLines = EYEBROW_MAX_LINES)
+        // "10-K" stays on one line (a non-breaking hyphen).
+        Eyebrow(heroEyebrow(report).replace('-', '\u2011'), maxLines = EYEBROW_MAX_LINES)
         Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
             Text(
                 report.readerIssuerName(),
@@ -567,6 +581,7 @@ internal fun ClassicHero(
             ) {
                 badges.forEach { StatusBadge(it.text, it.tone) }
             }
+            heroBadgeLines(report).forEach { Text(it, style = ThesisType.caption, color = p.muted) }
         }
         heroLine(report)?.let { Text(it, style = ThesisType.heroLine, color = p.ink) }
         if (kpis.isNotEmpty()) KpiGrid(kpis, featured = true)
@@ -595,8 +610,7 @@ private fun ClassicItems.summaryBlocks(report: DeepDiveReportView, quote: ((Stri
             previousView = change.previousView,
             previousFiling = DeepDiveCopy.previousReport,
             currentView = change.currentView,
-            currentFiling = ClassicFormat.filingLabel(report.filingForm(), report.filingPeriod())
-                ?: DeepDiveCopy.thisReport,
+            currentFiling = DeepDiveCopy.thisReport,
             changes = change.topChanges.take(MAX_CHANGES).map { c ->
                 val up = when (c.direction.lowercase()) {
                     "up", "improved", "improving", "positive", "increased" -> true
@@ -605,14 +619,14 @@ private fun ClassicItems.summaryBlocks(report: DeepDiveReportView, quote: ((Stri
                 }
                 ReportChange(
                     title = c.title,
-                    directionLabel = ClassicFormat.humanize(c.direction),
+                    directionLabel = DeepDiveCopy.directionWord(c.direction) ?: ClassicFormat.humanize(c.direction),
                     up = up,
                     tone = ClassicFormat.tone(c.direction),
                     whyItMatters = ClassicFormat.clean(c.whyItMatters),
                 )
             },
-            drift = report.trustMetadata?.thesisDrift?.status?.takeIf { it.isNotBlank() }
-                ?.let { BadgeSpec(ClassicFormat.humanize(it), Tone.Attention) },
+            drift = report.trustMetadata?.thesisDrift?.status?.let(DeepDiveCopy::driftState)
+                ?.let { BadgeSpec(it, Tone.Attention) },
         )
         add("summary-since") { SinceLastReport(model) }
     }
@@ -763,14 +777,14 @@ private fun FittingCompareTable(full: CompareTableModel, compact: CompareTableMo
  * [compact]: now and the change, the reference period named in the change header ("vs FY2024").
  */
 internal fun deltaTableModel(table: DeltaTable, form: String?, compact: Boolean = false): CompareTableModel {
-    val now = CompareColumn(table.currentPeriod.ifBlank { DeepDiveCopy.now }, filing = form?.ifBlank { null }, subject = true)
+    val now = CompareColumn(table.currentPeriod.ifBlank { DeepDiveCopy.now }, filing = form?.ifBlank { null }?.let(DeepDiveCopy::reportShort), subject = true)
     val before = CompareColumn(table.referencePeriod.ifBlank { DeepDiveCopy.before })
     return CompareTableModel(
         columns = if (compact) listOf(now) else listOf(before, now),
         rows = table.rows.map { d ->
             val current = ClassicFormat.value(d.currentValue, d.unit)
             CompareRow(
-                label = d.label,
+                label = DeepDiveCopy.metricLabel(d.label),
                 values = if (compact) listOf(current) else listOf(ClassicFormat.value(d.referenceValue, d.unit), current),
                 delta = ClassicFormat.change(d),
                 deltaTone = ClassicFormat.tone(d.direction),
@@ -831,7 +845,7 @@ private fun ClassicItems.financialsBlocks(report: DeepDiveReportView, plan: Clas
     val omissions = fa?.omissions.orEmpty()
     if (omissions.isNotEmpty()) {
         add("fin-omitted") {
-            Group(DeepDiveCopy.omitted) { Points(omissions.map { "${it.label}: ${it.reason}" }, Tone.Unknown) }
+            Group(DeepDiveCopy.omitted) { Points(omissions.map { "${DeepDiveCopy.metricLabel(it.label)}: ${it.reason}" }, Tone.Unknown) }
         }
     }
 }
@@ -842,7 +856,7 @@ private fun pctValue(v: Double): String = Fmt.pct(v, 1)
 
 @Composable
 private fun FiveYearCard(five: FiveYearSeries, fignum: Int, key: String) {
-    // The title names free cash flow (the chapter head already says revenue), so free cash flow takes the gold slot
+    // The title names free cash flow (the chapter head already says sales), so free cash flow takes the gold slot
     // and the readout, as the renderer gives the titled series the gold; revenue keeps its place as the first column.
     val fcfGrowth = five.growthPct(five.freeCashFlow)
     val titled = fcfGrowth != null
@@ -864,7 +878,7 @@ private fun FiveYearCard(five: FiveYearSeries, fignum: Int, key: String) {
 
 /**
  * The margins card's title: the operating margin's move from its first year to its last, said as the revenue and
- * free cash flow titles say theirs ("Operating margin up 790 bps since FY2020"), else the plain title.
+ * free cash flow titles say theirs ("Operating margin up 7.9 points since FY2020"), else the plain title.
  */
 internal fun classicMarginsTitle(five: FiveYearSeries): String {
     val op = five.operatingMargin
@@ -874,7 +888,7 @@ internal fun classicMarginsTitle(five: FiveYearSeries): String {
     val points = op[last]!! - op[first]!!
     return DeepDiveCopy.marginsTitleMove(
         DeepDiveCopy.operatingMargin,
-        ClassicFormat.moved(points >= 0, Fmt.bpsFromPoints(points)),
+        ClassicFormat.moved(points >= 0, Fmt.marginPoints(points)),
         Fmt.period(PeriodKind.FY, five.years[first]),
     )
 }
@@ -917,14 +931,14 @@ private fun MetricGroup(label: String, metrics: List<FinancialDerivedMetricView>
             metrics.forEach { m ->
                 row {
                     DataRow(
-                        label = m.label,
+                        label = DeepDiveCopy.metricLabel(m.label),
                         value = if (m.status.equals("available", true)) {
                             ClassicFormat.value(m.value, m.unit, Missing.NotComputed)
                         } else {
                             Fmt.NOT_COMPUTED
                         },
                         delta = m.direction.takeIf { it.isNotBlank() && !it.equals("unknown", true) }
-                            ?.let(ClassicFormat::humanize),
+                            ?.let { DeepDiveCopy.directionWord(it) ?: ClassicFormat.humanize(it) },
                         deltaTone = ClassicFormat.tone(m.direction),
                         sub = ClassicFormat.clean(m.note),
                     )
@@ -953,7 +967,7 @@ private fun IndicatorGroup(label: String, rows: List<IndicatorView>) {
             rows.forEach { ind ->
                 row {
                     DataRow(
-                        label = ind.label,
+                        label = DeepDiveCopy.metricLabel(ind.label),
                         value = ClassicFormat.value(ind.value, ind.unit),
                         sub = if (perRow) ClassicFormat.periodLabel(ind.period) else null,
                     )
@@ -966,7 +980,7 @@ private fun IndicatorGroup(label: String, rows: List<IndicatorView>) {
 /**
  * A metric-delta panel as tables (5.15: "instead of four boxes"), one per basis: the basis is the segmented
  * control's label and the caption under "Now" ("on the quarter"), not a suffix on every row. The change is a signed
- * percent: the panel's items carry no unit, so margins cannot be told apart for bps (HANDOFF-D).
+ * percent: the panel's items carry no unit, so margins cannot be told apart for points (HANDOFF-D).
  */
 internal fun metricDeltaTables(panel: MetricDeltaPanelView): List<TableChoice> =
     panel.metrics.groupBy { it.basis.lowercase() }.map { (basis, metrics) ->
@@ -980,7 +994,7 @@ internal fun metricDeltaTables(panel: MetricDeltaPanelView): List<TableChoice> =
             rows = metrics.map { m ->
                 val now = ClassicFormat.plain(m.currentValue)
                 CompareRow(
-                    label = m.label,
+                    label = DeepDiveCopy.metricLabel(m.label),
                     values = if (compact) listOf(now) else listOf(ClassicFormat.plain(m.referenceValue), now),
                     delta = m.deltaPct?.let { Fmt.signedPct(it) },
                     deltaTone = ClassicFormat.tone(m.direction),
@@ -1033,6 +1047,7 @@ private fun ClassicItems.valueBlocks(
         add("value-lens") {
             Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
                 Kicker(DeepDiveCopy.valueLens)
+                ScoreLine(DeepDiveCopy.valueLensMeans)
                 ir.classification?.takeIf { it.isNotBlank() }?.let {
                     StatusBadge(DeepDiveCopy.classification(ClassicFormat.classificationLabel(it), ir.classificationConfidence), Tone.Neutral)
                 }
@@ -1046,13 +1061,14 @@ private fun ClassicItems.valueBlocks(
             val p = LocalThesisPalette.current
             Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
                 TitledKicker(DeepDiveCopy.discipline, DeepDiveCopy.disciplineTitle(vd.score, vd.maxScore))
+                ScoreLine(DeepDiveCopy.disciplineMeans(vd.maxScore))
                 if (vd.signals.isNotEmpty()) {
                     RowGroup {
                         vd.signals.forEach { s ->
                             row {
                                 DataRow(
-                                    label = s.label,
-                                    value = ClassicFormat.humanize(s.status),
+                                    label = DeepDiveCopy.metricLabel(s.label),
+                                    value = DeepDiveCopy.checkStatus(s.status),
                                     sub = ClassicFormat.clean(s.reason),
                                 )
                             }
@@ -1147,7 +1163,7 @@ internal fun modelRangeTitle(low: Double, high: Double, mid: Double?, price: Dou
 
 private const val AT_BASE_PCT = 0.5
 
-/** Bear to bull model range with the price stored in the report (never "upside"; 5.15). */
+/** The careful to hopeful range of the model with the price stored in the report (never "upside"; 5.15). */
 @Composable
 private fun ModelRangeCard(low: Double, high: Double, mid: Double?, price: Double?, fignum: Int, subtitle: String?) {
     ChartCard(
@@ -1180,6 +1196,7 @@ private fun ClassicItems.riskBlocks(report: DeepDiveReportView, plan: ClassicPla
     if (report.killSwitchConditions.isNotEmpty()) {
         add("risk-kill") {
             Group(DeepDiveCopy.killSwitches) {
+                ScoreLine(DeepDiveCopy.warningLinesMean)
                 RowGroup {
                     report.killSwitchConditions.forEach { k ->
                         row { KillSwitchRow(condition = k.conditionText, sub = killSwitchSub(k.signalType, k.thresholdDescription)) }
@@ -1378,15 +1395,26 @@ internal fun trustScorecards(report: DeepDiveReportView): List<TrustScorecardPan
         t.freshnessState.has() || t.contradictionState.has() || t.valuationState.has() || t.evidenceCount != null
     }
 
+/** One row of the trust scorecard: what is rated, the answer, and what it means with which way is good. */
+internal data class TrustRow(val label: String, val value: String, val means: String)
+
 /**
- * A trust scorecard's rows: (label, value) for each state the panel states, states in words. The evidence row says
+ * A trust scorecard's rows, one for each state the panel states, states in words. The evidence row says
  * the report's one count ([evidenceTotal], passed as [total]) when there is one, so the page never shows two counts.
  */
-internal fun trustScorecardRows(panel: TrustScorecardPanelView, total: Int? = null): List<Pair<String, String>> = listOfNotNull(
-    panel.freshnessState?.takeIf { it.isNotBlank() }?.let { DeepDiveCopy.checkFreshness to DeepDiveCopy.freshnessBadge(it) },
-    panel.contradictionState?.takeIf { it.isNotBlank() }?.let { DeepDiveCopy.checkContradictions to ClassicFormat.humanize(it) },
-    panel.valuationState?.takeIf { it.isNotBlank() }?.let { DeepDiveCopy.checkValuation to ClassicFormat.humanize(it) },
-    panel.evidenceCount?.let { DeepDiveCopy.checkEvidence to DeepDiveCopy.sourcesCount(total ?: it) },
+internal fun trustScorecardRows(panel: TrustScorecardPanelView, total: Int? = null): List<TrustRow> = listOfNotNull(
+    panel.freshnessState?.takeIf { it.isNotBlank() }?.let {
+        TrustRow(DeepDiveCopy.checkFreshness, DeepDiveCopy.freshnessState(it), DeepDiveCopy.howRecentMeans)
+    },
+    panel.contradictionState?.takeIf { it.isNotBlank() }?.let {
+        TrustRow(DeepDiveCopy.checkContradictions, DeepDiveCopy.contradictionState(it), DeepDiveCopy.contradictionsMean)
+    },
+    panel.valuationState?.takeIf { it.isNotBlank() }?.let {
+        TrustRow(DeepDiveCopy.checkValuation, DeepDiveCopy.valuationState(it), DeepDiveCopy.valuationMeans)
+    },
+    panel.evidenceCount?.let {
+        TrustRow(DeepDiveCopy.checkEvidence, DeepDiveCopy.sourcesCount(total ?: it), DeepDiveCopy.evidenceMeans)
+    },
 )
 
 @Composable
@@ -1396,7 +1424,7 @@ private fun TrustScorecard(panel: TrustScorecardPanelView, evidence: Int?) {
         TitledKicker(panel.eyebrow?.takeIf { it.isNotBlank() } ?: DeepDiveCopy.reportChecks, panel.title.takeIf { it.isNotBlank() })
         ClassicFormat.clean(panel.summary)?.let { Text(it, style = ThesisType.body, color = p.ink2) }
         RowGroup {
-            trustScorecardRows(panel, evidence).forEach { (label, value) -> row { DataRow(label, value) } }
+            trustScorecardRows(panel, evidence).forEach { r -> row { DataRow(r.label, r.value, sub = r.means) } }
         }
     }
 }
