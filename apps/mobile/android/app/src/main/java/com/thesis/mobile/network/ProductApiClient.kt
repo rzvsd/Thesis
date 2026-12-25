@@ -243,6 +243,14 @@ class ProductApiClient {
             parseJobStatus(requestJson(baseUrl, "POST", "/jobs", accessToken = accessToken, body = body))
         }
 
+    /** Hands a Google Play purchase to the server: true when it is paid, false while Google waits for the money. */
+    suspend fun recordDeepDivePurchase(baseUrl: String, accessToken: String, ticker: String, token: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("ticker", ticker).put("purchase_token", token)
+            val json = requestJson(baseUrl, "POST", "/v1/purchases/deep-dive", accessToken = accessToken, body = body)
+            json.optJSONObject("data")?.optString("status") == "paid"
+        }
+
     suspend fun getJobStatus(baseUrl: String, accessToken: String, jobId: String): JobStatus =
         withContext(Dispatchers.IO) {
             parseJobStatus(requestJson(baseUrl, "GET", "/jobs/$jobId", accessToken = accessToken))

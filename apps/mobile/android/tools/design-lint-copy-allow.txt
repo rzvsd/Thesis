@@ -2,3 +2,6 @@
 # Format: <path suffix>:<line> [pattern-id]   or   <path suffix>:/<substring of the line>/ [pattern-id]
 
 # "hold up" means "withstand", not a rating.
+
+# The button that buys a Deep Dive (DECISIONS D9), not a rating.
+ui/copy/DeepDiveOfferCopy.kt:/"Buy for $price"/ copy-banned-word

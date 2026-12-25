@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
@@ -15,6 +16,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.thesis.mobile.data.BlockStoreBackup
 import com.thesis.mobile.data.DeviceIdentity
 import com.thesis.mobile.data.IdentityServer
+import com.thesis.mobile.data.PaymentResult
+import com.thesis.mobile.data.PlayBilling
 import com.thesis.mobile.data.SessionStore
 import com.thesis.mobile.data.SessionTokens
 import com.thesis.mobile.model.AlertLedgerItemView
@@ -70,9 +73,16 @@ import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
+import com.thesis.mobile.ui.shell.DeepDiveCheckout
+import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.DeepDiveStartDecision
 import com.thesis.mobile.ui.shell.NavEntry
 import com.thesis.mobile.ui.shell.NavigatorStateStore
+import com.thesis.mobile.ui.shell.OfferNotice
+import com.thesis.mobile.ui.shell.OfferStep
+import com.thesis.mobile.ui.shell.PAYMENT_REQUIRED
+import com.thesis.mobile.ui.shell.PlayPurchase
+import com.thesis.mobile.ui.shell.PlayStoreException
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
@@ -194,6 +204,23 @@ class MainViewModel(
     // one still winding down) never publishes the build state or clears the resume prefs of the current one.
     private var activeDeepDiveJobId: String? = null
 
+    // Buying a Deep Dive (DECISIONS D9). Google Play is not contacted before the server asks for a payment, or while a
+    // payment this phone started may still be waiting (kept in its own preferences: it outlives the app and the ID).
+    private val purchasePrefs = application.applicationContext
+        .getSharedPreferences(PURCHASE_PREFS, Context.MODE_PRIVATE)
+    private val playBilling by lazy { PlayBilling(application) { deliverWaitingPurchases() } }
+    private val checkout by lazy {
+        DeepDiveCheckout(playBilling, { ticker, token ->
+            var paid = false
+            runAuthorizedWithRefresh {
+                paid = client.recordDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, ticker, token)
+            }?.let { throw it }
+            paid
+        })
+    }
+    private var offerJob: Job? = null
+    private var isBuying = false
+
     // Only one Pulse / macro stress refresh runs at a time: a newer refresh cancels the older one, so a
     // slow or stuck older request can no longer finish late and replace fresh data with the saved copy.
     private var pulseRefreshJob: Job? = null
@@ -280,6 +307,7 @@ class MainViewModel(
             publish(state.copy(recoveryCodeBackedUp = backedUp))
         }
         resumeDeepDiveIfRunning()
+        deliverWaitingPurchases()
     }
 
     override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) {
@@ -1042,7 +1070,8 @@ class MainViewModel(
         publish(state.copy(selectedTicker = symbol))
     }
 
-    fun runDeepDive() {
+    /** [justPaid]: a payment for it was confirmed a moment ago, so it must not be offered for sale again. */
+    fun runDeepDive(justPaid: Boolean = false) {
         val ticker = state.selectedTicker
         if (ticker.isNullOrBlank()) {
             publish(state.copy(message = AppMessages.ENTER_TICKER))
@@ -1072,6 +1101,7 @@ class MainViewModel(
                 scenarioResult = null,
                 isRunningScenario = false,
                 deepDiveError = null,
+                deepDiveOffer = null,
                 jobStatus = "queued"
             )
         )
@@ -1083,7 +1113,13 @@ class MainViewModel(
                 publish(state.copy(isDeepDiveRunning = false, deepDiveBuildTicker = buildTicker, deepDiveError = state.message))
             }
         }) {
-            val job = client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, ticker)
+            val job = try {
+                client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, ticker)
+            } catch (error: ProductApiException) {
+                if (error.errorCode != PAYMENT_REQUIRED) throw error
+                offerDeepDive(buildTicker, justPaid)
+                return@withAuthorizedCall
+            }
             createdJobId = job.jobId
             activeDeepDiveJobId = job.jobId
             publish(state.copy(jobStatus = job.status))
@@ -1104,6 +1140,144 @@ class MainViewModel(
             saveDeepDiveInFlight(job.jobId, ticker)
             pollDeepDiveJob(job.jobId)
         }
+    }
+
+    // ---- Buying a Deep Dive (DECISIONS D9)
+
+    /** The server wants [ticker]'s Deep Dive paid first: its entry shows the offer instead of a build. */
+    private fun offerDeepDive(ticker: String, justPaid: Boolean) {
+        publish(state.copy(isDeepDiveRunning = false, jobStatus = null, deepDiveOffer = DeepDiveOffer(ticker)))
+        trackEvent("deep_dive_offered", mapOf("ticker" to ticker))
+        if (justPaid) {
+            showOffer(DeepDiveOffer(ticker, OfferStep.Unconfirmed))
+        } else {
+            onRefreshDeepDiveOffer(ticker)
+        }
+    }
+
+    override fun onRefreshDeepDiveOffer(ticker: String) {
+        if (isBuying) return
+        val before = state.deepDiveOffer
+        showOffer(DeepDiveOffer(ticker))
+        offerJob?.cancel()
+        offerJob = viewModelScope.launch {
+            val offer = try {
+                checkout.open(ticker, userId())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                DeepDiveOffer(ticker, OfferStep.Unavailable, notice = OfferNotice.Offline)
+            }
+            // A payment found after a new install is followed from here on too.
+            if (offer?.step?.isPaymentOpen == true) keepPurchaseWaiting(true)
+            when {
+                offer == null -> startPaidDeepDive(ticker)
+                // The server may have the payment although its answer never came, and Google then no longer lists it.
+                // So the build is asked for again, and only another "payment required" puts the report up for sale.
+                offer.step == OfferStep.ForSale && before?.ticker == ticker && before.step.isPaymentOpen -> {
+                    showOffer(before)
+                    selectTicker(ticker)
+                    runDeepDive()
+                }
+                else -> showOffer(offer)
+            }
+        }
+    }
+
+    /** The Buy button: Google's payment window over [activity], then the server's confirmation, then the build. */
+    fun buyDeepDive(activity: Activity, ticker: String) {
+        val offer = state.deepDiveOffer?.takeIf { it.ticker == ticker && it.step == OfferStep.ForSale } ?: return
+        if (isBuying) return
+        isBuying = true
+        showOffer(offer.copy(step = OfferStep.Paying, notice = null))
+        viewModelScope.launch {
+            try {
+                val userId = userId()
+                keepPurchaseWaiting(true)
+                val result = playBilling.buy(activity, userId, ticker)
+                trackEvent("deep_dive_payment", mapOf("ticker" to ticker, "result" to result.javaClass.simpleName))
+                when (result) {
+                    is PaymentResult.Bought -> confirmPayment(offer, userId, result.purchases, OfferNotice.PaymentFailed)
+                    PaymentResult.AlreadyOwned -> confirmPayment(offer, userId, emptyList(), OfferNotice.EarlierPaymentOpen)
+                    PaymentResult.Cancelled -> showOffer(offer.copy(notice = null))
+                    is PaymentResult.Failed -> showOffer(offer.copy(notice = result.notice))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                showOffer(offer.copy(notice = (error as? PlayStoreException)?.notice ?: OfferNotice.Offline))
+            } finally {
+                isBuying = false
+            }
+        }
+    }
+
+    private suspend fun confirmPayment(
+        offer: DeepDiveOffer,
+        userId: String,
+        fresh: List<PlayPurchase>,
+        otherwise: OfferNotice
+    ) {
+        showOffer(offer.copy(step = OfferStep.Confirming, notice = null))
+        val delivery = checkout.deliver(userId, fresh)
+        keepPurchaseWaiting(delivery.open)
+        sayPaid(delivery.paid - offer.ticker)
+        val next = checkout.after(offer.ticker, delivery) {
+            offer.copy(notice = if (delivery.otherCode) OfferNotice.OtherCode else otherwise)
+        }
+        if (next == null) startPaidDeepDive(offer.ticker) else showOffer(next)
+    }
+
+    /**
+     * A payment this phone started may have come in while the app was closed, or could not be confirmed: hands it to
+     * the server. Does nothing on a phone that never opened the payment window.
+     */
+    private fun deliverWaitingPurchases() {
+        if (isBuying || state.tokens == null || !purchasePrefs.getBoolean(KEY_PURCHASE_WAITING, false)) return
+        viewModelScope.launch {
+            // Google or the server cannot be reached: tried again the next time the app opens.
+            val delivery = runCatchingNonCancellation { checkout.deliver(userId()) }.getOrNull() ?: return@launch
+            keepPurchaseWaiting(delivery.open || isBuying)
+            val offered = state.deepDiveOffer?.ticker
+            if (offered != null && offered in delivery.paid) startPaidDeepDive(offered)
+            sayPaid(delivery.paid - setOfNotNull(offered))
+        }
+    }
+
+    /** Builds what was just paid when its entry is on screen; otherwise says so, with Start. */
+    private fun startPaidDeepDive(ticker: String) {
+        val top = navigator.tabTop.destination as? Destination.DeepDiveRunning
+        if (state.isDeepDiveRunning || top?.ticker?.equals(ticker, ignoreCase = true) != true) {
+            if (state.deepDiveOffer?.ticker == ticker) publish(state.copy(deepDiveOffer = null))
+            sayPaid(setOf(ticker))
+            return
+        }
+        selectTicker(ticker)
+        runDeepDive(justPaid = true)
+    }
+
+    private fun sayPaid(tickers: Set<String>) {
+        val ticker = tickers.firstOrNull() ?: return
+        val message = AppMessages.deepDivePaid(ticker)
+        publish(state.copy(message = message, messageAction = MessageAction.StartDeepDive(message, ticker)))
+    }
+
+    /** Shows [offer], unless its entry has moved on to something else meanwhile. */
+    private fun showOffer(offer: DeepDiveOffer) {
+        if (state.deepDiveOffer?.ticker == offer.ticker) publish(state.copy(deepDiveOffer = offer))
+    }
+
+    private fun keepPurchaseWaiting(waiting: Boolean) {
+        purchasePrefs.edit().putBoolean(KEY_PURCHASE_WAITING, waiting).apply()
+    }
+
+    /** This phone's ID at Thesis: a purchase carries it. */
+    private suspend fun userId(): String {
+        state.userProfile?.let { return it.userId }
+        runAuthorizedWithRefresh {
+            publish(state.copy(userProfile = client.getUserProfile(state.apiBaseUrl, requireTokens().accessToken)))
+        }?.let { throw it }
+        return checkNotNull(state.userProfile).userId
     }
 
     // Picks up polling a Deep Dive that was still running when the screen or app closed.
@@ -1829,6 +2003,7 @@ class MainViewModel(
 
     /** The app comes on screen, or leaves it: with Today in front, that starts or ends a visit to Today. */
     fun onAppShown() {
+        deliverWaitingPurchases()
         if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.come(Instant.now()) }
     }
 
@@ -2379,6 +2554,7 @@ class MainViewModel(
                 userProfile = null,
                 isDeepDiveRunning = false,
                 deepDiveBuildTicker = null,
+                deepDiveOffer = null,
                 isOpeningReport = false,
                 lastInboxVisitAtMs = 0L,
                 lastNamesVisitAtMs = 0L,
@@ -3114,6 +3290,7 @@ class MainViewModel(
     override fun onMessageAction(action: MessageAction) {
         when (action) {
             is MessageAction.OpenReport -> onOpenReport(action.reportId, action.ticker)
+            is MessageAction.StartDeepDive -> onRunDeepDive(action.ticker)
         }
     }
 
@@ -3408,6 +3585,8 @@ class MainViewModel(
         private const val RECENT_SEARCHES_MAX = 8
         /** Reports whose missing summary [refetchMissingSummaries] reads again per history refresh. */
         private const val SUMMARY_REFETCH_LIMIT = 10
+        private const val PURCHASE_PREFS = "thesis_deep_dive_purchase"
+        private const val KEY_PURCHASE_WAITING = "waiting"
         private const val DEEP_DIVE_RESUME_PREFS = "thesis_deep_dive_resume"
         private const val KEY_RESUME_JOB_ID = "job_id"
         private const val KEY_RESUME_TICKER = "ticker"

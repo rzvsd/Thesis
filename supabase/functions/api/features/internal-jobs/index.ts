@@ -43,7 +43,7 @@ export const feature: FeatureModule = {
       path: "/internal/jobs/:id/complete",
       auth: "internal",
       handler: async ({ req, params }: RouteContext) => {
-        const body = await readJson<{ report?: unknown; llm_usage?: unknown }>(req);
+        const body = await readJson<{ report?: unknown; llm_usage?: unknown; test_data?: unknown }>(req);
         return completeJob(jobsDeps(), { jobId: params.id, body, requestId: requestIdOf(req) });
       },
     },

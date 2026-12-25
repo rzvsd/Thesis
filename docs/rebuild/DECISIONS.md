@@ -226,7 +226,15 @@ Razvan's words: "price = 9.99 per deep dive of company (not per year)". **Built,
   purchase (our reading of "per deep dive"; easy to change in `createDeepDiveJob`).
 - **A failed Deep Dive gives the payment back** to use again. Nobody is asked to pay for a company that cannot be built.
 - **Free example:** Apple. `DEEP_DIVE_FREE_TICKERS` changes the list.
-- **Not built yet:** the buy button in the app, and refunds made in Google Play (`state = 'refunded'` is ready for them).
+- **The app follows the server.** It shows no price and does not contact Google Play until `POST /jobs` answers 402
+  `payment_required`. Then the build's screen becomes the offer, with Google's own price on the button
+  (`ui/shell/DeepDiveCheckout.kt`, `data/PlayBilling.kt`). There is no second switch in the app.
+- **Nobody pays twice.** The app never consumes a purchase, the server does. One that is not confirmed yet is sent again
+  the next time the app opens, and its screen only offers "Check again".
+- **A new filing makes an old report old.** Before a stored report is handed out, the api compares its date with the newest
+  10-K, 10-Q, 20-F or 40-F at the SEC. A report made with test data (`test_data: true`) is never handed out again.
+- **Not built yet:** refunds made in Google Play (`state = 'refunded'` is ready for them). **Not tested yet:** a real
+  payment, which needs the product in the Play Console.
 
 ## D9 The new Today page (owner, 2026-12-22)
 

@@ -75,7 +75,7 @@ try {
         : config.aiCallsEnabled
         ? missingAiTexts(tracked.result, aiSections)
         : missingNumbers(tracked.result);
-      return { report: tracked.result, usage: tracked.usage, problem };
+      return { report: tracked.result, usage: tracked.usage, problem, testData: config.fixtureMode };
     } catch (err) {
       usage = runUsageFromError(err);
       throw err;

@@ -159,6 +159,13 @@ Deno.test("the run log of a run without AI shows no engine and no cost", () => {
   assertEquals(runLogMarkdown(log).includes("| Engine | no AI |"), true);
 });
 
+Deno.test("a run on test data says so when it hands in the report", async () => {
+  const { api, calls } = fakeApi(() => Response.json({ status: "ok" }));
+  await runClaimed(api, request, () => Promise.resolve({ report: {}, testData: true }), quiet);
+  await runClaimed(api, request, () => Promise.resolve({ report: {}, testData: false }), quiet);
+  assertEquals(calls.map((c) => c.body.test_data), [true, undefined]);
+});
+
 Deno.test("a rejected report posts fail", async () => {
   const { api, calls } = fakeApi((path) =>
     path.endsWith("/complete")

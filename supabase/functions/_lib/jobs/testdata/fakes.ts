@@ -299,6 +299,7 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
       buildTickers: ["*"],
     },
     background: (p) => pending.push(p),
+    newestReportFiledAt: () => Promise.resolve(undefined),
     sales: { priced: () => false, purchases: new FakePurchases(store) },
     ...overrides,
   };

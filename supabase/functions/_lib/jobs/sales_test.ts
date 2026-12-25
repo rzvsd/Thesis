@@ -22,7 +22,7 @@ function onSale() {
     const res = await createDeepDiveJob(t.deps, { userId, ticker, requestId: "r" });
     return { status: res.status, body: await res.json() };
   };
-  const finish = (jobId: string) =>
+  const finish = (jobId: string, extra: Record<string, unknown> = {}) =>
     completeJob(t.deps, {
       jobId,
       body: {
@@ -33,6 +33,7 @@ function onSale() {
           ticker: "MSFT",
           schema_version: "2.1",
         },
+        ...extra,
       },
       requestId: "r",
     });
@@ -80,6 +81,43 @@ Deno.test("on sale: one payment gives one Deep Dive, which opens again without p
   // A newer filing makes a new Deep Dive, with its own payment.
   t.store.coverage.set("MSFT", "2099-FY");
   assertEquals((await t.start("u1", "MSFT")).status, 402);
+});
+
+Deno.test("a report filed after the Deep Dive was made ends it, before ticker_coverage knows", async () => {
+  const t = onSale();
+  t.store.coverage.set("MSFT", "2026-Q1");
+  await t.pay("u1", "MSFT");
+  const job = await t.start("u1", "MSFT");
+  await t.finish(job.body.job_id);
+  const report = [...t.store.reports.values()][0];
+  report.fingerprint = "MSFT|2.1|2026-Q1";
+
+  // Filed before the Deep Dive was made: still the newest one.
+  t.deps.newestReportFiledAt = () => Promise.resolve("2026-11-01T21:00:00.000Z");
+  assertEquals((await t.start("u1", "MSFT")).body.job_id, job.body.job_id);
+
+  // Filed a day later: the paid one is no longer the newest, and the next buyer gets a new build, not the old copy.
+  t.clock.now = new Date("2026-11-28T12:00:00Z");
+  t.deps.newestReportFiledAt = () => Promise.resolve("2026-11-26T21:00:00.000Z");
+  assertEquals((await t.start("u1", "MSFT")).status, 402);
+  await t.pay("u2", "MSFT");
+  assertEquals((await t.start("u2", "MSFT")).status, 202);
+  assertEquals(t.runner.dispatched.length, 2);
+
+  // While it is free the same rule holds, but a company that may not be built keeps its older report.
+  t.deps.sales = { ...t.deps.sales, priced: () => false };
+  t.deps.config = { ...t.deps.config, buildTickers: ["AAPL"] };
+  assertEquals((await t.start("u3", "MSFT")).status, 200);
+});
+
+Deno.test("a report made on test data is never given to anybody else", async () => {
+  const t = onSale();
+  t.deps.sales = { ...t.deps.sales, priced: () => false };
+  const job = await t.start("u1", "MSFT");
+  assertEquals((await t.finish(job.body.job_id, { test_data: true })).status, 200);
+  assertEquals([...t.store.reports.values()][0].fingerprint, undefined);
+  assertEquals((await t.start("u2", "MSFT")).status, 202);
+  assertEquals(t.runner.dispatched.length, 2);
 });
 
 Deno.test("on sale: a Deep Dive that fails gives the payment back", async () => {

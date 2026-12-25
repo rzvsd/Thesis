@@ -1,0 +1,158 @@
+package com.thesis.mobile.ui.shell
+
+import com.thesis.mobile.network.ProductApiException
+import java.io.IOException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/*
+ * Buying one Deep Dive (docs/rebuild/DECISIONS.md D9). The server decides whether Deep Dives cost anything: while sales
+ * are off `POST /jobs` never answers 402 `payment_required`, so none of this runs and the app shows no price. The phone
+ * only shows Google's payment window and hands the purchase to the server, which asks Google, stores it and consumes it.
+ */
+
+/** The server's answer to a build that has to be paid for first. */
+const val PAYMENT_REQUIRED = "payment_required"
+
+/** Where the offer on a `DeepDiveRunning(ticker)` entry stands. */
+enum class OfferStep {
+    /** Asking Google Play for the price, or whether an earlier payment is waiting. */
+    Loading,
+    ForSale,
+    /** Google's payment window is open. */
+    Paying,
+    /** Paid; the server is asking Google. */
+    Confirming,
+    /** Google has not received the money yet (cash, bank transfer). */
+    Pending,
+    /** Paid, but the server could not confirm it yet. Nobody is asked to pay again from here. */
+    Unconfirmed,
+    /** Google Play gave no price. */
+    Unavailable;
+
+    /** A payment was started and its end is not known. */
+    val isPaymentOpen: Boolean get() = this == Pending || this == Unconfirmed
+}
+
+/** The offer to buy [ticker]'s Deep Dive. [price] is Google's own text ("€9.99"), never made in the app. */
+data class DeepDiveOffer(
+    val ticker: String,
+    val step: OfferStep = OfferStep.Loading,
+    val price: String? = null,
+    val notice: OfferNotice? = null
+)
+
+/** Why the last try did not end in a Deep Dive. */
+enum class OfferNotice { Offline, NoGooglePlay, PaymentFailed, EarlierPaymentOpen, OtherCode }
+
+/** A purchase Google Play lists on this phone: not yet handed out by the server. */
+data class PlayPurchase(val token: String, val userId: String?, val ticker: String?, val paid: Boolean)
+
+/** Google Play could not answer. */
+class PlayStoreException(val notice: OfferNotice) : Exception(notice.name)
+
+/** What the app asks Google Play (`PlayBilling`; a fake in tests). Every call may throw [PlayStoreException]. */
+interface PlayPurchases {
+    suspend fun price(): String
+    suspend fun owned(): List<PlayPurchase>
+}
+
+/** `POST /v1/purchases/deep-dive`: true when paid, false while Google waits for the money. */
+fun interface PurchaseRecorder {
+    suspend fun record(ticker: String, token: String): Boolean
+}
+
+/** What handing the phone's purchases to the server gave. */
+data class Delivery(
+    val paid: Set<String> = emptySet(),
+    val pending: Set<String> = emptySet(),
+    /** Paid on this phone, but the server could not confirm it now. */
+    val unconfirmed: Set<String> = emptySet(),
+    /** A purchase made with another recovery code. */
+    val otherCode: Boolean = false
+) {
+    /** Something has to be looked at again later. */
+    val open: Boolean get() = pending.isNotEmpty() || unconfirmed.isNotEmpty()
+}
+
+class DeepDiveCheckout(
+    private val play: PlayPurchases,
+    private val server: PurchaseRecorder,
+    private val pause: suspend (Long) -> Unit = { delay(it) }
+) {
+    private val oneAtATime = Mutex()
+
+    /**
+     * Hands every purchase Google still lists to the server. Safe to repeat: the server knows a purchase it has seen,
+     * and Google stops listing it once the server has consumed it. [fresh] are the purchases a payment just gave,
+     * which Google may not list yet.
+     */
+    suspend fun deliver(userId: String, fresh: List<PlayPurchase> = emptyList()): Delivery = oneAtATime.withLock {
+        val listed = try {
+            play.owned()
+        } catch (error: PlayStoreException) {
+            if (fresh.isEmpty()) throw error
+            emptyList()
+        }
+        // Google's list is the newer word on a purchase that is in both.
+        (listed + fresh).distinctBy { it.token }.fold(Delivery()) { sum, purchase ->
+            val ticker = purchase.ticker
+            when {
+                ticker == null || purchase.userId != userId -> sum.copy(otherCode = true)
+                !purchase.paid -> sum.copy(pending = sum.pending + ticker)
+                else -> when (record(ticker, purchase.token)) {
+                    Answer.Paid -> sum.copy(paid = sum.paid + ticker)
+                    Answer.Pending -> sum.copy(pending = sum.pending + ticker)
+                    Answer.Unconfirmed -> sum.copy(unconfirmed = sum.unconfirmed + ticker)
+                    Answer.OtherCode -> sum.copy(otherCode = true)
+                    // Google took it back (refunded or canceled).
+                    Answer.Void -> sum
+                }
+            }
+        }
+    }
+
+    /** The offer for [ticker]: null when it turns out to be paid already, so the build can start. */
+    suspend fun open(ticker: String, userId: String): DeepDiveOffer? {
+        val offer = DeepDiveOffer(ticker)
+        return try {
+            after(ticker, deliver(userId)) { offer.copy(step = OfferStep.ForSale, price = play.price()) }
+        } catch (error: PlayStoreException) {
+            offer.copy(step = OfferStep.Unavailable, notice = error.notice)
+        }
+    }
+
+    /** What [ticker]'s offer becomes after [delivery]; [otherwise] when nothing on this phone is for it. */
+    suspend fun after(ticker: String, delivery: Delivery, otherwise: suspend () -> DeepDiveOffer): DeepDiveOffer? = when (ticker) {
+        in delivery.paid -> null
+        in delivery.unconfirmed -> DeepDiveOffer(ticker, OfferStep.Unconfirmed)
+        in delivery.pending -> DeepDiveOffer(ticker, OfferStep.Pending)
+        else -> otherwise()
+    }
+
+    private enum class Answer { Paid, Pending, Unconfirmed, OtherCode, Void }
+
+    private suspend fun record(ticker: String, token: String): Answer {
+        var tries = 0
+        while (true) {
+            try {
+                return if (server.record(ticker, token)) Answer.Paid else Answer.Pending
+            } catch (error: ProductApiException) {
+                when (error.errorCode) {
+                    "purchase_not_valid" -> return Answer.Void
+                    "purchase_mismatch" -> return Answer.OtherCode
+                }
+            } catch (_: IOException) {
+                // No connection: the purchase stays on the phone and is sent again.
+            }
+            if (++tries == TRIES) return Answer.Unconfirmed
+            pause(RETRY_MS * tries)
+        }
+    }
+
+    private companion object {
+        const val TRIES = 3
+        const val RETRY_MS = 1_500L
+    }
+}
