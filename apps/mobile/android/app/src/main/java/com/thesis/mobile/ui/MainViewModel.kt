@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import androidx.biometric.BiometricManager
@@ -77,6 +78,7 @@ import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
 import com.thesis.mobile.ui.shell.pulseEntryNeedsLoad
+import com.thesis.mobile.ui.theme.GlobeTokens
 import com.thesis.mobile.ui.today.TodayGuess
 import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayRecord
@@ -2122,6 +2124,7 @@ class MainViewModel(
                 "complete" -> {
                     val reportId = status.reportId
                     if (!reportId.isNullOrBlank()) {
+                        val readyAt = SystemClock.elapsedRealtime()
                         if (!endDeepDiveJob(jobId)) return
                         val report = client.getDeepDiveReport(
                             state.apiBaseUrl,
@@ -2133,6 +2136,10 @@ class MainViewModel(
                         }.getOrNull()
                         cacheStore.cacheDeepDive(report, notePinned = !note?.content.isNullOrBlank())
                         cacheReportExtras(report, note)
+                        // Someone who watches the build sees the globe become the seal before the report opens.
+                        if (navigator.tabTop.destination is Destination.DeepDiveRunning) {
+                            delay(GlobeTokens.SEAL_SHOWN - (SystemClock.elapsedRealtime() - readyAt))
+                        }
                         // The running entry becomes the report (4.5), wherever it is on the stacks. When the user
                         // backed out of it (5.14), the snackbar offers Open instead.
                         val built = report.ticker?.trim()?.uppercase()

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The seal in one colour, for Android's themed icons: its two rims, a pale ring for the engraving, and the T. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,24A30,30 0 1 1 54,84A30,30 0 1 1 54,24Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M54,28.4A25.6,25.6 0 1 1 54,79.6A25.6,25.6 0 1 1 54,28.4Z"
+        android:strokeWidth="2.2"
+        android:strokeAlpha="0.55"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M54,32.8A21.2,21.2 0 1 1 54,75.2A21.2,21.2 0 1 1 54,32.8Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M52.13,44.20L55.84,44.20L55.84,64.37L58.48,65.21L58.48,65.81L49.49,65.81L49.49,65.21L52.13,64.37ZM62.77,44.84L45.10,44.84L46.87,44.47L44.11,49.94L43.38,49.79L44.18,42.19L44.54,42.19L47.08,43.66L45.47,43.35L62.39,43.35L60.92,43.66L63.46,42.19L63.82,42.19L64.62,49.79L63.89,49.94L61.13,44.47Z" />
+</vector>
