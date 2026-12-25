@@ -37,8 +37,9 @@ jobs:
             exit 1
           fi
           # Google Play needs a higher number for every upload. The run number only goes up.
-          echo "ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
-          echo "ANDROID_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          # Gradle reads ORG_GRADLE_PROJECT_x as the project property x.
+          echo "ORG_GRADLE_PROJECT_ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_ANDROID_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
