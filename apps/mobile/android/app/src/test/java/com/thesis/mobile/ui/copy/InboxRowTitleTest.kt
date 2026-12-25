@@ -31,8 +31,8 @@ class InboxRowTitleTest {
 
     @Test
     fun `the server's fixed titles read in the app's words, every other title as it comes`() {
-        assertEquals("The thesis changed: AAPL", InboxCopy.title("Contrarian alert: AAPL"))
-        assertEquals("The thesis changed", InboxCopy.rowTitle("Contrarian alert: AAPL", "AAPL"))
+        assertEquals("Price against the story: AAPL", InboxCopy.title("Contrarian alert: AAPL"))
+        assertEquals("Price against the story", InboxCopy.rowTitle("Contrarian alert: AAPL", "AAPL"))
         assertEquals("Results day: BRK.B", InboxCopy.title("Earnings War Room: BRK.B"))
         assertEquals("Results coming up", InboxCopy.rowTitle("Earnings preview: MSFT", "MSFT"))
         assertEquals("NVDA: warning line crossed", InboxCopy.title("NVDA kill switch fired"))

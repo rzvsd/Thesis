@@ -50,7 +50,7 @@ object AccountCopy {
 
     const val ONBOARDING_THESIS_EYEBROW = "The idea"
     const val ONBOARDING_THESIS_TITLE = "What is a thesis?"
-    const val ONBOARDING_THESIS_LEDE = Words.THESIS_EXPLAINED + " To do that, it reads the company\u2019s own reports."
+    const val ONBOARDING_THESIS_LEDE = Words.THESIS_EXPLAINED + " It does that in a Deep Dive, after reading the company\u2019s own reports."
 
     /**
      * One row of the thesis page's sample list (5.2: "two TickerRows from a fixture"). [state] is the server's word;
@@ -110,7 +110,7 @@ object AccountCopy {
     const val CODE_NOT_BACKED_UP = "Not in this phone\u2019s backup. Write it down to keep your companies and notes"
     const val CODE_CARD_TITLE = "Recovery code"
     const val CODE_CARD_BODY = "Write it down and keep it safe. It brings your companies and notes back on a new phone. " +
-        "Anyone who has it can read them, and we can\u2019t send it to you again."
+        "Anyone who has it can read, change and delete them, and we can\u2019t send it to you again."
     const val CODE_COPY = "Copy the code"
     const val CODE_COPIED = "Copied"
     const val CODE_USE = "Use a code from another phone"
@@ -143,7 +143,7 @@ object AccountCopy {
 
     const val SECTION_NOTIFICATIONS = "Notifications"
     const val NOTIFICATIONS_MASTER = "Allow notifications"
-    const val NOTIFICATIONS_MASTER_SUB = "News about your companies, their results and the morning markets"
+    const val NOTIFICATIONS_MASTER_SUB = "News about your companies, and a summary each week"
     const val NOTIFICATIONS_OFF_SUB = "Works only when notifications are on"
     const val SYSTEM_NOTIFICATIONS = "Notification settings of your phone"
     const val SYSTEM_NOTIFICATIONS_SUB = "Sound, badges and the lock screen"
@@ -183,6 +183,7 @@ object AccountCopy {
     // ---- Kinds of alerts: one name each, on Alerts and in Settings
 
     const val FAMILY_THESIS_CHANGED = "The thesis changed"
+    const val FAMILY_PRICE = "Price against the story"
     const val FAMILY_WARNING_LINE = "Warning line crossed"
     const val FAMILY_RESULTS_SOON = "Results coming up"
     const val FAMILY_THIS_MORNING = "Your companies this morning"
@@ -191,7 +192,8 @@ object AccountCopy {
     /** The name of a kind of alert (the API's type key). */
     fun notificationFamily(type: String): String = when (type) {
         "earnings_preview" -> FAMILY_RESULTS_SOON
-        "contrarian_alert", "thesis_drift" -> FAMILY_THESIS_CHANGED
+        "contrarian_alert" -> FAMILY_PRICE
+        "thesis_drift" -> FAMILY_THESIS_CHANGED
         "kill_switch" -> FAMILY_WARNING_LINE
         "freshness_decay" -> "Deep Dive out of date"
         "morning_exception_briefing" -> FAMILY_THIS_MORNING
@@ -204,12 +206,19 @@ object AccountCopy {
         else -> type.replace('_', ' ').trim().lowercase().replaceFirstChar { it.titlecase() }
     }
 
+    /**
+     * Kinds the server lists but sends to nobody today, so their switches are not shown: the first two go to the old Free
+     * plan, which has no members since the app became free (`_lib/store/access.ts`), and the daily job hands the third no
+     * events. Take a kind out of here when the server sends it.
+     */
+    val NOT_SENT: Set<String> = setOf("market_pulse_ready", "earnings_preview", "cross_name_propagation")
+
     /** What the switch of a kind of alert sends, in one line; null for a kind this version does not know. */
     fun notificationFamilyHow(type: String): String? = when (type) {
         "earnings_preview" -> "The day before a company you follow shows its results"
-        "contrarian_alert" -> "When the share price moves a lot against what your Deep Dive found"
-        "kill_switch" -> "When something your Deep Dive warned about happens"
-        "freshness_decay" -> "When a Deep Dive gets old or a lot has happened since"
+        "contrarian_alert" -> "When the share price moves 5% or more against what your Deep Dive found"
+        "kill_switch" -> "When the thesis turns Weaker or Unclear, or the price crosses a line set in your Deep Dive"
+        "freshness_decay" -> "When a Deep Dive is missing, over 45 days old, or a lot has happened since"
         "morning_exception_briefing" -> "Which of your companies needs a look today"
         "earnings_war_room" -> "When the page for a company\u2019s results day opens or changes"
         "filing_change" -> "When a company you follow publishes a report or company news"

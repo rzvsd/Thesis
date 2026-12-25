@@ -233,8 +233,9 @@ fun CompareNamesScreen(
                             }
                         },
                     )
+                    Spacer(Modifier.height(ThesisSpace.s))
+                    Text(ResearchCopy.MEDIAN_MEANS, style = ThesisType.caption, color = p.muted)
                     if (model.rows.any { Fmt.NOT_DISCLOSED in it.values }) {
-                        Spacer(Modifier.height(ThesisSpace.s))
                         Text(ResearchCopy.NOT_REPORTED_MEANS, style = ThesisType.caption, color = p.muted)
                     }
                     if (leftOut.isNotEmpty()) {

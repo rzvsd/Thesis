@@ -138,7 +138,7 @@ class MacroStressModelTest {
     fun `the readout's change names the window's first reading as its basis`() {
         val history = listOf(snap("2025-11-10", 38.0), snap("2025-11-24", 46.0))
         assertEquals(MacroStressModels.nb("10 Nov"), build(history).windowStartText)
-        assertEquals("+8 pts since 10 Nov", MacroStressCopy.changeSinceStart(Fmt.pts(8.0), "10 Nov"))
+        assertEquals("+8 points since 10 Nov", MacroStressCopy.changeSinceStart(Fmt.pts(8.0), "10 Nov"))
         // One reading: no change, so no basis.
         assertNull(build(listOf(snap("2025-11-24", 46.0))).windowStartText)
     }
@@ -180,10 +180,10 @@ class MacroStressModelTest {
         val treasury = m.factors.first { it.key == "TREASURY_DAILY_10Y" }
         assertEquals(30.0, treasury.change!!, 1e-9)
         assertEquals(Tone.Unfavourable, treasury.changeTone)
-        assertEquals("+30 pts", treasury.changeText)
+        assertEquals("+30 points", treasury.changeText)
         assertEquals("The interest the US government pays to borrow for ten years.", treasury.means)
         assertTrue(treasury.spoken.startsWith("Treasury 10-year yield. The interest the US government pays to borrow for ten years. 85 of 100"))
-        assertTrue(treasury.spoken.endsWith("+30 pts since ${MacroStressModels.nb("Fri 21 Nov")}"))
+        assertTrue(treasury.spoken.endsWith("+30 points since ${MacroStressModels.nb("Fri 21 Nov")}"))
         assertEquals(MacroStressCopy.changeSince(MacroStressModels.nb("Fri 21 Nov")), m.factorDeck)
     }
 

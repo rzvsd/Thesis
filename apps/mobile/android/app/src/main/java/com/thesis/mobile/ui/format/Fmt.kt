@@ -252,12 +252,12 @@ class Fmt(
             return signOf(x, 1, plus = true) + digits(abs(x), 1) + " points"
         }
 
-        /** Score changes only (macro stress, monitor score): "+6 pts", "−1 pt", "0 pts". */
+        /** Score changes only (macro stress, monitor score): "+6 points", "−1 point", "0 points". */
         fun pts(v: Double?, missing: Missing = Missing.NotDisclosed): String {
             absent(v, missing)?.let { return it }
             val x = v!!
             val n = abs(x).roundToLong()
-            return signOf(x, 0, plus = true) + digits(n.toDouble(), 0) + if (n == 1L) " pt" else " pts"
+            return signOf(x, 0, plus = true) + digits(n.toDouble(), 0) + if (n == 1L) " point" else " points"
         }
 
         /** Valuation multiple: "28.4×". */

@@ -184,7 +184,7 @@ fun SettingsScreen(
                         sub = AccountCopy.NOTIFICATIONS_MASTER_SUB,
                     )
                 }
-                notificationPreferences.forEach { preference ->
+                notificationPreferences.filterNot { it.type in AccountCopy.NOT_SENT }.forEach { preference ->
                     row {
                         val quiet = preference.quietUntil?.let { quietUntilLabel(it, fmt, now = clock.instant(), zone = clock.zone) }
                         ToggleRow(

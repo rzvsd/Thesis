@@ -90,10 +90,10 @@ object ChartFixtures {
     )
 
     val scenario = listOf(
-        RankedBar("MSFT", -4.0, "−4 pts", "Cloud growth slows with enterprise budgets", tone = Tone.Unfavourable),
-        RankedBar("AAPL", 6.0, "+6 pts", "Services margin holds when hardware volumes fall", tone = Tone.Favourable),
-        RankedBar("NVDA", -11.0, "−11 pts", "Data-centre orders are the most rate-sensitive line", tone = Tone.Unfavourable),
-        RankedBar("KO", 2.0, "+2 pts", "Pricing power offsets volume", tone = Tone.Favourable),
+        RankedBar("MSFT", -4.0, "−4 points", "Cloud growth slows with enterprise budgets", tone = Tone.Unfavourable),
+        RankedBar("AAPL", 6.0, "+6 points", "Services margin holds when hardware volumes fall", tone = Tone.Favourable),
+        RankedBar("NVDA", -11.0, "−11 points", "Data-centre orders are the most rate-sensitive line", tone = Tone.Unfavourable),
+        RankedBar("KO", 2.0, "+2 points", "Pricing power offsets volume", tone = Tone.Favourable),
         RankedBar("NEWCO", null, Fmt.NOT_COMPUTED, "No report to stress yet"),
     )
 

@@ -44,7 +44,8 @@ class AccountRulesTest {
         assertEquals("Results day", AccountCopy.notificationFamily("earnings_war_room"))
         assertEquals("New report", AccountCopy.notificationFamily("filing_change"))
         assertEquals("Related companies", AccountCopy.notificationFamily("cross_name_propagation"))
-        assertEquals("The thesis changed", AccountCopy.notificationFamily("contrarian_alert"))
+        assertEquals("Price against the story", AccountCopy.notificationFamily("contrarian_alert"))
+        assertEquals("The thesis changed", AccountCopy.notificationFamily("thesis_drift"))
         assertEquals("Warning line crossed", AccountCopy.notificationFamily("kill_switch"))
         assertEquals("Morning markets", AccountCopy.notificationFamily("market_pulse_ready"))
         assertEquals("Your week", AccountCopy.notificationFamily("weekly_digest"))
@@ -57,6 +58,9 @@ class AccountRulesTest {
         )
         assertEquals(types.size, types.map(AccountCopy::notificationFamily).distinct().size)
         assertTrue(types.all { AccountCopy.notificationFamilyHow(it) != null })
+        // Switches of kinds the server sends to nobody are not offered.
+        assertEquals(setOf("market_pulse_ready", "earnings_preview", "cross_name_propagation"), AccountCopy.NOT_SENT)
+        assertTrue(types.containsAll(AccountCopy.NOT_SENT))
     }
 
     @Test

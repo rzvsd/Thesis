@@ -12,3 +12,4 @@ ui/copy/DeepDiveCopy.kt:/"yoy" -> basisOnYear/ copy-old-word
 ui/copy/InboxCopy.kt:/"Earnings War Room" to/ copy-old-word
 ui/copy/InboxCopy.kt:/"Weekly digest" to/ copy-old-word
 ui/copy/InboxCopy.kt:/kill switch fired/ copy-old-word
+ui/copy/DeepDiveCopy.kt:/Regex("\\brevenues? (?:growth/ copy-old-word

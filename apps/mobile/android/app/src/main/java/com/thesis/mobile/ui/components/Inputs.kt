@@ -376,7 +376,7 @@ fun SuggestionList(
                     )
                     if (s.inYourNames) {
                         Spacer(Modifier.width(ThesisSpace.s))
-                        Text("In your names", style = ThesisType.caption, color = p.muted)
+                        Text("You follow it", style = ThesisType.caption, color = p.muted)
                     }
                 }
             }

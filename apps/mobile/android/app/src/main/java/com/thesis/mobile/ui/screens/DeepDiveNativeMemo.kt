@@ -422,6 +422,11 @@ internal fun DeltaBasis.label(): String = when (this) {
     DeltaBasis.Quarter -> DeepDiveCopy.basisQuarter
 }
 
+/** A change that shows as 0.0 is no change to a reader. */
+internal const val MOVED_POINTS = 0.05
+
+private fun FilingMetricDeltaView.moved(): Boolean = abs(deltaPct ?: 0.0) >= MOVED_POINTS
+
 /**
  * The filing chapter's headline, generated from the data: the first preferred line that moved, "Sales up 8.2%
  * in fiscal 2025" style ("Operating margin up 3.0 points in a year"); the static title when nothing moved.
@@ -429,8 +434,8 @@ internal fun DeltaBasis.label(): String = when (this) {
 internal fun filingHeadline(deltas: List<FilingMetricDeltaView>): String {
     val table = deltaTables(deltas).firstOrNull() ?: return DeepDiveCopy.filingTitle
     val line = heroOrder.firstNotNullOfOrNull { name ->
-        table.rows.firstOrNull { it.label.equals(name, ignoreCase = true) && (it.deltaPct ?: 0.0) != 0.0 }
-    } ?: table.rows.firstOrNull { (it.deltaPct ?: 0.0) != 0.0 } ?: return DeepDiveCopy.filingTitle
+        table.rows.firstOrNull { it.label.equals(name, ignoreCase = true) && it.moved() }
+    } ?: table.rows.firstOrNull { it.moved() } ?: return DeepDiveCopy.filingTitle
     val change = ClassicFormat.change(line) ?: return DeepDiveCopy.filingTitle
     val basis = when (table.basis) {
         DeltaBasis.Fiscal -> ClassicFormat.periodWords(line.currentPeriod)?.let(DeepDiveCopy::basisInPeriod)

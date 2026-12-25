@@ -254,7 +254,7 @@ internal fun CompanyFilingsSection(filings: List<CompanyFilingView>, zone: ZoneI
         shown.forEachIndexed { i, filing ->
             ActionRow(
                 icon = null,
-                title = filing.title,
+                title = CompanyCopy.filingTitle(filing.title),
                 caption = day(filing),
                 external = true,
                 // A phone without a browser has nothing to open it with; the row then does nothing.

@@ -50,7 +50,7 @@ object Words {
             "intact" -> "Holds up"
             "improved", "improving", "strengthening" -> "Stronger"
             "weakened", "weakening", "drifting", "drift" -> "Weaker"
-            "watch" -> "Watch"
+            "watch" -> "Needs a look"
             "unresolved" -> "Unclear"
             "at_risk" -> "At risk"
             "broken" -> "Broken"
@@ -63,7 +63,7 @@ object Words {
         "Holds up" -> "The latest numbers still support the story."
         "Stronger" -> "The latest numbers support the story better than before."
         "Weaker" -> "The latest numbers support the story less than before."
-        "Unclear" -> "The numbers are too old or do not agree with each other."
+        "Unclear" -> "The Deep Dive is more than 14 days old, has too little to go on, or its facts do not agree."
         else -> null
     }
 

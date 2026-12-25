@@ -169,7 +169,7 @@ class NameModelTest {
             year(2025, 416.2e9, 31.3, null, 98.7e9, 55.4e9, 14_840_000_000.0, gross = 46.9, net = 112.0e9),
         )
         val lines = filingsTsv(filingsFigures(rows)!!).split("\n").map { it.split("\t") }
-        assertEquals(listOf("Metric", "FY2026", "FY2025"), lines[0])
+        assertEquals(listOf("Number", "FY2026", "FY2025"), lines[0])
         assertEquals(listOf("Sales (USD bn)", "431.50", "416.20"), lines[1])
         assertEquals(listOf("Operating margin (%)", "32.0", "31.3"), lines[3])
         // A value the filing did not give is an empty cell; a negative is an ASCII minus with no grouping.
@@ -212,7 +212,7 @@ class NameModelTest {
         assertEquals(listOf("FY2026", "FY2025", "FY2024", "FY2023"), table.columns.map { it.period })
         assertTrue(table.columns.first().subject)
         assertEquals(1, table.columns.count { it.subject })
-        assertTrue(table.toTsv().startsWith("Metric\tFY2026"))
+        assertTrue(table.toTsv().startsWith("Number\tFY2026"))
     }
 
     @Test

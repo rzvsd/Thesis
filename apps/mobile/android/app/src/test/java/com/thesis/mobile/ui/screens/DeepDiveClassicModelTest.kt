@@ -128,6 +128,8 @@ class DeepDiveClassicModelTest {
         assertEquals("FY2024", tables[0].referencePeriod)
         assertEquals("Sales up 6.4% in fiscal 2025", filingHeadline(structured.filingRead!!.metricDeltas))
         assertEquals(DeepDiveCopy.filingTitle, filingHeadline(emptyList()))
+        // A move that shows as 0.0 is no move.
+        assertEquals(DeepDiveCopy.filingTitle, filingHeadline(structured.filingRead!!.metricDeltas.map { it.copy(deltaPct = 0.04) }))
         val model = deltaTableModel(tables[0], "10-K")
         assertEquals(2, model.columns.size)
         assertTrue(model.columns[1].subject)
@@ -548,7 +550,8 @@ class DeepDiveClassicModelTest {
     fun serverLabelsReadInEverydayWords() {
         assertEquals("Sales", DeepDiveCopy.metricLabel("Revenue"))
         assertEquals("Profit", DeepDiveCopy.metricLabel("Net income"))
-        assertEquals("Sales in a year", DeepDiveCopy.metricLabel("Revenue YoY"))
+        assertEquals("Sales growth in a year", DeepDiveCopy.metricLabel("Revenue YoY"))
+        assertEquals("Profit margin", DeepDiveCopy.metricLabel("Net margin"))
         assertEquals("Free cash flow margin", DeepDiveCopy.metricLabel("FCF margin"))
         assertEquals("ROIC", DeepDiveCopy.metricLabel("ROIC"))
         assertEquals(

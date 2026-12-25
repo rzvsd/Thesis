@@ -39,7 +39,7 @@ object InboxCopy {
     }
 
     private val SERVER_TITLES: Map<String, String> = mapOf(
-        "Contrarian alert" to AccountCopy.FAMILY_THESIS_CHANGED,
+        "Contrarian alert" to AccountCopy.FAMILY_PRICE,
         "Earnings War Room" to Words.RESULTS_DAY,
         "Earnings preview" to AccountCopy.FAMILY_RESULTS_SOON,
         "Cross-name alert" to AccountCopy.FAMILY_RELATED,
@@ -139,7 +139,7 @@ object InboxCopy {
     // ---- States
 
     const val EMPTY = "No alerts yet."
-    const val EMPTY_HOW = "This page tells you when a company you follow publishes a report, when its results are near and when its thesis changes."
+    const val EMPTY_HOW = "This page tells you when a company you follow publishes a report and when its thesis changes."
 
     /** Every alert in the ledger is quiet: the footer below offers them. */
     const val ALL_QUIET = "All your alerts are quiet for now."
@@ -150,7 +150,7 @@ object InboxCopy {
 
     /** Name's "See alerts" opened Alerts on one ticker that has none (they may have been cleared since). */
     fun noAlertsFor(ticker: String): String = "No alerts for $ticker."
-    const val NO_ALERTS_FOR_HOW = "You see an alert here when it publishes a report or when its results are near."
+    const val NO_ALERTS_FOR_HOW = "You see an alert here when it publishes a report."
 
     /** The ticker chip's spoken label: the chip shows the ticker with a close mark. */
     fun removeTickerFilter(ticker: String): String = "$ticker alerts only. Remove filter"
@@ -196,8 +196,8 @@ object MacroStressCopy {
     const val INFO = "What the score measures"
 
     /** Under the score: what it is, which way it goes, and that it is not about the person's companies. */
-    const val SCORE_LINE = "How tense the economy and the markets are, from official numbers. Higher means more " +
-        "pressure. It is about the whole market, not about your companies."
+    const val SCORE_LINE = "How much pressure interest rates, prices, jobs, growth and oil put on the US economy. " +
+        "Higher means more pressure. It is not about your companies."
 
     /** The range segments (7D · 14D · 30D · 90D). */
     val RANGES: List<String> = listOf("7D", "14D", "30D", "90D")
@@ -233,14 +233,14 @@ object MacroStressCopy {
     const val SERIES = TITLE
     const val TABLE_DATE = "Date"
     const val TABLE_SCORE = "Score"
-    const val TABLE_CHANGE = "Change, pts"
+    const val TABLE_CHANGE = "Change, points"
     /** "Copy scores as table" headers: the unit in the label, as the compare tables copy theirs. */
     const val TSV_SCORE = "Score (0 to 100)"
-    const val TSV_CHANGE = "Change (pts)"
+    const val TSV_CHANGE = "Change (points)"
     const val COPY_TABLE = "Copy scores as table"
     const val COPIED = "Scores copied"
 
-    /** The readout's change, from the window's first reading: "+22 pts since 30 Oct". */
+    /** The readout's change, from the window's first reading: "+22 points since 30 Oct". */
     fun changeSinceStart(change: String, startDate: String): String = "$change since $startDate"
 
     // ---- Factors
@@ -263,11 +263,12 @@ object MacroStressCopy {
     const val PRESSURE_MEDIUM = "normal pressure"
     const val PRESSURE_LOW = "low pressure"
 
-    /** Spoken factor row: "Treasury 10-year yield. The interest the … 85 of 100, high pressure, +30 pts since Sun 23 Nov". */
+    /** Spoken factor row: "Treasury 10-year yield. The interest the … 85 of 100, high pressure, +30 points since Sun 23 Nov". */
     fun factorSpoken(label: String, score: String, pressure: String?, change: String?, means: String? = null): String =
         listOfNotNull(if (means == null) label else "$label. $means $score $OF_100", "$score $OF_100".takeIf { means == null }, pressure, change)
             .joinToString(", ")
 
+    const val MISSING_TAG = "Left out"
     const val MISSING_TITLE = "Not counted this time"
 
     /** Why an input is missing, from the server's reason code ("stale_period"). */
@@ -294,7 +295,7 @@ object MacroStressCopy {
     fun inputMeans(registryId: String): String? = when (registryId.trim().uppercase()) {
         "TREASURY_DAILY_10Y" -> "The interest the US government pays to borrow for ten years."
         "TREASURY_DAILY_2Y" -> "The interest the US government pays to borrow for two years."
-        "BLS_CPI_U_ALL_ITEMS" -> "What US households pay for the things they need."
+        "BLS_CPI_U_ALL_ITEMS" -> "How much prices for US households rose in a year."
         "BLS_UNEMPLOYMENT_RATE" -> "How many US workers look for a job and have none."
         "BEA_REAL_GDP" -> "How fast the US economy grows, with price rises taken out."
         "EIA_WTI_SPOT" -> "The price of a barrel of US oil."
@@ -331,7 +332,7 @@ object MacroStressCopy {
     // ---- Source sheet
 
     const val SHEET_METRIC = TITLE
-    const val SHEET_DEFINITION = "How tense the economy and the markets are, from 0 to 100. " +
+    const val SHEET_DEFINITION = "How much pressure interest rates, prices, jobs, growth and oil put on the US economy, from 0 to 100. " +
         "Higher means more pressure."
     const val SHEET_FORM = "Official numbers"
     const val SHEET_DERIVATION = "Each official number gets 25 points for low pressure, 55 for normal or 85 for high, " +
@@ -341,7 +342,7 @@ object MacroStressCopy {
     // ---- States
 
     const val EMPTY = "No market pressure score yet."
-    const val EMPTY_HOW = "The score appears once Thesis has the official numbers of the day."
+    const val EMPTY_HOW = "The score appears once Thesis has at least three of the official numbers."
     const val LOAD_SUBJECT = "market pressure"
     const val REFRESH_FAILED = "Couldn’t refresh market pressure. This is the last score."
 }

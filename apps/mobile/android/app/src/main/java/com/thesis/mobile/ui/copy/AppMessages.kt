@@ -24,7 +24,7 @@ object AppMessages {
 
     // ---- Deep Dive tools
     const val OPEN_REPORT_FOR_SCENARIO = "Open a Deep Dive to try other numbers on it."
-    const val CHOOSE_SCENARIO = "Choose a shock for the stress test first."
+    const val CHOOSE_SCENARIO = "Pick an event for the stress test first."
     const val SCENARIO_RUN_MISSING = "That stress test could not be found."
     const val OPEN_REPORT_FOR_OPPOSITE_CASE = "Open a Deep Dive to see the other side of it."
     const val OPPOSITE_CASE_NONE = "The other side is not written yet."
@@ -40,7 +40,7 @@ object AppMessages {
     // ---- Research
     const val ENTER_TICKER = "Enter a ticker first."
     const val DEEP_DIVE_READY = "Deep Dive ready."
-    const val DEEP_DIVE_FAILED = "The Deep Dive could not be built."
+    const val DEEP_DIVE_FAILED = "The Deep Dive could not be written."
     const val DEEP_DIVE_TIMED_OUT = "The Deep Dive took too long. Try again."
     fun deepDivePaid(ticker: String): String = "Your payment for the $ticker Deep Dive went through."
     const val REPORTS_NOT_LOADED = "One of the Deep Dives could not be loaded."

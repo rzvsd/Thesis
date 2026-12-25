@@ -71,6 +71,8 @@ object DeepDiveCopy {
     fun metricLabel(raw: String): String = LabelWords.fold(raw.trim()) { s, (re, to) -> s.replace(re, to) }
         .replaceFirstChar { it.uppercase() }
     private val LabelWords: List<Pair<Regex, String>> = listOf(
+        Regex("\\brevenues? (?:growth )?(?:YoY|year over year|year-over-year)\\b", RegexOption.IGNORE_CASE) to "sales growth in a year",
+        Regex("\\bnet margin\\b", RegexOption.IGNORE_CASE) to "profit margin",
         Regex("\\bnet income\\b", RegexOption.IGNORE_CASE) to "profit",
         Regex("\\brevenues?\\b", RegexOption.IGNORE_CASE) to "sales",
         Regex("\\bFCF\\b") to "free cash flow",
@@ -84,7 +86,7 @@ object DeepDiveCopy {
     const val chFinancials = "Financials"
     const val chValue = "Price and value"
     const val chRisks = "Risks"
-    const val chEvidence = "Evidence"
+    const val chEvidence = "Sources"
     const val chReading = "Reading notes"
     const val chDesk = "Your notes"
 
@@ -223,7 +225,8 @@ object DeepDiveCopy {
     // ---- What-if
     const val whatIfKicker = "What if"
     const val whatIfTitle = "Change the model’s guesses"
-    const val whatIfDeck = "Run the same model with your own guesses. Nothing you type changes the Deep Dive."
+    const val whatIfDeck = "Change the guesses and see roughly how the value moves. It is a quick estimate, not the full model. " +
+        "Nothing you type changes the Deep Dive."
     const val projectionYears = "Years of cash to add up"
     const val years = "years"
     /** The DCF page's words (`DcfCopy.TERMINAL`), with this model's own number of years: it is not always ten. */
@@ -235,7 +238,7 @@ object DeepDiveCopy {
     const val terminalGrowthHelper = DcfCopy.TERMINAL_HELPER
     const val discountRate = "${DcfCopy.DISCOUNT} (the discount rate)"
     const val discountRateHelper = "A riskier company needs a higher one, which lowers the value."
-    const val runScenario = "Run the model"
+    const val runScenario = "Show the estimate"
     const val running = "Running"
     const val noValuation = "This Deep Dive has no model value to try your own guesses on."
     const val errYears = "Use a whole number of years from 1 to 30."
@@ -363,21 +366,21 @@ object DeepDiveCopy {
     }
 
     // ---- Conviction and coherence (sentence case)
-    const val convictionKicker = "Your thesis"
+    const val convictionKicker = "The story so far"
     const val convictionTitle = "What changed over time"
-    const val convictionDeck = "What happened to your thesis on this company, and the strongest reasons against it."
+    const val convictionDeck = "What happened to the story of this company, and what speaks against it."
     const val journalTitle = Words.TIMELINE
-    const val journalEmpty = "Nothing has happened to this thesis yet."
+    const val journalEmpty = "Nothing has happened to this story yet."
     const val refresh = "Refresh"
     const val oppositeTitle = "The other side"
-    const val oppositeEmpty = "See the strongest reasons against this thesis, from the same sources."
+    const val oppositeEmpty = "See what could prove this story wrong, from the same sources."
     const val oppositeBuild = "Show the other side"
     const val oppositeBuilding = "Writing the other side"
     const val decisiveFactors = "What will decide it"
 
     const val coherenceKicker = "Your companies together"
-    const val coherenceTitle = "Do your theses fit together?"
-    const val coherenceDeck = "Once a month: which theses look alike, which point in opposite directions, and which company took most of the attention."
+    const val coherenceTitle = "Do their stories fit together?"
+    const val coherenceDeck = "Once a month: which stories look alike, which point in opposite directions, and which company took most of the attention."
     const val coherenceEmpty = "There is no monthly check yet."
     const val refreshCoherence = "Refresh"
     /** A period whose dates did not parse, shown as sent (the caption under a coherence card's title). */

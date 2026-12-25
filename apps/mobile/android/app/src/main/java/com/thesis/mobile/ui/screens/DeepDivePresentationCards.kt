@@ -109,6 +109,7 @@ import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
 import com.thesis.mobile.ui.theme.Tone
+import kotlin.math.abs
 
 /*
  * The classic Deep Dive's chapters (docs/app-redesign/DESIGN-DIRECTION.md 5.15): which chapters a report has, the
@@ -886,6 +887,7 @@ internal fun classicMarginsTitle(five: FiveYearSeries): String {
     val last = op.indexOfLast { it != null }
     if (first < 0 || last <= first) return DeepDiveCopy.marginsTitle
     val points = op[last]!! - op[first]!!
+    if (abs(points) < MOVED_POINTS) return DeepDiveCopy.marginsTitle
     return DeepDiveCopy.marginsTitleMove(
         DeepDiveCopy.operatingMargin,
         ClassicFormat.moved(points >= 0, Fmt.marginPoints(points)),

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import com.thesis.mobile.ui.copy.ShellCopy
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.rememberHaptics
@@ -318,12 +319,12 @@ fun ThesisBottomBar(
     }
 }
 
-/** The four tabs (section 5.5), in order: Today, Names, Research, Inbox. */
+/** The four tabs (section 5.5), in order: Today, Companies, Research, Alerts. */
 fun defaultBottomBarItems(inboxHasNew: Boolean = false): List<BottomBarItem> = listOf(
     BottomBarItem("today", "Today", ThesisIcons.Today, ThesisIcons.TodayFilled),
-    BottomBarItem("names", "Names", ThesisIcons.Names, ThesisIcons.NamesFilled),
+    BottomBarItem("names", ShellCopy.NAMES_TAB, ThesisIcons.Names, ThesisIcons.NamesFilled),
     BottomBarItem("research", "Research", ThesisIcons.Research, ThesisIcons.ResearchFilled),
-    BottomBarItem("inbox", "Inbox", ThesisIcons.Inbox, ThesisIcons.InboxFilled, hasNew = inboxHasNew),
+    BottomBarItem("inbox", ShellCopy.INBOX_TAB, ThesisIcons.Inbox, ThesisIcons.InboxFilled, hasNew = inboxHasNew),
 )
 
 /**

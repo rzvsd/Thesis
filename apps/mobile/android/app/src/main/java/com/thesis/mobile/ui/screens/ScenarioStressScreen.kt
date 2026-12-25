@@ -472,6 +472,9 @@ private fun ResultsSkeleton() {
     SkeletonCard(bodyLines = 5)
 }
 
+/** A stress score runs to 100, and so does its bar: 74 never fills the row. */
+private const val STRESS_FULL = 100.0
+
 @Composable
 private fun StressResults(
     run: ScenarioStressRunView,
@@ -484,9 +487,10 @@ private fun StressResults(
     val header = run.run
     val asOf = stressAsOf(header.asOf, fmt, zone)
     val impacted = header.impactedNames.coerceAtLeast(0)
+    val scored = rows.count { it.score != null }
     val top = rows.firstOrNull { it.score != null && it.tone != Tone.Neutral }?.ticker
 
-    SectionHeader(kicker = ResearchCopy.RESULTS_KICKER, headline = ResearchCopy.resultsHeadline(top, impacted, header.totalNames))
+    SectionHeader(kicker = ResearchCopy.RESULTS_KICKER, headline = ResearchCopy.resultsHeadline(top, impacted, header.totalNames, scored))
     // Runs stored before the plain-copy fix carry a summary that only repeats the counts ("followed name(s)").
     if (header.summary.isNotBlank() && !header.summary.contains("followed name(s)")) {
         Spacer(Modifier.height(ThesisSpace.s))
@@ -496,16 +500,19 @@ private fun StressResults(
         Spacer(Modifier.height(ThesisSpace.m))
         InlineBanner(text = ResearchCopy.RUN_DEGRADED, tone = BannerTone.Attention)
     }
-    Spacer(Modifier.height(ThesisSpace.m))
-    // Two KPIs, one row: the as-of date is on the chart's source line, and a third tile left an empty fourth cell
-    // (a deviation from 5.20's three KPIs, noted in HANDOFF-E). Critical stays neutral: KpiSpec cannot tone its
-    // value yet (requested from WP-K).
-    KpiGrid(
-        items = listOf(
-            KpiSpec(ResearchCopy.KPI_AFFECTED, ResearchCopy.ofTotal(impacted, header.totalNames.coerceAtLeast(impacted))),
-            KpiSpec(ResearchCopy.KPI_CRITICAL, Fmt.number(header.criticalNames.toLong())),
-        ),
-    )
+    // No score, no counts: "0 of 1" would read as a company the event does not touch.
+    if (scored > 0) {
+        Spacer(Modifier.height(ThesisSpace.m))
+        // Two KPIs, one row: the as-of date is on the chart's source line, and a third tile left an empty fourth cell
+        // (a deviation from 5.20's three KPIs, noted in HANDOFF-E). Critical stays neutral: KpiSpec cannot tone its
+        // value yet (requested from WP-K).
+        KpiGrid(
+            items = listOf(
+                KpiSpec(ResearchCopy.KPI_AFFECTED, ResearchCopy.ofTotal(impacted, header.totalNames.coerceAtLeast(impacted))),
+                KpiSpec(ResearchCopy.KPI_CRITICAL, Fmt.number(header.criticalNames.toLong())),
+            ),
+        )
+    }
 
     if (rows.isNotEmpty()) {
         Spacer(Modifier.height(ThesisSpace.cardGap))
@@ -515,6 +522,7 @@ private fun StressResults(
         ) {
             RankedBars(
                 items = stressBars(rows),
+                full = STRESS_FULL,
                 scaleLabel = ResearchCopy.STRESS_SCALE,
                 dataKey = header.scenarioRunId,
             )

@@ -124,7 +124,7 @@ object TodayPageCopy {
     const val MARKETS_HOW = "The market news of the morning: what moved, and why."
     const val WEEK_HOW = "What happened to your companies in the last seven days."
     fun pressureHow(level: String?) =
-        if (level == null) "How tense the economy and the markets are." else "Latest level: $level. How tense the economy and the markets are."
+        if (level == null) "How much pressure there is on the US economy." else "Latest level: $level. How much pressure there is on the US economy."
 
     // ---- Story
     const val STORY = "Today in one minute"

@@ -37,7 +37,7 @@ class DeepDiveBuildGateTest {
                 "AAPL",
                 alreadyShowing = false,
                 replaceTop = false,
-                message = "The AAPL Deep Dive is still building. Start MSFT when it is ready."
+                message = "The AAPL Deep Dive is still being written. Start MSFT when it is ready."
             ),
             decideDeepDiveStart("MSFT", isRunning = true, runningTicker = "AAPL", top = Destination.Names)
         )

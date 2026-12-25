@@ -67,7 +67,8 @@ object NamesCopy {
 
     // States.
     const val EMPTY_BOARD = "Follow a company to start your list"
-    const val EMPTY_BOARD_HOW = "Type its ticker above. Its latest Deep Dive, alerts and your notes are then kept here."
+    const val EMPTY_BOARD_HOW = "Type its ticker above. That is the short code your broker shows, such as AAPL for Apple. " +
+        "Its latest Deep Dive, alerts and your notes are then kept here."
     const val ERROR_SUBJECT = "your companies"
     const val EMPTY_CHANGED = "Nothing changed since your last visit"
     const val EMPTY_AT_RISK = "None of your companies reads Weaker"
@@ -142,7 +143,7 @@ object NamesCopy {
     // CSV import (5.10 item 9).
     const val IMPORT_TITLE = "Import your list"
     const val IMPORT_BODY = "Pick a CSV file, a simple table from Excel or your bank. It needs a column with the ticker and one with " +
-        "the number of shares; what you paid is optional. Thesis reads it once and follows every company in it. " +
+        "the number of shares; what you paid is optional. Thesis follows every company in it and saves the tickers, the number of shares and what you paid. " +
         "Nothing connects to your bank or broker."
     const val IMPORT_PICK = "Choose a CSV file"
     const val IMPORT_PICK_AGAIN = "Choose another file"
@@ -189,9 +190,9 @@ object NamesCopy {
     const val COPIED = "Copied as a table"
     fun couldNotLoad(ticker: String): String = KitCopy.couldNotLoad(ticker)
 
-    /** State caption next to the badge: "Was Holds up on Sat" or "No change since 21 Nov" (days as in rows). */
+    /** State caption next to the badge: "Was Holds up on Sat" or "Same as on 21 Nov" (days as in rows). */
     fun wasState(previous: String, on: String): String = if (on == TODAY) "Was “$previous” earlier today" else "Was “$previous” on $on"
-    fun stateSteadySince(on: String): String = "No change since $on"
+    fun stateSteadySince(on: String): String = "Same as on $on"
 
     // The server's fixed reasons in the app's words (screens/NameReading.kt).
     const val REASON_BOTH_WAYS = "Some facts support the story and some speak against it."
@@ -207,7 +208,7 @@ object NamesCopy {
     const val KPI_ALERTS_ALL = "Alerts on this company"
     const val KPI_EARNINGS = "Next results"
     const val EARNINGS_UNDATED = Words.NOT_YET
-    const val EARNINGS_UNDATED_WHY = "no date in your alerts"
+    const val EARNINGS_UNDATED_WHY = "Today shows the expected date when there is one"
     const val SCALE_100 = "on a scale of 0 to 100"
     fun since(on: String): String = "since $on"
     fun vs(on: String): String = "vs $on"
@@ -257,7 +258,7 @@ object NamesCopy {
     fun labelFor(metric: String, period: String): String = "$metric, $period"
     /** A figure's earlier value as its reference: "vs $416B in FY2025" (Sales, Net cash, Net debt tiles). */
     fun priorValue(prior: String, period: String): String = "vs $prior in $period"
-    const val TABLE_METRIC = "Metric"
+    const val TABLE_METRIC = "Number"
 
     // Report card (5.11 item 5).
     const val DEEP_DIVE = Words.DEEP_DIVE
@@ -268,7 +269,7 @@ object NamesCopy {
         else -> "There is one Deep Dive for each report."
     }
     fun noReportTitle(ticker: String): String = "No Deep Dive for $ticker yet"
-    const val NO_REPORT_BODY = "A Deep Dive reads the company’s latest yearly or quarterly report and explains it in plain words. It takes a few minutes."
+    const val NO_REPORT_BODY = "A Deep Dive reads the company’s latest reports and explains them in plain words. It takes a few minutes."
 
     // Your notes (5.11 item 6).
     const val NOTES_KICKER = "Your notes"
@@ -296,7 +297,7 @@ object NamesCopy {
     const val WAR_ROOM_LIVE = "Results day is live"
     /** A War Room in its earnings window that no alert has dated yet. */
     const val EARNINGS_WINDOW_UNDATED = "Results are due soon, no date yet"
-    const val WAR_ROOM_CAPTION = "Follows the results call and the company’s report as they come in."
+    const val WAR_ROOM_CAPTION = "Follows the results call and the company’s report. Updated once a day around the results."
 
     // Timeline (5.11 item 8).
     const val JOURNAL_KICKER = Words.TIMELINE

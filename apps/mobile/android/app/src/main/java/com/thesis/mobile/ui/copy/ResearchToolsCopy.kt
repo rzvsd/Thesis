@@ -134,7 +134,7 @@ object DcfCopy {
     const val START_SHARES = "Number of shares today"
     const val START_BANK = "Cash it holds"
     const val START_DEBT = "Debt"
-    const val NO_DEBT = "The company reports no debt figure, so it counts as zero. Type your own if you know better."
+    const val NO_DEBT = "We did not find a debt figure in its report, so it counts as zero. Type your own if you know better."
 
     /** "Debt, in billions", "Price of one share, in EUR". */
     fun inUnit(label: String, unit: String): String = "$label, in $unit"
@@ -150,7 +150,7 @@ object DcfCopy {
             "The sum starts from three years in a row with cash left over, and $company does not have them. " +
                 "Type the cash you think it makes in a normal year."
         } else {
-            "$company does not report the figures for its free cash flow. Type the cash you think it makes in a normal year."
+            "We did not find the figures for the free cash flow of $company. Type the cash you think it makes in a normal year."
         }
     fun useProfit(amount: String): String = "Use its profit, $amount"
     const val NO_SHARES = "The number of shares is missing. Type it below."

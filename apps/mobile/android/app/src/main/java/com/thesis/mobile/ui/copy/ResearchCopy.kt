@@ -53,7 +53,7 @@ object ResearchCopy {
         if (opens) {
             "You read $ticker ${openedAgo?.let(::keepTogether) ?: "before"}. This opens the same Deep Dive again."
         } else {
-            "Thesis reads the latest yearly report (10-K) and quarterly report (10-Q) of $ticker, then writes."
+            "Thesis reads the latest yearly report (10-K) and quarterly report (10-Q) of $ticker, then writes a Deep Dive."
         }
 
     /** The typed ticker is no listed company's (T-06): nothing to build, and a pointer to what will work. */
@@ -143,7 +143,7 @@ object ResearchCopy {
     fun compareRun(ticker: String, older: String, newer: String): String = "What changed for $ticker, $older to $newer"
 
     const val WHY_PULSE = "This is market news, not a Deep Dive"
-    const val WHY_OTHER_COMPANY = "Another company. To see two companies, use ${Words.COMPARE_COMPANIES}"
+    const val WHY_OTHER_COMPANY = "Another company. Pick the same one."
     const val WHY_NOT_LIKE = "One is on a full year, the other on a quarter"
     /**
      * The pick covers the same period as the first one. Worded on the period, not the company's report: until the list
@@ -296,6 +296,8 @@ object ResearchCopy {
     /** Under a table with that word in it: it says what was looked for, not that the company hides something. */
     const val NOT_REPORTED_MEANS =
         "${Words.NOT_REPORTED}: we did not find this number, or the numbers behind it, in the company’s own report."
+    /** Under the table: what its last column is. */
+    const val MEDIAN_MEANS = "Median: the middle one of these companies."
 
     /** Under a table wider than the phone: which columns are past the edge. */
     fun swipeFor(hidden: List<String>): String? = when (hidden.size) {
@@ -332,10 +334,10 @@ object ResearchCopy {
     const val ROW_FCF_FULL = NamesCopy.LABEL_FCF_ABS
     const val ROW_SHARES_FULL = NamesCopy.LABEL_SHARES_ABS
     const val ROW_DISCIPLINE = "Value checks"
-    const val ROW_EPS = "Profit per share"
+    const val ROW_EPS = CompanyCopy.EPS
     const val ROW_NET_INCOME = NamesCopy.LABEL_NET_INCOME
     const val ROW_NET_MARGIN = "Profit margin"
-    const val ROW_CASH = "Cash"
+    const val ROW_CASH = "Cash and securities"
     const val ROW_DEBT = "Debt"
     const val UP = "Up"
     const val DOWN = "Down"
@@ -469,11 +471,13 @@ object ResearchCopy {
         "Test ‘$title’ on ${companies.singleOrNull() ?: companies(companies.size)}"
     const val RUN_NEEDS_NAMES = "Choose at least one company to test."
     const val RESULTS_KICKER = "Result"
-    fun resultsHeadline(topTicker: String?, impacted: Int, total: Int): String = when {
+    /** [scored]: how many companies have a score at all. Without one there is no result, which is not "no effect". */
+    fun resultsHeadline(topTicker: String?, impacted: Int, total: Int, scored: Int): String = when {
+        scored == 0 -> if (total == 1) "No result for this company yet" else "No result for these companies yet"
         impacted == 0 || topTicker == null ->
-            if (total == 1) "This would not touch the company" else "This would touch none of these companies"
-        total == 1 -> "This would hit $topTicker"
-        else -> "This would hit $topTicker the hardest"
+            if (total == 1) "No clear effect on the company found" else "No clear effect on these companies found"
+        total == 1 -> "This could hit $topTicker"
+        else -> "This could hit $topTicker the hardest"
     }
     const val NO_RUN = "No result yet."
     const val NO_RUN_HOW = "Pick an event above, then start the test."
@@ -484,27 +488,27 @@ object ResearchCopy {
     const val STRESS_SCALE = "From 0 to 100: how hard this could hit the company. Lower is better."
     fun stressSource(asOf: String): String = "Stress test of $asOf"
     const val BY_NAME = "Company by company"
-    /** How many companies could see their thesis break (likely or possible). */
-    fun byNameHeadline(breaks: Int): String = when (breaks) {
-        0 -> "No thesis looks likely to break"
-        1 -> "The thesis of 1 company could break"
-        else -> "The thesis of ${companies(breaks)} could break"
+    /** How many companies show some or high stress. The test looks at their numbers, not at a thesis. */
+    fun byNameHeadline(stressed: Int): String = when (stressed) {
+        0 -> "No company shows much stress"
+        1 -> "1 company shows stress"
+        else -> "${companies(stressed)} show stress"
     }
     /** A row's evidence count: "1 source", "2 sources". */
     fun sourcesCount(n: Int): String = Fmt.count(n, "source", "sources")
     fun openName(ticker: String): String = "Open $ticker"
     const val NO_EVIDENCE = "No linked sources for this company."
-    const val GUARDRAILS_KICKER = Words.WARNING_LINES
+    const val GUARDRAILS_KICKER = "What to watch"
     fun guardrailsHeadline(n: Int): String = "${Fmt.count(n, "thing", "things")} worth watching after this test"
-    const val BREAK_LIKELY = "Likely to break"
-    const val BREAK_POSSIBLE = "Could break"
-    const val BREAK_UNLIKELY = "Unlikely to break"
+    const val BREAK_LIKELY = "High stress"
+    const val BREAK_POSSIBLE = "Some stress"
+    const val BREAK_UNLIKELY = "Low stress"
     const val TABLE_TICKER = "Company"
     const val TABLE_SCORE = "Stress score (0 to 100, lower is better)"
     const val TABLE_IMPACT = "How hard"
-    const val TABLE_BREAK = "Thesis"
+    const val TABLE_BREAK = "Stress level"
     const val STRESS_CHART_TITLE = "Stress score"
-    const val RUN_DEGRADED = "Some numbers were missing for this test. Read the low scores with care."
+    const val RUN_DEGRADED = "Some companies were not read yet or lack a number, so they have no score. Start the test again in a minute."
     const val RUN_STALE = "This test didn’t finish. You are looking at the previous one."
     const val EVIDENCE = "Source"
     fun impactWord(raw: String?): String = when (raw?.trim()?.lowercase()) {
@@ -512,7 +516,7 @@ object ResearchCopy {
         "high" -> "Hit hard"
         "elevated" -> "Hit"
         "watch" -> "Touched a little"
-        "none" -> "Not touched"
+        "none" -> "Hardly touched"
         else -> humanize(raw) ?: Fmt.NOT_COMPUTED
     }
     /** Older runs put the ticker in the condition too; it is said once. */

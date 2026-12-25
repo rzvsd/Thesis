@@ -27,8 +27,10 @@ for the other.
 | Pulse, morning brief | Morning markets |
 | War Room | Results day |
 | Monitor score | Thesis score |
-| Intact, Improved, Weakened, Drifting, Unresolved | Holds up, Stronger, Weaker, Weaker, Unclear |
+| Intact, Improved, Weakened, Drifting, Unresolved, Watch | Holds up, Stronger, Weaker, Weaker, Unclear, Needs a look |
 | Thesis drift | The thesis changed |
+| Contrarian alert | Price against the story |
+| Your thesis, for what a Deep Dive found | The story of the company ("your thesis" is only what the person wrote) |
 | Kill switch | Warning line |
 | Freshness | How recent |
 | Value discipline | Value checks |

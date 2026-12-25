@@ -407,7 +407,7 @@ data class SinceLastReportModel(
  * "Since the last Deep Dive" (#51): the previous view (ink2) above the current one (ink), each with its filing and
  * date; up to three changes (title, ▲/▼ icon plus text, then why it matters, wrapping rather than cut); the
  * thesis-drift badge. With
- * a null [model] (first report) it shows the caption "The comparison appears after the company’s next report".
+ * a null [model] (first report) it shows the caption the line that says so.
  */
 @Composable
 fun SinceLastReport(
@@ -423,7 +423,7 @@ fun SinceLastReport(
             model?.drift?.let { StatusBadge(it.text, it.tone) }
         }
         if (model == null) {
-            Text("The comparison appears after the company’s next report.", style = ThesisType.caption, color = p.muted)
+            Text("You see here what changed after your next Deep Dive on this company.", style = ThesisType.caption, color = p.muted)
             return@Column
         }
         ViewLine(model.previousFiling, model.previousView, p.ink2)

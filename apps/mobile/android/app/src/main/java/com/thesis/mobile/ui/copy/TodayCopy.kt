@@ -80,10 +80,10 @@ object TodayCopy {
         review > 0 && total == 1 -> "Your one company needs another look"
         review > 0 -> "${of(review, total)} ${if (review == 1) "needs" else "need"} another look"
         monitored == 0 -> "Thesis has not checked your companies yet"
-        intact == total && total == 1 -> "The numbers still support your one thesis"
-        intact == total && total == 2 -> "The numbers still support both your theses"
-        intact == total -> "The numbers still support all ${num(total)} of your theses"
-        else -> "The numbers still support ${num(intact)} of your ${num(total)} theses"
+        intact == total && total == 1 -> "The numbers still support the story of your company"
+        intact == total && total == 2 -> "The numbers still support the stories of both your companies"
+        intact == total -> "The numbers still support the stories of all ${num(total)} of your companies"
+        else -> "The numbers still support the stories of ${num(intact)} of your ${num(total)} companies"
     }
 
     private fun of(n: Int, total: Int): String =
@@ -282,8 +282,7 @@ object TodayCopy {
     const val PULSE_ISSUE_SUBJECT = "the morning markets"
 
     const val COLOPHON = PULSE_TITLE
-    /** Says once that this page is the "Pulse" of the alerts and the settings. */
-    const val DISCLAIMER = "This page is also called Pulse. It sums up public market data, economic figures and company reports. " +
+    const val DISCLAIMER = "This page sums up public market data, economic figures and company reports. " +
         "It is not investment advice."
 
     /** Spoken for a source row: where the link goes. */
@@ -343,7 +342,7 @@ object TodayCopy {
     }
 
     const val MACRO_KICKER = Words.MARKET_PRESSURE
-    const val STATE_KICKER = "Your theses"
+    const val STATE_KICKER = "The story of your companies"
     /** [sinceDay] ("Tue 1 Dec") when this phone's readings start inside the week. */
     fun stateChangesHeadline(n: Int?, sinceDay: String? = null): String {
         val span = sinceDay?.let { since(it) } ?: "this week"

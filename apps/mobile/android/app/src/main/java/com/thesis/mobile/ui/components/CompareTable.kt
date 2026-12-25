@@ -425,12 +425,12 @@ private fun columnAt(g: TableGeometry, x: Float, rtl: Boolean, valueColumns: Int
 
 /**
  * Vertical cell padding: comfortable (10 dp) for a read-only table; in a touch row the first line sits centred in
- * the 48 dp row and the bottom keeps a 4 dp margin, so a wrapped label grows the row downwards only.
+ * the 48 dp row and the bottom keeps an 8 dp margin, so a wrapped label grows the row downwards only.
  */
 private fun rowPadding(interactive: Boolean, style: TextStyle, density: Density): Pair<Dp, Dp> {
     if (!interactive) return Kit.tableCellPaddingV to Kit.tableCellPaddingV
     val top = with(density) { ((ThesisSpace.touchMin.toPx() - style.lineHeight.toPx()) / 2f).toDp() }
-    return maxOf(top, ThesisSpace.xs) to ThesisSpace.xs
+    return maxOf(top, ThesisSpace.xs) to ThesisSpace.s
 }
 
 /** Cell padding: [horizontal] px per side as the fit chose it (read while measuring), [top] and [bottom] fixed. */

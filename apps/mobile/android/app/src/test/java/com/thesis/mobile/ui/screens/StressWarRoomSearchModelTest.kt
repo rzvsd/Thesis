@@ -92,10 +92,18 @@ class StressWarRoomSearchModelTest {
         // Only a name with a badge or sources gets its own By name row; the rest are one line of ticker links.
         assertTrue(stressRowHasDetail(rows.getValue("NVDA")))
         assertEquals(rows.getValue("KO").evidence.isNotEmpty(), stressRowHasDetail(rows.getValue("KO")))
-        // The By name headline is a result: how many names could see their thesis break.
+        // The By name headline is a result: how many companies show stress.
         assertEquals(ResearchCopy.byNameHeadline(2), ResearchCopy.byNameHeadline(rows.values.count { stressRowBadge(it) != null }))
-        assertEquals("The thesis of 2 companies could break", ResearchCopy.byNameHeadline(2))
+        assertEquals("2 companies show stress", ResearchCopy.byNameHeadline(2))
         assertEquals("1 source", ResearchCopy.sourcesCount(1))
+    }
+
+    @Test
+    fun aTestWithoutAScoreNeverSaysThatNothingWouldHappen() {
+        assertEquals("No result for this company yet", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 0))
+        assertEquals("No result for these companies yet", ResearchCopy.resultsHeadline(null, impacted = 0, total = 3, scored = 0))
+        assertEquals("No clear effect on the company found", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 1))
+        assertEquals("This could hit NVDA the hardest", ResearchCopy.resultsHeadline("NVDA", impacted = 2, total = 3, scored = 3))
     }
 
     @Test

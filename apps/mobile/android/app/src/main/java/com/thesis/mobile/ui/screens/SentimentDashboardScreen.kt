@@ -847,7 +847,7 @@ private fun FactorSection(model: MacroStressModel) {
         }
         if (model.missing.isNotEmpty()) {
             Spacer(Modifier.height(ThesisSpace.cardGap))
-            ThesisCard(variant = CardVariant.NotSeen, title = MacroStressCopy.MISSING_TITLE) {
+            ThesisCard(variant = CardVariant.NotSeen, title = MacroStressCopy.MISSING_TITLE, notSeenTag = MacroStressCopy.MISSING_TAG) {
                 model.missing.forEach { m ->
                     Column(Modifier.semantics(mergeDescendants = true) { }) {
                         Text(m.label, style = ThesisType.rowTitle, color = p.ink2)

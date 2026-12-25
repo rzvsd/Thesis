@@ -52,7 +52,7 @@ class TodayModelsTest {
         assertEquals("The thesis of 1 of your companies changed since your last visit", s.headline)
 
         val jpm = s.rows[1]
-        assertEquals("Holds up → Watch, today", jpm.line2)
+        assertEquals("Holds up → Needs a look, today", jpm.line2)
         assertEquals("69", jpm.figure)
         // The last visit was a week ago, so the day carries its date.
         assertEquals("${Fmt.MINUS}1 since 17 Nov", jpm.figureCaption)
@@ -79,8 +79,8 @@ class TodayModelsTest {
         assertEquals("You don’t follow any companies yet", TodayCopy.namesHeadline(0, 0, 0, 0, 0))
         assertEquals("2 of your companies need another look", TodayCopy.namesHeadline(12, 12, 0, 2, 10))
         assertEquals("1 of your companies needs another look", TodayCopy.namesHeadline(12, 12, 0, 1, 11))
-        assertEquals("The numbers still support all 12 of your theses", TodayCopy.namesHeadline(12, 12, 0, 0, 12))
-        assertEquals("The numbers still support both your theses", TodayCopy.namesHeadline(2, 2, 0, 0, 2))
+        assertEquals("The numbers still support the stories of all 12 of your companies", TodayCopy.namesHeadline(12, 12, 0, 0, 12))
+        assertEquals("The numbers still support the stories of both your companies", TodayCopy.namesHeadline(2, 2, 0, 0, 2))
         assertEquals("Thesis has not checked your companies yet", TodayCopy.namesHeadline(3, 0, 0, 0, 0))
         assertEquals("Deep Dive · 23 days ago", HomeNames.summary(listOf("A"), listOf(snap("A", "intact", 70.0)), emptyMap(), emptySet(), clock, fmt).rows.single().figureCaption)
     }
@@ -107,7 +107,7 @@ class TodayModelsTest {
         val history = listOf(reading("2026-11-13", 40.0), reading("2026-11-16", 46.0), reading("2026-11-20", 50.0))
         val m = MacroModel.summary(reading("2026-11-23", 52.0), history, fmt)!!
         assertEquals("Market pressure is normal and rising", m.title)
-        assertEquals("+6 pts", m.deltaValue)
+        assertEquals("+6 points", m.deltaValue)
         assertEquals(TodayCopy.VS_7_DAYS, m.deltaReference)
         assertEquals(Tone.Unfavourable, m.deltaTone)
         assertEquals(listOf(40.0, 46.0, 50.0, 52.0), m.spark)
@@ -117,7 +117,7 @@ class TodayModelsTest {
     fun macroFallsBackToTheEarliestReadingAndSaysSince() {
         val m = MacroModel.summary(reading("2026-11-23", 30.0), listOf(reading("2026-11-19", 33.0)), fmt)!!
         assertEquals("Market pressure is low and easing", m.title)
-        assertEquals("${Fmt.MINUS}3 pts", m.deltaValue)
+        assertEquals("${Fmt.MINUS}3 points", m.deltaValue)
         assertEquals("since Thu 19 Nov", m.deltaReference)
         assertEquals(Tone.Favourable, m.deltaTone)
         val first = MacroModel.summary(reading("2026-11-23", 75.0), emptyList(), fmt)!!
@@ -132,7 +132,7 @@ class TodayModelsTest {
         val history = listOf(reading("2026-11-20", 55.0), reading("2026-12-01", 55.0), reading("2026-12-02", 55.0))
         val today = MacroModel.summary(reading("2026-12-03", 55.0), history, fmt)!!
         assertEquals("since Wed 2 Dec", today.deltaReference)
-        assertEquals("0 pts", today.deltaValue)
+        assertEquals("0 points", today.deltaValue)
         // The digest of 27 Nov to 3 Dec compares with its own week's first reading, never 20 Nov.
         val digest = MacroModel.summary(reading("2026-12-03", 55.0), history, fmt, windowDays = 7, weekStart = LocalDate.of(2026, 11, 27))!!
         assertEquals("since Tue 1 Dec", digest.deltaReference)
@@ -167,6 +167,12 @@ class TodayModelsTest {
             weeklyDeltas = listOf(
                 SnapshotDelta("MSFT", point("MSFT", "watch", 61.0, "2026-11-23T15:00:00Z"), point("MSFT", "intact", 66.0, "2026-11-17T12:00:00Z")),
                 SnapshotDelta("AAPL", point("AAPL", "intact", 78.0, "2026-11-23T15:00:00Z"), point("AAPL", "intact", 74.0, "2026-11-17T12:00:00Z")),
+                // A first Deep Dive in the week is no change: before it there was only the server's placeholder.
+                SnapshotDelta(
+                    "XOM",
+                    point("XOM", "intact", 71.0, "2026-11-23T15:00:00Z"),
+                    point("XOM", "unresolved", 0.0, "2026-11-17T12:00:00Z").copy(reportId = null),
+                ),
             ),
             reportSummaries = emptyMap(),
             pulseLine = "Stocks rose.",
@@ -175,7 +181,7 @@ class TodayModelsTest {
         assertEquals(LocalDate.of(2026, 11, 18), d.start)
         assertEquals(listOf("AAPL"), d.filings.map { it.ticker })
         assertEquals(listOf("MSFT"), d.stateChanges!!.map { it.ticker })
-        assertEquals("Holds up → Watch, since Tue 17 Nov", d.stateChanges!!.single().line2)
+        assertEquals("Holds up → Needs a look, since Tue 17 Nov", d.stateChanges!!.single().line2)
         assertEquals(3, d.alertsTotal)
         assertEquals(listOf("Thesis" to 2, "Results" to 1), d.alerts.map { it.label to it.count })
         assertEquals("Thesis", d.topAlertLabel)
