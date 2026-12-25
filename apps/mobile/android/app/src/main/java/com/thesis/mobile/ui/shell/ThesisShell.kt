@@ -493,7 +493,6 @@ private fun ShellContentScope.EntryTopBar(entry: NavEntry, bar: ShellTopBar, chr
             if (!shared && rootBarShared) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier
         ) {
             ShellRootTopBar(
-                initials = YOU_INITIAL,
                 onOpenSearch = actions::onOpenSearch,
                 onOpenProfile = actions::onOpenYou,
                 collapsed = chrome.collapsed,
@@ -652,7 +651,7 @@ internal fun titleOf(destination: Destination): String = when (destination) {
     is Destination.Name -> ""
     is Destination.CompareReports -> "Compare reports"
     is Destination.CompareNames -> "Compare names"
-    // You's page carries its own "You" headline; the bar only closes it (no repeated words, rubric V3).
+    // Settings carries its own "Settings" headline; the bar only closes it (no repeated words, rubric V3).
     Destination.You, is Destination.YouPage -> ""
     Destination.Search -> "Search"
     Destination.TodayCalendar -> TodayPageCopy.CALENDAR
@@ -661,9 +660,6 @@ internal fun titleOf(destination: Destination): String = when (destination) {
 
 /** Whether the tab roots' bar was shared in the last composition ([ThesisShell]). Not snapshot state. */
 private class HeldFlag(var value: Boolean = false)
-
-/** The You avatar's letter: there is no account name to take initials from. */
-private const val YOU_INITIAL = "Y"
 
 /** Shared by every destination's content; see [ShellContentScope.Content] in ShellDestinations.kt. */
 internal class ShellContentScope(

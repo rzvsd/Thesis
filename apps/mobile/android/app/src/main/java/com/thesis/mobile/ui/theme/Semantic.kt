@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import com.thesis.mobile.model.MarketTapeFamily
+import com.thesis.mobile.ui.copy.Words
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -121,7 +122,7 @@ fun marketTone(instrument: String, change: Double): Tone {
 const val MACRO_STRESS_CONTAINED_MAX = 35
 const val MACRO_STRESS_BALANCED_MAX = 69
 
-/** 0-35 Favourable ("Contained"), 36-69 Neutral ("Balanced"), 70-100 Unfavourable ("Elevated"). */
+/** 0-35 Favourable ("Low"), 36-69 Neutral ("Normal"), 70-100 Unfavourable ("High"). */
 fun macroStressTone(score: Double): Tone {
     if (score.isNaN()) return Tone.Unknown
     val s = score.roundToInt()
@@ -134,10 +135,10 @@ fun macroStressTone(score: Double): Tone {
 
 /** The only place the three macro stress words are produced. */
 fun macroStressLabel(score: Double): String = when (macroStressTone(score)) {
-    Tone.Favourable -> "Contained"
-    Tone.Neutral -> "Balanced"
-    Tone.Unfavourable -> "Elevated"
-    else -> "Not computed"
+    Tone.Favourable -> Words.PRESSURE_LOW
+    Tone.Neutral -> Words.PRESSURE_NORMAL
+    Tone.Unfavourable -> Words.PRESSURE_HIGH
+    else -> Words.NOT_YET
 }
 
 /** Rising stress is Unfavourable, falling stress Favourable; a change that rounds to 0 points is Neutral. */

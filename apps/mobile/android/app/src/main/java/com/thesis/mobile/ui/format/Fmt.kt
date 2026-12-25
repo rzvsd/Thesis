@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui.format
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.thesis.mobile.ui.copy.Words
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
@@ -111,9 +112,9 @@ class Fmt(
     companion object {
         /** U+2212, the typographic minus. */
         const val MINUS = "−"
-        const val NOT_DISCLOSED = "Not disclosed"
-        const val NA = "n/a"
-        const val NOT_COMPUTED = "Not computed"
+        const val NOT_DISCLOSED = Words.NOT_REPORTED
+        const val NA = Words.DOES_NOT_APPLY
+        const val NOT_COMPUTED = Words.NOT_YET
 
         /** Beyond this many days, [relative] shows the date. */
         const val RELATIVE_DAYS_MAX = 30L

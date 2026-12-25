@@ -119,12 +119,12 @@ R="$TMP/real"
 mkdir -p "$R/app/src/main/java/com/thesis/mobile" "$R/tools"
 cp -R "$REAL_ROOT/app/src/main/java/com/thesis/mobile/ui" "$R/app/src/main/java/com/thesis/mobile/"
 cp "$REAL_ROOT"/tools/design-lint-*.txt "$R/tools/"
-HOME_SCREEN="$R/app/src/main/java/com/thesis/mobile/ui/screens/HomeScreen.kt"
+HOME_SCREEN="$R/app/src/main/java/com/thesis/mobile/ui/screens/TodayScreen.kt"
 if [ -f "$HOME_SCREEN" ]; then
   echo 'private val lintProbe = androidx.compose.ui.graphics.Color(0xFF123456)' >>"$HOME_SCREEN"
-  expect_exit 1 "adding Color(0x to HomeScreen.kt fails against the real baseline" "$LINT" --root "$R"
+  expect_exit 1 "adding Color(0x to TodayScreen.kt fails against the real baseline" "$LINT" --root "$R"
 else
-  fail "ui/screens/HomeScreen.kt not found in the real tree"
+  fail "ui/screens/TodayScreen.kt not found in the real tree"
 fi
 
 if [ "$failures" -eq 0 ]; then echo "design-lint self-test: all checks passed"; exit 0; fi

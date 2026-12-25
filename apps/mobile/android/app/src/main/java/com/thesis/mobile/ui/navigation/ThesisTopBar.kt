@@ -2,21 +2,20 @@ package com.thesis.mobile.ui.navigation
 
 import androidx.compose.runtime.Composable
 import com.thesis.mobile.model.AlertLedgerItemView
-import com.thesis.mobile.ui.components.Avatar
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.ThesisTopBar
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.icons.ThesisIcons
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
 /**
  * Root top bar of the four tabs (DESIGN-DIRECTION 5.5, kit `ThesisTopBar` 3 #3): the `THESIS` brand on the left,
- * Search and the You avatar (initials, 3 #36) on the right. The bell is gone (Inbox is a tab). The avatar has no
- * selected tint (accent is the brand's, 2.8).
+ * Search and the Settings gear on the right (a letter in a circle said nothing to a new user). The bell is gone
+ * (Alerts is a tab). The gear has no selected tint (accent is the brand's, 2.8).
  */
 @Composable
 fun ShellRootTopBar(
-    initials: String,
     onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit,
     collapsed: Boolean = false,
@@ -27,7 +26,7 @@ fun ShellRootTopBar(
         overHero = overHero,
         actions = {
             ThesisIconButton(ThesisIcons.Search, contentDescription = "Search", onClick = onOpenSearch)
-            Avatar(initials = initials, onClick = onOpenProfile, contentDescription = "You")
+            ThesisIconButton(ThesisIcons.Settings, contentDescription = Words.SETTINGS, onClick = onOpenProfile)
         }
     )
 }

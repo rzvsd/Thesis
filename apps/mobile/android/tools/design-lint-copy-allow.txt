@@ -3,3 +3,5 @@
 
 # "hold up" means "withstand", not a rating.
 
+# A company buying back its own shares, not advice.
+ui/copy/ResearchToolsCopy.kt:/What it costs to buy them back/ copy-banned-word

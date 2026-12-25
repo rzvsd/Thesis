@@ -155,18 +155,7 @@ object TodayCopy {
     const val NO_READING_YET = "No monitor reading yet"
 
     /** Monitor state words (sentence case; never the raw enum). */
-    fun stateWord(raw: String?): String = when (raw?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_')) {
-        "intact" -> "Intact"
-        "improved", "strengthening" -> "Improving"
-        "watch" -> "Watch"
-        "drifting", "drift" -> "Drifting"
-        "weakening", "weakened" -> "Weakening"
-        "unresolved" -> "Unresolved"
-        "at_risk" -> "At risk"
-        "broken" -> "Broken"
-        null, "" -> "No reading"
-        else -> raw.replace('_', ' ').trim().replaceFirstChar { it.uppercase() }
-    }
+    fun stateWord(raw: String?): String = Words.thesisState(raw) ?: "No reading"
 
     const val NO_NAMES = "Follow a company to see it here"
     const val NO_NAMES_HOW = "Thesis reads each name’s filings and tells you here when its story changes."

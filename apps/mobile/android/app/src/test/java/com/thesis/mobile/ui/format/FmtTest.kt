@@ -81,13 +81,13 @@ class FmtTest {
 
     @Test
     fun missingValuesUseThreeWordsNeverADash() {
-        assertEquals("Not disclosed", Fmt.money(null))
-        assertEquals("n/a", Fmt.pct(Double.NaN))
-        assertEquals("n/a", Fmt.multiple(Double.POSITIVE_INFINITY))
-        assertEquals("Not computed", Fmt.score(null))
-        assertEquals("Not computed", Fmt.pct(null, missing = Missing.NotComputed))
-        assertEquals("n/a", Fmt.bps(null, missing = Missing.NotMeaningful))
-        assertEquals(listOf("Not disclosed", "n/a", "Not computed"), Missing.entries.map(Fmt::missing))
+        assertEquals("Not reported", Fmt.money(null))
+        assertEquals("Does not apply", Fmt.pct(Double.NaN))
+        assertEquals("Does not apply", Fmt.multiple(Double.POSITIVE_INFINITY))
+        assertEquals("Not available yet", Fmt.score(null))
+        assertEquals("Not available yet", Fmt.pct(null, missing = Missing.NotComputed))
+        assertEquals("Does not apply", Fmt.bps(null, missing = Missing.NotMeaningful))
+        assertEquals(listOf("Not reported", "Does not apply", "Not available yet"), Missing.entries.map(Fmt::missing))
     }
 
     @Test

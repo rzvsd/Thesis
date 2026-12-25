@@ -71,7 +71,7 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
                 actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, names)
             }
         },
-        onOpenScenarioStress = actions::onOpenScenarioStress,
+        onOpenScenarioStress = { actions.onOpenScenarioStress() },
         onOpenMacroStress = actions::onOpenMacroStress,
         onOpenDcf = { actions.onOpenDcf(state.researchSettings.dcfTicker) },
         onOpenWeeklyDigest = { actions.onOpenWeeklyDigest(state.sentimentCurrent?.marketDate) }
@@ -130,7 +130,7 @@ internal fun ShellContentScope.ScenarioStressEntry(entry: NavEntry, destination:
         if (onTop) actions.onEnsureScenarioStress(destination.runId, destination.scenarioId)
     }
     val settings = state.researchSettings
-    val companies = stressCompanies(settings, state.watchlist)
+    val companies = destination.ticker?.let(::listOf) ?: stressCompanies(settings, state.watchlist)
     ScenarioStressScreen(
         templates = state.scenarioStressTemplates,
         selectedScenarioId = state.selectedScenarioStressId,
@@ -184,6 +184,9 @@ internal fun ShellContentScope.ResearchSetupEntry(destination: Destination.Resea
                 ResearchSetupFor.Stress -> {
                     actions.onSetResearch(settings.copy(stressTickers = stressPick(tickers, state.watchlist)))
                     navigator.pop()
+                    // Opened from one company's page: the picked companies take its place.
+                    val top = navigator.tabTop.destination
+                    if (top is Destination.ScenarioStress && top.ticker != null) navigator.replaceTop(top.copy(ticker = null))
                 }
             }
         },

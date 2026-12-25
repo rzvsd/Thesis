@@ -5,10 +5,10 @@ package com.thesis.mobile.ui.copy
  * change it here when coverage or limits change.
  */
 object ProductCopy {
-    /** Live Deep Dive coverage. */
-    const val coverage = "S&P 500 companies"
+    /** What the app covers, said the same way everywhere: any company that sends its reports to the US regulator. */
+    const val coverage = "US companies"
     const val deepDiveTagline = "Evidence-backed research on $coverage"
 
-    /** How many names one person can follow. The server profile value wins once it is loaded. */
+    /** How many companies one person can follow. The server profile value wins once it is loaded. */
     const val watchlistLimit = 50
 }

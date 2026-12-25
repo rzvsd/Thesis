@@ -729,7 +729,7 @@ private fun ShellContentScope.DeepDiveScreenFor(
         onRunScenario = actions::onRunScenario,
         onSubmitReportFeedback = actions::onSubmitReportFeedback,
         onNotify = actions::onNotify,
-        onOpenScenarioStress = actions::onOpenScenarioStress,
+        onOpenScenarioStress = { actions.onOpenScenarioStress(symbol) },
         webPage = if (classic) null else DeepDiveWebPageAccess(
             apiBaseUrl = state.apiBaseUrl,
             accessToken = state.tokens?.accessToken,

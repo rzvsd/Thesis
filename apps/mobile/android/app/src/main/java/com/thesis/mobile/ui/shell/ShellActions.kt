@@ -89,7 +89,9 @@ interface ShellActions {
 
     /** A `WarRoom(id)` entry is on screen but another War Room (or none) is loaded. */
     fun onEnsureWarRoom(warRoomId: String) {}
-    fun onOpenScenarioStress() {}
+
+    /** Pushes the stress test: on one company ([ticker], from its page), else on the companies the person picked. */
+    fun onOpenScenarioStress(ticker: String? = null) {}
 
     /**
      * A `ScenarioStress` entry is on screen (restored after process death, or revisited): loads the templates when

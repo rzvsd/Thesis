@@ -846,7 +846,9 @@ class MainViewModel(
         val settings = state.researchSettings
         val limits = state.scenarioStressTemplates.firstOrNull { it.scenarioId == normalizedId }?.shock
         val size = settings.shocks[normalizedId]?.takeIf { limits != null && it in limits.min..limits.max }
-        val setup = ScenarioStressSetup(size ?: limits?.default, stressCompanies(settings, state.watchlist))
+        // Opened from a company's page, the test runs on that company only and leaves the picked companies alone.
+        val only = (navigator.tabTop.destination as? Destination.ScenarioStress)?.ticker?.let(::listOf)
+        val setup = ScenarioStressSetup(size ?: limits?.default, only ?: stressCompanies(settings, state.watchlist))
 
         viewModelScope.launch {
             publish(
@@ -863,7 +865,7 @@ class MainViewModel(
                     requireTokens().accessToken,
                     normalizedId,
                     shock = size,
-                    tickers = settings.stressTickers
+                    tickers = only ?: settings.stressTickers
                 )
                 publish(
                     state.copy(
@@ -3056,8 +3058,8 @@ class MainViewModel(
         if (state.warRoom?.warRoomId != warRoomId && !state.isWarRoomLoading) openWarRoom(warRoomId)
     }
 
-    override fun onOpenScenarioStress() {
-        navigator.push(Destination.ScenarioStress(ticker = state.deepDiveReport?.ticker))
+    override fun onOpenScenarioStress(ticker: String?) {
+        navigator.push(Destination.ScenarioStress(ticker = ticker?.trim()?.uppercase()?.ifBlank { null }))
         maybeRefreshScenarioStressTemplates()
     }
 

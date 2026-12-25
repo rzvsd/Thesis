@@ -113,6 +113,7 @@ import com.thesis.mobile.ui.components.TickerSuggestion
 import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -284,15 +285,8 @@ data class BoardRow(
         }
 }
 
-/** The display word for a monitor state ("weakened" → "Weakened", "at_risk" → "At risk"). */
-fun stateWordOf(state: String?): String {
-    val raw = state?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_')?.ifBlank { null }
-        ?: return NamesCopy.NO_REPORT
-    return when (raw) {
-        "at_risk" -> NamesCopy.STATE_AT_RISK
-        else -> raw.replace('_', ' ').replaceFirstChar { it.uppercase() }
-    }
-}
+/** The display word for a monitor state ("weakened" → "Weaker", "at_risk" → "At risk"). */
+fun stateWordOf(state: String?): String = Words.thesisState(state) ?: NamesCopy.NO_REPORT
 
 /** Monitor scores arrive as 0-1 (report confidence); the app shows 0-100. Values above 1 are already on that scale. */
 fun scoreOutOf100(raw: Double?): Double? = when {
