@@ -1,0 +1,33 @@
+# Accuracy check
+
+Compares the figures Thesis shows with the statements the companies filed.
+
+Thesis reads the SEC's "company facts" file, where every number has a name, and picks the name for "sales" or
+"debt". The statement pages of the report (R2.htm and so on) show the same numbers as printed lines. This tool
+finds the printed line by its label and compares. Last result: `RESULTS.md`.
+
+Run it from the repo's main folder:
+
+```
+SEC_USER_AGENT="<your company> <your contact address>" deno run \
+  --allow-net=www.sec.gov,data.sec.gov --allow-env --allow-read --allow-write jobs/accuracy/check.ts AAPL JPM
+```
+
+- Without tickers it checks every company in `companies.ts`.
+- The SEC opens the statement pages only for callers with a real contact address (else: answer 403). Never
+  make one up.
+- `--facts-only` opens no statement pages and needs no address. `--save=new.json` keeps our figures;
+  `--before=old.json` lists every figure that changed since then. Use both when you change how figures are
+  read.
+- Files are fetched slowly and kept in `/tmp/thesis-accuracy` (or `ACCURACY_CACHE`). Delete that folder to
+  read again.
+
+Answers: `same`, `different`, `wrong tag` (different, and the printed line has another name than the one we
+read), `we show nothing` (the report prints it), `not found by the tool` (look it up by hand).
+
+Debt is the sum of the printed debt lines. The table says when leases are part of them.
+
+Limits: the pages are made from the same tagged report, so this finds a wrong choice of ours, not a wrong
+number typed in by the company. Labels are matched in English.
+
+Tests: `deno test --allow-env jobs/accuracy`.

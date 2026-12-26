@@ -6,6 +6,7 @@
 // - no report gives the sales of the fourth quarter. They are the year minus its first nine months: same tag, same first
 //   day, and the nine months as they stood when the yearly report was filed.
 // - a number is only ever compared with, or taken from, one with the same tag. Otherwise there is a gap.
+import { REVENUE_CONTRACTS, REVENUE_TOTALS } from "./fact_pack/fields.ts";
 import { daysBetween, type Fact, isYear, length, type Reader, readerOf } from "./key_numbers.ts";
 
 export interface SalesQuarter {
@@ -83,12 +84,23 @@ export function salesQuartersFrom(companyFacts: unknown): SalesQuarter[] {
 
 // The tags that stand for all the sales of this company, best first.
 function totalTags(reader: Reader, byTag: Map<string, Fact[]>, since: string): string[] {
-  const [total, ...contract] = reader.names.revenue;
+  const contract = REVENUE_CONTRACTS.filter((tag) => byTag.has(tag));
   const at = (f: Fact) => `${f.accn} ${f.start} ${f.end}`;
   const fromContracts = new Map<string, number>();
   for (const fact of contract.flatMap((tag) => byTag.get(tag)!)) {
     fromContracts.set(at(fact), Math.max(fact.val, fromContracts.get(at(fact)) ?? 0));
   }
+  // One name for all the sales, never a mix: two of them often count differently (a broker's sales with and without the
+  // interest it pays). The first that is as new as any, and not far below the sales from contracts: then it is
+  // the total of something else.
+  const newestOf = (tags: string[]) =>
+    tags.flatMap((tag) => byTag.get(tag) ?? []).reduce((max, f) => (f.end > max ? f.end : max), "");
+  const newest = newestOf(reader.names.revenue);
+  const total = REVENUE_TOTALS.find((tag) =>
+    newestOf([tag]) === newest &&
+    (tag === "Revenues" ||
+      !byTag.get(tag)?.some((f) => (fromContracts.get(at(f)) ?? 0) > f.val * 2))
+  ) ?? reader.names.revenue[0];
   // One report gives both for the same months, and they are not the same.
   const isLess = byTag.get(total)!.some((f) => {
     const part = fromContracts.get(at(f));
