@@ -79,6 +79,8 @@ object TodayStorySize {
     val barToPage: Dp = 14.dp
     val dash: Dp = 4.dp
     val dashGap: Dp = 5.dp
+    /** With more pages than this the dashes would be dots: the place is said in words, with one line that fills. */
+    const val MOST_DASHES = 8
     val pageToButtons: Dp = 28.dp
     val button: Dp = 56.dp
     /** Round ends as long as its words fit on one line; more lines make it a rounded box, not a balloon. */
@@ -127,6 +129,8 @@ object TodayStoryMotion {
 object TodayStoryType {
     val headline = ThesisType.display.copy(fontSize = 44.sp, lineHeight = 46.sp)
     val headlineLow = ThesisType.title
+    /** A company's story says a whole sentence, up to 90 letters. */
+    val headlineSentence = ThesisType.display.copy(fontSize = 34.sp, lineHeight = 38.sp)
     val text = ThesisType.subhead.copy(lineHeight = 28.sp, lineBreak = LineBreak.Paragraph)
 
     val button = ThesisType.rowTitle.copy(fontSize = 16.sp, lineHeight = 21.sp)

@@ -169,7 +169,7 @@ internal fun TabLayer(
                 Box(
                     if (canTransform && shared != null) {
                         val state = with(shared) { rememberSharedContentState(TransformKey(entry.entryId)) }
-                        val fromButton = entry.destination == Destination.TodayStory
+                        val fromButton = entry.destination.isStory
                         val clip = remember { TransformClip(if (fromButton) ThesisSpace.touchMin / 2 else ThesisShape.CardRadius) { reveal.value } }
                         Modifier
                             .fillMaxSize()
@@ -518,7 +518,9 @@ private fun OpaqueEntry(
             .drawBehind {
                 val veil = surfaceVeil()
                 if (veil <= 0f) return@drawBehind
-                if (entry.destination == Destination.TodayStory) drawRect(TodayStoryColors.frame)
+                if (entry.destination.isStory) drawRect(TodayStoryColors.frame)
+                // The button of the weekly stories has no colour of its own.
+                if (entry.destination == Destination.CompanyStories) return@drawBehind
                 drawRect(if (entry.destination == Destination.TodayStory) TodayColors.story(palette).fill else palette.surface, alpha = veil)
             }
             .pointerInput(Unit) {

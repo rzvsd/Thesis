@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
+import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayParser
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
@@ -207,10 +208,13 @@ fun TodayPagePreview(
     onOpenWeek: () -> Unit = {},
     onOpenPressure: () -> Unit = {},
     pressure: String? = "Normal",
+    stories: StoriesView? = null,
+    storiesSeen: Set<String> = emptySet(),
+    onOpenStories: (Rect?) -> Unit = {},
 ) = TodayPageLocals(clock) {
     TodayScreen(
         view, refreshing, failed, reminders, PaddingValues(), onRefresh, onOpenName, {}, onAddName, onOpenCalendar, onOpenStory, onOpenPulse,
-        onOpenWeek, onOpenPressure, onSetReminder, pressure, memory, onGuess, onSalesSeen,
+        onOpenWeek, onOpenPressure, onSetReminder, pressure, memory, onGuess, onSalesSeen, stories, storiesSeen, onOpenStories,
     )
 }
 

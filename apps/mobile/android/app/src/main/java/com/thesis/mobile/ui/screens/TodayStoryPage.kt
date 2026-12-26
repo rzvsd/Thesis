@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,12 +59,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.offset
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.ui.components.ThesisIconButton
+import com.thesis.mobile.ui.copy.CompanyStoryCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.copy.TodayStoryCopy
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -77,6 +81,7 @@ import com.thesis.mobile.ui.theme.TodayStoryColors
 import com.thesis.mobile.ui.theme.TodayStoryMotion
 import com.thesis.mobile.ui.theme.TodayStorySize
 import com.thesis.mobile.ui.theme.TodayStoryType
+import com.thesis.mobile.ui.today.StoryCompany
 import com.thesis.mobile.ui.today.StoryKind
 import com.thesis.mobile.ui.today.StoryPage
 import com.thesis.mobile.ui.today.questionFor
@@ -91,7 +96,8 @@ internal fun lookOf(page: StoryPage): StoryLook = page.hue?.let(TodayStoryColors
     StoryKind.Companies -> TodayStoryColors.companies
     StoryKind.Date -> TodayStoryColors.date
     StoryKind.Ahead -> TodayStoryColors.ahead
-    StoryKind.Done -> TodayStoryColors.done
+    StoryKind.Done, StoryKind.End -> TodayStoryColors.done
+    StoryKind.Company -> TodayStoryColors.companies
 }
 
 /**
@@ -133,6 +139,7 @@ internal fun StoryPageView(
     headline: FocusRequester,
     reminded: Boolean,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
+    onOpenCompany: (String) -> Unit,
 ) {
     val look = lookOf(page)
     val artRoom = remember { ArtRoom() }
@@ -158,11 +165,11 @@ internal fun StoryPageView(
                     Text(
                         page.headline,
                         Modifier.focusRequester(headline).focusable().semantics { heading() },
-                        style = fittingHeadline(page.headline, room),
+                        style = fittingHeadline(page, room),
                         color = TodayStoryColors.ink,
                     )
                 }
-                StoryBody(page, look, reminded, onSetReminder)
+                StoryBody(page, look, reminded, onSetReminder, onOpenCompany)
                 if (!room.beside) Picture(page, artRoom, away, drawn)
             },
             modifier = Modifier.between(insets).fillMaxSize().fadingEnds(scroll).verticalScroll(scroll),
@@ -259,8 +266,15 @@ private val Tighter = floatArrayOf(0.98f, 0.96f, 0.94f)
 
 /** The headline's style, smaller when its longest word would not fit: a name is never broken in two. */
 @Composable
-private fun fittingHeadline(text: String, room: StoryRoom): TextStyle {
-    val style = ThesisType.capped(if (room.low) TodayStoryType.headlineLow else TodayStoryType.headline)
+private fun fittingHeadline(page: StoryPage, room: StoryRoom): TextStyle {
+    val text = page.headline
+    val style = ThesisType.capped(
+        when {
+            room.low -> TodayStoryType.headlineLow
+            page.kind == StoryKind.Company -> TodayStoryType.headlineSentence
+            else -> TodayStoryType.headline
+        },
+    )
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     return remember(text, room.text, style, density) {
@@ -275,7 +289,13 @@ private fun fittingHeadline(text: String, room: StoryRoom): TextStyle {
 }
 
 @Composable
-private fun StoryBody(page: StoryPage, look: StoryLook, reminded: Boolean, onSetReminder: (TodayReminder, Boolean) -> Unit) {
+private fun StoryBody(
+    page: StoryPage,
+    look: StoryLook,
+    reminded: Boolean,
+    onSetReminder: (TodayReminder, Boolean) -> Unit,
+    onOpenCompany: (String) -> Unit,
+) {
     val ink = TodayStoryColors.ink
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
         page.moment?.let { Text(it, style = ThesisType.rowTitle, color = ink) }
@@ -290,30 +310,76 @@ private fun StoryBody(page: StoryPage, look: StoryLook, reminded: Boolean, onSet
                 checked = reminded,
             ) { onSetReminder(reminder, !reminded) }
         }
+        page.company?.let { StoryCompanyPart(it, onOpenCompany) }
     }
 }
 
-/** The dashes, one for each page, that fill as you swipe, and the way out. */
+/** Under a company's story: who wrote it and from what, and the way to the company. */
 @Composable
-internal fun StoryBar(count: Int, position: () -> Float, room: StoryRoom, onClose: () -> Unit) {
+private fun StoryCompanyPart(company: StoryCompany, onOpen: (String) -> Unit) {
+    val uri = LocalUriHandler.current
+    val quiet = TodayStoryColors.line
+    Column(Modifier.padding(top = ThesisSpace.xs)) {
+        Text(CompanyStoryCopy.BY_AI, style = ThesisType.bodySmall, color = quiet)
+        company.source?.let { source ->
+            val text = CompanyStoryCopy.source(source.title, source.date)
+            if (source.url == null) {
+                Text(text, style = ThesisType.bodySmall, color = quiet)
+            } else {
+                val touch = remember { MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .thesisPress(touch)
+                        .clickable(touch, indication = null, role = Role.Button) { runCatching { uri.openUri(source.url) } }
+                        .heightIn(min = ThesisSpace.touchMin),
+                    contentAlignment = Alignment.CenterStart,
+                ) { Text(text, style = ThesisType.bodySmall, color = quiet, textDecoration = TextDecoration.Underline) }
+            }
+        }
+        PillButton(
+            TodayPageCopy.open(company.name), Color.Transparent, TodayStoryColors.ink, TodayStoryColors.ink,
+            Modifier.padding(top = ThesisSpace.s),
+        ) { onOpen(company.ticker) }
+    }
+}
+
+/** The dashes, one for each page, that fill as you swipe, and the way out. Many pages have a count and one line instead. */
+@Composable
+internal fun StoryBar(count: Int, at: Int, position: () -> Float, room: StoryRoom, onClose: () -> Unit) {
     val ink = TodayStoryColors.ink
     Row(
         // The cross stands on the page's edge; the free room around it reaches further.
         Modifier.fillMaxWidth().padding(start = room.start, end = room.end - ThesisSpace.l, top = room.top + TodayStorySize.barTop),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val many = count > TodayStorySize.MOST_DASHES
+        if (many) Text(
+            CompanyStoryCopy.place(at + 1, count),
+            // The words above the headline say it for a screen reader.
+            Modifier.padding(end = ThesisSpace.m).clearAndSetSemantics { },
+            style = ThesisType.capped(ThesisType.bodySmall),
+            color = ink,
+        )
         Spacer(
             Modifier.weight(1f).drawBehind {
+                if (many) {
+                    val high = TodayStorySize.dash.toPx()
+                    val start = Offset(0f, (size.height - high) / 2)
+                    val round = CornerRadius(high / 2)
+                    drawRoundRect(ink, start, Size(size.width, high), round, alpha = 0.32f)
+                    drawRoundRect(ink, start, Size(max(high, size.width * ((position() + 1f) / count).coerceIn(0f, 1f)), high), round)
+                    return@drawBehind
+                }
                 if (count == 0) return@drawBehind
                 val gap = TodayStorySize.dashGap.toPx()
                 val high = TodayStorySize.dash.toPx()
                 val wide = (size.width - gap * (count - 1)) / count
                 val round = CornerRadius(high / 2)
-                val at = position()
+                val now = position()
                 for (i in 0 until count) {
                     val start = Offset(i * (wide + gap), (size.height - high) / 2)
                     drawRoundRect(ink, start, Size(wide, high), round, alpha = 0.32f)
-                    val full = (at - i + 1f).coerceIn(0f, 1f)
+                    val full = (now - i + 1f).coerceIn(0f, 1f)
                     if (full > 0f) drawRoundRect(ink, start, Size(max(high, wide * full), high), round)
                 }
             },
@@ -375,18 +441,22 @@ private fun StoryBack(onBack: () -> Unit) {
 @Composable
 private fun StoryNext(pages: List<StoryPage>, at: Int, onNext: () -> Unit, modifier: Modifier) {
     StoryButtonBox(onNext, modifier) {
-        pages.forEachIndexed { i, page ->
-            // It changes by itself halfway: tied to the finger, two questions would lie over each other in a held swipe.
-            val shown = animateFloatAsState(if (i == at) 1f else 0f, ThesisMotion.timed(LocalReducedMotion.current, ThesisMotion.Quick), label = "question")
-            Text(
-                questionFor(pages.getOrNull(i + 1)),
-                Modifier
-                    .graphicsLayer { alpha = shown.value }
-                    .then(if (i == at) Modifier else Modifier.clearAndSetSemantics { }),
-                style = TodayStoryType.button,
-                color = lookOf(page).top,
-                textAlign = TextAlign.Center,
-            )
+        val questions = remember(pages) { pages.indices.map { questionFor(pages.getOrNull(it + 1)) } }
+        // Of many pages only the near ones, and each question once for the height.
+        pages.indices.filter { abs(it - at) <= 1 || questions.indexOf(questions[it]) == it }.forEach { i ->
+            key(i) {
+                // It changes by itself halfway: tied to the finger, two questions would lie over each other in a held swipe.
+                val shown = animateFloatAsState(if (i == at) 1f else 0f, ThesisMotion.timed(LocalReducedMotion.current, ThesisMotion.Quick), label = "question")
+                Text(
+                    questions[i],
+                    Modifier
+                        .graphicsLayer { alpha = shown.value }
+                        .then(if (i == at) Modifier else Modifier.clearAndSetSemantics { }),
+                    style = TodayStoryType.button,
+                    color = lookOf(pages[i]).top,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

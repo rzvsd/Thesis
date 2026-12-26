@@ -1,4 +1,4 @@
-// Starts the morning jobs on time. GitHub's own timer starts them hours late (5 to 9 hours in December 2026), so
+// Starts the morning jobs, and the Sunday stories, on time. GitHub's own timer starts them hours late (5 to 9 hours in December 2026), so
 // the Cloudflare Worker calls POST /internal/timer every 15 minutes in the morning, and this file starts each job
 // that is due and has not been started yet. The schedules in the workflow files stay as the reserve: every step of
 // these jobs is safe to run twice for one day, and one day has only one Pulse issue.
@@ -38,6 +38,13 @@ export const TIMED_JOBS: TimedJob[] = [
     inputs: { force: "false" },
     times: (day, weekday) =>
       weekday >= 1 && weekday <= 5 ? [instantIn("America/New_York", day, "06:30")] : [],
+  },
+  {
+    // The new company stories, Sundays (DECISIONS.md D19). The week they belong to starts on that day. A second run finds
+    // nothing left to write. No schedule on GitHub stands behind this one: a missed Sunday is started by hand.
+    workflow: "rebuild-stories.yml",
+    inputs: { dry_run: "false" },
+    times: (day, weekday) => weekday === 0 ? [`${day}T07:00:00.000Z`] : [],
   },
 ];
 

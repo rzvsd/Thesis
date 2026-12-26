@@ -493,6 +493,7 @@ like this" on the mock-up of the price chart. Files of the US government are fre
     and value in chapter 01 stays off until a lawyer has looked.
   - Off-switch: `SEC_PRICES=off`. Prices of IEX and Massive stay apart from these.
 
+<<<<<<< HEAD
 ## D19 A Deep Dive on one quarter or one year, and Compare like with like (owner, 2026-12-26)
 
 **Pick: the person chooses the period.** Razvan's words: "one should be able to pick which one it wants (quarter 1, 2, 4
@@ -510,6 +511,35 @@ two payments, and so is each quarter. Sales are still off (D9).
 - **An older period changes nothing around it.** It never counts as the company's newest Deep Dive: no alerts, warning
   lines, Pulse, monitor or coverage from it (`reports.is_current = false`).
 - **Compare.** A table holds years only or quarters only. One company can stand in it with several periods.
+=======
+## D19 New company stories every Sunday, written by an AI (owner, 2026-12-26)
+
+**Pick: one short story a week about every company a person has a Deep Dive for, written by a paid AI.** Razvan asked for
+"some weekly run that ads new stories about the companies in deep dives", and chose "AI writes them, paid" on a card. This
+is the one place where the AI runs before the app is live; Deep Dives themselves still make no AI calls (D8).
+
+- **In the app:** a button on Today, "This week's stories", under the one-minute story. One full-screen page per company,
+  the last four weeks. `GET /v1/stories`, table `app.company_stories`. A company that is only followed has no stories.
+- **One story per company, shared.** A thousand people with Apple need one Apple story, so the cost follows the number of
+  companies, not of people.
+- **Two kinds, in turns.** *From the numbers:* fixed rules (`_lib/stories/facts.ts`) pick a fact and work out every
+  figure, the big number and the bars; the AI only finds the words. Example: "Apple keeps 28 cents of every dollar it
+  sells." *From the report:* the AI finds one thing in what the company's management wrote in its newest report.
+- **What is checked before a story is stored** (`_lib/stories/check.ts`, `jobs/stories/writer.mts`): every number stands in
+  the source with the same unit; words such as "doubled" or "highest" too; a rise is not told as a fall; no advice; only
+  everyday words. A story from a report must also give the whole sentence it rests on, letter by letter, and its numbers must
+  stand next to that sentence. Then the AI is asked again, as an editor that sees only the story and its source, whether
+  the one says what the other says. A refused story goes back once with the reason, then the other kind is tried, then the
+  company has no story that week.
+- **What can still slip through:** a wrong claim without a number that the editor misses. So each page says that an AI
+  wrote it and links the report.
+- **When:** Sundays at 07:00 UTC, started by the morning timer (`_lib/jobs/timer.ts`). The owner said yes on 2026-12-26, after
+  two tests of 9 stories, each for less than one US cent.
+- **No news.** Companies give new numbers every three months. In between a story tells something not told yet. A fact comes
+  back after half a year at the earliest, and only when nothing else is left.
+- **Money:** the run stops at `STORIES_MAX_USD` ($0.25; an answer without a price counts as half a cent), and needs `DEXTER_ALLOW_PAID_MODELS=true`.
+- **To stop it:** disable the workflow `rebuild-stories`. Stories already made stay in the app for up to four weeks.
+>>>>>>> origin/main
 
 ## D20 Deep Dives always stay, Companies fills itself, one note for several companies (owner, 2026-12-26)
 

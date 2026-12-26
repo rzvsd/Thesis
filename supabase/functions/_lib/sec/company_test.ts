@@ -2,7 +2,13 @@ import { check, memoryChecks } from "../checks/testing.ts";
 import { assertNewWords } from "../testing/old_words.ts";
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
-import { type CompanyDeps, newestReportFiledAt, numbersBehind, readCompany } from "./company.ts";
+import {
+  type CompanyDeps,
+  FIGURES_FIXED_AT,
+  newestReportFiledAt,
+  numbersBehind,
+  readCompany,
+} from "./company.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
 import { type CompanySecRow, numbersFromJson, numbersToJson } from "./store.ts";
@@ -244,6 +250,26 @@ Deno.test("company: a copy from before the check figures is read again at once, 
   const kept = numbersFromJson(JSON.parse(numbersToJson(row)!));
   assertEquals([kept.checks, "checks" in kept.keyNumbers!], [checks, false]);
   assertEquals(numbersFromJson(JSON.parse(numbersToJson({ ...row, checks: null })!)).checks, null);
+});
+
+Deno.test("company: a copy from before the figures were corrected is read again at once, and only once", async () => {
+  const t = setup();
+  t.advance(Date.parse(FIGURES_FIXED_AT) - HOUR - t.deps.now().getTime());
+  const read = async () => {
+    t.calls.length = 0;
+    const res = await readCompany(t.deps, "AAPL", 6 * HOUR);
+    return [res.kind === "found" && res.row?.keyNumbers?.years.at(-1)?.revenue, ...t.calls];
+  };
+  assertEquals(await read(), [100, "submissions", "facts"]);
+  t.state.facts = facts(120);
+  assertEquals(await read(), [100]);
+  // The correction is live, an hour later. The SEC cannot be read: the older copy stays, and the next read tries again.
+  t.advance(HOUR);
+  t.state.factsDown = true;
+  assertEquals(await read(), [100, "submissions", "facts"]);
+  t.state.factsDown = false;
+  assertEquals(await read(), [120, "submissions", "facts"]);
+  assertEquals(await read(), [120]);
 });
 
 Deno.test("company: a corrected report is listed, read for its numbers, and not alerted", async () => {

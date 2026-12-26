@@ -13,14 +13,16 @@ SEC_USER_AGENT="<your company> <your contact address>" deno run \
   --allow-net=www.sec.gov,data.sec.gov --allow-env --allow-read --allow-write jobs/accuracy/check.ts AAPL JPM
 ```
 
-- On GitHub: start the workflow `rebuild-accuracy` by hand. It uses the owner's secret `SEC_USER_AGENT`, and the
-  table is in its log.
+- On GitHub: start the workflow `rebuild-accuracy` by hand. It uses the owner's secret `SEC_USER_AGENT`, and
+  the table is in its log.
 - Without tickers it checks every company in `companies.ts`.
 - The SEC opens the statement pages only for callers with a real contact address (else: answer 403). Never
   make one up.
 - `--facts-only` opens no statement pages and needs no address. `--save=new.json` keeps our figures;
   `--before=old.json` lists every figure that changed since then. Use both when you change how figures are
   read.
+- After a change of the rules, move `FIGURES_FIXED_AT` in `supabase/functions/_lib/sec/company.ts`. The server
+  keeps each company's numbers until its next report, and without this it would go on showing the old ones.
 - `--pages` prints what the tool reads of each page, to see why a line is "not found by the tool".
 - Files are fetched slowly and kept in `/tmp/thesis-accuracy` (or `ACCURACY_CACHE`). Delete that folder to
   read again.

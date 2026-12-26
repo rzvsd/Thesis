@@ -19,5 +19,6 @@ class EntryEdgesTest {
         assertTrue(hasButtonStrip(Destination.You, overBottomBar = false))
         assertFalse(hasButtonStrip(Destination.Today, overBottomBar = true))
         assertFalse(hasButtonStrip(Destination.TodayStory, overBottomBar = false))
+        assertFalse(hasButtonStrip(Destination.CompanyStories, overBottomBar = false))
     }
 }

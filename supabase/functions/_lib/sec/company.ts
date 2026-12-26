@@ -1,6 +1,7 @@
 // Reads a company from the SEC and keeps the shared copy fresh. Filings are read again after `maxAgeMs`; the numbers
 // (a large file) only when a new or corrected annual or quarterly report is out, or once more when the copy is from
-// before the sales by quarter, the stress figures, the histories or the check figures were kept.
+// before the sales by quarter, the stress figures, the histories or the check figures were kept, or from before the rules
+// for reading the figures last changed.
 import { checkFiguresFrom } from "../checks/figures.ts";
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
@@ -19,6 +20,12 @@ export interface CompanyDeps {
   now: () => Date;
 }
 
+// When the rules in fact_pack/ or key_numbers.ts last changed what a figure is. Set it to a moment after that change is
+// live: copies of a company's numbers and Deep Dives from before it can hold wrong or missing figures (cash, equity,
+// debt, profit with the part of other owners in it, money spent on plants), so they are made again and not handed out.
+// Deep Dives from before 19:00 on that day have no numbers by quarter either (D19).
+export const FIGURES_FIXED_AT = "2026-12-26T19:00:00Z";
+
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;
 // Sometimes weeks after it (PG&E, Exxon in 2026). Then the file is read once a day, for as long as a quarter lasts.
@@ -35,7 +42,8 @@ export type CompanyResult =
     stale: boolean;
   };
 
-// `withHistory`, `withChecks`: a copy from before these were kept is read again now, however new it is.
+// `withHistory`, `withChecks`: a copy from before these were kept is read again now, however new it is. So is one from
+// before the figures were corrected.
 export async function readCompany(
   d: CompanyDeps,
   ticker: string,
@@ -48,7 +56,8 @@ export async function readCompany(
   const found = { kind: "found" as const, name: known.name, exchange: known.exchange };
   const nowMs = d.now().getTime();
   const complete = !cached?.keyNumbers ||
-    ((!withHistory || (cached.history !== undefined && cached.quarterHistory !== undefined)) &&
+    (!isBeforeFix(cached, nowMs) &&
+      (!withHistory || (cached.history !== undefined && cached.quarterHistory !== undefined)) &&
       (!withChecks || cached.checks !== undefined));
   if (cached?.resultsDates && complete && nowMs - Date.parse(cached.filingsFetchedAt) < maxAgeMs) {
     return { ...found, row: cached, stale: false };
@@ -150,12 +159,17 @@ export function numbersBehind(row: Pick<CompanySecRow, "filings" | "checks">): b
     );
 }
 
+function isBeforeFix(row: Pick<CompanySecRow, "numbersFetchedAt">, nowMs: number): boolean {
+  const fixed = Date.parse(FIGURES_FIXED_AT);
+  return nowMs >= fixed && !!row.numbersFetchedAt && Date.parse(row.numbersFetchedAt) < fixed;
+}
+
 function numbersNeeded(
   row: CompanySecRow,
   report: { accession: string; accepted_at: string } | undefined,
   nowMs: number,
 ): boolean {
-  if (!row.numbersFetchedAt) return true;
+  if (!row.numbersFetchedAt || isBeforeFix(row, nowMs)) return true;
   const isOlderCopy = !row.quarters || row.stress === undefined || row.history === undefined ||
     row.quarterHistory === undefined || row.checks === undefined;
   if (row.keyNumbers && isOlderCopy) return true;

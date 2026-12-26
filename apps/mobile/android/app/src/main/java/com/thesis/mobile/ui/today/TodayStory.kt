@@ -1,9 +1,12 @@
 package com.thesis.mobile.ui.today
 
+import com.thesis.mobile.model.StoryBarView
+import com.thesis.mobile.model.StorySourceView
 import com.thesis.mobile.model.TodayCompanyView
 import com.thesis.mobile.model.TodayEventKind
 import com.thesis.mobile.model.TodayEventView
 import com.thesis.mobile.model.TodayReminder
+import com.thesis.mobile.ui.copy.CompanyStoryCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.copy.TodayStoryCopy
 import com.thesis.mobile.ui.format.Fmt
@@ -18,7 +21,8 @@ import java.time.temporal.ChronoUnit
  * can be tested; the screens only draw it.
  */
 
-enum class StoryKind { Today, Companies, Date, Ahead, Done }
+/** [Company] and [End] are the pages of the weekly company stories (CompanyStories.kt), which use the same pager. */
+enum class StoryKind { Today, Companies, Date, Ahead, Done, Company, End }
 
 data class StoryPage(
     val kind: StoryKind,
@@ -35,7 +39,14 @@ data class StoryPage(
     val reminder: TodayReminder? = null,
     /** What the drawing says, for a screen reader; null when it only decorates. */
     val spoken: String? = null,
+    /** Tells the pages of one story apart. */
+    val key: String = kind.name,
+    /** The company a weekly story is about; null on every other page. */
+    val company: StoryCompany? = null,
 )
+
+/** Where a company's story leads: its page, and the report it was made from. */
+data class StoryCompany(val ticker: String, val name: String, val source: StorySourceView?)
 
 /** What a page's drawing needs to know. */
 sealed interface StoryArt {
@@ -53,6 +64,9 @@ sealed interface StoryArt {
 
     /** The five weekdays of the busiest week. */
     data class Week(val columns: List<WeekColumn>) : StoryArt
+
+    /** A few numbers side by side; one below zero hangs under the line. */
+    data class Bars(val bars: List<StoryBarView>) : StoryArt
 
     /** A seal that turns into place, and a tick when nothing is missing. */
     data class Done(val isWhole: Boolean) : StoryArt
@@ -80,7 +94,8 @@ fun questionFor(page: StoryPage?): String = when (page?.kind) {
     StoryKind.Companies -> if (page.kicker == TodayStoryCopy.COMPANY) TodayStoryCopy.TO_COMPANY else TodayStoryCopy.TO_COMPANIES
     StoryKind.Date -> TodayStoryCopy.TO_DATE
     StoryKind.Ahead -> TodayStoryCopy.TO_AHEAD
-    StoryKind.Done -> TodayStoryCopy.TO_DONE
+    StoryKind.Done, StoryKind.End -> TodayStoryCopy.TO_DONE
+    StoryKind.Company -> CompanyStoryCopy.NEXT
     StoryKind.Today, null -> TodayStoryCopy.BACK_TO_TODAY
 }
 

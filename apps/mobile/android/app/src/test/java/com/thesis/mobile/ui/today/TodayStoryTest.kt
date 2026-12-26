@@ -54,7 +54,8 @@ class TodayStoryTest {
         assertEquals(listOf(StoryKind.Today, StoryKind.Companies, StoryKind.Done), story(listOf(company("Apple", 30))).kinds())
         val events = listOf(event("Fed", 7), event("Prices", 15), event("Jobs", 16))
         assertEquals(listOf(StoryKind.Today, StoryKind.Date, StoryKind.Ahead, StoryKind.Done), story(events = events).kinds())
-        assertEquals(StoryKind.entries.toList(), story(listOf(company("Apple", 30)), events).kinds())
+        val all = listOf(StoryKind.Today, StoryKind.Companies, StoryKind.Date, StoryKind.Ahead, StoryKind.Done)
+        assertEquals(all, story(listOf(company("Apple", 30)), events).kinds())
     }
 
     @Test

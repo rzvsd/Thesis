@@ -38,7 +38,7 @@ import kotlin.math.sqrt
  * The story's engravings: fine pale lines on a deep colour, as on a share certificate. Each is drawn from a number
  * between 0 (nothing yet) and 1 (finished) that is read while drawing, so a drawing in motion never recomposes. They
  * are laid out in units of one dp at the size of the approved picture, and scale with the room they get. The two
- * drawings with words in them (the orbit and the columns) are in TodayStoryCharts.kt.
+ * drawings with words in them (the orbit, the columns and the bars) are in TodayStoryCharts.kt.
  */
 
 /** The part of its canvas that a drawing has for itself; the page's layout sets it. */
@@ -61,6 +61,7 @@ internal fun Modifier.storyArt(art: StoryArt, room: ArtRoom, drawn: () -> Float)
             is StoryArt.Numeral -> numeral(art.text, measurer, r, drawn)
             is StoryArt.Orbit -> orbit(art.bodies, measurer, words, r, drawn)
             is StoryArt.Week -> week(art.columns, measurer, words, r, drawn)
+            is StoryArt.Bars -> bars(art.bars, measurer, words, r, drawn)
             is StoryArt.Done -> done(r, art.isWhole, drawn)
         }
     }
@@ -161,7 +162,10 @@ private fun CacheDrawScope.seal(art: StoryArt.Seal, r: Rect, drawn: () -> Float)
 private const val NUMERAL = 250f
 
 private fun CacheDrawScope.numeral(text: String, measurer: TextMeasurer, r: Rect, drawn: () -> Float): DrawResult {
-    val em = min(NUMERAL * density, r.height * 1.15f)
+    val full = min(NUMERAL * density, r.height * 1.15f)
+    val wide = measurer.measure(text, TodayStoryType.numeral(full, this)).size.width
+    // A longer figure ("$478.8B") is as large as the width allows.
+    val em = full * min(1f, (r.width - 2 * 24f * density) / wide)
     val glyphs = measurer.measure(text, TodayStoryType.numeral(em, this))
     val base = r.center.y + em * 0.33f
     val at = Offset(r.center.x - glyphs.size.width / 2f, base - glyphs.firstBaseline)
