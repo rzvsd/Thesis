@@ -1,4 +1,5 @@
 // app.company_sec: what the SEC says about a company, one shared row per ticker (a cache, never user data).
+import type { CheckFigures } from "../checks/metrics.ts";
 import { db, iso } from "../store/common.ts";
 import type { CompanyFiling } from "./filings.ts";
 import type { CompanyHistory } from "./history.ts";
@@ -21,6 +22,8 @@ export interface CompanySecRow {
   stress?: StressFacts | null;
   // The yearly figures Compare and the DCF tool use. null: none in the file. Missing: read before this was kept.
   history?: CompanyHistory | null;
+  // The figures a person's checks are held against. null: none in the file. Missing: read before this was kept.
+  checks?: CheckFigures | null;
   // When it published its results, newest first (results_dates.ts). null: read before this was kept.
   resultsDates: string[] | null;
 }
@@ -32,28 +35,36 @@ export interface CompanySecStore {
   save(row: CompanySecRow): Promise<void>;
 }
 
-type Numbers = Pick<CompanySecRow, "keyNumbers" | "quarters" | "stress" | "history">;
+type Numbers = Pick<CompanySecRow, "keyNumbers" | "quarters" | "stress" | "history" | "checks">;
 
-// The quarters, the stress figures and the history lie inside the key_numbers column (jsonb), and only there: a row keeps them
-// apart, so the answers that send the key numbers stay as they are.
+// The quarters, the stress figures, the history and the check figures lie inside the key_numbers column (jsonb), and only
+// there: a row keeps them apart, so the answers that send the key numbers stay as they are.
 export function numbersToJson(row: Numbers): string | null {
   return row.keyNumbers
-    ? JSON.stringify({ ...row.keyNumbers, quarters: row.quarters, stress: row.stress, history: row.history })
+    ? JSON.stringify({
+      ...row.keyNumbers,
+      quarters: row.quarters,
+      stress: row.stress,
+      history: row.history,
+      checks: row.checks,
+    })
     : null;
 }
 
 export function numbersFromJson(raw: unknown): Numbers {
   if (!raw || typeof raw !== "object") return { keyNumbers: null };
-  const { quarters, stress, history, ...keyNumbers } = raw as KeyNumbers & {
+  const { quarters, stress, history, checks, ...keyNumbers } = raw as KeyNumbers & {
     quarters?: unknown;
     stress?: unknown;
     history?: unknown;
+    checks?: unknown;
   };
   return {
     keyNumbers,
     ...(Array.isArray(quarters) ? { quarters: quarters as SalesQuarter[] } : {}),
     ...(stress !== undefined ? { stress: stress as StressFacts | null } : {}),
     ...(history !== undefined ? { history: history as CompanyHistory | null } : {}),
+    ...(checks !== undefined ? { checks: checks as CheckFigures | null } : {}),
   };
 }
 

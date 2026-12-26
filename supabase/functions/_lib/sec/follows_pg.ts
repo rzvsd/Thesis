@@ -6,7 +6,8 @@ export const pgFollowStore: FollowStore = {
     // Only companies the registry knows with an SEC number: others would be "due" for ever.
     const rows = await db()`
       select w.ticker
-        from (select distinct upper(ticker) as ticker from watchlists) w
+        from (select upper(ticker) as ticker from watchlists
+              union select ticker from company_checks) w
         join ticker_registry r
           on r.symbol = w.ticker and r.is_supported = true and r.listing_status = 'active'
          and r.raw_payload->>'cik' is not null

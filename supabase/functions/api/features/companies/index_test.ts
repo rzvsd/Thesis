@@ -1,13 +1,40 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { check, figuresOf, memoryChecks } from "../../../_lib/checks/testing.ts";
 import type { CompanyNote } from "../../../_lib/store/company_notes.ts";
+import type { CompanySecRow } from "../../../_lib/sec/store.ts";
 import { ctx } from "../../../_lib/store/testing.ts";
 import { noLimit } from "../user/http.ts";
 import { type CompaniesDeps, companiesRoutes, MAX_NOTE_LENGTH } from "./index.ts";
 
 function setup() {
   const notes = new Map<string, CompanyNote>();
+  const saved = memoryChecks(() => "2026-10-29");
+  const report = { accession: "a", form: "10-Q", title: "", accepted_at: "", period_end: null, url: "" };
+  const row = {
+    ticker: "AAPL",
+    filings: [report],
+    numbersAccession: "a",
+    checks: figuresOf("2026-09-30", "2026-10-28", {
+      operating_margin: [49.8, 45.1],
+      free_cash_flow: [59957, null],
+    }),
+  } as unknown as CompanySecRow;
   const deps: CompaniesDeps = {
     limit: noLimit,
+    checks: saved.store,
+    companyForChecks: (ticker) =>
+      Promise.resolve(
+        ticker === "AAPL" || ticker === "NEW"
+          ? {
+            kind: "found",
+            name: ticker,
+            exchange: "NASDAQ",
+            row: ticker === "AAPL" ? row : undefined,
+            stale: ticker !== "AAPL",
+          }
+          : { kind: "unknown" },
+      ),
+    alertsOn: (user) => Promise.resolve(user !== "off"),
     company: (ticker) =>
       Promise.resolve(
         ticker === "AAPL"
@@ -31,7 +58,7 @@ function setup() {
     sweep: () => Promise.resolve({ companies: 1, unavailable: 0, alerts: 0, more: false }),
   };
   const routes = companiesRoutes(deps);
-  return async (method: string, path: string, ticker = "", body?: unknown, userId = "u1") => {
+  const call = async (method: string, path: string, ticker = "", body?: unknown, userId = "u1") => {
     const route = routes.find((r) => r.method === method && r.path === path)!;
     const req = new Request("http://test/", {
       method,
@@ -42,6 +69,7 @@ function setup() {
     const res = await route.handler(c);
     return { status: res.status, json: await res.json() };
   };
+  return Object.assign(call, { saved });
 }
 
 const NOTE = "/v1/companies/:ticker/note";
@@ -85,5 +113,72 @@ Deno.test("company page: says so when the SEC cannot be read; unknown company is
 });
 
 Deno.test("only the sweep is internal, everything else needs a user", () => {
-  assertEquals(companiesRoutes().map((r) => r.auth), ["user", "user", "user", "user", "internal"]);
+  assertEquals(companiesRoutes().map((r) => r.auth), [
+    "user",
+    "user",
+    "user",
+    "user",
+    "user",
+    "user",
+    "internal",
+  ]);
+});
+
+const CHECKS = "/v1/companies/:ticker/checks";
+const MARGIN = { metric: "operating_margin", direction: "above", limit: 40 };
+
+Deno.test("checks: saved as a whole, answered with how they stand, private to the person", async () => {
+  const call = setup();
+  const empty = await call("GET", CHECKS, "aapl");
+  assertEquals([empty.status, empty.json.data.checks, empty.json.data.metrics.length], [200, [], 6]);
+
+  const put = await call("PUT", CHECKS, "AAPL", { checks: [MARGIN, { ...MARGIN, metric: "gross_margin" }] });
+  const { id } = put.json.data.checks[0];
+  const now = { value: 49.8, period_end: "2026-09-30", basis: "quarter" };
+  const before = { previous_value: 45.1, previous_period_end: "2026-06-30" };
+  assertEquals(put.json.data.checks[0], { id, ...MARGIN, status: "holds", ...now, ...before });
+  assertEquals(put.json.data.checks[1].status, "not_reported");
+  assertEquals((await call("GET", CHECKS, "AAPL")).json, put.json);
+  const { metrics, checks: _, ...rest } = put.json.data;
+  assertEquals(rest, { ticker: "AAPL", currency: "USD", max_checks: 5, alerts: true });
+  assertEquals(metrics.map((m: { metric: string; unit: string }) => [m.metric, m.unit]), [
+    ["sales_growth", "percent"],
+    ["profit_growth", "percent"],
+    ["gross_margin", "percent"],
+    ["operating_margin", "percent"],
+    ["net_margin", "percent"],
+    ["free_cash_flow", "money"],
+  ]);
+  assertEquals(metrics[3], { metric: "operating_margin", unit: "percent", ...now, ...before });
+  // The results on the screen are seen: no alert comes for them.
+  assertEquals(call.saved.rows.get("u1 AAPL")?.seen, "2026-09-30");
+
+  assertEquals((await call("GET", CHECKS, "AAPL", undefined, "u2")).json.data.checks, []);
+  const moved = await call("PUT", CHECKS, "AAPL", { checks: [{ ...MARGIN, id, limit: 60 }] });
+  assertEquals(moved.json.data.checks.map((c: { id: string; status: string }) => [c.id, c.status]), [[
+    id,
+    "broken",
+  ]]);
+  assertEquals((await call("PUT", CHECKS, "AAPL", { checks: [] })).json.data.checks, []);
+  assertEquals(call.saved.rows.size, 0);
+});
+
+Deno.test("checks: alerts switched off, no numbers yet, and requests that are refused", async () => {
+  const call = setup();
+  assertEquals((await call("GET", CHECKS, "AAPL", undefined, "off")).json.data.alerts, false);
+  // The SEC could not be read: the check is saved, and nobody knows which results the person has seen.
+  const fresh = await call("PUT", CHECKS, "NEW", { checks: [MARGIN] });
+  assertEquals([fresh.status, fresh.json.data.checks[0].status], [200, "not_reported"]);
+  assertEquals(call.saved.rows.get("u1 NEW")?.seen, null);
+
+  assertEquals((await call("GET", CHECKS, "ZZZZ")).json.error, "ticker_not_found");
+  assertEquals((await call("PUT", CHECKS, "ZZZZ", { checks: [MARGIN] })).status, 404);
+  assertEquals((await call("GET", CHECKS, "not a ticker")).status, 422);
+  await call.saved.store.save("u1", "AAPL", [check("net_margin", "above", 1)], null);
+  for (const body of [{}, { checks: [MARGIN, MARGIN] }, { checks: [{ ...MARGIN, limit: 1001 }] }]) {
+    const res = await call("PUT", CHECKS, "AAPL", body);
+    assertEquals([res.status, res.json.error], [422, "validation_failed"]);
+  }
+  // A refused list changes nothing.
+  assertEquals(call.saved.rows.get("u1 AAPL")?.checks.length, 1);
 });
