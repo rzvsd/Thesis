@@ -629,6 +629,11 @@ test("cash and short-term investments are the printed lines, not a part of them"
   assert.equal(real({ Cash: 954, [total]: 1056, RestrictedCashCurrent: 102 }).cash, 954 * M);
   assert.equal(real({ Cash: 849, [total]: 909 }).cash, 909 * M);
   assert.equal(real({ Cash: 12.4 }).cash, 12.4 * M);
+  // Progressive and Chevron, 2025: the total holds locked cash, the printed line does not. A bank prints the total.
+  assert.equal(real({ Cash: 125, [total]: 138, RestrictedCashAndCashEquivalents: 13 }).cash, 125 * M);
+  const locked = { RestrictedCashCurrent: 174, RestrictedCashNoncurrent: 818 };
+  assert.equal(real({ [total]: 7285, ...locked }).cash, 6293 * M);
+  assert.equal(real({ [total]: 7285, ...locked, CashAndDueFromBanks: 700 }).cash, 7285 * M);
 
   assert.equal(
     real({ DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent: 1464 }).short_term_investments, 1464 * M, "Nike"
@@ -636,6 +641,29 @@ test("cash and short-term investments are the printed lines, not a part of them"
   const cola = { CashAndCashEquivalentsAtCarryingValue: 10_270, OtherShortTermInvestments: 3602 };
   assert.equal(real({ ...cola, CashCashEquivalentsAndShortTermInvestments: 13_872 }).short_term_investments, 3602 * M);
   assert.equal(real(cola).short_term_investments, undefined);
+});
+
+test("a later report that repeats only the wider total does not replace the printed line", () => {
+  // Two years on, a report gives cash only with the locked cash in it, and equity only with the part of other owners.
+  const twice = (printed: Record<string, number>, later: Record<string, number>) => {
+    const report = realReport(printed);
+    for (const [name, val] of Object.entries(later)) {
+      const concept = (report.facts["us-gaap"]![name] ??= { units: { USD: [] } });
+      concept.units!["USD"]!.push({
+        end: "2025-12-31", val: val * M, accn: "0000000001-28-000001", fy: 2027, fp: "FY", form: "10-K", filed: "2028-02-20"
+      });
+    }
+    return mapAnnualFacts(report).annual.find((row) => row.fiscal_year === 2025)!;
+  };
+  const total = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
+  const all = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest";
+  const apple = twice({ CashAndCashEquivalentsAtCarryingValue: 34_940, [total]: 35_929 }, { [total]: 35_929 });
+  assert.equal(apple.cash, 34_940 * M);
+  const exxon = twice({ StockholdersEquity: 204_802, [all]: 212_538 }, { [all]: 212_538 });
+  assert.equal(exxon.equity, 204_802 * M);
+  assert.equal(twice({ [all]: 500 }, { [all]: 510 }).equity, 510 * M, "the only name a company uses");
+  const chevron = twice({ [total]: 9275, RestrictedCashCurrent: 275, RestrictedCashNoncurrent: 822 }, { [total]: 9275 });
+  assert.equal(chevron.cash, 8178 * M, "the locked part comes from the earlier report");
 });
 
 test("dividends of a foreign company leave out what its subsidiaries pay to others", () => {

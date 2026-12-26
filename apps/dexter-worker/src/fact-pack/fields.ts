@@ -18,6 +18,9 @@ export interface FieldSpec {
   positive?: boolean;
   /** Says no to a value that the rest of the same report shows to be something else than this field. */
   fits?: (value: number, concept: string, beside: Beside) => boolean;
+  /** A name that counts more than the field, used only for a day when no report gives a better one: a later report
+   *  often gives just that total again. `less` says what to take off it. */
+  lastResort?: { concept: string; less?: (value: number, beside: Beside) => number };
 }
 
 /** What the same report gives for the same period under another us-gaap name. */
@@ -85,13 +88,28 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
 }
 
 const ALL_CASH = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
-const LOCKED_CASH = ["RestrictedCash", "RestrictedCashCurrent", "RestrictedCashNoncurrent"];
+/** The cash that is locked away, for example for a court case. Reports give it whole, or in two parts. */
+const LOCKED_CASH = [
+  ["RestrictedCashAndCashEquivalents"],
+  ["RestrictedCash", "RestrictedCashEquivalents"],
+  ["RestrictedCashCurrent", "RestrictedCashNoncurrent"]
+];
+const lockedCash = (beside: Beside) =>
+  LOCKED_CASH.map((names) => names.reduce((sum, name) => sum + (beside(name) ?? 0), 0));
+
 /** `Cash` is the printed line for American Airlines, and only a part of the cash for MKS. It is the line when the cash
  *  that is locked away explains the rest of the total. */
 function isCashLine(value: number, name: string, beside: Beside): boolean {
   const all = beside(ALL_CASH);
   if (name !== "Cash" || all === undefined) return true;
-  return near(value + LOCKED_CASH.reduce((sum, locked) => sum + (beside(locked) ?? 0), 0), all);
+  return [0, ...lockedCash(beside)].some((locked) => near(value + locked, all));
+}
+
+/** Chevron names only the total with the locked cash in it, and prints the cash without. A bank's locked cash stays in:
+ *  its report prints it so. */
+function lockedInside(all: number, beside: Beside): number {
+  if (["CashAndDueFromBanks", "Deposits"].some((bank) => beside(bank) !== undefined)) return 0;
+  return lockedCash(beside).find((locked) => locked > 0 && locked < all) ?? 0;
 }
 
 /** Coca-Cola's printed line has the name for "other" short-term investments, which is a part for most. There the
@@ -244,7 +262,8 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
       g("Cash"),
       g(ALL_CASH)
     ],
-    fits: isCashLine
+    fits: isCashLine,
+    lastResort: { concept: g(ALL_CASH), less: lockedInside }
   },
   {
     field: "short_term_investments",
@@ -282,7 +301,8 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     concepts: [
       g("StockholdersEquity"),
       g("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")
-    ]
+    ],
+    lastResort: { concept: g("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest") }
   },
   { field: "total_assets", kind: "instant", unit: "money", concepts: [g("Assets")] }
 ];
@@ -360,7 +380,8 @@ export const IFRS_FIELDS: FieldSpec[] = [
     field: "equity",
     kind: "instant",
     unit: "money",
-    concepts: [i("EquityAttributableToOwnersOfParent"), i("Equity")]
+    concepts: [i("EquityAttributableToOwnersOfParent"), i("Equity")],
+    lastResort: { concept: i("Equity") }
   },
   { field: "total_assets", kind: "instant", unit: "money", concepts: [i("Assets")] }
 ];
