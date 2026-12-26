@@ -84,6 +84,22 @@ test("no 10-Q or 10-K in the facts means no quarters", () => {
   assert.equal(readBalances(facts, "EUR", []), null);
 });
 
+test("a quarter's profit for common shares is the profit only when other owners explain the difference", () => {
+  const facts = sampleFacts(7);
+  const names = facts.facts["us-gaap"]!;
+  const all = names.NetIncomeLoss!.units.USD!;
+  const as = (change: number) => ({ units: { USD: all.map((fact) => ({ ...fact, val: fact.val + change * M })) } });
+  const profit = all.find((fact) => fact.start === "2025-07-01" && fact.end === "2025-09-30")!.val;
+  delete names.NetIncomeLoss;
+  names.ProfitLoss = as(0);
+  names.NetIncomeLossAvailableToCommonStockholdersBasic = as(-20);
+  assert.equal(readQuarters(facts, "USD")?.latest.values.net_income, profit);
+  names.NetIncomeLossAttributableToNoncontrollingInterest = {
+    units: { USD: all.map((fact) => ({ ...fact, val: 20 * M })) }
+  };
+  assert.equal(readQuarters(facts, "USD")?.latest.values.net_income, profit - 20 * M);
+});
+
 test("a bank's fees are not taken for its revenue", () => {
   const facts = sampleFacts(8);
   const year = {

@@ -37,6 +37,13 @@ const income = page(
     "6,835",
     "6,946",
   ),
+  row("Sales and marketing", "us-gaap_SellingAndMarketingExpense", "900", "800"),
+  row("Interest", "us-gaap_InterestExpense", "10", "9")
+    .replace(
+      '<td class="nump">',
+      '<td class="th" style="border-bottom: 0px;"><sup></sup></td><td class="nump">',
+    ),
+  row("Provision for income taxes", "us-gaap_IncomeTaxExpenseBenefit", "(1,741)", "(1,254)"),
   row("Diluted", "us-gaap_EarningsPerShareDiluted", "$ 3.30", "$ 3.37"),
   row(
     "Diluted",
@@ -114,6 +121,11 @@ Deno.test("accuracy: a figure is found by its words, in the page's own scale", (
   assertEquals(find("revenue", "2023-12-30"), undefined);
 });
 
+Deno.test("accuracy: a line with an empty cell for a footnote is read", () => {
+  assertEquals(income.skipped, 0);
+  assertEquals(income.rows.find((r) => r.label === "Interest")?.values, [10, 9]);
+});
+
 Deno.test("accuracy: the debt is what the balance sheet lines add up to", () => {
   const debt = findDebt(pages, "2025-12-27")!;
   assertEquals([debt.value, debt.lines, debt.leases], [49_182e6, 2, false]);
@@ -132,6 +144,8 @@ Deno.test("accuracy: the answers", () => {
     "wrong tag",
   );
   assertEquals(answer("revenue", null), "we show nothing");
+  assertEquals(answer("income_tax", 1_741_200_000), "same, printed with the other sign");
+  assertEquals(answer("income_tax", 1_700e6), "different");
   assertEquals(answer("capex", 5e6), "not found by the tool");
   assertEquals(answer("capex", null), "nothing to compare");
 });

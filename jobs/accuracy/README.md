@@ -21,6 +21,7 @@ SEC_USER_AGENT="<your company> <your contact address>" deno run \
 - `--facts-only` opens no statement pages and needs no address. `--save=new.json` keeps our figures;
   `--before=old.json` lists every figure that changed since then. Use both when you change how figures are
   read.
+- `--pages` prints what the tool reads of each page, to see why a line is "not found by the tool".
 - Files are fetched slowly and kept in `/tmp/thesis-accuracy` (or `ACCURACY_CACHE`). Delete that folder to
   read again.
 

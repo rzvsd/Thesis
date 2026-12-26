@@ -4,6 +4,7 @@ import { findDebt, findFigure, type Page } from "./statements.ts";
 
 export type Answer =
   | "same"
+  | "same, printed with the other sign" // a tax, printed as a payment
   | "different"
   | "wrong tag" // different, and the printed line has another tag than the one Thesis read
   | "we show nothing" // the report prints it
@@ -30,6 +31,9 @@ export function compare(ours: Ours, pages: Page[]): Line {
   else if (
     Math.abs(ours.value - found.value) <= found.digit * 0.5 * found.lines + 1e-6
   ) answer = "same";
+  else if (
+    ours.figure === "income_tax" && Math.abs(ours.value + found.value) <= found.digit * 0.5
+  ) answer = "same, printed with the other sign";
   else if (
     ours.tag && found.tag &&
     !found.tag.split(" + ").every((tag) => ours.tag.includes(tag))
