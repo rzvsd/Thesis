@@ -88,7 +88,7 @@ export function likePrefix(prefix: string): string {
 
 type Row = Record<string, unknown>;
 
-// The second name is the index that the first one replaced (migration 20261226200000).
+// The second name is the index that the first one replaced (migration 20261226185520).
 export const OPEN_JOB_CONSTRAINTS = ["jobs_one_open_deep_dive_period", "jobs_one_open_deep_dive"];
 
 function iso(value: unknown): string | undefined {

@@ -1,4 +1,4 @@
--- M2: a Deep Dive on one quarter or one year (DECISIONS D19). Additive only (AGENTS rule 8).
+-- M2: a Deep Dive on one quarter or one year (DECISIONS D21). Additive only (AGENTS rule 8).
 -- period: "2025-FY" or "2026-Q2", the company's own fiscal year. Null: the newest one was asked for.
 -- Apply this BEFORE deploying the `api` code that reads the columns.
 alter table app.jobs add column if not exists period text;

@@ -22,7 +22,7 @@ export type AttachResult =
 
 // Stores a copy of `source` as this job's report and completes the job. Throws on storage errors after cleaning
 // up what it created. The copy keeps the source's fingerprint and expiry, as the old reuse path did. A copy of an older
-// Deep Dive never counts as the company's newest one, so it changes nothing around it (DECISIONS D19).
+// Deep Dive never counts as the company's newest one, so it changes nothing around it (DECISIONS D21).
 export async function attachReportCopy(
   deps: JobsDeps,
   job: JobRecord,

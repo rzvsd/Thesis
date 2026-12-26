@@ -23,7 +23,7 @@ export interface Purchase {
   id: string;
   userId: string;
   ticker: string;
-  // "2025-FY" or "2026-Q2" (DECISIONS D19). Undefined: bought as the newest one.
+  // "2025-FY" or "2026-Q2" (DECISIONS D21). Undefined: bought as the newest one.
   period?: string;
   tokenHash: string;
   orderId?: string;

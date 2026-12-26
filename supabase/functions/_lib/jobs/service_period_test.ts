@@ -1,4 +1,4 @@
-// A Deep Dive on one quarter or one year (DECISIONS D19).
+// A Deep Dive on one quarter or one year (DECISIONS D21).
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { claimJob, completeJob, createDeepDiveJob } from "./service.ts";
 import { fakeDeps, FakePurchases } from "./testdata/fakes.ts";

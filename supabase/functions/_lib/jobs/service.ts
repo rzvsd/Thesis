@@ -682,7 +682,7 @@ export async function completeJob(
     await failJob(deps, { jobId, errorMessage: message, requestId: input.requestId });
     return apiError(422, "validation_failed", message);
   }
-  // On a period the company has reported past: it changes nothing around it (DECISIONS D19).
+  // On a period the company has reported past: it changes nothing around it (DECISIONS D21).
   const isCurrent = !(reportIsOlder(report) || (testData && job.period));
 
   const existingReport = await deps.store.getReport(report.report_id);

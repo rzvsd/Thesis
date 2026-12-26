@@ -43,7 +43,7 @@ export async function offerPreview(
   return facts ? previewOf(ticker, known.name, facts as CompanyFactsJson, period) : undefined;
 }
 
-// The company's numbers as they stood when it reported that year, as in the Deep Dive itself (DECISIONS D19).
+// The company's numbers as they stood when it reported that year, as in the Deep Dive itself (DECISIONS D21).
 function factsAt(facts: CompanyFactsJson, period: string): CompanyFactsJson | undefined {
   const [year, part] = period.split("-");
   const fiscalYear = Number(year) - (part === "FY" || part === "Q4" ? 0 : 1);

@@ -23,8 +23,8 @@ export interface CompanyDeps {
 // When the rules in fact_pack/ or key_numbers.ts last changed what a figure is. Set it to a moment after that change is
 // live: copies of a company's numbers and Deep Dives from before it can hold wrong or missing figures (cash, equity,
 // debt, profit with the part of other owners in it, money spent on plants), so they are made again and not handed out.
-// Deep Dives from before 19:00 on that day have no numbers by quarter either (D19).
-export const FIGURES_FIXED_AT = "2026-12-26T19:00:00Z";
+// Deep Dives from before 20:00 on that day have no numbers by quarter either (D21).
+export const FIGURES_FIXED_AT = "2026-12-26T20:00:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;

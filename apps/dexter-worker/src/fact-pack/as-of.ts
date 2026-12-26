@@ -1,4 +1,4 @@
-// A Deep Dive on one period (DECISIONS D19): finds the report that first gave the period, and cuts the SEC files off at
+// A Deep Dive on one period (DECISIONS D21): finds the report that first gave the period, and cuts the SEC files off at
 // the day it was filed, so the builder sees only what the company had published by then.
 import { type AnnualMapping, type CompanyFactsJson, days, type XbrlFact } from "./companyfacts";
 import { fiscalQuarters, reportsIndex } from "./quarters";

@@ -1,4 +1,4 @@
-// The years and quarters of a company that a Deep Dive can be made for (DECISIONS D19), from the figures Thesis keeps.
+// The years and quarters of a company that a Deep Dive can be made for (DECISIONS D21), from the figures Thesis keeps.
 import { secClient } from "./client.ts";
 import { type CompanyDeps, readCompany } from "./company.ts";
 import type { CompanyHistory, QuarterHistory } from "./history.ts";
