@@ -261,9 +261,10 @@ function answerFor(pack: CheckablePack, asked: Asked, reports: Report[]): Answer
     return hit ? { status: hit.workedOut ? "worked_out" : "same", printed: hit } : null;
   };
 
-  // A main figure has to be the one of the newest report that prints it. Per-share values stay as first reported.
+  // A main figure has to be the one of the newest report that prints it, also where its words leave something open: an
+  // older report can have an amount that was corrected since. Per-share values stay as first reported.
   const newest = direct[0];
-  const isBound = isMain && !PER_SHARE.has(field) && newest?.[0]?.sure === true;
+  const isBound = isMain && !PER_SHARE.has(field) && (newest?.length ?? 0) > 0;
   // But never far from it: that is a split we have wrong.
   if (
     isMain && field === "eps_diluted" && newest?.[0]?.sure && !newest.some(fits) &&
