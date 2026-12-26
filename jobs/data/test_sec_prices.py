@@ -99,6 +99,40 @@ def test_new_shares_sold_while_a_cheap_share_falls_are_no_split() -> None:
     assert len(adjusted([(20240903, 48.0), (20240904, 32.5)], CIK, raised)[1]) == 1
 
 
+def test_shares_sold_after_a_rise_are_no_split() -> None:
+    # GameStop, May 2024: the price fell by a third and the company sold new shares, a part at a time.
+    sold = evidence({"2023Q4": 305.5, "2024Q1": 305.9, "2024Q2": 351.2, "2024Q3": 426.5, "2024Q4": 446.8})
+    prices, splits = adjusted([(20240516, 39.55), (20240517, 27.67)], CIK, sold)
+    assert splits == [] and prices[0][1] == 39.55
+    # The new shares came months after the fall.
+    later = evidence({"2021Q1": 1.55, "2021Q2": 1.57, "2021Q4": 1.58, "2022Q1": 3.1})
+    assert adjusted([(20210804, 63.7), (20210805, 33.5)], CIK, later)[1] == []
+    # Paccar, February 2023: one jump by half is a real split.
+    real = evidence({"2022Q3": 347.8, "2022Q4": 522.5, "2023Q1": 522.6})
+    assert [s.ratio for s in adjusted([(20230208, 110.29), (20230209, 71.94)], CIK, real)[1]] == [1.5]
+
+
+def test_a_named_split_explains_one_step_and_not_the_next_fall() -> None:
+    # StoneX, 2026: two real splits, then a fall after its results with the share count unchanged.
+    proof = evidence({"2026Q1": 79.3, "2026Q2": 120.6, "2026Q4": 121.6}, {"2026Q2": 1.5})
+    days = [(20260720, 102.99), (20260721, 70.69), (20261116, 57.24), (20261120, 39.45)]
+    prices, splits = adjusted(days, CIK, proof)
+    assert [s.on for s in splits] == [20260721] and prices[2:] == days[2:]
+
+
+def test_a_two_for_one_split_is_not_a_reverse_split() -> None:
+    # Trio-Tech, 2026: a real split of a cheap share, then the price doubled.
+    proof = evidence({"2025Q3": 4.35, "2025Q4": 8.75, "2026Q1": 10.1, "2026Q2": 10.4}, {"2025Q4": 2})
+    days = [(20260105, 12.0), (20260106, 5.81), (20260420, 6.82), (20260424, 13.77)]
+    prices, splits = adjusted(days, CIK, proof)
+    assert [(s.on, s.ratio) for s in splits] == [(20260106, 2)] and prices[-2:] == days[-2:]
+
+
+def test_new_rules_load_the_same_file_again() -> None:
+    assert run_sec_prices.stored_name("202611b") > "202611b"
+    assert run_sec_prices.stored_name("202612a") > run_sec_prices.stored_name("202611b")
+
+
 def test_one_wrong_price_between_two_that_agree_is_left_out() -> None:
     assert without_spikes([(1, 25.8), (2, 100.0), (3, 27.0)]) == [(1, 25.8), (3, 27.0)]
     assert len(without_spikes([(1, 25.8), (2, 100.0), (3, 90.0)])) == 3
