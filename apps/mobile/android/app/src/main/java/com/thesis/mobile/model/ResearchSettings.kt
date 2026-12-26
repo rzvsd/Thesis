@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * How the person set up the Research tools, kept on this phone only (SessionStore holds the encoded text). Empty
+ * How the person set up Research and its tools, kept on this phone only (SessionStore holds the encoded text). Empty
  * means "as Thesis ships it" everywhere, so a new default reaches everyone who did not change it.
  */
 data class ResearchSettings(
@@ -22,7 +22,30 @@ data class ResearchSettings(
     val dcfTicker: String? = null,
     /** What the person set in the calculator, by ticker; the latest one last. */
     val dcf: Map<String, DcfChoice> = emptyMap(),
+    /** The number the chart of Compare shows, by the row's name; null for sales. */
+    val compareChart: String? = null,
+    /** Companies taken off the person's list, the latest last: Research leaves them out until one is opened again. */
+    val removed: List<String> = emptyList(),
+    /** When the person last cleared "Opened recently" (epoch ms); 0 for never. */
+    val recentClearedAtMs: Long = 0L,
 ) {
+    /** The person took [ticker] off their list: it leaves Research, and no tool opens with it. */
+    fun without(ticker: String): ResearchSettings {
+        val symbol = ticker.trim().uppercase().ifBlank { return this }
+        return copy(
+            compareTickers = compareTickers - symbol,
+            stressTickers = stressTickers - symbol,
+            dcfTicker = dcfTicker.takeIf { it != symbol },
+            removed = (removed - symbol + symbol).takeLast(REMOVED_MAX),
+        )
+    }
+
+    /** The person follows [ticker] again or opened its Deep Dive: Research shows it again. */
+    fun with(ticker: String?): ResearchSettings {
+        val symbol = ticker?.trim()?.uppercase()
+        return if (symbol in removed) copy(removed = removed - symbol!!) else this
+    }
+
     /** [choice] for [ticker], newest last; an empty choice forgets the company. Keeps the [DCF_MAX] newest. */
     fun withDcf(ticker: String, choice: DcfChoice): ResearchSettings {
         val others = dcf - ticker
@@ -44,6 +67,7 @@ data class ResearchSettings(
         /** The server takes at most this many companies in one Scenario Stress run: as many as a person can follow. */
         const val STRESS_MAX = 50
         const val DCF_MAX = 50
+        const val REMOVED_MAX = 500
 
         fun encode(s: ResearchSettings): String = JSONObject().apply {
             put("compare_tickers", JSONArray(s.compareTickers))
@@ -54,6 +78,9 @@ data class ResearchSettings(
             s.dcfTicker?.let { put("dcf_ticker", it) }
             // An array, since a JSON object does not promise to keep the order.
             put("dcf", JSONArray(s.dcf.map { (ticker, choice) -> dcfJson(ticker, choice) }))
+            s.compareChart?.let { put("compare_chart", it) }
+            put("removed", JSONArray(s.removed))
+            put("recent_cleared_at", s.recentClearedAtMs)
         }.toString()
 
         /** The stored settings; whatever is missing or unreadable is as shipped (never throws). */
@@ -69,6 +96,9 @@ data class ResearchSettings(
                 dcf = json.optJSONArray("dcf").let { rows ->
                     (0 until (rows?.length() ?: 0)).mapNotNull { i -> rows?.optJSONObject(i)?.let(::dcfOf) }.toMap()
                 },
+                compareChart = json.optString("compare_chart").trim().ifBlank { null },
+                removed = tickers(json.optJSONArray("removed"), REMOVED_MAX),
+                recentClearedAtMs = json.optLong("recent_cleared_at", 0L).coerceAtLeast(0L),
             )
         }
 

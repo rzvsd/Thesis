@@ -127,7 +127,9 @@ object NamesCopy {
     const val WAR_ROOM = Words.RESULTS_DAY
     const val REMOVE = "Remove from your list"
     fun removeTitle(ticker: String): String = "Remove $ticker from your list?"
-    const val REMOVE_BODY = "Its Deep Dives and your notes stay in Research and Notes. You can follow it again at any time."
+    const val REMOVE_BODY =
+        "It leaves Research too. Nothing is deleted: its Deep Dives stay in ${ResearchCopy.HISTORY_TITLE}, and your notes " +
+            "stay in Notes. You can follow it again at any time."
     const val REMOVE_CONFIRM = "Remove"
     fun removed(ticker: String): String = "Removed $ticker from your list"
     fun added(ticker: String): String = "Added $ticker to your list"

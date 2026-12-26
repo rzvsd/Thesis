@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,7 @@ import com.thesis.mobile.ui.components.NoteMark
 import com.thesis.mobile.ui.components.RowPosition
 import com.thesis.mobile.ui.components.ScreenHeader
 import com.thesis.mobile.ui.components.SectionHeader
+import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisCheckbox
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.ThesisTopBar
@@ -129,6 +131,7 @@ private fun pulseDateOf(item: LastViewedReport): LocalDate? =
 @Composable
 fun ResearchScreen(
     ticker: String,
+    /** The Deep Dives "Opened recently" picks from: without what the person removed or cleared. */
     recentHistory: List<ReportHistoryItem>,
     onTickerChange: (String) -> Unit,
     /** Starts a Deep Dive for [ticker]. */
@@ -138,6 +141,10 @@ fun ResearchScreen(
     padding: PaddingValues,
     /** Opens the full list of Deep Dives, from the row under the recent ones; null hides it. */
     onSeeAllHistory: (() -> Unit)? = null,
+    /** Every Deep Dive the person has, also those left out of [recentHistory]: the field opens one, never gets it twice. */
+    allHistory: List<ReportHistoryItem> = recentHistory,
+    /** Empties "Opened recently"; null hides "Clear". */
+    onClearRecent: (() -> Unit)? = null,
     suggestions: List<TickerSearchItem> = emptyList(),
     /** The query [suggestions] answers (`state.tickersQuery`); null while no answer has come back. */
     suggestionsQuery: String? = null,
@@ -165,7 +172,7 @@ fun ResearchScreen(
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
     val symbol = ticker.trim().uppercase()
-    val stored = remember(symbol, recentHistory) { storedReportFor(symbol, recentHistory) }
+    val stored = remember(symbol, allHistory) { storedReportFor(symbol, allHistory) }
     val continueItem = remember(continueReading, clock) {
         continueItemOf(continueReading, LocalDate.now(clock), canResumePulse = onResumeContinue != null)
     }
@@ -258,15 +265,29 @@ fun ResearchScreen(
                 lastAgo = last?.let(openedAt)?.let(fmt::relative),
             )
             // Part of "Deep Dives", so a kicker and one quiet line, not a section of its own.
-            Column(Modifier.padding(horizontal = ThesisSpace.gutter)) {
-                Kicker(ResearchCopy.RECENT_KICKER, Modifier.semantics { heading() })
-                if (recentHeadline != null) Text(recentHeadline, style = ThesisType.caption, color = p.ink2)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = ThesisSpace.gutter),
+                horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Kicker(ResearchCopy.RECENT_KICKER, Modifier.semantics { heading() })
+                    if (recentHeadline != null) Text(recentHeadline, style = ThesisType.caption, color = p.ink2)
+                }
+                if (onClearRecent != null && (recent.isNotEmpty() || continueItem != null)) {
+                    TextAction(
+                        ResearchCopy.RECENT_CLEAR,
+                        onClick = onClearRecent,
+                        modifier = Modifier.semantics { contentDescription = ResearchCopy.RECENT_CLEAR_ACTION },
+                        trailing = true,
+                    )
+                }
             }
             Spacer(Modifier.height(ThesisSpace.m))
             if (recent.isEmpty() && continueItem == null) {
                 EmptyState(
                     sentence = ResearchCopy.RECENT_EMPTY,
-                    how = ResearchCopy.RECENT_EMPTY_HOW,
+                    how = if (allHistory.any { it.type == TYPE_DEEP_DIVE }) ResearchCopy.RECENT_CLEARED_HOW else ResearchCopy.RECENT_EMPTY_HOW,
                     modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                 )
             } else {

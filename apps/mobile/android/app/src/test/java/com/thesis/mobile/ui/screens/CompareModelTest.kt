@@ -228,7 +228,7 @@ class CompareModelTest {
             ),
             isLoading = false,
         )
-        val r = revenueSeries(s, compareNameColumns(s, emptyMap()))
+        val r = metricSeries(s, compareNameColumns(s, emptyMap()))
         // AAPL's FY2022 is not on the chart: MSFT and COST start in FY2023, so every line is 100 there.
         assertEquals(listOf(2023, 2024, 2025), r.years)
         assertEquals(2023, r.baseYear)
@@ -237,7 +237,7 @@ class CompareModelTest {
         assertTrue(r.series.all { line -> line.values.all { it != null } })
         // Growth from FY2023: MSFT 1.40, AAPL 1.25, COST 1.15.
         assertEquals("MSFT", r.leader)
-        assertEquals("MSFT grew its sales the most since fiscal 2023", ResearchCopy.chartTitle(r.leader, r.baseYear))
+        assertEquals("MSFT grew its sales the most since fiscal 2023", chartTitle(r))
     }
 
     @Test
@@ -250,10 +250,109 @@ class CompareModelTest {
             ),
             isLoading = false,
         )
-        val r = revenueSeries(s, compareNameColumns(s, emptyMap()))
+        val r = metricSeries(s, compareNameColumns(s, emptyMap()))
         assertTrue(r.years.isEmpty())
         assertNull(r.leader)
-        assertEquals("Sales over the years", ResearchCopy.chartTitle(r.leader, r.baseYear))
+        assertEquals("Sales over the years", chartTitle(r))
+    }
+
+    /** AAPL and MSFT over 2023 to 2025; each test changes what it is about. */
+    private fun chartState(aapl: List<FinancialHistoryRowView>, msft: List<FinancialHistoryRowView>, others: Map<String, List<FinancialHistoryRowView>> = emptyMap()) =
+        CompareNamesState(
+            tickers = listOf("AAPL", "MSFT") + others.keys,
+            summaries = (mapOf("AAPL" to aapl, "MSFT" to msft) + others)
+                .mapValues { (t, rows) -> summary(t, t, 1e9, 1.0).copy(annualHistory = rows) },
+            isLoading = false,
+        )
+
+    private val aaplYears = listOf(fy(2023, 380e9, 30.0), fy(2024, 390e9, 31.0), fy(2025, 416e9, 32.0))
+    private val msftYears = listOf(fy(2023, 210e9, 42.0), fy(2024, 245e9, 44.6), fy(2025, 281e9, 45.6))
+
+    @Test
+    fun theChartShowsAnyNumberTheCompaniesHave() {
+        val s = chartState(aaplYears, msftYears)
+        val cols = compareNameColumns(s, emptyMap())
+        val options = chartOptions(s, cols)
+        assertEquals("all but the value checks, in the table's order", NameMetric.entries - NameMetric.Discipline, options.map { it.metric })
+        fun of(metric: NameMetric) = options.first { it.metric == metric }
+
+        val margin = of(NameMetric.Operating)
+        assertEquals(listOf(2023, 2024, 2025), margin.years)
+        assertEquals(listOf(42.0, 44.6, 45.6), margin.series.first { it.name == "MSFT" }.values)
+        assertEquals("MSFT had the highest operating margin in fiscal 2025", chartTitle(margin))
+        assertEquals("a percentage has one view", listOf(ChartView.Percent), chartViews(margin, "USD"))
+
+        // Growth needs the year before, so its line starts a year later.
+        assertEquals(listOf(2024, 2025), of(NameMetric.Growth).years)
+        assertEquals("MSFT had the highest sales growth in fiscal 2025", chartTitle(of(NameMetric.Growth)))
+
+        assertEquals("MSFT grew its profit the most since fiscal 2023", chartTitle(of(NameMetric.NetIncome)))
+        assertEquals(listOf(ChartView.Growth, ChartView.Amounts), chartViews(of(NameMetric.NetIncome), "USD"))
+        assertEquals("different currencies share no scale", listOf(ChartView.Growth), chartViews(of(NameMetric.NetIncome), null))
+
+        // Nobody's debt grew, and fewer or more shares is not a contest.
+        assertEquals("Debt over the years", chartTitle(of(NameMetric.Debt)))
+        assertEquals("Share count change over the years", chartTitle(of(NameMetric.Shares)))
+    }
+
+    @Test
+    fun aLossIsShownAsAnAmountNeverAsGrowth() {
+        val s = chartState(aaplYears, listOf(fy(2023, 210e9, 42.0, ni = -5e9), fy(2024, 245e9, 44.6), fy(2025, 281e9, 45.6)))
+        val cols = compareNameColumns(s, emptyMap())
+        val profit = metricSeries(s, cols, NameMetric.NetIncome)
+        assertFalse(profit.canIndex)
+        assertEquals(listOf(ChartView.Amounts), chartViews(profit, "USD"))
+        assertEquals("Profit over the years", chartTitle(profit))
+        assertEquals("a loss is a margin like any other", listOf(ChartView.Percent), chartViews(metricSeries(s, cols, NameMetric.NetMargin), "USD"))
+        // Net cash is what is left of two amounts: never as growth, even while it is above zero.
+        val netCash = metricSeries(s, cols, NameMetric.NetCash)
+        assertEquals(listOf(ChartView.Amounts), chartViews(netCash, "USD"))
+        // Without one currency a loss cannot be drawn at all, so it is not offered.
+        val mixed = cols.mapIndexed { i, c -> if (i == 0) c else c.copy(currency = "EUR") }
+        val offered = chartOptions(s, mixed).map { it.metric }
+        assertFalse(NameMetric.NetIncome in offered)
+        assertFalse(NameMetric.NetCash in offered)
+        assertTrue(NameMetric.Revenue in offered && NameMetric.NetMargin in offered)
+    }
+
+    @Test
+    fun aCompanyWithoutTheNumberIsLeftOutAndNamed() {
+        val noMargin = msftYears.map { it.copy(grossMargin = null) }
+        val s = chartState(aaplYears, noMargin, mapOf("SPCX" to listOf(fy(2025, 15e9, 5.0))))
+        val cols = compareNameColumns(s, emptyMap())
+        val gross = metricSeries(s, cols, NameMetric.Gross)
+        assertEquals(listOf("AAPL"), gross.series.map { it.name })
+        assertEquals(listOf("MSFT", "SPCX"), gross.leftOut)
+        assertEquals("one line ranks nobody", "Gross margin over the years", chartTitle(gross))
+        // One year on record draws no line, and does not take the other companies' years away.
+        val sales = metricSeries(s, cols)
+        assertEquals(listOf(2023, 2024, 2025), sales.years)
+        assertEquals(listOf("SPCX"), sales.leftOut)
+        assertEquals("Not in the chart: SPCX. We do not have this number for enough years.", ResearchCopy.chartLeftOut(sales.leftOut))
+        // A number nobody has is not offered; sales always is.
+        val none = chartState(aaplYears.map { it.copy(debtTotal = null) }, msftYears.map { it.copy(debtTotal = null) })
+        val options = chartOptions(none, compareNameColumns(none, emptyMap())).map { it.metric }
+        assertFalse(NameMetric.Debt in options)
+        assertFalse(NameMetric.NetCash in options)
+        val empty = CompareNamesState(tickers = listOf("AAPL", "MSFT"), isLoading = false)
+        assertEquals(listOf(NameMetric.Revenue), chartOptions(empty, compareNameColumns(empty, emptyMap())).map { it.metric })
+    }
+
+    @Test
+    fun shrinkingIsNotGrowingTheMostAndATieRanksNobody() {
+        val shrinking = chartState(listOf(fy(2024, 400e9, 30.0), fy(2025, 390e9, 30.0)), listOf(fy(2024, 200e9, 30.0), fy(2025, 180e9, 30.0)))
+        val cols = compareNameColumns(shrinking, emptyMap())
+        assertEquals("Sales over the years", chartTitle(metricSeries(shrinking, cols)))
+        assertEquals("Operating margin over the years", chartTitle(metricSeries(shrinking, cols, NameMetric.Operating)))
+    }
+
+    @Test
+    fun aCompanyKeepsItsColourWhateverTheOrder() {
+        val s = chartState(aaplYears, msftYears)
+        val cols = compareNameColumns(s, emptyMap())
+        fun colours(c: List<CompareNameColumn>, m: NameMetric) = metricSeries(s, c, m).series.associate { it.name to it.colorIndex }
+        assertEquals(mapOf("AAPL" to 0, "MSFT" to 1), colours(cols, NameMetric.Revenue))
+        assertEquals(colours(cols, NameMetric.Revenue), colours(sortColumns(cols, NameMetric.Operating), NameMetric.Gross))
     }
 
     @Test

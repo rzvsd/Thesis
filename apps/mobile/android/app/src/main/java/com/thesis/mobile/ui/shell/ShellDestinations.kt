@@ -331,7 +331,7 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         onOpenCompare = {
             actions.onOpenResearchSetup(
                 ResearchSetupFor.Compare.key,
-                compareStart(state.researchSettings, state.reportHistory, state.watchlist),
+                compareStart(state.researchSettings, state.offeredDives(), state.watchlist),
             )
         },
         onCompareWith = { ticker -> actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, listOf(ticker)) },

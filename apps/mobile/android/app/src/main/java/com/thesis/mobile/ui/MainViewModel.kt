@@ -1470,7 +1470,8 @@ class MainViewModel(
                 publish(
                     state.copy(
                         lastViewedReport = sessionStore.getLastViewedReport(),
-                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId),
+                        researchSettings = stored(state.researchSettings.with(report.ticker))
                     )
                 )
                 refreshConvictionForReport(report)
@@ -1511,7 +1512,8 @@ class MainViewModel(
                             message = AppMessages.REPORT_OFFLINE,
                             deepDiveError = null,
                             // Read offline is still an open (Research's "You read ... ago", D-09).
-                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId)
+                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId),
+                            researchSettings = stored(state.researchSettings.with(cached.ticker))
                         )
                     )
                     trackEvent(
@@ -2094,7 +2096,13 @@ class MainViewModel(
                 requireTokens().accessToken,
                 normalized
             )
-            publish(state.copy(watchlist = items, message = if (announce) NamesCopy.added(normalized) else state.message))
+            publish(
+                state.copy(
+                    watchlist = items,
+                    message = if (announce) NamesCopy.added(normalized) else state.message,
+                    researchSettings = stored(state.researchSettings.with(normalized))
+                )
+            )
             trackEvent(
                 "watchlist_ticker_added",
                 mapOf("ticker" to normalized, "watchlist_size" to items.size)
@@ -2139,7 +2147,13 @@ class MainViewModel(
                 normalized
             )
             // From Names no message: the board shows its own "Removed X from Names" with Undo.
-            publish(state.copy(watchlist = items, message = if (announce) NamesCopy.removed(normalized) else state.message))
+            publish(
+                state.copy(
+                    watchlist = items,
+                    message = if (announce) NamesCopy.removed(normalized) else state.message,
+                    researchSettings = stored(state.researchSettings.without(normalized))
+                )
+            )
             trackEvent(
                 "watchlist_ticker_removed",
                 mapOf("ticker" to normalized, "watchlist_size" to items.size)
@@ -2196,7 +2210,10 @@ class MainViewModel(
                     publish(
                         state.copy(
                             watchlist = result,
-                            message = if (want) NamesCopy.added(normalized) else NamesCopy.removed(normalized)
+                            message = if (want) NamesCopy.added(normalized) else NamesCopy.removed(normalized),
+                            researchSettings = stored(
+                                state.researchSettings.let { if (want) it.with(normalized) else it.without(normalized) }
+                            )
                         )
                     )
                     trackEvent(
@@ -2382,7 +2399,8 @@ class MainViewModel(
                         publish(
                             state.copy(
                                 lastViewedReport = sessionStore.getLastViewedReport(),
-                                reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                                reportOpenedAtMs = sessionStore.markReportOpened(report.reportId),
+                                researchSettings = stored(state.researchSettings.with(report.ticker))
                             )
                         )
                         refreshReportHistory()
@@ -3118,9 +3136,12 @@ class MainViewModel(
 
     override fun onSetResearch(value: ResearchSettings) {
         if (value == state.researchSettings) return
-        sessionStore.saveResearchSettings(value)
-        publish(state.copy(researchSettings = value))
+        publish(state.copy(researchSettings = stored(value)))
     }
+
+    /** [value], saved on the phone when it differs from what is there; the caller publishes it. */
+    private fun stored(value: ResearchSettings): ResearchSettings =
+        value.also { if (it != state.researchSettings) sessionStore.saveResearchSettings(it) }
 
     override fun onOpenDcf(ticker: String?) {
         val symbol = ticker?.trim()?.uppercase()?.ifBlank { null }

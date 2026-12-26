@@ -32,12 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.model.ValueDisciplineView
-import com.thesis.mobile.ui.charts.kit.ChartCard
-import com.thesis.mobile.ui.charts.kit.LineChart
-import com.thesis.mobile.ui.charts.kit.LineChartData
-import com.thesis.mobile.ui.charts.kit.SmallMultiple
-import com.thesis.mobile.ui.charts.kit.SmallMultiples
-import com.thesis.mobile.ui.charts.kit.legendFor
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.CompareTableModel
 import com.thesis.mobile.ui.components.EmptyState
@@ -48,7 +42,6 @@ import com.thesis.mobile.ui.components.LeadingRowDividerInset
 import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.ScreenHeader
 import com.thesis.mobile.ui.components.SecondaryButton
-import com.thesis.mobile.ui.components.SegmentedControl
 import com.thesis.mobile.ui.components.SkeletonCard
 import com.thesis.mobile.ui.components.SourceInfo
 import com.thesis.mobile.ui.components.SourceSheet
@@ -78,8 +71,8 @@ private const val LARGE_FONT_SCALE = 1.3f
  * columns, the subject column (the first ticker) in accent; the [rows] the person picked; the median in the last
  * column. [onCustomize] opens the page that picks companies and rows. [CompareSortBar] over the table names the number
  * it is sorted by and changes it; a tap on a column header sorts too, by the row last tapped. A tap on a figure opens
- * its source. A company whose figures did not load says so in its header, with "Try again" there. "Show chart": sales
- * indexed (first common year = 100) or side by side. "Copy as table" puts TSV on the clipboard.
+ * its source. A company whose figures did not load says so in its header, with "Try again" there. "Show chart" opens
+ * [CompareChart] on [chartMetric], which the person picks there. "Copy as table" puts TSV on the clipboard.
  *
  * Draws its own top bar (its name and the tickers); the shell gives it none (HANDOFF-E). Frozen report figures: no
  * motion beyond the push.
@@ -100,6 +93,9 @@ fun CompareNamesScreen(
     onOpenReport: ((reportId: String, ticker: String) -> Unit)? = null,
     rows: List<NameMetric> = NameMetric.Usual,
     onCustomize: (() -> Unit)? = null,
+    /** The number the chart shows; the person's pick comes back through [onChartMetric]. */
+    chartMetric: NameMetric = NameMetric.Revenue,
+    onChartMetric: (NameMetric) -> Unit = {},
     initialSortMetric: NameMetric? = null,
     initialShowChart: Boolean = false,
     initialChartMode: Int = 0,
@@ -259,7 +255,7 @@ fun CompareNamesScreen(
                     // The chart sits with the table it charts; the Deep Dive rows come after both.
                     if (showChart) {
                         Spacer(Modifier.height(ThesisSpace.m))
-                        RevenueChart(state, columns, chartMode, onMode = { chartMode = it })
+                        CompareChart(state, columns, chartMetric, onChartMetric, chartMode, onMode = { chartMode = it })
                     }
                     // Names whose report did not load: one line with Try again (principle 11).
                     val failed = columns.filter { it.loadFailed }
@@ -328,48 +324,6 @@ internal fun TickerLinkLine(tickers: List<Pair<String, String>>, onOpenName: (St
                 onClick = { onOpenName(ticker) },
                 modifier = Modifier.semantics { contentDescription = ResearchCopy.openNameDescription(spoken) },
             )
-        }
-    }
-}
-
-/** "Show chart" (5.26): sales indexed to the first common fiscal year, or side by side on a shared scale. */
-@Composable
-private fun RevenueChart(state: CompareNamesState, columns: List<CompareNameColumn>, mode: Int, onMode: (Int) -> Unit) {
-    val revenue = remember(state, columns) { revenueSeries(state, columns) }
-    val labels = revenue.labels
-    val series = revenue.series
-    // Amounts in different currencies do not share a scale; growth from the same starting point does.
-    val currency = commonCurrency(columns)
-    val shown = if (currency == null) 0 else mode
-    ChartCard(
-        title = ResearchCopy.chartTitle(revenue.leader, revenue.baseYear),
-        subtitle = if (shown == 0) ResearchCopy.CHART_INDEXED_SUB else ResearchCopy.CHART_SIDE_SUB,
-        source = ResearchCopy.CHART_SOURCE,
-        legend = if (shown == 0) legendFor(series) else emptyList(),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-            if (currency != null) {
-                SegmentedControl(
-                    options = listOf(ResearchCopy.CHART_INDEXED, ResearchCopy.CHART_SIDE_BY_SIDE),
-                    selectedIndex = mode,
-                    onSelect = onMode,
-                )
-            }
-            if (shown == 0) {
-                LineChart(
-                    data = LineChartData(series = series, xLabels = labels, indexed = true),
-                    valueFormat = { Fmt.number(it, 0) },
-                    dataKey = columns.map { it.ticker },
-                )
-            } else {
-                SmallMultiples(
-                    items = series.map { s -> SmallMultiple(title = s.name, values = s.values, xLabels = labels) },
-                    valueFormat = { Fmt.money(it, currency ?: "USD") },
-                    // The zero gridline reads "$0" beside "$200B", not "$0.00".
-                    tickFormat = { if (it == 0.0) ResearchCopy.ZERO_DOLLARS else Fmt.money(it, currency ?: "USD") },
-                    dataKey = columns.map { it.ticker },
-                )
-            }
         }
     }
 }

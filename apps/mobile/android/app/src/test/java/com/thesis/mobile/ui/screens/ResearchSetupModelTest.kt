@@ -2,6 +2,7 @@ package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.components.CompareTableModel
+import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.TickerSearchItem
@@ -9,6 +10,7 @@ import com.thesis.mobile.ui.copy.ResearchSetupCopy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.Instant
 
 /** The page that picks companies: who is on the list, and what a tool opens with. */
 class ResearchSetupModelTest {
@@ -43,6 +45,36 @@ class ResearchSetupModelTest {
         val chosen = ResearchSettings(compareTickers = listOf("KO", "PEP"))
         assertEquals(listOf("KO", "PEP"), compareStart(chosen, history, followed))
         assertEquals("nothing to compare yet", listOf("LLY"), compareStart(ResearchSettings(), emptyList(), listOf("LLY")))
+    }
+
+    private fun ms(day: String) = Instant.parse("2026-12-${day}T12:00:00Z").toEpochMilli()
+
+    @Test
+    fun aRemovedCompanyLeavesResearch() {
+        val gone = ResearchSettings().without("NVDA")
+        assertEquals(listOf("r1", "r3", "p1"), recentHistory(history, gone, emptyList(), ::builtAt).map { it.reportId })
+        assertEquals(listOf("AAPL"), deepDiveTickers(offeredHistory(history, gone, emptyList(), ::builtAt)))
+        assertEquals("opened again, it is back", history, recentHistory(history, gone.with("NVDA"), emptyList(), ::builtAt))
+        assertEquals("followed again on another phone", history, recentHistory(history, gone, listOf("nvda"), ::builtAt))
+
+        val reading = LastViewedReport("r2", "NVDA", "DEEP_DIVE", null, ms("21"))
+        assertNull(recentContinue(reading, gone, emptyList()))
+        assertEquals(reading, recentContinue(reading, gone, listOf("NVDA")))
+        assertEquals(reading, recentContinue(reading, gone.with("NVDA"), emptyList()))
+    }
+
+    @Test
+    fun clearingEmptiesTheRecentListAndKeepsTheCompaniesYouFollow() {
+        val cleared = ResearchSettings(recentClearedAtMs = ms("22"))
+        assertEquals("only what came after", listOf("p1"), recentHistory(history, cleared, listOf("AAPL"), ::builtAt).map { it.reportId })
+        assertEquals("a followed company is still offered", listOf("AAPL"), deepDiveTickers(offeredHistory(history, cleared, listOf("AAPL"), ::builtAt)))
+        assertEquals(emptyList<ReportHistoryItem>(), offeredHistory(history, cleared, emptyList(), ::builtAt))
+        // Opened after it was cleared, a Deep Dive is recent again, whenever it was made; its company brings its others.
+        val openedLater = { item: ReportHistoryItem -> if (item.reportId == "r1") Instant.ofEpochMilli(ms("23")) else builtAt(item) }
+        assertEquals(listOf("r1", "p1"), recentHistory(history, cleared, emptyList(), openedLater).map { it.reportId })
+        assertEquals(listOf("r1", "r3"), offeredHistory(history, cleared, emptyList(), openedLater).map { it.reportId })
+        assertNull(recentContinue(LastViewedReport("r3", "AAPL", "DEEP_DIVE", null, ms("20")), cleared, emptyList()))
+        assertEquals("nothing cleared yet", history, recentHistory(history, ResearchSettings(), emptyList()) { null })
     }
 
     @Test

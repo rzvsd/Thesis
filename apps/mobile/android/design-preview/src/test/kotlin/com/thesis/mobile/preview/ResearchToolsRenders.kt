@@ -10,6 +10,7 @@ import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.preview.fixtures.MacroInboxFixtures
 import com.thesis.mobile.preview.fixtures.ResearchFixtures
 import com.thesis.mobile.preview.fixtures.ResearchToolsFixtures as F
+import com.thesis.mobile.ui.screens.ChartPickSheet
 import com.thesis.mobile.ui.screens.CompareNamesScreen
 import com.thesis.mobile.ui.screens.DcfPickScreen
 import com.thesis.mobile.ui.screens.DcfScreen
@@ -34,10 +35,16 @@ class ResearchToolsRenders {
     // ---- Compare
 
     @Composable
-    private fun Compare(tickers: List<String>, rows: List<NameMetric> = NameMetric.Usual, chart: Boolean = false) = ResearchFixtures.Fixed {
+    private fun Compare(
+        tickers: List<String>,
+        rows: List<NameMetric> = NameMetric.Usual,
+        chart: Boolean = false,
+        metric: NameMetric = NameMetric.Revenue,
+        mode: Int = 0,
+    ) = ResearchFixtures.Fixed {
         CompareNamesScreen(
             state = F.compare(tickers), onBack = {}, rows = rows, onCustomize = {}, onOpenName = {},
-            initialShowChart = chart, zone = ResearchFixtures.zone,
+            initialShowChart = chart, chartMetric = metric, initialChartMode = mode, zone = ResearchFixtures.zone,
         )
     }
 
@@ -49,6 +56,18 @@ class ResearchToolsRenders {
         }
     }
     @Test fun compareChart() { renderScreen("tools-compare-chart", heightDp = 2400, glow = false) { Compare(listOf("AAPL", "LLY", "ORCL", "NVDA", "KO"), chart = true) } }
+    private val three = listOf("AAPL", "LLY", "NVDA")
+    @Test fun compareChartMargin() { renderScreen("tools-compare-chart-margin", heightDp = 1800, glow = false) { Compare(three, chart = true, metric = NameMetric.Operating) } }
+    @Test fun compareChartProfit() { renderScreen("tools-compare-chart-profit", heightDp = 2000, glow = false) { Compare(three, chart = true, metric = NameMetric.NetIncome, mode = 1) } }
+    @Test fun compareChartNetCash() { renderScreen("tools-compare-chart-net-cash", heightDp = 2000, glow = false) { Compare(three, chart = true, metric = NameMetric.NetCash) } }
+    @Test fun compareChartGaps() { renderScreen("tools-compare-chart-gaps", heightDp = 2400, glow = false) { Compare(F.watchlist, chart = true) } }
+    @Test fun compareChartFont20() { renderScreen("tools-compare-chart-font20", fontScale = 2f, heightDp = 3400, glow = false) { Compare(three, chart = true, metric = NameMetric.Fcf) } }
+    @Test fun compareChartSheet() {
+        renderScreen("tools-compare-chart-sheet", glow = false) {
+            Compare(three, chart = true)
+            ChartPickSheet(NameMetric.entries - NameMetric.Discipline, NameMetric.Revenue, {}, {})
+        }
+    }
     @Test fun compareFiveFont20() { renderScreen("tools-compare-five-font20", fontScale = 2f, glow = false) { Compare(listOf("AAPL", "LLY", "ORCL", "NVDA", "KO")) } }
 
     // ---- The page that picks

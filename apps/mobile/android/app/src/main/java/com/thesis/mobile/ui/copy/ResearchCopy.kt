@@ -64,9 +64,16 @@ object ResearchCopy {
             "No NYSE or Nasdaq company has the ticker $ticker. Check the spelling, or type the company’s name."
         }
 
+    /** The full list of Deep Dives, named by the texts below too. */
+    const val HISTORY_TITLE = "All Deep Dives"
     const val RECENT_KICKER = "Opened recently"
     const val RECENT_EMPTY = "The Deep Dives you open will appear here."
     const val RECENT_EMPTY_HOW = "Type a company above to get your first one."
+    /** Under the empty list of someone who cleared it, or removed the companies in it. */
+    const val RECENT_CLEARED_HOW = "The ones you already have are in $HISTORY_TITLE, just below."
+    const val RECENT_CLEAR = "Clear"
+    /** What "Clear" does, for a screen reader. */
+    const val RECENT_CLEAR_ACTION = "Clear this list. Your Deep Dives stay in $HISTORY_TITLE."
 
     /**
      * The headline over the recent list: a result, not a label. [openedThisWeek] counts Deep Dives only (Morning
@@ -106,9 +113,8 @@ object ResearchCopy {
 
     // ---- All Deep Dives (5.18; "History" in the code). Morning markets is not in this list (owner decision B1).
 
-    const val HISTORY_TITLE = "All Deep Dives"
-    const val HISTORY_CAPTION = "The full list, with your notes"
-    const val HISTORY_DECK = "Every Deep Dive you have, the last one you opened first."
+    const val HISTORY_CAPTION = "Every one you have, even for companies you removed"
+    const val HISTORY_DECK = "Every Deep Dive you have, even for companies you removed. The last one you opened comes first."
     /** "9 Deep Dives · latest 2 h ago". An issue of Morning markets is not a Deep Dive, so it is counted on its own. */
     fun historyMeta(reports: Int, briefs: Int, latestAgo: String?): String =
         listOfNotNull(
@@ -346,11 +352,25 @@ object ResearchCopy {
     const val HIDE_CHART = "Hide chart"
     const val CHART_INDEXED = "Growth"
     const val CHART_SIDE_BY_SIDE = "Amounts"
-    /** [firstYear] is the first fiscal year every line has (the index base). */
-    fun chartTitle(leader: String?, firstYear: Int?): String =
-        if (leader != null && firstYear != null) "$leader grew its sales the most since fiscal $firstYear" else "Sales over the years"
-    const val CHART_INDEXED_SUB = "Sales by fiscal year. Every line starts at 100, so you see who grew faster"
-    const val CHART_SIDE_SUB = "Sales by fiscal year, all on the same scale"
+    /** The chip over the chart: "Chart shows: Sales". */
+    fun chartShows(number: String): String = "Chart shows: $number"
+    const val CHART_PICK_TITLE = "What the chart shows"
+    /** "TSLA grew its sales the most since fiscal 2022"; [firstYear] is the first fiscal year every line has. */
+    fun chartGrewMost(leader: String, number: String, firstYear: Int): String =
+        "$leader grew its ${inSentence(number)} the most since fiscal $firstYear"
+    /** "MSFT had the highest operating margin in fiscal 2025". */
+    fun chartHighest(leader: String, number: String, lastYear: Int): String =
+        "$leader had the highest ${inSentence(number)} in fiscal $lastYear"
+    fun chartNeutral(number: String): String = "$number over the years"
+    fun chartIndexedSub(number: String): String = "$number by fiscal year. Every line starts at 100, so you see who grew faster"
+    fun chartSideSub(number: String): String = "$number by fiscal year, all on the same scale"
+    fun chartPercentSub(number: String): String = "$number by fiscal year, in percent"
+    /** Under amounts whose growth cannot be drawn: a line cannot start at 100 from a loss. */
+    const val CHART_NO_GROWTH = "There is no growth view here, because one of these numbers is zero or below zero."
+    /** Under the chart: the compared companies it has no line for. */
+    fun chartLeftOut(tickers: List<String>): String =
+        "Not in the chart: ${tickers.joinToString(", ")}. We do not have this number for enough years."
+    private fun inSentence(number: String): String = number.replaceFirstChar { it.lowercase() }
     const val CHART_SOURCE = "The yearly reports of each company."
 
     const val DEF_REVENUE = "Everything the company sold in the year."
