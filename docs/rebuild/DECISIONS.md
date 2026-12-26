@@ -369,3 +369,40 @@ launch check of 2026-12-26 ("Starting improving and solving where the case is").
   pages point to "Report a problem" and show no store button.
 - **Not here:** forcing an update for one country or one phone model, and a softer "an update is ready" hint. Google's
   own in-app update screen can be added later if needed.
+
+## D16 The owner can see how the app is used and is told when something breaks (owner, 2026-12-26)
+
+**Pick: one private page with numbers, and alarms on the owner's phone. No tracking tool, no paid service.** Same ask
+as D15. The numbers come from tables the server already keeps, so the app sends nothing new and the privacy text stays
+true.
+
+- **The page.** `GET /owner` asks for a key. `POST /owner` with the right key shows: hidden IDs (all, new today, 7 and
+  30 days), phones that used the app (today, 7 and 30 days), phones with alerts on, 14 days in one table, Deep Dives
+  (started today against the daily limit, done, failed, usual wait), how fresh the data is, alerts sent, database size,
+  the newest 30 messages from "Report a problem" and from Deep Dive feedback, and what needs the owner right now.
+  - The key is the api secret `OWNER_PAGE_KEY`, at least 24 characters. Not set or shorter: both routes answer 404.
+  - The key travels in the form body, never in the address, so it is not kept in logs or browser history. The page is
+    never cached. Wrong tries are limited like logins. A wrong key is logged without the key.
+  - "Used the app" means a line in `audit_events` that a person's action wrote. Lines written by jobs
+    (`BACKGROUND_EVENTS` in `_lib/ops/numbers.ts`) do not count. Example: a phone that only got its Deep Dive finished
+    by the job overnight is not active that day.
+  - Days are the owner's days: `OWNER_TIME_ZONE`, default `Europe/Bucharest`.
+  - Code: `_lib/ops/numbers.ts` (the queries), `api/features/web/owner.ts` and `owner_page.ts` (the page).
+- **The watch.** Every timer call (`POST /internal/timer`) also looks for problems (`_lib/ops/watch.ts`):
+  a morning job that GitHub refused to start, Morning markets an hour late, 3 or more failed Deep Dives in a day, the
+  daily Deep Dive limit reached, the database at 400 MB of 500, and a new "Report a problem" message.
+  - One problem gives one alarm. Sent alarms are remembered as `ops.alarm_sent` lines in `audit_events`, so the next
+    call does not repeat them. An alarm that could not be sent is tried again at the next call.
+  - A watch that breaks never breaks the timer.
+- **The alarm.** One POST of plain text to the address in the api secret `ALARM_URL`. It is made for a free ntfy topic
+  (`https://ntfy.sh/<a long random name>`): the ntfy app on the owner's phone shows it as a notification. Not set: no
+  alarm, and the page says so.
+  - An alarm never carries what a person wrote, or an ID. Example: "Thesis: a new message from a person. Open the
+    numbers page to read it."
+  - Why not the app's own push: there are no accounts, and the owner's hidden ID changes each time he clears the app.
+    Why not email: the project has no email sender for general mail.
+- **When the server itself is down.** It cannot report that. So the Worker makes the timer call once an hour, all day
+  (cron `5 * * * *`). An answer other than 200 or 502 is tried again after 30 seconds. If that fails too, the Worker
+  posts the alarm itself, to the Worker secret `ALARM_URL`. At most one an hour.
+- **Not here:** crash reports from the phone, and counts per screen. Both need a tool inside the app and a change of the
+  privacy text. Google Play shows crashes for store installs by itself.

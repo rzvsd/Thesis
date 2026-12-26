@@ -2,7 +2,8 @@
 // A Cloudflare Worker on its free workers.dev address. It forwards every request to the Supabase `api`
 // Edge Function, puts HTML content types back (Supabase rewrites text/html to text/plain without a
 // custom domain), and pings /health?db=1 once a day so the free project does not pause. In the morning it asks
-// the api every 15 minutes to start the daily jobs that are due.
+// the api every 15 minutes to start the daily jobs that are due, and once an hour, all day, it makes the same call
+// so the api can look for problems. When that call fails twice it sends the owner an alarm itself.
 // Plain TypeScript, no dependencies. Docs: docs/rebuild/M1-worker.md.
 
 // Minimal Cloudflare types, declared here so `deno check` works without @cloudflare/workers-types.
@@ -11,6 +12,9 @@ export interface Env {
   API_FUNCTION?: string;
   // Optional Worker secret (wrangler secret put EDGE_TOKEN). Sent upstream as x-thesis-edge-token.
   EDGE_TOKEN?: string;
+  // Optional Worker secret: where the alarm goes when the api does not answer (DECISIONS D16). The same address
+  // as the api secret ALARM_URL, for example a free ntfy topic.
+  ALARM_URL?: string;
 }
 
 export interface ExecutionContext {
@@ -49,8 +53,11 @@ const H_CLIENT_IP = "x-thesis-client-ip";
 const H_EDGE_TOKEN = "x-thesis-edge-token";
 const H_TIMER = "x-thesis-timer";
 
-// The two times in wrangler.toml. Any other trigger is the morning timer.
+// Two of the three times in wrangler.toml. Any other trigger is the morning timer.
 export const KEEP_ALIVE_CRON = "17 4 * * *";
+export const HOURLY_CRON = "5 * * * *";
+const RETRY_AFTER_MS = 30_000;
+const ALARM_TIMEOUT_MS = 8_000;
 
 function origin(env: Env): string {
   return (env.API_ORIGIN || DEFAULT_ORIGIN).replace(/\/+$/, "");
@@ -137,7 +144,9 @@ export async function forward(
 ): Promise<Response> {
   const url = new URL(req.url);
   const path = upstreamPath(url.pathname, functionName(env));
-  if (path === null || isInternalPath(path)) return jsonError(404, "not_found", "Not found.");
+  if (path === null || isInternalPath(path)) {
+    return jsonError(404, "not_found", "Not found.");
+  }
   const target = `${origin(env)}${path}${url.search}`;
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const init: RequestInit & { duplex?: "half" } = {
@@ -186,7 +195,10 @@ export async function keepAlive(env: Env, fetchFn: FetchFn): Promise<number> {
 
 // Morning timer: the api starts the GitHub jobs that are due (_lib/jobs/timer.ts). A visitor cannot make this
 // call through the front door: /internal/* answers 404 there and x-thesis-* headers are dropped.
-export async function morningTimer(env: Env, fetchFn: FetchFn): Promise<number> {
+export async function morningTimer(
+  env: Env,
+  fetchFn: FetchFn,
+): Promise<number> {
   const url = `${origin(env)}/functions/v1/${functionName(env)}/internal/timer`;
   const headers = new Headers({ [H_TIMER]: "1" });
   if (env.EDGE_TOKEN) headers.set(H_EDGE_TOKEN, env.EDGE_TOKEN);
@@ -201,7 +213,89 @@ export async function morningTimer(env: Env, fetchFn: FetchFn): Promise<number> 
   }
 }
 
-export function createWorker(fetchFn: FetchFn = (r) => fetch(r)) {
+// The api's own answers to the timer call: 200, or 502 when GitHub refused a start. The api reports that one.
+const timerAnswered = (status: number): boolean =>
+  status === 200 || status === 502;
+
+// Only https, and never logged: the address is the secret.
+function alarmUrl(env: Env): string | undefined {
+  const value = (env.ALARM_URL ?? "").trim();
+  if (value.length > 300) return undefined;
+  try {
+    return new URL(value).protocol === "https:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// One POST of plain text, the same shape the api sends (supabase/functions/_lib/ops/alarm.ts).
+export async function sendAlarm(
+  env: Env,
+  fetchFn: FetchFn,
+  status: number,
+): Promise<boolean> {
+  const url = alarmUrl(env);
+  if (!url) {
+    console.log(
+      JSON.stringify({ event: "alarm", sent: false, reason: "no_address" }),
+    );
+    return false;
+  }
+  const down = status === 0 || status >= 500;
+  const title = down
+    ? "Thesis: the server does not answer"
+    : "Thesis: the hourly check is refused";
+  const body = status === 0
+    ? "The front door could not reach the server, twice in a row. The app cannot load anything until it is back. " +
+      "Look at the Supabase dashboard."
+    : `The server answered the hourly check with error ${status}, twice in a row. ` +
+      "The morning jobs and the other alarms may not work. Look at the logs of the api function in Supabase.";
+  try {
+    const res = await fetchFn(
+      new Request(url, {
+        method: "POST",
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          title,
+          tags: "warning",
+        },
+        body,
+        signal: AbortSignal.timeout(ALARM_TIMEOUT_MS),
+      }),
+    );
+    await res.body?.cancel();
+    console.log(JSON.stringify({ event: "alarm", sent: res.ok, status }));
+    return res.ok;
+  } catch {
+    console.log(JSON.stringify({ event: "alarm", sent: false, status }));
+    return false;
+  }
+}
+
+export type WaitFn = (ms: number) => Promise<void>;
+const sleep: WaitFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The hourly look (DECISIONS D16): the timer call, all day, so the api also looks for things that need the owner
+// outside the morning. An api that is down cannot report it, so after two failed calls the Worker sends the alarm.
+// This trigger runs once an hour, so there is at most one alarm an hour.
+export async function hourlyLook(
+  env: Env,
+  fetchFn: FetchFn,
+  wait: WaitFn = sleep,
+): Promise<number> {
+  let status = await morningTimer(env, fetchFn);
+  if (timerAnswered(status)) return status;
+  await wait(RETRY_AFTER_MS);
+  status = await morningTimer(env, fetchFn);
+  if (!timerAnswered(status)) await sendAlarm(env, fetchFn, status);
+  return status;
+}
+
+export function createWorker(
+  fetchFn: FetchFn = (r) => fetch(r),
+  wait: WaitFn = sleep,
+) {
+  const hourly = (env: Env, fn: FetchFn) => hourlyLook(env, fn, wait);
   return {
     fetch(req: Request, env: Env, _ctx?: ExecutionContext): Promise<Response> {
       return forward(req, env ?? {}, fetchFn);
@@ -211,7 +305,11 @@ export function createWorker(fetchFn: FetchFn = (r) => fetch(r)) {
       env: Env,
       ctx: ExecutionContext,
     ): Promise<void> {
-      const call = controller.cron === KEEP_ALIVE_CRON ? keepAlive : morningTimer;
+      const call = controller.cron === KEEP_ALIVE_CRON
+        ? keepAlive
+        : controller.cron === HOURLY_CRON
+        ? hourly
+        : morningTimer;
       const done = call(env ?? {}, fetchFn).then(() => {});
       ctx.waitUntil(done);
       return done;

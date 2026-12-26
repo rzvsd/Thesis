@@ -9,6 +9,8 @@ import { listRunLogs, postgresRunLogStore, recordRunLog, startTestRuns } from ".
 import { claimJob, completeJob, failJob } from "../../../_lib/jobs/service.ts";
 import { startDueJobs } from "../../../_lib/jobs/timer.ts";
 import { jobsDeps, requestIdOf } from "../../../_lib/jobs/wiring.ts";
+import { watchQuietly } from "../../../_lib/ops/watch.ts";
+import { watchDeps } from "../../../_lib/ops/wiring.ts";
 import type { FeatureModule, RouteContext } from "../../router.ts";
 
 export const feature: FeatureModule = {
@@ -26,7 +28,9 @@ export const feature: FeatureModule = {
           return json({ status: "not_found" }, 404);
         }
         const result = await startDueJobs();
-        return json(result, result.failed.length > 0 ? 502 : 200);
+        // The same call looks for things that need the owner and sends an alarm for each (DECISIONS D16).
+        const watch = await watchQuietly(watchDeps(), result.failed);
+        return json({ ...result, alarms: watch?.sent ?? [] }, result.failed.length > 0 ? 502 : 200);
       },
     },
     {
