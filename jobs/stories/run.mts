@@ -127,6 +127,9 @@ const result = await writeStories({
 }, { model, dryRun, maxCost, only });
 
 console.log(JSON.stringify({ level: "info", message: "Stories done", week: result.week, written: result.stories.length, failed: result.failed.length, cost: result.cost }));
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(result, dryRun));
+// The stories are public facts about companies. In the log too, because the summary page cannot be read through GitHub's API.
+const told = summary(result, dryRun);
+console.log(told);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, told);
 // GitHub then marks the run red and tells the owner.
 if (result.stopped || (result.failed.length > 0 && result.stories.length === 0)) process.exit(1);
