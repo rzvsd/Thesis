@@ -31,6 +31,7 @@ import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.CompanyFactsView
+import com.thesis.mobile.model.CompanyPricesView
 import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.TodayParser
@@ -82,6 +83,7 @@ import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
 import com.thesis.mobile.ui.shell.CompanyChecksKeeper
+import com.thesis.mobile.ui.shell.CompanyMarketKeeper
 import com.thesis.mobile.ui.shell.DeepDiveCheckout
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.DeepDiveStartDecision
@@ -197,6 +199,23 @@ class MainViewModel(
         },
         onChange = ::publishChecks,
         onLost = { symbol, change -> publish(state.copy(message = ChecksCopy.notSaved(symbol, change))) }
+    )
+
+    /** Share prices and boss trades of each company. */
+    private val market = CompanyMarketKeeper(
+        scope = viewModelScope,
+        readPrices = { symbol ->
+            // No prices is an answer too, so not through [authorized].
+            var answer: CompanyPricesView? = null
+            runAuthorizedWithRefresh {
+                answer = client.getCompanyPrices(state.apiBaseUrl, requireTokens().accessToken, symbol)
+            }?.let { throw it }
+            answer
+        },
+        readInsiders = { symbol ->
+            authorized { client.getCompanyInsiders(state.apiBaseUrl, requireTokens().accessToken, symbol) }
+        },
+        onChange = ::publishMarket
     )
 
     /** Companies whose note could not be read and is not on this phone either: no editor until it is. */
@@ -3313,6 +3332,7 @@ class MainViewModel(
             openName(symbol)
         } else {
             checks.loadIfOld(symbol)
+            market.load(symbol)
             refreshHeldNameDetail()
         }
     }
@@ -3628,6 +3648,7 @@ class MainViewModel(
         val symbol = ticker.trim().uppercase().ifBlank { return }
         loadCompany(symbol)
         checks.load(symbol)
+        market.load(symbol)
         publish(state.copy(nameDetail = nameDetailFor(symbol, null, state.notesTrails[symbol].orEmpty(), loading = true)))
         viewModelScope.launch {
             val reportId = nameReportId(symbol)
@@ -3677,7 +3698,9 @@ class MainViewModel(
         companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle,
         companyNoteUnread = symbol in companyNotesUnread,
         checks = checks.checks(symbol),
-        checksLoad = checks.loadOf(symbol)
+        checksLoad = checks.loadOf(symbol),
+        prices = market.prices(symbol),
+        insiders = market.insiders(symbol)
     )
 
     /** Loads [symbol]'s key numbers and filings and puts them on its Name page. One load at a time per company. */
@@ -3712,6 +3735,11 @@ class MainViewModel(
                 nameDetail = held.copy(checks = checks.checks(symbol), checksLoad = checks.loadOf(symbol))
             )
         )
+    }
+
+    private fun publishMarket(symbol: String) {
+        val held = state.nameDetail?.takeIf { it.ticker == symbol } ?: return
+        publish(state.copy(nameDetail = held.copy(prices = market.prices(symbol), insiders = market.insiders(symbol))))
     }
 
     override fun onRetryChecks(ticker: String) {

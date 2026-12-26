@@ -41,6 +41,18 @@ function setup() {
           ? { kind: "found", name: "Apple Inc.", exchange: "NASDAQ", row: undefined, stale: true }
           : { kind: "unknown" },
       ),
+    // Tested in market_test.ts.
+    insidersOn: () => false,
+    insiders: () => Promise.resolve(undefined),
+    pricesOn: () => false,
+    prices: {
+      get: () => Promise.resolve(undefined),
+      save: () => Promise.resolve(0),
+      file: () => Promise.resolve(null),
+      finish: () => Promise.resolve(),
+      companies: () => Promise.resolve([]),
+    },
+    now: () => new Date("2026-12-26T12:00:00Z"),
     isSupported: (ticker) => Promise.resolve(ticker === "AAPL"),
     notes: {
       list: (user) => Promise.resolve([...notes].filter(([k]) => k.startsWith(`${user}:`)).map(([, n]) => n)),
@@ -112,16 +124,14 @@ Deno.test("company page: says so when the SEC cannot be read; unknown company is
   assertEquals((await call("GET", "/v1/companies/:ticker", "ZZZZ")).status, 404);
 });
 
-Deno.test("only the sweep is internal, everything else needs a user", () => {
-  assertEquals(companiesRoutes().map((r) => r.auth), [
-    "user",
-    "user",
-    "user",
-    "user",
-    "user",
-    "user",
-    "internal",
+Deno.test("only the jobs' routes are internal, everything else needs a user", () => {
+  const routes = companiesRoutes();
+  assertEquals(routes.filter((r) => r.auth === "internal").map((r) => `${r.method} ${r.path}`), [
+    "GET /internal/data/month-prices",
+    "POST /internal/data/month-prices/ingest",
+    "POST /internal/filings/sweep",
   ]);
+  assertEquals(new Set(routes.filter((r) => r.auth !== "internal").map((r) => r.auth)), new Set(["user"]));
 });
 
 const CHECKS = "/v1/companies/:ticker/checks";

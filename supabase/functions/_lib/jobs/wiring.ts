@@ -9,6 +9,8 @@ import { pushSenderFromEnv } from "../push/index.ts";
 import { enrichAnalysisReportIssuer, fetchStructuralContext } from "../reports/issuer.ts";
 import { pricesLicensed } from "../store/price_licence.ts";
 import { secClient } from "../sec/client.ts";
+import { type MonthPrices, monthPricesOn, monthPriceView } from "../sec/month_prices.ts";
+import { pgMonthPriceStore } from "../sec/month_prices_pg.ts";
 import { newestReportFiledAt } from "../sec/company.ts";
 import { pgCompanySecStore } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
@@ -20,6 +22,7 @@ import {
   noopNotifier,
   postgresEffectsStore,
 } from "./effects/index.ts";
+import type { AnalysisReport } from "./types.ts";
 import { type HistoricalSource, postgresHistoricalSource } from "./historical.ts";
 import { type CompletionEffects, type JobsDeps, parseBuildTickers } from "./service.ts";
 import { postgresJobsStore } from "./store.ts";
@@ -69,12 +72,34 @@ export function postgresLatestClose(
   };
 }
 
+// The share prices of the day the Deep Dive is made stay in it (chapter 08). Without them, or when they cannot be read,
+// the chapter says that there are none.
+export function monthPricesAdder(
+  prices: (ticker: string) => Promise<MonthPrices | undefined>,
+  on: () => boolean = monthPricesOn,
+): (report: AnalysisReport) => Promise<AnalysisReport> {
+  return async (report) => {
+    if (report.type !== "deep_dive" || !report.ticker || "month_prices" in report || !on()) return report;
+    try {
+      const found = monthPriceView(await prices(report.ticker), undefined, new Date());
+      return found
+        ? { ...report, month_prices: { source: "SEC", points: found.points } } as AnalysisReport
+        : report;
+    } catch {
+      logError("Month prices lookup failed", { ticker: report.ticker });
+      return report;
+    }
+  };
+}
+
 export function completionEffects(deps: EffectsDeps): CompletionEffects {
+  const withMonthPrices = monthPricesAdder(pgMonthPriceStore.get);
   return {
     // A failed enrichment never blocks completion (the old server degraded the same way).
     enrichIssuer: (report) =>
       enrichAnalysisReportIssuer({ getSupportedTicker, fetchStructuralContext }, report)
-        .catch(() => report),
+        .catch(() => report)
+        .then(withMonthPrices),
     audit: appendAuditEvent,
     apply: (input) => applyCompletionEffects(deps, input),
     findPrior: (report) => findPriorDeepDive(deps.store, report),

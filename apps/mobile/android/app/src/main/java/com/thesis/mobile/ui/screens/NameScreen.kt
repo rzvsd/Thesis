@@ -1198,6 +1198,16 @@ private fun NameBody(
         CompanyNumbersSection(detail.company, detail.companyLoad, onSource = onSource, onRetry = onRetryCompany)
     }
 
+    // ---- Share price and boss trades, from the SEC too
+    detail.prices?.let {
+        Spacer(Modifier.height(ThesisSpace.sectionGapData))
+        CompanyPriceSection(it, company, onSource)
+    }
+    detail.insiders?.takeIf { it.enabled }?.let {
+        Spacer(Modifier.height(ThesisSpace.sectionGapData))
+        CompanyInsiderSection(it)
+    }
+
     // ---- Report card (item 5)
     Spacer(Modifier.height(ThesisSpace.sectionGapData))
     ReportCard(detail = detail, action = action, notes = notes, onOpenReport = onOpenReport, onBuildReport = onBuildReport)

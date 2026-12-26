@@ -36,9 +36,15 @@ const IDS = [
   "sources",
 ];
 
+const MONTH_PRICES = Array.from({ length: 121 }, (_, i) => {
+  const month = 2016 * 12 + 10 + i;
+  return [`${Math.floor(month / 12)}-${String(month % 12 + 1).padStart(2, "0")}-27`, 100 + (i % 30)];
+});
+
 function reports(): Array<[string, unknown]> {
   return [
     ["aapl", sampleReport(sampleApplePack())],
+    ["prices", sampleReport(sampleApplePack(), { month_prices: { points: MONTH_PRICES } })],
     ["lossmaker", sampleReport(sampleLossmakerPack())],
     ["bank", sampleReport(sampleBankPack())],
     ["legacy", sampleInstitutionalReport("job-1", "report-1")],
@@ -171,7 +177,7 @@ Deno.test("embed: no app bar, theme switch or app link; same chapters, notice an
     assertEquals(html.includes("example.com/app"), false, name);
     assertEquals(
       html.includes('class="sample-pill"'),
-      name === "aapl" || name === "lossmaker" || name === "bank",
+      name === "aapl" || name === "prices" || name === "lossmaker" || name === "bank",
     );
     assertStringIncludes(html, `${EMBED_CSS}</style>`);
     assertStringIncludes(html, '<nav class="chipnav"');
