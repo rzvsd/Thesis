@@ -41,7 +41,7 @@ The short version: there is no sign-up. We do not ask for your name, email or ph
 - The companies you follow.
 - Holdings, if you choose to enter them: company, and optionally quantity, cost, a label and notes.
 - Your notes, your alert rules and your notification settings.
-- Feedback you send about a report.
+- Feedback you send about a Deep Dive, and messages you send us with "Report a problem". With such a message we get your app version and Android version, and anything you write in it.
 - The Deep Dives you ask for, and how many per day.
 - Links you make to share a report. Anyone with such a link can read the report until you delete your data.
 

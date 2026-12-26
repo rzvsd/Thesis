@@ -4,7 +4,7 @@
 import { defaultResearchDeps, type ResearchDeps } from "../../../_lib/research/deps.ts";
 import type { FeatureModule, Route } from "../../router.ts";
 import { convictionInsightsHandler, convictionTimelineHandler } from "./conviction.ts";
-import { reportFeedbackHandler, subscriptionFeedbackHandler } from "./feedback.ts";
+import { appFeedbackHandler, reportFeedbackHandler, subscriptionFeedbackHandler } from "./feedback.ts";
 import {
   macroStressCurrentHandler,
   macroStressHistoryHandler,
@@ -80,6 +80,7 @@ export function researchRoutes(deps: ResearchDeps): Route[] {
       auth: "user",
       handler: subscriptionFeedbackHandler(deps),
     },
+    { method: "POST", path: "/v1/feedback/app", auth: "user", handler: appFeedbackHandler(deps) },
   ];
 }
 

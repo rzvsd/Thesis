@@ -277,6 +277,12 @@ interface ShellActions {
      */
     fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) { onResult(null) }
 
+    /**
+     * Settings > Report a problem: sends [text] to the people who run Thesis. [onResult] gets null once it is sent,
+     * else what went wrong, in words.
+     */
+    fun onSendMessage(text: String, onResult: (error: String?) -> Unit) { onResult(null) }
+
     // ---- Messages
 
     fun onMessageShown() {}

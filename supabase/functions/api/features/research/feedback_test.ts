@@ -1,7 +1,12 @@
 // Behaviour from apps/product-api/tests/m3-feedback.test.ts.
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { call, memoryDeps, OTHER_USER, USER } from "../../../_lib/research/testing.ts";
-import { reportFeedbackHandler, subscriptionFeedbackHandler } from "./feedback.ts";
+import {
+  APP_MESSAGES_PER_HOUR,
+  appFeedbackHandler,
+  reportFeedbackHandler,
+  subscriptionFeedbackHandler,
+} from "./feedback.ts";
 
 function deps() {
   const d = memoryDeps();
@@ -94,4 +99,76 @@ Deno.test("subscription feedback is queued with 202 and validates its code", asy
   assertEquals(d.store.feedback[0].userTier, "PRO");
   const bad = await call(h, { method: "POST", path: "/v1/feedback/subscription", body: { code: "stale" } });
   assertEquals(bad.status, 422);
+});
+
+Deno.test("a message from Report a problem is stored with the app and Android version", async () => {
+  const d = deps();
+  const res = await call(appFeedbackHandler(d, () => new Date("2026-12-26T10:00:00.000Z")), {
+    method: "POST",
+    path: "/v1/feedback/app",
+    body: {
+      message: "  The chart is empty for KO.  ",
+      app_version: "1.0.0 (1012)",
+      os_version: "Android 16",
+    },
+  });
+  assertEquals(res.status, 202);
+  assertEquals(res.body.data.status, "queued_for_review");
+  const row = d.store.feedback[0];
+  assertEquals(row.feedbackType, "app");
+  assertEquals(row.code, "message");
+  assertEquals(row.message, "The chart is empty for KO.");
+  assertEquals(row.sourceSurface, "settings");
+  assertEquals(row.routeStatus, "not_applicable");
+  assertEquals(row.reportId, undefined);
+  assertEquals(row.metadata.app_version, "1.0.0 (1012)");
+  assertEquals(row.metadata.os_version, "Android 16");
+  assertEquals(row.createdAt, "2026-12-26T10:00:00.000Z");
+  // The action log says that a message came, never what it said.
+  const logged = d.store.audit.find((e) => e.eventType === "feedback.app_submitted");
+  assertEquals(logged?.userId, USER);
+  assertEquals(JSON.stringify(logged?.payload).includes("chart"), false);
+});
+
+Deno.test("a message needs words, and odd version labels are left out", async () => {
+  const d = deps();
+  const h = appFeedbackHandler(d);
+  for (const body of [{}, { message: "   " }, { message: 7 }, { message: "m".repeat(2001) }]) {
+    const res = await call(h, { method: "POST", path: "/v1/feedback/app", body });
+    assertEquals(res.status, 422);
+    assertEquals(res.body.error_message, "message is required and must be at most 2000 characters.");
+  }
+  const long = await call(h, {
+    method: "POST",
+    path: "/v1/feedback/app",
+    body: { message: "hello", source_surface: "x".repeat(101) },
+  });
+  assertEquals(long.status, 422);
+  assertEquals(d.store.feedback.length, 0);
+
+  const ok = await call(h, {
+    method: "POST",
+    path: "/v1/feedback/app",
+    body: { message: "hello", source_surface: 5, app_version: "<script>", os_version: "x".repeat(41) },
+  });
+  assertEquals(ok.status, 202);
+  assertEquals(d.store.feedback[0].sourceSurface, "settings");
+  assertEquals("app_version" in d.store.feedback[0].metadata, false);
+  assertEquals("os_version" in d.store.feedback[0].metadata, false);
+});
+
+Deno.test("one person can send only a few messages an hour", async () => {
+  const d = deps();
+  let now = new Date("2026-12-26T10:00:00.000Z");
+  const h = appFeedbackHandler(d, () => now);
+  const send = (userId?: string) =>
+    call(h, { method: "POST", path: "/v1/feedback/app", body: { message: "again" }, userId });
+  for (let i = 0; i < APP_MESSAGES_PER_HOUR; i++) assertEquals((await send()).status, 202);
+  const blocked = await send();
+  assertEquals(blocked.status, 429);
+  assertEquals(blocked.body.error, "rate_limited");
+  // Someone else is not held back, and the hour passes.
+  assertEquals((await send(OTHER_USER)).status, 202);
+  now = new Date("2026-12-26T11:00:01.000Z");
+  assertEquals((await send()).status, 202);
 });

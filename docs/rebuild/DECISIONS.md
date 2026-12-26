@@ -342,3 +342,27 @@ Before, someone who removed every company to clean up still saw them there.
 - **On the phone only** (`ResearchSettings.removed`, `recentClearedAtMs`): no table changed, and "delete my data" clears it.
 - **The chart in Compare shows the number the person picks** (`ui/screens/CompareChart.kt`), kept on the phone too. Growth
   is drawn only when every amount is above zero, and amounts only when all companies report in one currency.
+
+## D15 An old app can be told to update, and people can reach us (owner, 2026-12-26)
+
+**Pick: three small things a public app needs, built before the first store upload.** Asked by the owner after the
+launch check of 2026-12-26 ("Starting improving and solving where the case is").
+
+- **Update switch.** The app sends its version number on every call (`X-App-Version`, the Android `versionCode`). When
+  the api secret `MIN_APP_VERSION` holds a higher number, the server answers **426** `update_required` and the app shows
+  one page: "Update Thesis" with a button to Google Play. Example: version 12 has a bug that loses notes, so
+  `MIN_APP_VERSION=13` stops every older app until it is updated.
+  - Not set, zero or not a number: the switch is off. This is the normal state.
+  - A call without the header passes, so web pages, the Worker timer and the data jobs never see it. The versions on
+    phones before this change send nothing and cannot be stopped this way.
+  - `/internal/*` routes with the internal token are never checked.
+  - The app header must not start with `x-thesis-`: the Worker drops those from visitors.
+- **Report a problem.** Settings > Help and legal > "Report a problem" sends up to 2000 characters to
+  `POST /v1/feedback/app`. The message lands in `app.user_feedback_queue` (`feedback_type = 'app'`) with the app and
+  Android version. Five messages an hour for one hidden ID. There are no accounts, so we cannot answer unless the
+  person writes an address in the message; the screen says so. "Delete my data" removes the messages too.
+- **Home and help page.** `GET /` and `GET /support` say what Thesis is, link the legal pages and the delete page, and
+  say how to reach us. Two optional api secrets fill them in: `SUPPORT_EMAIL` and `PLAY_STORE_URL`. Without them the
+  pages point to "Report a problem" and show no store button.
+- **Not here:** forcing an update for one country or one phone model, and a softer "an update is ready" hint. Google's
+  own in-app update screen can be added later if needed.

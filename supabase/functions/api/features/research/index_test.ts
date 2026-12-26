@@ -22,6 +22,7 @@ Deno.test("research and alerts register every M3 app route as a user route", () 
     "GET /v1/user/alerts",
     "GET /v1/user/alerts/:id",
     "GET /v1/user/monitor-snapshots",
+    "POST /v1/feedback/app",
     "POST /v1/feedback/report",
     "POST /v1/feedback/subscription",
     "POST /v1/reports/:id/opposite-case",

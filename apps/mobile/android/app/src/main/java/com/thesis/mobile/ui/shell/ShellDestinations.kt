@@ -275,7 +275,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             notes = state.allNotes,
             onLoadNotes = actions::onLoadAllNotes,
             onExportNotes = { fileName, markdown -> platform.shareText(fileName, markdown) },
-            onImportHoldings = actions::onOpenHoldingsImport
+            onImportHoldings = actions::onOpenHoldingsImport,
+            onSendMessage = actions::onSendMessage
         )
         Destination.Search -> SearchEntry(padding)
         is Destination.Name -> NameEntry(entry, destination, padding)

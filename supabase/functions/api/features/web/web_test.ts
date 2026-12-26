@@ -6,6 +6,7 @@ import { ctx, jsonRequest } from "../../../_lib/store/testing.ts";
 import { signUnsubscribeToken } from "../../../_lib/reports/unsubscribe_token.ts";
 import { fakeReportsDeps, OWNER, REPORT_ID, seededState } from "../reports/fakes.ts";
 import { sampleInstitutionalReport } from "../../../_lib/reports/testdata/editorial_institutional.ts";
+import { HOME_CSP, playStoreUrl, supportEmail } from "./home.ts";
 import { LEGAL_CSP } from "./legal.ts";
 import { defaultVerify } from "./unsubscribe.ts";
 import { type WebDeps, webRoutes } from "./index.ts";
@@ -54,6 +55,82 @@ Deno.test("legal pages are public HTML with the old headers, trailing slash acce
   }
   const privacy = await (await handle(new Request("http://x/legal/privacy"))).text();
   assertStringIncludes(privacy, "<title>Thesis Privacy Policy</title>");
+});
+
+function withEnv(values: Record<string, string | undefined>, run: () => Promise<void>): Promise<void> {
+  const before = Object.keys(values).map((key) => [key, Deno.env.get(key)] as const);
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) Deno.env.delete(key);
+    else Deno.env.set(key, value);
+  }
+  return run().finally(() => {
+    for (const [key, value] of before) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  });
+}
+
+Deno.test("the home and help pages are public HTML and say how to reach us (D15)", async () => {
+  await withEnv({ SUPPORT_EMAIL: undefined, PLAY_STORE_URL: undefined }, async () => {
+    // The Worker sends "/" as /functions/v1/api, so both spellings must find the home page.
+    for (const path of ["/", "/functions/v1/api", "/functions/v1/api/", "/support", "/support/"]) {
+      const res = await handle(new Request(`http://x${path}`), () => Promise.resolve(null));
+      assertEquals(res.status, 200, path);
+      assertEquals(res.headers.get("content-type"), "text/html; charset=utf-8");
+      assertEquals(res.headers.get("x-thesis-content-type"), "text/html; charset=utf-8");
+      assertEquals(res.headers.get("cache-control"), "public, max-age=300");
+      assertEquals(res.headers.get("content-security-policy"), HOME_CSP);
+      assertEquals(res.headers.get("x-thesis-csp"), HOME_CSP);
+      const body = await res.text();
+      assertMatch(body, /^<!doctype html>/);
+      assertStringIncludes(body, "Settings &gt; Help and legal &gt; Report a problem");
+      assertStringIncludes(body, 'href="/legal/privacy"');
+      assertStringIncludes(body, 'href="/legal/terms"');
+      assertStringIncludes(body, 'href="/auth/delete-account"');
+      assertEquals(body.includes("mailto:"), false);
+      assertEquals(body.includes("play.google.com"), false);
+    }
+    const home = await (await handle(new Request("http://x/"))).text();
+    assertStringIncludes(home, "Company research from official filings. Free, no sign-up.");
+    assertStringIncludes(home, "Thesis is a research tool, not financial advice.");
+    const help = await (await handle(new Request("http://x/support"))).text();
+    assertStringIncludes(help, "<title>Help with Thesis</title>");
+    assertStringIncludes(help, "Show my recovery code");
+  });
+});
+
+Deno.test("home page: the contact address and the store link appear only when they are well formed", async () => {
+  await withEnv({
+    SUPPORT_EMAIL: " hello@example.com ",
+    PLAY_STORE_URL: "https://play.google.com/store/apps/details?id=com.thesis.mobile",
+  }, async () => {
+    const home = await (await handle(new Request("http://x/"))).text();
+    assertStringIncludes(home, '<a href="mailto:hello@example.com">hello@example.com</a>');
+    assertStringIncludes(home, 'href="https://play.google.com/store/apps/details?id=com.thesis.mobile"');
+    const help = await (await handle(new Request("http://x/support"))).text();
+    assertStringIncludes(help, "mailto:hello@example.com");
+  });
+  for (const bad of ["", "not an address", '"><script>alert(1)</script>@x.io', "a@b", "a b@example.com"]) {
+    await withEnv({ SUPPORT_EMAIL: bad }, () => {
+      assertEquals(supportEmail(), undefined, bad);
+      return Promise.resolve();
+    });
+  }
+  for (
+    const bad of [
+      "",
+      "http://play.google.com/store/apps/details?id=com.thesis.mobile",
+      "https://evil.example/store/apps/details?id=com.thesis.mobile",
+      'https://play.google.com/store/apps/details?id=x"><script>',
+      "javascript:alert(1)",
+    ]
+  ) {
+    await withEnv({ PLAY_STORE_URL: bad }, () => {
+      assertEquals(playStoreUrl(), undefined, bad);
+      return Promise.resolve();
+    });
+  }
 });
 
 Deno.test("/r/:token renders the shared Deep Dive with reader headers", async () => {
@@ -263,6 +340,8 @@ Deno.test("unsubscribe uses the real signed token with EMAIL_LINK_SECRET", async
 Deno.test("web routes are public and rate limited except legal pages", async () => {
   const { routes } = deps({ rateLimit: () => Promise.resolve(new Response("{}", { status: 429 })) });
   assertEquals(routes.map((r) => `${r.method} ${r.path} ${r.auth}`), [
+    "GET / none",
+    "GET /support none",
     "GET /legal/privacy none",
     "GET /legal/terms none",
     "GET /r/:token none",
@@ -276,5 +355,5 @@ Deno.test("web routes are public and rate limited except legal pages", async () 
         .status,
     );
   }
-  assertEquals(statuses, [200, 200, 429, 429, 429]);
+  assertEquals(statuses, [200, 200, 200, 200, 429, 429, 429]);
 });

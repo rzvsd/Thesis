@@ -1,9 +1,11 @@
-// Feature "web". Owner: M1 (docs/rebuild/OWNERSHIP.md). Public HTML pages from contract.md: legal pages,
-// the shared report reader and the email unsubscribe page. Every page goes through html() (see html.ts).
+// Feature "web". Owner: M1 (docs/rebuild/OWNERSHIP.md). Public HTML pages from contract.md: the home and help
+// pages, legal pages, the shared report reader and the email unsubscribe page. Every page goes through html()
+// (see html.ts).
 // The delete-account form (/auth/delete-account*) lives in the account feature.
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { checkRateLimit, rules } from "../../../_lib/store/rate_limit.ts";
 import { setEmailOptOut } from "../../../_lib/store/email_prefs_unsub.ts";
+import { HOME_CSP, HOME_HEADERS, homePage, supportPage } from "./home.ts";
 import { html } from "./html.ts";
 import { LEGAL_CSP, LEGAL_HEADERS, legalPage } from "./legal.ts";
 import { handleShareReader, type ShareReaderDeps } from "./share_reader.ts";
@@ -30,6 +32,13 @@ export function webRoutes(deps: WebDeps = pgWebDeps): Route[] {
     return handleUnsubscribe(ctx.req, ctx.url, deps.unsubscribe);
   };
   return [
+    { method: "GET", path: "/", auth: "none", handler: () => html(homePage(), 200, HOME_HEADERS, HOME_CSP) },
+    {
+      method: "GET",
+      path: "/support",
+      auth: "none",
+      handler: () => html(supportPage(), 200, HOME_HEADERS, HOME_CSP),
+    },
     { method: "GET", path: "/legal/privacy", auth: "none", handler: legal("privacy") },
     { method: "GET", path: "/legal/terms", auth: "none", handler: legal("terms") },
     {

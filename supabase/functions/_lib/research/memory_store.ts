@@ -316,6 +316,17 @@ export class MemoryResearchStore implements ResearchStore {
     return Promise.resolve(clone(record));
   }
 
+  countUserFeedbackSince(
+    input: { userId: string; feedbackType: UserFeedbackQueueRecord["feedbackType"]; since: string },
+  ): Promise<number> {
+    const since = Date.parse(input.since);
+    return Promise.resolve(
+      this.feedback.filter((f) =>
+        f.userId === input.userId && f.feedbackType === input.feedbackType && Date.parse(f.createdAt) >= since
+      ).length,
+    );
+  }
+
   getLatestFearGreedSnapshot(): Promise<FearGreedSnapshot | undefined> {
     const sorted = [...this.fearGreed].sort((a, b) => b.market_date.localeCompare(a.market_date));
     return Promise.resolve(clone(sorted[0]));

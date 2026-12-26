@@ -11,7 +11,9 @@ import com.thesis.mobile.ui.screens.DeleteAccountControl
 import com.thesis.mobile.ui.screens.ONBOARDING_PAGE_COUNT
 import com.thesis.mobile.ui.screens.OnboardingScreen
 import com.thesis.mobile.ui.screens.RecoveryCodeSection
+import com.thesis.mobile.ui.screens.ReportProblemRow
 import com.thesis.mobile.ui.screens.SetupScreen
+import com.thesis.mobile.ui.screens.UpdateScreen
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.theme.ThemeMode
@@ -81,6 +83,21 @@ class AccountRenders {
     @Test fun setupWorking() = render("account-setup-working") { SetupScreen(SetupState.Working, onContinue = {}) }
     @Test fun setupFailed() = render("account-setup-failed") { SetupScreen(SetupState.Failed(AppMessages.NO_CONNECTION), onContinue = {}) }
     @Test fun setupDeleted() = render("account-setup-deleted") { SetupScreen(SetupState.Deleted, onContinue = {}) }
+
+    // ---- The update page and Report a problem (DECISIONS D15) ------------------------------------------------------
+
+    @Test fun update() = render("account-update") { UpdateScreen(onOpenStore = {}) }
+    @Test fun update360Scale20() = render("account-update-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
+        UpdateScreen(onOpenStore = {})
+    }
+
+    @Test fun reportProblem() = render("account-report-problem") {
+        ReportProblemRow(onSend = { _, _ -> }, initiallyOpen = true, initialText = "The chart on the Coca-Cola page stays empty.")
+    }
+    @Test fun reportProblem360Scale20() =
+        render("account-report-problem-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
+            ReportProblemRow(onSend = { _, _ -> }, initiallyOpen = true, initialText = "The chart on the Coca-Cola page stays empty.")
+        }
     @Test fun setupDeleted360Scale20() = render("account-setup-deleted-360-scale2.0", widthDp = PhoneSpec.NARROW_WIDTH_DP, fontScale = 2f) {
         SetupScreen(SetupState.Deleted, onContinue = {})
     }

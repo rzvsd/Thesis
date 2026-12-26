@@ -117,6 +117,10 @@ export interface ResearchStore {
   ): Promise<void>;
 
   enqueueUserFeedback(input: EnqueueFeedbackInput): Promise<UserFeedbackQueueRecord>;
+  // How many messages of one kind this person sent since a time (the limit on "Report a problem").
+  countUserFeedbackSince(
+    input: { userId: string; feedbackType: UserFeedbackQueueRecord["feedbackType"]; since: string },
+  ): Promise<number>;
 
   getLatestFearGreedSnapshot(): Promise<FearGreedSnapshot | undefined>;
   listFearGreedHistory(days: number): Promise<FearGreedSnapshot[]>;
@@ -608,6 +612,18 @@ export class PostgresResearchStore implements ResearchStore {
       ],
     );
     return mapUserFeedbackQueueRecord(rows[0]);
+  }
+
+  async countUserFeedbackSince(
+    input: { userId: string; feedbackType: UserFeedbackQueueRecord["feedbackType"]; since: string },
+  ): Promise<number> {
+    const rows = await this.q(
+      `select count(*)::int as n
+         from user_feedback_queue
+        where user_id = $1 and feedback_type = $2 and created_at >= $3::timestamptz`,
+      [input.userId, input.feedbackType, input.since],
+    );
+    return Number(rows[0]?.n ?? 0);
   }
 
   async getLatestFearGreedSnapshot(): Promise<FearGreedSnapshot | undefined> {

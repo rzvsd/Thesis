@@ -322,6 +322,25 @@ class MainViewModel(
         deliverWaitingPurchases()
     }
 
+    override fun onSendMessage(text: String, onResult: (error: String?) -> Unit) {
+        val message = text.trim().take(AccountCopy.REPORT_PROBLEM_MAX)
+        if (message.isEmpty()) {
+            onResult(AppMessages.UNEXPECTED)
+            return
+        }
+        viewModelScope.launch {
+            val error = runAuthorizedWithRefresh {
+                client.sendAppMessage(state.apiBaseUrl, requireTokens().accessToken, message)
+            }
+            if (error == null) {
+                publish(state.copy(message = AccountCopy.REPORT_PROBLEM_SENT))
+                onResult(null)
+            } else {
+                onResult(toMessage(error))
+            }
+        }
+    }
+
     override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) {
         val code = RecoveryCode.normalize(typed)
         if (code == null) {

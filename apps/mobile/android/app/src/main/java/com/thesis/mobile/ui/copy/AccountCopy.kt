@@ -96,6 +96,12 @@ object AccountCopy {
     const val SETUP_WORKING = "Getting the app ready."
     const val SETUP_FAILED_TITLE = "Not ready yet"
     const val SETUP_RETRY = "Try again"
+
+    // ---- The update page: the server says this version is too old (DECISIONS D15)
+    const val UPDATE_TITLE = "Update Thesis"
+    const val UPDATE_BODY = "This version of Thesis is too old to work. Get the new one from Google Play. " +
+        "Your companies and notes stay as they are."
+    const val UPDATE_BUTTON = "Open Google Play"
     const val SETUP_DELETED_TITLE = "Your data is deleted"
     const val SETUP_DELETED = "Your companies, notes and alerts are gone from Thesis. You can start again from empty."
     const val SETUP_START_AGAIN = "Start again"
@@ -172,6 +178,18 @@ object AccountCopy {
     const val REVIEW_REFRESH = "Refresh"
 
     const val SECTION_LEGAL = "Help and legal"
+    const val REPORT_PROBLEM = "Report a problem"
+    const val REPORT_PROBLEM_SUB = "Tell us what went wrong or what is missing"
+    const val REPORT_PROBLEM_BODY = "We read every message. Thesis has no accounts, so we can only answer if you add " +
+        "your email address. Your app version and Android version are sent with it."
+    const val REPORT_PROBLEM_FIELD = "Your message"
+    const val REPORT_PROBLEM_SEND = "Send"
+    const val REPORT_PROBLEM_BUSY = "Sending"
+    const val REPORT_PROBLEM_SENT = "Sent. Thank you for telling us."
+    const val REPORT_PROBLEM_MAX = 2000
+
+    /** Shown under the field once the message is close to the limit. */
+    fun reportProblemLeft(left: Int): String = "${Fmt.count(left, "character", "characters")} left"
     const val LICENCES = "Open-source licences"
     const val LICENCES_SUB = "Libraries and the Newsreader typeface"
 
