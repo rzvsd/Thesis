@@ -30,8 +30,9 @@ import type { AnnualFacts, AsReported, StockSplit } from "./types";
 
 export const SPLIT_TAG = "us-gaap:StockholdersEquityNoteStockSplitConversionRatio1";
 
-/** New shares per old share. Forward ratios are 1.5 or more; reverse ratios are their inverses. */
-const FORWARD = [1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50];
+/** New shares per old share. Forward ratios are 1.5 or more; reverse ratios are their inverses. 2.25 is two 3-for-2
+ *  splits within one fiscal year (StoneX, 2026), which the next annual report shows as one step. */
+const FORWARD = [1.5, 2, 2.25, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50];
 export const CLEAN_RATIOS = [...FORWARD, ...FORWARD.map((ratio) => 1 / ratio)];
 
 const DAY_MS = 86_400_000;

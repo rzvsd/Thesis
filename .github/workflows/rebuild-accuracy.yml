@@ -1,0 +1,51 @@
+name: rebuild-accuracy
+
+# Compares the figures Thesis shows with the statements printed in the companies' own reports at the SEC
+# (jobs/accuracy/README.md). Started by hand only. It reads public pages of the SEC and prints a table in the log.
+# It changes nothing: no database, no api, no files kept.
+# Runs the code of the branch it is started on, so a fix can be checked before it is merged.
+# The secret reaches only the step that needs it, through env. Nothing here prints it.
+on:
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: "Companies, with spaces between (empty: all in jobs/accuracy/companies.ts)"
+        required: false
+        default: ""
+
+concurrency:
+  group: rebuild-accuracy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@e95548e56dfa95d4e1a28d6f422fafe75c4c26fb # v2.0.3
+        with:
+          deno-version: v2.1.x
+
+      - name: Test the tool
+        run: deno test --allow-env jobs/accuracy
+
+      - name: Compare with the printed statements
+        env:
+          # App name and a real contact address: the SEC refuses these pages without one.
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || vars.SEC_USER_AGENT }}
+          TICKERS: ${{ inputs.tickers }}
+        run: |
+          set -f
+          if [ -z "$SEC_USER_AGENT" ]; then echo "The secret SEC_USER_AGENT is not set."; exit 1; fi
+          # No quotes around TICKERS: one word is one company.
+          deno run --allow-net=www.sec.gov,data.sec.gov --allow-env --allow-read --allow-write=/tmp \
+            jobs/accuracy/check.ts $TICKERS

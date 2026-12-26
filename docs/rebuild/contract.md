@@ -405,7 +405,8 @@ interface MarketPulseReport {
 
 ```ts
 // GET /reports  200 ReportListItem[] (bare array)
-interface ReportListItem { report_id: string; job_id: string; type: "deep_dive" | "market_pulse"; ticker?: string; schema_version: string; created_at: string }
+interface ReportListItem { report_id: string; job_id: string; type: "deep_dive" | "market_pulse"; ticker?: string; schema_version: string; created_at: string;
+  filing_period: string | null /* "2025-FY" or "2026-Q2"; null when not known */ }
 
 // GET /reports/:id  200 AnalysisReport (bare; see packages/contracts/src/analysis-report.ts)
 //   top level: report_id, job_id, schema_version, type, ticker?, issuer?, generated_at, confidence, signal?, historical_context?,

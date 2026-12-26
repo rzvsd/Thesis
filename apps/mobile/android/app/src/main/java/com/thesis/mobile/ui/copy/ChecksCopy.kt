@@ -131,7 +131,7 @@ object ChecksCopy {
     /** What the alert will do; exactly on the line still holds. */
     fun tells(direction: CheckDirection, limit: String): String =
         if (direction == CheckDirection.Above) "Thesis tells you when it falls below $limit." else "Thesis tells you when it rises above $limit."
-    const val BROKEN_NOW = "Today’s number is already on the wrong side of this line."
+    const val BROKEN_NOW = "Today’s number is already on the wrong side of this line. Thesis looks again after each new report."
     const val MINUS_ON = "Make it a minus number"
     const val MINUS_OFF = "Make it a plus number"
     const val NOT_A_NUMBER = "Write a number, such as 40 or 12.5."

@@ -662,7 +662,9 @@ data class ReportHistoryItem(
     val jobId: String,
     val type: String,
     val ticker: String?,
-    val createdAt: String
+    val createdAt: String,
+    /** The company's results it is about: "2025-FY" or "2026-Q2"; null when the server does not know. */
+    val filingPeriod: String? = null
 )
 
 data class ConvictionEvidenceRefView(

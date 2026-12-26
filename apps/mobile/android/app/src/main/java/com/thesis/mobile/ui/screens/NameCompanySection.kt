@@ -102,7 +102,7 @@ internal fun companyKpis(numbers: CompanyKeyNumbersView, date: (LocalDate) -> St
             label = NamesCopy.labelFor(NamesCopy.LABEL_GROWTH, period),
             value = if (growth == null) missingChange(now.revenue, before?.revenue) else Fmt.signedPct(growth * 100.0),
             deltaTone = toneOf(growth, 0.0005),
-            reference = prior?.let { NamesCopy.vs(it) },
+            reference = prior?.takeIf { growth != null }?.let { NamesCopy.vs(it) },
         ) to source(
             NamesCopy.LABEL_GROWTH, ScoreCopy.GROWTH_DEFINITION, ScoreCopy.GROWTH_DERIVATION,
             both(NamesCopy.LABEL_REVENUE) { it.revenue },
@@ -113,7 +113,7 @@ internal fun companyKpis(numbers: CompanyKeyNumbersView, date: (LocalDate) -> St
             value = Fmt.pct(margin),
             delta = points?.let { Fmt.marginPoints(it) },
             deltaTone = toneOf(points, 0.005),
-            reference = prior?.let { NamesCopy.vs(it) },
+            reference = prior?.takeIf { points != null }?.let { NamesCopy.vs(it) },
         ) to source(
             NamesCopy.LABEL_OPERATING, ScoreCopy.OPERATING_DEFINITION, ScoreCopy.OPERATING_DERIVATION,
             listOf(

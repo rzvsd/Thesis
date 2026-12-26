@@ -14,6 +14,7 @@ import type { buildDeepDiveV2Html } from "../../../_lib/reports/deep_dive_v2/ren
 import { reportPage } from "./page.ts";
 import type { AnalysisReport, ReportRecord } from "../../../_lib/reports/types.ts";
 import { assertIncomingAnalysisReport } from "../../../_lib/reports/validation.ts";
+import { periodOfFingerprint } from "../../../_lib/reports/period.ts";
 import * as store from "../../../_lib/store/reports.ts";
 import { checkRateLimit, rules } from "../../../_lib/store/rate_limit.ts";
 
@@ -71,6 +72,7 @@ function buildReportListItem(report: ReportRecord) {
     ticker: report.ticker,
     schema_version: report.schemaVersion,
     created_at: report.createdAt,
+    filing_period: periodOfFingerprint(report.fingerprint) ?? null,
   };
 }
 

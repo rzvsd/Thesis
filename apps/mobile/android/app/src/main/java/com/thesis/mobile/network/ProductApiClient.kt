@@ -810,7 +810,8 @@ class ProductApiClient {
                         jobId = row.optString("job_id"),
                         type = row.optString("type"),
                         ticker = row.optNullableString("ticker"),
-                        createdAt = row.optString("created_at")
+                        createdAt = row.optString("created_at"),
+                        filingPeriod = row.optNullableString("filing_period")
                     )
                 }
             }
