@@ -59,19 +59,23 @@ export const pgRefundDeps: RefundDeps = {
 
 // Never throws: a problem at Google must not stop the timer that calls it.
 export async function checkRefundsQuietly(deps: RefundDeps = pgRefundDeps): Promise<void> {
+  let asked = false;
   try {
     const play = deps.open() ? deps.play() : undefined;
     if (!play || !(await deps.claimDay(deps.now()))) return;
+    asked = true;
     const refunded = await deps.mark(await play.voided());
     logInfo("Refunds checked", { refunded });
   } catch (err) {
     logError("Refunds could not be checked", { error: err instanceof Error ? err.name : "unknown" });
+    // Once a day at most, because the day is claimed by then.
+    if (!asked) return;
     await deps.alarm({
       key: `refunds:${deps.now().toISOString().slice(0, 10)}`,
       title: "Thesis: refunds could not be checked",
       body:
-        "Google Play did not say which Deep Dives were paid back. It is tried again tomorrow. If this comes " +
-        "again, check that the service account may see financial data in the Play Console.",
+        "Thesis could not find out which Deep Dives were paid back. It tries again tomorrow. If this comes again, " +
+        "check that the service account may see financial data in the Play Console.",
     }).catch(() => undefined);
   }
 }

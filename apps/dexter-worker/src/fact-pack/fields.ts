@@ -61,8 +61,11 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   }
   // Below zero can be real (Plug Power, 2020).
   if (value < 0) return true;
-  const parts = name === "Revenues" ? [...REVENUE_CONTRACTS, "InterestAndDividendIncomeOperating"] : REVENUE_CONTRACTS;
-  if (parts.some((part) => (beside(part) ?? 0) > value * 2)) return false;
+  if (REVENUE_CONTRACTS.some((part) => (beside(part) ?? 0) > value * 2)) return false;
+  // A lender's total can be small beside its interest, because it pays much of that on. Then the sum shows it.
+  const interest = name === "Revenues" ? beside("InterestAndDividendIncomeOperating") ?? 0 : 0;
+  const kept = interest - (beside("InterestExpense") ?? 0) + (beside("NoninterestIncome") ?? 0);
+  if (interest > value * 2 && !near(kept, value)) return false;
   // NetApp: its gross profit and its costs add up to the larger sales from contracts, not to this total.
   const gross = beside("GrossProfit");
   return !REVENUE_CONTRACTS.some((part) => {
@@ -142,6 +145,9 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
       const costs = beside("BenefitsLossesAndExpenses");
       const sales = beside("Revenues");
       const pretax = beside(PRETAX);
+      // Nor is it the profit before some of the costs (a fund of Blackstone that lets out buildings).
+      const all = beside("CostsAndExpenses");
+      if (sales !== undefined && all !== undefined && value - (sales - all) > sales * 0.2) return false;
       if (costs === undefined || sales === undefined || pretax === undefined) return true;
       return !near(sales - costs, pretax) || near(value, pretax);
     }

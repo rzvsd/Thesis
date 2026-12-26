@@ -262,6 +262,7 @@ private fun ColumnScope.LimitForm(
         style = ThesisType.body,
         color = p.ink,
     )
+    if (checks.behind) Text(ChecksCopy.BEHIND, style = ThesisType.caption, color = p.ink2)
     SegmentedControl(
         options = CheckDirection.entries.map(ChecksCopy::direction),
         selectedIndex = state.direction.ordinal,

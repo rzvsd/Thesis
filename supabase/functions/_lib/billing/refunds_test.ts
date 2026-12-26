@@ -84,6 +84,11 @@ Deno.test("a failure at Google marks nothing and never reaches the timer", async
   assertEquals(refused.marked.length, 0);
   // The owner is told, and an alarm that cannot be sent stops nothing either.
   assertEquals(refused.alarms, ["refunds:2026-12-28"]);
+  // The day could not be claimed: no alarm, because every timer call would send it again.
+  const locked = setup(google([[200, {}]]));
+  locked.deps.claimDay = () => Promise.reject(new Error("database"));
+  await checkRefundsQuietly(locked.deps);
+  assertEquals(locked.alarms, []);
   const down = setup({ voided: () => Promise.reject(new Error("net")) });
   await checkRefundsQuietly(down.deps);
   assertEquals(down.marked.length, 0);

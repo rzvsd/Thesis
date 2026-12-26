@@ -81,7 +81,7 @@ internal object CheckLimits {
     /** One comma or point with exactly three digits after it. Not after a zero: "0.500" can only be a half. */
     private val ONE_MARK_THREE_DIGITS = Regex("^[-${Fmt.MINUS}]?\\s*[1-9]\\d{0,2}[.,]\\d{3}$")
 
-    /** Percent to two decimals, money to a whole million: more digits than the numbers themselves have mean nothing. */
+    /** Percent to two decimals, money to a thousand: "12.5" million must not become 13, or a check could turn around. */
     private fun rounded(value: Double, metric: CheckMetric): Double =
-        BigDecimal.valueOf(value).setScale(if (metric.isMoney) 0 else 2, RoundingMode.HALF_UP).toDouble()
+        BigDecimal.valueOf(value).setScale(if (metric.isMoney) 3 else 2, RoundingMode.HALF_UP).toDouble()
 }

@@ -393,6 +393,11 @@ Deno.test("company: numbers that reach the SEC's file weeks late are looked for 
   await read();
   assertEquals(reads(), 7);
 
+  // A mistyped year in the list of filings (2062) is not a newer report.
+  const [filing] = filingsFrom(t.state.submissions, "0000320193");
+  const checks = { period_end: "2026-09-26" } as unknown as CompanySecRow["checks"];
+  assertEquals(numbersBehind({ checks, filings: [{ ...filing, period_end: "2062-12-31" }] }), false);
+
   const never = setup();
   never.state.facts = file([10, 10, 10, 10, 11, 11]);
   never.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-08-01T14:00:00.000Z"]]);

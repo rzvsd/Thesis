@@ -98,6 +98,13 @@ async function moveOnce(sql: Sql, orderId: string, ticker: string, userId: strin
       await tx`
         update kill_switch_rules set user_id = ${userId}, updated_at = now()
          where user_id = ${String(row.user_id)} and report_id = ${String(moved[0].report_id)}`;
+      // Only those of the newest Deep Dive are watched, as after a new one.
+      await tx`
+        update kill_switch_rules set state = 'inactive', deactivated_at = now(), updated_at = now()
+         where user_id = ${userId} and ticker = ${ticker} and state = 'active' and report_id is distinct from (
+           select report_id from kill_switch_rules
+            where user_id = ${userId} and ticker = ${ticker} and state = 'active'
+            order by created_at desc limit 1)`;
     }
     await tx`
       update deep_dive_purchases

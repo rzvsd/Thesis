@@ -118,11 +118,20 @@ Deno.test({
                                        rationale, prompt_version, state, source)
         values (${crypto.randomUUID()}, ${t.old}, ${t.ticker}, ${reportId}, 'ks_1', 'x', 'thesis_state', 'x', 'v',
                 'active', 'dexter_prompt')`;
+      // Older lines of the new ID for the same company stop: only those of the newest Deep Dive are watched.
+      await t.sql`
+        insert into kill_switch_rules (id, user_id, ticker, report_id, condition_id, condition_text, signal_type,
+                                       rationale, prompt_version, state, source, created_at)
+        values (${crypto.randomUUID()}, ${t.fresh}, ${t.ticker}, null, 'ks_1', 'x', 'thesis_state', 'x', 'v',
+                'active', 'dexter_prompt', now() - interval '90 days')`;
       assertEquals(await t.purchases.reportOf(t.order, t.ticker, t.fresh), undefined);
       assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
       assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "mine");
       assertEquals(await t.purchases.reportOf(t.order, t.ticker, t.fresh), reportId);
       assertEquals(await watched(), [[t.fresh, "active"]]);
+      const older = await t
+        .sql`select state from kill_switch_rules where user_id = ${t.fresh} and report_id is null`;
+      assertEquals(older.map((r) => r.state), ["inactive"]);
 
       const again = await t.start(t.fresh);
       assertEquals([again.status, again.body.job_id, again.body.report_id], [200, job.body.job_id, reportId]);
@@ -136,7 +145,7 @@ Deno.test({
       // A refund stops the warning lines too.
       assertEquals(await markRefunded(t.sql, [{ orderId: t.order }]), 1);
       assertEquals(await watched(), [[t.fresh, "inactive"]]);
-      await t.sql`delete from kill_switch_rules where report_id = ${reportId}`;
+      await t.sql`delete from kill_switch_rules where ticker = ${t.ticker}`;
     }),
 });
 

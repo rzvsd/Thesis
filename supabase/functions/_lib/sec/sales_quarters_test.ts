@@ -208,6 +208,24 @@ Deno.test("quarters: `Revenues` that a report shows to be a part, or nothing, is
   assertEquals(newest({ Revenues: 0, [contracts]: 1200 }), 1200);
   // Zions: its interest alone is more than five times that.
   assertEquals(newest({ Revenues: 192, InterestAndDividendIncomeOperating: 1046 }), undefined);
+  // A lender that pays most of its interest on: 400 is what is left, with its fees.
+  const lender = { InterestAndDividendIncomeOperating: 920, InterestExpense: 560, NoninterestIncome: 40 };
+  assertEquals(newest({ Revenues: 400, ...lender }), 400);
+  assertEquals(newest({ Revenues: 300, ...lender }), undefined);
+  // One old quarter given as zero loses only itself, and never makes a part (60) stand for the whole (100).
+  const slip = year(100).map((f) =>
+    f.start === "2025-01-01" && f.end === "2025-03-31" ? { ...f, val: 0 } : f
+  );
+  const late = reportsOf(calendarQuarters(2025, Array(8).fill(100))).map((f) =>
+    f.end === "2025-03-31" ? { ...f, val: 0 } : f
+  );
+  const part = reportsOf(calendarQuarters(2025, Array(8).fill(60)));
+  const kept = salesQuartersFrom(factsFile({ Revenues: late, [contracts]: part }));
+  assertEquals([kept.at(-1)?.sales, kept.some((q) => q.end === "2025-03-31")], [100, false]);
+  assertEquals(
+    salesQuartersFrom(factsFile({ Revenues: slip, [contracts]: year(60) })).every((q) => q.sales === 100),
+    true,
+  );
   // Caterpillar: with the money its bank earns, the total is the larger one.
   assertEquals(
     newest({ Revenues: 17000, [contracts]: 16000, GrossProfit: 5000, CostOfRevenue: 11000 }),

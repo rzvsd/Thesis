@@ -115,3 +115,32 @@ Deno.test("figures: a bank's fees are not its sales, so it has no margins", () =
 Deno.test("figures: nothing to read is no figures", () => {
   for (const file of [null, {}, { facts: {} }, factsFile({})]) assertEquals(figures(file), null);
 });
+
+Deno.test("figures: the rules of the yearly figures hold for a quarter too", () => {
+  const each = (n: number) => soFar(quarters(twelve(() => n * 1e6)));
+  const file = (tags: Record<string, number>) =>
+    read(factsFile(Object.fromEntries(Object.entries(tags).map(([tag, n]) => [tag, each(n)]))));
+  const pretax =
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
+  // MetLife: its sales less all its costs are the profit before tax, so the 1,826 is from a note.
+  const metlife = {
+    Revenues: 20_522,
+    BenefitsLossesAndExpenses: 17_522,
+    [pretax]: 3000,
+    OperatingIncomeLoss: 1826,
+  };
+  assertEquals(file(metlife).operating_margin, none);
+  assertEquals(file({ ...metlife, OperatingIncomeLoss: 3000 }).operating_margin[0], 14.6);
+  // A fund of Blackstone: the "operating" profit leaves out most of the costs.
+  assertEquals(
+    file({ Revenues: 1792, CostsAndExpenses: 2448, OperatingIncomeLoss: 1466 }).operating_margin,
+    none,
+  );
+  // More gross profit than sales.
+  assertEquals(file({ Revenues: 29, GrossProfit: 46 }).gross_margin, none);
+  // Eli Lilly names all it spends on plants "other"; EOG only a part.
+  const cash = { NetIncomeLoss: 1, NetCashProvidedByUsedInOperatingActivities: 100 };
+  const other = { ...cash, PaymentsToAcquireOtherPropertyPlantAndEquipment: 30 };
+  assertEquals(file(other).free_cash_flow[0], 280);
+  assertEquals(file({ ...other, PaymentsToAcquireOilAndGasPropertyAndEquipment: 40 }).free_cash_flow, none);
+});

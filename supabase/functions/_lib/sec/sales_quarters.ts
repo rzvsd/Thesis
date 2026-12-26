@@ -40,6 +40,8 @@ const NOT_FROM_CONTRACTS = [
   "RegulatedAndUnregulatedOperatingRevenue",
 ];
 const REAL_PART = 0.05;
+// The reports of the last year, and the one before them that they are set against.
+const LATELY_DAYS = 400;
 // Two amounts this close are the same one, rounded another way.
 const SAME = 0.005;
 
@@ -91,20 +93,29 @@ function totalTags(reader: Reader, byTag: Map<string, Fact[]>, since: string): s
     fromContracts.set(at(fact), Math.max(fact.val, fromContracts.get(at(fact)) ?? 0));
   }
   // One name for all the sales, never a mix: two of them often count differently (a broker's sales with and without the
-  // interest it pays). The first that is as new as any, unless a report shows that it is not all the sales.
+  // interest it pays). The first that is as new as any, unless a report of the last year shows that it is not all the
+  // sales. An older slip, such as one quarter given as zero, only loses that amount.
   const newestOf = (tags: string[]) =>
     tags.flatMap((tag) => byTag.get(tag) ?? []).reduce((max, f) => (f.end > max ? f.end : max), "");
   const newest = newestOf(reader.names.revenue);
   const beside = (f: Fact) => (name: string) =>
     reader.concept(name, REPORTS).find((b) => at(b) === at(f))?.val;
-  const isTotal = (tag: string) => !byTag.get(tag)?.some((f) => !isAllSales(f.val, tag, beside(f)));
+  const slips = new Map(REVENUE_TOTALS.map((tag) => [
+    tag,
+    new Set((byTag.get(tag) ?? []).filter((f) => !isAllSales(f.val, tag, beside(f)))),
+  ]));
+  const isTotal = (tag: string) =>
+    ![...slips.get(tag) ?? []].some((f) => daysBetween(f.end, newest) < LATELY_DAYS);
   const total = [...REVENUE_TOTALS.filter((tag) => newestOf([tag]) === newest), reader.names.revenue[0]]
     .find(isTotal);
+  for (const [tag, bad] of slips) byTag.set(tag, (byTag.get(tag) ?? []).filter((f) => !bad.has(f)));
   // One report gives both for the same months, and they are not the same.
-  const isLess = !!total && byTag.get(total)!.some((f) => {
-    const part = fromContracts.get(at(f));
-    return part !== undefined && differ(part, f.val);
-  });
+  const isLess = (total ? [total] : REVENUE_TOTALS).some((tag) =>
+    byTag.get(tag)!.some((f) => {
+      const part = fromContracts.get(at(f));
+      return part !== undefined && differ(part, f.val) && (!!total || f.val > part);
+    })
+  );
   const leavesOut = (tag: string) => {
     const facts = reader.concept(tag, REPORTS).filter((f) => f.end >= since);
     const beside = facts.filter((f) => fromContracts.has(at(f)));

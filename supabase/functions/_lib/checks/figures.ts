@@ -1,6 +1,7 @@
 // The six check figures of a company, from its SEC company facts file. Only for the newest period it reported on: a
 // number it stopped giving is "not reported", not an older one. A margin needs sales and profit for the same days.
 import { US_GAAP_FIELDS, wholeCosts } from "../sec/fact_pack/companyfacts.ts";
+import { type FieldSpec, OTHER_PLANT_FIELD } from "../sec/fact_pack/fields.ts";
 import type { CompanyHistory, HistoryYear } from "../sec/history.ts";
 import { daysBetween, type Fact, isYear, length, type Reader, readerOf } from "../sec/key_numbers.ts";
 import { type SalesQuarter, salesQuartersFrom } from "../sec/sales_quarters.ts";
@@ -20,8 +21,8 @@ const ANY = /^(10-K|10-Q|20-F|40-F)(\/A)?$/;
 
 // The tags of the Deep Dive's fact pack, best first.
 const plain = (tag: string) => tag.replace("us-gaap:", "");
-const tagsOf = (field: string) =>
-  (US_GAAP_FIELDS.find((spec) => spec.field === field)?.concepts ?? []).map(plain);
+const specsOf = (field: string) => US_GAAP_FIELDS.filter((spec) => spec.field === field);
+const tagsOf = (field: string) => specsOf(field).flatMap((spec) => spec.concepts.map(plain));
 
 interface Value {
   value: number;
@@ -78,6 +79,14 @@ function quarterly(companyFacts: unknown, reader: Reader, facts: Fact[]): CheckF
       .some((unit) => lately(reader.concept(plain(name), REPORTS, unit)))
   ).map(plain);
 
+  // What the reports give for the same quarter, or the same twelve months, under another name.
+  const besideQuarter = (day: string) => (name: string) => flows(name).quarter(day)?.val;
+  // For money spent on plants: any amount of the last year under a name says that there are more parts.
+  const besideYear = (day: string) => (name: string) =>
+    flows(name).twelveMonths(day)?.val ??
+      reader.concept(name, REPORTS).find((f) => f.val !== 0 && f.end <= day && daysBetween(f.end, day) < 370)
+        ?.val;
+
   // The first tag that gives a profit for the days of the sales.
   const margin = (tags: string[], day: string, isCost = false): Value | null => {
     const q = salesAt(day);
@@ -104,19 +113,33 @@ function quarterly(companyFacts: unknown, reader: Reader, facts: Fact[]): CheckF
       }
       return null;
     },
-    gross_margin: (day) => margin(tagsOf("gross_profit"), day) ?? margin(costs, day, true),
-    operating_margin: (day) => margin(tagsOf("operating_income"), day),
+    gross_margin: (day) => {
+      const found = margin(tagsOf("gross_profit"), day) ?? margin(costs, day, true);
+      // More profit than sales: one of the two is not what its name says.
+      return found && found.value <= 100 ? found : null;
+    },
+    operating_margin: (day) => {
+      const tags = specsOf("operating_income").flatMap((spec) =>
+        spec.concepts.filter((concept) => {
+          const value = flows(plain(concept)).quarter(day)?.val;
+          return value !== undefined && (!spec.fits || spec.fits(value, concept, besideQuarter(day)));
+        })
+      );
+      return margin(tags.map(plain), day);
+    },
     net_margin: (day) => margin(tagsOf("net_income"), day),
     free_cash_flow: (day) => {
-      const over = (field: string) => {
-        for (const tag of tagsOf(field)) {
-          const found = flows(tag).twelveMonths(day);
-          if (found) return { ...found, tag };
+      const over = (specs: FieldSpec[]) => {
+        for (const { concepts, fits } of specs) {
+          for (const tag of concepts.map(plain)) {
+            const found = flows(tag).twelveMonths(day);
+            if (found && (!fits || fits(found.val, tag, besideYear(day)))) return { ...found, tag };
+          }
         }
         return null;
       };
-      const cash = over("operating_cash_flow");
-      const spent = over("capex");
+      const cash = over(specsOf("operating_cash_flow"));
+      const spent = over([...specsOf("capex"), OTHER_PLANT_FIELD]);
       if (!cash || !spent || !sameDays(cash, spent)) return null;
       return { value: millions(cash.val - Math.abs(spent.val)), tag: `${cash.tag} ${spent.tag}` };
     },

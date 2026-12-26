@@ -59,6 +59,6 @@ function count(all: number, kept: number, missing: number): string {
     return `${broken} of your ${all} checks ${broken === 1 ? "does" : "do"} not hold`;
   }
   return kept === 0
-    ? `none of your ${all} checks hold`
+    ? `none of your ${all} checks holds`
     : `${kept} of your ${all} checks ${kept === 1 ? "holds" : "hold"}`;
 }

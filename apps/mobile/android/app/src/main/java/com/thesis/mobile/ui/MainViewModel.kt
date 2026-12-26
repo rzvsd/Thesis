@@ -382,6 +382,8 @@ class MainViewModel(
                 sessionTokens.switchTo(code) {
                     // Loads still running would bring the old names back after the clear.
                     viewModelScope.coroutineContext[Job]?.children?.forEach { if (it !== self) it.cancel() }
+                    // Nor may a check of the old ID be saved under the new one.
+                    checks.clear()
                 }
             }
                 .onSuccess { tokens ->

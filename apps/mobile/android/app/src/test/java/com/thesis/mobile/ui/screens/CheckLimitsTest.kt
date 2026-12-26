@@ -99,6 +99,9 @@ class CheckLimitsTest {
         assertEquals(1.25, CheckLimits.read("1,250", OperatingMargin, CheckUnit.Percent)!!, 0.0)
         assertEquals(12.35, CheckLimits.read("12.345%", OperatingMargin, CheckUnit.Percent)!!, 0.0)
         assertTrue(CheckLimits.isUntouched("-60.125", "60.125"))
+        // Half a million is not rounded away.
+        assertEquals(12.5, CheckLimits.read("12.5", FreeCashFlow, CheckUnit.Millions)!!, 0.0)
+        assertEquals(1_234.568, CheckLimits.read("1.2345678", FreeCashFlow, CheckUnit.Billions)!!, 0.0)
     }
 
     @Test
@@ -106,6 +109,8 @@ class CheckLimitsTest {
         assertEquals("$66.987 billion", ChecksCopy.value(FreeCashFlow, 66_987.0, "USD", limit = 67_000.0))
         assertEquals("$67.04 billion", ChecksCopy.value(FreeCashFlow, 67_040.0, "USD", limit = 67_020.0))
         assertEquals("−$1.234 billion", ChecksCopy.value(FreeCashFlow, -1_234.0, "USD", limit = -1_230.0))
+        // On a line with more digits than the short form: the same words as the line.
+        assertEquals("$66.987 billion", ChecksCopy.value(FreeCashFlow, 66_987.0, "USD", limit = 66_987.0))
         // On the line, or far enough from it: short.
         assertEquals("$67.0 billion", ChecksCopy.value(FreeCashFlow, 67_000.0, "USD", limit = 67_000.0))
         assertEquals("$67.0 billion", ChecksCopy.value(FreeCashFlow, 66_987.0, "USD", limit = 70_000.0))
@@ -148,6 +153,8 @@ class CheckLimitsTest {
     fun theHeadlineCountsWhatHolds() {
         assertEquals("2 of your 3 checks hold", ChecksCopy.headline(holds = 2, broken = 1, total = 3))
         assertEquals("1 of your 3 checks holds", ChecksCopy.headline(holds = 1, broken = 1, total = 3))
+        assertEquals("Both of your checks hold", ChecksCopy.headline(holds = 2, broken = 0, total = 2))
+        assertEquals("All 3 of your checks hold", ChecksCopy.headline(holds = 3, broken = 0, total = 3))
         assertEquals("Your check no longer holds", ChecksCopy.headline(holds = 0, broken = 1, total = 1))
         // Nothing reported is not the same as nothing holding.
         assertEquals("Your checks have no numbers yet", ChecksCopy.headline(holds = 0, broken = 0, total = 2))

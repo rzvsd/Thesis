@@ -141,6 +141,8 @@ export function numbersBehind(row: Pick<CompanySecRow, "filings" | "checks">): b
   return !!have &&
     row.filings.some((f) =>
       isPeriodic(f.form) && f.period_end !== null &&
+      // A period that ends after its report was filed is a slip.
+      f.period_end <= f.accepted_at.slice(0, 10) &&
       Date.parse(f.period_end) - Date.parse(have) > 10 * 24 * 3600_000
     );
 }

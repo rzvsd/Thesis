@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.ImeAction
@@ -39,7 +40,11 @@ internal fun RestorePurchaseDialog(
     // An error from before this dialog was opened is not shown again.
     var sent by rememberSaveable { mutableStateOf(initialOrder.isNotEmpty()) }
     val busy = attempt?.isBusy == true
-    LaunchedEffect(sent, attempt) { if (sent && attempt == null) onDismiss() }
+    // Only a try seen here can have worked: after the app was closed in the middle of one, the number is sent again.
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(attempt) {
+        if (attempt != null) seen = true else if (sent && seen) onDismiss()
+    }
     ThesisDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = DeepDiveOfferCopy.RESTORE,

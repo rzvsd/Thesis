@@ -7,6 +7,7 @@ import com.thesis.mobile.model.CheckMetric
 import com.thesis.mobile.model.CheckStatus
 import com.thesis.mobile.ui.format.Fmt
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import kotlin.math.abs
 
@@ -18,11 +19,11 @@ object ChecksCopy {
     const val ADD = "Add a check"
     fun full(max: Int): String = "You can have $max checks on a company. Change or remove one to set another."
 
-    /** "2 of your 3 checks hold", the words of the alert too. [newlyBroken]: a single check that held before these results. */
+    /** "2 of your 3 checks hold", as the alert counts them. [newlyBroken]: a single check that held before these results. */
     fun headline(holds: Int, broken: Int, total: Int, newlyBroken: Boolean = true): String = when {
         holds + broken == 0 -> if (total == 1) "Your check has no number yet" else "Your checks have no numbers yet"
         total == 1 -> if (holds == 1) "Your check holds" else "Your check ${brokenWord(newlyBroken).lowercase()}"
-        holds == total -> "All $total of your checks hold"
+        holds == total -> if (total == 2) "Both of your checks hold" else "All $total of your checks hold"
         holds == 0 && broken < total -> "$broken of your $total checks ${if (broken == 1) "does" else "do"} not hold, " +
             (total - broken).let { if (it == 1) "1 has" else "$it have" } + " no number yet"
         holds == 0 -> "None of your $total checks holds"
@@ -80,13 +81,14 @@ object ChecksCopy {
 
     /**
      * The newest number: "49.8%", "$67.0 billion". Money that would read the same as the line [limit] without being it
-     * shows every digit: "$66.987 billion" for a line of $67 billion.
+     * shows every digit: "$66.987 billion" for a line of $67 billion, and for a line of $66.987 billion.
      */
     fun value(metric: CheckMetric, value: Double, currency: String, limit: Double? = null): String {
         if (!metric.isMoney) return Fmt.pct(value, 1)
         val short = Fmt.money(value * MILLION, currency)
-        if (limit != null && limit != value && short == Fmt.money(limit * MILLION, currency)) return limit(metric, value, currency)
-        return TodayCardCopy.spokenMoney(short)
+        val looksLikeTheLine = limit != null && short == Fmt.money(limit * MILLION, currency)
+        val isARoundLine = limit == value && BigDecimal.valueOf(value).round(MathContext(3)).toDouble() == value
+        return if (looksLikeTheLine && !isARoundLine) limit(metric, value, currency) else TodayCardCopy.spokenMoney(short)
     }
 
     /** A limit exactly as it was typed, without empty decimals: "40%", "12.5%", "$60.25 billion". */
@@ -153,7 +155,8 @@ object ChecksCopy {
     const val ALERTS_OFF = "The alert for this is switched off, so Thesis will not tell you. Switch on " +
         "“${AccountCopy.FAMILY_NEW_REPORT}” in ${Words.SETTINGS}."
     const val NOT_LOADED = "Your checks did not load. Check your connection, then try again."
-    const val BEHIND = "A newer report is out. Its numbers are not in the SEC’s number files yet."
+    const val BEHIND = "A newer report is out, but the SEC has not published its numbers as data yet. The numbers here are " +
+        "from the report before. Thesis looks again every day."
     const val OLDER = "These could not be refreshed just now, so a newer result may be missing."
 
     private const val MILLION = 1e6

@@ -570,6 +570,9 @@ test("operating income from a note is left out, dividends and profit before tax 
   assert.equal(real(metlife).operating_income, undefined);
   const united = { Revenues: 447_567, BenefitsLossesAndExpenses: 428_603, [pretax]: 14_697, OperatingIncomeLoss: 18_964 };
   assert.equal(real(united).operating_income, 18_964 * M);
+  // A fund of Blackstone that lets out buildings: its "operating" profit leaves out most of the costs.
+  const fund = { Revenues: 7962, CostsAndExpenses: 8873, OperatingIncomeLoss: 4034 };
+  assert.equal(real(fund).operating_income, undefined);
 
   assert.equal(real({ PaymentsOfOrdinaryDividends: 12_381 }).dividends, 12_381 * M);
 
