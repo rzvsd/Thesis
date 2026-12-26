@@ -102,6 +102,33 @@ Deno.test("kill switch: no price means skipped, fixtures match other signal type
   assertEquals(store.alerts[0].reasonText, "Bad news.");
 });
 
+Deno.test("kill switch: a line nobody watches is recorded once, as not watched", async () => {
+  const { store } = setup();
+  addUser(store, "u1");
+  store.rules.push(rule("r1", "u1", "AAPL"));
+  store.rules.push(rule("r2", "u1", "AAPL", { signalType: "custom", anchorPrice: undefined }));
+  store.rules.push(rule("r3", "u1", "AAPL", { signalType: "sec_filing", anchorPrice: undefined }));
+  store.prices.push(price("AAPL", 99));
+  for (const as_of of ["2026-11-20", "2026-11-23"]) {
+    const res = await post(KS, { as_of });
+    assertEquals([res.body.evaluated, res.body.matched, res.body.skipped, res.body.not_watched], [
+      1,
+      0,
+      2,
+      2,
+    ]);
+  }
+  const rows = (id: string) =>
+    store.evaluations.filter((e) => e.ruleId === id).map((e) => `${e.outcome} ${e.reasonCode}`);
+  assertEquals(rows("r1"), ["not_matched kill_switch_no_match", "not_matched kill_switch_no_match"]);
+  assertEquals([rows("r2"), rows("r3")], [["skipped not_watched"], ["skipped not_watched"]]);
+  assertEquals(
+    store.evaluations.find((e) => e.ruleId === "r2")?.reasonText,
+    "Thesis does not watch this warning line. Check it yourself.",
+  );
+  assertEquals(store.alerts.length, 0);
+});
+
 Deno.test("kill switch: an unresolved thesis on its first day gives the Deep Dive age", async () => {
   const { store } = setup();
   addUser(store, "u1");

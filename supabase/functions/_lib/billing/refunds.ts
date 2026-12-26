@@ -1,0 +1,57 @@
+// Refunds made in Google Play (DECISIONS D9). Once a day the timer asks Google which payments were given back in the
+// last 30 days, and marks them here. The whole 30 days are read each time: marking twice changes nothing, and a day on
+// which Google could not be asked is made up for by the next one.
+import { db, type Sql } from "../../_shared/db.ts";
+import { logError, logInfo } from "../../_shared/log.ts";
+import { pgCounter } from "../store/rate_limit.ts";
+import { salesOpen, sha256 } from "./deep_dive_sales.ts";
+import { type PlayRefunds, playStoreFromEnv, type VoidedPurchase } from "./play.ts";
+
+export interface RefundDeps {
+  open(): boolean;
+  play(): PlayRefunds | undefined;
+  // True for the first caller of this UTC day only.
+  claimDay(now: Date): Promise<boolean>;
+  // Marks the payments as refunded and answers how many were still open.
+  mark(voided: VoidedPurchase[]): Promise<number>;
+  now(): Date;
+}
+
+export async function markRefunded(sql: Sql, voided: VoidedPurchase[]): Promise<number> {
+  const hashes = await Promise.all(voided.flatMap((v) => v.token ? [sha256(v.token)] : []));
+  const orders = voided.flatMap((v) => v.orderId ? [v.orderId] : []);
+  if (!hashes.length && !orders.length) return 0;
+  return await sql.begin(async (tx) => {
+    const rows = await tx`
+      update deep_dive_purchases set state = 'refunded'
+       where state = 'paid' and (token_hash = any(${hashes}) or order_id = any(${orders}))
+      returning job_id`;
+    const jobs = rows.flatMap((r) => r.job_id ? [String(r.job_id)] : []);
+    // The Deep Dive leaves the person's list, because reports are opened through the job's owner. The report itself
+    // stays for others who pay for the same company.
+    if (jobs.length) await tx`update jobs set user_id = null where id = any(${jobs})`;
+    return rows.length;
+  }) as number;
+}
+
+export const pgRefundDeps: RefundDeps = {
+  open: salesOpen,
+  play: playStoreFromEnv,
+  // The counter table of the rate limits: one step in the database, so two timer calls cannot both be first.
+  claimDay: async (now) =>
+    await pgCounter("play_refunds", `${now.toISOString().slice(0, 10)}T00:00:00.000Z`) === 1,
+  mark: (voided) => markRefunded(db(), voided),
+  now: () => new Date(),
+};
+
+// Never throws: a problem at Google must not stop the timer that calls it.
+export async function checkRefundsQuietly(deps: RefundDeps = pgRefundDeps): Promise<void> {
+  try {
+    const play = deps.open() ? deps.play() : undefined;
+    if (!play || !(await deps.claimDay(deps.now()))) return;
+    const refunded = await deps.mark(await play.voided());
+    logInfo("Refunds checked", { refunded });
+  } catch (err) {
+    logError("Refunds could not be checked", { error: err instanceof Error ? err.name : "unknown" });
+  }
+}

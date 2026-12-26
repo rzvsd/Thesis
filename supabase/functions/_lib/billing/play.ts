@@ -1,6 +1,7 @@
 // Google Play purchases of one-time products (Android Publisher API v3, purchases.products). The phone is never
 // believed: every purchase token is looked up at Google. No token or order id is logged.
 import { env } from "../../_shared/env.ts";
+import { logError } from "../../_shared/log.ts";
 import { type AccessTokenSource, parseServiceAccount, serviceAccountTokenSource } from "../push/fcm_auth.ts";
 
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
@@ -27,13 +28,26 @@ export interface PlayStore {
   consume(productId: string, token: string): Promise<void>;
 }
 
+// A payment that was canceled, refunded or charged back, by the buyer, by us or by Google.
+export interface VoidedPurchase {
+  token?: string;
+  orderId?: string;
+}
+
+export interface PlayRefunds {
+  // Every one-time product payment given back in the last 30 days. Throws when Google cannot be asked.
+  voided(): Promise<VoidedPurchase[]>;
+}
+
+const MAX_PAGES = 20;
+
 const text = (value: unknown) => typeof value === "string" && value ? value : undefined;
 
 export function playStore(
   packageName: string,
   tokens: AccessTokenSource,
   fetchFn: FetchLike = fetch,
-): PlayStore {
+): PlayStore & PlayRefunds {
   const call = async (method: string, productId: string, token: string, action = "") => {
     const url =
       `${BASE}/${encodeURIComponent(packageName)}/purchases/products/${encodeURIComponent(productId)}` +
@@ -73,13 +87,44 @@ export function playStore(
       await res.body?.cancel();
       if (!res.ok) throw new Error(`Google Play answered HTTP ${res.status}`);
     },
+    // purchases.voidedpurchases.list. Its defaults are what we need: one-time products only, the last 30 days (the most
+    // Google gives), and no refunds of a part of a quantity. The reason and who asked for it do not matter here.
+    async voided() {
+      const found: VoidedPurchase[] = [];
+      let next: string | undefined;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const query = next ? `?token=${encodeURIComponent(next)}` : "";
+        const res = await fetchFn(
+          `${BASE}/${encodeURIComponent(packageName)}/purchases/voidedpurchases${query}`,
+          {
+            headers: { authorization: `Bearer ${await tokens.get()}` },
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+          },
+        );
+        if (!res.ok) {
+          await res.body?.cancel();
+          throw new Error(`Google Play answered HTTP ${res.status}`);
+        }
+        const body = await res.json() as {
+          voidedPurchases?: Array<Record<string, unknown>>;
+          tokenPagination?: { nextPageToken?: unknown };
+        };
+        for (const v of body.voidedPurchases ?? []) {
+          found.push({ token: text(v.purchaseToken), orderId: text(v.orderId) });
+        }
+        next = text(body.tokenPagination?.nextPageToken);
+        if (!next) return found;
+      }
+      logError("Google Play has more refunds than were read", { read: found.length });
+      return found;
+    },
   };
 }
 
-let cached: { raw: string; store: PlayStore } | undefined;
+let cached: { raw: string; store: PlayStore & PlayRefunds } | undefined;
 
 // undefined until the owner has set PLAY_SERVICE_ACCOUNT_JSON.
-export function playStoreFromEnv(): PlayStore | undefined {
+export function playStoreFromEnv(): (PlayStore & PlayRefunds) | undefined {
   const raw = env("PLAY_SERVICE_ACCOUNT_JSON");
   const account = parseServiceAccount(raw);
   if (!raw || !account) return undefined;

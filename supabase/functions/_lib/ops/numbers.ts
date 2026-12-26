@@ -3,6 +3,7 @@
 // GET/POST /owner shows them, and the watch (watch.ts) looks for problems in them.
 import type { Sql } from "../../_shared/db.ts";
 import { asRecord } from "../research/rows.ts";
+import { wouldPayCodes } from "../research/types.ts";
 
 // Log lines that a job writes about a person without the person doing anything. An ID with only such lines on a day
 // did not use the app that day. Three writers: the job's own steps (_lib/jobs/service.ts), what a finished Deep Dive
@@ -26,6 +27,7 @@ export const BACKGROUND_EVENTS = [
 
 export const DAYS_SHOWN = 14;
 export const MESSAGES_SHOWN = 30;
+export const ANSWERS_SHOWN = 10;
 
 export interface DayNumbers {
   day: string;
@@ -55,6 +57,10 @@ export interface Numbers {
   // Hidden IDs whose phone asked the server for something. The app also refreshes in the background, so this is
   // "phones that are alive", a little more than "people who opened the app".
   active: { today: number; days7: number; days30: number };
+  // Of the hidden IDs that were new between 35 and 7 days ago: how many were active again a week or more after that.
+  cameBack: { back: number; of: number };
+  // "Would you pay EUR 9.99?" in the last 30 days: the newest answer of each person, and the words some added.
+  wouldPay: { yes: number; maybe: number; no: number; comments: OwnerMessage[] };
   pushDevices: number;
   days: DayNumbers[];
   deepDives: {
@@ -104,6 +110,21 @@ function iso(value: unknown): string | null {
 
 const text = (value: unknown): string | undefined => typeof value === "string" && value ? value : undefined;
 
+function toMessage(row: Row): OwnerMessage {
+  // Older rows hold the details as a JSON string, newer ones as an object. asRecord reads both.
+  const details = asRecord(row.metadata) ?? {};
+  return {
+    id: String(row.id),
+    at: iso(row.created_at) ?? "",
+    kind: String(row.feedback_type),
+    code: String(row.code),
+    ticker: text(row.ticker),
+    text: typeof row.message === "string" ? row.message : "",
+    appVersion: text(details.app_version),
+    osVersion: text(details.os_version),
+  };
+}
+
 export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbers> {
   const now = opts.now.toISOString();
   const q = async (query: string, params: unknown[]): Promise<Row[]> =>
@@ -111,9 +132,10 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
   // "today" is the start of the owner's day. $1 = now, $2 = zone.
   const today = `(date_trunc('day', $1::timestamptz at time zone $2) at time zone $2)`;
 
-  const [people, days, deepDives, data, alerts, messages, alarms] = await Promise.all([
-    q(
-      `select
+  const [people, days, deepDives, data, alerts, messages, alarms, returned, answers, comments] = await Promise
+    .all([
+      q(
+        `select
          (select count(*) from users)::int as ids_total,
          (select count(*) from users where created_at >= ${today})::int as ids_today,
          (select count(*) from users where created_at >= ${today} - interval '6 days')::int as ids_7,
@@ -128,10 +150,10 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
              and created_at >= ${today} - interval '29 days')::int as active_30,
          (select count(*) from user_devices where invalidated_at is null)::int as push_devices,
          pg_database_size(current_database())::bigint as db_bytes`,
-      [now, opts.zone, BACKGROUND_EVENTS],
-    ),
-    q(
-      `with t as (select ${today} - interval '${DAYS_SHOWN - 1} days' as since,
+        [now, opts.zone, BACKGROUND_EVENTS],
+      ),
+      q(
+        `with t as (select ${today} - interval '${DAYS_SHOWN - 1} days' as since,
                          ($1::timestamptz at time zone $2)::date as today),
             days as (select (t.today - g)::date as day from t, generate_series(0, ${DAYS_SHOWN - 1}) as g),
             u as (select (created_at at time zone $2)::date as day, count(*)::int as n
@@ -144,7 +166,8 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
                          count(*) filter (where status = 'failed')::int as failed
                     from jobs, t where type = 'deep_dive' and created_at >= t.since group by 1),
             f as (select (created_at at time zone $2)::date as day, count(*)::int as n
-                    from user_feedback_queue, t where created_at >= t.since group by 1)
+                    from user_feedback_queue, t
+                   where created_at >= t.since and code <> all($4::text[]) group by 1)
        select days.day::text as day, coalesce(u.n, 0) as new_ids, coalesce(a.n, 0) as active,
               coalesce(j.n, 0) as deep_dives, coalesce(j.failed, 0) as deep_dives_failed,
               coalesce(f.n, 0) as messages
@@ -154,10 +177,10 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
          left join j on j.day = days.day
          left join f on f.day = days.day
         order by days.day desc`,
-      [now, opts.zone, BACKGROUND_EVENTS],
-    ),
-    q(
-      `select
+        [now, opts.zone, BACKGROUND_EVENTS, wouldPayCodes],
+      ),
+      q(
+        `select
          coalesce((select dispatch_count from deep_dive_dispatch_daily where usage_date = $2::date), 0)::int
            as started_today,
          (select count(*) from jobs where type = 'deep_dive' and status = 'complete'
@@ -169,37 +192,63 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
          (select percentile_cont(0.5) within group (order by extract(epoch from (completed_at - created_at)))
             from jobs where type = 'deep_dive' and status = 'complete' and completed_at is not null
              and user_id is not null and created_at >= $1::timestamptz - interval '7 days') as median_seconds`,
-      [now, opts.capDay],
-    ),
-    q(
-      `select
+        [now, opts.capDay],
+      ),
+      q(
+        `select
          (select max(created_at) from reports where type = 'market_pulse') as last_pulse_at,
          (select max(market_date)::text from fund_closes_daily) as funds_up_to,
          (select max(market_date)::text from market_prices_daily) as prices_up_to,
          (select max(first_seen_at) from news_items) as news_newest_at`,
-      [],
-    ),
-    q(
-      `select delivery_state, count(*)::int as n from alert_ledger
+        [],
+      ),
+      q(
+        `select delivery_state, count(*)::int as n from alert_ledger
         where created_at >= $1::timestamptz - interval '7 days' group by 1`,
-      [now],
-    ),
-    q(
-      `select id, created_at, feedback_type, code, ticker, message, metadata
-         from user_feedback_queue order by created_at desc limit ${MESSAGES_SHOWN}`,
-      [],
-    ),
-    q(
-      `select created_at, payload from audit_events
+        [now],
+      ),
+      q(
+        `select id, created_at, feedback_type, code, ticker, message, metadata
+         from user_feedback_queue where code <> all($1::text[]) order by created_at desc limit ${MESSAGES_SHOWN}`,
+        [wouldPayCodes],
+      ),
+      q(
+        `select created_at, payload from audit_events
         where event_type = 'ops.alarm_sent' and created_at >= $1::timestamptz - interval '24 hours'
         order by created_at desc limit 20`,
-      [now],
-    ),
-  ]);
+        [now],
+      ),
+      q(
+        `select count(*)::int as n,
+              count(*) filter (where exists (
+                select 1 from audit_events a
+                 where a.user_id = u.id and a.event_type <> all($2::text[])
+                   and a.created_at >= u.created_at + interval '7 days'))::int as back
+         from users u
+        where u.created_at >= $1::timestamptz - interval '35 days'
+          and u.created_at < $1::timestamptz - interval '7 days'`,
+        [now, BACKGROUND_EVENTS],
+      ),
+      q(
+        `select code, count(*)::int as n
+         from (select distinct on (user_id) user_id, code from user_feedback_queue
+                where code = any($3::text[]) and created_at >= ${today} - interval '29 days'
+                order by user_id, created_at desc) as newest
+        group by 1`,
+        [now, opts.zone, wouldPayCodes],
+      ),
+      q(
+        `select id, created_at, feedback_type, code, ticker, message, metadata from user_feedback_queue
+        where code = any($3::text[]) and message <> '' and created_at >= ${today} - interval '29 days'
+        order by created_at desc limit ${ANSWERS_SHOWN}`,
+        [now, opts.zone, wouldPayCodes],
+      ),
+    ]);
 
   const p = people[0] ?? {};
   const d = deepDives[0] ?? {};
   const j = data[0] ?? {};
+  const answered = (code: string) => int(answers.find((row) => row.code === code)?.n);
   const median = d.median_seconds === null || d.median_seconds === undefined
     ? null
     : Number(d.median_seconds);
@@ -208,6 +257,13 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
     zone: opts.zone,
     ids: { total: int(p.ids_total), today: int(p.ids_today), days7: int(p.ids_7), days30: int(p.ids_30) },
     active: { today: int(p.active_today), days7: int(p.active_7), days30: int(p.active_30) },
+    cameBack: { back: int(returned[0]?.back), of: int(returned[0]?.n) },
+    wouldPay: {
+      yes: answered("would_pay_yes"),
+      maybe: answered("would_pay_maybe"),
+      no: answered("would_pay_no"),
+      comments: comments.map(toMessage),
+    },
     pushDevices: int(p.push_devices),
     days: days.map((row) => ({
       day: String(row.day),
@@ -233,20 +289,7 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
     },
     alerts7: Object.fromEntries(alerts.map((row) => [String(row.delivery_state), int(row.n)])),
     dbBytes: Number(p.db_bytes ?? 0),
-    messages: messages.map((row) => {
-      // Older rows hold the details as a JSON string, newer ones as an object. asRecord reads both.
-      const details = asRecord(row.metadata) ?? {};
-      return {
-        id: String(row.id),
-        at: iso(row.created_at) ?? "",
-        kind: String(row.feedback_type),
-        code: String(row.code),
-        ticker: text(row.ticker),
-        text: typeof row.message === "string" ? row.message : "",
-        appVersion: text(details.app_version),
-        osVersion: text(details.os_version),
-      };
-    }),
+    messages: messages.map(toMessage),
     alarms24h: alarms.map((row) => ({
       at: iso(row.created_at) ?? "",
       key: text(asRecord(row.payload)?.key) ?? "",
