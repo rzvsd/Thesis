@@ -14,6 +14,7 @@ import {
   isOwnProfit,
   isWholePerShare,
   OTHER_PLANT_FIELD,
+  partOfOthers,
   US_GAAP_FIELDS,
 } from "./fact_pack/fields.ts";
 
@@ -102,11 +103,13 @@ export class Reader {
   }
 
   // `means`: does the amount stand for the whole figure? A bank's fees or one part of a utility are not its sales.
+  // `less`: what to take off it, such as the part of others in a profit.
   value(
     field: Field,
     forms: RegExp,
     fits: (f: Fact) => boolean,
     means: NonNullable<FieldSpec["fits"]> = () => true,
+    less: NonNullable<FieldSpec["less"]> = () => 0,
   ): number | null {
     const unit = field === "eps_diluted" ? `${this.currency}/shares` : this.currency;
     let best: Fact | undefined;
@@ -119,7 +122,7 @@ export class Reader {
             this.concept(other, forms, one)
           )
             .find((f) => f.accn === fact.accn && f.start === fact.start && f.end === fact.end)?.val;
-        if (means(fact.val, name, beside)) best = fact;
+        if (means(fact.val, name, beside)) best = { ...fact, val: fact.val - less(fact.val, name, beside) };
       }
     }
     return best ? best.val : null;
@@ -190,7 +193,7 @@ function newestQuarter(reader: Reader, newestYearEnd: string): QuarterNumbers | 
     period_end: end,
     revenue: reader.value("revenue", QUARTERLY, now, isAllSales),
     revenue_year_ago: reader.value("revenue", QUARTERLY, yearAgo, isAllSales),
-    net_income: reader.value("net_income", QUARTERLY, now, isOwnProfit),
-    net_income_year_ago: reader.value("net_income", QUARTERLY, yearAgo, isOwnProfit),
+    net_income: reader.value("net_income", QUARTERLY, now, isOwnProfit, partOfOthers),
+    net_income_year_ago: reader.value("net_income", QUARTERLY, yearAgo, isOwnProfit, partOfOthers),
   };
 }

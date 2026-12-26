@@ -65,6 +65,16 @@ Deno.test("earnings per share of what the company goes on with count only when n
   assertEquals([perShare(0), perShare(6)], [3, null]);
 });
 
+Deno.test("the profit is without the part of others, in the year and in the newest quarter", () => {
+  const now = { start: "2025-09-28", end: "2025-12-27", ...Q1 };
+  const n = keyNumbersFrom(file({
+    Revenues: usd({ ...Y25, ...R25, val: 120 }, { ...now, val: 40 }),
+    ProfitLoss: usd({ ...Y25, ...R25, val: 30 }, { ...now, val: 9 }),
+    NetIncomeLossAttributableToNoncontrollingInterest: usd({ ...Y25, ...R25, val: 3 }, { ...now, val: 1 }),
+  }))!;
+  assertEquals([n.years[0].net_income, n.quarter!.net_income], [27, 8]);
+});
+
 Deno.test("newest quarter comes with the same quarter a year ago, never a nine-month figure", () => {
   const n = keyNumbersFrom(file({
     Revenues: usd(

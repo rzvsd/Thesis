@@ -114,7 +114,8 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
 /** PNC names only all of the profit and the part of the others in it. Mastercard gives a part too, but its profit under
  *  the same name is already without it. The profit per share times the shares tells: it lies closer to the company's
  *  own part, or below both where preferred dividends are paid. */
-function partOfOthers(all: number, beside: Beside): number {
+export function partOfOthers(all: number, name: string, beside: Beside): number {
+  if (name !== "ProfitLoss") return 0;
   const others = beside(OTHERS_PROFIT) ?? 0;
   const shares = sharesOf(beside) ?? NaN;
   const earned = (beside("EarningsPerShareDiluted") ?? NaN) * shares;
@@ -277,7 +278,7 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     unit: "money",
     concepts: [g("NetIncomeLoss"), g(COMMON_PROFIT), g("ProfitLoss")],
     fits: isOwnProfit,
-    less: (value, name, beside) => (name === "ProfitLoss" ? partOfOthers(value, beside) : 0)
+    less: partOfOthers
   },
   {
     field: "eps_diluted",
