@@ -41,10 +41,18 @@ export function quarterView(f: ReportFacts): QuarterView | null {
   const k = f.quarters.findIndex((q) => q.label === f.latestFiling?.label);
   if (k < 0) return null;
   const now = f.quarters[k];
+  if (!isNum(now.revenue) && !isNum(now.net_income)) return null;
+  // Also in time: a company can move its fiscal year.
   const same = (q: QuarterFacts) =>
-    q.fiscal_year === now.fiscal_year - 1 && q.fiscal_quarter === now.fiscal_quarter;
+    q.fiscal_year === now.fiscal_year - 1 && q.fiscal_quarter === now.fiscal_quarter &&
+    Math.abs(days(q.period_end, now.period_end) - 365) <= 15 && isCountedLike(q, now);
   return { now, before: f.quarters.find(same) ?? null, all: f.quarters.slice(0, k + 1) };
 }
+
+const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+/** The company did not count its sales anew between the two, for example without a part it split off. */
+const isCountedLike = (a: QuarterFacts, b: QuarterFacts) =>
+  (a.recounted_since ?? 0) === (b.recounted_since ?? 0);
 
 /** "Q3 fiscal 2026". */
 export const quarterName = (q: QuarterFacts): string => `Q${q.fiscal_quarter} fiscal ${q.fiscal_year}`;
@@ -76,8 +84,7 @@ const profitText = (v: number) => (v < 0 ? `a loss of ${m(-v)}` : m(v));
 const netText = (v: number) => `${v < 0 ? "net debt" : "net cash"} of ${m(Math.abs(v))}`;
 const upDown = (v: number) => (Math.abs(v) < 0.05 ? "unchanged" : `${v > 0 ? "up" : "down"} ${pa(v)}`);
 const dirOf = (v: number): Change["dir"] => (Math.abs(v) < 0.05 ? "w" : v > 0 ? "up" : "dn");
-const weeks = (q: QuarterFacts) =>
-  Math.round((Date.parse(q.period_end) - Date.parse(q.period_start)) / 86_400_000 / 7);
+const weeks = (q: QuarterFacts) => Math.round(days(q.period_start, q.period_end) / 7);
 
 /** One or two sentences for the header. */
 export function quarterThesis(c: Ctx, q: QuarterView): string {
@@ -187,8 +194,9 @@ function quarterChart(
   name: string,
   pick: "sales" | "profit",
 ): Card | null {
-  const values = q.all.map((x) => quarterFigures(x)[pick]);
+  const values = q.all.map((x) => isCountedLike(x, q.now) ? quarterFigures(x)[pick] : null);
   if (values.filter(isNum).length < 2) return null;
+  const isWhole = q.all.every((x) => isCountedLike(x, q.now));
   // The two quarters to compare stand out; the others are there for the rhythm of the year.
   const isMain = (x: QuarterFacts) => x === q.now || x === q.before;
   const chart = columns({
@@ -209,7 +217,9 @@ function quarterChart(
   return {
     id,
     title: `${name} by quarter`,
-    sub: `${tick(q.all[0])} to ${tick(q.now)}, in ${c.short}'s own fiscal years`,
+    sub: `${tick(q.all[0])} to ${tick(q.now)}, in ${c.short}'s own fiscal years${
+      isWhole ? "" : ". Empty: only counted the old way"
+    }`,
     chart: true,
     html: chart,
     src: "10-Q and 10-K reports",
@@ -263,6 +273,11 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
       `The two are not equally long: ${weeks(q.now)} weeks against ${
         weeks(q.before)
       }. That alone moves the sales.`,
+    );
+  }
+  if (q.all.some((x) => !isCountedLike(x, q.now))) {
+    compare.push(
+      `${S} now counts its sales in another way than before, as companies do when a part is sold or split off. Quarters that its reports give only the old way are left out of the charts, because they cannot be set against this one.`,
     );
   }
   if (q.now.fiscal_quarter === 4) {

@@ -180,6 +180,7 @@ function validPrice(p: PriceAtFiling | null): PriceAtFiling | null {
 }
 
 const QUARTER_FIELDS = [
+  "recounted_since",
   "revenue",
   "gross_profit",
   "operating_income",

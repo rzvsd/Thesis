@@ -51,14 +51,8 @@ export async function sha256(value: string): Promise<string> {
 export interface PurchaseStore {
   // Stores a purchase once. "other_user" when the token already belongs to somebody else.
   save(purchase: Purchase): Promise<"saved" | "known" | "other_user">;
-  // A payment for this company and period that has not given a Deep Dive yet. One without a period also fits a request
-  // for the newest period.
-  findUnused(
-    userId: string,
-    ticker: string,
-    period?: string,
-    periodIsNewest?: boolean,
-  ): Promise<string | undefined>;
+  // A payment for exactly this period that has not given a Deep Dive yet; without a period: one made without.
+  findUnused(userId: string, ticker: string, period?: string): Promise<string | undefined>;
   // Creates the job and ties the payment to it, both or neither. Undefined when another request was first.
   createPaidJob(purchaseId: string, job: NewJob): Promise<JobRecord | undefined>;
   // The newest finished Deep Dive the user paid for, and the fingerprint (company, format, filing) of its report.
@@ -137,13 +131,13 @@ export function postgresPurchaseStore(sql: Sql): PurchaseStore {
       const rows = await sql`select user_id from deep_dive_purchases where token_hash = ${p.tokenHash}`;
       return rows[0] && String(rows[0].user_id) === p.userId ? "known" : "other_user";
     },
-    async findUnused(userId, ticker, period, periodIsNewest = false) {
+    async findUnused(userId, ticker, period) {
       const rows = await sql`
         select p.id from deep_dive_purchases p left join jobs j on j.id = p.job_id
          where p.user_id = ${userId} and p.ticker = ${ticker} and p.state = 'paid'
            and (j.id is null or j.status = 'failed')
-           and (p.period is not distinct from ${period ?? null} or (p.period is null and ${periodIsNewest}))
-         order by p.period nulls last, p.purchased_at asc limit 1`;
+           and p.period is not distinct from ${period ?? null}
+         order by p.purchased_at asc limit 1`;
       return rows[0] ? String(rows[0].id) : undefined;
     },
     async createPaidJob(purchaseId, job) {

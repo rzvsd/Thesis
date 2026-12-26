@@ -3,7 +3,7 @@
 // report when it completes. Copying a stored report onto a job is shared with the reuse path in service.ts.
 import { logError, logInfo } from "../../_shared/log.ts";
 import { assertIncomingAnalysisReport } from "../reports/validation.ts";
-import { comparePeriods, periodOfFingerprint } from "../reports/period.ts";
+import { comparePeriods, periodName, periodOfFingerprint } from "../reports/period.ts";
 import type { JobsDeps } from "./service.ts";
 import { MSG_NOT_STARTED, sweepOnPoll } from "./sweeper.ts";
 import type { AnalysisReport, JobRecord, ReportRecord } from "./types.ts";
@@ -125,6 +125,11 @@ export async function resolveFollower(
   }
   const source = await deps.store.getReport(leader.reportId);
   if (!source) return await failWith(MSG_NOT_STARTED);
+  // The run was on "the newest one", and a newer report came out meanwhile.
+  const made = periodOfFingerprint(source.fingerprint);
+  if (job.period && made && made !== job.period) {
+    return await failWith(`The Deep Dive is not on ${periodName(job.period)}. Please try again.`);
+  }
   try {
     const result = await attachReportCopy(deps, job, source, {
       requestId,

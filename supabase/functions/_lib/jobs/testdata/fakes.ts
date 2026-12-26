@@ -200,11 +200,9 @@ export class FakePurchases implements PurchaseStore {
     this.rows.push({ ...purchase });
     return Promise.resolve("saved" as const);
   }
-  findUnused(userId: string, ticker: string, period?: string, periodIsNewest = false) {
+  findUnused(userId: string, ticker: string, period?: string) {
     const mine = this.rows.filter((p) => p.userId === userId && p.ticker === ticker && this.unused(p));
-    const found = mine.find((p) => p.period === period) ??
-      (periodIsNewest ? mine.find((p) => !p.period) : undefined);
-    return Promise.resolve(found?.id);
+    return Promise.resolve(mine.find((p) => p.period === period)?.id);
   }
   async createPaidJob(purchaseId: string, input: Parameters<JobsStore["createJob"]>[0]) {
     const row = this.rows.find((p) =>
@@ -322,7 +320,7 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
     },
     background: (p) => pending.push(p),
     newestReportFiledAt: () => Promise.resolve(undefined),
-    periodExists: () => Promise.resolve(true),
+    periods: () => Promise.resolve({ has: () => true, stale: false }),
     sales: { priced: () => false, purchases: new FakePurchases(store) },
     ...overrides,
   };

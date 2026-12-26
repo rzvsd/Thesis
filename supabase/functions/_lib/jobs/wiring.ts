@@ -25,7 +25,7 @@ import {
 } from "./effects/index.ts";
 import type { AnalysisReport } from "./types.ts";
 import { type HistoricalSource, postgresHistoricalSource } from "./historical.ts";
-import { type CompletionEffects, type JobsDeps, parseBuildTickers } from "./service.ts";
+import { type CompletionEffects, type JobsDeps, type KnownPeriods, parseBuildTickers } from "./service.ts";
 import { postgresJobsStore } from "./store.ts";
 
 function intEnv(name: string, fallback: number): number {
@@ -128,20 +128,21 @@ export function completionEffects(deps: EffectsDeps): CompletionEffects {
   };
 }
 
-// Undefined = not known: a free period may start, one on sale waits.
-export async function periodExists(
+export async function knownPeriods(
   periods: (ticker: string) => Promise<CompanyPeriods | undefined>,
   ticker: string,
-  period: string,
-): Promise<boolean | undefined> {
+): Promise<KnownPeriods> {
   try {
     const found = await periods(ticker);
-    if (!found) return false;
-    if ([...found.years, ...found.quarters].some((entry) => entry.period === period)) return true;
-    return found.stale ? undefined : false;
+    const names = new Set([...found?.years ?? [], ...found?.quarters ?? []].map((entry) => entry.period));
+    return {
+      newest: found?.newest ?? undefined,
+      has: (period) => names.has(period),
+      stale: found?.stale ?? false,
+    };
   } catch {
     logError("Period lookup failed", { ticker });
-    return undefined;
+    return { has: () => false, stale: true };
   }
 }
 
@@ -167,7 +168,7 @@ export function jobsDeps(): JobsDeps {
           logError("Newest filing lookup failed", { ticker });
           return undefined;
         }),
-    periodExists: (ticker, period) => periodExists(companyPeriods, ticker, period),
+    periods: (ticker) => knownPeriods(companyPeriods, ticker),
     dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),
     config: {
       dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),

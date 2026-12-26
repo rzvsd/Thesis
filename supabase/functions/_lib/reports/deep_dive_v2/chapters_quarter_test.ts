@@ -98,3 +98,26 @@ Deno.test("a split since the yearly report puts the years on the new share basis
   const eps = sampleApplePack().annual.at(-1)!.eps_diluted!;
   assertStringIncludes(chapters[1].story.map((x) => x.body).join(" "), `to $${(eps / 10).toFixed(2)} in`);
 });
+
+Deno.test("quarters counted in an older way are no comparison and not in the charts", () => {
+  const old = (labels: string[]) =>
+    QUARTERS.map((x) => labels.includes(x.label) ? { ...x, recounted_since: 1 } : x);
+  const chapter = (labels: string[]) =>
+    renderDeepDiveV2(sampleReport(pack("2026-Q2", { quarters: old(labels) })), OPTS).chapters[0];
+  const apart = chapter(["2025-Q3", "2025-Q4", "2026-Q1"]);
+  assertEquals(apart.verdict.lead, "Apple's sales were 10.0% higher than a year before.");
+  assertStringIncludes(apart.story[0].body, "counts its sales in another way");
+  assert(!apart.cards[1].table!.includes("$300.0B"));
+  assertEquals(
+    chapter(["2025-Q2", "2025-Q3"]).verdict.lead,
+    "Apple had sales of $110.0B in Q2 fiscal 2026.",
+  );
+});
+
+Deno.test("a quarter without sales and profit does not lead the page", () => {
+  const bare = QUARTERS.map((x) =>
+    x.label === "2026-Q2" ? { ...x, revenue: undefined, net_income: undefined } : x
+  );
+  const r = renderDeepDiveV2(sampleReport(pack("2026-Q2", { quarters: bare })), OPTS);
+  assertEquals(r.chapters[0].id, "summary");
+});

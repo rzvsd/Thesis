@@ -36,6 +36,9 @@ export interface HistoryQuarter extends Figures {
   period_start: string;
   period_end: string;
   filed: string;
+  // How many times the company has counted its sales anew since, for example without a part it split off. Growth between
+  // two quarters is only real when this is the same for both.
+  recounted_since: number;
 }
 
 export interface CompanyHistory {
@@ -100,6 +103,7 @@ export function quarterHistoryFrom(companyFacts: unknown): QuarterHistory | null
       period_start: q.period_start,
       period_end: q.period_end,
       filed: q.filed,
+      recounted_since: q.recounted_since ?? 0,
       revenue: q.revenue ?? null,
       gross_margin: ofSales(q.gross_profit, q.revenue),
       operating_margin: ofSales(q.operating_income, q.revenue),

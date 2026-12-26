@@ -2,11 +2,14 @@
 // as the yearly rows (companyfacts.ts). The rules, because a wrong number is worse than none:
 // - A quarter's name comes from its place in the company's fiscal year (the yearly rows know where a year starts and
 //   ends), never from the fy and fp a report carries.
-// - As in the yearly rows the latest filed amount wins, so a quarter and the same quarter a year before stand as the
-//   newest report puts them side by side.
+// - As in the yearly rows the latest report wins, so a quarter and the same quarter a year before stand as the newest
+//   report puts them side by side. Sales, gross profit, operating income and net income of one quarter come from one
+//   report, or from another one that counts the quarter the same way. Otherwise there is a gap: Honeywell without the
+//   part it split off has half the sales, and a margin over two reports would be wrong.
+// - Quarters that only older reports give, from before the company counted its sales anew, say so (`recounted_since`).
 // - A quarter nobody wrote down is the longer period minus the shorter one: same SEC name, same first day, and the
-//   shorter one as it stood when the longer one was filed. When only one of the two reports counts the past in a new
-//   way, the two do not belong together: then an earlier pair of reports, else a gap.
+//   shorter one as it stood when the longer one was filed. When the longer one counts the past in a new way and the
+//   shorter one did not yet, the two do not belong together: then an earlier pair of reports, else a gap.
 // - One SEC name per figure for all quarters. Another name fills in only when a report shows both with one amount.
 // - Per-share values and share counts come from the quarter's own report and are then moved to the latest share basis.
 import {
@@ -24,6 +27,8 @@ import type { AnnualFacts, QuarterFacts, StockSplit } from "./types";
 
 const REPORTS = /^10-[KQ](\/A)?$/;
 const DAY_MS = 86_400_000;
+/** The same months with sales this far apart are two ways of counting, not a correction. */
+const RECOUNT = 0.05;
 
 export interface FiscalQuarter {
   label: string;
@@ -47,8 +52,9 @@ export interface QuarterMapping {
 const specOf = (field: FieldName): FieldSpec => US_GAAP_FIELDS.find((spec) => spec.field === field)!;
 const addDays = (day: string, count: number) =>
   new Date(Date.parse(day) + count * DAY_MS).toISOString().slice(0, 10);
-/** 11 to 17 weeks: a few companies have one long quarter. */
-const isQuarterLong = (length: number) => length >= 75 && length <= 122;
+/** 11 to 17 weeks, from the first day to the last: a few companies have one long quarter. Four months are none: FedEx
+ *  gave its first report after a change of its fiscal year on June to September. */
+const isQuarterLong = (length: number) => length >= 75 && length <= 118;
 const isYearLong = (length: number) => length >= 350 && length <= 380;
 const isQuarterFact = (fact: XbrlFact) => !!fact.start && isQuarterLong(days(fact.start, fact.end));
 const isYearBefore = (before: string, day: string) => Math.abs(days(before, day) - 365) <= 15;
@@ -87,12 +93,15 @@ export function fiscalQuarters(index: FactIndex, mapping: AnnualMapping): Fiscal
     end: row.period_end,
     row: row as AnnualFacts | undefined
   }));
+  const expected = addDays(lastYear.period_end, 1);
+  const moved = movedYears(anchors, about, lastYear, expected);
   years.push({
     fiscalYear: lastYear.fiscal_year + 1,
-    start: addDays(lastYear.period_end, 1),
-    end: addDays(lastYear.period_end, 372),
+    start: expected,
+    end: moved[0] ? addDays(moved[0].start, -1) : addDays(expected, 371),
     row: undefined
   });
+  for (const { fiscalYear, start } of moved) years.push({ fiscalYear, start, end: addDays(start, 371), row: undefined });
 
   const out: FiscalQuarter[] = [];
   const add = (year: number, quarter: 1 | 2 | 3 | 4, start: string, end: string, report: XbrlFact) =>
@@ -117,7 +126,7 @@ export function fiscalQuarters(index: FactIndex, mapping: AnnualMapping): Fiscal
       if (!quarter || !isQuarterLong(days(next, report.end))) {
         // The quarter before has no report: this one starts where its own three months do.
         const given = anchors.find((fact) => fact.end === report.end && isQuarterFact(fact))?.start;
-        if (!quarter || !given) continue;
+        if (!quarter || quarter === 1 || !given) continue;
         next = given;
       }
       add(fiscalYear, quarter, next, report.end, report);
@@ -125,16 +134,40 @@ export function fiscalQuarters(index: FactIndex, mapping: AnnualMapping): Fiscal
       if (quarter === 3) thirdEnd = report.end;
     }
     const own = row?.accession ? about.get(row.accession) : undefined;
-    if (thirdEnd && own?.end === end && isQuarterLong(days(thirdEnd, end))) {
+    if (thirdEnd && own?.end === end && isQuarterLong(days(thirdEnd, end) - 1)) {
       add(fiscalYear, 4, addDays(thirdEnd, 1), end, own);
     }
   }
   return out;
 }
 
+/** Years that began on another day than the one after the last yearly report: the company moved its fiscal year (Under
+ *  Armour, from January to April 2022). Only where a report counts from that day and its own tags fit. */
+function movedYears(
+  anchors: XbrlFact[],
+  about: Map<string, XbrlFact>,
+  lastYear: AnnualFacts,
+  expected: string
+): Array<{ fiscalYear: number; start: string }> {
+  const out = new Map<string, number>();
+  for (const report of about.values()) {
+    if (!report.form.startsWith("10-Q") || report.end <= lastYear.period_end) continue;
+    const start = anchors
+      .filter((fact) => fact.accn === report.accn && fact.end === report.end && days(fact.start!, fact.end) <= 310)
+      .reduce((first, fact) => (fact.start! < first ? fact.start! : first), report.end);
+    const quarter = Math.round((days(start, report.end) + 1) / 91.3);
+    if (days(expected, start) > 20 && report.fp === `Q${quarter}` && (report.fy ?? 0) > lastYear.fiscal_year) {
+      out.set(start, report.fy!);
+    }
+  }
+  return [...out].map(([start, fiscalYear]) => ({ fiscalYear, start })).sort((a, b) => (a.start < b.start ? -1 : 1));
+}
+
 interface Value {
   value: number;
-  start: string;
+  /** The report the amount is from; for a longer period minus a shorter one, the report on the longer one. */
+  accn: string;
+  filed: string;
 }
 
 /** One SEC name read quarter by quarter. */
@@ -157,24 +190,32 @@ class QuarterReader {
     return list;
   }
 
-  at(concept: string, end: string): Value | undefined {
-    const ending = this.facts(concept).filter((fact) => fact.end === end);
-    const given = ending.filter(isQuarterFact).pop();
-    if (given) return { value: given.val, start: given.start! };
+  /** What the reports give for the quarter, newest report first. Figures for other days are not the quarter's. */
+  views(concept: string, { period_start, period_end: end }: FiscalQuarter): Value[] {
+    const isStart = (day: string) => Math.abs(days(day, period_start)) <= 3;
+    const out: Value[] = [];
+    const add = (fact: XbrlFact, value: number) => {
+      if (!out.some((view) => view.accn === fact.accn)) out.push({ value, accn: fact.accn, filed: fact.filed });
+    };
+    const ending = this.facts(concept).filter((fact) => fact.end === end).reverse();
+    for (const fact of ending) if (isQuarterFact(fact) && isStart(fact.start!)) add(fact, fact.val);
+    const direct = out.length;
     const longer = ending
       .filter((fact) => days(fact.start!, fact.end) > 122 && days(fact.start!, fact.end) <= 380)
       .sort((a, b) => days(b.start!, b.end) - days(a.start!, a.end) || byFiled(b, a));
     for (const whole of longer) {
       const part = this.facts(concept)
         .filter(
-          (fact) =>
-            fact.start === whole.start && fact.filed <= whole.filed && isQuarterLong(days(fact.end, end) - 1)
+          (fact) => fact.start === whole.start && fact.filed <= whole.filed && isStart(addDays(fact.end, 1))
         )
         .pop();
-      if (!part || this.countsAnew(concept, whole) !== this.countsAnew(concept, part)) continue;
-      return { value: whole.val - part.val, start: addDays(part.end, 1) };
+      if (part && (!this.countsAnew(concept, whole) || this.countsAnew(concept, part))) add(whole, whole.val - part.val);
     }
-    return undefined;
+    const given = out.slice(0, direct);
+    out.sort((a, b) => (a.filed > b.filed ? -1 : a.filed < b.filed ? 1 : 0));
+    // An amount the company gave itself is better than the same one worked out.
+    const own = given.find((view) => near(view.value, out[0]!.value));
+    return own ? [own, ...out.filter((view) => view !== own)] : out;
   }
 
   /** Does this report give the period, or the same months a year before, another amount than the first report did? */
@@ -205,34 +246,102 @@ class QuarterReader {
   }
 }
 
-type Read = (end: string) => Value | undefined;
+type Read = (quarter: FiscalQuarter) => Value[];
+interface Reading {
+  read: Read;
+  /** The names it reads, all with one amount. */
+  names: string[];
+}
 
 /** Reads one figure under one name: the one of the yearly rows, else the first that the newest quarter has. */
-function readerOf(reader: QuarterReader, spec: FieldSpec, ends: string[], yearly: string | undefined): Read {
-  const value = (concept: string, end: string): Value | undefined => {
-    const found = reader.at(concept, end);
-    if (!found) return undefined;
-    const beside = (name: string) => reader.at(g(name), end)?.value;
-    if (spec.fits && !spec.fits(found.value, concept.slice(concept.indexOf(":") + 1), beside)) return undefined;
-    if (!spec.positive || found.value >= 0) return found;
+function readerOf(
+  reader: QuarterReader,
+  spec: FieldSpec,
+  quarters: FiscalQuarter[],
+  yearly: string | undefined
+): Reading {
+  const values = (concept: string, quarter: FiscalQuarter): Value[] => {
+    const found = reader.views(concept, quarter);
     // Cash paid. Below zero is a payment only where the company writes its payments that way.
-    const writesBelowZero = reader.facts(concept).every((fact) => fact.val <= 0);
-    return writesBelowZero ? { ...found, value: -found.value } : undefined;
+    const writesBelowZero = spec.positive && reader.facts(concept).every((fact) => fact.val <= 0);
+    return found.flatMap((view) => {
+      const beside = (name: string) => {
+        const others = reader.views(g(name), quarter);
+        return (others.find((other) => other.accn === view.accn) ?? others[0])?.value;
+      };
+      if (spec.fits && !spec.fits(view.value, concept.slice(concept.indexOf(":") + 1), beside)) return [];
+      if (!spec.positive || view.value >= 0) return [view];
+      return writesBelowZero ? [{ ...view, value: -view.value }] : [];
+    });
   };
   const names = [...spec.concepts].sort((a, b) => Number(b === yearly) - Number(a === yearly));
-  for (const end of [...ends].reverse()) {
-    const main = names.find((name) => value(name, end));
+  for (const quarter of [...quarters].reverse()) {
+    const main = names.find((name) => values(name, quarter).length > 0);
     if (!main) continue;
-    const others = names.filter((name) => name !== main && reader.isSame(name, main));
-    return (day) => {
-      for (const name of [main, ...others]) {
-        const found = value(name, day);
-        if (found) return found;
-      }
-      return undefined;
-    };
+    const all = [main, ...names.filter((name) => name !== main && reader.isSame(name, main))];
+    return { names: all, read: (day) => all.flatMap((name) => values(name, day)) };
   }
-  return () => undefined;
+  return { names: [], read: () => [] };
+}
+
+/** The figures of one quarter as one report counts it: the newest that gives the first figure of the list. What that
+ *  report leaves out comes from another one only when the two agree on that first figure and on every other that both
+ *  give. */
+function oneCount(figures: Value[][]): { report: Value | undefined; values: Array<number | undefined> } {
+  const lead = figures.find((views) => views.length > 0);
+  const report = lead?.[0];
+  if (!lead || !report) return { report: undefined, values: figures.map(() => undefined) };
+  const given = (views: Value[], accn: string) => views.find((view) => view.accn === accn)?.value;
+  const agrees = (accn: string) =>
+    given(lead, accn) !== undefined &&
+    figures.every((views) => {
+      const [ours, theirs] = [given(views, report.accn), given(views, accn)];
+      return ours === undefined || theirs === undefined || near(theirs, ours);
+    });
+  return {
+    report,
+    values: figures.map((views) => given(views, report.accn) ?? views.find((view) => agrees(view.accn))?.value)
+  };
+}
+
+/** The days up to which reports count the sales in an older way, newest first. A later report gave the same months
+ *  another amount, for example without a part of the company that was split off since. */
+function recounts(reader: QuarterReader, names: string[], since: string): string[] {
+  const reports = new Map<string, { filed: string; sales: Map<string, number> }>();
+  for (const name of names) {
+    const facts = reader.facts(name).filter((fact) => fact.end >= since);
+    for (const fact of facts) {
+      const report = reports.get(fact.accn) ?? { filed: fact.filed, sales: new Map<string, number>() };
+      reports.set(fact.accn, report);
+      report.sales.set(`${fact.start} ${fact.end}`, fact.val);
+      // Nine months without their last three are the first six.
+      const last = facts.find((one) => one.accn === fact.accn && one.end === fact.end && isQuarterFact(one));
+      if (last && last.start! > fact.start!) {
+        const rest = `${fact.start} ${addDays(last.start!, -1)}`;
+        if (!report.sales.has(rest)) report.sales.set(rest, fact.val - last.val);
+      }
+    }
+  }
+  const all = [...reports.values()].sort((a, b) => (a.filed < b.filed ? -1 : 1));
+  const compare = (a: (typeof all)[number], b: (typeof all)[number], fits: (x: number, y: number) => boolean) =>
+    [...a.sales].some(([months, value]) => b.sales.has(months) && fits(value, b.sales.get(months)!));
+  const isRecount = (x: number, y: number) => Math.abs(x - y) > Math.max(Math.abs(x), Math.abs(y)) * RECOUNT;
+
+  const out: string[] = [];
+  let pool = all;
+  for (;;) {
+    const old = [...pool].reverse().find((a) => pool.some((b) => b.filed > a.filed && compare(a, b, isRecount)));
+    if (!old) return out;
+    const news = pool.find((b) => b.filed > old.filed && compare(old, b, isRecount))!;
+    let until = old.filed;
+    // Reports in between that still agree with an older one.
+    for (const report of pool) {
+      if (report.filed <= until || report.filed >= news.filed) continue;
+      if (pool.some((a) => a.filed <= until && compare(a, report, near))) until = report.filed;
+    }
+    out.push(until);
+    pool = pool.filter((report) => report.filed <= until);
+  }
 }
 
 /** A per-share value or share count of the quarter's own report, or of a correction to it. */
@@ -244,6 +353,7 @@ function ownFact(reader: QuarterReader, field: FieldName, unit: string, quarter:
         (fact) =>
           fact.end === quarter.period_end &&
           isQuarterFact(fact) &&
+          Math.abs(days(fact.start!, quarter.period_start)) <= 3 &&
           (fact.accn === quarter.accession || (fact.form.endsWith("/A") && days(quarter.filed, fact.filed) < 300))
       )
       .pop();
@@ -295,8 +405,6 @@ function fourthEps(
   return Math.abs(eps - rest) <= Math.max(0.03, eps * 0.03) ? Math.round(eps * 100) / 100 : undefined;
 }
 
-const FLOWS = ["net_income", "operating_income", "operating_cash_flow"] as const;
-
 /** The newest `count` quarters, oldest first. */
 export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, count: number): QuarterMapping {
   const index = reportsIndex(json);
@@ -310,40 +418,42 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
 
   const { currency, annual } = mapping;
   const reader = new QuarterReader(index, currency);
-  const ends = quarters.map((quarter) => quarter.period_end);
   const lastYear = annual[annual.length - 1]!;
-  const read = (spec: FieldSpec) => readerOf(reader, spec, ends, lastYear.concepts?.[spec.field]);
-  const flows = Object.fromEntries(FLOWS.map((field) => [field, read(specOf(field))])) as Record<
-    (typeof FLOWS)[number],
-    Read
-  >;
+  const read = (spec: FieldSpec) => readerOf(reader, spec, quarters, lastYear.concepts?.[spec.field]);
   const revenue = read(specOf("revenue"));
-  const gross = read(specOf("gross_profit"));
+  const operating = read(specOf("operating_income")).read;
+  const net = read(specOf("net_income")).read;
+  const gross = read(specOf("gross_profit")).read;
   const costs = read({
     field: "gross_profit",
     kind: "duration",
     unit: "money",
-    concepts: wholeCosts((name) => index.isReported(name, ends[ends.length - 1]!))
-  });
+    concepts: wholeCosts((name) => index.isReported(name, quarters[quarters.length - 1]!.period_end))
+  }).read;
+  const cashFlow = read(specOf("operating_cash_flow")).read;
   const plants = read(specOf("capex"));
-  const otherPlants = read(OTHER_PLANT_FIELD);
-  const capex: Read = ends.some((end) => plants(end)) ? plants : otherPlants;
+  const capex = (plants.names.length > 0 ? plants : read(OTHER_PLANT_FIELD)).read;
+  const older = recounts(reader, revenue.names, addDays(quarters[0]!.period_start, -400));
+  const recounted = new Map<string, number>();
 
   const splitRows: SplitRow[] = quarters.map((quarter) => {
     const end = quarter.period_end;
     const year = quarter.fiscal_quarter === 4 ? annual.find((row) => row.period_end === end) : undefined;
-    // Figures for other days than the quarter's are not its figures.
-    const on = (read: Read) => {
-      const found = read(end);
-      return found && Math.abs(days(found.start, quarter.period_start)) <= 3 ? found.value : undefined;
-    };
-    const row: AnnualFacts = { fiscal_year: quarter.fiscal_year, period_end: end, revenue: on(revenue) };
-    for (const field of FLOWS) row[field] = on(flows[field]);
-    row.capex = on(capex);
-    const cost = on(costs);
-    const profit = on(gross) ?? (row.revenue !== undefined && cost !== undefined ? row.revenue - cost : undefined);
+    const sales = revenue.read(quarter);
+    const less = costs(quarter).flatMap((cost) => {
+      const beside = sales.find((view) => view.accn === cost.accn);
+      return beside ? [{ ...cost, value: beside.value - cost.value }] : [];
+    });
+    const given = gross(quarter);
+    const profits = [...given, ...less.filter((view) => !given.some((one) => one.accn === view.accn))];
+    const flows = oneCount([sales, net(quarter), operating(quarter), profits]);
+    const row: AnnualFacts = { fiscal_year: quarter.fiscal_year, period_end: end };
+    const [, , , profit] = flows.values;
+    [row.revenue, row.net_income, row.operating_income] = flows.values;
+    [row.operating_cash_flow, row.capex] = oneCount([cashFlow(quarter), capex(quarter)]).values;
+    if (sales.length > 0) recounted.set(quarter.label, older.filter((day) => flows.report!.filed <= day).length);
     // More profit than sales: one of the two is not what its name says.
-    if (profit !== undefined && !(row.revenue !== undefined && row.revenue >= 0 && profit > row.revenue * 1.005)) {
+    if (profit !== undefined && row.revenue !== undefined && !(row.revenue >= 0 && profit > row.revenue * 1.005)) {
       row.gross_profit = profit;
     }
     if (row.operating_cash_flow !== undefined && row.capex !== undefined) {
@@ -413,6 +523,8 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     for (const [field, value] of Object.entries(values)) {
       if (value !== undefined) out[field as keyof typeof values] = value;
     }
+    const since = recounted.get(quarter.label);
+    if (since) out.recounted_since = since;
     return out;
   });
   const hasFlows = (row: QuarterFacts) => row.revenue !== undefined || row.net_income !== undefined;

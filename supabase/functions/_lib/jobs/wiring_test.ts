@@ -3,7 +3,7 @@ import { assertEquals } from "jsr:@std/assert@1.0.13";
 import postgres from "npm:postgres@3.4.5";
 import type { MonthPrices } from "../sec/month_prices.ts";
 import type { AnalysisReport } from "./types.ts";
-import { monthPricesAdder, periodExists, postgresLatestClose } from "./wiring.ts";
+import { knownPeriods, monthPricesAdder, postgresLatestClose } from "./wiring.ts";
 
 const url = Deno.env.get("TEST_DB_URL");
 
@@ -109,10 +109,12 @@ Deno.test("a period exists when the company's lists have it, and is unknown whil
       years: [entry("2025-FY")],
       quarters: [entry("2025-Q4")],
     });
-  assertEquals(await periodExists(lists(false), "X", "2025-FY"), true);
-  assertEquals(await periodExists(lists(true), "X", "2025-Q4"), true);
-  assertEquals(await periodExists(lists(false), "X", "2031-FY"), false);
-  assertEquals(await periodExists(lists(true), "X", "2031-FY"), undefined);
-  assertEquals(await periodExists(() => Promise.resolve(undefined), "X", "2025-FY"), false);
-  assertEquals(await periodExists(() => Promise.reject(new Error("db")), "X", "2025-FY"), undefined);
+  const ask = async (periods: Parameters<typeof knownPeriods>[0], period: string) => {
+    const known = await knownPeriods(periods, "X");
+    return [known.newest, known.has(period), known.stale];
+  };
+  assertEquals(await ask(lists(false), "2025-Q4"), ["2025-FY", true, false]);
+  assertEquals(await ask(lists(true), "2031-FY"), ["2025-FY", false, true]);
+  assertEquals(await ask(() => Promise.resolve(undefined), "2025-FY"), [undefined, false, false]);
+  assertEquals(await ask(() => Promise.reject(new Error("db")), "2025-FY"), [undefined, false, true]);
 });

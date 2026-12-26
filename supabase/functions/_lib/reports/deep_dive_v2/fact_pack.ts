@@ -108,6 +108,9 @@ export interface QuarterFacts {
   period_end: string;
   /** The day of the report that first gave the quarter. */
   filed: string;
+  /** How many times the company has counted its sales anew since (a part split off, for example). Absent: never. Only
+   *  quarters with the same count can be set against each other. */
+  recounted_since?: number;
   revenue?: number;
   gross_profit?: number;
   operating_income?: number;

@@ -5,6 +5,11 @@ import { fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
 
+// The SEC's lists of a company, newest first.
+const lists = (...periods: string[]) => () =>
+  Promise.resolve({ newest: periods[0], has: (period: string) => periods.includes(period), stale: false });
+const OUT_OF_REACH = () => Promise.resolve({ has: () => false, stale: true });
+
 function setup(priced = false) {
   const t = fakeDeps();
   const purchases = new FakePurchases(t.store);
@@ -55,7 +60,7 @@ Deno.test("period: malformed is 422, unknown for the company is 422, nothing sta
   for (const bad of ["2025", "2025-Q5", "", 2025]) {
     assertEquals((await t.start("u1", bad)).body.error, "validation_failed");
   }
-  t.deps.periodExists = () => Promise.resolve(false);
+  t.deps.periods = lists();
   const res = await t.start("u1", "2030-Q1");
   assertEquals([res.status, res.body.error], [422, "period_not_available"]);
   assertEquals(res.body.error_message, "MSFT has no report for Q1 2030 that a Deep Dive can be made from.");
@@ -184,7 +189,7 @@ Deno.test("on sale: one payment opens one period, for good", async () => {
 
   t.store.coverage.set("MSFT", "2026-Q1");
   t.deps.newestReportFiledAt = () => Promise.resolve("2027-02-01T00:00:00Z");
-  t.deps.periodExists = () => Promise.resolve(undefined);
+  t.deps.periods = OUT_OF_REACH;
   t.clock.now = new Date("2029-01-01T00:00:00Z");
   const again = await t.start("u1", "2025-FY");
   assertEquals([again.status, again.body.job_id], [200, job.body.job_id]);
@@ -207,11 +212,79 @@ Deno.test("on sale: a payment without a period fits the newest one, and stays go
 
 Deno.test("on sale: nobody pays for a period while the SEC cannot be asked whether it exists", async () => {
   const t = setup(true);
-  t.deps.periodExists = () => Promise.resolve(undefined);
+  t.deps.periods = OUT_OF_REACH;
   const res = await t.start("u1", "2025-FY");
   assertEquals([res.status, res.body.error], [503, "sec_unavailable"]);
   assertEquals((await t.start("u1")).status, 402);
   const free = setup();
-  free.deps.periodExists = () => Promise.resolve(undefined);
+  free.deps.periods = OUT_OF_REACH;
   assertEquals((await free.start("u1", "2025-FY")).status, 202);
+});
+
+Deno.test("on sale: one newest period, asked for and paid for by name or without, while ticker_coverage lags", async () => {
+  const shop = () => {
+    const t = setup(true);
+    t.store.coverage.set("MSFT", "2026-Q2");
+    t.deps.periods = lists("2026-Q3", "2026-Q2", "2025-FY");
+    return t;
+  };
+  for (const [paid, asked] of [[undefined, "2026-Q3"], ["2026-Q3", undefined]]) {
+    const t = shop();
+    await t.pay("u1", paid);
+    // Never spent on an older one.
+    assertEquals((await t.start("u1", "2026-Q2")).status, 402);
+    const job = await t.start("u1", asked);
+    assertEquals([job.status, job.body.period], [202, "2026-Q3"]);
+    // Running, and ready: the same one under both names.
+    for (const name of [paid, asked]) {
+      assertEquals((await t.start("u1", name)).body.job_id, job.body.job_id);
+    }
+    await t.finish(job.body.job_id, "2026-Q3");
+    for (const name of [paid, asked]) {
+      const again = await t.start("u1", name);
+      assertEquals([again.status, again.body.job_id], [200, job.body.job_id]);
+    }
+    assertEquals((await t.start("u1", "2025-FY")).status, 402);
+  }
+  // Started without a period, then asked for by name.
+  const t = shop();
+  await t.pay("u1");
+  const job = await t.start("u1");
+  assertEquals([job.status, job.body.period], [202, null]);
+  assertEquals((await t.start("u1", "2026-Q3")).body.job_id, job.body.job_id);
+  await t.finish(job.body.job_id, "2026-Q3");
+  assertEquals((await t.start("u1", "2026-Q3")).body.job_id, job.body.job_id);
+});
+
+Deno.test("on sale: a newer report without a period of its own does not end what was paid for", async () => {
+  const t = setup(true);
+  t.deps.periods = lists("2026-FY");
+  await t.pay("u1");
+  const job = await t.start("u1");
+  await t.finish(job.body.job_id, "2026-FY");
+  t.deps.newestReportFiledAt = () => Promise.resolve("2028-01-01T00:00:00Z");
+  assertEquals((await t.start("u1")).body.job_id, job.body.job_id);
+  t.deps.periods = lists("2027-Q1", "2026-FY");
+  assertEquals((await t.start("u1")).status, 402);
+});
+
+Deno.test("someone who waits by name on a run on the newest one gets that period or nothing", async () => {
+  for (const [made, status] of [["2026-Q3", "complete"], ["2026-Q4", "failed"]]) {
+    const t = setup();
+    t.deps.periods = lists("2026-Q3");
+    const run = await t.start("u1");
+    const waiting = await t.start("u2", "2026-Q3");
+    assertEquals((await t.store.getJob(waiting.body.job_id))?.followsJobId, run.body.job_id);
+    await t.finish(run.body.job_id, made);
+    assertEquals((await t.store.getJob(waiting.body.job_id))?.status, status);
+  }
+});
+
+Deno.test("no period asked: a report on the fourth quarter is not the newest one, the year is", async () => {
+  const t = setup();
+  const quarter = await t.start("u1", "2025-Q4");
+  await t.finish(quarter.body.job_id, "2025-Q4");
+  t.deps.periods = lists("2025-FY", "2025-Q4");
+  assertEquals((await t.start("u2")).status, 202);
+  assertEquals((await t.start("u2", "2025-Q4")).status, 200);
 });

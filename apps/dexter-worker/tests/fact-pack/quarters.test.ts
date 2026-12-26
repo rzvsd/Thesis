@@ -60,6 +60,79 @@ test("quarters: a year counted anew leaves a gap where its nine months are not",
   assert.equal(quarters[3]!.revenue, 1500 * M);
 });
 
+/** What one report gives for the months from start to end. */
+const change = (facts: CompanyFactsJson, name: string, report: number, start: string, end: string, value: number) => {
+  for (const fact of facts.facts["us-gaap"]![name]!.units.USD!) {
+    if (fact.accn === accession(report) && fact.start === start && fact.end === end) fact.val = value * M;
+  }
+};
+
+test("quarters: sales and gross profit come from one report, and quarters counted the old way say so", () => {
+  const facts = sampleFacts(7);
+  // The newest 10-Q leaves out a part that was split off, also in the year before.
+  change(facts, SALES, 6, "2025-07-01", "2025-09-30", 700);
+  change(facts, SALES, 6, "2025-01-01", "2025-09-30", 1900);
+  change(facts, SALES, 6, "2024-07-01", "2024-09-30", 600);
+  change(facts, SALES, 6, "2024-01-01", "2024-09-30", 1650);
+  change(facts, "CostOfRevenue", 6, "2024-07-01", "2024-09-30", 390);
+  // The last yearly report gives the gross profit of that quarter, with the part in it.
+  facts.facts["us-gaap"]!.GrossProfit = {
+    units: {
+      USD: [{
+        start: "2024-07-01",
+        end: "2024-09-30",
+        val: 480 * M,
+        accn: accession(3),
+        fy: 2024,
+        fp: "FY",
+        form: "10-K",
+        filed: "2025-02-14"
+      }]
+    }
+  };
+  const { quarters } = quartersOf(facts);
+  const before = quarters.find((quarter) => quarter.label === "2024-Q3")!;
+  assert.deepEqual([before.revenue, before.gross_profit], [600 * M, 210 * M]);
+  assert.deepEqual(quarters.map((quarter) => quarter.recounted_since ?? 0), [1, 1, 0, 1, 1, 1, 0]);
+});
+
+test("quarters: nine months counted anew still go with a year that was counted that way from the start", () => {
+  const facts = sampleFacts(8);
+  change(facts, "NetIncomeLoss", 6, "2024-01-01", "2024-09-30", 460);
+  const { quarters } = quartersOf(facts);
+  assert.deepEqual([quarters[3]!.net_income, quarters[7]!.net_income], [280 * M, 310 * M]);
+});
+
+test("quarters: after a move of the fiscal year the name follows the day the report counts from", () => {
+  const facts = sampleFacts(7);
+  for (const concept of Object.values(facts.facts["us-gaap"]!)) {
+    for (const [unit, list] of Object.entries(concept.units)) {
+      concept.units[unit] = list.filter((fact) => fact.accn !== accession(4));
+      for (const fact of concept.units[unit]!) {
+        if (fact.accn !== accession(5) && fact.accn !== accession(6)) continue;
+        Object.assign(fact, { fy: 2026, fp: fact.accn === accession(5) ? "Q1" : "Q2" });
+        if (fact.start === "2025-01-01") fact.start = "2025-04-01";
+      }
+    }
+  }
+  assert.deepEqual(quartersOf(facts).quarters.map((quarter) => quarter.label), ["2026-Q1", "2026-Q2"]);
+});
+
+test("a first report on four months is no quarter: the Deep Dive is about the last full year", async () => {
+  const sec = sampleSec(5);
+  const pack = await buildFactPack("BOLT", {
+    clientOptions: {
+      ...FAST,
+      fetchImpl: async (url: string, init?: RequestInit) =>
+        new Response((await (await sec(url, init)).text()).replaceAll("2025-03-31", "2025-04-30"))
+    }
+  });
+  assert.equal(pack?.latest_filing?.period_label, "2024-FY");
+  assert.equal(pack?.quarters?.at(-1)?.label, "2024-Q4");
+  // The list of filings still has the newer report.
+  assert.equal(pack?.filings[0]?.accession, accession(4));
+});
+
 test("quarters: a split since the yearly report moves the older quarters to the new shares", () => {
   const facts = sampleFacts(6);
   const eps = facts.facts["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]!;

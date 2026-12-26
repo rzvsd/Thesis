@@ -11,7 +11,7 @@ import { attachReportCopy, pollJob, settleFollowers } from "./follow.ts";
 import { dispatchJob, type SweepDeps } from "./sweeper.ts";
 import type { AnalysisReport, AnalysisRequest, JobRecord, JobStatusResponse, ReportRecord } from "./types.ts";
 import { normalizeTicker, registrySymbol } from "../store/tickers.ts";
-import { parsePeriod, periodName } from "../reports/period.ts";
+import { comparePeriods, parsePeriod, periodName } from "../reports/period.ts";
 import { unknownTicker } from "../words.ts";
 
 // The side effects of a stored report. Implemented in effects/ (see wiring.ts); faked in tests.
@@ -56,10 +56,18 @@ export interface JobsDeps extends SweepDeps {
   sales: DeepDiveSales;
   // When the company's newest yearly or quarterly report reached the SEC; undefined when not known. Never throws.
   newestReportFiledAt: (ticker: string) => Promise<string | undefined>;
-  // Whether the company has filed the report on this period. Undefined when the SEC cannot be asked. Never throws.
-  periodExists: (ticker: string, period: string) => Promise<boolean | undefined>;
+  // The periods of the company a Deep Dive can be made for, from the SEC. Never throws.
+  periods: (ticker: string) => Promise<KnownPeriods>;
   // Work after the response (EdgeRuntime.waitUntil in production).
   background: (work: Promise<unknown>) => void;
+}
+
+export interface KnownPeriods {
+  // What a Deep Dive without a period is about. Undefined: none, or not known.
+  newest?: string;
+  has(period: string): boolean;
+  // The SEC could not be asked: a period that is not here may still exist.
+  stale: boolean;
 }
 
 export const TICKER_RE = /^[A-Z.-]{1,12}$/;
@@ -115,10 +123,9 @@ export function deepDiveFingerprint(input: { ticker: string; schemaVersion: stri
 // The report a new request can reuse. With a known filing period it is the fresh report for that period. With
 // no period known (coverage not filled yet), the runner's own period stands in: the newest fresh report for the
 // ticker and schema at any period, if it was generated within unknownCoverageReuseHours.
-async function findReusable(deps: JobsDeps, ticker: string, now: Date) {
+async function findReusable(deps: JobsDeps, ticker: string, latestPeriod: string | undefined, now: Date) {
   const schemaVersion = DEEP_DIVE_SCHEMA_VERSION;
   const nowIso = now.toISOString();
-  const latestPeriod = (await deps.store.getCoverageLatestPeriod(ticker))?.trim();
   const fingerprint = deepDiveFingerprint({ ticker, schemaVersion, latestPeriod });
   if (latestPeriod) return await deps.store.findReusableDeepDiveReport({ ticker, fingerprint, nowIso });
   // A known-period report is fresh for precomputeFreshnessHours from generation, so "generated within N hours"
@@ -134,6 +141,14 @@ async function findReusable(deps: JobsDeps, ticker: string, now: Date) {
       freshAfterIso: new Date(now.getTime() + minLeftHours * 3_600_000).toISOString(),
     },
   });
+}
+
+// The name of the company's newest results. ticker_coverage only learns it from the next Deep Dive, and the SEC's numbers
+// can be a day behind the report itself: the later of the two.
+async function newestPeriod(deps: JobsDeps, ticker: string, known: KnownPeriods) {
+  const covered = (await deps.store.getCoverageLatestPeriod(ticker))?.trim().toUpperCase() || undefined;
+  if (!covered || !known.newest) return known.newest ?? covered;
+  return (comparePeriods(covered, known.newest) ?? -1) > 0 ? covered : known.newest;
 }
 
 // The report for a period that was asked for. Its age and what the company published later do not matter: such a Deep
@@ -223,7 +238,7 @@ export async function createDeepDiveJob(
     return apiError(422, "validation_failed", "ticker must be a valid US symbol.");
   }
   // Undefined from here on: the newest one.
-  const period = parsePeriod(input.period);
+  let period = parsePeriod(input.period);
   if (!period && input.period !== undefined && input.period !== null) {
     return apiError(422, "validation_failed", "period must look like 2025-FY or 2026-Q2.");
   }
@@ -235,8 +250,18 @@ export async function createDeepDiveJob(
   const nowIso = now.toISOString();
 
   // Same user, same ticker and period, still open: hand back that job (H1). The app resumes polling it.
-  const open = await openJobResponse(deps, userId, ticker, period);
+  const open = await openJobResponse(deps, userId, ticker, [period]);
   if (open) return open;
+
+  // "The newest one" and the newest period by its name are the same Deep Dive, whichever way it was asked or paid for.
+  const known = await deps.periods(ticker);
+  const newest = await newestPeriod(deps, ticker, known);
+  const named = parsePeriod(newest);
+  const isNewest = named !== undefined && (!period || period === named);
+  const otherName = period ? undefined : named;
+  const names = isNewest ? [period, otherName] : [period];
+  const same = isNewest && await openJobResponse(deps, userId, ticker, [otherName]);
+  if (same) return same;
 
   const tier = await deps.store.getSubscriptionTier(userId);
   const limit = dailyDeepDiveLimitForTier(tier);
@@ -249,7 +274,7 @@ export async function createDeepDiveJob(
   if (period && paid) return json(buildJobStatusResponse(paid.job), 200);
   let reusable = period
     ? await findReusableForPeriod(deps, ticker, period, now)
-    : await findReusable(deps, ticker, now);
+    : await findReusable(deps, ticker, newest, now);
   // ticker_coverage only learns about a new filing from the next Deep Dive, so the SEC is asked before an older one is
   // handed out. A company that may not be built keeps its older report, but it is never sold.
   const filedAt = reusable || paid ? await deps.newestReportFiledAt(ticker) : undefined;
@@ -262,8 +287,8 @@ export async function createDeepDiveJob(
 
   // Asked before any payment or run. A stored report is proof enough.
   if (period && !reusable) {
-    const exists = await deps.periodExists(ticker, period);
-    if (exists === false) {
+    const exists = known.has(period);
+    if (!exists && !known.stale) {
       return apiError(
         422,
         "period_not_available",
@@ -271,7 +296,7 @@ export async function createDeepDiveJob(
       );
     }
     // Nobody pays for a period that may not exist.
-    if (exists === undefined && priced) {
+    if (!exists && priced) {
       return apiError(503, "sec_unavailable", "The SEC can't be reached. Try again.");
     }
   }
@@ -281,20 +306,19 @@ export async function createDeepDiveJob(
   let purchaseId: string | undefined;
   if (priced) {
     const { purchases } = deps.sales;
-    const newest = parsePeriod(await deps.store.getCoverageLatestPeriod(ticker));
     // Paid for by its period, and that period is the newest one: the same Deep Dive.
-    const byPeriod = !period && newest ? await purchases.findPaidJob(userId, ticker, newest) : undefined;
+    const byPeriod = otherName ? await purchases.findPaidJob(userId, ticker, otherName) : undefined;
     for (const had of period ? [] : [paid, byPeriod]) {
-      if (had && await isPaidStillCurrent(deps, ticker, had, reusable, filedAt, now)) {
+      if (had && isPaidStillCurrent(deps, had, known, newest, reusable, filedAt, now)) {
         return json(buildJobStatusResponse(had.job), 200);
       }
     }
-    purchaseId = await purchases.findUnused(
-      userId,
-      ticker,
-      period,
-      period !== undefined && period === newest,
-    );
+    purchaseId = await purchases.findUnused(userId, ticker, period);
+    if (!purchaseId && isNewest) {
+      purchaseId = await purchases.findUnused(userId, ticker, otherName);
+      // Paid for by its name: that is what it gives, also when a newer report comes out while it is made.
+      if (purchaseId) period ??= otherName;
+    }
     if (!purchaseId) {
       // Never ask for money for a Deep Dive that cannot be made. Another customer's open run does not count: it can
       // still fail, and then nothing could be made for this payment.
@@ -309,6 +333,7 @@ export async function createDeepDiveJob(
       userId,
       ticker,
       period,
+      names,
       reusable,
       outdated: period !== undefined && outdated,
       nowIso,
@@ -320,12 +345,16 @@ export async function createDeepDiveJob(
 
   // Another customer's run for this ticker and period is already open: wait on it instead of starting a second run
   // (one report per company per filing). Like a reused report, this is free and needs no runner.
-  const run = await deps.store.findOpenRunForTicker(ticker, userId, period);
+  const run = await deps.store.findOpenRunForTicker(ticker, userId, period) ??
+    (isNewest
+      ? await deps.store.findOpenRunForTicker(ticker, userId, names.find((name) => name !== period))
+      : undefined);
   if (run) {
     return await followRun(deps, {
       userId,
       ticker,
       period,
+      names,
       run,
       nowIso,
       requestId: input.requestId,
@@ -374,7 +403,7 @@ export async function createDeepDiveJob(
   if (!job) {
     // An overlapping request created the job first: give back that one.
     await release();
-    return (await openJobResponse(deps, userId, ticker, period)) ?? queueUnavailable();
+    return (await openJobResponse(deps, userId, ticker, names)) ?? queueUnavailable();
   }
 
   const result = await dispatchJob(deps, job, null);
@@ -414,35 +443,42 @@ async function openJobResponse(
   deps: JobsDeps,
   userId: string,
   ticker: string,
-  period: string | undefined,
+  // The names it can have been asked for by; undefined is the newest one.
+  names: Array<string | undefined>,
 ): Promise<Response | undefined> {
-  const open = await deps.store.findOpenJob(userId, ticker, period);
-  if (!open) return undefined;
-  const swept = await pollJob(deps, open);
-  if (swept.status !== "queued" && swept.status !== "running") return undefined;
-  logInfo("Open job returned", { user_id: userId, job_id: swept.id });
-  return json(buildJobStatusResponse(swept), 202);
+  for (const name of names) {
+    const open = await deps.store.findOpenJob(userId, ticker, name);
+    if (!open) continue;
+    const swept = await pollJob(deps, open);
+    if (swept.status !== "queued" && swept.status !== "running") continue;
+    logInfo("Open job returned", { user_id: userId, job_id: swept.id });
+    return json(buildJobStatusResponse(swept), 202);
+  }
+  return undefined;
 }
 
 // Whether what the user paid for is still the newest there is, when no period was asked for. Only a newer filing ends
 // that: not the reuse window running out and not a new report format. When a filing period is unknown,
 // unknownCoverageReuseHours decides.
-async function isPaidStillCurrent(
+function isPaidStillCurrent(
   deps: JobsDeps,
-  ticker: string,
   paid: PaidDeepDive,
+  known: KnownPeriods,
+  latestPeriod: string | undefined,
   reusable: ReportRecord | undefined,
   filedAt: string | undefined,
   now: Date,
-): Promise<boolean> {
-  if (isBefore(paid.job.completedAt ?? paid.job.createdAt, filedAt)) return false;
+): boolean {
   const periodOf = (fingerprint?: string) => {
     const period = fingerprint?.split("|")[2];
     return period && period !== UNKNOWN_PERIOD ? period : undefined;
   };
   const had = periodOf(paid.fingerprint);
-  const newest = (await deps.store.getCoverageLatestPeriod(ticker))?.trim().toUpperCase() ||
-    periodOf(reusable?.fingerprint);
+  // The SEC's numbers name nothing newer. A newer report can be out and give no period of its own (FedEx, after it moved
+  // its fiscal year).
+  if (had && !known.stale && had === known.newest && had === latestPeriod) return true;
+  if (isBefore(paid.job.completedAt ?? paid.job.createdAt, filedAt)) return false;
+  const newest = latestPeriod || periodOf(reusable?.fingerprint);
   if (had && newest) return had === newest;
   const since = Date.parse(paid.job.completedAt ?? paid.job.createdAt);
   return now.getTime() - since < deps.config.unknownCoverageReuseHours * 3_600_000;
@@ -473,6 +509,7 @@ async function reuseReport(
     userId: string;
     ticker: string;
     period?: string;
+    names: Array<string | undefined>;
     reusable: ReportRecord;
     // The company has filed a newer report since this one was made.
     outdated: boolean;
@@ -482,7 +519,7 @@ async function reuseReport(
     purchaseId?: string;
   },
 ): Promise<Response> {
-  const { userId, ticker, period, reusable, nowIso } = input;
+  const { userId, ticker, period, names, reusable, nowIso } = input;
   const reuseJob = await createJobFor(deps, input.purchaseId, {
     id: crypto.randomUUID(),
     type: "deep_dive",
@@ -491,7 +528,7 @@ async function reuseReport(
     period,
     createdAt: nowIso,
   });
-  if (!reuseJob) return (await openJobResponse(deps, userId, ticker, period)) ?? queueUnavailable();
+  if (!reuseJob) return (await openJobResponse(deps, userId, ticker, names)) ?? queueUnavailable();
   try {
     const result = await attachReportCopy(deps, reuseJob, reusable, {
       requestId: input.requestId,
@@ -527,6 +564,7 @@ async function followRun(
     userId: string;
     ticker: string;
     period?: string;
+    names: Array<string | undefined>;
     run: JobRecord;
     nowIso: string;
     requestId: string;
@@ -534,7 +572,7 @@ async function followRun(
     purchaseId?: string;
   },
 ): Promise<Response> {
-  const { userId, ticker, period, run } = input;
+  const { userId, ticker, period, names, run } = input;
   const job = await createJobFor(deps, input.purchaseId, {
     id: crypto.randomUUID(),
     type: "deep_dive",
@@ -544,7 +582,7 @@ async function followRun(
     createdAt: input.nowIso,
     followsJobId: run.id,
   });
-  if (!job) return (await openJobResponse(deps, userId, ticker, period)) ?? queueUnavailable();
+  if (!job) return (await openJobResponse(deps, userId, ticker, names)) ?? queueUnavailable();
   await deps.effects.audit("job.following", {
     request_id: input.requestId,
     route: input.route,

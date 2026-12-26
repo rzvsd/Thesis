@@ -6,7 +6,10 @@ import { postgresPurchaseStore } from "../billing/deep_dive_sales.ts";
 import { PostgresEvaluatorStore } from "../evaluators/store_pg.ts";
 import { PostgresResearchStore } from "../research/store.ts";
 import { postgresEffectsStore } from "./effects/store.ts";
+import { completeJob, createDeepDiveJob } from "./service.ts";
 import { postgresJobsStore } from "./store.ts";
+import { fakeDeps } from "./testdata/fakes.ts";
+import fullReport from "./testdata/report-valid.json" with { type: "json" };
 
 const url = Deno.env.get("TEST_DB_URL");
 
@@ -112,7 +115,7 @@ Deno.test({
       assertEquals(await purchases.findUnused(u, ticker), plain);
       assertEquals(await purchases.findUnused(u, ticker, "2025-Q4"), quarter);
       assertEquals(await purchases.findUnused(u, ticker, "2025-FY"), undefined);
-      assertEquals(await purchases.findUnused(u, ticker, "2026-Q1", true), plain);
+      assertEquals(await purchases.findUnused(u, ticker, "2026-Q1"), undefined);
       assertEquals(await purchases.createPaidJob(quarter, job("2025-FY")), undefined);
       assertEquals(await purchases.createPaidJob(quarter, job()), undefined);
       const paidQuarter = (await purchases.createPaidJob(quarter, job("2025-Q4")))!;
@@ -151,6 +154,91 @@ Deno.test({
       await sql`delete from reports where ticker = ${ticker}`;
       await sql`delete from jobs where ticker = ${ticker}`;
       await sql`delete from users where id in (${u}, ${other})`;
+      await sql.end();
+    }
+  },
+});
+
+Deno.test({
+  name: "postgres periods: one payment gives the newest period under both names, and never an older one",
+  ignore: !url,
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async () => {
+    const sql = postgres(url!, {
+      prepare: false,
+      max: 3,
+      connection: { search_path: "app, extensions, public" },
+    }) as unknown as Sql;
+    const purchases = postgresPurchaseStore(sql);
+    const letters = () =>
+      String.fromCharCode(...crypto.getRandomValues(new Uint8Array(8)).map((n) => 65 + n % 26));
+    const tickers: string[] = [];
+    const user = `test-period-${crypto.randomUUID()}`;
+    try {
+      await sql`insert into users (id, email, created_at) values (${user}, ${
+        user + "@example.invalid"
+      }, now())`;
+      for (const [paid, asked] of [[undefined, "2026-Q3"], ["2026-Q3", undefined], [undefined, undefined]]) {
+        const ticker = "Z" + letters();
+        tickers.push(ticker);
+        await sql`insert into ticker_registry (symbol, company_name, exchange, listing_status, source_feed,
+            source_updated_at, last_synced_at) values (${ticker}, 'T', 'NYSE', 'active', 't', now(), now())`;
+        const t = fakeDeps({ store: postgresJobsStore(sql), sales: { priced: () => true, purchases } });
+        t.clock.now = new Date();
+        t.deps.dailyCap = 1e6;
+        t.deps.periods = () =>
+          Promise.resolve({
+            newest: "2026-Q3",
+            has: (period) => ["2026-Q3", "2026-Q2"].includes(period),
+            stale: false,
+          });
+        const start = async (period?: string) => {
+          const res = await createDeepDiveJob(t.deps, { userId: user, ticker, period, requestId: "r" });
+          return { status: res.status, body: await res.json() };
+        };
+        await purchases.save({
+          id: crypto.randomUUID(),
+          userId: user,
+          ticker,
+          period: paid,
+          tokenHash: crypto.randomUUID(),
+          isTest: false,
+          purchasedAt: new Date().toISOString(),
+        });
+        assertEquals((await start("2026-Q2")).status, 402);
+        // Two taps at once, under both names: one Deep Dive.
+        const both = await Promise.all([start(asked), start(asked ? undefined : "2026-Q3")]);
+        const [job] = both.map((r) => r.body.job_id).filter(Boolean);
+        assertEquals(both.every((r) => !r.body.job_id || r.body.job_id === job), true);
+        assertEquals(both.some((r) => r.status === 202), true);
+        for (const name of [undefined, "2026-Q3"]) assertEquals((await start(name)).body.job_id, job);
+        const report = {
+          ...structuredClone(fullReport),
+          report_id: crypto.randomUUID(),
+          job_id: job,
+          ticker,
+          schema_version: "2.1",
+          generated_at: new Date().toISOString(),
+          fact_pack: { version: 1, latest_filing: { form: "10-Q", period_label: "2026-Q3" }, annual: [] },
+        };
+        assertEquals(
+          (await completeJob(t.deps, { jobId: job, body: { report }, requestId: "r" })).status,
+          200,
+        );
+        for (const name of [undefined, "2026-Q3"]) {
+          const again = await start(name);
+          assertEquals([again.status, again.body.job_id], [200, job]);
+        }
+        assertEquals((await start("2026-Q2")).status, 402);
+      }
+    } finally {
+      await sql`delete from deep_dive_purchases where user_id = ${user}`;
+      await sql`update jobs set report_id = null where user_id = ${user}`;
+      await sql`delete from reports where ticker = any(${tickers})`;
+      await sql`delete from jobs where user_id = ${user}`;
+      await sql`delete from ticker_registry where symbol = any(${tickers})`;
+      await sql`delete from users where id = ${user}`;
       await sql.end();
     }
   },
