@@ -15,6 +15,7 @@ import { currencyCode, esc, fmt, withCurrency } from "./format.ts";
 import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { action, countries, links } from "./chapters_later.ts";
+import { sharePrice } from "./chapters_price.ts";
 import { financials } from "./chapters_fin.ts";
 import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
@@ -114,7 +115,7 @@ export function buildChapters(c: Ctx): Chapter[] {
     owners(c),
     financials(c),
     value(c),
-    action(c),
+    c.f.monthPrices.length ? sharePrice(c, c.f.monthPrices) : action(c),
     forecasts(c),
     risks(c),
     events(c),

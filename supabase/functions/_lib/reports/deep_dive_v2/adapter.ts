@@ -21,6 +21,13 @@ export interface LatestFilingInfo {
   periodEnd: string | null;
 }
 
+export interface MonthPricePoint {
+  /** Day of the price, YYYY-MM-DD. */
+  on: string;
+  /** Dollars, on the share count of the day the report was made. */
+  price: number;
+}
+
 export interface ReportFacts {
   mode: "fact_pack" | "legacy";
   ticker: string;
@@ -41,6 +48,8 @@ export interface ReportFacts {
   /** Newest first. */
   filings: FilingRef[];
   price: PriceAtFiling | null;
+  /** One share price a month from the SEC, oldest first; empty when the report was made without them. */
+  monthPrices: MonthPricePoint[];
   /** Parts the pack could not fill ("segments", "regions", ...). */
   missing: string[];
   sources: Array<{ name: string; url: string }>;
@@ -158,6 +167,18 @@ function validPrice(p: PriceAtFiling | null): PriceAtFiling | null {
     : null;
 }
 
+/** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. */
+function monthPrices(report: Rec): MonthPricePoint[] {
+  const raw = isRec(report.month_prices) ? report.month_prices.points : undefined;
+  if (!Array.isArray(raw)) return [];
+  const points = raw.flatMap((pair) => {
+    const on = Array.isArray(pair) ? date(pair[0]) : null;
+    const price = Array.isArray(pair) ? num(pair[1]) : undefined;
+    return on && price !== undefined && price > 0 ? [{ on, price }] : [];
+  }).sort((a, b) => (a.on < b.on ? -1 : 1));
+  return points.length >= 12 ? points.slice(-121) : [];
+}
+
 function issuerText(report: Rec, key: string): string | null {
   return isRec(report.issuer) ? str(report.issuer[key]) : null;
 }
@@ -175,6 +196,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     name,
     generatedAt: date(r.generated_at),
     relationships: relationships(r),
+    monthPrices: monthPrices(r),
     sample: r.sample === true,
   };
   if (pack) {

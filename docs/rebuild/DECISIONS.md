@@ -451,3 +451,32 @@ from the audit: a subscription, because D9 says one payment per Deep Dive.
     not a fiscal year (JBT Marel's years were named three too high); a year that ends on 3 January is the year before.
   - When the names in the file do not settle a figure, it stays empty.
   - The printed pages open only for callers with a real contact address (`SEC_USER_AGENT`). Never make one up.
+
+## D18 Boss trades and share prices, both from the SEC (owner, 2026-12-26)
+
+**Pick: two free sources that the app may show to others.** Razvan's words: "Go" for boss trades, and "Yes, build it
+like this" on the mock-up of the price chart. Files of the US government are free to use and to show.
+
+- **Boss trades.** Bosses and board members report purchases and sales of their own company's shares (SEC Form 4). The
+  company page counts the last twelve months by job. Example: "Chief executive (CEO). Sold twice: 90,361 shares for
+  $25M. All planned in advance."
+  - Only real purchases and sales (codes P and S), not shares received as pay. Never a person's name or address: neither
+    is stored.
+  - The reports are read when somebody opens the company, 24 a call, and kept in `app.company_insider_reports`.
+  - sec.gov refuses callers without a contact address. Until the api secret `SEC_USER_AGENT` holds one, the section is
+    not shown. Off-switch: `BOSS_TRADES=off`.
+- **Share price.** Twice a month the SEC publishes a file ("fails to deliver") that also holds closing prices, 2 to 5
+  weeks old. `jobs/data/run_sec_prices.py` reads ten years of them (about 300 MB, one minute) and keeps one price a month
+  for about 5,100 companies in `app.company_month_prices`.
+  - Every price shows with its day, and with the words "This is not today's price".
+  - The files carry a licensed security number (CUSIP). The job uses it in memory to follow a company through a new
+    symbol. It is never stored, sent, logged or shown.
+  - The prices are not corrected for share splits. A jump counts as a split only when the company's own reports show it
+    (share count or named split). A jump that nothing explains cuts the older prices off: better a short chart than a
+    wrong one.
+  - Everything is worked out again on each run, so a mistake never stays.
+  - "Price against yearly profit" is a fact about the past, without "cheap" or "expensive". It is left out for foreign
+    companies (one US share can stand for several) and for classes of shares with another profit per share.
+  - A new Deep Dive keeps the prices of the day it is made (`month_prices`, chapter 08). The sentence that compares price
+    and value in chapter 01 stays off until a lawyer has looked.
+  - Off-switch: `SEC_PRICES=off`. Prices of IEX and Massive stay apart from these.

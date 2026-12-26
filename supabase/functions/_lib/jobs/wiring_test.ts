@@ -1,7 +1,9 @@
 // latestClose against a real Postgres with M3's market_prices_daily table, only when TEST_DB_URL is set.
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import postgres from "npm:postgres@3.4.5";
-import { postgresLatestClose } from "./wiring.ts";
+import type { MonthPrices } from "../sec/month_prices.ts";
+import type { AnalysisReport } from "./types.ts";
+import { monthPricesAdder, postgresLatestClose } from "./wiring.ts";
 
 const url = Deno.env.get("TEST_DB_URL");
 
@@ -45,4 +47,27 @@ Deno.test("latestClose returns undefined when the query fails", async () => {
   } finally {
     Deno.env.delete("PRICE_DISPLAY_LICENSED");
   }
+});
+
+Deno.test("a new Deep Dive keeps the share prices of its day; without them it stays as it was", async () => {
+  const day = (monthsAgo: number) => {
+    const d = new Date();
+    d.setUTCDate(15);
+    d.setUTCMonth(d.getUTCMonth() - monthsAgo);
+    return d.toISOString().slice(0, 10);
+  };
+  const prices: MonthPrices = {
+    points: Array.from({ length: 12 }, (_, i): [string, number] => [day(12 - i), 10 + i]),
+    splits: [],
+  };
+  const report = { type: "deep_dive", ticker: "ZED" } as AnalysisReport;
+  const add = (answer: () => Promise<MonthPrices | undefined>, on = true) =>
+    monthPricesAdder(answer, () => on)(report);
+  assertEquals(
+    await add(() => Promise.resolve(prices)),
+    { ...report, month_prices: { source: "SEC", points: prices.points } } as unknown as AnalysisReport,
+  );
+  assertEquals(await add(() => Promise.resolve(prices), false), report);
+  assertEquals(await add(() => Promise.resolve(undefined)), report);
+  assertEquals(await add(() => Promise.reject(new Error("no table"))), report);
 });

@@ -6,6 +6,10 @@ import { apiError, json } from "../../../_shared/http.ts";
 import { PostgresEvaluatorStore } from "../../../_lib/evaluators/store_pg.ts";
 import { makeDeps } from "../../../_lib/evaluators/deps.ts";
 import { secClient } from "../../../_lib/sec/client.ts";
+import { pgInsiderStore } from "../../../_lib/sec/insider_store.ts";
+import { fetchReport, insiderTradesOn, readInsiders } from "../../../_lib/sec/insider_trades.ts";
+import { monthPricesOn } from "../../../_lib/sec/month_prices.ts";
+import { pgMonthPriceStore } from "../../../_lib/sec/month_prices_pg.ts";
 import { type CompanyDeps, type CompanyResult, readCompany } from "../../../_lib/sec/company.ts";
 import { pgFollowStore } from "../../../_lib/sec/follows_pg.ts";
 import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
@@ -23,8 +27,10 @@ import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { generalLimit, readJsonBody, validationFailed } from "../user/http.ts";
 import { type ChecksDeps, checksRoutes } from "./checks.ts";
+import { type InsidersDeps, insidersRoutes } from "./insiders.ts";
+import { type PricesDeps, pricesRoutes } from "./prices.ts";
 
-export interface CompaniesDeps extends ChecksDeps {
+export interface CompaniesDeps extends ChecksDeps, InsidersDeps, PricesDeps {
   company: (ticker: string) => Promise<CompanyResult>;
   isSupported(ticker: string): Promise<boolean>;
   notes: {
@@ -46,12 +52,13 @@ function refreshMs(): number {
 
 function pgDeps(): CompaniesDeps {
   const sec: CompanyDeps = { store: pgCompanySecStore, sec: secClient(), now: () => new Date() };
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const sweepDeps = (): SweepDeps => ({
     ...sec,
     follows: pgFollowStore,
     checks: pgCheckStore,
     alerts: makeDeps(new PostgresEvaluatorStore(db)),
-    pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    pause,
   });
   return {
     limit: generalLimit,
@@ -62,6 +69,22 @@ function pgDeps(): CompaniesDeps {
       const saved = await getNotificationPreferences(userId);
       return saved.find((p) => p.type === "filing_change")?.enabled ?? true;
     },
+    insidersOn: insiderTradesOn,
+    insiders: (ticker) =>
+      readInsiders(
+        {
+          store: pgInsiderStore,
+          company: pgCompanySecStore.company,
+          submissions: sec.sec.submissions,
+          report: fetchReport,
+          now: sec.now,
+          pause,
+        },
+        ticker,
+      ),
+    pricesOn: monthPricesOn,
+    prices: pgMonthPriceStore,
+    now: sec.now,
     isSupported: isSupportedTicker,
     notes: {
       list: listCompanyNotes,
@@ -148,6 +171,8 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     { method: "GET", path: "/v1/companies/:ticker/note", auth: "user", handler: getNote },
     { method: "PUT", path: "/v1/companies/:ticker/note", auth: "user", handler: putNote },
     ...checksRoutes(deps),
+    ...insidersRoutes(deps),
+    ...pricesRoutes(deps),
     { method: "GET", path: "/v1/notes", auth: "user", handler: listNotes },
     {
       method: "POST",

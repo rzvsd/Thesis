@@ -9,6 +9,10 @@ import com.thesis.mobile.model.CompanyChecksParser
 import com.thesis.mobile.model.CompanyChecksView
 import com.thesis.mobile.model.CompanyFactsParser
 import com.thesis.mobile.model.CompanyFactsView
+import com.thesis.mobile.model.CompanyInsidersParser
+import com.thesis.mobile.model.CompanyInsidersView
+import com.thesis.mobile.model.CompanyPricesParser
+import com.thesis.mobile.model.CompanyPricesView
 import com.thesis.mobile.model.ConvictionEvidenceRefView
 import com.thesis.mobile.model.ConvictionInsightCardView
 import com.thesis.mobile.model.ConvictionInsightFindingView
@@ -354,6 +358,19 @@ class ProductApiClient {
         withContext(Dispatchers.IO) {
             CompanyFactsParser.parse(requestJson(baseUrl, "GET", "/v1/companies/$ticker", accessToken = accessToken))
                 ?: throw ProductApiException(500, "Company response was missing expected fields.")
+        }
+
+    /** One share price a month; null when the server has none to show. */
+    suspend fun getCompanyPrices(baseUrl: String, accessToken: String, ticker: String): CompanyPricesView? =
+        withContext(Dispatchers.IO) {
+            CompanyPricesParser.parse(requestJson(baseUrl, "GET", "/v1/companies/$ticker/prices", accessToken = accessToken))
+        }
+
+    /** What the company's bosses bought and sold; ask again while it says that it is still reading. */
+    suspend fun getCompanyInsiders(baseUrl: String, accessToken: String, ticker: String): CompanyInsidersView =
+        withContext(Dispatchers.IO) {
+            CompanyInsidersParser.parse(requestJson(baseUrl, "GET", "/v1/companies/$ticker/insiders", accessToken = accessToken))
+                ?: throw ProductApiException(500, "Boss trades response was missing expected fields.")
         }
 
     /** The user's own checks on the company, with the newest number of everything that can be checked. */

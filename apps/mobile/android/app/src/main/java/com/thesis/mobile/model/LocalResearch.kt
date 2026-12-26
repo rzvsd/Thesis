@@ -139,7 +139,11 @@ data class NameDetailView(
     val companyNoteUnread: Boolean = false,
     /** The person's own checks; null until they load. After a failed refresh the last known ones stay. */
     val checks: CompanyChecksView? = null,
-    val checksLoad: CompanyLoad = CompanyLoad.Idle
+    val checksLoad: CompanyLoad = CompanyLoad.Idle,
+    /** One share price a month; null until they load, or when there are none to show. */
+    val prices: CompanyPricesView? = null,
+    /** What its bosses bought and sold; null until it loads. */
+    val insiders: CompanyInsidersView? = null
 )
 
 /** The load of [NameDetailView.company]: Idle also when it is done, or when Thesis does not know the company. */
