@@ -31,6 +31,7 @@ import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.CompanyFactsView
+import com.thesis.mobile.model.CompanyPricesView
 import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.TodayParser
@@ -204,7 +205,12 @@ class MainViewModel(
     private val market = CompanyMarketKeeper(
         scope = viewModelScope,
         readPrices = { symbol ->
-            authorized { client.getCompanyPrices(state.apiBaseUrl, requireTokens().accessToken, symbol) }
+            // No prices is an answer too, so not through [authorized].
+            var answer: CompanyPricesView? = null
+            runAuthorizedWithRefresh {
+                answer = client.getCompanyPrices(state.apiBaseUrl, requireTokens().accessToken, symbol)
+            }?.let { throw it }
+            answer
         },
         readInsiders = { symbol ->
             authorized { client.getCompanyInsiders(state.apiBaseUrl, requireTokens().accessToken, symbol) }
