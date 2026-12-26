@@ -1,0 +1,159 @@
+// The watch (DECISIONS D16): looks at the owner's numbers for things that need a person, and sends one alarm for each.
+// It runs inside POST /internal/timer, which the Cloudflare Worker calls every 15 minutes in the morning and once an
+// hour for the rest of the day. The same list is shown on the private page /owner.
+import type { Sql } from "../../_shared/db.ts";
+import { logError, logInfo } from "../../_shared/log.ts";
+import { instantIn } from "../today/calendar.ts";
+import { alarmUrl, postAlarm, type Problem } from "./alarm.ts";
+import type { Numbers } from "./numbers.ts";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+// Morning markets is due at 06:30 in New York, Monday to Friday, and is ready a minute or two later.
+const PULSE_DUE = "06:30";
+const PULSE_LATE_AFTER_MS = 60 * MINUTE;
+export const DEEP_DIVE_FAILURES = 3;
+// The free database holds 500 MB.
+export const DB_LIMIT_BYTES = 500 * 1024 * 1024;
+export const DB_WARN_BYTES = 400 * 1024 * 1024;
+
+const mb = (bytes: number): number => Math.round(bytes / (1024 * 1024));
+
+// When today's Morning markets was due, or undefined on a day without one.
+export function pulseDue(now: Date): string | undefined {
+  const weekday = now.getUTCDay();
+  if (weekday < 1 || weekday > 5) return undefined;
+  return instantIn("America/New_York", now.toISOString().slice(0, 10), PULSE_DUE);
+}
+
+// `timerFailed`: the jobs that this timer call could not start on GitHub (empty on the page).
+export function findProblems(numbers: Numbers, now: Date, timerFailed: string[] = []): Problem[] {
+  const day = now.toISOString().slice(0, 10);
+  const problems: Problem[] = [];
+
+  if (timerFailed.length > 0) {
+    problems.push({
+      key: `timer:${day}`,
+      title: "Thesis: a morning job could not be started",
+      body: `The server could not start ${timerFailed.join(" and ")} on GitHub. ` +
+        "The key that lets it do that may have run out (GITHUB_DISPATCH_TOKEN). It is tried again for two hours.",
+    });
+  }
+
+  const due = pulseDue(now);
+  if (due && now.getTime() >= Date.parse(due) + PULSE_LATE_AFTER_MS) {
+    const last = numbers.data.lastPulseAt ? Date.parse(numbers.data.lastPulseAt) : 0;
+    if (last < Date.parse(due) - 30 * MINUTE) {
+      problems.push({
+        key: `pulse:${day}`,
+        title: "Thesis: Morning markets is late",
+        body: "Today's Morning markets was due at 06:30 New York time and is not there. " +
+          "Look at the run of rebuild-daily on GitHub.",
+      });
+    }
+  }
+
+  if (numbers.deepDives.failed24h >= DEEP_DIVE_FAILURES) {
+    problems.push({
+      key: `deep_dive_failed:${day}`,
+      title: `Thesis: ${numbers.deepDives.failed24h} Deep Dives failed in the last day`,
+      body:
+        "People asked for a Deep Dive and did not get it. Look at the runs of rebuild-deep-dive on GitHub.",
+    });
+  }
+
+  if (numbers.deepDives.cap > 0 && numbers.deepDives.startedToday >= numbers.deepDives.cap) {
+    problems.push({
+      key: `deep_dive_cap:${day}`,
+      title: "Thesis: today's Deep Dive limit is reached",
+      body: `${numbers.deepDives.startedToday} of ${numbers.deepDives.cap} were started today. ` +
+        "New ones are refused until tomorrow. The limit is the secret DEEP_DIVE_DAILY_CAP.",
+    });
+  }
+
+  if (numbers.dbBytes >= DB_WARN_BYTES) {
+    problems.push({
+      key: `db_size:${day}`,
+      title: "Thesis: the database is filling up",
+      body: `It holds ${mb(numbers.dbBytes)} MB of the ${mb(DB_LIMIT_BYTES)} MB that the free plan allows.`,
+    });
+  }
+
+  const newest = numbers.messages.find((m) => m.kind === "app");
+  if (newest && now.getTime() - Date.parse(newest.at) < 24 * HOUR) {
+    problems.push({
+      key: `message:${newest.id}`,
+      title: "Thesis: a new message from a person",
+      body: "Someone used Report a problem. Open the numbers page to read it.",
+    });
+  }
+  return problems;
+}
+
+export interface WatchDeps {
+  now: () => Date;
+  numbers: (now: Date) => Promise<Numbers>;
+  // The keys of this list that already had their alarm.
+  alreadySent: (keys: string[]) => Promise<Set<string>>;
+  markSent: (key: string, at: string) => Promise<void>;
+  // False when there is nowhere to send it, or the receiver did not take it. It is tried again at the next call.
+  send: (problem: Problem) => Promise<boolean>;
+}
+
+export interface WatchResult {
+  problems: string[];
+  sent: string[];
+}
+
+export async function runWatch(deps: WatchDeps, timerFailed: string[] = []): Promise<WatchResult> {
+  const now = deps.now();
+  const problems = findProblems(await deps.numbers(now), now, timerFailed);
+  const result: WatchResult = { problems: problems.map((p) => p.key), sent: [] };
+  if (problems.length === 0) return result;
+  const done = await deps.alreadySent(result.problems);
+  for (const problem of problems) {
+    if (done.has(problem.key)) continue;
+    if (!(await deps.send(problem))) continue;
+    await deps.markSent(problem.key, now.toISOString());
+    result.sent.push(problem.key);
+    logInfo("Alarm sent", { key: problem.key });
+  }
+  return result;
+}
+
+// The real wiring. `numbers` is passed in so this file does not need to know the settings of the page.
+export function pgWatchDeps(sql: () => Sql, numbers: (now: Date) => Promise<Numbers>): WatchDeps {
+  return {
+    now: () => new Date(),
+    numbers,
+    async alreadySent(keys) {
+      const rows = await sql().unsafe(
+        `select payload->>'key' as key from audit_events
+          where event_type = 'ops.alarm_sent' and created_at >= now() - interval '14 days'
+            and payload->>'key' = any($1::text[])`,
+        [keys] as never[],
+      );
+      return new Set(rows.map((row) => String(row.key)));
+    },
+    async markSent(key, at) {
+      const db = sql();
+      // sql.json(): the payload must be a JSON object, so that payload->>'key' finds it again.
+      await db`insert into audit_events (id, user_id, event_type, payload, created_at)
+               values (${crypto.randomUUID()}, null, 'ops.alarm_sent', ${db.json({ key })}, ${at})`;
+    },
+    async send(problem) {
+      const url = alarmUrl();
+      return url ? await postAlarm(url, problem) : false;
+    },
+  };
+}
+
+// Never lets a problem of its own stop the timer that calls it.
+export async function watchQuietly(deps: WatchDeps, timerFailed: string[]): Promise<WatchResult | undefined> {
+  try {
+    return await runWatch(deps, timerFailed);
+  } catch (error) {
+    logError("Watch failed", { reason: error instanceof Error ? error.name : "unknown" });
+    return undefined;
+  }
+}

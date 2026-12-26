@@ -310,3 +310,148 @@ Deno.test("a visitor cannot make the timer call through the front door", async (
   await visit("//internal/timer");
   assertEquals(up.seen[0].headers.get("x-thesis-timer"), null);
 });
+
+const HOURLY = { cron: "5 * * * *", scheduledTime: 0 };
+const ALARM = "https://alarm.example/thesis-test-topic";
+
+const TIMER_BODY = '{"started":[],"already_started":[],"failed":[],"alarms":[]}';
+
+// Answers the timer calls with `statuses` in turn (0 = no answer) and takes every alarm. `body` is what a call that
+// answers 200 or 502 carries: the timer's own answer unless a test says otherwise.
+function hourlyRun(statuses: number[], body = TIMER_BODY) {
+  const timer: Request[] = [];
+  const alarms: { title: string | null; body: string; tags: string | null }[] = [];
+  const waits: number[] = [];
+  const fn = async (req: Request): Promise<Response> => {
+    if (req.url.startsWith("https://alarm.example/")) {
+      alarms.push({
+        title: req.headers.get("title"),
+        body: await req.text(),
+        tags: req.headers.get("tags"),
+      });
+      return new Response("ok");
+    }
+    timer.push(req);
+    const status = statuses[timer.length - 1] ?? 200;
+    if (status === 0) throw new Error("down");
+    return new Response(status === 200 || status === 502 ? body : "{}", { status });
+  };
+  const worker = createWorker(fn, (ms) => {
+    waits.push(ms);
+    return Promise.resolve();
+  });
+  const ctx: ExecutionContext = { waitUntil: () => {} };
+  const run = (extra: Partial<Env> = { ALARM_URL: ALARM }) =>
+    worker.scheduled(HOURLY, {
+      ...env,
+      EDGE_TOKEN: "edge-test-value",
+      ...extra,
+    }, ctx);
+  return { run, timer, alarms, waits };
+}
+
+Deno.test("the hourly look makes the timer call and is quiet when the api answers", async () => {
+  for (const status of [200, 502]) {
+    const look = hourlyRun([status]);
+    await look.run();
+    assertEquals(look.timer.length, 1);
+    assertEquals(look.timer[0].method, "POST");
+    assertEquals(
+      look.timer[0].url,
+      "https://up.example/functions/v1/api/internal/timer",
+    );
+    assertEquals(look.timer[0].headers.get("x-thesis-timer"), "1");
+    assertEquals(
+      look.timer[0].headers.get("x-thesis-edge-token"),
+      "edge-test-value",
+    );
+    assertEquals(look.waits, []);
+    assertEquals(look.alarms, []);
+  }
+});
+
+Deno.test("one failed call is tried again, and a second answer means no alarm", async () => {
+  const look = hourlyRun([503, 200]);
+  await look.run();
+  assertEquals(look.timer.length, 2);
+  assertEquals(look.waits, [30_000]);
+  assertEquals(look.alarms, []);
+});
+
+Deno.test("two failed calls send one alarm that says what happened", async () => {
+  const silent = hourlyRun([0, 0]);
+  await silent.run();
+  assertEquals(silent.timer.length, 2);
+  assertEquals(silent.alarms.length, 1);
+  assertEquals(silent.alarms[0].title, "Thesis: the server does not answer");
+  assertEquals(silent.alarms[0].tags, "warning");
+  assertEquals(
+    silent.alarms[0].body.includes("could not reach the server"),
+    true,
+  );
+
+  const broken = hourlyRun([500, 503]);
+  await broken.run();
+  assertEquals(broken.alarms[0].title, "Thesis: the server does not answer");
+  assertEquals(broken.alarms[0].body.includes("status 503"), true);
+
+  // The api answers but refuses the timer, for example after the edge token was changed in one place only.
+  const refused = hourlyRun([404, 404]);
+  await refused.run();
+  assertEquals(refused.alarms[0].title, "Thesis: the hourly check is refused");
+  assertEquals(refused.alarms[0].body.includes("status 404"), true);
+});
+
+Deno.test("without a good alarm address nothing is posted, and a failing receiver does not break the run", async () => {
+  for (
+    const extra of [{}, { ALARM_URL: "" }, {
+      ALARM_URL: "http://alarm.example/plain",
+    }, { ALARM_URL: "nonsense" }]
+  ) {
+    const look = hourlyRun([0, 0]);
+    await look.run(extra);
+    assertEquals(look.timer.length, 2);
+    assertEquals(look.alarms, []);
+  }
+  const ctx: ExecutionContext = { waitUntil: () => {} };
+  await createWorker(
+    () => Promise.reject(new Error("everything is down")),
+    () => Promise.resolve(),
+  )
+    .scheduled(HOURLY, { ...env, ALARM_URL: ALARM }, ctx);
+});
+
+Deno.test("the morning and keep-alive triggers never send an alarm", async () => {
+  for (const cron of ["*/15 7-13 * * *", "17 4 * * *"]) {
+    const seen: string[] = [];
+    const ctx: ExecutionContext = { waitUntil: () => {} };
+    await createWorker((req) => {
+      seen.push(req.url);
+      return Promise.reject(new Error("down"));
+    }).scheduled({ cron, scheduledTime: 0 }, { ...env, ALARM_URL: ALARM }, ctx);
+    assertEquals(seen.length, 1);
+    assertEquals(seen[0].startsWith("https://up.example/"), true);
+  }
+});
+
+Deno.test("a 502 or a 200 that is not the timer's own answer counts as no answer", async () => {
+  // What a gateway in front of the api says when the api is down.
+  for (
+    const body of ["<html>Bad gateway</html>", '{"message":"bad gateway"}', "", "null", '{"failed":"no"}']
+  ) {
+    const gateway = hourlyRun([502, 502], body);
+    await gateway.run();
+    assertEquals(gateway.timer.length, 2, body);
+    assertEquals(gateway.alarms.length, 1, body);
+    assertEquals(gateway.alarms[0].title, "Thesis: the server does not answer");
+    assertEquals(gateway.alarms[0].body.includes("status 502"), true);
+  }
+  const page = hourlyRun([200, 200], "<html>Welcome</html>");
+  await page.run();
+  assertEquals(page.alarms.length, 1);
+  assertEquals(page.alarms[0].title, "Thesis: the hourly check is refused");
+  // The timer's own 502 after a gateway 502: the api is back and reports its own trouble.
+  const back = hourlyRun([503, 502]);
+  await back.run();
+  assertEquals(back.alarms, []);
+});

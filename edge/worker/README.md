@@ -78,6 +78,6 @@ it):
   day (no bill).
 - 10 ms CPU per request. Forwarding uses far less; waiting on Supabase does not
   count.
-- 5 cron triggers per account. This Worker uses one.
+- 5 cron triggers per account. This Worker uses three.
 - The `workers.dev` address is free. A custom domain needs a domain you own; it
   becomes a route on this same Worker.

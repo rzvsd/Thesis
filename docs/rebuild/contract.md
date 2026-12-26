@@ -188,7 +188,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 |---|---|---|---|---|---|---|---|
 | POST | /jobs | app | user JWT | write | yes | M2 | **202** with `JobStatusResponse` (queued). **200** with a completed job when a fresh report is reused (the reused path copies the artifact and writes several rows). 422 for a bad ticker. 404 `ticker_not_found`. 403 `deep_dive_daily_limit` (only new generation counts). 402 `payment_required` for a company on sale (D9, off by default). 503 `queue_unavailable` (+`job`). 500. Publishes to `runtime.queue`. |
 | GET | /jobs/:id | app | user JWT | read | yes | M2 | 404 `job_not_found` for someone else's job too. The app polls this. |
-| POST | /internal/timer | internal | Worker timer (`x-thesis-edge-token` and `x-thesis-timer: 1`) | write | no | M2 | **New in the rebuild.** No body. Starts the GitHub jobs that are due and not yet started. 200 `{ started, already_started, failed }` (workflow files), 502 when one failed, 404 for any other caller. Caller: the Cloudflare Worker, every 15 minutes in the morning. |
+| POST | /internal/timer | internal | Worker timer (`x-thesis-edge-token` and `x-thesis-timer: 1`) | write | no | M2 | **New in the rebuild.** No body. Starts the GitHub jobs that are due and not yet started. 200 `{ started, already_started, failed, alarms }` (workflow files; `alarms` = keys of the alarms this call sent, D16), 502 when one failed, 404 for any other caller. Caller: the Cloudflare Worker, every 15 minutes in the morning and once an hour all day. |
 | POST | /internal/jobs/:id/claim | internal | internal token | write | no | M2 | 200 `{ job, analysis_request }`. **409 `job_not_claimable`**. Called by dexter-worker. |
 | POST | /internal/jobs/:id/complete | internal | internal token | long | no | M2 | Body `{ report, llm_usage?, test_data? }`. With `test_data: true` the report is never handed out again to a later request. Stores the artifact and report row, then derives contrarian anchors, kill-switch rules, name relationships, monitor snapshots and the conviction journal. Responds 200 `{status:"ok", report_id}`, **then** sends filing-change alerts (push/email) after the response. In an Edge Function that tail needs `waitUntil`. 422 / 404 / 500. |
 | POST | /internal/jobs/:id/fail | internal | internal token | write | no | M2 | Body `{ error_message? }`. 200 `{status:"ok"}`. 404 `job_not_found`. |
@@ -250,6 +250,8 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | GET | /legal/terms | web | none | read | no (opened by app) | M1 | Same. |
 | GET | / | web | none | read | no | M1 | New in the rebuild (D15): the home page. HTML, `public, max-age=300`. Optional secrets `SUPPORT_EMAIL` and `PLAY_STORE_URL`. |
 | GET | /support | web | none | read | no | M1 | New in the rebuild (D15): the help page, same headers. |
+| GET | /owner | web | none | read | no | M1 | New in the rebuild (D16): a form that asks for the owner's key. HTML, `no-store`, `noindex`. **404** when the secret `OWNER_PAGE_KEY` is not set or shorter than 24 characters. Login rate limit. |
+| POST | /owner | web | key in the form body | read | no | M1 | New in the rebuild (D16): the owner's numbers page. Form field `key`. **403** and the form again for a wrong key. 404 as above. Login rate limit. |
 
 (`/auth/delete-account*` and `/r/:token` are web pages too. They are listed under Account and Reports.)
 

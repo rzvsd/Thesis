@@ -347,6 +347,8 @@ Deno.test("web routes are public and rate limited except legal pages", async () 
     "GET /r/:token none",
     "GET /v1/email/unsubscribe none",
     "POST /v1/email/unsubscribe none",
+    "GET /owner none",
+    "POST /owner none",
   ]);
   const statuses = [];
   for (const r of routes) {
@@ -355,5 +357,6 @@ Deno.test("web routes are public and rate limited except legal pages", async () 
         .status,
     );
   }
-  assertEquals(statuses, [200, 200, 200, 200, 429, 429, 429]);
+  // The last two are the owner's page: no key is set here, so it does not exist.
+  assertEquals(statuses, [200, 200, 200, 200, 429, 429, 429, 404, 404]);
 });
