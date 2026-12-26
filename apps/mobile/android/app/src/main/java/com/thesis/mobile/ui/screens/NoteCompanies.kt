@@ -63,8 +63,10 @@ internal fun NoteCompanies(
     tools: NoteLinkTools,
     onTextChange: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
+    /** The company whose page this is on, when that is not [own]: it needs no way to itself. */
+    here: String? = null,
 ) {
-    val linked = remember(text, own) { linkedCompanies(text, own) }
+    val linked = remember(text, own, here) { linkedCompanies(text, own).filter { it != here?.let(::tickerKey) } }
     // An empty note has nothing to link yet.
     if (linked.isEmpty() && (onTextChange == null || text.isBlank())) return
     val p = LocalThesisPalette.current
@@ -123,6 +125,7 @@ internal fun NotesFromOthers(ticker: String, tools: NoteLinkTools) {
                     maxLines = LINKED_NOTE_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
+                NoteCompanies(from, note.text, tools, onTextChange = null, here = ticker)
                 TextAction(NoteCopy.OPEN_NOTE, { tools.onOpenNote(from, note.reportId) })
             }
         }

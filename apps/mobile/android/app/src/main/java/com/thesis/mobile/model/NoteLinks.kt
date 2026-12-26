@@ -8,14 +8,19 @@ package com.thesis.mobile.model
 /** "$TSLA" or "$BRK.B", in capitals; not an amount ("$5bn") and not part of a longer word. */
 private val CompanyTag = Regex("""(?<![\w$])\$([A-Z]{1,5}(?:[.-][A-Z]{1,2})?)(?![\w$])""")
 
-/** The companies [text] names, in the order it names them, without [own], the company the note is written on. */
+/** Money words that are also spelled like tickers: in a sentence ("sales in $M") they name no company. */
+private val MoneyWords = setOf("K", "M", "B", "T", "MM", "BN", "EPS", "USD", "EUR")
+
+/**
+ * The companies [text] names, in the order it names them, without [own], the company the note is written on. Spelled as
+ * the server spells them (BRK.B), so a link opens the company's own page and note.
+ */
 fun linkedCompanies(text: String, own: String?): List<String> {
     val ownKey = own?.let(::tickerKey)
-    return CompanyTag.findAll(text)
-        .map { it.groupValues[1] }
-        .distinctBy(::tickerKey)
-        .filter { tickerKey(it) != ownKey }
-        .toList()
+    return text.lineSequence().flatMap { line ->
+        val added = isTagLine(line)
+        CompanyTag.findAll(line).map { it.groupValues[1] }.filter { added || it !in MoneyWords }
+    }.map(::tickerKey).distinct().filter { it != ownKey }.toList()
 }
 
 /** Whether [line] holds company tags and nothing else: the line [withCompany] writes. */
@@ -24,8 +29,8 @@ private fun isTagLine(line: String): Boolean =
 
 /** [text] with [ticker] linked, on a last line of its own that all added companies share. */
 fun withCompany(text: String, ticker: String): String {
-    val symbol = ticker.trim().uppercase()
-    if (linkedCompanies(text, null).any { tickerKey(it) == tickerKey(symbol) }) return text
+    val symbol = tickerKey(ticker)
+    if (linkedCompanies(text, null).any { it == symbol }) return text
     val kept = text.trimEnd()
     return when {
         kept.isEmpty() -> "$$symbol"
@@ -66,7 +71,7 @@ fun notesNaming(notes: List<NoteTrailEntry>, ticker: String): List<NoteTrailEntr
     val key = tickerKey(ticker)
     return notes.filter { note ->
         !note.ticker.isNullOrBlank() && tickerKey(note.ticker) != key &&
-            linkedCompanies(note.text, note.ticker).any { tickerKey(it) == key }
+            linkedCompanies(note.text, note.ticker).any { it == key }
     }
 }
 

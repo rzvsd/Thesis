@@ -62,6 +62,7 @@ class ResearchSettingsTest {
         assertEquals(emptyList<String>(), gone.with("aapl").removed)
         assertEquals("another company changes nothing", gone, gone.with("KO"))
         assertEquals(gone, gone.with(null))
+        assertEquals("until the server agrees, the tools keep it", s, s.removing("AAPL").with("AAPL"))
         assertEquals(s, s.without(" "))
         var many = ResearchSettings()
         repeat(ResearchSettings.REMOVED_MAX + 3) { many = many.without("T$it") }

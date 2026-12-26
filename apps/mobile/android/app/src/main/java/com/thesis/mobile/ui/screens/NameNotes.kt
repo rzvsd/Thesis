@@ -248,6 +248,7 @@ internal fun NotesSection(
         focusKey = focusKey,
         onFocusPlaced = { top -> entryTop = top },
         onCarryForward = { draft.text = it.text },
+        underOlder = { old -> if (links != null) NoteCompanies(ticker, old.text, links, onTextChange = null) },
     ) { entry ->
         key(entry.key) {
             NoteBlock(

@@ -11,6 +11,9 @@ class NoteLinksTest {
         assertEquals(listOf("TSLA", "BRK.B"), linkedCompanies("Cheaper than \$TSLA, safer than \$BRK.B. \$TSLA again.", "AAPL"))
         assertEquals("its own company is not another one", emptyList<String>(), linkedCompanies("I like \$BRK-B", "BRK.B"))
         assertEquals(emptyList<String>(), linkedCompanies("Pays \$5bn, US\$USD, \$tsla, \$TOOLONGX, \$TSLAx, a \$ sign", "AAPL"))
+        assertEquals("spelled as the server does", listOf("BRK.B"), linkedCompanies("See \$BRK-B", "AAPL"))
+        assertEquals("money, not Macy's", emptyList<String>(), linkedCompanies("Sales in \$M, \$EPS up", "AAPL"))
+        assertEquals("added by the person", listOf("M"), linkedCompanies(withCompany("Shops", "M"), "AAPL"))
         assertEquals("the end of a sentence", listOf("TSLA"), linkedCompanies("Compare with \$TSLA.", "AAPL"))
     }
 

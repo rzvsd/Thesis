@@ -690,6 +690,8 @@ fun NamesScreen(
     companyNames: Map<String, String> = emptyMap(),
     /** Each ticker's newest Deep Dive ([latestBoardReports]): rows of names with a report but no reading yet. */
     latestReports: Map<String, BoardReport> = emptyMap(),
+    /** Whether [latestReports] has arrived: until then no row can say that a company has no Deep Dive. */
+    reportsLoaded: Boolean = true,
     /** Last close and day change per ticker (`/watchlist/prices`, N-03); rows without one keep the score. */
     namePrices: Map<String, NamePriceView> = emptyMap(),
     tickerSuggestions: List<TickerSearchItem> = emptyList(),
@@ -782,6 +784,7 @@ fun NamesScreen(
                     rows = rows,
                     watchlist = watchlist,
                     loaded = loaded,
+                    reportsLoaded = reportsLoaded,
                     refreshing = refreshing,
                     error = error,
                     asOf = asOf,
@@ -919,6 +922,7 @@ private fun Board(
     rows: List<BoardRow>,
     watchlist: List<String>,
     loaded: Boolean,
+    reportsLoaded: Boolean,
     refreshing: Boolean,
     error: String?,
     asOf: String?,
@@ -1269,7 +1273,7 @@ private fun Board(
                         confirmRemove = ticker
                     },
                     onRemoved = { ticker -> if (undo == null) commitRemoval(ticker) },
-                    onGetReport = onRunDeepDive,
+                    onGetReport = onRunDeepDive.takeIf { reportsLoaded },
                 )
             }
         }
@@ -1428,7 +1432,7 @@ private fun LazyListScope.boardBody(
     onContext: (String) -> Unit,
     onSwipeRemove: (String) -> Unit,
     onRemoved: (String) -> Unit,
-    onGetReport: (String) -> Unit,
+    onGetReport: ((String) -> Unit)?,
 ) {
     when {
         firstLoad -> item(key = "skeleton", contentType = "skeleton") {
@@ -1535,7 +1539,7 @@ private fun LazyListScope.boardBody(
                                 )
                             }
                             // Compact rows are one line high: there the menu has the same action.
-                            if (row.reportId == null && !compact) {
+                            if (onGetReport != null && row.reportId == null && !compact) {
                                 ThesisChip(
                                     label = NamesCopy.GET_REPORT,
                                     selected = false,

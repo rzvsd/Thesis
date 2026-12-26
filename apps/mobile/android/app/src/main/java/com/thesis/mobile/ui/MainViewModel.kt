@@ -182,6 +182,9 @@ class MainViewModel(
     private var deepDiveFollowJob: Job? = null
     private var searchJob: Job? = null
     private var summaryRefetchJob: Job? = null
+    /** Reads the notes on Deep Dives this phone has not read ([syncReportNotes]), and the ones already asked for. */
+    private var reportNotesJob: Job? = null
+    private val reportNotesAsked = mutableSetOf<String>()
 
     /** Report ids whose summary read failed this session; not fetched again on every history refresh. */
     private val summaryRefetchFailed = mutableSetOf<String>()
@@ -1575,7 +1578,7 @@ class MainViewModel(
             loadReportSummaries()
             syncCompanyNotes()
             allNotes()
-            viewModelScope.launch { syncReportNotes(reports) }
+            if (reportNotesJob?.isActive != true) reportNotesJob = viewModelScope.launch { syncReportNotes(reports) }
         }
     }
 
@@ -1617,7 +1620,7 @@ class MainViewModel(
     /**
      * [byPerson]: the person opened it, which makes it recent from the tap on. False when the app loads the page on
      * screen again by itself, such as after a restart: that counts only for an open that has not loaded yet.
-     * Reading a Deep Dive never puts a company the person removed back on Companies (D19).
+     * Reading a Deep Dive never puts a company the person removed back on Companies (D20).
      */
     fun openHistoryReport(reportId: String, byPerson: Boolean = true) {
         val generation = ++reportOpenGeneration
@@ -2338,7 +2341,7 @@ class MainViewModel(
             return
         }
         // Known from the start, so a list that arrives meanwhile does not put its Deep Dive's company back.
-        onSetResearch(state.researchSettings.without(normalized))
+        onSetResearch(state.researchSettings.removing(normalized))
         // Names hid the row while its Undo snackbar showed: a refused remove brings it back.
         withAuthorizedCall(onError = {
             publish(
@@ -2357,6 +2360,10 @@ class MainViewModel(
             publish(
                 state.copy(
                     watchlist = items,
+                    // The tools forget it too, unless the person asked for it again while the call ran.
+                    researchSettings = state.researchSettings.let {
+                        if (normalized in it.removed) stored(it.without(normalized)) else it
+                    },
                     message = if (announce) NamesCopy.removed(normalized) else state.message
                 )
             )
@@ -2370,7 +2377,7 @@ class MainViewModel(
     }
 
     /**
-     * Puts every company with a Deep Dive on Companies (D19), except the ones the person removed. Runs once both lists
+     * Puts every company with a Deep Dive on Companies (D20), except the ones the person removed. Runs once both lists
      * are here; a company the server refused is not tried again until the app starts anew.
      */
     private fun followDeepDives() {
@@ -2400,8 +2407,9 @@ class MainViewModel(
                     if (state.researchSettings.removed.none { tickerKey(it) == key }) publish(state.copy(watchlist = items))
                     added = true
                 }
-                // No connection: the next refresh tries again. A company the server refuses stays out.
-                if (error is IOException) deepDiveFollowTried -= key
+                // The next refresh tries again, except a company the server refuses (unknown, or the list is full).
+                val refused = error is ProductApiException && error.code in 400..499 && error.code != 401 && error.code != 429
+                if (error != null && !refused) deepDiveFollowTried -= key
             }
             if (added) {
                 refreshMonitorSnapshots()
@@ -2771,6 +2779,9 @@ class MainViewModel(
         summaryRefetchJob?.cancelAndJoin()
         summaryRefetchJob = null
         summaryRefetchFailed.clear()
+        reportNotesJob?.cancelAndJoin()
+        reportNotesJob = null
+        reportNotesAsked.clear()
         checks.clear()
         cacheStore.clearAll()
         todayJob?.cancel()
@@ -3572,16 +3583,22 @@ class MainViewModel(
      */
     private suspend fun syncReportNotes(reports: List<ReportHistoryItem>) {
         var found = false
-        runAuthorizedWithRefresh {
-            for (item in reports) {
-                val ticker = item.ticker?.trim()?.uppercase()?.ifBlank { null } ?: continue
-                if (item.type != "deep_dive" || cacheStore.getCachedReportNote(item.reportId) != null) continue
-                val note = runCatchingNonCancellation {
-                    client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
-                }.getOrNull() ?: continue
-                cacheStore.cacheReportNote(item.reportId, note, ticker = ticker)
-                found = found || note.content.isNotBlank()
+        for (item in reports) {
+            val ticker = item.ticker?.trim()?.uppercase()?.ifBlank { null } ?: continue
+            if (item.type != "deep_dive" || item.reportId in reportNotesAsked) continue
+            if (cacheStore.getCachedReportNote(item.reportId) != null) continue
+            // No sign-in handling here: clearing the session waits for this job, so it must not run inside it.
+            val answer = runCatchingNonCancellation {
+                client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
             }
+            val failure = answer.exceptionOrNull()
+            // A Deep Dive without a note is asked about once; after any other failure the next refresh asks again.
+            if (failure == null || (failure as? ProductApiException)?.code == 404) reportNotesAsked += item.reportId
+            val note = answer.getOrNull() ?: continue
+            // Written and saved while the call ran: that one is newer.
+            if (cacheStore.getCachedReportNote(item.reportId) != null) continue
+            cacheStore.cacheReportNote(item.reportId, note, ticker = ticker)
+            found = found || note.content.isNotBlank()
         }
         if (found) allNotes()
     }

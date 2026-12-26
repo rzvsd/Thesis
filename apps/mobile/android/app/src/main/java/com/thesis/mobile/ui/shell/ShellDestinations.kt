@@ -319,6 +319,7 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         allNotes = state.allNotes,
         companyNames = state.companyNames,
         latestReports = latestBoardReports(state.reportHistory, state.filingPeriods),
+        reportsLoaded = state.reportHistoryLoaded,
         namePrices = state.namePrices,
         tickerSuggestions = state.tickers,
         density = state.appearance.namesDensity,

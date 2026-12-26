@@ -43,6 +43,9 @@ data class ResearchSettings(
         )
     }
 
+    /** Notes that the person removed [ticker] from Companies; [without] also takes it out of the tools. */
+    fun removing(ticker: String): ResearchSettings = copy(removed = without(ticker).removed)
+
     /** The person follows [ticker] again or asked for a Deep Dive of it. */
     fun with(ticker: String?): ResearchSettings {
         val key = tickerKey(ticker ?: return this)
