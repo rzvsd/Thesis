@@ -20,6 +20,7 @@ export interface MonthPriceStore {
   save(file: string, rows: Array<MonthPrices & { ticker: string }>): Promise<number>;
   // The newest file that was stored to its end.
   file(): Promise<string | null>;
+  // Marks the file as done and removes the companies that it gave no prices: their old ones are no longer right.
   finish(file: string): Promise<void>;
   // Every company with its number at the SEC.
   companies(): Promise<Array<{ symbol: string; cik: number }>>;
@@ -34,6 +35,7 @@ const DAY_MS = 86_400_000;
 const TOO_OLD_DAYS = 100;
 // Below this the profit belongs to another class of share (Berkshire Hathaway reports it per A share).
 const MIN_TIMES = 2;
+const PUBLISHED_AFTER_DAYS = 60;
 
 // One switch takes the prices out everywhere: the api secret SEC_PRICES=off.
 export function monthPricesOn(): boolean {
@@ -88,7 +90,8 @@ function againstProfit(
   if (!history || history.currency !== "USD") return null;
   // One American share of a foreign company can stand for several of its own.
   if (company.filings.some((f) => /^(20-F|40-F|6-K)/.test(f.form))) return null;
-  const year = history.years.filter((y) => y.period_end && y.period_end <= on).at(-1);
+  const year = history.years.filter((y) => y.period_end && wasPublished(y.period_end, on, company.filings))
+    .at(-1);
   // A yearly report older than this misses a year.
   if (!year || Date.parse(on) - Date.parse(year.period_end) > 500 * DAY_MS || year.eps === null) return null;
   if (year.eps <= 0) return "loss";
@@ -96,6 +99,14 @@ function againstProfit(
   const times = price / eps;
   if (!Number.isFinite(times) || times < MIN_TIMES) return null;
   return { price, price_on: on, eps: round(eps, 4), fiscal_year: year.fiscal_year, times: round(times, 1) };
+}
+
+// Whether people could know the profit of the year to `periodEnd` on that day. The yearly report itself says so when it
+// is among the newest filings. For older years the date is not kept: large companies have 60 days to publish.
+function wasPublished(periodEnd: string, on: string, filings: CompanySecRow["filings"]): boolean {
+  const report = filings.find((f) => f.form === "10-K" && f.period_end === periodEnd);
+  if (report) return report.accepted_at.slice(0, 10) <= on;
+  return Date.parse(on) - Date.parse(periodEnd) >= PUBLISHED_AFTER_DAYS * DAY_MS;
 }
 
 // The yearly profits stand on the share count of the newest yearly report, the prices on today's.

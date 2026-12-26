@@ -51,6 +51,25 @@ Deno.test("month prices: a split after the newest yearly report rescales the pro
   });
 });
 
+Deno.test("month prices: a profit that was not published yet is not used", () => {
+  const last = (filings: CompanyFiling[]) => {
+    const v = monthPriceView(
+      { points, splits: [] },
+      company([year(2025, 7), year(2026, 8)], { filings }),
+      NOW,
+    );
+    return (v?.profit_now as { fiscal_year: number }).fiscal_year;
+  };
+  const report = (on: string) => ({ ...filing("10-K", on), period_end: "2026-09-26" });
+  assertEquals(last([report("2026-10-30")]), 2026);
+  assertEquals(last([report("2026-12-04")]), 2025);
+  // No date known: 62 days after the end of the year it counts as published, after 41 days not.
+  assertEquals(last([]), 2026);
+  const early = { ...year(2026, 8), period_end: "2026-10-17" };
+  const view = monthPriceView({ points, splits: [] }, company([year(2025, 7), early]), NOW);
+  assertEquals((view?.profit_now as { fiscal_year: number }).fiscal_year, 2025);
+});
+
 Deno.test("month prices: no comparison that would mislead", () => {
   const now = (c: Parameters<typeof monthPriceView>[1]) =>
     monthPriceView({ points, splits: [] }, c, NOW)?.profit_now;

@@ -115,7 +115,8 @@ export function buildChapters(c: Ctx): Chapter[] {
     owners(c),
     financials(c),
     value(c),
-    c.f.monthPrices.length ? sharePrice(c, c.f.monthPrices) : action(c),
+    // These prices are in dollars, whatever currency the company reports in.
+    c.f.monthPrices.length ? withCurrency("USD", () => sharePrice(c, c.f.monthPrices)) : action(c),
     forecasts(c),
     risks(c),
     events(c),

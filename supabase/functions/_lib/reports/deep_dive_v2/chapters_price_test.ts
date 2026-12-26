@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import { sharePrice, yearEnds } from "./chapters_price.ts";
-import { buildChapters, buildContext } from "./render.ts";
+import { buildChapters, buildContext, buildDeepDiveV2Html } from "./render.ts";
 import { localRefProblems } from "./story.ts";
 import { sampleApplePack, sampleReport } from "./testdata_pack.ts";
 
@@ -22,7 +22,7 @@ Deno.test("share price: says what it did over one, five and ten years, with the 
   assertEquals(localRefProblems(ch), []);
   assertEquals(ch.verdict.lead, "Apple's share price rose 38% in five years.");
   assertStringIncludes(ch.verdict.body, "$220.00 on 27 Nov 2026");
-  assertStringIncludes(ch.verdict.body, "not today's price");
+  assertStringIncludes(ch.verdict.body, "when this Deep Dive was made");
   assertStringIncludes(ch.story[0].body, "rose 6% over one year (from $208.00)");
   assertStringIncludes(ch.story[0].body, "rose 120% over ten years (from $100.00)");
   assertEquals(ch.story[1].body.includes("deepest fall"), false);
@@ -61,4 +61,13 @@ Deno.test("share price: without prices, or with broken ones, the chapter says th
     );
   }
   assertStringIncludes(action(report(11, () => 9)).verdict.lead, "Not seen yet");
+});
+
+Deno.test("share price: in dollars, also when the company reports in euros", () => {
+  const euros = { ...report(24, () => 9), fact_pack: { ...sampleApplePack(), currency: "EUR" } };
+  const html = buildDeepDiveV2Html(euros as never, { downloadUrl: "https://example.com/" });
+  const from = html.indexOf('id="action"');
+  const part = html.slice(from, html.indexOf('id="forecasts"', from));
+  assertStringIncludes(part, "$9.00");
+  assertEquals(part.includes("€"), false);
 });

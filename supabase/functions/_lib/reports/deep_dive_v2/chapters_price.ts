@@ -105,7 +105,7 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
         : `${S}'s last price here is ${usd(end.price)}.`,
       body: `It was ${
         usd(end.price)
-      } on ${day}. That is the last price in the SEC's files when this Deep Dive was made, not today's price.`,
+      } on ${day}. That is the last price in the SEC's files when this Deep Dive was made. It may be very different by now.`,
     },
     story: [
       ...(since.length > 1
@@ -129,11 +129,11 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
       {
         lead: "How to read these prices.",
         body:
-          "There is one price for each month, so the days in between can have been higher or lower. Older prices are changed to fit today's number of shares after a share split. Dividends are not counted. If the company gave a part of itself to its shareholders, that shows as a fall.",
+          "There is one price for each month, so the days in between can have been higher or lower. Older prices are changed to fit the newest number of shares after a share split. Dividends are not counted. If the company gave a part of itself to its shareholders, that shows as a fall.",
       },
     ],
     cards,
     upshot:
-      "A past price says what buyers paid then, and nothing about what comes next. The reasons to own the company are in the other chapters.",
+      "A past price says what people paid then, and nothing about what comes next. The reasons to own the company are in the other chapters.",
   };
 }

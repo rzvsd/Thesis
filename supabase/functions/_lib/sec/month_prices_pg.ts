@@ -32,6 +32,7 @@ export const pgMonthPriceStore: MonthPriceStore = {
   },
 
   async finish(file) {
+    await db()`delete from company_month_prices where file <> ${file}`;
     await db()`
       insert into month_price_files (file, stored_at) values (${file}, now())
       on conflict (file) do update set stored_at = now()`;

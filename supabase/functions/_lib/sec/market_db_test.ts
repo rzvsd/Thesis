@@ -52,8 +52,12 @@ Deno.test({
         splits: [],
       }]);
       assertEquals(await pgMonthPriceStore.get("ZZPRI"), { points: [["2026-11-27", 2]], splits: [] });
+      // A company that the new file gave nothing loses its old prices.
+      await pgMonthPriceStore.save("209911a", [{ ticker: "ZZOLD", ...prices }]);
       await pgMonthPriceStore.finish("209911b");
       await pgMonthPriceStore.finish("209911b");
+      assertEquals(await pgMonthPriceStore.get("ZZOLD"), undefined);
+      assertEquals((await pgMonthPriceStore.get("ZZPRI"))?.points.length, 1);
       assertEquals(await pgMonthPriceStore.file(), "209911b");
 
       await sql`
@@ -66,7 +70,7 @@ Deno.test({
       ]);
     } finally {
       await sql`delete from company_insider_reports where cik = ${cik}`;
-      await sql`delete from company_month_prices where ticker = 'ZZPRI'`;
+      await sql`delete from company_month_prices where ticker in ('ZZPRI', 'ZZOLD')`;
       await sql`delete from month_price_files where file = '209911b'`;
       await sql`delete from ticker_registry where symbol in ('ZZPRI', 'ZZPRN')`;
     }
