@@ -23,6 +23,9 @@ sealed interface Destination {
      */
     val hidesBottomBar: Boolean get() = isModal
 
+    /** A full-screen story: it draws its own dark frame and opens out of a button on Today. */
+    val isStory: Boolean get() = this == TodayStory || this == CompanyStories
+
     fun encode(): String = DestinationCodec.encode(this)
 
     // ---- Tab roots
@@ -51,6 +54,12 @@ sealed interface Destination {
     /** Today as a story of five cards. It draws its own frame. */
     data object TodayStory : Destination {
         override val tag = "today_story"
+        override val hidesBottomBar = true
+    }
+
+    /** The weekly company stories, in the same frame as [TodayStory]. */
+    data object CompanyStories : Destination {
+        override val tag = "company_stories"
         override val hidesBottomBar = true
     }
 
@@ -233,6 +242,7 @@ internal object DestinationCodec {
             Destination.MacroStress.tag -> Destination.MacroStress
             Destination.TodayCalendar.tag -> Destination.TodayCalendar
             Destination.TodayStory.tag -> Destination.TodayStory
+            Destination.CompanyStories.tag -> Destination.CompanyStories
             "weekly_digest" -> Destination.WeeklyDigest(opt(0))
             "name" -> Destination.Name(req(0), opt(1), opt(2))
             "report" -> Destination.Report(req(0), opt(1), opt(2))

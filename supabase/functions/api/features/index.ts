@@ -24,6 +24,7 @@ import { feature as billing } from "./billing/index.ts";
 import { feature as internalPush } from "./internal-push/index.ts";
 import { feature as companies } from "./companies/index.ts";
 import { feature as today } from "./today/index.ts";
+import { feature as stories } from "./stories/index.ts";
 
 export const features: FeatureModule[] = [
   health,
@@ -48,4 +49,5 @@ export const features: FeatureModule[] = [
   internalPush,
   companies,
   today,
+  stories,
 ];
