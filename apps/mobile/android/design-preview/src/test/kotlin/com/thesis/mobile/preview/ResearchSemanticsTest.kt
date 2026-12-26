@@ -31,6 +31,7 @@ import com.thesis.mobile.ui.copy.StressTuneCopy
 import com.thesis.mobile.ui.screens.CompareNamesScreen
 import com.thesis.mobile.ui.screens.CompareReportsScreen
 import com.thesis.mobile.ui.screens.HistoryScreen
+import com.thesis.mobile.ui.screens.NameMetric
 import com.thesis.mobile.ui.screens.ResearchScreen
 import com.thesis.mobile.ui.screens.ScenarioStressScreen
 import com.thesis.mobile.ui.screens.SearchScreen
@@ -69,6 +70,31 @@ class ResearchSemanticsTest {
             )
         }
         rule.assertAllTouchTargetsAtLeast()
+    }
+
+    @Test
+    fun clearEmptiesTheRecentListButTheFieldStillOpensWhatYouHave() {
+        var ticker by mutableStateOf("")
+        var cleared by mutableStateOf(false)
+        set {
+            ResearchScreen(
+                ticker = ticker, recentHistory = if (cleared) emptyList() else F.history, allHistory = F.history,
+                onTickerChange = { ticker = it }, onRunReport = {}, onOpenReport = {}, onOpenPulse = {},
+                padding = PaddingValues(), onSeeAllHistory = {}, onClearRecent = { cleared = true }, watchlist = F.watchlist,
+                companyNames = F.companyNames, filingPeriods = F.filingPeriods, clock = F.clock,
+            )
+        }
+        rule.assertAllTouchTargetsAtLeast()
+        rule.onNodeWithContentDescription(ResearchCopy.RECENT_CLEAR_ACTION).assertRole(Role.Button).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(ResearchCopy.RECENT_CLEAR_ACTION).assertDoesNotExist()
+        rule.onNodeWithText(ResearchCopy.RECENT_CLEARED_HOW).assertExists()
+        rule.onNodeWithText(ResearchCopy.HISTORY_TITLE).assertExists()
+        // A Deep Dive the person already has is opened, never got again.
+        ticker = "AAPL"
+        rule.waitForIdle()
+        rule.onAllNodesWithText(ResearchCopy.BUILD_REPORT).assertCountEquals(0)
+        rule.onNodeWithText(ResearchCopy.OPEN_REPORT).assertExists()
     }
 
     @Test
@@ -198,6 +224,28 @@ class ResearchSemanticsTest {
         rule.waitForIdle()
         rule.onNodeWithText(ResearchCopy.SORT_LOW_FIRST).assertExists()
         assertEquals("the company without the figure stays last", listOf("COST", "AAPL", "MSFT"), order().take(3))
+    }
+
+    @Test
+    fun theChartShowsTheNumberThePersonPicks() {
+        var metric by mutableStateOf(NameMetric.Revenue)
+        set {
+            CompareNamesScreen(
+                state = F.compareNames, onBack = {}, disciplines = F.disciplines, initialShowChart = true,
+                chartMetric = metric, onChartMetric = { metric = it }, zone = F.zone,
+            )
+        }
+        rule.assertAllTouchTargetsAtLeast()
+        rule.onNodeWithText(ResearchCopy.CHART_SIDE_BY_SIDE).assertExists()
+        rule.onNodeWithText(ResearchCopy.chartShows(ResearchCopy.ROW_REVENUE)).assertRole(Role.Button).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText(ResearchCopy.ROW_OPERATING) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+        rule.waitForIdle()
+        assertEquals(NameMetric.Operating, metric)
+        rule.onNodeWithText(ResearchCopy.chartShows(ResearchCopy.ROW_OPERATING)).assertExists()
+        rule.onNodeWithText(ResearchCopy.chartPercentSub(ResearchCopy.ROW_OPERATING)).assertExists()
+        // A percentage has one view, so the Growth and Amounts switch goes.
+        rule.onAllNodesWithText(ResearchCopy.CHART_SIDE_BY_SIDE).assertCountEquals(0)
     }
 
     @Test

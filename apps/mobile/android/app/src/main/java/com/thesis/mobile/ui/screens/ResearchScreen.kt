@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +49,7 @@ import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportOpens
 import com.thesis.mobile.model.TickerSearchItem
+import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.EmptyState
 import com.thesis.mobile.ui.components.Kicker
@@ -55,6 +57,7 @@ import com.thesis.mobile.ui.components.NoteMark
 import com.thesis.mobile.ui.components.RowPosition
 import com.thesis.mobile.ui.components.ScreenHeader
 import com.thesis.mobile.ui.components.SectionHeader
+import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisCheckbox
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.ThesisTopBar
@@ -129,6 +132,7 @@ private fun pulseDateOf(item: LastViewedReport): LocalDate? =
 @Composable
 fun ResearchScreen(
     ticker: String,
+    /** The Deep Dives "Opened recently" picks from: without what the person removed or cleared. */
     recentHistory: List<ReportHistoryItem>,
     onTickerChange: (String) -> Unit,
     /** Starts a Deep Dive for [ticker]. */
@@ -138,6 +142,10 @@ fun ResearchScreen(
     padding: PaddingValues,
     /** Opens the full list of Deep Dives, from the row under the recent ones; null hides it. */
     onSeeAllHistory: (() -> Unit)? = null,
+    /** Every Deep Dive the person has, also those left out of [recentHistory]: the field opens one, never gets it twice. */
+    allHistory: List<ReportHistoryItem> = recentHistory,
+    /** Empties "Opened recently"; null hides "Clear". */
+    onClearRecent: (() -> Unit)? = null,
     suggestions: List<TickerSearchItem> = emptyList(),
     /** The query [suggestions] answers (`state.tickersQuery`); null while no answer has come back. */
     suggestionsQuery: String? = null,
@@ -165,7 +173,7 @@ fun ResearchScreen(
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
     val symbol = ticker.trim().uppercase()
-    val stored = remember(symbol, recentHistory) { storedReportFor(symbol, recentHistory) }
+    val stored = remember(symbol, allHistory) { storedReportFor(symbol, allHistory) }
     val continueItem = remember(continueReading, clock) {
         continueItemOf(continueReading, LocalDate.now(clock), canResumePulse = onResumeContinue != null)
     }
@@ -252,21 +260,40 @@ fun ResearchScreen(
             Spacer(Modifier.height(ThesisSpace.l))
             // The last one: an issue of Morning markets is not a Deep Dive, so the line names the last Deep Dive.
             val last = recentHistory.filter { it.type == TYPE_DEEP_DIVE }.maxByOrNull { openedAt(it) ?: Instant.MIN }
-            val recentHeadline = ResearchCopy.recentHeadline(
-                openedThisWeek = openedSince(recentHistory, clock.instant().minus(7, ChronoUnit.DAYS), openedAt),
-                lastTicker = last?.ticker?.uppercase(),
-                lastAgo = last?.let(openedAt)?.let(fmt::relative),
-            )
+            // Only while the list holds everything: of a list the person tidied, "You opened 2 this week" is not true.
+            val recentHeadline = if (recentHistory.size < allHistory.size) {
+                null
+            } else {
+                ResearchCopy.recentHeadline(
+                    openedThisWeek = openedSince(recentHistory, clock.instant().minus(7, ChronoUnit.DAYS), openedAt),
+                    lastTicker = last?.ticker?.uppercase(),
+                    lastAgo = last?.let(openedAt)?.let(fmt::relative),
+                )
+            }
             // Part of "Deep Dives", so a kicker and one quiet line, not a section of its own.
-            Column(Modifier.padding(horizontal = ThesisSpace.gutter)) {
-                Kicker(ResearchCopy.RECENT_KICKER, Modifier.semantics { heading() })
-                if (recentHeadline != null) Text(recentHeadline, style = ThesisType.caption, color = p.ink2)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = ThesisSpace.gutter),
+                horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Kicker(ResearchCopy.RECENT_KICKER, Modifier.semantics { heading() })
+                    if (recentHeadline != null) Text(recentHeadline, style = ThesisType.caption, color = p.ink2)
+                }
+                if (onClearRecent != null && (recent.isNotEmpty() || continueItem != null)) {
+                    TextAction(
+                        ResearchCopy.RECENT_CLEAR,
+                        onClick = onClearRecent,
+                        modifier = Modifier.semantics { contentDescription = ResearchCopy.RECENT_CLEAR_ACTION },
+                        trailing = true,
+                    )
+                }
             }
             Spacer(Modifier.height(ThesisSpace.m))
             if (recent.isEmpty() && continueItem == null) {
                 EmptyState(
                     sentence = ResearchCopy.RECENT_EMPTY,
-                    how = ResearchCopy.RECENT_EMPTY_HOW,
+                    how = if (allHistory.any { it.type == TYPE_DEEP_DIVE }) ResearchCopy.RECENT_CLEARED_HOW else ResearchCopy.RECENT_EMPTY_HOW,
                     modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                 )
             } else {
@@ -413,9 +440,6 @@ internal enum class TickerCheck {
     Unchecked,
 }
 
-/** BRK-B and BRK.B are one ticker. */
-private fun tickerKey(t: String): String = t.trim().uppercase().replace('-', '.')
-
 /**
  * Whether [symbol] is a listed company's ticker (T-06), from what is already on the device: your names, a stored
  * report, company names from your reports, and the server's search answer when it answers this very query
@@ -441,7 +465,7 @@ internal fun tickerCheck(
 internal fun storedReportFor(ticker: String, history: List<ReportHistoryItem>): ReportHistoryItem? {
     if (ticker.isBlank()) return null
     return history
-        .filter { it.type == TYPE_DEEP_DIVE && it.ticker.equals(ticker, ignoreCase = true) }
+        .filter { it.type == TYPE_DEEP_DIVE && tickerKey(it.ticker.orEmpty()) == tickerKey(ticker) }
         .maxByOrNull { it.createdAt }
 }
 

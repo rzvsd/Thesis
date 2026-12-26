@@ -5,7 +5,6 @@ import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.model.FinancialHistoryRowView
 import com.thesis.mobile.model.ValueDisciplineView
-import com.thesis.mobile.ui.charts.kit.ChartSeries
 import com.thesis.mobile.ui.components.CompareColumn
 import com.thesis.mobile.ui.components.CompareRow
 import com.thesis.mobile.ui.components.CompareTableModel
@@ -173,7 +172,7 @@ private const val USD = "USD"
 internal fun commonCurrency(columns: List<CompareNameColumn>): String? =
     columns.filter { it.figures != null }.map { it.currency }.distinct().let { if (it.size <= 1) it.firstOrNull() ?: USD else null }
 
-private val NameMetric.isMoney: Boolean
+internal val NameMetric.isMoney: Boolean
     get() = when (this) {
         NameMetric.Revenue, NameMetric.NetIncome, NameMetric.FcfAmount, NameMetric.Eps, NameMetric.NetCash, NameMetric.Cash,
         NameMetric.Debt -> true
@@ -240,24 +239,24 @@ internal fun metricValue(column: CompareNameColumn, metric: NameMetric): Double?
     return value?.takeIf { it.isFinite() }
 }
 
-private fun figureOf(column: CompareNameColumn, metric: NameMetric): Figure? {
-    val f = column.figures ?: return null
-    return when (metric) {
-        NameMetric.Revenue -> f.revenue
-        NameMetric.Growth -> f.revenueGrowthPct
-        NameMetric.Gross -> f.grossMarginPct
-        NameMetric.Operating -> f.operatingMarginPct
-        NameMetric.NetMargin -> f.netMarginPct
-        NameMetric.Fcf -> f.fcfMarginPct
-        NameMetric.NetIncome -> f.netIncome
-        NameMetric.FcfAmount -> f.freeCashFlow
-        NameMetric.Eps -> f.eps
-        NameMetric.NetCash -> f.netCash
-        NameMetric.Cash -> f.cash
-        NameMetric.Debt -> f.debt
-        NameMetric.Shares -> f.sharesChangePct
-        NameMetric.Discipline -> null
-    }
+private fun figureOf(column: CompareNameColumn, metric: NameMetric): Figure? = column.figures?.figure(metric)
+
+/** The figure of [metric] in one period; null for value discipline, which only a Deep Dive has. */
+internal fun PeriodFigures.figure(metric: NameMetric): Figure? = when (metric) {
+    NameMetric.Revenue -> revenue
+    NameMetric.Growth -> revenueGrowthPct
+    NameMetric.Gross -> grossMarginPct
+    NameMetric.Operating -> operatingMarginPct
+    NameMetric.NetMargin -> netMarginPct
+    NameMetric.Fcf -> fcfMarginPct
+    NameMetric.NetIncome -> netIncome
+    NameMetric.FcfAmount -> freeCashFlow
+    NameMetric.Eps -> eps
+    NameMetric.NetCash -> netCash
+    NameMetric.Cash -> cash
+    NameMetric.Debt -> debt
+    NameMetric.Shares -> sharesChangePct
+    NameMetric.Discipline -> null
 }
 
 internal fun metricLabel(metric: NameMetric): String = when (metric) {
@@ -573,46 +572,4 @@ internal fun compareNamesSource(
             column.filingUrl?.let { url -> onOpenFiling?.let { open -> SourceLink(ResearchCopy.OPEN_FILING, { open(url) }) } },
         ),
     )
-}
-
-/**
- * Revenue by fiscal year for the chart: one line per column that has annual revenue, over the fiscal years every
- * one of those lines has (oldest first), so indexing to the first year (= 100) uses a year each line really has.
- */
-@Immutable
-internal data class RevenueSeries(val years: List<Int>, val series: List<ChartSeries>) {
-    val labels: List<String> get() = years.map { Fmt.period(PeriodKind.FY, it) }
-
-    /** The first common fiscal year, the index base; null when the lines share no year. */
-    val baseYear: Int? get() = years.firstOrNull()
-
-    /**
-     * The line that grew revenue the most from [baseYear] to the last common year, or null with fewer than two
-     * lines or fewer than two common years (nothing to rank).
-     */
-    val leader: String?
-        get() {
-            if (series.size < 2 || years.size < 2) return null
-            return series.mapNotNull { s ->
-                val first = s.values.firstOrNull()
-                val last = s.values.lastOrNull()
-                if (first != null && last != null && first > 0.0) s.name to last / first else null
-            }.takeIf { it.size >= 2 }?.maxByOrNull { it.second }?.first
-        }
-}
-
-internal fun revenueSeries(
-    state: CompareNamesState,
-    columns: List<CompareNameColumn>,
-): RevenueSeries {
-    val byTicker = columns.associate { c ->
-        c.ticker to annualRows(state, c.ticker)
-            .filter { it.key().annual && it.revenue != null && it.revenue.isFinite() }
-            .associate { it.fiscalYear to it.revenue!! }
-    }.filterValues { it.isNotEmpty() }
-    val years = byTicker.values.map { it.keys }.reduceOrNull { acc, ys -> acc intersect ys }.orEmpty().sorted()
-    val series = columns.filter { it.ticker in byTicker }.mapIndexed { i, c ->
-        ChartSeries(name = c.ticker, values = years.map { y -> byTicker.getValue(c.ticker)[y] }, subject = c.subject, colorIndex = i)
-    }
-    return RevenueSeries(years, if (years.isEmpty()) emptyList() else series)
 }

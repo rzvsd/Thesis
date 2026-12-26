@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import com.thesis.mobile.model.DcfChoice
+import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.screens.CompareNamesScreen
 import com.thesis.mobile.ui.screens.DcfPickScreen
@@ -18,6 +20,10 @@ import com.thesis.mobile.ui.screens.ScenarioStressScreen
 import com.thesis.mobile.ui.screens.TickerSearch
 import com.thesis.mobile.ui.screens.compareStart
 import com.thesis.mobile.ui.screens.companyOptions
+import com.thesis.mobile.ui.screens.offeredHistory
+import com.thesis.mobile.ui.screens.openedAtOf
+import com.thesis.mobile.ui.screens.recentContinue
+import com.thesis.mobile.ui.screens.recentHistory
 import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.screens.stressPick
 
@@ -26,13 +32,28 @@ import com.thesis.mobile.ui.screens.stressPick
  * Market pressure, What is it worth?). How each is set up is `UiState.researchSettings`, kept on the phone.
  */
 
+/** The Deep Dives whose companies a tool offers: without the ones the person removed or cleared ([offeredHistory]). */
+internal fun UiState.offeredDives(): List<ReportHistoryItem> =
+    offeredHistory(reportHistory, researchSettings, watchlist) { openedAtOf(it, reportOpenedAtMs, lastViewedReport) }
+
 /** The Research root (5.12). */
 @Composable
 internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
     val rowBounds = remember { RowBounds() }
+    val settings = state.researchSettings
+    val recent = remember(state.reportHistory, settings, state.watchlist, state.reportOpenedAtMs, state.lastViewedReport) {
+        recentHistory(state.reportHistory, settings, state.watchlist) { openedAtOf(it, state.reportOpenedAtMs, state.lastViewedReport) }
+    }
     ResearchScreen(
         ticker = state.selectedTicker.orEmpty(),
-        recentHistory = state.reportHistory,
+        recentHistory = recent,
+        allHistory = state.reportHistory,
+        // Only once the list of companies is here: before that nobody can say which ones the tools may keep.
+        onClearRecent = if (state.watchlistLoaded) {
+            { actions.onSetResearch(settings.cleared(System.currentTimeMillis(), state.watchlist)) }
+        } else {
+            null
+        },
         onTickerChange = { typed ->
             actions.onTickerChange(typed)
             actions.onSearchTickers(typed)
@@ -58,7 +79,7 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         companyNames = state.companyNames,
         filingPeriods = state.filingPeriods,
         notedReportIds = state.notedReportIds,
-        continueReading = state.lastViewedReport,
+        continueReading = recentContinue(state.lastViewedReport, settings, state.watchlist),
         openedAtMs = state.reportOpenedAtMs,
         onDismissContinue = actions::onDismissResumeCard,
         onResumeContinue = actions::onResumeLastViewed,
@@ -66,12 +87,12 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         onOpenCompareNames = {
             actions.onOpenResearchSetup(
                 ResearchSetupFor.Compare.key,
-                compareStart(state.researchSettings, state.reportHistory, state.watchlist),
+                compareStart(settings, state.offeredDives(), state.watchlist),
             )
         },
         onOpenScenarioStress = { actions.onOpenScenarioStress() },
         onOpenMacroStress = actions::onOpenMacroStress,
-        onOpenDcf = { actions.onOpenDcf(state.researchSettings.dcfTicker) },
+        onOpenDcf = { actions.onOpenDcf(settings.dcfTicker) },
         onOpenWeeklyDigest = { actions.onOpenWeeklyDigest(state.sentimentCurrent?.marketDate) }
     )
 }
@@ -96,6 +117,10 @@ internal fun ShellContentScope.CompareNamesEntry(entry: NavEntry, destination: D
         onOpenReport = { reportId, ticker -> actions.onOpenReport(reportId, ticker) },
         rows = NameMetric.of(state.researchSettings.compareRows),
         onCustomize = { actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, tickers) },
+        chartMetric = NameMetric.entries.firstOrNull { it.name == state.researchSettings.compareChart } ?: NameMetric.Revenue,
+        onChartMetric = { metric ->
+            actions.onSetResearch(state.researchSettings.copy(compareChart = metric.name.takeIf { metric != NameMetric.Revenue }))
+        },
     )
 }
 
@@ -163,7 +188,7 @@ internal fun ShellContentScope.ResearchSetupEntry(destination: Destination.Resea
         use = use,
         settings = settings,
         initial = destination.tickers,
-        history = state.reportHistory,
+        history = state.offeredDives(),
         watchlist = state.watchlist,
         companyNames = state.companyNames,
         filingPeriods = state.filingPeriods,
@@ -201,7 +226,7 @@ internal fun ShellContentScope.DcfEntry(entry: NavEntry, destination: Destinatio
     val ticker = destination.ticker?.trim()?.uppercase()?.ifBlank { null }
     if (ticker == null) {
         DcfPickScreen(
-            options = companyOptions(state.reportHistory, state.watchlist, emptyList(), state.companyNames, state.filingPeriods),
+            options = companyOptions(state.offeredDives(), state.watchlist, emptyList(), state.companyNames, state.filingPeriods),
             search = tickerSearch(),
             watchlist = state.watchlist,
             companyNames = state.companyNames,

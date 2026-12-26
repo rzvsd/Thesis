@@ -1,9 +1,12 @@
 package com.thesis.mobile.ui.screens
 
 import androidx.compose.runtime.Immutable
+import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ResearchSettings
+import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.copy.ResearchSetupCopy
+import java.time.Instant
 
 /** A company the person can tick. [note] says why it is on the list: "Deep Dive · FY2025", "You follow it". */
 @Immutable
@@ -15,6 +18,45 @@ private fun symbols(tickers: List<String>): List<String> =
 /** The companies with a Deep Dive, the newest first. */
 internal fun deepDiveTickers(history: List<ReportHistoryItem>): List<String> =
     symbols(history.filter { it.type == TYPE_DEEP_DIVE }.sortedByDescending { it.createdAt }.mapNotNull { it.ticker })
+
+/**
+ * What Research still shows of [history] after the person tidied up: without the companies they removed from their
+ * list, and without what they last opened before they cleared "Opened recently". The rest is in All Deep Dives.
+ */
+internal fun recentHistory(
+    history: List<ReportHistoryItem>,
+    settings: ResearchSettings,
+    watchlist: List<String>,
+    openedAt: (ReportHistoryItem) -> Instant?,
+): List<ReportHistoryItem> {
+    val gone = removedCompanies(settings, watchlist)
+    val cleared = Instant.ofEpochMilli(settings.recentClearedAtMs)
+    return history.filter { item ->
+        item.ticker?.let(::tickerKey) !in gone && (settings.recentClearedAtMs == 0L || openedAt(item)?.isAfter(cleared) == true)
+    }
+}
+
+/** [last] as Continue reading may offer it, by the same two rules as [recentHistory]; a Pulse issue has no company. */
+internal fun recentContinue(last: LastViewedReport?, settings: ResearchSettings, watchlist: List<String>): LastViewedReport? =
+    last?.takeIf { it.timestampMs > settings.recentClearedAtMs && tickerKey(it.label) !in removedCompanies(settings, watchlist) }
+
+/** The [tickerKey]s of the companies the person removed and does not follow now (another phone may have them back). */
+private fun removedCompanies(settings: ResearchSettings, watchlist: List<String>): Set<String> =
+    settings.removed.map(::tickerKey).toSet() - watchlist.map(::tickerKey).toSet()
+
+/**
+ * The Deep Dives whose companies a tool offers to pick: those of the companies in [recentHistory], and of every
+ * followed one. All Deep Dives of such a company, so its row names the newest.
+ */
+internal fun offeredHistory(
+    history: List<ReportHistoryItem>,
+    settings: ResearchSettings,
+    watchlist: List<String>,
+    openedAt: (ReportHistoryItem) -> Instant?,
+): List<ReportHistoryItem> {
+    val offered = (deepDiveTickers(recentHistory(history, settings, watchlist, openedAt)) + watchlist).map(::tickerKey).toSet()
+    return history.filter { it.ticker?.let(::tickerKey) in offered }
+}
 
 /** Companies with a Deep Dive first, then the followed ones, then what the person added by hand. */
 internal fun companyOptions(

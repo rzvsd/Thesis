@@ -72,7 +72,7 @@ internal fun CompareSortBar(
         ThesisSheet(onDismissRequest = { open = false }, title = ResearchCopy.SORT_TITLE) {
             Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
                 (listOf<NameMetric?>(null) + options).forEach { option ->
-                    SortOption(sortLabel(option), selected = option == metric) {
+                    RadioRow(sortLabel(option), selected = option == metric) {
                         onSort(option)
                         open = false
                     }
@@ -84,8 +84,10 @@ internal fun CompareSortBar(
 
 private fun sortLabel(metric: NameMetric?): String = metric?.let(::metricLabel) ?: ResearchCopy.SORT_YOUR_ORDER
 
+/** One choice of a sheet that picks one: its radio, [label] and, when the label needs it, what it means. */
 @Composable
-private fun SortOption(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun RadioRow(label: String, selected: Boolean, caption: String? = null, onClick: () -> Unit) {
+    val p = LocalThesisPalette.current
     val source = remember { MutableInteractionSource() }
     Row(
         Modifier
@@ -98,6 +100,9 @@ private fun SortOption(label: String, selected: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(ThesisSpace.l),
     ) {
         ThesisRadio(selected = selected, onClick = null)
-        Text(label, style = ThesisType.body, color = LocalThesisPalette.current.ink)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = ThesisType.body, color = p.ink)
+            if (caption != null) Text(caption, style = ThesisType.caption, color = p.ink2)
+        }
     }
 }

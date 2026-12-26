@@ -120,14 +120,15 @@ class SessionStore(context: Context) : CodeStore {
         reportId: String,
         label: String,
         type: String,
-        referenceDate: String? = null
+        referenceDate: String? = null,
+        atMs: Long = System.currentTimeMillis()
     ) {
         prefs.edit()
             .putString(KEY_LAST_VIEWED_REPORT_ID, reportId)
             .putString(KEY_LAST_VIEWED_LABEL, label)
             .putString(KEY_LAST_VIEWED_TYPE, type)
             .putString(KEY_LAST_VIEWED_REFERENCE_DATE, referenceDate)
-            .putLong(KEY_LAST_VIEWED_TIMESTAMP, System.currentTimeMillis())
+            .putLong(KEY_LAST_VIEWED_TIMESTAMP, atMs)
             .apply()
     }
 
