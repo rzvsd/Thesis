@@ -72,7 +72,7 @@ Deno.test("no story is better than a wrong one", async () => {
 
 Deno.test("the run stops at its money limit and leaves out companies that were not asked for", async () => {
   const two = [work(), work({ ticker: "MSFT" })];
-  const poor = await writeStories(setup(two, [FACT, FACT]).d, { ...options, maxCost: 0.0015 });
+  const poor = await writeStories(setup(two, [FACT, FACT]).d, { ...options, maxCost: 0.002 });
   assertEquals([poor.stories.length, poor.stopped], [1, true]);
   const one = await writeStories(setup(two, [FACT, FACT]).d, { ...options, only: ["MSFT"] });
   assertEquals(one.stories.map((s) => s.ticker), ["MSFT"]);
@@ -106,4 +106,14 @@ Deno.test("a company that goes wrong does not stop the others", async () => {
   const { d } = setup([work(), work({ ticker: "MSFT" })], [FACT, REPORT, FACT], (b) => b.ticker === "AAPL" ? 500 : 200);
   const result = await writeStories(d, options);
   assertEquals([result.failed[0].ticker, result.stories[0].ticker], ["AAPL", "MSFT"]);
+});
+
+Deno.test("a question that would go over the money limit is not asked", async () => {
+  const { d, asked } = setup([work()], []);
+  d.ask = () => {
+    asked.push("");
+    return Promise.resolve({ text: FACT, cost: 0.2 });
+  };
+  const result = await writeStories(d, { ...options, maxCost: 0.25 });
+  assertEquals([asked.length, result.cost, result.stopped], [1, 0.2, true]);
 });

@@ -215,12 +215,14 @@ class Stop extends Error {}
 export async function writeStories(d: Deps, o: Options): Promise<Result> {
   const out: Result = { week: "", stories: [], failed: [], cost: 0, stopped: false };
   let questions = 0;
-  // The limits are looked at before every single question.
+  // The limits are looked at before every single question. The next one is expected to cost as much as the dearest so far.
+  let dearest = 0;
   const ask = async (prompt: string) => {
-    if (out.cost >= o.maxCost || questions >= MAX_QUESTIONS) throw new Stop();
+    if (out.cost >= o.maxCost || out.cost + dearest > o.maxCost || questions >= MAX_QUESTIONS) throw new Stop();
     questions += 1;
     const answer = await d.ask(prompt);
     out.cost += answer.cost;
+    dearest = Math.max(dearest, answer.cost);
     if (answer.text === null) throw new Error("the AI did not answer");
     return answer.text;
   };
