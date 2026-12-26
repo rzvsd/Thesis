@@ -124,6 +124,12 @@ test("a 2-for-1 split restated in the next 10-K: continuous EPS and shares on th
   assert.ok(!mapping.restatements.some((change) => change.field === "eps_diluted"));
 });
 
+test("two 3-for-2 splits within one fiscal year are restated as one step of 2.25", () => {
+  const mapping = mapAnnualFacts(company((_year, filingFy) => (filingFy >= 2024 ? 225 : 100)));
+  assert.deepEqual(mapping.annual.map((row) => row.shares_diluted), [225, 225, 225, 225]);
+  assert.deepEqual(mapping.splits.map((split) => [split.ratio, split.effective_fiscal_year]), [[2.25, 2024]]);
+});
+
 test("two splits compose to the latest basis and are never applied twice", () => {
   // 2-for-1 during 2022, 3-for-1 during 2024.
   const basis = (filingFy: number) => (filingFy >= 2024 ? 600 : filingFy >= 2022 ? 200 : 100);

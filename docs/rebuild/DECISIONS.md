@@ -477,7 +477,10 @@ like this" on the mock-up of the price chart. Files of the US government are fre
   - The prices are not corrected for share splits. A jump counts as a split only when the company's own reports show it
     (share count or named split). A jump that nothing explains cuts the older prices off: better a short chart than a
     wrong one.
-  - Everything is worked out again on each run, so a mistake never stays.
+  - Three-for-two splits need the closest look: a company that sells many new shares after a price jump looks the same
+    (GameStop, May 2024). The share count must jump once and by exactly half.
+  - Everything is worked out again on each run, so a mistake never stays. After a change of the rules, `RULES` in
+    `run_sec_prices.py` goes up by one and the next run loads everything again.
   - "Price against yearly profit" is a fact about the past, without "cheap" or "expensive". It is left out for foreign
     companies (one US share can stand for several) and for classes of shares with another profit per share.
   - A new Deep Dive keeps the prices of the day it is made (`month_prices`, chapter 08). The sentence that compares price
