@@ -162,6 +162,8 @@ class MainViewModel(
     private var inboxInFlight = 0
     private var historyInFlight = 0
     private var reportOpenGeneration = 0
+    /** The report the person opened and that has not loaded yet: loading it again is still their open. */
+    private var openedByPerson: String? = null
     private var searchJob: Job? = null
     private var summaryRefetchJob: Job? = null
 
@@ -1099,6 +1101,7 @@ class MainViewModel(
 
         // The entry that shows this build's progress and failure is DeepDiveRunning(buildTicker) (ShellDestinations).
         val buildTicker = ticker.trim().uppercase()
+        backInResearch(buildTicker)
         // Marked running before the request goes out, so a second tap in the same frame finds the build running.
         activeDeepDiveJobId = null
         publish(
@@ -1436,13 +1439,18 @@ class MainViewModel(
     }
 
     /**
-     * [byPerson]: the person opened it, which brings a removed company back to Research (D14) at once, so a removal
-     * while it loads still counts. False when the app loads the page on screen again by itself, such as after a restart.
+     * [byPerson]: the person opened it, which makes it recent and brings a removed company back to Research (D14). Both
+     * count from the tap, so what they remove or clear while it loads stays so. False when the app loads the page on
+     * screen again by itself, such as after a restart.
      */
     fun openHistoryReport(reportId: String, byPerson: Boolean = true) {
         val generation = ++reportOpenGeneration
+        val openedAt = System.currentTimeMillis()
         val known = reportTicker(reportId, null)
-        if (byPerson) backInResearch(known)
+        if (byPerson) {
+            openedByPerson = reportId
+            backInResearch(known)
+        }
         viewModelScope.launch {
             publish(state.copy(isOpeningReport = true, message = null, deepDiveError = null))
             val error = runAuthorizedWithRefresh {
@@ -1472,15 +1480,18 @@ class MainViewModel(
                     )
                 )
                 val tickerSafe = report.ticker ?: "unknown"
-                sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE")
-                publish(
-                    state.copy(
-                        lastViewedReport = sessionStore.getLastViewedReport(),
-                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
+                openedByPerson = null
+                if (byPerson) {
+                    sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE", atMs = openedAt)
+                    publish(
+                        state.copy(
+                            lastViewedReport = sessionStore.getLastViewedReport(),
+                            reportOpenedAtMs = sessionStore.markReportOpened(report.reportId, openedAt)
+                        )
                     )
-                )
-                // Opened from a notification before the list of Deep Dives came: only now is its company known.
-                if (byPerson && known == null) backInResearch(report.ticker)
+                    // Opened from a notification before the list of Deep Dives came: only now is its company known.
+                    if (known == null) backInResearch(report.ticker)
+                }
                 refreshConvictionForReport(report)
                 trackEvent(
                     "deep_dive_viewed",
@@ -1517,12 +1528,15 @@ class MainViewModel(
                             scenarioResult = null,
                             isRunningScenario = false,
                             message = AppMessages.REPORT_OFFLINE,
-                            deepDiveError = null,
-                            // Read offline is still an open (Research's "You read ... ago", D-09).
-                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId)
+                            deepDiveError = null
                         )
                     )
-                    if (byPerson && known == null) backInResearch(cached.ticker)
+                    openedByPerson = null
+                    if (byPerson) {
+                        // Read offline is still an open (Research's "You read ... ago", D-09).
+                        publish(state.copy(reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId, openedAt)))
+                        if (known == null) backInResearch(cached.ticker)
+                    }
                     trackEvent(
                         "cache_hit",
                         mapOf(
@@ -2411,8 +2425,7 @@ class MainViewModel(
                         publish(
                             state.copy(
                                 lastViewedReport = sessionStore.getLastViewedReport(),
-                                reportOpenedAtMs = sessionStore.markReportOpened(report.reportId),
-                                researchSettings = stored(state.researchSettings.with(report.ticker))
+                                reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
                             )
                         )
                         refreshReportHistory()
@@ -2979,7 +2992,7 @@ class MainViewModel(
             )?.trim()?.uppercase()?.ifBlank { null }
 
     override fun onEnsureReport(reportId: String) {
-        if (state.deepDiveReport?.reportId != reportId) openHistoryReport(reportId, byPerson = false)
+        if (state.deepDiveReport?.reportId != reportId) openHistoryReport(reportId, byPerson = openedByPerson == reportId)
     }
 
     override fun onEnsurePulse(date: String?) {

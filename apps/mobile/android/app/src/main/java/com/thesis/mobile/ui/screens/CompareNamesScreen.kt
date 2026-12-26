@@ -61,7 +61,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 /** From this font scale the top bar's one-line subtitle can no longer hold all the tickers. */
-private const val LARGE_FONT_SCALE = 1.3f
+internal const val LARGE_FONT_SCALE = 1.3f
 
 // ---- Screen
 

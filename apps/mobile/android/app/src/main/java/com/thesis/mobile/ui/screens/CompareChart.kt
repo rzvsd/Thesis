@@ -17,7 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.ui.charts.kit.ChartCard
 import com.thesis.mobile.ui.charts.kit.ChartSeries
@@ -233,12 +236,15 @@ internal fun CompareChart(
 @Composable
 private fun ChartPicker(options: List<NameMetric>, metric: NameMetric, onMetric: (NameMetric) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
+    val label = ResearchCopy.chartShows(metricLabel(metric))
     ThesisChip(
-        label = ResearchCopy.chartShows(metricLabel(metric)),
+        // One line: at a large font size the number alone fits, and a screen reader still says the whole.
+        label = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) metricLabel(metric) else label,
         selected = false,
         onClick = { open = true },
         leadingIcon = ThesisIcons.Small.Customize,
         role = Role.Button,
+        modifier = Modifier.semantics { contentDescription = label },
     )
     if (open) ChartPickSheet(options, metric, onMetric, onDismiss = { open = false })
 }

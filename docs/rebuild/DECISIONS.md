@@ -334,9 +334,9 @@ Before, someone who removed every company to clean up still saw them there.
 - **Where it goes:** "Opened recently", "Continue reading" and the lists that Compare, the Stress test and "What is it
   worth?" offer leave it out. Its Deep Dives stay in All Deep Dives and its notes in Notes, because a Deep Dive is
   something a person will pay for.
-- **How it comes back:** follow it again, or open one of its Deep Dives. A page that the app loads again by itself after a
-  restart does not count. The search field in Research always opens a Deep
-  Dive the person already has, also one of a removed company: it never offers to get it a second time.
+- **How it comes back:** follow it again, open one of its Deep Dives or get a new one. A page that the app loads again by
+  itself after a restart does not count. The search field in Research always opens a Deep Dive the person already has, also
+  one of a removed company: it never offers to get it a second time.
 - **"Clear"** empties "Opened recently" and lets the tools forget the companies the person does not follow. It is the way
   out for companies removed before this version.
 - **On the phone only** (`ResearchSettings.removed`, `recentClearedAtMs`): no table changed, and "delete my data" clears it.

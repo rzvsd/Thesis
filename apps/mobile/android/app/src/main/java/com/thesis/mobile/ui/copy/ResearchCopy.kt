@@ -73,7 +73,7 @@ object ResearchCopy {
     const val RECENT_CLEARED_HOW = "The ones you already have are in $HISTORY_TITLE, just below."
     const val RECENT_CLEAR = "Clear"
     /** What "Clear" does, for a screen reader. */
-    const val RECENT_CLEAR_ACTION = "Clear this list. Your Deep Dives stay in $HISTORY_TITLE."
+    const val RECENT_CLEAR_ACTION = "Clear this list, and the companies you picked in the tools. Your Deep Dives stay in $HISTORY_TITLE."
 
     /**
      * The headline over the recent list: a result, not a label. [openedThisWeek] counts Deep Dives only (Morning

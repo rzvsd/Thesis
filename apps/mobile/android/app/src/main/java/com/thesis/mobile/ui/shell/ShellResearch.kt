@@ -48,7 +48,11 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         ticker = state.selectedTicker.orEmpty(),
         recentHistory = recent,
         allHistory = state.reportHistory,
-        onClearRecent = { actions.onSetResearch(settings.cleared(System.currentTimeMillis(), state.watchlist)) },
+        onClearRecent = {
+            val now = System.currentTimeMillis()
+            // Until the list of companies is here nobody can say which ones are followed: the tools then keep theirs.
+            actions.onSetResearch(if (state.watchlistLoaded) settings.cleared(now, state.watchlist) else settings.copy(recentClearedAtMs = now))
+        },
         onTickerChange = { typed ->
             actions.onTickerChange(typed)
             actions.onSearchTickers(typed)
