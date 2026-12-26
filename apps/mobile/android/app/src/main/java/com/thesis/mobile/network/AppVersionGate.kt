@@ -8,7 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
  * the server answers [STATUS_UPDATE_REQUIRED], this version is too old for it: [updateRequired] turns true and the app
  * shows the update page (`UpdateScreen`) instead of its tabs.
  *
- * One switch for the whole process, because the server decides it for the app and not for one screen.
+ * One switch for the whole process, because the server decides it for the app and not for one screen. While the
+ * update page shows, the app asks the server again each time it comes back to the screen
+ * (`MainViewModel.onAppShown`), so a limit that was lifted lets the person in again.
  */
 object AppVersionGate {
     /** Must not start with `x-thesis-`: the front door drops those headers from visitors. */

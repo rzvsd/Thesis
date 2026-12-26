@@ -232,3 +232,72 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name: "postgres store: messages sent together cannot pass the hourly limit",
+  ignore: !url,
+  fn: async () => {
+    // Several connections, so the calls really run side by side.
+    const sql = postgres(url!, {
+      prepare: false,
+      max: 5,
+      connection: { search_path: "app, extensions, public" },
+    });
+    const store = new PostgresResearchStore(() => sql);
+    const u = `pg-test-${crypto.randomUUID()}`;
+    try {
+      await sql.unsafe(`insert into users (id, email, created_at) values ($1, $2, now())`, [
+        u,
+        `${u}@example.invalid`,
+      ]);
+      const at = new Date().toISOString();
+      const send = (i: number) =>
+        store.enqueueUserFeedbackWithin({
+          id: `${u}-m${i}`,
+          userId: u,
+          feedbackType: "app",
+          code: "message",
+          severity: "normal",
+          sourceSurface: "settings",
+          userTier: "PRO",
+          message: "The chart stays empty.",
+          metadata: { app_version: "1.0.0 (12)" },
+          triageStatus: "new",
+          routeStatus: "not_applicable",
+          createdAt: at,
+          updatedAt: at,
+        }, { since: new Date(Date.now() - 3_600_000).toISOString(), max: 5 });
+      const answers = await Promise.all(Array.from({ length: 12 }, (_, i) => send(i)));
+      assertEquals(answers.filter((a) => a !== undefined).length, 5);
+      assertEquals(answers.find((a) => a !== undefined)?.feedbackType, "app");
+      const rows = await sql.unsafe(
+        `select count(*)::int as n, min(jsonb_typeof(metadata)) as kind, min(metadata->>'app_version') as version
+           from user_feedback_queue where user_id = $1`,
+        [u],
+      );
+      assertEquals(rows[0].n, 5);
+      assertEquals(rows[0].kind, "object");
+      assertEquals(rows[0].version, "1.0.0 (12)");
+      // An older hour does not count, and another kind of feedback has its own count.
+      assert(
+        await store.enqueueUserFeedbackWithin({
+          id: `${u}-later`,
+          userId: u,
+          feedbackType: "app",
+          code: "message",
+          severity: "normal",
+          sourceSurface: "settings",
+          userTier: "PRO",
+          message: "One more.",
+          triageStatus: "new",
+          routeStatus: "not_applicable",
+          createdAt: at,
+          updatedAt: at,
+        }, { since: new Date(Date.now() + 60_000).toISOString(), max: 5 }),
+      );
+    } finally {
+      await sql.unsafe(`delete from users where id = $1`, [u]);
+      await sql.end();
+    }
+  },
+});

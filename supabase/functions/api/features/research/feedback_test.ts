@@ -172,3 +172,17 @@ Deno.test("one person can send only a few messages an hour", async () => {
   now = new Date("2026-12-26T11:00:01.000Z");
   assertEquals((await send()).status, 202);
 });
+
+Deno.test("messages sent at the same moment cannot pass the hourly limit together", async () => {
+  const d = deps();
+  const h = appFeedbackHandler(d, () => new Date("2026-12-26T10:00:00.000Z"));
+  const answers = await Promise.all(
+    Array.from(
+      { length: 12 },
+      () => call(h, { method: "POST", path: "/v1/feedback/app", body: { message: "x" } }),
+    ),
+  );
+  assertEquals(answers.filter((a) => a.status === 202).length, APP_MESSAGES_PER_HOUR);
+  assertEquals(answers.filter((a) => a.status === 429).length, 12 - APP_MESSAGES_PER_HOUR);
+  assertEquals(d.store.feedback.length, APP_MESSAGES_PER_HOUR);
+});

@@ -363,6 +363,14 @@ class ProductApiClient {
         CompanyFactsParser.parseNote(json) ?: throw ProductApiException(500, "Note response was missing expected fields.")
 
     /**
+     * Asks the server once more whether it still wants a newer app (D15). The answer itself is not used: the
+     * interceptor reads its status, and a call that worked takes the update page away. A failed call changes nothing.
+     */
+    suspend fun checkAppVersion(baseUrl: String) {
+        withContext(Dispatchers.IO) { runCatching { requestJson(baseUrl, "GET", "/health") } }
+    }
+
+    /**
      * Settings > Report a problem: sends [message] to the people who run Thesis, with the app and Android version so a
      * problem can be found. There are no accounts, so nothing else says who wrote it.
      */

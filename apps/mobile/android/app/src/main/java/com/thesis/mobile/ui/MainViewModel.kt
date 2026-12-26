@@ -54,6 +54,7 @@ import com.thesis.mobile.model.compareNamesReportId
 import com.thesis.mobile.model.searchLocal
 import com.thesis.mobile.model.snapshotDeltaSince
 import com.thesis.mobile.model.toReportSummary
+import com.thesis.mobile.network.AppVersionGate
 import com.thesis.mobile.network.ProductApiClient
 import com.thesis.mobile.network.ProductApiException
 import com.thesis.mobile.observability.MobileTelemetry
@@ -2074,6 +2075,11 @@ class MainViewModel(
 
     /** The app comes on screen, or leaves it: with Today in front, that starts or ends a visit to Today. */
     fun onAppShown() {
+        // Stopped by the update page: ask again each time the app comes back, so a limit that was lifted on the
+        // server lets the person in without closing the app first (D15).
+        if (AppVersionGate.updateRequired.value) {
+            viewModelScope.launch { client.checkAppVersion(state.apiBaseUrl) }
+        }
         deliverWaitingPurchases()
         if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.come(Instant.now()) }
     }

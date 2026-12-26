@@ -185,24 +185,13 @@ export function appFeedbackHandler({ store }: ResearchDeps, now: () => Date = ()
     if (sourceSurface.length > 100) return invalid("source_surface must be at most 100 characters.");
 
     const at = now();
-    const sent = await store.countUserFeedbackSince({
-      userId,
-      feedbackType: "app",
-      since: new Date(at.getTime() - HOUR_MS).toISOString(),
-    });
-    if (sent >= APP_MESSAGES_PER_HOUR) {
-      return json({
-        error: "rate_limited",
-        error_message: "You sent several messages in the last hour. Please try again later.",
-      }, 429);
-    }
-
     const tier = await store.getSubscriptionTier(userId);
     const nowIso = at.toISOString();
     const rid = requestId(req);
     const appVersion = shortLabel(body.app_version);
     const osVersion = shortLabel(body.os_version);
-    const queued = await store.enqueueUserFeedback({
+    // The count and the insert are one locked step in the store, so calls sent together cannot all pass.
+    const queued = await store.enqueueUserFeedbackWithin({
       id: createId(),
       userId,
       feedbackType: "app",
@@ -220,7 +209,13 @@ export function appFeedbackHandler({ store }: ResearchDeps, now: () => Date = ()
       routeStatus: "not_applicable",
       createdAt: nowIso,
       updatedAt: nowIso,
-    });
+    }, { since: new Date(at.getTime() - HOUR_MS).toISOString(), max: APP_MESSAGES_PER_HOUR });
+    if (!queued) {
+      return json({
+        error: "rate_limited",
+        error_message: "You sent several messages in the last hour. Please try again later.",
+      }, 429);
+    }
     // The words of the message stay out of the action log.
     await appendAudit(store, "feedback.app_submitted", {
       request_id: rid,

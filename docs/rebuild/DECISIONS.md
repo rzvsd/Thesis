@@ -357,10 +357,13 @@ launch check of 2026-12-26 ("Starting improving and solving where the case is").
     phones before this change send nothing and cannot be stopped this way.
   - `/internal/*` routes with the internal token are never checked.
   - The app header must not start with `x-thesis-`: the Worker drops those from visitors.
+  - The update page goes away by itself when a call works again. The app asks once (`GET /health`) each time it comes
+    back to the screen, so a limit that was set by mistake and then lifted does not keep anyone out.
 - **Report a problem.** Settings > Help and legal > "Report a problem" sends up to 2000 characters to
   `POST /v1/feedback/app`. The message lands in `app.user_feedback_queue` (`feedback_type = 'app'`) with the app and
-  Android version. Five messages an hour for one hidden ID. There are no accounts, so we cannot answer unless the
-  person writes an address in the message; the screen says so. "Delete my data" removes the messages too.
+  Android version. Five messages an hour for one hidden ID, counted and stored in one locked step so calls sent
+  together cannot pass it. There are no accounts, so we cannot answer unless the person writes an address in the
+  message; the screen says so. "Delete my data" removes the messages too.
 - **Home and help page.** `GET /` and `GET /support` say what Thesis is, link the legal pages and the delete page, and
   say how to reach us. Two optional api secrets fill them in: `SUPPORT_EMAIL` and `PLAY_STORE_URL`. Without them the
   pages point to "Report a problem" and show no store button.

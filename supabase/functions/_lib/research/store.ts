@@ -117,10 +117,12 @@ export interface ResearchStore {
   ): Promise<void>;
 
   enqueueUserFeedback(input: EnqueueFeedbackInput): Promise<UserFeedbackQueueRecord>;
-  // How many messages of one kind this person sent since a time (the limit on "Report a problem").
-  countUserFeedbackSince(
-    input: { userId: string; feedbackType: UserFeedbackQueueRecord["feedbackType"]; since: string },
-  ): Promise<number>;
+  // Stores the message unless this person already sent `max` of the same kind since `since`. One call at a time
+  // for one person, so calls that arrive together cannot all pass the count. Answers undefined when over the limit.
+  enqueueUserFeedbackWithin(
+    input: EnqueueFeedbackInput,
+    limit: { since: string; max: number },
+  ): Promise<UserFeedbackQueueRecord | undefined>;
 
   getLatestFearGreedSnapshot(): Promise<FearGreedSnapshot | undefined>;
   listFearGreedHistory(days: number): Promise<FearGreedSnapshot[]>;
@@ -144,6 +146,41 @@ export interface ResearchStore {
   ): Promise<WarRoomTimelineEventRecord[]>;
 
   appendAuditEvent(input: AuditEventInput): Promise<void>;
+}
+
+const INSERT_FEEDBACK = `insert into user_feedback_queue (
+     id, user_id, feedback_type, code, severity, source_surface, user_tier, report_id, ticker, message,
+     metadata, triage_status, route_status, triage_owner, triaged_at, created_at, updated_at
+   )
+   values (
+     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+     $11::jsonb, $12, $13, $14, $15::timestamptz,
+     $16::timestamptz, $17::timestamptz
+   )
+   returning *`;
+
+// `sql` wraps the metadata with sql.json(), so the column holds a JSON object. A JSON.stringify() text behind
+// "::jsonb" is stored by postgres.js as a JSON string, which SQL cannot look into (metadata->>'app_version').
+function feedbackParams(input: EnqueueFeedbackInput, sql: Pick<Sql, "json">): unknown[] {
+  return [
+    input.id,
+    input.userId,
+    input.feedbackType,
+    input.code,
+    input.severity,
+    input.sourceSurface,
+    input.userTier,
+    input.reportId ?? null,
+    input.ticker?.trim().toUpperCase() ?? null,
+    input.message,
+    sql.json((input.metadata ?? {}) as never),
+    input.triageStatus,
+    input.routeStatus,
+    input.triageOwner ?? null,
+    input.triagedAt ?? null,
+    input.createdAt,
+    input.updatedAt,
+  ];
 }
 
 export class PostgresResearchStore implements ResearchStore {
@@ -580,50 +617,30 @@ export class PostgresResearchStore implements ResearchStore {
   }
 
   async enqueueUserFeedback(input: EnqueueFeedbackInput): Promise<UserFeedbackQueueRecord> {
-    const rows = await this.q(
-      `insert into user_feedback_queue (
-         id, user_id, feedback_type, code, severity, source_surface, user_tier, report_id, ticker, message,
-         metadata, triage_status, route_status, triage_owner, triaged_at, created_at, updated_at
-       )
-       values (
-         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-         $11::jsonb, $12, $13, $14, $15::timestamptz,
-         $16::timestamptz, $17::timestamptz
-       )
-       returning *`,
-      [
-        input.id,
-        input.userId,
-        input.feedbackType,
-        input.code,
-        input.severity,
-        input.sourceSurface,
-        input.userTier,
-        input.reportId ?? null,
-        input.ticker?.trim().toUpperCase() ?? null,
-        input.message,
-        JSON.stringify(input.metadata ?? {}),
-        input.triageStatus,
-        input.routeStatus,
-        input.triageOwner ?? null,
-        input.triagedAt ?? null,
-        input.createdAt,
-        input.updatedAt,
-      ],
-    );
+    const rows = await this.q(INSERT_FEEDBACK, feedbackParams(input, this.sql()));
     return mapUserFeedbackQueueRecord(rows[0]);
   }
 
-  async countUserFeedbackSince(
-    input: { userId: string; feedbackType: UserFeedbackQueueRecord["feedbackType"]; since: string },
-  ): Promise<number> {
-    const rows = await this.q(
-      `select count(*)::int as n
-         from user_feedback_queue
-        where user_id = $1 and feedback_type = $2 and created_at >= $3::timestamptz`,
-      [input.userId, input.feedbackType, input.since],
-    );
-    return Number(rows[0]?.n ?? 0);
+  async enqueueUserFeedbackWithin(
+    input: EnqueueFeedbackInput,
+    limit: { since: string; max: number },
+  ): Promise<UserFeedbackQueueRecord | undefined> {
+    return await this.sql().begin(async (tx) => {
+      // Lock first, count second: a call that arrives at the same time waits here and then sees the new row.
+      // The lock is per person and kind, and ends with the transaction.
+      await tx.unsafe(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+        `feedback:${input.feedbackType}:${input.userId}`,
+      ]);
+      const sent = await tx.unsafe(
+        `select count(*)::int as n
+           from user_feedback_queue
+          where user_id = $1 and feedback_type = $2 and created_at >= $3::timestamptz`,
+        [input.userId, input.feedbackType, limit.since],
+      );
+      if (Number(sent[0]?.n ?? 0) >= limit.max) return undefined;
+      const rows = await tx.unsafe(INSERT_FEEDBACK, feedbackParams(input, tx) as never[]);
+      return mapUserFeedbackQueueRecord(rows[0] as Row);
+    }) as UserFeedbackQueueRecord | undefined;
   }
 
   async getLatestFearGreedSnapshot(): Promise<FearGreedSnapshot | undefined> {

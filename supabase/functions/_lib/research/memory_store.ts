@@ -316,15 +316,18 @@ export class MemoryResearchStore implements ResearchStore {
     return Promise.resolve(clone(record));
   }
 
-  countUserFeedbackSince(
-    input: { userId: string; feedbackType: UserFeedbackQueueRecord["feedbackType"]; since: string },
-  ): Promise<number> {
-    const since = Date.parse(input.since);
-    return Promise.resolve(
+  // Count and store in one step, with no await in between, so calls made together cannot all pass.
+  enqueueUserFeedbackWithin(
+    input: EnqueueFeedbackInput,
+    limit: { since: string; max: number },
+  ): Promise<UserFeedbackQueueRecord | undefined> {
+    const since = Date.parse(limit.since);
+    const sent =
       this.feedback.filter((f) =>
         f.userId === input.userId && f.feedbackType === input.feedbackType && Date.parse(f.createdAt) >= since
-      ).length,
-    );
+      ).length;
+    if (sent >= limit.max) return Promise.resolve(undefined);
+    return this.enqueueUserFeedback(input);
   }
 
   getLatestFearGreedSnapshot(): Promise<FearGreedSnapshot | undefined> {
