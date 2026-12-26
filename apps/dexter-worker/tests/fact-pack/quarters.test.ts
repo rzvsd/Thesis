@@ -213,6 +213,30 @@ test("a first report on four months is no quarter: the Deep Dive is about the la
   assert.equal(pack?.filings[0]?.accession, accession(4));
 });
 
+test("a report whose numbers the SEC never took up: the Deep Dive is about the newest period with numbers", async () => {
+  const sec = sampleSec(6);
+  const without = async (url: string, init?: RequestInit) => {
+    const response = await sec(url, init);
+    if (!url.includes("companyfacts")) return response;
+    const facts = (await response.json()) as CompanyFactsJson;
+    for (const concepts of Object.values(facts.facts)) {
+      for (const concept of Object.values(concepts!)) {
+        for (const [unit, list] of Object.entries(concept.units)) {
+          concept.units[unit] = list.filter((fact) => fact.accn !== accession(5));
+        }
+      }
+    }
+    return new Response(JSON.stringify(facts));
+  };
+  const on = async (day: string) => {
+    const now = () => new Date(`${day}T12:00:00Z`);
+    const pack = await buildFactPack("BOLT", { now, clientOptions: { ...FAST, fetchImpl: without } });
+    return pack?.latest_filing?.period_label;
+  };
+  // Filed on 1 August: in the first days the numbers can still come.
+  assert.deepEqual([await on("2025-08-03"), await on("2025-08-20")], ["2025-Q2", "2025-Q1"]);
+});
+
 test("quarters: a split since the yearly report moves the older quarters to the new shares", () => {
   const facts = sampleFacts(6);
   const eps = facts.facts["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]!;

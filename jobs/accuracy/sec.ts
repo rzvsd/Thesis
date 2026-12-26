@@ -25,9 +25,7 @@ class SecError extends Error {
 }
 
 export async function read(url: string): Promise<string> {
-  const path = `${CACHE}/${
-    new URL(url).pathname.slice(1).replaceAll("/", "_")
-  }`;
+  const path = `${CACHE}/${new URL(url).pathname.slice(1).replaceAll("/", "_")}`;
   try {
     return await Deno.readTextFile(path);
   } catch {
@@ -95,9 +93,7 @@ export async function newestReports(
   const quarter = all.find((f) => f.form === "10-Q");
   return {
     year,
-    quarter: quarter && (!year || quarter.reportDate > year.reportDate)
-      ? quarter
-      : undefined,
+    quarter: quarter && (!year || quarter.reportDate > year.reportDate) ? quarter : undefined,
   };
 }
 
@@ -118,9 +114,7 @@ export function pageLines(page: Page | undefined, most = 200): string[] {
   if (!page) return ["  no such page"];
   const lines = [
     `  "${page.title}" ${
-      page.columns.map((c) =>
-        `${c.end}/${c.months ?? "day"}${c.currency ?? ""}`
-      ).join(" ")
+      page.columns.map((c) => `${c.end}/${c.months ?? "day"}${c.currency ?? ""}`).join(" ")
     }`,
   ];
   for (const row of page.rows.slice(0, most)) {
@@ -141,9 +135,7 @@ export async function pagesAsRead(
   cik: number,
   accession: string,
 ): Promise<string[]> {
-  const base = `https://www.sec.gov/Archives/edgar/data/${cik}/${
-    accession.replaceAll("-", "")
-  }`;
+  const base = `https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll("-", "")}`;
   const list = pageList(await read(`${base}/FilingSummary.xml`));
   const used = new Map(statementsIn(list).map((page) => [page.file, page.on]));
   const lines: string[] = [];

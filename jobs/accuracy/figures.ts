@@ -18,9 +18,7 @@ export async function checkFigures(
   companies: Listed[],
   options: FigureOptions,
 ): Promise<boolean> {
-  const old: Kept | null = options.before
-    ? JSON.parse(await Deno.readTextFile(options.before))
-    : null;
+  const old: Kept | null = options.before ? JSON.parse(await Deno.readTextFile(options.before)) : null;
   const kept: Kept = {};
   const counts = new Map<string, number>();
   let isWhole = true;
@@ -47,9 +45,7 @@ export async function checkFigures(
           Date.parse(year.reportDate) - Date.parse(newest) > 20 * 86_400_000)
       ) {
         console.error(
-          `${ticker}: the numbers file ends ${
-            newest ?? "never"
-          }, the newest report is on ${year.reportDate}`,
+          `${ticker}: the numbers file ends ${newest ?? "never"}, the newest report is on ${year.reportDate}`,
         );
       }
       for (

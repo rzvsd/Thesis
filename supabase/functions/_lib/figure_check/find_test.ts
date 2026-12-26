@@ -87,6 +87,23 @@ Deno.test("find: profit is the company's own part", () => {
      Net income attributable to common stockholders | 100`,
   );
   assertEquals([found(partner, "net_income"), isSure(partner, "net_income")], [[100], false]);
+  const sap = income(
+    "2025-12-31/12",
+    `Profit after tax from continuing operations | 3,600
+     Attributable to owners of parent | 3,634
+     Attributable to non-controlling interests | (33)
+     Profit (loss) after tax from discontinued operations | 2,363
+     Profit after tax | 5,964
+     Attributable to owners of parent | 6,139
+     Attributable to non-controlling interests | (175)
+     Earnings per share, basic (in Euro per share) | 5.26`,
+  );
+  assertEquals(found(sap, "net_income"), [6_139]);
+  const both = income(
+    "2025-12-31/12",
+    "Net loss and comprehensive loss | (1,167)\nNet loss attributable to common stockholders, basic | (1,196)",
+  );
+  assertEquals(found(both, "net_income"), [-1_167]);
   // The words say it is a loss, so there are no brackets.
   const loss = income(
     "2025-12-31/12",

@@ -573,8 +573,9 @@ opens the same report the way the company printed it and finds the line by its w
 - **A number that differs is not shown,** and nothing is worked out from it: no margin, chart, value or sentence.
 - **When a Deep Dive is refused** (`_lib/figure_check/rule.ts`, one constant, `STRICTNESS`):
   - `main` (his pick on a card, "Main numbers must match"): sales, profit, profit per share or cash from operations
-    differs, for the period asked for, the same one a year before, or the two newest years. For a company on sale also when one of these could not be found, when the report
-    has it and we do not, or when no report could be opened.
+    differs, for the period asked for, the same one a year before, or the two newest years. For a company on sale also
+    when one of these could not be found, when the report has it and we do not, when the SEC has no numbers of that period
+    yet, or when no report could be opened.
   - `all`: any number that differs. `warn`: only when no report could be opened, for a company on sale.
   - A free Deep Dive that could not be checked is delivered, and says at the end that it was not checked.
 - **The server decides.** The runner uses the rule first, `completeJob` uses it again. A refused job fails with a plain
@@ -587,8 +588,12 @@ opens the same report the way the company printed it and finds the line by its w
   When nothing could be checked there is no "!", only that sentence. Older Deep Dives look as before.
 - **No payment is asked for** a period whose report is from before 2011, nor for a Deep Dive that the check refused the last
   time. The failed job is the memory, there is no table for it. It ends with a new report of the company, a change of
-  our rules (`FIGURES_FIXED_AT`), or a run that passes; when the SEC only did not let us open the report, after a day.
+  our rules (`FIGURES_FIXED_AT`), or a run that passes; when the SEC only did not let us open the report, or does not have
+  its numbers yet, after a day. A free Deep Dive that was delivered but not confirmed counts as refused once it costs money.
   Somebody who had paid already can try again at any time.
+- **Still open before sales start:** the first buyer of a period is also its first check. If it is refused, the payment
+  stays good but fits that period only, and there is no refund by itself. Either check before the payment, or give the
+  money back.
 - **Counted anew.** When a company sells or splits off a part, it gives its older sales again without it. Years and
   quarters say how often that happened since (`recounted_since`), and the page works out growth only between two that
   were counted the same way.

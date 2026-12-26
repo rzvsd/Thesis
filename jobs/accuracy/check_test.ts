@@ -1,9 +1,5 @@
 // The company is made up. The reader of the printed pages has its own tests in supabase/functions/_lib/figure_check.
-import {
-  assertEquals,
-  assertRejects,
-  assertStringIncludes,
-} from "jsr:@std/assert@1.0.13";
+import { assertEquals, assertRejects, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import {
   balance,
   filing,
@@ -13,13 +9,7 @@ import {
 } from "../../supabase/functions/_lib/figure_check/testdata.ts";
 import type { CheckablePack } from "../../supabase/functions/_lib/figure_check/types.ts";
 import { compare } from "./compare.ts";
-import {
-  type Built,
-  checkCompany,
-  newTally,
-  periodsFor,
-  summary,
-} from "./deep_dives.ts";
+import { type Built, checkCompany, newTally, periodsFor, summary } from "./deep_dives.ts";
 import { companiesFor, topOf } from "./list.ts";
 import type { Ours } from "./ours.ts";
 
@@ -74,9 +64,7 @@ const LIST = {
 Deno.test("accuracy: companies by name or by their place on the SEC's list, each once", async () => {
   assertEquals(topOf(LIST, 2, 3).map((one) => one.ticker), ["TWO-A", "THIRD"]);
   const names = async (...words: string[]) =>
-    (await companiesFor(words, () => Promise.resolve(LIST))).map((one) =>
-      `${one.ticker} ${one.cik}`
-    );
+    (await companiesFor(words, () => Promise.resolve(LIST))).map((one) => `${one.ticker} ${one.cik}`);
   assertEquals(await names("top:1-2"), ["BIG 10", "TWO-A 20"]);
   assertEquals(await names("AAPL", "THIRD"), ["AAPL 320193", "THIRD 30"]);
   await assertRejects(() => names("NOBODY"), Error, "NOBODY");
@@ -160,9 +148,8 @@ function pack(sales: number): CheckablePack {
 Deno.test("accuracy: a company is run as a sale would be, and the summary counts it", async () => {
   const tally = newTally();
   const read = reading(PAGES);
-  const build =
-    (sales: number) => (_: unknown, period?: string): Promise<Built> =>
-      Promise.resolve(period ? null : { pack: pack(sales), restated: [] });
+  const build = (sales: number) => (_: unknown, period?: string): Promise<Built> =>
+    Promise.resolve(period ? null : { pack: pack(sales), restated: [] });
   const good = await checkCompany(
     { ticker: "BIG", cik: 10 },
     build(1000),
@@ -204,12 +191,10 @@ Deno.test("accuracy: a company is run as a sale would be, and the summary counts
 
 Deno.test("accuracy: a report that cannot be opened is no pass", async () => {
   const tally = newTally();
-  const closed = () =>
-    Promise.reject(Object.assign(new Error("no"), { status: 403 }));
+  const closed = () => Promise.reject(Object.assign(new Error("no"), { status: 403 }));
   const lines = await checkCompany(
     { ticker: "BIG", cik: 10 },
-    (_, period) =>
-      Promise.resolve(period ? null : { pack: pack(1000), restated: [] }),
+    (_, period) => Promise.resolve(period ? null : { pack: pack(1000), restated: [] }),
     tally,
     closed,
   );

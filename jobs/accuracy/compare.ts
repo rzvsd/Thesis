@@ -1,9 +1,6 @@
 // Sets one figure of Thesis against the printed one.
 import type { Ours } from "./ours.ts";
-import {
-  findFigure,
-  type Pages,
-} from "../../supabase/functions/_lib/figure_check/find.ts";
+import { findFigure, type Pages } from "../../supabase/functions/_lib/figure_check/find.ts";
 
 export type Answer =
   | "same"
@@ -30,15 +27,11 @@ export function compare(ours: Ours, pages: Pages, currency: string): Line {
   // Half of the last printed digit, for every line that was added up.
   const isSame = (value: number, found: (typeof readings)[number]) =>
     Math.abs(value - found.value) <= found.digit * 0.5 + 1e-6;
-  const same = readings.find((one) =>
-    ours.value !== null && isSame(ours.value, one)
-  );
+  const same = readings.find((one) => ours.value !== null && isSame(ours.value, one));
   const found = same ?? readings[0];
   let answer: Answer;
   if (!found) {
-    answer = ours.value === null
-      ? "nothing to compare"
-      : "not found by the tool";
+    answer = ours.value === null ? "nothing to compare" : "not found by the tool";
   } else if (ours.value === null) answer = "we show nothing";
   else if (same) answer = "same";
   else if (!found.sure && !(found.atLeast && ours.value < found.value)) {

@@ -6,13 +6,11 @@ import { companiesFor } from "./list.ts";
 import { buildPack } from "./packs.ts";
 import { AGENT, read } from "./sec.ts";
 
-const flag = (name: string) =>
-  Deno.args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const flag = (name: string) => Deno.args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const has = (name: string) => Deno.args.includes(`--${name}`);
 const companies = await companiesFor(
   Deno.args.filter((a) => !a.startsWith("--")),
-  async () =>
-    JSON.parse(await read("https://www.sec.gov/files/company_tickers.json")),
+  async () => JSON.parse(await read("https://www.sec.gov/files/company_tickers.json")),
 );
 
 if (["figures", "pages", "facts-only"].some(has)) {
@@ -54,8 +52,7 @@ const work = async () => {
 };
 // The runner's own log lines, one for each pack, say nothing here.
 const log = console.log;
-console.log = (...words: unknown[]) =>
-  String(words[0]).startsWith('{"level"') ? undefined : log(...words);
+console.log = (...words: unknown[]) => String(words[0]).startsWith('{"level"') ? undefined : log(...words);
 await Promise.all([work(), work(), work()]);
 log(`\n${summary(tally).join("\n")}`);
 if (failed.length > 0) log(`Could not be read: ${failed.join(", ")}.`);

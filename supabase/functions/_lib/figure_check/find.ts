@@ -159,6 +159,7 @@ export const RULES: Record<string, Rule> = {
       sure(/^total (cash )?(from |provided by |used in |\(used in\) )*operating activities$/i),
       sure(/^(net )?operating cash flows?$|^net cash flows?,? operating activities$/i),
       sure(/^cash flows? from operating activities$/i),
+      sure(/^cash provided by \(used in\) operating activity, including discontinued operation(, total)?$/i),
       maybe(/^(net )?(cash|cash flows?).*(operating activities|operations)/i),
       maybe(/^net cash .*(operating|operations)/i),
       // The only line there is, where the part that was sold is counted apart.
@@ -391,7 +392,11 @@ export function findProfit(pages: Pages, period: Period): Found[] {
   const page = pages.income;
   const at = page ? columnFor(page, period) : -1;
   if (!page || at < 0 || page.unit === 0) return [];
-  const rows = page.rows.filter((row) => !row.part && !NOT_ALL.test(row.label));
+  // "Net loss and comprehensive loss" is one line where there is nothing else to add.
+  const alone = (label: string) =>
+    label.replace(/ and (total )?comprehensive (income|loss|earnings)( ?\(loss\))?$/i, "");
+  const rows = page.rows.map((row) => ({ ...row, label: alone(row.label) }))
+    .filter((row) => !row.part && !NOT_ALL.test(row.label));
   const isTotal = (row: Row) =>
     new RegExp(
       `^((consolidated|total) )*${PROFIT}( ?for the (year|period|quarter)| after tax(es)?| including.*interests?)*$`,
@@ -417,6 +422,11 @@ export function findProfit(pages: Pages, period: Period): Found[] {
   const common = own.filter((row) => ONLY_COMMON.test(row.label));
   // What is left for the common shares is never more than the company's part: then those are the words for another owner.
   const isOthers = common.some((row) => whole.some((all) => row.values[at]! > all.values[at]!));
+  if (whole.length > 0 && !isOthers && one(whole, true).length === 0) {
+    // Printed for what goes on and then for all of it: the last total is all of it (SAP, 2023).
+    const last = printed.map(isTotal).lastIndexOf(true);
+    return one(whole.filter((row) => last >= 0 && printed.indexOf(row) > last), false);
+  }
   if (whole.length > 0) return isOthers ? one(common, false) : one(whole, true);
   // The profit is often printed again further down, on top of the comprehensive income.
   const isBelow = (row: Row) =>

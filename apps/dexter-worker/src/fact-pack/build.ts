@@ -102,12 +102,24 @@ function namedLike(latest: LatestFiling, quarters: QuarterFacts[]): LatestFiling
   };
 }
 
-/** FedEx moved its fiscal year, and its first report after that is on four months. A Deep Dive has no quarter to lead
- *  with then: it is about the last full year. A report whose numbers the SEC has not taken up yet stays the newest. */
-function withoutQuarter(latest: LatestFiling, facts: CompanyFactsJson, quarters: QuarterFacts[]): boolean {
-  if (latest.form !== "10-Q" || !new FactIndex(facts).fiscalInfoForAccession(latest.accession)) return false;
+const LATE_MS = 7 * 86_400_000;
+
+/** Whether the newest report gives a Deep Dive nothing to lead with. FedEx moved its fiscal year, and its first report
+ *  after that is on four months. And the SEC takes up a report's numbers within days, but for some companies never
+ *  (Duke, the second and third quarter of 2026). */
+function hasNoNumbers(latest: LatestFiling, facts: CompanyFactsJson, quarters: QuarterFacts[], now: Date): boolean {
+  if (!new FactIndex(facts).fiscalInfoForAccession(latest.accession)) {
+    return now.getTime() - Date.parse(latest.filing_date) > LATE_MS;
+  }
   const quarter = quarters.find((entry) => entry.period_end === latest.period_end);
-  return quarter?.revenue === undefined && quarter?.net_income === undefined;
+  return latest.form === "10-Q" && quarter?.revenue === undefined && quarter?.net_income === undefined;
+}
+
+/** The newest period with numbers: a quarter after the last full year, or that year. */
+function newestWithNumbers(lastYear: AnnualFacts, quarters: QuarterFacts[]): string {
+  const quarter = quarters.filter((entry) => entry.revenue !== undefined || entry.net_income !== undefined).at(-1);
+  const isLater = quarter && quarter.fiscal_quarter !== 4 && quarter.period_end > lastYear.period_end;
+  return isLater ? quarter.label : `${lastYear.fiscal_year}-FY`;
 }
 
 /** The asked period's report as the pack's latest filing. */
@@ -181,9 +193,10 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     if (facts) quarters = mapQuarterFacts(facts, mapping, QUARTERS);
     newest = latest = latest && namedLike(latest, quarters.quarters);
     const lastYear = mapping.annual[mapping.annual.length - 1];
-    if (latest && facts && lastYear && withoutQuarter(latest, facts, quarters.quarters)) {
-      const year = findPeriod(facts, mapping, `${lastYear.fiscal_year}-FY`);
-      if (year) latest = filingOf(year, filings, match.cik);
+    const now = (deps.now ?? (() => new Date()))();
+    if (latest && facts && lastYear && hasNoNumbers(latest, facts, quarters.quarters, now)) {
+      const lead = findPeriod(facts, mapping, newestWithNumbers(lastYear, quarters.quarters));
+      if (lead) latest = filingOf(lead, filings, match.cik);
     }
   }
   if (facts) deps.onCompanyFacts?.(facts);

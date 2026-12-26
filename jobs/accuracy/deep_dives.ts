@@ -82,9 +82,7 @@ export async function checkCompany(
   for (
     const period of periodsFor(year, first.pack.latest_filing?.period_label)
   ) {
-    const built = period === first.pack.latest_filing?.period_label
-      ? first
-      : await build(company, period);
+    const built = period === first.pack.latest_filing?.period_label ? first : await build(company, period);
     if (!built || built.pack.annual.length === 0) continue;
     const name = `${company.ticker} ${period}`;
     const check = await checkPack(built.pack, {
@@ -94,9 +92,9 @@ export async function checkCompany(
     lines.push(...add(tally, name, built.pack, check));
     for (const one of problems(built.pack, check)) {
       lines.push(
-        `  ${name} ${one.status} ${one.field} ${one.period}: ours ${
-          amount(one, one.ours)
-        }, printed ${amount(one, one.printed)} ${one.label ?? one.why ?? ""}`,
+        `  ${name} ${one.status} ${one.field} ${one.period}: ours ${amount(one, one.ours)}, printed ${
+          amount(one, one.printed)
+        } ${one.label ?? one.why ?? ""}`,
       );
       if (isMain(built.pack, one)) {
         lines.push(
@@ -126,9 +124,7 @@ function add(
     priced: true,
   });
   if (!answer.ok) {
-    const why = answer.why === "not_checked"
-      ? `not_checked: ${check.why}`
-      : answer.why!;
+    const why = answer.why === "not_checked" ? `not_checked: ${check.why}` : answer.why!;
     tally.why.set(why, [...tally.why.get(why) ?? [], name]);
   }
   tally.figures.shown += check.counts.shown;
@@ -145,9 +141,7 @@ function add(
   const { checked, shown, worked_out, left_out } = check.counts;
   return [
     `${name}: ${
-      answer.ok
-        ? "delivered"
-        : `REFUSED ${answer.why} ${figuresOf(answer.figures)}`
+      answer.ok ? "delivered" : `REFUSED ${answer.why} ${figuresOf(answer.figures)}`
     }; ${checked} of ${shown} ` +
     `checked, ${worked_out} worked out, ${left_out} left out; ${check.reports.length} reports`,
   ];
@@ -157,8 +151,7 @@ const isMain = (pack: CheckablePack, one: CheckedFigure) =>
   mainPeriods(pack).includes(one.period) &&
   (MAIN_FIELDS as readonly string[]).includes(one.field);
 
-const figuresOf = (figures: CheckedFigure[]) =>
-  figures.map((one) => `${one.field} ${one.period}`).join(", ");
+const figuresOf = (figures: CheckedFigure[]) => figures.map((one) => `${one.field} ${one.period}`).join(", ");
 
 // Every figure that differs, and the main ones without an answer.
 function problems(pack: CheckablePack, check: PackCheck): CheckedFigure[] {
@@ -196,7 +189,10 @@ async function pageOf(
   const on = CASH.has(one.field) ? "cash" : "income";
   for (const report of check.reports) {
     const { pages } = await loadReport(read, pack.cik, report);
-    if (!pages[on]?.columns.some((column) => column.end === end)) continue;
+    const isYear = one.period.endsWith("FY");
+    if (
+      !pages[on]?.columns.some((column) => column.end === end && (!isYear || (column.months ?? 0) > 11))
+    ) continue;
     const page = `${on} ${report.accession}`;
     if (shown.has(page) || shown.size >= 3) return [];
     shown.add(page);
@@ -207,18 +203,12 @@ async function pageOf(
 
 export function summary(tally: Tally): string[] {
   const list = (counts: Map<string, number>) =>
-    [...counts].sort((a, b) => b[1] - a[1]).map(([name, count]) =>
-      `${name} ${count}`
-    ).join(", ") || "none";
+    [...counts].sort((a, b) => b[1] - a[1]).map(([name, count]) => `${name} ${count}`).join(", ") || "none";
   const { runs, refused, figures } = tally;
   return [
-    `Deep Dives checked: ${runs}. Delivered: ${
-      runs - refused[STRICTNESS]
-    }. Refused: ${refused[STRICTNESS]}.`,
+    `Deep Dives checked: ${runs}. Delivered: ${runs - refused[STRICTNESS]}. Refused: ${refused[STRICTNESS]}.`,
     `Refused with the rule "main": ${refused.main}, "all": ${refused.all}, "warn": ${refused.warn}.`,
-    ...[...tally.why].map(([why, names]) =>
-      `Refused, ${why}: ${names.length} (${names.join(", ")})`
-    ),
+    ...[...tally.why].map(([why, names]) => `Refused, ${why}: ${names.length} (${names.join(", ")})`),
     `Figures: ${figures.checked} of ${figures.shown} checked, ${figures.left_out} left out because they differ.`,
     `Left out: ${list(tally.different)}.`,
     `Not found on the statements: ${list(tally.open)}.`,
