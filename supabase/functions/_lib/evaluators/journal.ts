@@ -85,7 +85,7 @@ async function latestConvictionSnapshotForTicker(
   if (deps.reports.enabled) {
     const meta = input.reportId
       ? await deps.store.getReportMeta(input.reportId)
-      : (await deps.store.listDeepDiveReportsByUser(input.userId)).find((r) => r.ticker === ticker);
+      : (await deps.store.listCurrentDeepDivesByUser(input.userId)).find((r) => r.ticker === ticker);
     if (meta) {
       try {
         const artifact = await deps.reports.read(meta.artifactKey);

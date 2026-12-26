@@ -20,11 +20,11 @@ export class FakeStore implements JobsStore {
     const j = this.jobs.get(id);
     return Promise.resolve(j ? { ...j } : undefined);
   }
-  findOpenJob(userId: string, ticker: string, sinceIso = "") {
+  findOpenJob(userId: string, ticker: string, period?: string) {
     const open = [...this.jobs.values()]
       .filter((j) =>
         j.userId === userId && j.ticker === ticker && (j.status === "queued" || j.status === "running") &&
-        j.createdAt >= sinceIso
+        j.period === period
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return Promise.resolve(open[0] ? { ...open[0] } : undefined);
@@ -37,11 +37,13 @@ export class FakeStore implements JobsStore {
       ticker?: string;
       createdAt: string;
       followsJobId?: string;
+      period?: string;
     },
   ) {
     const clash = input.type === "deep_dive" && input.userId &&
       [...this.jobs.values()].some((j) =>
         j.type === "deep_dive" && j.userId === input.userId && j.ticker === input.ticker &&
+        j.period === input.period &&
         (j.status === "queued" || j.status === "running")
       );
     if (clash) return Promise.resolve(undefined);
@@ -49,11 +51,11 @@ export class FakeStore implements JobsStore {
     this.jobs.set(job.id, job);
     return Promise.resolve({ ...job });
   }
-  findOpenRunForTicker(ticker: string, excludeUserId: string) {
+  findOpenRunForTicker(ticker: string, excludeUserId: string, period?: string) {
     const open = [...this.jobs.values()]
       .filter((j) =>
         j.type === "deep_dive" && j.ticker === ticker && (j.status === "queued" || j.status === "running") &&
-        !j.followsJobId && j.userId !== excludeUserId
+        !j.followsJobId && j.userId !== excludeUserId && j.period === period
       )
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return Promise.resolve(open[0] ? { ...open[0] } : undefined);
@@ -163,7 +165,7 @@ export class FakeStore implements JobsStore {
         (r.fingerprint === input.fingerprint ||
           (!!input.anyPeriod && (r.fingerprint ?? "").startsWith(input.anyPeriod.prefix) &&
             (r.freshnessExpiresAt ?? "") > input.anyPeriod.freshAfterIso)) &&
-        (r.freshnessExpiresAt ?? "") > input.nowIso &&
+        (input.askedPeriod || (r.isCurrent && (r.freshnessExpiresAt ?? "") > input.nowIso)) &&
         [...this.jobs.values()].some((j) => j.reportId === r.id && j.status === "complete")
       ).sort((a, b) =>
         (b.freshnessExpiresAt ?? "").localeCompare(a.freshnessExpiresAt ?? "") ||
@@ -174,7 +176,8 @@ export class FakeStore implements JobsStore {
   findLatestComparableDeepDiveReport(input: { ticker: string; schemaMajor: number; sinceIso: string }) {
     const found = [...this.reports.values()]
       .filter((r) =>
-        r.ticker === input.ticker && r.schemaVersion.split(".")[0] === String(input.schemaMajor) &&
+        r.ticker === input.ticker && r.isCurrent &&
+        r.schemaVersion.split(".")[0] === String(input.schemaMajor) &&
         r.createdAt >= input.sinceIso
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -197,26 +200,33 @@ export class FakePurchases implements PurchaseStore {
     this.rows.push({ ...purchase });
     return Promise.resolve("saved" as const);
   }
-  findUnused(userId: string, ticker: string) {
-    return Promise.resolve(
-      this.rows.find((p) => p.userId === userId && p.ticker === ticker && this.unused(p))?.id,
-    );
+  findUnused(userId: string, ticker: string, period?: string, periodIsNewest = false) {
+    const mine = this.rows.filter((p) => p.userId === userId && p.ticker === ticker && this.unused(p));
+    const found = mine.find((p) => p.period === period) ??
+      (periodIsNewest ? mine.find((p) => !p.period) : undefined);
+    return Promise.resolve(found?.id);
   }
   async createPaidJob(purchaseId: string, input: Parameters<JobsStore["createJob"]>[0]) {
-    const row = this.rows.find((p) => p.id === purchaseId && p.userId === input.userId && this.unused(p));
+    const row = this.rows.find((p) =>
+      p.id === purchaseId && p.userId === input.userId && this.unused(p) &&
+      (!p.period || p.period === input.period)
+    );
     const job = row && await this.store.createJob(input);
     if (job) row.jobId = job.id;
     return job;
   }
-  findPaidJob(userId: string, ticker: string) {
+  findPaidJob(userId: string, ticker: string, period?: string) {
+    const on = (jobId?: string) =>
+      this.store.reports.get(this.store.jobs.get(jobId ?? "")?.reportId ?? "")?.fingerprint?.split("|")[2];
     const job = this.rows.filter((p) => p.userId === userId && p.ticker === ticker && p.jobId)
+      .filter((p) => p.period === period || (!p.period && on(p.jobId) === period))
       .map((p) => this.store.jobs.get(p.jobId!)).filter((j) => j?.status === "complete")
       .sort((a, b) => b!.createdAt.localeCompare(a!.createdAt))[0];
     return Promise.resolve(
       job && { job: { ...job }, fingerprint: this.store.reports.get(job.reportId ?? "")?.fingerprint },
     );
   }
-  reportOf(): Promise<string | undefined> {
+  paidBy(): Promise<{ period?: string; reportId?: string }> {
     return Promise.reject(new Error("not used here"));
   }
   restore(orderId: string, ticker: string, userId: string) {
@@ -312,6 +322,7 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
     },
     background: (p) => pending.push(p),
     newestReportFiledAt: () => Promise.resolve(undefined),
+    periodExists: () => Promise.resolve(true),
     sales: { priced: () => false, purchases: new FakePurchases(store) },
     ...overrides,
   };

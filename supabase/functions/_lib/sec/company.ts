@@ -1,12 +1,12 @@
 // Reads a company from the SEC and keeps the shared copy fresh. Filings are read again after `maxAgeMs`; the numbers
 // (a large file) only when a new or corrected annual or quarterly report is out, or once more when the copy is from
-// before the sales by quarter, the stress figures, the history or the check figures were kept.
+// before the sales by quarter, the stress figures, the histories or the check figures were kept.
 import { checkFiguresFrom } from "../checks/figures.ts";
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
 import { carriesNumbers, companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
 import type { CompanyFiling } from "./filings.ts";
-import { historyFrom } from "./history.ts";
+import { historyFrom, quarterHistoryFrom } from "./history.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { resultsDatesFrom } from "./results_dates.ts";
 import { salesQuartersFrom } from "./sales_quarters.ts";
@@ -48,7 +48,8 @@ export async function readCompany(
   const found = { kind: "found" as const, name: known.name, exchange: known.exchange };
   const nowMs = d.now().getTime();
   const complete = !cached?.keyNumbers ||
-    ((!withHistory || cached.history !== undefined) && (!withChecks || cached.checks !== undefined));
+    ((!withHistory || (cached.history !== undefined && cached.quarterHistory !== undefined)) &&
+      (!withChecks || cached.checks !== undefined));
   if (cached?.resultsDates && complete && nowMs - Date.parse(cached.filingsFetchedAt) < maxAgeMs) {
     return { ...found, row: cached, stale: false };
   }
@@ -71,6 +72,7 @@ export async function readCompany(
       ...(cached?.quarters ? { quarters: cached.quarters } : {}),
       ...(cached?.stress !== undefined ? { stress: cached.stress } : {}),
       ...(cached?.history !== undefined ? { history: cached.history } : {}),
+      ...(cached?.quarterHistory !== undefined ? { quarterHistory: cached.quarterHistory } : {}),
       ...(cached?.checks !== undefined ? { checks: cached.checks } : {}),
       resultsDates: resultsDatesFrom(submissions),
     };
@@ -84,6 +86,7 @@ export async function readCompany(
         row.quarters = numbers ? salesQuartersFrom(facts) : row.quarters ?? [];
         row.stress = numbers ? stressFactsFrom(facts, sicOf(submissions)) : row.stress ?? null;
         row.history = numbers ? historyFrom(facts) : row.history ?? null;
+        row.quarterHistory = numbers ? quarterHistoryFrom(facts) : row.quarterHistory ?? null;
         row.checks = numbers ? checkFiguresFrom(facts, row.history) : row.checks ?? null;
         row.numbersAccession = report?.accession ?? null;
         row.numbersFetchedAt = fetchedAt;
@@ -154,7 +157,7 @@ function numbersNeeded(
 ): boolean {
   if (!row.numbersFetchedAt) return true;
   const isOlderCopy = !row.quarters || row.stress === undefined || row.history === undefined ||
-    row.checks === undefined;
+    row.quarterHistory === undefined || row.checks === undefined;
   if (row.keyNumbers && isOlderCopy) return true;
   if (!report) return false;
   if (report.accession !== row.numbersAccession) return true;

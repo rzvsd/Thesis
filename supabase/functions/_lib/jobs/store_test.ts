@@ -45,7 +45,7 @@ Deno.test({
         undefined,
       );
       assertEquals(
-        (await store.findOpenJob(userId, "AAPL", new Date(Date.now() - 60_000).toISOString()))?.id,
+        (await store.findOpenJob(userId, "AAPL"))?.id,
         job.id,
       );
 

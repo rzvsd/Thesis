@@ -208,7 +208,8 @@ Deno.test("company: the quarters are kept inside the key numbers and never sent 
 Deno.test("company: a copy from before the history is read again at once, only for who asks for the history", async () => {
   const t = setup();
   await readCompany(t.deps, "AAPL", 6 * HOUR);
-  const { history, ...old } = t.rows.get("AAPL")!;
+  const { history, quarterHistory, ...old } = t.rows.get("AAPL")!;
+  assertEquals(quarterHistory, null);
   assertEquals(history?.years.map((y) => [y.fiscal_year, y.revenue, y.debt]), [[2026, 100, null]]);
   t.rows.set("AAPL", old);
   t.advance(HOUR);

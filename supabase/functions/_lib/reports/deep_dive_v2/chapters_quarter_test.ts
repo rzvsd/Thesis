@@ -1,0 +1,100 @@
+import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
+import type { FactPack, QuarterFacts } from "./fact_pack.ts";
+import { renderDeepDiveV2 } from "./render.ts";
+import { sampleApplePack, sampleReport } from "./testdata_pack.ts";
+
+const OPTS = { downloadUrl: "https://example.com" };
+const B = 1e9;
+
+function q(year: number, n: 1 | 2 | 3 | 4, sales: number, profit: number): QuarterFacts {
+  const month = n * 3;
+  const two = (v: number) => String(v).padStart(2, "0");
+  return {
+    label: `${year}-Q${n}`,
+    fiscal_year: year,
+    fiscal_quarter: n,
+    period_start: `${year}-${two(month - 2)}-01`,
+    period_end: `${year}-${two(month)}-28`,
+    filed: `${year}-${two(month)}-30`,
+    revenue: sales * B,
+    operating_income: sales * B * 0.3,
+    net_income: profit * B,
+  };
+}
+
+const QUARTERS = [
+  q(2025, 2, 100, 20),
+  q(2025, 3, 300, 60),
+  q(2025, 4, 90, 10),
+  q(2026, 1, 95, 12),
+  q(2026, 2, 110, 25),
+];
+
+function pack(label: string, more: Partial<FactPack> = {}): FactPack {
+  const base = sampleApplePack();
+  return {
+    ...base,
+    latest_filing: { ...base.latest_filing!, period_label: label },
+    quarters: QUARTERS,
+    ...more,
+  };
+}
+const text = (html: string) =>
+  html.replace(/<style>[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<[^>]+>/g, " ");
+
+Deno.test("a quarter leads the page and is set against the same quarter a year before", () => {
+  const r = renderDeepDiveV2(sampleReport(pack("2026-Q2")), OPTS);
+  assertEquals(r.problems, []);
+  assertEquals(r.chapters.slice(0, 2).map((ch) => [ch.id, ch.chip]), [["quarter", "The quarter"], [
+    "summary",
+    "Full years",
+  ]]);
+  assertEquals(r.chapters[0].verdict.lead, "Apple's sales were 10.0% higher than a year before.");
+  assertStringIncludes(r.chapters[0].cards[0].html, "Profit up 25.0% to $25.0B");
+  assertStringIncludes(text(r.html), "From here on: full years.");
+});
+
+Deno.test("a year, or a report without quarters, has no quarter chapter", () => {
+  const year = renderDeepDiveV2(sampleReport(pack("2025-FY")), OPTS);
+  assertEquals([year.chapters.length, year.chapters[0].chip], [13, "Summary"]);
+  // The quarters in the pack change nothing on a page about a year.
+  assertEquals(
+    year.html,
+    renderDeepDiveV2(sampleReport(pack("2025-FY", { quarters: undefined })), OPTS).html,
+  );
+});
+
+Deno.test("no quarter a year before: a gap, never the quarter before it", () => {
+  const r = renderDeepDiveV2(sampleReport(pack("2026-Q2", { quarters: QUARTERS.slice(1) })), OPTS);
+  assertEquals(r.chapters[0].verdict.lead, "Apple had sales of $110.0B in Q2 fiscal 2026.");
+  assertStringIncludes(r.chapters[0].story[0].body, "nothing to compare");
+});
+
+Deno.test("an older period says so on top, and no price is from after its day", () => {
+  const points = Array.from({ length: 40 }, (_, i) => {
+    const month = 2022 * 12 + i;
+    return [`${Math.floor(month / 12)}-${String(month % 12 + 1).padStart(2, "0")}-15`, 100 + i];
+  });
+  const asOf = (older: boolean) => ({ as_of: { period: "2024-FY", filed: "2024-11-01", older } });
+  const page = (older: boolean) =>
+    text(
+      renderDeepDiveV2(sampleReport(pack("2024-FY", asOf(older)), { month_prices: { points } }), OPTS).html,
+    );
+  const old = page(true);
+  assertStringIncludes(
+    old,
+    "This Deep Dive looks at 2024 the way it stood on 1 November 2024. Newer reports are out.",
+  );
+  assertStringIncludes(old, "$133.00 on 15 Oct 2024");
+  assert(!old.includes("Nov 2024 to") && !old.includes("$139.00"));
+  assert(!page(false).includes("Newer reports are out"));
+});
+
+Deno.test("a split since the yearly report puts the years on the new share basis too", () => {
+  const split = { ratio: 10, effective_fiscal_year: 2026, evidence: "restatement" as const, concept: "x" };
+  const chapters =
+    renderDeepDiveV2(sampleReport(pack("2026-Q2", { quarter_splits: [split] })), OPTS).chapters;
+  assertStringIncludes(chapters[0].story[0].body, "10-for-1 share split");
+  const eps = sampleApplePack().annual.at(-1)!.eps_diluted!;
+  assertStringIncludes(chapters[1].story.map((x) => x.body).join(" "), `to $${(eps / 10).toFixed(2)} in`);
+});

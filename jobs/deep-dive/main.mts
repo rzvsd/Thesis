@@ -73,8 +73,9 @@ try {
       const problem = config.fixtureMode
         ? undefined
         : config.aiCallsEnabled
-        ? missingAiTexts(tracked.result, aiSections)
-        : missingNumbers(tracked.result);
+        ? (req.period ? missingNumbers(tracked.result, req.period) : undefined) ??
+          missingAiTexts(tracked.result, aiSections)
+        : missingNumbers(tracked.result, req.period);
       return { report: tracked.result, usage: tracked.usage, problem, testData: config.fixtureMode };
     } catch (err) {
       usage = runUsageFromError(err);

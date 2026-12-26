@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { logError, logInfo } from "../../../_shared/log.ts";
 import { deliveryStateFor } from "../../push/delivery_state.ts";
 import type { AnalysisReport, ReportRecord } from "../types.ts";
+import { comparePeriods } from "../../reports/period.ts";
 import { periodWords, reportWords, viewWord } from "../../words.ts";
 import { nowIso } from "./helpers.ts";
 import type { EffectsDeps, EffectsStore, FilingAlertNotifier, PushTarget } from "./types.ts";
@@ -150,7 +151,11 @@ export async function dispatchFilingChangeAlerts(
   const period = report.historical_context?.latest_period?.trim().toUpperCase();
   const priorPeriod = fingerprintPeriod(prior?.fingerprint);
   // Alert only when this Deep Dive covers a newer filing than the prior one.
-  if (report.type !== "deep_dive" || !ticker || !prior || !period || !priorPeriod || period <= priorPeriod) {
+  if (
+    report.type !== "deep_dive" || !ticker || !prior || !period || !priorPeriod || period <= priorPeriod ||
+    // 2025-Q4 after 2025-FY is the same report of the company.
+    comparePeriods(period, priorPeriod) === 0
+  ) {
     return;
   }
 

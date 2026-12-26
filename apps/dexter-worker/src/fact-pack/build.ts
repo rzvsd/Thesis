@@ -2,18 +2,22 @@
 // Three requests: the ticker map, submissions and company facts. buildFactPack never throws: on any failure it
 // logs and returns null, and the Deep Dive goes on without a pack.
 import { logInfo, logWarn } from "../logging";
+import { factsUntil, filingsUntil, findPeriod, hasNewerReport, withYearsOf } from "./as-of";
 import { FactIndex, mapAnnualFacts, type AnnualMapping, type CompanyFactsJson } from "./companyfacts";
+import { mapQuarterFacts } from "./quarters";
 import { SEC_URLS, SecClient, SecHttpError, type SecClientOptions } from "./sec-client";
-import { filingsWindow, latestPeriodicFiling, recentFilings, type SubmissionsJson } from "./submissions";
+import { filingsWindow, latestPeriodicFiling, periodLabel, recentFilings, type SubmissionsJson } from "./submissions";
 import { resolveCik } from "./ticker-cik";
-import type { AnnualFacts, FactPack } from "./types";
+import type { AnnualFacts, FactPack, LatestFiling, QuarterFacts } from "./types";
 
 export interface BuildFactPackDeps {
   client?: SecClient;
   clientOptions?: SecClientOptions;
   now?: () => Date;
   jobId?: string;
-  /** Gets the SEC company facts the pack was built from (the quarters are not in the pack itself). */
+  /** "2024-FY" or "2025-Q2": the pack as it stood when that period's report was filed. Without one: the newest. */
+  period?: string;
+  /** Gets the SEC company facts the pack was built from, cut off like the pack itself. */
   onCompanyFacts?: (facts: CompanyFactsJson) => void;
 }
 
@@ -44,6 +48,9 @@ export const ANNUAL_FIELDS = [
   "total_assets"
 ] as const satisfies ReadonlyArray<keyof AnnualFacts>;
 
+/** Nine quarters: two years, and the same quarter a year before the oldest one shown. */
+const QUARTERS = 9;
+
 const EMPTY_MAPPING: AnnualMapping = {
   taxonomy: null,
   currency: "USD",
@@ -71,6 +78,19 @@ function reason(error: unknown): string {
   return error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
 }
 
+/** A quarter's own report can carry a wrong year or quarter: its place in the fiscal year names it. */
+function namedLike(latest: LatestFiling, quarters: QuarterFacts[]): LatestFiling {
+  const quarter = quarters.find((entry) => entry.period_end === latest.period_end);
+  if (!quarter || latest.fiscal_period === "FY" || quarter.fiscal_quarter === 4) return latest;
+  const fiscalPeriod = `Q${quarter.fiscal_quarter}` as const;
+  return {
+    ...latest,
+    fiscal_year: quarter.fiscal_year,
+    fiscal_period: fiscalPeriod,
+    period_label: periodLabel(quarter.fiscal_year, fiscalPeriod)
+  };
+}
+
 async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<FactPack | null> {
   const client =
     deps.client ?? new SecClient({ userAgent: process.env.SEC_USER_AGENT, ...deps.clientOptions });
@@ -80,7 +100,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     return null;
   }
 
-  const [submissions, facts] = await Promise.all([
+  const [submissions, allFacts] = await Promise.all([
     client.getJson<SubmissionsJson>(SEC_URLS.submissions(match.cik)),
     client.getJson<CompanyFactsJson>(SEC_URLS.companyFacts(match.cik)).catch((error: unknown) => {
       // A company with no XBRL filings yet (a recent IPO) has no company facts file.
@@ -89,11 +109,46 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     })
   ]);
 
+  let facts = allFacts;
+  let mapping = facts ? mapAnnualFacts(facts) : EMPTY_MAPPING;
+  let filings = recentFilings(submissions, match.cik);
+  let hasNews = true;
+  let latest: LatestFiling | null = null;
+  let asOf: FactPack["as_of"];
+  let quarters: ReturnType<typeof mapQuarterFacts> = { quarters: [], splitsSinceYear: [] };
+  if (deps.period) {
+    const asked = facts && findPeriod(facts, mapping, deps.period);
+    if (!facts || !asked) {
+      logWarn("Fact pack skipped: no report on this period", { job_id: deps.jobId, ticker, period: deps.period });
+      return null;
+    }
+    asOf = { period: asked.label, filed: asked.filed, older: hasNewerReport(filings, asked) };
+    facts = factsUntil(facts, asked.filed);
+    mapping = withYearsOf(mapAnnualFacts(facts), mapping);
+    const until = filingsUntil(filings, submissions, facts, match.cik, asked.filed);
+    filings = until.filings;
+    hasNews = until.whole;
+    const { primaryDocument: _document, ...report } = filings.find((filing) => filing.accession === asked.accession) ?? {
+      accession: asked.accession,
+      url: SEC_URLS.archive(match.cik, asked.accession)
+    };
+    void _document;
+    latest = {
+      ...report,
+      form: asked.form,
+      filing_date: asked.filed,
+      period_end: asked.period_end,
+      fiscal_year: asked.fiscal_year,
+      fiscal_period: asked.fiscal_period,
+      period_label: asked.label
+    };
+    quarters = mapQuarterFacts(facts, mapping, QUARTERS);
+  } else {
+    latest = latestPeriodicFiling(filings, facts ? new FactIndex(facts) : null, mapping.annual);
+    if (facts) quarters = mapQuarterFacts(facts, mapping, QUARTERS);
+    latest = latest && namedLike(latest, quarters.quarters);
+  }
   if (facts) deps.onCompanyFacts?.(facts);
-  const mapping = facts ? mapAnnualFacts(facts) : EMPTY_MAPPING;
-  const index = facts ? new FactIndex(facts) : null;
-  const filings = recentFilings(submissions, match.cik);
-  const latest = latestPeriodicFiling(filings, index, mapping.annual);
 
   const missing = [...ALWAYS_MISSING];
   if (!facts) missing.push("xbrl_facts");
@@ -102,6 +157,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
   if (mapping.annual.length === 0) missing.push("annual");
   if (mapping.droppedCurrencies.length > 0) missing.push("history_before_currency_change");
   if (!latest) missing.push("latest_filing");
+  if (!hasNews) missing.push("company_news");
   const lastYear = mapping.annual[mapping.annual.length - 1];
   if (lastYear) {
     for (const field of ANNUAL_FIELDS) {
@@ -144,6 +200,9 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     latest_filing: latest,
     annual: mapping.annual,
     ...(mapping.splits.length > 0 ? { splits: mapping.splits } : {}),
+    ...(asOf ? { as_of: asOf } : {}),
+    ...(quarters.quarters.length > 0 ? { quarters: quarters.quarters } : {}),
+    ...(quarters.splitsSinceYear.length > 0 ? { quarter_splits: quarters.splitsSinceYear } : {}),
     filings: filingsWindow(filings, latest),
     price_at_filing: null,
     missing,
@@ -155,6 +214,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     ticker: pack.ticker,
     cik: pack.cik,
     years: pack.annual.length,
+    quarters: pack.quarters?.length ?? 0,
     latest_period: latest?.period_label,
     restatements: mapping.restatements.length,
     splits: mapping.splits.length,

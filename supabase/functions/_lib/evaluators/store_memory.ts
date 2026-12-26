@@ -472,9 +472,9 @@ export class MemoryEvaluatorStore implements EvaluatorStore {
 
   // ---- Reports ----
 
-  listDeepDiveReportsByUser(userId: string) {
+  listCurrentDeepDivesByUser(userId: string) {
     return Promise.resolve(clone(
-      this.reports.filter((r) => r.userId === userId && r.type === "deep_dive")
+      this.reports.filter((r) => r.userId === userId && r.type === "deep_dive" && r.isCurrent !== false)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     ));
   }

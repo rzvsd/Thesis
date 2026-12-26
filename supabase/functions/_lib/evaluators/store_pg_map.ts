@@ -319,6 +319,7 @@ export function mapReportMeta(row: Row): ReportMeta {
     schemaVersion: String(row.schema_version),
     artifactKey: String(row.artifact_key),
     createdAt: isoNow(row.created_at),
+    isCurrent: row.is_current !== false,
   };
 }
 

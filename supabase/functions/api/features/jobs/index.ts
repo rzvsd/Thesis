@@ -19,10 +19,11 @@ export const feature: FeatureModule = {
       handler: async ({ req, auth }: RouteContext) => {
         const limited = await checkRateLimit(req, CREATE_JOB_RULE, "/jobs");
         if (limited) return limited;
-        const body = await readJson<{ ticker?: unknown }>(req);
+        const body = await readJson<{ ticker?: unknown; period?: unknown }>(req);
         return createDeepDiveJob(jobsDeps(), {
           userId: auth.userId!,
           ticker: body?.ticker,
+          period: body?.period,
           requestId: requestIdOf(req),
         });
       },

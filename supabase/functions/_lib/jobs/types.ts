@@ -21,6 +21,8 @@ export interface JobRecord {
   checkedAt?: string;
   // Set when this job waits on another customer's open run for the same ticker instead of starting its own.
   followsJobId?: string;
+  // "2025-FY" or "2026-Q2" when one was asked for. Undefined: the newest one.
+  period?: string;
 }
 
 // The bare body of POST /jobs and GET /jobs/:id.
@@ -29,6 +31,7 @@ export interface JobStatusResponse {
   type: JobType;
   status: JobStatus;
   ticker?: string;
+  period: string | null;
   report_id?: string;
   created_at: string;
   started_at?: string;
@@ -89,6 +92,7 @@ export interface AnalysisRequest {
   request_id: string;
   type: JobType;
   ticker?: string;
+  period?: string;
   user_id?: string;
   job_id: string;
   requested_at: string;

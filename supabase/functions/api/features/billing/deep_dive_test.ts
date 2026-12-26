@@ -20,6 +20,8 @@ const paid: PlayPurchase = {
 const preview: OfferPreview = {
   ticker: "MSFT",
   company: "Microsoft",
+  period: null,
+  fiscal_year: 2026,
   tests: { on: 1, unknown: 0 },
   currency: "USD",
   sales: 331.8e9,
@@ -58,11 +60,12 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
         const answers = { MSFT: "moved", NVDA: "moved", KO: "too_often", PEP: "busy" } as const;
         return Promise.resolve(answers[asked[1] as keyof typeof answers] ?? "not_found");
       },
-      reportOf: (_order, ticker) => Promise.resolve(ticker === "NVDA" ? "report-1" : undefined),
+      paidBy: (_order, ticker) =>
+        Promise.resolve(ticker === "NVDA" ? { period: "2025-FY", reportId: "report-1" } : {}),
     }),
-    preview: (ticker) => {
+    preview: (ticker, period) => {
       if (ticker === "DOWN") return Promise.reject(new SecError(0));
-      return Promise.resolve(ticker === "MSFT" ? preview : undefined);
+      return Promise.resolve(ticker === "MSFT" ? { ...preview, period: period ?? null } : undefined);
     },
   };
   const send = async (body: unknown = { ticker: "msft", purchase_token: "tok" }, userId = "u1") => {
@@ -73,8 +76,13 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
     const answer = await res.json();
     return [res.status, answer.error ?? answer.data.status];
   };
-  const look = async (ticker: string) => {
-    const ctx = { req: new Request("http://x/"), params: { ticker }, auth: { userId: "u1" } };
+  const look = async (ticker: string, query = "") => {
+    const ctx = {
+      req: new Request("http://x/"),
+      url: new URL(`http://x/?${query}`),
+      params: { ticker },
+      auth: { userId: "u1" },
+    };
     const res = await deepDivePurchaseRoutes(deps)[1].handler(ctx as unknown as RouteContext);
     const answer = await res.json();
     return [res.status, answer.error ?? answer.data];
@@ -195,6 +203,7 @@ Deno.test("restore: the order number moves the payment, and every other case giv
   const t = setup();
   assertEquals(await t.restore({ order_number: ` ${ORDER.toLowerCase()} `, ticker: "msft" }), [200, {
     ticker: "MSFT",
+    period: null,
     status: "paid",
   }]);
   assertEquals(t.restored, [[ORDER, "MSFT", "u2"]]);
@@ -205,6 +214,7 @@ Deno.test("restore: the order number moves the payment, and every other case giv
   // Its Deep Dive is finished: the app opens that one.
   assertEquals(await t.restore({ order_number: ORDER, ticker: "NVDA" }), [200, {
     ticker: "NVDA",
+    period: "2025-FY",
     status: "paid",
     report_id: "report-1",
   }]);
@@ -236,4 +246,30 @@ Deno.test("restore: the order number is never logged", async () => {
   }
   assertEquals(lines.some((l) => l.includes("Deep Dive payment moved")), true);
   assertEquals(lines.some((l) => l.includes("5678")), false);
+});
+
+Deno.test("purchase: the period Google was told must be the one in the request", async () => {
+  const t = setup({ ...paid, profileId: "MSFT|2025-FY" });
+  const send = (period?: unknown) => t.send({ ticker: "MSFT", period, purchase_token: "tok" });
+  assertEquals(await send("2024-FY"), [409, "purchase_mismatch"]);
+  assertEquals(await send(), [409, "purchase_mismatch"]);
+  assertEquals(await send("2025"), [422, "validation_failed"]);
+  assertEquals(t.saved.length, 0);
+  assertEquals(await send("2025-fy"), [200, "paid"]);
+  assertEquals([t.saved[0].ticker, t.saved[0].period], ["MSFT", "2025-FY"]);
+  // An app without periods.
+  const plain = setup();
+  assertEquals(await plain.send({ ticker: "MSFT", period: "2025-FY", purchase_token: "tok" }), [
+    409,
+    "purchase_mismatch",
+  ]);
+  assertEquals(await plain.send(), [200, "paid"]);
+  assertEquals(plain.saved[0].period, undefined);
+  assertEquals(await setup({ ...paid, profileId: "MSFT|soon" }).send(), [409, "purchase_mismatch"]);
+});
+
+Deno.test("offer: the period is passed on, a malformed one is 422", async () => {
+  const t = setup();
+  assertEquals(await t.look("MSFT", "period=2025-FY"), [200, { ...preview, period: "2025-FY" }]);
+  assertEquals((await t.look("MSFT", "period=2025"))[0], 422);
 });

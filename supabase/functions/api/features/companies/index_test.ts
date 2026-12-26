@@ -124,6 +124,21 @@ Deno.test("company page: says so when the SEC cannot be read; unknown company is
   assertEquals((await call("GET", "/v1/companies/:ticker", "ZZZZ")).status, 404);
 });
 
+Deno.test("periods: empty when nothing is known, 404 for an unknown company", async () => {
+  const call = setup();
+  const path = "/v1/companies/:ticker/periods";
+  const res = await call("GET", path, "aapl");
+  assertEquals([res.status, res.json.data], [200, {
+    ticker: "AAPL",
+    company: "Apple Inc.",
+    newest: null,
+    years: [],
+    quarters: [],
+    sec_unavailable: true,
+  }]);
+  assertEquals((await call("GET", path, "ZZZZ")).status, 404);
+});
+
 Deno.test("only the jobs' routes are internal, everything else needs a user", () => {
   const routes = companiesRoutes();
   assertEquals(routes.filter((r) => r.auth === "internal").map((r) => `${r.method} ${r.path}`), [

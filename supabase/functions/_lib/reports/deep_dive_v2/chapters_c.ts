@@ -121,6 +121,8 @@ export function events(c: Ctx): Chapter {
     }</div>`
     : `<div class="nodata">Not disclosed</div>`;
   const legacy = f.mode === "legacy";
+  // The SEC's list of filings no longer reaches back to the year of an older Deep Dive.
+  const noNews = !legacy && f.missing.includes("company_news");
   const lf = f.latestFiling;
   const verdict: Para = legacy
     ? {
@@ -143,10 +145,14 @@ export function events(c: Ctx): Chapter {
         periodic === 1
           ? "One periodic report"
           : `${word(periodic).replace(/^./, (x) => x.toUpperCase())} periodic reports`
-      } and ${
-        eightK.length === 1 ? "one current report (8-K)" : `${word(eightK.length)} current reports (8-K)`
       }${
-        results ? `, ${results === 1 ? "one of them" : `${word(results)} of them`} a results release` : ""
+        noNews
+          ? ". Company news (8-K) can be missing: the SEC's list no longer reaches back that far"
+          : ` and ${
+            eightK.length === 1 ? "one current report (8-K)" : `${word(eightK.length)} current reports (8-K)`
+          }${
+            results ? `, ${results === 1 ? "one of them" : `${word(results)} of them`} a results release` : ""
+          }`
       }.`,
     };
   const counts: string[] = [];
@@ -167,6 +173,8 @@ export function events(c: Ctx): Chapter {
           ? ` Other 8-K items in the year: ${
             listText(special.map((x) => `${x} (${(ITEMS[x] ?? "other").toLowerCase()})`))
           }.`
+          : noNews
+          ? ""
           : " No 8-K in the year reported a deal, a new debt issue or a change of officers."
       } The list ends at the filing date, like the rest of the report.`,
   }];
@@ -185,7 +193,9 @@ export function events(c: Ctx): Chapter {
       }
     }
     bits.push(
-      other === 0
+      noNews
+        ? "Company news from that time can be read at the SEC, under the company's name."
+        : other === 0
         ? "Every 8-K in the year was a results release or its exhibits."
         : `${
           other === 1 ? "One 8-K" : `${word(other).replace(/^./, (x) => x.toUpperCase())} 8-Ks`
@@ -484,6 +494,7 @@ const MISSING_NAMES: Record<string, string> = {
   owners: "Owners and insider trades",
   filings: "Filing list with 8-K items (comes with the fact pack)",
   price_at_filing: "Closing price on the filing date",
+  company_news: "Company news (8-K) from the year before this older period",
   history_before_currency_change:
     "Years reported only in the company's earlier currency (left out, so no series mixes two currencies)",
 };

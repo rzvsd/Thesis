@@ -1633,6 +1633,21 @@ async function resolveM2SectionContext(
   };
 }
 
+/** For a Deep Dive on an older period: what the server keeps (figures, calls, texts, prices) is of today, not of then. */
+function contextWithoutToday(): M2SectionContext {
+  return {
+    financials: [],
+    transcripts: [],
+    filingSections: [],
+    context: {
+      financial_snapshot_count: 0,
+      transcript_count: 0,
+      transcript_available: false,
+      missing_reasons: ["This Deep Dive is about an older period: only its own SEC figures are used."]
+    }
+  };
+}
+
 function normalizedTickerForFixture(ticker: string): string {
   const normalized = ticker.trim().toUpperCase();
   return normalized.length > 0 ? normalized : "MSFT";
@@ -3149,7 +3164,12 @@ export async function runAnalysisPipeline(
   };
   const factPackPromise: Promise<FactPack | null> = timeRunStep(
     "fact_pack",
-    () => runFactPackStep({ ticker: normalizedTicker, jobId: request.job_id }, config, factPackDeps),
+    () =>
+      runFactPackStep(
+        { ticker: normalizedTicker, jobId: request.job_id, ...(request.period ? { period: request.period } : {}) },
+        config,
+        factPackDeps
+      ),
     (pack) => (pack ? "ok" : "unavailable")
   );
 
@@ -3161,7 +3181,11 @@ export async function runAnalysisPipeline(
       (left, right) => (right.executionPriority ?? 0) - (left.executionPriority ?? 0)
     );
   const model = config.fixtureMode ? scenario?.model ?? "fixture-dexter-m3" : config.model;
-  const m2Context = await timeRunStep("company_context", () => resolveM2SectionContext(request, config));
+  // Without a pack nothing says whether the period is an older one, so it counts as one.
+  const isOlder = !config.fixtureMode && !!request.period && (await factPackPromise)?.as_of?.older !== false;
+  const m2Context = isOlder
+    ? contextWithoutToday()
+    : await timeRunStep("company_context", () => resolveM2SectionContext(request, config));
   const issuer = issuerForTicker(ticker);
   const toolContext: DexterEvidenceToolContext = {};
   toolContext.financialAnalysis = await runFinancialAnalysisTool(
@@ -3182,7 +3206,7 @@ export async function runAnalysisPipeline(
       maxResults: config.toolMaxResults,
       mode: "deep_dive"
     },
-    config
+    isOlder ? { ...config, recentContextToolEnabled: false } : config
   );
   const preSectionToolContextPrompt = renderToolContextForPrompt(toolContext);
 

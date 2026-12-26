@@ -12,6 +12,7 @@ import { secClient } from "../sec/client.ts";
 import { type MonthPrices, monthPricesOn, monthPriceView } from "../sec/month_prices.ts";
 import { pgMonthPriceStore } from "../sec/month_prices_pg.ts";
 import { newestReportFiledAt } from "../sec/company.ts";
+import { type CompanyPeriods, companyPeriods } from "../sec/periods.ts";
 import { pgCompanySecStore } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
@@ -72,8 +73,24 @@ export function postgresLatestClose(
   };
 }
 
-// The share prices of the day the Deep Dive is made stay in it (chapter 08). Without them, or when they cannot be read,
-// the chapter says that there are none.
+// The prices as they stood on that day: nothing later, and on the share count of then.
+export function monthPricesAt(prices: MonthPrices, day: string): MonthPrices {
+  const later = prices.splits.filter(([on]) => on > day).reduce((factor, [, ratio]) => factor * ratio, 1);
+  return {
+    points: prices.points.filter(([on]) => on <= day)
+      .map(([on, price]) => [on, Number((price * later).toFixed(2))]),
+    splits: prices.splits.filter(([on]) => on <= day),
+  };
+}
+
+// The day an older period's own report was filed; undefined for a Deep Dive on the newest one.
+function olderAsOf(report: AnalysisReport): string | undefined {
+  const asOf = (report as { fact_pack?: { as_of?: { filed?: unknown; older?: unknown } } }).fact_pack?.as_of;
+  return asOf?.older === true ? String(asOf.filed).slice(0, 10) : undefined;
+}
+
+// The share prices of the day the Deep Dive is made stay in it (chapter 08); for an older period those up to its own
+// report. Without them, or when they cannot be read, the chapter says that there are none.
 export function monthPricesAdder(
   prices: (ticker: string) => Promise<MonthPrices | undefined>,
   on: () => boolean = monthPricesOn,
@@ -81,7 +98,11 @@ export function monthPricesAdder(
   return async (report) => {
     if (report.type !== "deep_dive" || !report.ticker || "month_prices" in report || !on()) return report;
     try {
-      const found = monthPriceView(await prices(report.ticker), undefined, new Date());
+      const stored = await prices(report.ticker);
+      const day = olderAsOf(report);
+      const found = day
+        ? monthPriceView(stored && monthPricesAt(stored, day), undefined, new Date(day))
+        : monthPriceView(stored, undefined, new Date());
       return found
         ? { ...report, month_prices: { source: "SEC", points: found.points } } as AnalysisReport
         : report;
@@ -107,6 +128,23 @@ export function completionEffects(deps: EffectsDeps): CompletionEffects {
   };
 }
 
+// Undefined = not known: a free period may start, one on sale waits.
+export async function periodExists(
+  periods: (ticker: string) => Promise<CompanyPeriods | undefined>,
+  ticker: string,
+  period: string,
+): Promise<boolean | undefined> {
+  try {
+    const found = await periods(ticker);
+    if (!found) return false;
+    if ([...found.years, ...found.quarters].some((entry) => entry.period === period)) return true;
+    return found.stale ? undefined : false;
+  } catch {
+    logError("Period lookup failed", { ticker });
+    return undefined;
+  }
+}
+
 export function jobsDeps(): JobsDeps {
   const sql = db();
   const artifacts = supabaseStorageArtifacts();
@@ -129,6 +167,7 @@ export function jobsDeps(): JobsDeps {
           logError("Newest filing lookup failed", { ticker });
           return undefined;
         }),
+    periodExists: (ticker, period) => periodExists(companyPeriods, ticker, period),
     dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),
     config: {
       dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),
@@ -142,7 +181,8 @@ export function jobsDeps(): JobsDeps {
       buildTickers: parseBuildTickers(env("DEEP_DIVE_BUILD_TICKERS")),
       // Reports made before this can hold wrong or missing figures: debt (Pepsi, AT&T), the sales of banks and
       // utilities, money spent on plants (Lilly), gross margin (UnitedHealth), dividends.
-      figuresFixedAt: "2026-12-26T16:00:00Z",
+      // Those made before 2026-12-27 have no numbers by quarter.
+      figuresFixedAt: "2026-12-27T06:00:00Z",
     },
     background,
   };

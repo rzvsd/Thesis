@@ -124,10 +124,16 @@ Deno.test({
                                        rationale, prompt_version, state, source, created_at)
         values (${crypto.randomUUID()}, ${t.fresh}, ${t.ticker}, null, 'ks_1', 'x', 'thesis_state', 'x', 'v',
                 'active', 'dexter_prompt', now() - interval '90 days')`;
-      assertEquals(await t.purchases.reportOf(t.order, t.ticker, t.fresh), undefined);
+      assertEquals(await t.purchases.paidBy(t.order, t.ticker, t.fresh), {
+        period: undefined,
+        reportId: undefined,
+      });
       assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
       assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "mine");
-      assertEquals(await t.purchases.reportOf(t.order, t.ticker, t.fresh), reportId);
+      assertEquals(await t.purchases.paidBy(t.order, t.ticker, t.fresh), {
+        period: undefined,
+        reportId,
+      });
       assertEquals(await watched(), [[t.fresh, "active"]]);
       const older = await t
         .sql`select state from kill_switch_rules where user_id = ${t.fresh} and report_id is null`;

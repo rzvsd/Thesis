@@ -304,7 +304,7 @@ export async function latestConvictionSnapshotForTicker(
   const monitorSnapshot = snapshots.find((entry) => entry.ticker === ticker);
   const candidateReports = input.reportId
     ? [await store.getReportById(input.reportId)]
-    : (await store.listReportsByUser(input.userId))
+    : (await store.listCurrentReportsByUser(input.userId))
       .filter((report) => report.type === "deep_dive" && report.ticker === ticker)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   const reportMetadata = candidateReports.find(Boolean);

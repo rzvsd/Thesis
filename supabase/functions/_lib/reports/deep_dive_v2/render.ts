@@ -16,17 +16,27 @@ import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { action, countries, links } from "./chapters_later.ts";
 import { sharePrice } from "./chapters_price.ts";
+import {
+  quarter,
+  quarterFigures,
+  quarterName,
+  quarterThesis,
+  type QuarterView,
+  quarterView,
+} from "./chapters_quarter.ts";
 import { financials } from "./chapters_fin.ts";
 import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
 import {
   type Card,
   type Chapter,
+  chg,
   type Ctx,
   dateText,
   fyT,
   isNum,
   last,
+  longDateText,
   m,
   monthOf,
   p,
@@ -105,10 +115,20 @@ export function buildContext(report: unknown): Ctx {
   };
 }
 
-/** The 13 chapters in SPEC order. */
+/** The 13 chapters in SPEC order, after "The quarter" when the Deep Dive is about one. */
 export function buildChapters(c: Ctx): Chapter[] {
+  const q = quarterView(c.f);
+  const years = summary(c);
+  if (q) {
+    years.chip = "Full years";
+    years.h2 = "The full years in one minute";
+    years.intro = `<p class="callout"><b>From here on: full years.</b> ${
+      esc(`The newest one is ${c.L}, to ${dateText(c.d.latest.period_end)}.`)
+    }</p>`;
+  }
   return [
-    summary(c),
+    ...(q ? [quarter(c, q)] : []),
+    years,
     business(c),
     countries(c),
     links(c),
@@ -201,7 +221,8 @@ function chapterHtml(ch: Chapter, index: number, nums: Map<string, number>, prob
 export function filingEyebrow(f: ReportFacts, c: Ctx): string {
   const lf = f.latestFiling;
   if (lf && lf.fiscalYear) {
-    const q = lf.fiscalPeriod && lf.fiscalPeriod !== "FY" ? `${lf.fiscalPeriod} ` : "";
+    const asked = /-(Q[1-4])$/.exec(lf.label ?? "")?.[1];
+    const q = asked ? `${asked} ` : lf.fiscalPeriod && lf.fiscalPeriod !== "FY" ? `${lf.fiscalPeriod} ` : "";
     return `From the ${lf.form} for ${q}fiscal ${lf.fiscalYear}`;
   }
   return c.d.years.length ? `From the annual reports to ${c.L}` : "From SEC filings";
@@ -229,6 +250,46 @@ function noChange(c: Ctx, series: Array<number | null>, show: (v: number) => str
   return isNum(last(series))
     ? `Not disclosed for ${fyT(d.prior.fiscal_year)}`
     : "Not disclosed for either year";
+}
+
+/** The header figures of a Deep Dive on a quarter, each against the same quarter a year before. */
+function quarterKpis(q: QuarterView): string {
+  const now = quarterFigures(q.now), before = quarterFigures(q.before);
+  const was = (v: number | null, show: (v: number) => string) =>
+    isNum(v) ? `${show(v)} a year before` : "Year before not disclosed";
+  const money = (label: string, a: number | null, b: number | null, show = m) => {
+    const grown = isNum(a) && a > 0 ? chg(b, a) : null;
+    return kpi(
+      label,
+      esc(show(a)),
+      isNum(grown) ? `${fmt(grown, "pct", { sign: true })} in a year` : was(b, show),
+      dirCls(grown ?? (isNum(a) && isNum(b) ? a - b : null)),
+    );
+  };
+  const margin = isNum(now.opMargin) && isNum(before.opMargin) ? now.opMargin - before.opMargin : null;
+  const net = now.netCash;
+  return `<div class="kpis">${
+    [
+      money(`Sales, ${quarterName(q.now)}`, now.sales, before.sales),
+      kpi(
+        "Operating margin",
+        esc(p(now.opMargin)),
+        isNum(margin) ? `${fmt(margin, "pp")} in a year` : was(before.opMargin, (v) => p(v)),
+        dirCls(margin),
+      ),
+      money("Profit", now.profit, before.profit),
+      money("Profit per share", now.eps, before.eps, usd),
+      money("Free cash flow", now.fcf, before.fcf),
+      kpi(
+        isNum(net) && net < 0 ? "Net debt" : "Net cash",
+        esc(m(isNum(net) ? Math.abs(net) : null)),
+        isNum(before.netCash)
+          ? `${before.netCash < 0 ? "net debt" : "net cash"} ${m(Math.abs(before.netCash))} a year before`
+          : was(null, m),
+        "n",
+      ),
+    ].join("")
+  }</div>`;
 }
 
 function kpis(c: Ctx): string {
@@ -325,8 +386,27 @@ function offBox(c: Ctx): string {
     `<div class="small-note">${esc(priceOffNote(c))}</div></div>`;
 }
 
+/** "2024", "Q2 2024". */
+function periodText(period: string): string {
+  const [year, part] = period.split("-");
+  return part === "FY" ? year : `${part} ${year}`;
+}
+
+/** Over everything else on a Deep Dive on an older period. */
+function olderNote(f: ReportFacts): string {
+  if (!f.asOf?.older) return "";
+  return `<p class="older" role="note">${
+    esc(
+      `This Deep Dive looks at ${periodText(f.asOf.period)} the way it stood on ${
+        longDateText(f.asOf.filed)
+      }. Newer reports are out.`,
+    )
+  }</p>`;
+}
+
 function hero(c: Ctx): string {
   const { f } = c;
+  const q = quarterView(f);
   const meta = [
     `<b>${esc(f.ticker || "n/a")}</b>`,
     f.exchange ? esc(f.exchange) : "",
@@ -349,16 +429,20 @@ function hero(c: Ctx): string {
     ? `Opens at the ${
       usd(c.price)
     } close on ${c.priceDate}. Type another price and the range, the ratios and the growth the price assumes update. Nothing you type is stored.`
+    : f.asOf?.older
+    ? `The figures are from ${
+      longDateText(f.asOf.filed)
+    }, so type a share price of that time, not today's. The range, the ratios and the growth the price assumes then update. Nothing you type is stored.`
     : "No closing price at the filing date is stored yet. Type the price you see at your broker and the range, the ratios and the growth the price assumes update. Nothing you type is stored.";
   const value = has ? (c.price as number).toFixed(2) : "";
-  const head = `<header class="hero"><div class="wrap"><div><div class="eyebrow">Deep Dive · ${
+  const head = `<header class="hero"><div class="wrap">${olderNote(f)}<div><div class="eyebrow">Deep Dive · ${
     esc(filingEyebrow(f, c))
   }</div><h1>${
     esc(f.name)
   }</h1><div class="meta">${meta}</div></div><div class="stance">${pills}</div><p class="thesis">${
-    esc(heroThesis(c))
+    esc(q ? quarterThesis(c, q) : heroThesis(c))
   }</p>`;
-  const tail = kpis(c) +
+  const tail = (q ? quarterKpis(q) : kpis(c)) +
     `<div class="readmode" role="group" aria-label="Reading mode"><span>Read as</span><button type="button" data-dd-mode="story" aria-pressed="true">Full story</button><button type="button" data-dd-mode="charts" aria-pressed="false">Charts only</button></div>` +
     `</div></header>`;
   if (c.priceOff) return head + offBox(c) + tail;

@@ -268,6 +268,7 @@ export function postgresEffectsStore(sql: Sql): EffectsStore {
           from reports r
          where r.type = 'deep_dive'
            and r.ticker = ${input.ticker}
+           and r.is_current
            and split_part(r.schema_version, '.', 1) = ${String(input.schemaMajor)}
            and r.created_at >= ${input.sinceIso}::timestamptz
            and exists (

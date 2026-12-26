@@ -28,6 +28,8 @@ export interface SubmissionsJson {
       items?: string[];
       primaryDocument?: string[];
     };
+    /** Older pages, not read. */
+    files?: unknown[];
   };
 }
 

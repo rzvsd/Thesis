@@ -99,6 +99,7 @@ button,input{font:inherit;color:inherit}
 .hero h1{font:500 clamp(32px,6vw,46px)/1.02 var(--f-display);margin:6px 0 8px;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
 .hero .meta{color:var(--hero-ink-2);font-size:13.5px}
 .hero .meta b{color:var(--hero-ink);font-weight:600}
+.older{margin:0;padding:10px 14px;border-radius:10px;border:1px solid var(--hero-accent);font-size:14.5px;font-weight:600}
 .stance{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--hero-chip);border:1px solid var(--hero-line);color:var(--hero-ink)}
 .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--hero-accent)}

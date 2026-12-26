@@ -529,6 +529,8 @@ export interface ReportMeta {
   schemaVersion: string;
   artifactKey: string;
   createdAt: string;
+  // False: a Deep Dive on an older period.
+  isCurrent?: boolean;
 }
 
 // The parts of AnalysisReport the evaluators read.

@@ -22,6 +22,10 @@
     "ticker": {
       "type": "string"
     },
+    "period": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(FY|Q[1-4])$"
+    },
     "user_id": {
       "type": "string"
     },

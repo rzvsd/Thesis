@@ -10,10 +10,14 @@ import { plainName } from "../today/company_words.ts";
 export interface OfferPreview {
   ticker: string;
   company: string;
+  // What was asked for, or null. For a quarter the numbers are still those of a full year: the newest one the company
+  // had reported by then. fiscal_year says which.
+  period: string | null;
+  fiscal_year: number;
   // Of the four tests: how many fail, and how many the filings hold no numbers for.
   tests: { on: number; unknown: number };
   currency: string;
-  // Newest full year. A number the company did not report is null.
+  // That full year. A number the company did not report is null.
   sales: number | null;
   // Net profit out of every 100 of sales.
   profit_per_100: number | null;
@@ -27,15 +31,46 @@ export interface OfferPreviewDeps {
 }
 
 // undefined: nothing to say about this company. Throws SecError when the SEC cannot be read.
-export async function offerPreview(d: OfferPreviewDeps, ticker: string): Promise<OfferPreview | undefined> {
+export async function offerPreview(
+  d: OfferPreviewDeps,
+  ticker: string,
+  period?: string,
+): Promise<OfferPreview | undefined> {
   const known = await d.company(ticker);
   const cik = cik10(known?.cik);
   if (!known || !cik) return undefined;
   const facts = await d.sec.companyFacts(cik);
-  return facts ? previewOf(ticker, known.name, facts as CompanyFactsJson) : undefined;
+  return facts ? previewOf(ticker, known.name, facts as CompanyFactsJson, period) : undefined;
 }
 
-export function previewOf(ticker: string, name: string, facts: CompanyFactsJson): OfferPreview | undefined {
+// The company's numbers as they stood when it reported that year, as in the Deep Dive itself (DECISIONS D19).
+function factsAt(facts: CompanyFactsJson, period: string): CompanyFactsJson | undefined {
+  const [year, part] = period.split("-");
+  const fiscalYear = Number(year) - (part === "FY" || part === "Q4" ? 0 : 1);
+  const { annual } = mapAnnualFacts(facts);
+  const row = annual.find((r) => r.fiscal_year === fiscalYear);
+  if (row && row === annual.at(-1)) return facts;
+  const day = row?.filing_date;
+  if (!day) return undefined;
+  const cut = structuredClone(facts);
+  for (const concepts of Object.values(cut.facts ?? {})) {
+    for (const concept of Object.values(concepts ?? {})) {
+      for (const [unit, list] of Object.entries(concept.units ?? {})) {
+        concept.units![unit] = list.filter((fact) => fact.filed <= day);
+      }
+    }
+  }
+  return cut;
+}
+
+export function previewOf(
+  ticker: string,
+  name: string,
+  all: CompanyFactsJson,
+  period?: string,
+): OfferPreview | undefined {
+  const facts = period ? factsAt(all, period) : all;
+  if (!facts) return undefined;
   const { annual, currency, splits } = mapAnnualFacts(facts);
   const d = derive(annual, splits);
   const newest = d.years.length - 1;
@@ -48,6 +83,8 @@ export function previewOf(ticker: string, name: string, facts: CompanyFactsJson)
   return {
     ticker,
     company: plainName(ticker, name),
+    period: period ?? null,
+    fiscal_year: d.years[newest],
     tests: { on: counts.bad, unknown: counts.none },
     currency,
     sales,
