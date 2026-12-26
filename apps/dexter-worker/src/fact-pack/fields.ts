@@ -95,11 +95,19 @@ function aboveBankSales(value: number, name: string, beside: Beside): number {
   return Math.abs(above) > value * 0.0005 && Math.abs(rest) < Math.abs(above) * 0.1 ? above : 0;
 }
 
-const OTHERS_PROFIT = "NetIncomeLossAttributableToNoncontrollingInterest";
+export const OTHERS_PROFIT = "NetIncomeLossAttributableToNoncontrollingInterest";
 const COMMON_PROFIT = "NetIncomeLossAvailableToCommonStockholdersBasic";
-/** Estée Lauder gives a zero under the first name, and the part under the second. */
-export const othersIn = (beside: Beside): number | undefined =>
-  beside(OTHERS_PROFIT) || (beside("NetIncomeLossAttributableToRedeemableNoncontrollingInterest") ?? beside(OTHERS_PROFIT));
+/** The part of others under each of its names, and two of them together: Estée Lauder gives a zero under the first name
+ *  and 19 under the second, Venture Global one amount under the second and one under the third. */
+function othersIn(beside: Beside): number[] {
+  const [all, redeemable, rest] = [
+    OTHERS_PROFIT,
+    "NetIncomeLossAttributableToRedeemableNoncontrollingInterest",
+    "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest"
+  ].map((name) => beside(name));
+  const together = [all, rest].flatMap((one) => (one !== undefined && redeemable !== undefined ? [one + redeemable] : []));
+  return [all, redeemable, rest].flatMap((one) => one ?? []).concat(together);
+}
 
 /** Some companies name only the profit with the part of other owners in it (Tenet: 2,367 where 1,407 is its own), and
  *  their own profit under the name for common shares. That name also takes off preferred dividends, so it counts only
@@ -110,8 +118,7 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
   // Booking gives its net income only under this name: the profit before tax less the tax is all of it.
   const taxed = (beside(PRETAX) ?? NaN) - (beside("IncomeTaxExpenseBenefit") ?? NaN);
   if (all === undefined && near(taxed, value)) return true;
-  const others = othersIn(beside);
-  return all !== undefined && others !== undefined && near(all - others, value);
+  return all !== undefined && othersIn(beside).some((others) => near(all - others, value));
 }
 
 /** PNC names only all of the profit and the part of the others in it. Mastercard gives a part too, but its profit under
@@ -119,7 +126,7 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
  *  own part, or below both where preferred dividends are paid. */
 export function partOfOthers(all: number, name: string, beside: Beside): number {
   if (name !== "ProfitLoss") return 0;
-  const others = othersIn(beside) ?? 0;
+  const others = beside(OTHERS_PROFIT) ?? 0;
   const shares = sharesOf(beside) ?? NaN;
   const earned = (beside("EarningsPerShareDiluted") ?? NaN) * shares;
   const own = all - others;

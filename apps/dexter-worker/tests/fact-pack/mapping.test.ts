@@ -655,6 +655,9 @@ test("net income is the company's own part, also when only the name for common s
   // Estée Lauder, 2024: a zero under the usual name for the part of the others.
   const redeemable = "NetIncomeLossAttributableToRedeemableNoncontrollingInterest";
   assert.equal(profit({ ProfitLoss: 409, [others]: 0, [redeemable]: 19, [common]: 390 }), 390 * M);
+  // Two parts under two names (APA, 2021).
+  const rest = "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest";
+  assert.equal(profit({ ProfitLoss: 1313, [redeemable]: 162, [rest]: 178, [common]: 973 }), 973 * M);
   // PNC, 2024: the part of the others is taken off. Mastercard, 2020: its profit is already without it, as 6.37 a share
   // for 1,006 million shares tells.
   const perShare = (eps: number, shares: number) => ({

@@ -220,6 +220,14 @@ Deno.test("check: a figure given anew by a later report is held against that rep
       restated: [{ ...restated[0]!, field: "net_income" }],
     });
     assertEquals([statusOf(old, "2025-FY", "revenue"), old.reports[0]!.form], ["not_found", "10-K/A"]);
+    // We show none, and an older report has it: that is still a gap.
+    const gap = pack({ y2025: { net_income: 98 * M } });
+    delete (gap.annual[1] as { revenue?: number }).revenue;
+    const none = await checkPack(gap, {
+      read: reading({ ...FILES, ...open }),
+      restated: [{ ...restated[0]!, field: "net_income" }],
+    });
+    assertEquals(statusOf(none, "2025-FY", "revenue"), "missing");
   }
   // That report cannot be opened: the figure stays open, it is not called wrong.
   const closed = await checkPack(corrected, { read: reading(FILES), restated });

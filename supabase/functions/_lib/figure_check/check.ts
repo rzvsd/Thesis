@@ -240,8 +240,8 @@ function answerFor(pack: CheckablePack, asked: Asked, reports: Report[]): Answer
   const direct = read.map(({ found }) => found);
   const ours = valueOf(row, field);
   if (ours === undefined) {
-    const printed = direct[0]?.[0];
-    return printed?.sure && !printed.workedOut ? { status: "missing", printed } : { status: "not_found" };
+    const printed = direct.flat().find((one) => one.sure && !one.workedOut);
+    return printed ? { status: "missing", printed } : { status: "not_found" };
   }
   // A later report can give the same amount in millions that was printed in thousands before.
   const coarsest = Math.max(

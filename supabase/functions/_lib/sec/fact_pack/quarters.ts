@@ -33,7 +33,7 @@ import {
   g,
   near,
   OTHER_PLANT_FIELD,
-  othersIn,
+  OTHERS_PROFIT,
   sharesOf,
   US_GAAP_FIELDS,
   wholeCosts,
@@ -219,7 +219,8 @@ class QuarterReader {
     const key = `${concept}|${unit}`;
     let list = this.cache.get(key);
     if (!list) {
-      list = this.index.annualFacts(concept, unit).filter((fact) => fact.start).sort(byFiled);
+      const all = this.index.annualFacts(concept, unit).filter((fact) => fact.start).sort(byFiled);
+      list = unit === this.currency ? withoutMisdated(all) : all;
       this.cache.set(key, list);
     }
     return list;
@@ -233,13 +234,10 @@ class QuarterReader {
         out.push({ value, accn: fact.accn, filed: fact.filed });
       }
     };
-    // L3Harris gives the whole year under the dates of its last quarter.
-    const isYear = (fact: XbrlFact) =>
-      quarter.fiscal_quarter === 4 && fact.val !== 0 &&
-      this.longer(concept, quarter).some((year) => year.accn === fact.accn && year.val === fact.val);
     for (const fact of [...this.facts(concept)].reverse()) {
-      if (fact.end !== quarter.period_end || !isQuarterFact(fact) || !isStart(quarter, fact.start!)) continue;
-      if (!isYear(fact)) add(fact, fact.val);
+      if (fact.end === quarter.period_end && isQuarterFact(fact) && isStart(quarter, fact.start!)) {
+        add(fact, fact.val);
+      }
     }
     const direct = out.length;
     for (const whole of this.longer(concept, quarter)) {
@@ -282,8 +280,6 @@ class QuarterReader {
     return this.facts(concept)
       .filter((fact) => fact.end === period_end && days(fact.start!, fact.end) > 122)
       .filter((fact) => days(fact.start!, fact.end) <= 380)
-      // A year is the yearly report's to give: Comfort Systems' next one has a quarter under its dates.
-      .filter((fact) => days(fact.start!, fact.end) < 340 || fact.form.startsWith("10-K"))
       .sort((a, b) => days(b.start!, b.end) - days(a.start!, a.end) || byFiled(b, a));
   }
 
@@ -356,6 +352,18 @@ class QuarterReader {
   }
 }
 
+/** Two slips in reports: a quarterly one gives a quarter under the dates of a year (Comfort Systems, 2026), and a yearly
+ *  one its year a second time under the dates of the last quarter (Tractor Supply, 2025). */
+function withoutMisdated(facts: XbrlFact[]): XbrlFact[] {
+  const isYear = (fact: XbrlFact) => days(fact.start!, fact.end) > 340;
+  const years = new Set(facts.filter(isYear).map((fact) => `${fact.accn} ${fact.end} ${fact.val}`));
+  return facts.filter((fact) =>
+    isYear(fact)
+      ? fact.form.startsWith("10-K")
+      : fact.val === 0 || !isQuarterFact(fact) || !years.has(`${fact.accn} ${fact.end} ${fact.val}`)
+  );
+}
+
 type Read = (quarter: FiscalQuarter) => Value[];
 interface Reading {
   read: Read;
@@ -377,7 +385,7 @@ function readerOf(
     const year = reader.facts(concept).filter((fact) => days(fact.start!, fact.end) > 340).pop();
     const beside = year && reader.index.beside(year, reader.currency);
     // No part of others in that year: they can have come since (Medline, listed in 2025).
-    return !beside || othersIn(beside) === undefined || !!spec.less?.(year.val, name, beside);
+    return !beside || beside(OTHERS_PROFIT) === undefined || !!spec.less?.(year.val, name, beside);
   };
   const values = (concept: string, quarter: FiscalQuarter): Value[] => {
     const found = reader.views(concept, quarter);
