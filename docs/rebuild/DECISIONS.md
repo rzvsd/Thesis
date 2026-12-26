@@ -514,8 +514,8 @@ is the one place where the AI runs before the app is live; Deep Dives themselves
   company has no story that week.
 - **What can still slip through:** a wrong claim without a number that the editor misses. So each page says that an AI
   wrote it and links the report.
-- **When:** Sundays at 07:00 UTC, started by the morning timer (`_lib/jobs/timer.ts`). The owner said yes on 2026-12-26, after a
-  first test of 9 stories for $0.0077.
+- **When:** Sundays at 07:00 UTC, started by the morning timer (`_lib/jobs/timer.ts`). The owner said yes on 2026-12-26, after
+  two tests of 9 stories, each for less than one US cent.
 - **No news.** Companies give new numbers every three months. In between a story tells something not told yet. A fact comes
   back after half a year at the earliest, and only when nothing else is left.
 - **Money:** the run stops at `STORIES_MAX_USD` ($0.25; an answer without a price counts as half a cent), and needs `DEXTER_ALLOW_PAID_MODELS=true`.

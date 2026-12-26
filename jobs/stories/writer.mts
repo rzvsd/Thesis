@@ -92,6 +92,13 @@ const EXAMPLE = [
   "taxes are paid. Three years before, only 11 cents were left from the same dollar.\"",
 ].join("\n");
 
+// The stories are swiped one after another. In the first tests nearly every headline was a question.
+export const OPENINGS = [
+  "This time the headline is a question.",
+  "This time the headline is a statement with a contrast or a surprise in it, not a question.",
+  "This time the headline is a statement that paints a small picture from daily life, not a question.",
+];
+
 function toldBefore(told: string[]): string[] {
   return told.length > 0
     ? [`These stories were already told. Tell something else, with another opening:\n${told.map((t) => `- ${t}`).join("\n")}`]
@@ -101,12 +108,13 @@ function toldBefore(told: string[]): string[] {
 const again = (problem: string | null) =>
   problem ? [`Your last answer was refused: ${problem} Write it again and fix that.`] : [];
 
-export function factPrompt(work: Work, problem: string | null): string {
+export function factPrompt(work: Work, problem: string | null, turn = 0): string {
   return [
     `Write one very short story about ${work.name} for a phone screen. A person reads it in ten seconds.`,
     `What it should bring across: ${work.fact!.angle}`,
     `Rules:\n${RULES.join("\n")}`,
     EXAMPLE,
+    OPENINGS[turn % OPENINGS.length],
     ...toldBefore(work.told),
     ...again(problem),
     'Answer with JSON only: {"headline": "...", "text": "..."}',
@@ -114,7 +122,7 @@ export function factPrompt(work: Work, problem: string | null): string {
   ].join("\n\n");
 }
 
-export function reportPrompt(work: Work, source: string, problem: string | null): string {
+export function reportPrompt(work: Work, source: string, problem: string | null, turn = 0): string {
   return [
     `Below is what the management of ${work.name} says in its newest report. Find ONE concrete thing in it that a person ` +
     "who likes the company would find interesting and would not know: a product, a country, a cost, a plan. " +
@@ -122,6 +130,7 @@ export function reportPrompt(work: Work, source: string, problem: string | null)
     `Rules:\n${RULES.join("\n")}`,
     "- It is the company's own view, so say so when it is an opinion.",
     EXAMPLE,
+    OPENINGS[turn % OPENINGS.length],
     ...toldBefore(work.told),
     ...again(problem),
     'Answer with JSON only: {"headline": "...", "text": "...", "figure": "...", "quote": "..."}\n' +
@@ -253,7 +262,7 @@ export async function writeStories(d: Deps, o: Options): Promise<Result> {
       let story: Told | null = null;
       for (const kind of work.first === "fact" ? ["fact", "report"] as const : ["report", "fact"] as const) {
         try {
-          story = await writeOne(d, o, work, kind, data.week, ask, reasons);
+          story = await writeOne(d, o, work, kind, data.week, ask, reasons, out.stories.length + out.failed.length + work.told.length);
         } catch (error) {
           if (error instanceof Stop) {
             out.stopped = true;
@@ -286,6 +295,7 @@ async function writeOne(
   week: string,
   ask: (prompt: string) => Promise<string>,
   reasons: string[],
+  turn: number,
 ): Promise<Told | null> {
   let source = work.fact?.facts ?? "";
   if (kind === "fact") {
@@ -329,7 +339,7 @@ async function writeOne(
 
   let problem: string | null = null;
   for (let tries = 1; tries <= TRIES; tries++) {
-    const draft = parseDraft(await ask(kind === "fact" ? factPrompt(work, problem) : reportPrompt(work, source, problem)));
+    const draft = parseDraft(await ask(kind === "fact" ? factPrompt(work, problem, turn) : reportPrompt(work, source, problem, turn)));
     problem = draft ? await check(draft) : "It was not the JSON that was asked for.";
     if (draft && !problem) {
       const { saved, problem: late } = await save(draft, o.dryRun);
