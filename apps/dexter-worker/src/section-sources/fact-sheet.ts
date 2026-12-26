@@ -2,6 +2,7 @@
 // A section without a source gets no text: the AI is never asked to write from memory.
 import type { CompanyFactsJson } from "../fact-pack/companyfacts";
 import type { AnnualFacts, FactPack } from "../fact-pack/types";
+import { keepPackFigures } from "./checked";
 import type { FilingText } from "./filing-text";
 import {
   readBalances,
@@ -238,6 +239,10 @@ export function buildSectionSources({ pack, companyFacts, filingText }: SourceIn
   const annual = pack.annual.map((year) => (wholeRevenue ? year : { ...year, revenue: undefined, gross_profit: undefined }));
   const quarters = companyFacts && withoutRevenue(readQuarters(companyFacts, currency), wholeRevenue);
   const balances = companyFacts && readBalances(companyFacts, currency, annual.map((year) => year.period_end));
+  for (const quarter of [quarters?.latest, quarters?.previous, quarters?.yearAgo]) {
+    if (quarter) keepPackFigures(pack, quarter.end, quarter.values);
+  }
+  for (const balance of [balances?.latest, balances?.before]) if (balance) keepPackFigures(pack, balance.end, balance);
   const [yearBefore, year] = annual.slice(-2).length === 2 ? annual.slice(-2) : [undefined, annual[annual.length - 1]];
 
   const filing = pack.latest_filing;

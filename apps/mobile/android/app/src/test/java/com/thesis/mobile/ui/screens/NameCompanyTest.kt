@@ -29,26 +29,26 @@ class NameCompanyTest {
         val tiles = companyKpis(CompanyKeyNumbersView("USD", listOf(y2024, y2025), null), day)
         val (revenue, growth, _, margin) = tiles.map { it.first }
         assertEquals("$100B", revenue.value)
-        assertEquals("vs $80.0B in FY2024", revenue.reference)
+        assertEquals("vs $80.0B in 2024", revenue.reference)
         assertEquals("+25.0%", growth.value)
         assertEquals("25.0%", margin.value)
-        assertEquals("FY2025 · year to 2025-12-31", tiles.first().second.period)
+        assertEquals("2025 · year to 2025-12-31", tiles.first().second.period)
     }
 
     @Test
     fun `a missing year is never bridged and a missing figure says so`() {
         val gap = values(CompanyKeyNumbersView("USD", listOf(y2024.copy(fiscalYear = 2022), y2025.copy(cash = null)), null))
-        assertEquals("Not available yet", gap["Sales growth, FY2025"])
-        assertEquals("Not reported", gap["Cash, FY2025"])
+        assertEquals("Not available yet", gap["Sales growth, 2025"])
+        assertEquals("Not reported", gap["Cash, 2025"])
     }
 
     @Test
     fun `a figure that is missing is not compared with a year`() {
         val tiles = companyKpis(CompanyKeyNumbersView("USD", listOf(y2024.copy(operatingIncome = null), y2025.copy(revenue = null)), null), day)
             .associate { it.first.label to it.first.reference }
-        assertNull(tiles["Sales growth, FY2025"])
-        assertNull(tiles["Operating margin, FY2025"])
-        assertEquals("vs $8.00B in FY2024", tiles["Profit, FY2025"])
+        assertNull(tiles["Sales growth, 2025"])
+        assertNull(tiles["Operating margin, 2025"])
+        assertEquals("vs $8.00B in 2024", tiles["Profit, 2025"])
     }
 
     @Test
@@ -60,7 +60,7 @@ class NameCompanyTest {
 
     @Test
     fun `figures keep the company's own currency`() {
-        assertEquals("€100B", values(CompanyKeyNumbersView("EUR", listOf(y2025), null))["Sales, FY2025"])
+        assertEquals("€100B", values(CompanyKeyNumbersView("EUR", listOf(y2025), null))["Sales, 2025"])
     }
 
     @Test

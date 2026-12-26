@@ -1,11 +1,12 @@
 // Builds the Deep Dive fact pack for one ticker from SEC data (docs/deep-dive/SPEC.md section 7).
 // Three requests: the ticker map, submissions and company facts. buildFactPack never throws: on any failure it
 // logs and returns null, and the Deep Dive goes on without a pack.
-import { logInfo, logWarn } from "../logging";
-import { type AskedPeriod, factsUntil, filingsUntil, findPeriod, hasNewerReport, withYearsOf } from "./as-of";
-import { FactIndex, mapAnnualFacts, type AnnualMapping, type CompanyFactsJson } from "./companyfacts";
-import { mapQuarterFacts } from "./quarters";
-import { SEC_URLS, SecClient, SecHttpError, type SecClientOptions } from "./sec-client";
+import process from "node:process";
+import { logInfo, logWarn } from "../logging.ts";
+import { type AskedPeriod, factsUntil, filingsUntil, findPeriod, hasNewerReport, withYearsOf } from "./as-of.ts";
+import { FactIndex, mapAnnualFacts, type AnnualMapping, type CompanyFactsJson } from "./companyfacts.ts";
+import { mapQuarterFacts } from "./quarters.ts";
+import { SEC_URLS, SecClient, SecHttpError, type SecClientOptions } from "./sec-client.ts";
 import {
   filingsWindow,
   latestPeriodicFiling,
@@ -13,9 +14,10 @@ import {
   type RecentFiling,
   recentFilings,
   type SubmissionsJson
-} from "./submissions";
-import { resolveCik } from "./ticker-cik";
-import type { AnnualFacts, FactPack, LatestFiling, QuarterFacts } from "./types";
+} from "./submissions.ts";
+import { resolveCik } from "./ticker-cik.ts";
+import type { AnnualFacts, FactPack, LatestFiling, QuarterFacts } from "./types.ts";
+import type { Restated } from "../../../../supabase/functions/_lib/figure_check/check.ts";
 
 export interface BuildFactPackDeps {
   client?: SecClient;
@@ -26,6 +28,8 @@ export interface BuildFactPackDeps {
   period?: string;
   /** Gets the SEC company facts the pack was built from, cut off like the pack itself. */
   onCompanyFacts?: (facts: CompanyFactsJson) => void;
+  /** Gets the yearly figures that a later report gave anew, with that report, for the number check (figure_check). */
+  onRestated?: (restated: Restated[]) => void;
 }
 
 /** Data the pack does not fill yet, whatever the company (SPEC section 3). */
@@ -124,6 +128,13 @@ function filingOf(asked: AskedPeriod, filings: RecentFiling[], cik10: string): L
   };
 }
 
+function restatedIn({ annual, restatements }: AnnualMapping): Restated[] {
+  return restatements.flatMap(({ fiscal_year, field, accession, form, filed }) => {
+    const end = annual.find((row) => row.fiscal_year === fiscal_year)?.period_end;
+    return end ? [{ figure_end: end, field, accession, form, filed, period_end: "" }] : [];
+  });
+}
+
 async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<FactPack | null> {
   const client =
     deps.client ?? new SecClient({ userAgent: process.env.SEC_USER_AGENT, ...deps.clientOptions });
@@ -176,6 +187,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     }
   }
   if (facts) deps.onCompanyFacts?.(facts);
+  deps.onRestated?.(restatedIn(mapping));
 
   const missing = [...ALWAYS_MISSING];
   if (!facts) missing.push("xbrl_facts");

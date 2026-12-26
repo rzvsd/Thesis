@@ -419,7 +419,7 @@ private fun StartSection(ticker: String, case: DcfCase, currency: String, onChoi
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
         SectionHeader(
             kicker = DcfCopy.START_KICKER,
-            headline = DcfCopy.startHeadline(start?.let { "FY${it.fiscalYear}" }),
+            headline = DcfCopy.startHeadline(start?.let { "${it.fiscalYear}" }),
         )
         AmountField(
             key = "$ticker-cash-flow",

@@ -1,10 +1,13 @@
-// The pipeline's fact-pack step: build the pack within a time box, then send its rows to the API.
+// The pipeline's fact-pack step: build the pack within a time box, check it against the printed reports, then send its
+// rows to the API.
 // Runs in fixture mode too (SEC data is free). Never throws; a failure or a timeout means no fact_pack.
-import { logWarn } from "../logging";
-import { buildFactPack, type BuildFactPackDeps } from "./build";
-import { postFinancialsIngest } from "./ingest";
-import type { FetchLike } from "./sec-client";
-import type { FactPack } from "./types";
+import { logWarn } from "../logging.ts";
+import { buildFactPack, type BuildFactPackDeps } from "./build.ts";
+import { checkFactPack } from "./check-step.ts";
+import { postFinancialsIngest } from "./ingest.ts";
+import type { FetchLike } from "./sec-client.ts";
+import type { FactPack } from "./types.ts";
+import type { Restated } from "../../../../supabase/functions/_lib/figure_check/check.ts";
 
 export const FACT_PACK_TIME_BOX_MS = 25_000;
 
@@ -21,6 +24,7 @@ export interface FactPackStepDeps {
   /** fetch for the ingest call (tests pass a fake). */
   ingestFetch?: FetchLike;
   timeBoxMs?: number;
+  checkTimeBoxMs?: number;
   /** Extra SEC client options (tests turn the throttle and backoff off). */
   build?: Omit<BuildFactPackDeps, "jobId" | "period">;
 }
@@ -41,20 +45,30 @@ export async function runFactPackStep(
       resolve(null);
     }, timeBoxMs);
   });
+  const clientOptions = {
+    userAgent: config.secUserAgent,
+    ...(deps.secFetch ? { fetchImpl: deps.secFetch } : {}),
+    ...deps.build?.clientOptions
+  };
+  let restated: Restated[] = [];
   const build = buildFactPack(input.ticker, {
     ...deps.build,
     jobId: input.jobId,
     ...(input.period ? { period: input.period } : {}),
-    clientOptions: {
-      userAgent: config.secUserAgent,
-      ...(deps.secFetch ? { fetchImpl: deps.secFetch } : {}),
-      ...deps.build?.clientOptions,
-      signal: controller.signal
-    }
+    onRestated: (list) => {
+      restated = list;
+    },
+    clientOptions: { ...clientOptions, signal: controller.signal }
   });
-  const pack = await Promise.race([build, timeout]);
+  const built = await Promise.race([build, timeout]);
   clearTimeout(timer);
-  if (!pack) return null;
+  if (!built) return null;
+  const pack = await checkFactPack(built, {
+    jobId: input.jobId,
+    restated,
+    clientOptions,
+    timeBoxMs: deps.checkTimeBoxMs
+  });
 
   // An older period must not become what the server knows as the company's newest numbers.
   if (!pack.as_of?.older && config.financialsIngestUrl && config.financialsIngestToken) {

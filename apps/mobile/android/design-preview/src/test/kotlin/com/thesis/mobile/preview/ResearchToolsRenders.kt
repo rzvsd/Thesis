@@ -76,7 +76,7 @@ class ResearchToolsRenders {
     private fun Setup(use: ResearchSetupFor, tickers: List<String>) = ResearchFixtures.Fixed {
         ResearchSetupScreen(
             use = use, settings = ResearchSettings(), initial = tickers, history = F.history, watchlist = F.watchlist,
-            companyNames = F.names, filingPeriods = F.periods, search = search, onDone = { _, _ -> }, onBack = {},
+            companyNames = F.names, filingPeriods = F.periods, search = search, onDone = { _, _ -> }, onBack = {}, periods = F.comparePeriods,
         )
     }
 

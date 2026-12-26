@@ -27,7 +27,7 @@ import com.thesis.mobile.ui.theme.ThesisType
  * columns have the same plot and their x labels line up.
  */
 
-/** One cell: [title] (the ticker), its [values] over [xLabels], an optional [caption] ("Revenue, FY2025"). */
+/** One cell: [title] (the ticker), its [values] over [xLabels], an optional [caption] ("Revenue, 2025"). */
 @Immutable
 data class SmallMultiple(
     val title: String,

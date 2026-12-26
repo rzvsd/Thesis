@@ -25,12 +25,11 @@ class DeepDiveClassicModelTest {
 
     @Test
     fun periodsReadEveryForm() {
-        assertEquals("Q4 FY25", ClassicFormat.periodLabel("2025-Q4"))
-        assertEquals("FY2025", ClassicFormat.periodLabel("2025-FY"))
-        assertEquals("FY2025", ClassicFormat.periodLabel("FY2025"))
+        assertEquals("Q4 2025", ClassicFormat.periodLabel("2025-Q4"))
+        assertEquals("2025", ClassicFormat.periodLabel("2025-FY"))
+        assertEquals("2025", ClassicFormat.periodLabel("FY2025"))
         assertEquals(ParsedPeriod(2025, 3), ClassicFormat.parsePeriod("Q3 FY25"))
-        assertEquals("fiscal 2025", ClassicFormat.periodWords("2025-FY"))
-        assertEquals("10-K FY2025", ClassicFormat.filingLabel("10-K", "2025-FY"))
+        assertEquals("10-K 2025", ClassicFormat.filingLabel("10-K", "2025-FY"))
         assertEquals("TTM", ClassicFormat.periodLabel("TTM"))
         assertNull(ClassicFormat.periodLabel(" "))
     }
@@ -70,7 +69,7 @@ class DeepDiveClassicModelTest {
         val five = FiveYearSeries.fromHistory(structured.financialAnalysis!!.annualHistory)!!
         assertEquals((2020..2025).toList(), five.years)
         assertEquals(46.9, five.grossMargin.last()!!, 1e-9)
-        assertEquals("FY2020", five.labels.first())
+        assertEquals("2020", five.labels.first())
         val (from, pct) = five.growthPct(five.revenue)!!
         assertEquals(2020, from)
         assertEquals(51.6, pct, 0.1)
@@ -95,11 +94,11 @@ class DeepDiveClassicModelTest {
     fun heroKpisPreferFiscalYearLinesWithPeriodAndReference() {
         val kpis = heroKpis(structured, null)
         assertEquals(4, kpis.size)
-        assertEquals("Sales, FY2025", kpis[0].label)
+        assertEquals("Sales, 2025", kpis[0].label)
         assertEquals("$416B", kpis[0].value)
         assertEquals("+6.4%", kpis[0].delta)
-        assertEquals("vs FY2024", kpis[0].reference)
-        assertEquals("Operating margin, FY2025", kpis[1].label)
+        assertEquals("vs 2024", kpis[0].reference)
+        assertEquals("Operating margin, 2025", kpis[1].label)
         assertEquals("+0.5 points", kpis[1].delta)
         assertEquals(Tone.Unfavourable, kpis[2].deltaTone)
     }
@@ -109,14 +108,14 @@ class DeepDiveClassicModelTest {
         val kpis = heroKpis(sample, DeepDiveFixtures.sampleFiveYear)
         assertTrue(kpis.isNotEmpty())
         assertEquals(0, kpis.size % 2)
-        assertEquals("Sales, FY2025", kpis.first().label)
-        assertEquals("vs FY2024", kpis.first().reference)
+        assertEquals("Sales, 2025", kpis.first().label)
+        assertEquals("vs 2024", kpis.first().reference)
     }
 
     @Test
     fun heroKpisFallBackToTheAnnualHistory() {
         val kpis = heroKpis(structured.copy(filingRead = null), null)
-        assertEquals("Sales, FY2025", kpis.first().label)
+        assertEquals("Sales, 2025", kpis.first().label)
         assertEquals("32.0%", kpis[1].value)
         assertEquals("+0.5 points", kpis[1].delta)
     }
@@ -125,8 +124,8 @@ class DeepDiveClassicModelTest {
     fun deltaTablesGroupByBasisAndHeadlineIsGenerated() {
         val tables = deltaTables(structured.filingRead!!.metricDeltas)
         assertEquals(listOf(DeltaBasis.Fiscal, DeltaBasis.Year), tables.map { it.basis })
-        assertEquals("FY2024", tables[0].referencePeriod)
-        assertEquals("Sales up 6.4% in fiscal 2025", filingHeadline(structured.filingRead!!.metricDeltas))
+        assertEquals("2024", tables[0].referencePeriod)
+        assertEquals("Sales up 6.4% in 2025", filingHeadline(structured.filingRead!!.metricDeltas))
         assertEquals(DeepDiveCopy.filingTitle, filingHeadline(emptyList()))
         // A move that shows as 0.0 is no move.
         assertEquals(DeepDiveCopy.filingTitle, filingHeadline(structured.filingRead!!.metricDeltas.map { it.copy(deltaPct = 0.04) }))
@@ -137,8 +136,8 @@ class DeepDiveClassicModelTest {
         assertEquals("", model.labelHeader)
         // The narrow shape: now and the change, the reference period in the change header.
         val compact = deltaTableModel(tables[0], "10-K", compact = true)
-        assertEquals(listOf("FY2025"), compact.columns.map { it.period })
-        assertEquals("vs FY2024", compact.deltaHeader)
+        assertEquals(listOf("2025"), compact.columns.map { it.period })
+        assertEquals("vs 2024", compact.deltaHeader)
         assertEquals(listOf("$416B"), compact.rows.first().values)
         assertEquals("+6.4%", compact.rows.first().delta)
     }
@@ -167,7 +166,7 @@ class DeepDiveClassicModelTest {
     fun chapterTitlesAreGeneratedAndNeverAdvise() {
         val plan = classicPlan(structured, null, withDesk = true)
         val titles = plan.chapters.map { chapterHead(structured, plan, it).title }
-        assertTrue(titles.toString(), "Sales up 52% since FY2020" in titles)
+        assertTrue(titles.toString(), "Sales up 52% since 2020" in titles)
         assertTrue(titles.toString(), "One share could be worth $186 to $262" in titles)
         assertTrue(titles.toString(), "2 warning lines to watch" in titles)
         val banned = Regex("""\b(buy|sell|hold|upside|target|cheap|attractive)\b""", RegexOption.IGNORE_CASE)
@@ -178,8 +177,8 @@ class DeepDiveClassicModelTest {
 
     @Test
     fun heroEyebrowAndBadges() {
-        assertEquals("Deep Dive · from the yearly report (10-K) for fiscal 2025", heroEyebrow(structured))
-        assertEquals("Deep Dive · from the yearly report (10-K) for fiscal 2025", heroEyebrow(sample))
+        assertEquals("Deep Dive · from the yearly report (10-K) for 2025", heroEyebrow(structured))
+        assertEquals("Deep Dive · from the yearly report (10-K) for 2025", heroEyebrow(sample))
         val badges = heroBadges(structured, sample = false).map { it.text }
         assertEquals(listOf("How recent: new", "15 sources", "How sure: medium"), badges)
         assertEquals(DeepDiveCopy.sampleBadge, heroBadges(sample, sample = true).first().text)
@@ -195,8 +194,8 @@ class DeepDiveClassicModelTest {
 
     @Test
     fun quotesCarryTheirChapterAndFiling() {
-        val quote = NoteQuotes.format("Gross margin  reached\n46.9%.", QuoteSource(4, "Financials", "aapl", "10-K FY2025"))
-        assertEquals("> \"Gross margin reached 46.9%.\" (Ch. 04 Financials, AAPL 10-K FY2025)", quote)
+        val quote = NoteQuotes.format("Gross margin  reached\n46.9%.", QuoteSource(4, "Financials", "aapl", "10-K 2025"))
+        assertEquals("> \"Gross margin reached 46.9%.\" (Ch. 04 Financials, AAPL 10-K 2025)", quote)
         assertEquals(quote, NoteQuotes.append("  ", quote))
         assertEquals("Mine\n\n$quote", NoteQuotes.append("Mine\n", quote))
     }
@@ -253,7 +252,7 @@ class DeepDiveClassicModelTest {
     fun generatedTitleWordsComeFromTheCopy() {
         assertEquals("up 8.2%", ClassicFormat.moved(true, "+8.2%"))
         assertEquals("down 300 bps", ClassicFormat.moved(false, "${Fmt.MINUS}300 bps"))
-        assertEquals("fiscal 2025", ClassicFormat.periodWords("FY2025"))
+        assertEquals("2025", ClassicFormat.periodLabel("FY2025"))
         assertEquals(DeepDiveCopy.basisOnYear, DeepDiveCopy.basisLabel("yoy"))
         assertEquals(DeepDiveCopy.basisOnQuarter, DeepDiveCopy.basisLabel("QOQ"))
     }
@@ -396,7 +395,7 @@ class DeepDiveClassicModelTest {
     @Test
     fun indicatorGroupSaysASharedPeriodOnce() {
         fun ind(period: String) = com.thesis.mobile.model.IndicatorView("profitability", "ROIC", 30.0, "pct", period, "")
-        assertEquals("Profitability, FY2025" to false, indicatorGroupHead("Profitability", listOf(ind("2025-FY"), ind("FY2025"))))
+        assertEquals("Profitability, 2025" to false, indicatorGroupHead("Profitability", listOf(ind("2025-FY"), ind("FY2025"))))
         assertEquals("Growth" to true, indicatorGroupHead("Growth", listOf(ind("2025-FY"), ind("2025-Q4"))))
         assertEquals("Growth" to false, indicatorGroupHead("Growth", listOf(ind(""), ind(" "))))
     }
@@ -462,7 +461,7 @@ class DeepDiveClassicModelTest {
         }
         val latest = DeepDiveFixtures.sampleJson.getJSONObject("filing_intelligence").getJSONObject("latest_filing")
         assertFalse(latest.toString(), latest.optString("form") == "10-Q" && latest.optInt("fiscal_quarter") == 4)
-        assertEquals("Deep Dive · from the yearly report (10-K) for fiscal 2025", heroEyebrow(sample))
+        assertEquals("Deep Dive · from the yearly report (10-K) for 2025", heroEyebrow(sample))
     }
 
     @Test
@@ -483,10 +482,10 @@ class DeepDiveClassicModelTest {
         val five = FiveYearSeries.fromHistory(structured.financialAnalysis!!.annualHistory)!!
         assertEquals(DeepDiveCopy.incomeAndCashFlow, five.source)
         assertEquals(DeepDiveCopy.incomeStatement, five.marginsSource)
-        assertEquals("Operating margin up 7.9 points since FY2020", classicMarginsTitle(five))
+        assertEquals("Operating margin up 7.9 points since 2020", classicMarginsTitle(five))
         val sampleFive = DeepDiveFixtures.sampleFiveYear!!
         assertEquals(DeepDiveCopy.filingSource, sampleFive.marginsSource)
-        assertTrue(classicMarginsTitle(sampleFive), classicMarginsTitle(sampleFive).endsWith("since FY2020"))
+        assertTrue(classicMarginsTitle(sampleFive), classicMarginsTitle(sampleFive).endsWith("since 2020"))
     }
 
     @Test
@@ -494,7 +493,7 @@ class DeepDiveClassicModelTest {
         // No native memo: the hero's lines come from the annual history, with no worker judgement; up reads
         // favourable, down unfavourable, as the filing path's improved / weakened.
         val kpis = heroKpis(structured.copy(filingRead = null), null)
-        assertEquals(listOf("Sales, FY2025", "Operating margin, FY2025", "Free cash flow, FY2025", "Profit, FY2025"), kpis.map { it.label })
+        assertEquals(listOf("Sales, 2025", "Operating margin, 2025", "Free cash flow, 2025", "Profit, 2025"), kpis.map { it.label })
         assertEquals(listOf(Tone.Favourable, Tone.Favourable, Tone.Unfavourable, Tone.Favourable), kpis.map { it.deltaTone })
         assertEquals("${Fmt.MINUS}9.2%", kpis[2].delta)
         val flat = structured.financialAnalysis!!.annualHistory.map { it.copy(operatingMargin = 0.32) }

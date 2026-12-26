@@ -287,11 +287,11 @@ class ResearchSemanticsTest {
         val figures = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and hasContentDescription("Sales: ", substring = true))
         assertTrue(figures.fetchSemanticsNodes().isNotEmpty())
         figures.fetchSemanticsNodes().forEach { node ->
-            assertTrue(node.config[SemanticsActions.CustomActions].any { it.label == "Source for FY2025" })
+            assertTrue(node.config[SemanticsActions.CustomActions].any { it.label == "Source for 2025" })
         }
         rule.onAllNodesWithText("Edit").assertCountEquals(0)
-        // The basis alone is the table header; the title leads with it ("FY2025 vs FY2024: sales up …").
-        rule.onAllNodesWithText("FY2025 vs FY2024").assertCountEquals(1)
+        // The basis alone is the table header; the title leads with it ("2025 vs 2024: sales up …").
+        rule.onAllNodesWithText("2025 vs 2024").assertCountEquals(1)
     }
 
     @Test

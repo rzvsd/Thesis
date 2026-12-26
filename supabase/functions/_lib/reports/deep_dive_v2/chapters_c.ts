@@ -1,7 +1,7 @@
 // Deep Dive 2.0 chapters 11 to 13: Events, Bottom line, Sources. Pure TS (no Deno APIs).
 
 import { esc, fmt } from "./format.ts";
-import type { FilingRef } from "./fact_pack.ts";
+import { type FilingRef, isLeftOut } from "./fact_pack.ts";
 import { asOfDate } from "./adapter.ts";
 import { DCF_FADE, DCF_GROWTH_MAX, DCF_GROWTH_MIN, DCF_SPREAD } from "./dcf.ts";
 import {
@@ -527,7 +527,9 @@ export function sources(c: Ctx): Chapter {
   const { f, d, L } = c;
   const latest = d.latest as unknown as Record<string, unknown>;
   const filled = FIELD_NAMES.filter(([k]) => isNum(latest[k]));
-  const gaps = FIELD_NAMES.filter(([k]) => !isNum(latest[k])).map(([, n]) => n);
+  const empty = FIELD_NAMES.filter(([k]) => !isNum(latest[k]));
+  const gaps = empty.filter(([k]) => !isLeftOut(d.latest, k)).map(([, n]) => n);
+  const out = empty.filter(([k]) => isLeftOut(d.latest, k)).map(([, n]) => n);
   const SEC = "Public domain (US government)";
   const rows: string[][] = [
     ...f.sources.map((s) => [s.name, s.url || "n/a", SEC, "Free", "In this report"]),
@@ -585,9 +587,11 @@ export function sources(c: Ctx): Chapter {
   const missing = [...new Set(f.missing)].map((k) => MISSING_NAMES[k] ?? k.replace(/_/g, " "));
   const coverage = `<p class="note">${
     esc(`${filled.length} of ${FIELD_NAMES.length} annual fields are filled for ${L}.`)
-  }${gaps.length ? ` ${esc(`Not disclosed for ${L}: ${listText(gaps)}.`)}` : ""}</p>${
-    missing.length ? `<ul class="note">${missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""
-  }${
+  }${gaps.length ? ` ${esc(`Not disclosed for ${L}: ${listText(gaps)}.`)}` : ""}${
+    out.length
+      ? ` ${esc(`Left out for ${L}, because a number differs from the report: ${listText(out)}.`)}`
+      : ""
+  }</p>${missing.length ? `<ul class="note">${missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${
     ratioRows([
       [
         "Filing date (as of)",

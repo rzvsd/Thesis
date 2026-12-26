@@ -71,7 +71,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * The offer to buy one company's Deep Dive, in the place of the generation screen when the server asks for a payment
+ * The offer to buy the Deep Dive on one period of a company, in the place of the generation screen when the server asks for a payment
  * (docs/rebuild/DECISIONS.md D9; never while sales are off). A dark scene in both themes: the report's four tests as
  * warning lights ([WarningLights]), how many are on, and three of the company's own numbers. Which light is on is what
  * the report answers. [preview] is null until the server has answered, and the offer sells without it.
@@ -132,7 +132,7 @@ fun DeepDiveOfferScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        DeepDiveOfferCopy.PAY_ONCE,
+                        DeepDiveOfferCopy.payOnce(offer.period),
                         modifier = Modifier.align(Alignment.CenterVertically),
                         style = ThesisType.bodySmall,
                         color = LocalThesisPalette.current.ink2,
@@ -150,7 +150,7 @@ fun DeepDiveOfferScreen(
     if (showsTerms) {
         ThesisSheet(onDismissRequest = { showsTerms = false }, title = DeepDiveOfferCopy.TERMS_TITLE) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                DeepDiveOfferCopy.terms(offer.ticker).forEachIndexed { index, line ->
+                DeepDiveOfferCopy.terms(preview?.company ?: offer.ticker, offer.period).forEachIndexed { index, line ->
                     if (index > 0) ThesisDivider()
                     Text(
                         line,
@@ -169,7 +169,7 @@ private fun Pitch(offer: DeepDiveOffer, preview: OfferPreview?) {
     val p = LocalThesisPalette.current
     val headline = DeepDiveOfferCopy.headline(offer.step, preview)
     Text(
-        DeepDiveOfferCopy.eyebrow(preview?.company ?: offer.ticker).uppercase(),
+        DeepDiveOfferCopy.eyebrow(preview?.company ?: offer.ticker, offer.period).uppercase(),
         // The lamps' light ends inside this space: the page is cut at the top bar.
         modifier = Modifier.fillMaxWidth().padding(top = ThesisSpace.x3),
         style = ThesisType.eyebrow,
@@ -208,7 +208,7 @@ private fun Numbers(preview: OfferPreview, modifier: Modifier = Modifier) {
     val prefix = Fmt.currencyPrefix(preview.currency)
     val hundred = "${prefix}100"
     val rows = buildList {
-        preview.sales?.let { add(DeepDiveOfferCopy.SALES to Fmt.money(it, preview.currency)) }
+        preview.sales?.let { add(DeepDiveOfferCopy.sales(preview.fiscalYear) to Fmt.money(it, preview.currency)) }
         preview.profitPer100?.let {
             val amount = prefix + Fmt.number(abs(it).toLong())
             add(

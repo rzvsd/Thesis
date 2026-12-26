@@ -14,6 +14,8 @@ import {
   readSplits,
   type StockSplit,
 } from "./fact_pack.ts";
+import type { PackCheck } from "../../figure_check/types.ts";
+import { readCheck } from "./number_check.ts";
 
 export interface LatestFilingInfo {
   form: string;
@@ -52,6 +54,8 @@ export interface ReportFacts {
   latestFiling: LatestFilingInfo | null;
   /** Set when the reader asked for this period. */
   asOf: AsOf | null;
+  /** Null for reports made before the number check. */
+  check: PackCheck | null;
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
   quarters: QuarterFacts[];
   /** Splits since the newest yearly report; `annual` here is already on the new share basis. */
@@ -214,6 +218,7 @@ function readQuarters(raw: unknown): QuarterFacts[] {
       const v = num(q[field]);
       if (v !== undefined) out[field] = v;
     }
+    if (Array.isArray(q.left_out)) out.left_out = q.left_out.filter((x) => typeof x === "string");
     return [out];
   }).sort((a, b) => (a.period_end < b.period_end ? -1 : 1));
 }
@@ -273,6 +278,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     relationships: relationships(r),
     monthPrices: monthPrices(r, asOf?.filed),
     asOf,
+    check: readCheck(pack?.check),
     sample: r.sample === true,
   };
   if (pack) {

@@ -557,3 +557,44 @@ two payments, and so is each quarter. Sales are still off (D9).
 - **An older period changes nothing around it.** It never counts as the company's newest Deep Dive: no alerts, warning
   lines, Pulse, monitor or coverage from it (`reports.is_current = false`).
 - **Compare.** A table holds years only or quarters only. One company can stand in it with several periods.
+
+## D22 Every Deep Dive is checked against the printed report (owner, 2026-12-26)
+
+**Pick: a second program reads the company's own report before a Deep Dive is delivered.** Razvan's words: "i am afraid of
+how figures are presented in the deep dives. [...] we cannot ask money for wrong figures. we need a checker". Every number
+in a Deep Dive comes from the SEC's data file, where Thesis has to pick the right name for "sales" or "debt". The check
+opens the same report the way the company printed it and finds the line by its words, without knowing which name was picked.
+
+- **Which reports:** the one the Deep Dive is about, the newest yearly one, the quarters of the last year and older yearly
+  ones, at most eight, plus at most three when a figure differs and was taken from another report. For an older period only
+  reports from before its day. It takes at most a minute.
+- **What it says of a number:** *same* as printed; *worked out* (printed in parts: a fourth quarter is the year minus nine
+  months); *different*; or *not found*, when no line is surely this one. When in doubt it says "not found", never "same".
+- **A number that differs is not shown,** and nothing is worked out from it: no margin, chart, value or sentence.
+- **When a Deep Dive is refused** (`_lib/figure_check/rule.ts`, one constant, `STRICTNESS`):
+  - `main` (his pick on a card, "Main numbers must match"): sales, profit, profit per share or cash from operations
+    differs, for the period asked for, the same one a year before, or the two newest years. For a company on sale also when one of these could not be found, when the report
+    has it and we do not, or when no report could be opened.
+  - `all`: any number that differs. `warn`: only when no report could be opened, for a company on sale.
+  - A free Deep Dive that could not be checked is delivered, and says at the end that it was not checked.
+- **The server decides.** The runner uses the rule first, `completeJob` uses it again. A refused job fails with a plain
+  message and the payment stays unused. A stored Deep Dive that was not checked is never sold.
+- **Own sums, always, without the SEC:** four quarters add up to the year, gross profit is not more than sales, cash flow
+  minus equipment, dates and lengths.
+- **On the page** (Razvan: "without the not checked lable. just a small "!" maybe, and end of page legend"): a small "!"
+  after a number we could not confirm, in the header, the cards and the tables; not in sentences and drawings. The end of
+  the page says what "!" means, "41 of 44 numbers checked against the printed report" with links, and what was left out.
+  When nothing could be checked there is no "!", only that sentence. Older Deep Dives look as before.
+- **No payment is asked for** a period whose report is from before 2011, nor for a Deep Dive that the check refused the last
+  time. The failed job is the memory, there is no table for it. It ends with a new report of the company, a change of
+  our rules (`FIGURES_FIXED_AT`), or a run that passes; when the SEC only did not let us open the report, after a day.
+  Somebody who had paid already can try again at any time.
+- **Counted anew.** When a company sells or splits off a part, it gives its older sales again without it. Years and
+  quarters say how often that happened since (`recounted_since`), and the page works out growth only between two that
+  were counted the same way.
+- **AI texts** (off, D8) get only numbers that are in the checked pack.
+- **What it cannot see:** a wrong number the company itself put in its report, and reports from before about 2011, which
+  have no such pages. Those are never sold.
+- **Over many companies:** the workflow `rebuild-accuracy` runs the same check (`jobs/accuracy/README.md`). It has to run
+  before sales go on: the reader was made with the pages of 38 companies.
+- After a change of what a figure is, move `FIGURES_FIXED_AT` (`_lib/sec/company.ts`) to a moment after it is live.

@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /*
  * "Add to note" (docs/app-redesign/DESIGN-DIRECTION.md 5.13 item 5): a passage selected on the report page is
- * appended to this report's note as `> "quote" (Ch. 04 Margins, AAPL 10-K FY2025)`, the spec's exact format with
+ * appended to this report's note as `> "quote" (Ch. 04 Margins, AAPL 10-K 2025)`, the spec's exact format with
  * straight quotes (the classic view's Add to note, WP-D, writes the same line). Client only: the WebView reads
  * the selection and the nearest chapter kicker with [SelectionScript] (no JavaScript interface, no renderer change);
  * everything else here is pure and unit tested.
@@ -63,20 +63,20 @@ object ReportQuote {
     }
 
     /**
-     * Where the quote comes from, after the chapter: "AAPL 10-K FY2025" (ticker, the filing form when the report
+     * Where the quote comes from, after the chapter: "AAPL 10-K 2025" (ticker, the filing form when the report
      * names it, the latest fiscal period). Parts the report does not have are left out.
      */
     fun sourceLabel(report: DeepDiveReportView): String {
         val ticker = report.ticker?.trim()?.uppercase().orEmpty()
-        // The filing the page reads (its fact pack, when it has one), the period as the app shows it ("FY2026",
-        // never "2026-FY"): a note from the FY2026 report is tagged with that report (phone test D-06).
+        // The filing the page reads (its fact pack, when it has one), the period as the app shows it ("2026",
+        // never "2026-FY"): a note from the 2026 report is tagged with that report (phone test D-06).
         val form = report.filingForm().orEmpty()
         val period = periodDisplay(report.filingPeriod() ?: report.latestFilingPeriod()).orEmpty()
         return listOf(ticker, form, period).filter { it.isNotEmpty() }.joinToString(" ")
     }
 
     /**
-     * The line added to the note: `> "quote" (Ch. 04 Margins, AAPL 10-K FY2025)`. The chapter part is left out
+     * The line added to the note: `> "quote" (Ch. 04 Margins, AAPL 10-K 2025)`. The chapter part is left out
      * when the selection is outside a chapter (the cover); the parentheses when there is no source at all.
      */
     fun format(selection: PageSelection, source: String): String {

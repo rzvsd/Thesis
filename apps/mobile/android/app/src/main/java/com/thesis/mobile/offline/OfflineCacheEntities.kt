@@ -58,7 +58,7 @@ data class ReportNoteEntity(
     val text: String,
     /** Server `updated_at` of the note (ISO 8601). */
     val updatedAt: String?,
-    /** The report's filing period, for example "FY2025", when known. */
+    /** The report's filing period, for example "2025", when known. */
     val filingPeriod: String?,
     /** The report's one-sentence verdict, shown in the notes trail. */
     val verdict: String?,

@@ -16,8 +16,8 @@ sealed interface RouteAction {
     data class OpenReport(val reportId: String) : RouteAction
     /** Select [ticker] without building anything (a War Room notification that named a ticker). */
     data class SelectTicker(val ticker: String) : RouteAction
-    /** Select [ticker] and open or build its Deep Dive. */
-    data class RunDeepDive(val ticker: String) : RouteAction
+    /** Load the years and quarters of [ticker] that a Deep Dive can be made for. */
+    data class LoadPeriods(val ticker: String) : RouteAction
     /** Analytics: a push or link landed on [tab]. */
     data class TrackLanded(val tab: String) : RouteAction
 }
@@ -42,7 +42,7 @@ data class NavRoute(
  *   contrarian_alert) with a ticker also pushes that Name at "Since the last report" (5.25), where the Inbox opens
  *   the same alert, so a push and an Inbox tap land on the same page.
  *   An alert about a person's own checks (reason `checks_result`) pushes that Name at "Your checks".
- * - "research": a War Room, a Scenario Stress run, a stored report, or a Deep Dive for the ticker, pushed on
+ * - "research": a War Room, a Scenario Stress run, a stored report, or the choice of a Deep Dive for the ticker, pushed on
  *   the Research root; nothing pushed when the link names none of these.
  * - "inbox": Inbox root. "you": You on the modal stack.
  */
@@ -173,7 +173,7 @@ object DeepLinkRouter {
             scenario.isNotBlank() -> Destination.ScenarioStress(scenarioId = scenario) to
                 listOf(RouteAction.SelectScenario(scenario))
             report.isNotBlank() -> Destination.Report(report, symbol) to listOf(RouteAction.OpenReport(report))
-            symbol != null -> Destination.DeepDiveRunning(symbol) to listOf(RouteAction.RunDeepDive(symbol))
+            symbol != null -> Destination.DeepDivePick(symbol) to listOf(RouteAction.LoadPeriods(symbol))
             else -> null to emptyList()
         }
         return NavRoute(tab = ShellTab.Research, push = push, actions = actions + extra)

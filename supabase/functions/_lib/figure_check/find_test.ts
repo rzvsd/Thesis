@@ -1,0 +1,214 @@
+import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { findFigure, type Pages } from "./find.ts";
+import { balance, cash, income } from "./testdata.ts";
+
+const YEAR = { end: "2025-12-31", months: 12, currency: "USD" };
+const M = 1e6;
+const found = (
+  pages: Pages,
+  figure: string,
+  period: { end: string; months: number; currency: string } = YEAR,
+) => findFigure(pages, figure, period).map((one) => one.value / (figure === "eps_diluted" ? 1 : M));
+const isSure = (pages: Pages, figure: string) => findFigure(pages, figure, YEAR)[0]?.sure;
+
+Deno.test("find: sales are the total, not the first line with the word", () => {
+  const walmart = income(
+    "2025-12-31/12",
+    `Revenues:
+     Net sales | 706,413
+     Membership and other income | 6,750
+     Total revenues | 713,163
+     Cost of sales | 535,395`,
+  );
+  assertEquals([found(walmart, "revenue"), isSure(walmart, "revenue")], [[713_163], true]);
+  // No line for it: sales without what they cost.
+  assertEquals(found(walmart, "gross_profit"), [713_163 - 535_395]);
+  const amex = income(
+    "2025-12-31/12",
+    `Total non-interest revenues | 54,881
+     Net interest income | 17,348
+     Total revenues net of interest expense | 72,229
+     Total expenses | 53,186`,
+  );
+  assertEquals(found(amex, "revenue"), [72_229]);
+  const services = income(
+    "2025-12-31/12",
+    "Net sales | 900\nService charges | 100\nTotal net sales and service charges | 1,000",
+  );
+  assertEquals(found(services, "revenue"), [1_000]);
+  const oil = income("2025-12-31/12", "Sales | 900\nOther income | 9\nTotal sales and other income | 909");
+  assertEquals(found(oil, "revenue"), [900]);
+  const products = income("2025-12-31/12", "Net sales | 416,161\n> Products\nNet sales | 307,003");
+  assertEquals(found(products, "revenue"), [416_161]);
+});
+
+Deno.test("find: a bank without a total has what it keeps of its interest and its other income, and is not sure", () => {
+  const bank = income("2025-12-31/12", "Net interest income | 16,647\nTotal noninterest income | 11,893");
+  assertEquals([found(bank, "revenue"), isSure(bank, "revenue")], [[28_540], false]);
+});
+
+Deno.test("find: profit is the company's own part", () => {
+  const duke = income(
+    "2025-12-31/12",
+    `Net Income | 5,071
+     Less: Net Income Attributable to NCI | 103
+     Net Income | 4,968
+     Less: Preferred Dividends | 56
+     Net Income Available to Duke Energy Corporation Common Stockholders | 4,912`,
+  );
+  assertEquals([found(duke, "net_income"), isSure(duke, "net_income")], [[4_968], true]);
+  const royalBank = income(
+    "2025-12-31/12",
+    `Net income | 20,369
+     Net income attributable to:
+     Shareholders | 20,362
+     Non-controlling interests | 7
+     Net income | 20,369
+     Basic earnings per share (in dollars) | 14.10`,
+  );
+  assertEquals(found(royalBank, "net_income"), [20_362]);
+  // Simon prints the total again on top of the comprehensive income: that is not the company's part.
+  const simon = income(
+    "2025-12-31/12",
+    `CONSOLIDATED NET INCOME | 5,364
+     Net income (loss) attributable to noncontrolling interests | 737
+     Preferred dividends | 3
+     NET INCOME ATTRIBUTABLE TO COMMON STOCKHOLDERS | 4,624
+     BASIC AND DILUTED EARNINGS PER COMMON SHARE:
+     Net income attributable to common stockholders - diluted (in dollars per share) | 14.17
+     Consolidated Net Income | 5,364
+     Comprehensive income attributable to common stockholders | 4,569`,
+  );
+  assertEquals([found(simon, "net_income"), isSure(simon, "net_income")], [[4_627, 4_624], false]);
+  const partner = income(
+    "2025-12-31/12",
+    `Net income | 120
+     Net income attributable to Partner Holdings | 20
+     Net income attributable to common stockholders | 100`,
+  );
+  assertEquals([found(partner, "net_income"), isSure(partner, "net_income")], [[100], false]);
+  // The words say it is a loss, so there are no brackets.
+  const loss = income(
+    "2025-12-31/12",
+    "Net loss | 100\nNet loss per share:\nDiluted (in dollars per share) | 1.20",
+  );
+  assertEquals([found(loss, "net_income"), found(loss, "eps_diluted")], [[-100], [-1.2]]);
+  assertEquals(found(income("2025-12-31/12", "Net loss | (100)"), "net_income"), [-100]);
+  assertEquals(found(income("2025-12-31/12", "Net income (loss) | 100"), "net_income"), [100]);
+});
+
+Deno.test("find: profit per share, under its many headings", () => {
+  const cases: Array<[string, number[]]> = [
+    [
+      "Assuming dilution:\nTotal (in dollars per share) | 11.17\nBasic:\nTotal (in dollars per share) | 11.36",
+      [11.17],
+    ],
+    [
+      "EARNINGS PER SHARE:\nDiluted (in dollars per share) | 18.21\n" +
+      "WEIGHTED AVERAGE SHARES:\nDiluted (in shares) | 444",
+      [18.21],
+    ],
+    // One amount for both (Exxon).
+    ["Earnings (loss) per common share (in dollars per share) | 6.70", [6.7]],
+    [
+      "Earnings per share from continuing operations - assuming dilution (in dollars per share) | 6.94\n" +
+      "Earnings per share from discontinued operations - assuming dilution (in dollars per share) | 0.42\n" +
+      "Total earnings per share—assuming dilution (in dollars per share) | 7.36",
+      [7.36],
+    ],
+    // Schwab's heading is no number of shares.
+    [
+      "Weighted-Average Common Shares Outstanding:\nDiluted (in shares) | 1,733\n" +
+      "Earnings Per Common Shares Outstanding:\nDiluted (in USD per share) | 1.62",
+      [1.62],
+    ],
+    // Two amounts under the same words: nothing is said.
+    ["Diluted (in dollars per share) | 1.00\nDiluted (in dollars per share) | 2.00", []],
+  ];
+  for (const [lines, eps] of cases) assertEquals(found(income("2025-12-31/12", lines), "eps_diluted"), eps);
+});
+
+Deno.test("find: cash from operations holds the parts that were sold, and equipment is what was paid", () => {
+  const honeywell = cash(
+    "2025-12-31/12",
+    `Net cash provided by operating activities from continuing operations | 6,075
+     Net cash provided by operating activities from discontinued operations | 333
+     Net cash provided by operating activities | 6,408
+     Capital expenditures | (986)`,
+  );
+  assertEquals([found(honeywell, "operating_cash_flow"), isSure(honeywell, "operating_cash_flow")], [
+    [6_408],
+    true,
+  ]);
+  assertEquals(found(honeywell, "capex"), [986]);
+  const ge = cash(
+    "2025-12-31/12",
+    "Adjustments to reconcile net income to net cash from operating activities | 5",
+  );
+  assertEquals(found(ge, "operating_cash_flow"), []);
+  // The part that was sold stands under a heading of its own (AT&T).
+  const att = cash(
+    "2025-12-31/12",
+    `Net Cash Provided by Operating Activities from Continuing Operations | 35,812
+     Cash flows from Discontinued Operations:
+     Cash (used in) provided by operating activities | (3,789)`,
+  );
+  assertEquals([found(att, "operating_cash_flow"), isSure(att, "operating_cash_flow")], [[35_812], false]);
+  assertEquals(
+    found(cash("2025-12-31/12", "Net cash used in operating activities | 200"), "operating_cash_flow"),
+    [
+      -200,
+    ],
+  );
+  const both = "Net cash (used in) provided by operating activities | 200";
+  assertEquals(found(cash("2025-12-31/12", both), "operating_cash_flow"), [200]);
+});
+
+Deno.test("find: a tax printed as something paid", () => {
+  const boeing = income(
+    "2025-12-31/12",
+    `Earnings/(loss) before income taxes | 2,635
+     Income tax (expense)/benefit | (397)
+     Net earnings/(loss) | 2,238`,
+  );
+  assertEquals(found(boeing, "income_tax"), [397]);
+});
+
+Deno.test("find: equity without the part of others, cash without what is locked, all the lines of debt", () => {
+  const at = balance(
+    "2025-12-31",
+    `Cash and cash equivalents (includes $5 of a subsidiary) | 18,234
+     Restricted cash | 400
+     Total Assets | 420,198
+     Debt maturing within one year | 9,011
+     Long-Term Debt | 127,089
+     Deferred income taxes | 60,000
+     Noncontrolling interest | 15,958
+     Total stockholders’ equity | 126,491`,
+  );
+  assertEquals(found(at, "cash"), [18_234]);
+  // The words leave open whether the total is meant.
+  assertEquals(found(at, "equity"), [110_533, 126_491]);
+  assertEquals(found(at, "total_assets"), [420_198]);
+  const [debt] = findFigure(at, "debt_total", YEAR);
+  assertEquals([debt!.value, debt!.sure, debt!.atLeast], [136_100 * M, false, true]);
+  const exxon = balance(
+    "2025-12-31",
+    "ExxonMobil share of equity | 259,386\nNoncontrolling interests | 7,240\nTotal Equity | 266,626",
+  );
+  assertEquals([found(exxon, "equity"), isSure(exxon, "equity")], [[259_386], true]);
+});
+
+Deno.test("find: the right column, by its length, its day and its currency", () => {
+  const quarter = income("2025-09-30/3 2024-09-30/3 2025-09-30/9 2024-09-30/9", "Net sales | 1 | 2 | 3 | 4");
+  const at = (end: string, months: number, currency = "USD") =>
+    found(quarter, "revenue", { end, months, currency });
+  assertEquals([at("2025-09-30", 3), at("2024-09-28", 9), at("2025-09-30", 12)], [[1], [4], []]);
+  assertEquals(at("2025-09-30", 3, "EUR"), []);
+  const taiwan = income(
+    "2025-12-31/12/TWD 2025-12-31/12/USD",
+    "NET REVENUE | 3,809,054 | 121,423",
+    "Profit or loss $ in Millions, $ in Millions",
+  );
+  assertEquals(found(taiwan, "revenue", { ...YEAR, currency: "TWD" }), [3_809_054]);
+});

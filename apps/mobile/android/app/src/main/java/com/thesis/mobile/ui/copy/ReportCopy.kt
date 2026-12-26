@@ -47,9 +47,10 @@ object ReportCopy {
     fun compareBack(ticker: String): String = "Back to Compare $ticker"
     const val EARLIER_REPORTS_TITLE = "What changed since an earlier Deep Dive"
     fun noEarlierReport(ticker: String): String =
-        "There is no earlier Deep Dive on $ticker yet. After the next one you can see here what changed."
+        "There is no earlier Deep Dive on $ticker to put next to this one yet. A year goes with an earlier year, a quarter with an earlier quarter."
     /** An earlier Deep Dive by when it was written: "Written 23 days ago", "Written 14 Nov 2025" ([age] from Fmt.relative). */
-    fun earlierReportLabel(age: String): String = "Written $age"
+    fun earlierReportLabel(age: String, period: String? = null): String =
+        if (period == null) "Written $age" else "${PeriodCopy.name(period)} · Written $age"
     /** An earlier report whose date the history did not give. */
     const val EARLIER_REPORT = "Earlier Deep Dive"
 
@@ -130,7 +131,7 @@ object ReportCopy {
     /** Fact-pack reports (Deep Dive 2.0) carry no written thesis: the exports lead with the company report's figures. */
     const val EXPORT_FIGURES = "The company’s report in numbers"
     const val EXPORT_YEARS = "Year by year"
-    /** "FY2026 · sales $479B · operating margin 33.0% · free cash flow $136B"; parts without a figure are left out. */
+    /** "2026 · sales $479B · operating margin 33.0% · free cash flow $136B"; parts without a figure are left out. */
     fun figuresLine(year: String, revenue: String?, operatingMargin: String?, fcf: String?): String =
         listOfNotNull(
             year,

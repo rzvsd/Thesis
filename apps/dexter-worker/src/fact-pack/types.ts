@@ -1,6 +1,8 @@
 // Mirror of supabase/functions/_lib/reports/deep_dive_v2/fact_pack.ts (the FactPack contract).
 // Keep the two files in step. Only the types and the version are mirrored; readFactPack lives on the Deno side.
 
+import type { PackCheck } from "../../../../supabase/functions/_lib/figure_check/types.ts";
+
 export const FACT_PACK_VERSION = 1;
 
 /** One fiscal year, as reported in that year's 10-K (or 20-F/40-F). Money in the report currency, units not millions. */
@@ -40,11 +42,15 @@ export interface AnnualFacts {
   shares_diluted?: number;
   equity?: number;
   total_assets?: number;
+  /** As in QuarterFacts: only years with the same count show how much the sales grew. */
+  recounted_since?: number;
   /** Field name to the XBRL concept that supplied it, e.g. { revenue: "us-gaap:Revenues" }. */
   concepts?: Record<string, string>;
   /** Set only on rows adjusted for a stock split (see FactPack.splits): the values as that year's report gave
    *  them. eps_diluted, shares_diluted and shares_outstanding above are then on the latest year's basis. */
   as_reported?: AsReported;
+  /** Fields the number check took out, because the company's report prints another amount. Not the same as zero. */
+  left_out?: string[];
 }
 
 export interface AsReported {
@@ -105,6 +111,8 @@ export interface QuarterFacts {
   period_end: string;
   /** The day of the report that first gave the quarter. */
   filed: string;
+  /** That report. Absent in packs made before the number check (DECISIONS D22). */
+  accession?: string;
   /** How many times the company has counted its sales anew since (a part split off, for example). Absent: never. Only
    *  quarters with the same count can be set against each other. */
   recounted_since?: number;
@@ -120,6 +128,8 @@ export interface QuarterFacts {
   short_term_investments?: number;
   debt_total?: number;
   shares_outstanding?: number;
+  /** As in AnnualFacts. */
+  left_out?: string[];
 }
 
 /** Set when a period was asked for: the pack holds only what was filed up to that period's report. */
@@ -164,4 +174,6 @@ export interface FactPack {
    *  "history_before_currency_change": older years reported only in another currency are left out. */
   missing: string[];
   sources: Array<{ name: string; url: string }>;
+  /** What the number check found (_lib/figure_check, DECISIONS D22). Figures that differ are already taken out. */
+  check?: PackCheck;
 }

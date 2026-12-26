@@ -21,6 +21,7 @@ import {
   m,
   moved,
   notSeen,
+  overYears,
   p,
   pa,
   type Para,
@@ -28,7 +29,9 @@ import {
   prev,
   pts,
   ratioRows,
+  recountNote,
   ref,
+  salesSince,
   shareText,
   span,
   tbl,
@@ -36,6 +39,7 @@ import {
   usd,
   usd0,
 } from "./story.ts";
+import { CASH_FIELDS, marginColumns, markedYear } from "./number_check.ts";
 
 type Num = number | null;
 
@@ -113,26 +117,31 @@ function changes(c: Ctx): Change[] {
   const { d } = c;
   if (!d.prior) return [];
   const P = fyT(d.prior.fiscal_year);
+  const mark = (shown: string, ...fields: string[]) => markedYear(c, d.years.length - 1, shown, ...fields);
   const out: Change[] = [];
   const dir = (v: number): Change["dir"] => (Math.abs(v) < 0.05 ? "w" : v > 0 ? "up" : "dn");
   const yoy = d.growth.revenueYoY;
   if (isNum(yoy)) {
     out.push({
       dir: dir(yoy),
-      title: `Sales ${yoy >= 0 ? "up" : "down"} ${pa(yoy)} to ${m(last(d.revenue))}`,
+      title: `Sales ${yoy >= 0 ? "up" : "down"} ${pa(yoy)} to ${mark(m(last(d.revenue)), "revenue")}`,
       text: `From ${m(prev(d, d.revenue))} in ${P}.`,
     });
   }
   const gmc = d.marginChange1y.gross;
   const gm = last(d.grossMargin);
   if (isNum(gmc) && isNum(gm)) {
-    const ex = extremes(d, d.grossMargin);
+    const ex = extremes(d, d.alike.grossMargin);
     const top = ex && ex.maxY === d.latest.fiscal_year && d.years.length > 2;
     out.push({
       dir: dir(gmc),
-      title: `Gross margin ${p(gm)}, ${pts(gmc)} ${gmc >= 0 ? "higher" : "lower"}`,
+      title: `Gross margin ${mark(p(gm), "revenue", "gross_profit")}, ${pts(gmc)} ${
+        gmc >= 0 ? "higher" : "lower"
+      }`,
       text: top
-        ? `The highest in the ${d.years.length} years on record.`
+        ? salesSince(d).recounted
+          ? `The highest ${overYears(d)}.`
+          : `The highest in the ${d.years.length} years on record.`
         : `It was ${p(prev(d, d.grossMargin))} in ${P}.`,
     });
   }
@@ -141,7 +150,9 @@ function changes(c: Ctx): Change[] {
   if (isNum(omc) && isNum(om)) {
     out.push({
       dir: dir(omc),
-      title: `Operating margin ${p(om)}, ${pts(omc)} ${omc >= 0 ? "higher" : "lower"}`,
+      title: `Operating margin ${mark(p(om), "revenue", "operating_income")}, ${pts(omc)} ${
+        omc >= 0 ? "higher" : "lower"
+      }`,
       text: `It was ${p(prev(d, d.opMargin))} in ${P}.`,
     });
   }
@@ -149,7 +160,9 @@ function changes(c: Ctx): Change[] {
   if (isNum(fy)) {
     out.push({
       dir: dir(fy),
-      title: `Free cash flow ${fy >= 0 ? "up" : "down"} ${pa(fy, 0)} to ${m(last(d.fcf))}`,
+      title: `Free cash flow ${fy >= 0 ? "up" : "down"} ${pa(fy, 0)} to ${
+        mark(m(last(d.fcf)), "free_cash_flow")
+      }`,
       text: isNum(last(d.netIncome))
         ? `Net profit was ${m(last(d.netIncome))}.`
         : `From ${m(prev(d, d.fcf))} in ${P}.`,
@@ -175,7 +188,7 @@ function changes(c: Ctx): Change[] {
     const word = nc >= 0 ? "Net cash" : "Net debt";
     out.push({
       dir: (nc >= 0) === (ncp >= 0) ? dir(Math.abs(nc) - Math.abs(ncp)) : nc >= 0 ? "up" : "dn",
-      title: `${word} ${m(Math.abs(nc))}`,
+      title: `${word} ${mark(m(Math.abs(nc)), ...CASH_FIELDS, "debt_total")}`,
       text: `${ncp >= 0 ? "Net cash" : "Net debt"} was ${m(Math.abs(ncp))} a year earlier.`,
     });
   }
@@ -221,7 +234,7 @@ export function summary(c: Ctx): Chapter {
   };
 
   const story: Para[] = [];
-  const sp = span(d.revenue);
+  const sp = span(d.alike.revenue);
   const scores = d.scorecard.filter((s) => isNum(s.score));
   const scoreText = scores.length
     ? `The scorecard sums this up (${ref("scores")}): ${
@@ -378,10 +391,10 @@ export function summary(c: Ctx): Chapter {
 
 export function business(c: Ctx): Chapter {
   const { d, short: S, L } = c;
-  const sp = span(d.revenue);
+  const sp = span(d.alike.revenue);
   const rev = last(d.revenue), yoy = d.growth.revenueYoY;
   const gm = last(d.grossMargin), om = last(d.opMargin);
-  const gmx = extremes(d, d.grossMargin);
+  const gmx = extremes(d, d.alike.grossMargin);
   const hasGm = d.grossMargin.some(isNum);
   const usdText = c.currency === "USD";
   const claim = isNum(gm)
@@ -405,16 +418,18 @@ export function business(c: Ctx): Chapter {
   const story: Para[] = [];
   if (sp && sp.j > sp.i) {
     const r0 = d.revenue[sp.i] as number, r1 = d.revenue[sp.j] as number;
-    const falls = fallYears(d, d.revenue);
+    const falls = fallYears(d, d.alike.revenue);
     let compared = 0;
     for (let k = sp.i + 1; k <= sp.j; k++) {
-      if (isNum(d.revenue[k - 1]) && isNum(d.revenue[k]) && d.years[k] - d.years[k - 1] === 1) compared++;
+      if (isNum(d.alike.revenue[k - 1]) && isNum(d.revenue[k]) && d.years[k] - d.years[k - 1] === 1) {
+        compared++;
+      }
     }
     const fallText = compared === 0
       ? "The years on record are not back to back, so no year-on-year change can be measured."
       : falls.length === 0
       ? compared === sp.j - sp.i
-        ? "Sales rose in every year on record."
+        ? `Sales rose in every year${salesSince(d).recounted ? "" : " on record"}.`
         : compared === 1
         ? "Sales rose in the one year-on-year change on record."
         : `Sales rose in each of the ${compared} year-on-year changes on record.`
@@ -429,7 +444,7 @@ export function business(c: Ctx): Chapter {
         isNum(d.growth.revenueCagrAll) ? pa(d.growth.revenueCagrAll) : "an unknown rate"
       } a year on average (${ref("biz-sales")}). ${fallText}${
         isNum(yoy) ? ` In ${L} sales ${moved(yoy)} ${pa(yoy)}.` : ""
-      }`,
+      } ${recountNote(d)}`.trim(),
     });
   } else {
     story.push({
@@ -464,7 +479,7 @@ export function business(c: Ctx): Chapter {
         }`,
     });
   } else {
-    const omx = extremes(d, d.opMargin);
+    const omx = extremes(d, d.alike.opMargin);
     story.push({
       lead: "The filings do not tag gross profit, so the margin story starts at operating profit.",
       body: isNum(om) && omx
@@ -492,8 +507,10 @@ export function business(c: Ctx): Chapter {
     })()
     : "Sales by year";
   // "In N years" only when the rows are back to back; a gapped record says "of the N years on record".
-  const nYrs = d.years.length;
-  const inYears = d.latest.fiscal_year - d.first.fiscal_year + 1 === nYrs
+  const nYrs = d.alike.revenue.filter(isNum).length;
+  const inYears = salesSince(d).recounted
+    ? overYears(d)
+    : d.latest.fiscal_year - d.first.fiscal_year + 1 === nYrs
     ? `in ${nYrs} years`
     : `of the ${nYrs} years on record`;
   const marginTitle = isNum(gm) && gmx
@@ -524,7 +541,11 @@ export function business(c: Ctx): Chapter {
         labelLast: true,
       }),
       src: "Income statement",
-      table: tbl("Sales by fiscal year", ["Year", "Sales"], tableRows(c, [(i) => money(d.revenue[i])])),
+      table: tbl(
+        "Sales by fiscal year",
+        ["Year", "Sales"],
+        tableRows(c, [(i) => markedYear(c, i, money(d.revenue[i]), "revenue")]),
+      ),
     },
     {
       id: "biz-margin",
@@ -542,7 +563,7 @@ export function business(c: Ctx): Chapter {
       table: tbl(
         "Margins by fiscal year",
         ["Year", ...mSeries.map((s) => s.name)],
-        tableRows(c, mSeries.map((s) => (i: number) => p(s.values[i]))),
+        tableRows(c, marginColumns(c, mSeries)),
       ),
     },
     notSeen(
@@ -776,7 +797,10 @@ export function returnsCard(c: Ctx): Card {
     table: tbl(
       "Buybacks and dividends",
       ["Year", "Buybacks", "Dividends"],
-      tableRows(c, [(i) => money(d.buybacks[i]), (i) => money(d.dividends[i])]),
+      tableRows(c, [
+        (i) => markedYear(c, i, money(d.buybacks[i]), "buybacks"),
+        (i) => markedYear(c, i, money(d.dividends[i]), "dividends"),
+      ]),
     ),
   };
 }

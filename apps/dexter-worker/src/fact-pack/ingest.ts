@@ -1,10 +1,10 @@
 // Sends a fact pack's annual rows and the latest period to POST /internal/financials/ingest, so
 // app.financial_snapshots and app.ticker_coverage follow the filing the Deep Dive read. Best effort: 10 s,
 // one try, failures are logged (never the token) and the run goes on.
-import { logInfo, logWarn } from "../logging";
-import type { FetchLike } from "./sec-client";
-import { periodLabel } from "./submissions";
-import type { AnnualFacts, FactPack } from "./types";
+import { logInfo, logWarn } from "../logging.ts";
+import type { FetchLike } from "./sec-client.ts";
+import { periodLabel } from "./submissions.ts";
+import type { AnnualFacts, FactPack } from "./types.ts";
 
 export const FINANCIALS_INGEST_PATH = "/internal/financials/ingest";
 const MAX_SNAPSHOTS = 40;

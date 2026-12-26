@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { verdict } from "../../supabase/functions/_lib/figure_check/rule.ts";
 import {
   type AnalysisRequest,
   buildRunLog,
@@ -11,6 +12,7 @@ import {
   runClaimedDetailed,
   runLogMarkdown,
   UUID_RE,
+  wrongNumbers,
 } from "./runner.mts";
 
 const JOB = "0b7b2f2e-3c5d-4c8e-9a1b-2f3e4d5c6b7a";
@@ -275,4 +277,19 @@ Deno.test("run log: fixture runs name the fixture engine; a failed post never th
   assertEquals(log.steps, []);
   const { api } = fakeApi(() => new Response("no", { status: 500 }));
   assertEquals(await postRunLog(api, log, quiet), false);
+});
+
+Deno.test("wrongNumbers: a main figure that is not the printed one stops it, a check that was not done does not", () => {
+  const rule = (pack: unknown) =>
+    verdict(pack as Parameters<typeof verdict>[0], { strictness: "main", priced: false });
+  const pack = (status: string, done = true) => ({
+    fact_pack: {
+      annual: [{ fiscal_year: 2025, period_end: "2025-12-31" }],
+      check: { version: 1, done, figures: [{ period: "2025-FY", field: "revenue", status }] },
+    },
+  });
+  assertEquals(wrongNumbers(pack("same"), rule), undefined);
+  assertEquals(wrongNumbers(pack("not_found", false), rule), undefined);
+  assertEquals(wrongNumbers({}, rule), undefined);
+  assertEquals(wrongNumbers(pack("different"), rule)?.includes("(sales 2025-FY)"), true);
 });

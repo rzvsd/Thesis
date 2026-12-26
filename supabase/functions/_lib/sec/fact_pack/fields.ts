@@ -4,7 +4,15 @@ import type { AnnualFacts } from "../../reports/deep_dive_v2/fact_pack.ts";
 
 export type FieldName = Exclude<
   keyof AnnualFacts,
-  "fiscal_year" | "period_end" | "filing_date" | "form" | "accession" | "concepts" | "free_cash_flow"
+  | "fiscal_year"
+  | "period_end"
+  | "filing_date"
+  | "form"
+  | "accession"
+  | "concepts"
+  | "free_cash_flow"
+  | "left_out"
+  | "recounted_since"
 >;
 export type Kind = "duration" | "instant";
 export type UnitKind = "money" | "per_share" | "shares";
@@ -19,6 +27,8 @@ export interface FieldSpec {
   positive?: boolean;
   /** Says no to a value that the rest of the same report shows to be something else than this field. */
   fits?: (value: number, concept: string, beside: Beside) => boolean;
+  /** What to take off an amount that counts more than the field. */
+  less?: (value: number, concept: string, beside: Beside) => number;
   /** A name that counts more than the field, used only for a day when no report gives a better one: a later report
    *  often gives just that total again. `less` says what to take off it. */
   lastResort?: { concept: string; less?: (value: number, beside: Beside) => number };
@@ -70,12 +80,30 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   const interest = name === "Revenues" ? beside("InterestAndDividendIncomeOperating") ?? 0 : 0;
   const kept = interest - (beside("InterestExpense") ?? 0) + (beside("NoninterestIncome") ?? 0);
   if (interest > value * 2 && !near(kept, value)) return false;
-  // NetApp: its gross profit and its costs add up to the larger sales from contracts, not to this total.
-  const gross = beside("GrossProfit");
+  // NetApp: its gross profit and its costs add up to the larger sales from contracts, not to this total. Hasbro: its
+  // profit and all its costs add up to the smaller ones, because this total also counts sales between its own parts.
+  const gross = beside("GrossProfit") ?? NaN;
+  const whole = (beside("OperatingIncomeLoss") ?? NaN) + (beside("CostsAndExpenses") ?? NaN);
   return !REVENUE_CONTRACTS.some((part) => {
     const sales = beside(part) ?? 0;
-    return sales > value && !near(sales, value) && costs.some((cost) => near((gross ?? NaN) + cost, sales));
+    if (near(sales, value)) return false;
+    return sales > value
+      ? costs.some((cost) => near(gross + cost, sales))
+      : near(whole, sales) && !near(whole, value);
   });
+}
+
+/** A bank's `Revenues` can count tax-free interest as if it were taxed (U.S. Bancorp, KeyCorp) or come from a note (HSBC
+ *  USA). Where the interest it keeps, its other income and its costs add up to the profit before tax, the first two are
+ *  all its sales. Says how much the amount is above them. Raymond James prints two totals, with the interest it pays
+ *  still in this one. */
+function aboveBankSales(value: number, name: string, beside: Beside): number {
+  if (name !== "Revenues" || beside("RevenuesNetOfInterestExpense") !== undefined) return 0;
+  const other = beside("NoninterestIncome") ?? NaN;
+  const above = value - (beside("InterestIncomeExpenseNet") ?? NaN) - other;
+  const afterLosses = beside("InterestIncomeExpenseAfterProvisionForLoanLoss") ?? NaN;
+  const rest = afterLosses + other - (beside("NoninterestExpense") ?? NaN) - (beside(PRETAX) ?? NaN);
+  return Math.abs(above) > value * 0.0005 && Math.abs(rest) < Math.abs(above) * 0.1 ? above : 0;
 }
 
 const COMMON_PROFIT = "NetIncomeLossAvailableToCommonStockholdersBasic";
@@ -184,7 +212,14 @@ export function wholeCosts(isReported: (concept: string) => boolean): string[] {
 }
 
 export const US_GAAP_FIELDS: FieldSpec[] = [
-  { field: "revenue", kind: "duration", unit: "money", concepts: US_GAAP_REVENUE, fits: isAllSales },
+  {
+    field: "revenue",
+    kind: "duration",
+    unit: "money",
+    concepts: US_GAAP_REVENUE,
+    fits: isAllSales,
+    less: aboveBankSales,
+  },
   { field: "gross_profit", kind: "duration", unit: "money", concepts: [g("GrossProfit")] },
   {
     field: "operating_income",

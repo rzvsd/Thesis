@@ -10,7 +10,12 @@ object ResearchSetupCopy {
     /** The one sentence about how many companies fit: on the page that picks them, and wherever too few are picked. */
     const val PICK_LIMIT = "Pick 2 to ${ResearchSettings.COMPARE_MAX} companies"
     const val COMPARE_TITLE = Words.COMPARE_COMPANIES
-    const val COMPARE_DECK = "$PICK_LIMIT and the numbers you care about. Any US company works, with or without a Deep Dive."
+    const val COMPARE_DECK = "$PICK_LIMIT, or one company in different years or quarters. Any US company works, with or without a Deep Dive."
+    const val BY_YEAR = "By year"
+    const val BY_QUARTER = "By quarter"
+    /** At a large font size only the short words fit. */
+    const val YEAR = "Year"
+    const val QUARTER = "Quarter"
     const val STRESS_TITLE = "Companies to test"
     const val STRESS_DECK = "Pick the companies you want to test. Any US company works."
 
@@ -29,10 +34,29 @@ object ResearchSetupCopy {
     fun numbersPicked(n: Int): String = "${Fmt.count(n, "number", "numbers")} in the table"
     const val USUAL_NUMBERS = "Back to the usual ones"
 
-    fun compare(n: Int): String = "Compare ${companies(n)}"
+    /** "Compare 3 companies"; "Compare 3 years" once one company is in with more than one of them. */
+    fun compare(n: Int, companies: Int = n, quarterly: Boolean = false): String = when {
+        n == companies -> "Compare ${companies(n)}"
+        quarterly -> "Compare ${Fmt.count(n, "quarter", "quarters")}"
+        else -> "Compare ${Fmt.count(n, "year", "years")}"
+    }
+
+    const val NEWEST = "Newest"
+    /** The chip on a company's row: "2025", "2025 +1". */
+    fun periods(first: String, more: Int): String = if (more == 0) first else "$first +$more"
+    /** The same for a screen reader: "Apple: 2025, 2024. Choose years". */
+    fun periodsSpoken(company: String, periods: List<String>, quarterly: Boolean): String =
+        "$company: ${periods.joinToString(", ")}. Choose ${if (quarterly) "quarters" else "years"}"
+    fun periodsLoading(quarterly: Boolean): String = if (quarterly) "Loading the quarters" else "Loading the years"
+    fun periodsFailed(quarterly: Boolean): String = "The ${if (quarterly) "quarters" else "years"} didn’t load."
+    const val QUARTERS_UNREAD = "${PeriodCopy.SEC_TITLE}."
+    fun noPeriods(quarterly: Boolean): String =
+        if (quarterly) "It has no quarters to compare, only years." else "It has no full year to compare yet."
     fun use(n: Int): String = "Use ${companies(n)}"
     fun companies(n: Int): String = Fmt.count(n, "company", "companies")
     const val PICK_TWO = "$PICK_LIMIT."
+    fun pickMore(quarterly: Boolean): String =
+        "Pick another company, or tap ${if (quarterly) "the quarter to add another quarter" else "the year to add another year"}."
     const val PICK_ONE = "Pick at least one company."
     const val PICK_A_NUMBER = "Pick at least one number."
 }

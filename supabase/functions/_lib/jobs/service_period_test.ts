@@ -1,7 +1,7 @@
 // A Deep Dive on one quarter or one year (DECISIONS D21).
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { claimJob, completeJob, createDeepDiveJob } from "./service.ts";
-import { fakeDeps, FakePurchases } from "./testdata/fakes.ts";
+import { checkedPack, fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
 
@@ -41,10 +41,8 @@ function setup(priced = false) {
       ticker: "MSFT",
       schema_version: "2.1",
       fact_pack: {
-        version: 1,
-        latest_filing: { form: "10-K", period_label: period },
+        ...checkedPack({ form: "10-K", period_label: period }),
         as_of: { period, filed: "2024-11-01", older },
-        annual: [],
       },
     };
     const res = await completeJob(t.deps, { jobId, body: { report, ...extra }, requestId: "r" });
@@ -266,6 +264,23 @@ Deno.test("on sale: a newer report without a period of its own does not end what
   assertEquals((await t.start("u1")).body.job_id, job.body.job_id);
   t.deps.periods = lists("2027-Q1", "2026-FY");
   assertEquals((await t.start("u1")).status, 402);
+});
+
+Deno.test("on sale: what was paid for by name is not the newest one after a report that only the SEC knows", async () => {
+  const t = setup(true);
+  t.store.coverage.set("MSFT", "2026-Q2");
+  t.deps.periods = OUT_OF_REACH;
+  await t.pay("u1", "2026-Q2");
+  t.deps.periods = lists("2026-Q2");
+  const job = await t.start("u1", "2026-Q2");
+  await t.finish(job.body.job_id, "2026-Q2");
+  t.deps.periods = OUT_OF_REACH;
+  assertEquals((await t.start("u1")).body.job_id, job.body.job_id);
+  // Too old to be reused by others, and a newer report is out.
+  t.clock.now = new Date("2029-01-01T00:00:00Z");
+  t.deps.newestReportFiledAt = () => Promise.resolve("2028-11-01T00:00:00Z");
+  assertEquals((await t.start("u1")).status, 402);
+  assertEquals((await t.start("u1", "2026-Q2")).body.job_id, job.body.job_id);
 });
 
 Deno.test("someone who waits by name on a run on the newest one gets that period or nothing", async () => {

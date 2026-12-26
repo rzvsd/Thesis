@@ -12,7 +12,7 @@ data class NoteTrailEntry(
     val text: String,
     /** Server `updated_at` of the note. */
     val updatedAt: String?,
-    /** For example "FY2025"; null when the report did not say. */
+    /** For example "2025"; null when the report did not say. */
     val filingPeriod: String?,
     /** The report's verdict sentence. */
     val verdict: String?
@@ -94,9 +94,9 @@ fun DeepDiveReportView.filingPeriod(): String? =
     factPack?.latestFiling?.period?.trim()?.ifBlank { null } ?: filingRead?.period?.trim()?.ifBlank { null }
 
 /**
- * The report Compare names reads for [ticker]: its monitor snapshot's report (a followed name), else [openReportId]
- * (the report being read, passed only when it is this name's), else its newest Deep Dive in [history]. So a name you
- * do not follow, opened from Search, History or Research, still has its report in the table. Null: no report yet.
+ * The newest Deep Dive of [ticker]: its monitor snapshot's report (a followed name), else [openReportId] (the report being
+ * read, passed only when it is this name's) unless that is on an older period, else the newest one in [history]. So a name
+ * you do not follow, opened from Search, History or Research, still has its report. Null: no report yet.
  */
 fun compareNamesReportId(
     ticker: String,
@@ -105,9 +105,8 @@ fun compareNamesReportId(
     openReportId: String?
 ): String? =
     snapshots.firstOrNull { it.ticker.equals(ticker, ignoreCase = true) }?.reportId?.trim()?.ifBlank { null }
-        ?: openReportId?.trim()?.ifBlank { null }
-        ?: history.filter { it.ticker.equals(ticker, ignoreCase = true) && it.type == "deep_dive" }
-            .maxByOrNull { it.createdAt }?.reportId
+        ?: openReportId?.trim()?.ifBlank { null }?.takeIf { id -> history.none { it.reportId == id && !it.isCurrent } }
+        ?: history.newestDeepDive(ticker)?.reportId
 
 /** [current] against the latest reading at or before [sinceMs] in [history] (any order). */
 fun snapshotDeltaSince(current: SnapshotPoint, history: List<SnapshotPoint>, sinceMs: Long): SnapshotDelta =
@@ -160,8 +159,10 @@ data class CompareReportsState(
 )
 
 /**
- * N names in one table: each ticker's latest report summary, null when it has no report yet or when its report
- * could not be loaded; [errors] holds the failed loads (ticker to cause), so one never reads as "No figures".
+ * The columns of one Compare table ([tickers]: a [ComparePick.key] each, years only or quarters only). Every column is read
+ * from what the companies gave the SEC ([companies]); only when nothing could be read there, from the yearly rows of each
+ * company's newest Deep Dive ([summaries]). [errors] holds the failed loads (ticker to cause), so one never reads as
+ * "No figures".
  */
 data class CompareNamesState(
     val tickers: List<String>,
@@ -169,8 +170,12 @@ data class CompareNamesState(
     val isLoading: Boolean = true,
     val error: String? = null,
     val errors: Map<String, String> = emptyMap(),
-    /** The SEC's yearly figures of each ticker whose report gives none (or that has no report). */
-    val companies: Map<String, CompanyFactsView> = emptyMap()
+    /** The yearly and quarterly figures each company gave the SEC, by ticker. */
+    val companies: Map<String, CompanyFactsView> = emptyMap(),
+    /** The Deep Dive on exactly the company and period of a column, by the column's key. */
+    val dives: Map<String, ReportSummaryView> = emptyMap(),
+    /** The tickers that have a Deep Dive on any period. */
+    val withDeepDive: Set<String> = emptySet()
 )
 
 /** Search across tickers (server), followed names, cached reports and note text. */

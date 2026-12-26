@@ -208,6 +208,31 @@ export function span(a: Num[]): { i: number; j: number } | null {
   return { i, j };
 }
 
+/** How far back sales can be compared: "over the years on record", or since when they are counted as they are now. */
+export function overYears(d: Derived): string {
+  const { recounted, from } = salesSince(d);
+  return recounted ? `since ${fyT(from)}` : "over the years on record";
+}
+
+/** The first year whose sales are counted like the latest one's, and whether years before it are counted another way. */
+export function salesSince(d: Derived): { from: number; recounted: boolean } {
+  const i = d.alike.revenue.findIndex(isNum);
+  return {
+    from: d.years[i] ?? d.latest.fiscal_year,
+    recounted: d.revenue.some((v, k) => k < i && isNum(v)),
+  };
+}
+
+/** Why growth does not start at the first year. */
+export function recountNote(d: Derived): string {
+  const { from, recounted } = salesSince(d);
+  return recounted
+    ? `The company now counts its sales in another way, for example without a part it sold. It gives ${
+      fyT(from)
+    } and later that way, so growth starts there.`
+    : "";
+}
+
 /** Fiscal years whose value fell against the year before. */
 export function fallYears(d: Derived, a: Num[]): number[] {
   const out: number[] = [];
@@ -389,8 +414,8 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
   if (isNum(sh) && sh <= -0.5 && isNum(g)) {
     return q(
       "eps_vs_sales",
-      `Can ${S} keep earnings per share growing faster than sales, with sales up ${p(g)} a year over ${
-        isNum(d.growth.revenueCagr5) ? "five years" : "the years on record"
+      `Can ${S} keep earnings per share growing faster than sales, with sales up ${p(g)} a year ${
+        isNum(d.growth.revenueCagr5) ? "over five years" : overYears(d)
       } and the share count down ${pa(sh)} in ${L}?`,
     );
   }

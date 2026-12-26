@@ -18,7 +18,7 @@ object CompanyCopy {
     const val CASH_DEFINITION = "Cash and equivalents at the end of the company’s year."
     const val FCF_DEFINITION = "The cash the business brought in, less what it spent on buildings and equipment."
     const val SOURCE = "${Words.YEARLY_REPORT}, sent to the SEC"
-    fun fiscalYear(year: Int): String = "FY$year"
+    fun fiscalYear(year: Int): String = "$year"
     fun yearTo(date: String): String = "year to $date"
 
     /** "Quarter to 30 Sep: sales $94.9B, up 6.1% in a year; profit $14.7B." */

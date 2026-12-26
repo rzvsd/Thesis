@@ -1,10 +1,12 @@
 // Sets one figure of Thesis against the printed one.
 import type { Ours } from "./ours.ts";
-import { findDebt, findFigure, type Page } from "./statements.ts";
+import {
+  findFigure,
+  type Pages,
+} from "../../supabase/functions/_lib/figure_check/find.ts";
 
 export type Answer =
   | "same"
-  | "same, printed with the other sign" // a tax, printed as a payment
   | "different"
   | "wrong tag" // different, and the printed line has another tag than the one Thesis read
   | "we show nothing" // the report prints it
@@ -19,22 +21,29 @@ export interface Line extends Ours {
   answer: Answer;
 }
 
-export function compare(ours: Ours, pages: Page[]): Line {
-  const found = ours.figure === "debt_total"
-    ? findDebt(pages, ours.end)
-    : findFigure(pages, ours.figure, ours.end, ours.months);
+export function compare(ours: Ours, pages: Pages, currency: string): Line {
+  const readings = findFigure(pages, ours.figure, {
+    end: ours.end,
+    months: ours.months,
+    currency,
+  });
+  // Half of the last printed digit, for every line that was added up.
+  const isSame = (value: number, found: (typeof readings)[number]) =>
+    Math.abs(value - found.value) <= found.digit * 0.5 + 1e-6;
+  const same = readings.find((one) =>
+    ours.value !== null && isSame(ours.value, one)
+  );
+  const found = same ?? readings[0];
   let answer: Answer;
   if (!found) {
-    answer = ours.value === null ? "nothing to compare" : "not found by the tool";
+    answer = ours.value === null
+      ? "nothing to compare"
+      : "not found by the tool";
   } else if (ours.value === null) answer = "we show nothing";
-  // Half of the last printed digit, for every line that was added up.
-  else if (
-    Math.abs(ours.value - found.value) <= found.digit * 0.5 * found.lines + 1e-6
-  ) answer = "same";
-  else if (
-    ours.figure === "income_tax" && Math.abs(ours.value + found.value) <= found.digit * 0.5
-  ) answer = "same, printed with the other sign";
-  else if (
+  else if (same) answer = "same";
+  else if (!found.sure && !(found.atLeast && ours.value < found.value)) {
+    answer = "not found by the tool";
+  } else if (
     ours.tag && found.tag &&
     !found.tag.split(" + ").every((tag) => ours.tag.includes(tag))
   ) {
@@ -45,7 +54,8 @@ export function compare(ours: Ours, pages: Page[]): Line {
     printed: found?.value ?? null,
     label: found?.label ?? "",
     printedTag: found?.tag ?? "",
-    leases: found?.leases ?? false,
+    leases: ours.figure === "debt_total" &&
+      /lease/i.test(`${found?.label} ${found?.tag}`),
     answer,
   };
 }

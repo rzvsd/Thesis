@@ -23,7 +23,7 @@ object ResearchCopy {
     const val TODAY = "Today"
     const val YESTERDAY = "Yesterday"
 
-    /** "Deep Dive · FY2025", or "Deep Dive" while the period is not known. */
+    /** "Deep Dive · 2025", or "Deep Dive" while the period is not known. */
     fun deepDiveLine(period: String?): String = if (period.isNullOrBlank()) DEEP_DIVE else "$DEEP_DIVE · $period"
 
     /** "8 companies". */
@@ -135,8 +135,8 @@ object ResearchCopy {
     const val WHAT_CHANGED_LINE = "One company, then and now."
     const val COMPARE_ACTION = Words.WHAT_CHANGED
     const val COMPARE_CANCEL = "Cancel"
-    const val COMPARE_BANNER = "$WHAT_CHANGED_LINE Pick two Deep Dives of the same company: two on yearly reports, " +
-        "or two on the same quarter."
+    const val COMPARE_BANNER = "$WHAT_CHANGED_LINE Pick two Deep Dives of the same company: two on full years, " +
+        "or two on quarters."
     const val COMPARE_PICK_TWO = "Pick two Deep Dives"
     const val COMPARE_PICK_ONE_MORE = "1 of 2 picked"
     fun compareRun(ticker: String, older: String, newer: String): String = "What changed for $ticker, $older to $newer"
@@ -157,7 +157,7 @@ object ResearchCopy {
 
     /** The deck under the result title: what is compared, and when each Deep Dive was written. */
     fun compareReportsDeck(company: String, annual: Boolean, olderBuilt: String?, newerBuilt: String?): String {
-        val kind = if (annual) "yearly reports" else "quarterly reports"
+        val kind = if (annual) "yearly reports" else "quarters"
         val written = if (olderBuilt != null && newerBuilt != null) ", written $olderBuilt and $newerBuilt" else ""
         return "$WHAT_CHANGED_LINE Two Deep Dives on the $kind of $company$written."
     }
@@ -183,11 +183,26 @@ object ResearchCopy {
         }
         return listOfNotNull(sales, margin).joinToString(", ").ifBlank { null }?.replaceFirstChar { it.uppercase() }
     }
-    /** "FY2025 vs FY2024: sales up 6.4%, operating margin up 0.5 points": the result with its basis first. */
+    /** "2025 vs 2024: sales up 6.4%, operating margin up 0.5 points": the result with its basis first. */
     fun withBasis(newer: String, older: String, result: String): String =
         "$newer vs $older: ${result.replaceFirstChar { it.lowercase() }}"
     fun basis(newer: String, older: String, sameQuarter: Boolean): String =
         if (sameQuarter) "$newer vs $older, same quarter" else "$newer vs $older"
+    /** Under the key figures: the older period stands there with the numbers of the newer Deep Dive. */
+    fun newerNumbers(company: String, period: String, now: String, then: String): String =
+        "$company has since given other numbers for $period, for example without a part it sold: sales of $now instead of $then. " +
+            "The table shows the new ones, from the newer Deep Dive, so that both sides are counted the same way."
+    fun onlyInNewer(period: String): String =
+        "The numbers of $period come from the newer Deep Dive, because the older one does not have its sales."
+    const val NO_CASH_CHANGE = "Free cash flow was not counted anew, so its change is left out."
+    fun newerShares(period: String): String =
+        "The shares of $period come from the newer Deep Dive, so that a stock split does not look like more or fewer shares."
+    /** Under the key figures: why there is no change. */
+    fun countedDifferently(company: String, older: String, newer: String): String =
+        "$company counts its sales differently in $newer than in $older, for example without a part it sold. The two do not " +
+            "compare, so there is no change here."
+    fun notInNewer(period: String): String =
+        "The newer Deep Dive has no sales for $period, so Thesis can’t tell if both are counted the same way. That is why there is no change here."
     const val KEY_FIGURES_KICKER = "Key figures"
     const val KEY_FIGURES_FALLBACK = "The company’s numbers, then and now"
     const val VERDICTS_KICKER = "In one sentence"
@@ -199,9 +214,9 @@ object ResearchCopy {
     const val OPEN_THIS_REPORT = Words.OPEN_DEEP_DIVE
     const val COMPARE_REPORTS_FAILED = "these two Deep Dives"
     const val NOT_LIKE_FOR_LIKE = "One of these Deep Dives is on a full year, the other on a quarter."
-    const val NOT_LIKE_FOR_LIKE_HOW = "Pick two on yearly reports, or two on the same quarter a year apart."
+    const val NOT_LIKE_FOR_LIKE_HOW = "Pick two on full years, or two on quarters."
     const val SAME_FILING = "Both Deep Dives read the same report, so nothing changed."
-    const val SAME_FILING_HOW = "Pick one on an earlier year to see what changed."
+    const val SAME_FILING_HOW = "Pick one on an earlier year or quarter to see what changed."
     const val OTHER_COMPANIES = "These Deep Dives are on different companies."
     const val OTHER_COMPANIES_HOW = "To see two or more companies side by side, use ${Words.COMPARE_COMPANIES}."
     const val CHANGE = "Change"
@@ -233,11 +248,39 @@ object ResearchCopy {
         1 -> "$subject with ${others[0]}"
         else -> "$subject with ${others.dropLast(1).joinToString(", ")} and ${others.last()}"
     }
-    /** Until each column carries its fiscal year-end (HANDOFF-E), the deck does not claim the columns name it. */
     const val COMPARE_NAMES_DECK =
         "The numbers of each company’s latest yearly report. A company’s year can end in any month."
-    const val COMPARE_NAMES_DECK_YEAR_ENDS =
-        "The numbers of each company’s latest yearly report. Over each column you see the month that year ended."
+    const val COMPARE_YEARS_DECK = "The numbers of each year, from the companies’ own reports. Growth is against the year before."
+    const val COMPARE_QUARTERS_DECK =
+        "The numbers of each quarter alone, from the companies’ own reports. Growth is against the same quarter a year before."
+
+    /** Under the table: "Not the same months: Oct 2024 to Sep 2025 for Apple; Jul 2024 to Jun 2025 for Microsoft." */
+    fun differentMonths(namesByMonths: Map<String, List<String>>): String = "Not the same months: " +
+        namesByMonths.entries.joinToString("; ") { (months, names) ->
+            "$months for ${if (names.size == 1) names.single() else "${names.dropLast(1).joinToString(", ")} and ${names.last()}"}"
+        } + "."
+    /** One quarter that is Q4 at one company and Q1 at another. */
+    fun sameMonths(months: String): String = "These are the same months, $months. Each company counts its quarters in its own way."
+    /**
+     * Under the table: why a [company] has no growth in these [periods], and what else is missing for the same reason; and
+     * which periods beside each other are counted in an [older] and in a [newer] way.
+     */
+    fun recounted(
+        company: String,
+        periods: List<String>,
+        numbers: List<String>,
+        older: List<String> = emptyList(),
+        newer: List<String> = emptyList(),
+    ): String = listOfNotNull(
+        "$company has since changed how it counts its sales, for example without a part it sold or split off.",
+        "So there is ${listed(numbers.map { "no ${inSentence(it)}" })} for ${listed(periods)}: the numbers behind it do not fit together."
+            .takeIf { periods.isNotEmpty() },
+        "${listed(older)} ${if (older.size == 1) "is" else "are"} counted in an older way than ${listed(newer)}, so their sales do not compare."
+            .takeIf { older.isNotEmpty() },
+    ).joinToString(" ")
+    /** The same in the source sheet of such a number. */
+    const val RECOUNTED_WHY =
+        "Left out: the company has since changed how it counts its sales, so the two numbers behind this one do not fit together."
     const val COMPARE_NAMES_TOO_FEW_HOW = "Then choose the numbers you want to see."
     const val PICK_COMPANIES = "Choose companies"
     const val COMPARE_NAMES_FAILED = "these companies"
@@ -262,6 +305,7 @@ object ResearchCopy {
     fun sortFlip(highFirst: Boolean): String = if (highFirst) "Show the lowest first" else "Show the highest first"
 
     /** A column's filing line in "Copy as table": "Yearly report · Deep Dive of 24 Nov". */
+    fun formFiled(form: String, day: String): String = "$form, filed $day"
     fun formBuilt(form: String, built: String): String = "$form · $DEEP_DIVE of $built"
 
     /** A value-checks cell: 4 of 6 checks pass. */
@@ -308,11 +352,13 @@ object ResearchCopy {
     const val THE_CHANGE = "the change"
     fun buildReportFor(ticker: String): String = "Get a Deep Dive on $ticker"
     const val NO_REPORT_CAPTION = "It tells the story behind the numbers."
-    const val OPEN_FILING = "Open the yearly report at the SEC"
+    /** [form] is one of the kinds of report above. */
+    fun openFiling(form: String?): String = "Open the ${(form ?: FORM_ANNUAL).replaceFirstChar { it.lowercase() }} at the SEC"
     const val METRIC = "Number"
     const val PERIOD = "Period"
     const val FILING = "Report"
     const val LATEST_FY = "Latest year"
+    const val LATEST_QUARTER = "Latest quarter"
     const val MEDIAN = "Median"
     /** Companies past the table's [max] columns: "Not in the table: AMZN. It fits 5 companies at a time." */
     fun namesLeftOut(tickers: List<String>, max: Int): String =
@@ -346,29 +392,49 @@ object ResearchCopy {
     /** The chip over the chart: "Chart shows: Sales". */
     fun chartShows(number: String): String = "Chart shows: $number"
     const val CHART_PICK_TITLE = "What the chart shows"
-    /** "TSLA grew its sales the most since fiscal 2022"; [firstYear] is the first fiscal year every line has. */
-    fun chartGrewMost(leader: String, number: String, firstYear: Int): String =
-        "$leader grew its ${inSentence(number)} the most since fiscal $firstYear"
-    /** "MSFT had the highest operating margin in fiscal 2025". */
-    fun chartHighest(leader: String, number: String, lastYear: Int): String =
-        "$leader had the highest ${inSentence(number)} in fiscal $lastYear"
-    fun chartNeutral(number: String): String = "$number over the years"
-    fun chartIndexedSub(number: String): String = "$number by fiscal year. Every line starts at 100, so you see who grew faster"
-    fun chartSideSub(number: String): String = "$number by fiscal year, all on the same scale"
-    fun chartPercentSub(number: String): String = "$number by fiscal year, in percent"
+    /** "TSLA grew its sales the most since 2022"; [first] is the first period every line has. */
+    fun chartGrewMost(leader: String, number: String, first: String): String =
+        "$leader grew its ${inSentence(number)} the most since $first"
+    /** "MSFT had the highest operating margin in 2025". */
+    fun chartHighest(leader: String, number: String, last: String): String =
+        "$leader had the highest ${inSentence(number)} in $last"
+    private fun by(quarterly: Boolean) = if (quarterly) "by quarter" else "by fiscal year"
+    fun chartNeutral(number: String, quarterly: Boolean = false): String = "$number over the ${if (quarterly) "quarters" else "years"}"
+    fun chartIndexedSub(number: String, quarterly: Boolean = false, lines: Int = 2): String =
+        "$number ${by(quarterly)}. " + if (lines > 1) "Every line starts at 100, so you see who grew faster" else "The line starts at 100"
+    fun chartSideSub(number: String, quarterly: Boolean = false, lines: Int = 2): String =
+        "$number ${by(quarterly)}" + if (lines > 1) ", all on the same scale" else ""
+    fun chartPercentSub(number: String, quarterly: Boolean = false): String = "$number ${by(quarterly)}, in percent"
     /** Under amounts whose growth cannot be drawn: a line cannot start at 100 from a loss. */
     const val CHART_NO_GROWTH = "There is no growth view here, because one of these numbers is zero or below zero."
     /** In place of a chart that would mislead: amounts in two currencies share no scale, and growth needs amounts above zero. */
     const val CHART_NOT_FAIR =
         "These companies report in different currencies, and one of the numbers is zero or below zero. One chart cannot show them fairly."
-    const val CHART_TOO_FEW_YEARS = "There are not enough years that these companies share to draw a chart."
+    fun chartTooFew(quarterly: Boolean): String =
+        "There are not enough ${if (quarterly) "quarters" else "years"} that these companies share to draw a chart."
+    /** Under a chart that ends before a period in the table: "The chart ends at Q4 2026, the last quarter all of them have." */
+    fun chartEndsAt(last: String, quarterly: Boolean): String =
+        "The chart ends at $last, the last ${if (quarterly) "quarter" else "year"} all of them have."
     /** Under the chart: the compared companies it has no line for. */
-    fun chartLeftOut(tickers: List<String>): String =
-        "Not in the chart: ${tickers.joinToString(", ")}. We do not have this number for enough years."
+    fun chartLeftOut(tickers: List<String>, quarterly: Boolean = false): String =
+        "Not in the chart: ${tickers.joinToString(", ")}. We do not have this number for enough ${if (quarterly) "quarters" else "years"}."
+    /** Under a chart of companies that number their quarters differently. */
+    const val CHART_BY_MONTHS =
+        "The quarters stand under each other by their months, because these companies number them differently."
+    /** "NVIDIA’s Aug to Oct 2026 stands under Jul to Sep 2026, where most of it lies"; not [most]: another quarter is there. */
+    fun chartShifted(company: String, months: String, under: String, most: Boolean = true): String =
+        "$company’s $months stands under $under, " + if (most) "where most of it lies." else "so that each quarter has its own place."
+    fun chartRecounted(names: List<String>, quarterly: Boolean): String =
+        "${listed(names)} ${if (names.size == 1) "has" else "have"} since changed how to count sales, for example without a " +
+            "part that was sold. The ${if (quarterly) "quarters" else "years"} counted the old way are not in the chart."
     private fun inSentence(number: String): String = number.replaceFirstChar { it.lowercase() }
-    const val CHART_SOURCE = "The yearly reports of each company."
+    /** "A", "A and B", "A, B and C". */
+    private fun listed(items: List<String>): String =
+        if (items.size < 2) items.joinToString() else "${items.dropLast(1).joinToString(", ")} and ${items.last()}"
+    fun chartSource(quarterly: Boolean): String = if (quarterly) "The reports of each company." else "The yearly reports of each company."
 
     const val DEF_REVENUE = "Everything the company sold in the year."
+    const val DEF_REVENUE_QUARTER = "Everything the company sold in the quarter."
     const val DEF_GROWTH = "How much sales changed in a year."
     const val DEF_GROSS = "What is left of sales after the cost of making the products, as a share of sales."
     const val DEF_OPERATING = "What is left of sales after the costs of running the business, as a share of sales."
@@ -390,6 +456,10 @@ object ResearchCopy {
     const val DEF_NET_MARGIN = "Profit as a share of sales."
     const val DEF_CASH = "Cash and securities at the end of the fiscal year."
     const val DEF_DEBT = "What the company has borrowed, short and long term, at the end of the fiscal year."
+    const val DEF_NET_CASH_QUARTER = "Cash and securities minus all debt, at the end of the quarter. Below zero means more debt than cash."
+    const val DEF_CASH_QUARTER = "Cash and securities at the end of the quarter."
+    const val DEF_DEBT_QUARTER = "What the company has borrowed, short and long term, at the end of the quarter."
+    const val DERIVE_FOURTH_QUARTER = "The whole year minus its first nine months"
     const val DERIVE_NET_MARGIN = "Profit ÷ sales"
     const val DERIVE_FCF = "Free cash flow ÷ sales"
     const val DERIVE_NET_CASH = "Cash and securities − total debt"

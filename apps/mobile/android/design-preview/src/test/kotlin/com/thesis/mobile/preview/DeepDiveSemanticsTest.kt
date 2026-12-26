@@ -106,7 +106,7 @@ class DeepDiveSemanticsTest {
     fun visibleTargetsAreAtLeast48dp() {
         setReport()
         rule.assertAllTouchTargetsAtLeast()
-        scrollTo("Sales up 6.4% in fiscal 2025")
+        scrollTo("Sales up 6.4% in 2025")
         rule.assertAllTouchTargetsAtLeast()
     }
 
@@ -138,7 +138,7 @@ class DeepDiveSemanticsTest {
         rule.onAllNodesWithText(DeepDiveCopy.addToNote).onFirst().performClick()
         rule.waitForIdle()
         assertEquals(1, note.size)
-        assertTrue(note.single(), note.single().startsWith("> \"$takeaway\" (Ch. 01 Summary, AAPL 10-K FY2025)"))
+        assertTrue(note.single(), note.single().startsWith("> \"$takeaway\" (Ch. 01 Summary, AAPL 10-K 2025)"))
     }
 
     @Test

@@ -13,6 +13,7 @@ import { keyNumbersFrom } from "./key_numbers.ts";
 import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
 import { type CompanySecRow, numbersFromJson, numbersToJson } from "./store.ts";
 import { salesQuartersFrom } from "./sales_quarters.ts";
+import { companyPeriods } from "./periods.ts";
 import { calendarQuarters, factsFile, reportsOf } from "./sales_testdata.ts";
 import { type FollowStore, sweepFilings } from "./sweep.ts";
 import { makeDeps } from "../evaluators/deps.ts";
@@ -496,4 +497,20 @@ Deno.test("sweep: a person with checks hears of new results when the numbers are
   assertEquals((await t.sweep()).alerts, 0);
   assertEquals(t.pushed, ["early: AAPL: your check does not hold"]);
   assertEquals(t.store.alerts[0].body, "Sales growth was 2%, below your 5%.");
+});
+
+Deno.test("periods: while the SEC's numbers cannot be read, a year that is not in the list may still exist", async () => {
+  const t = setup();
+  t.state.facts = factsFile({ Revenues: reportsOf(calendarQuarters(2024, [1, 2, 3, 4, 5, 6, 7, 8])) });
+  t.state.factsDown = true;
+  const read = async () => {
+    const found = await companyPeriods("AAPL", t.deps);
+    return [found?.newest, found?.stale];
+  };
+  assertEquals(await read(), [null, true]);
+  // The kept copy says so too.
+  assertEquals([await read(), t.calls], [[null, true], ["submissions", "facts"]]);
+  t.state.factsDown = false;
+  t.advance(7 * HOUR);
+  assertEquals(await read(), ["2025-FY", false]);
 });

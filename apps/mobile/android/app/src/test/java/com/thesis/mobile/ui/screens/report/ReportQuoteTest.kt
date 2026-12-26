@@ -88,7 +88,7 @@ class ReportQuoteTest {
                 metricDeltas = emptyList(),
             ),
         )
-        assertEquals("AAPL 10-K FY2025", ReportQuote.sourceLabel(report))
+        assertEquals("AAPL 10-K 2025", ReportQuote.sourceLabel(report))
         assertEquals("AAPL", ReportQuote.sourceLabel(report.copy(filingRead = null)))
     }
 }

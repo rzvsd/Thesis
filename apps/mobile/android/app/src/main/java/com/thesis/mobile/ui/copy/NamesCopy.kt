@@ -97,7 +97,7 @@ object NamesCopy {
 
     /**
      * Line 2 of a row says its state in words before the reason (phone test N-03: the coloured square alone did not
-     * say it): "Holds up · Margins holding", "Not scored yet · Deep Dive · FY2026".
+     * say it): "Holds up · Margins holding", "Not scored yet · Deep Dive · 2026".
      */
     fun stateLine(state: String, rest: String?): String = if (rest.isNullOrBlank() || rest == state) state else "$state · $rest"
 
@@ -261,7 +261,7 @@ object NamesCopy {
     const val LABEL_FCF_ABS = "Free cash flow"
     const val LABEL_SHARES_ABS = "Shares outstanding"
     fun labelFor(metric: String, period: String): String = "$metric, $period"
-    /** A figure's earlier value as its reference: "vs $416B in FY2025" (Sales, Net cash, Net debt tiles). */
+    /** A figure's earlier value as its reference: "vs $416B in 2025" (Sales, Net cash, Net debt tiles). */
     fun priorValue(prior: String, period: String): String = "vs $prior in $period"
     const val TABLE_METRIC = "Number"
 
@@ -279,7 +279,7 @@ object NamesCopy {
     // Your notes (5.11 item 6).
     const val NOTES_KICKER = "Your notes"
     /**
-     * The section's conclusion: which report carries the latest note ("Last written on the FY2026 Deep Dive"), so a
+     * The section's conclusion: which report carries the latest note ("Last written on the 2026 Deep Dive"), so a
      * newest Deep Dive without a note reads at a glance: by its period, else its date.
      */
     fun notesHeadline(written: Boolean, filing: String?, date: String?): String = when {
@@ -334,7 +334,7 @@ object NamesCopy {
     }
     const val REPORTS_CAPTION = "The ones you have opened, newest first."
     /** Like-for-like only (5.18): an annual report compares with an annual one, a quarter with a quarter. */
-    const val PICK_LIKE = "Pick two of the same kind: two on yearly reports or two on quarterly reports."
+    const val PICK_LIKE = "Pick two of the same kind: two on full years or two on quarters."
     fun reportsEmpty(ticker: String): String = "You have not opened a Deep Dive on $ticker yet."
     const val COMPARE_TWO = "Compare two"
     const val PICK_TWO = "Pick two Deep Dives to compare."
@@ -342,7 +342,7 @@ object NamesCopy {
     fun reportRow(date: String): String = "Deep Dive · $date"
     const val WITH_NOTE = "Your note"
     const val PREVIOUS_REPORT = "Previous Deep Dive"
-    /** The Source line of a score taken from a Deep Dive: "Deep Dive on the FY2026 report". */
+    /** The Source line of a score taken from a Deep Dive: "Deep Dive on the 2026 report". */
     fun reportSource(period: String?): String = if (period.isNullOrBlank()) DEEP_DIVE else "$DEEP_DIVE on the $period report"
     fun builtOn(date: String): String = "made $date"
     const val CHANGE_UP = "Up"

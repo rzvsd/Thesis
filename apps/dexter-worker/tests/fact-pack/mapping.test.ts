@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FactIndex, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
+import { type CompanyFactsJson, FactIndex, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
 import {
   filingsWindow,
   fiscalPeriodOf,
@@ -496,6 +496,13 @@ test("debt as the balance sheet prints it: real reports for 2025, in millions", 
       LongTermDebt: 1392, ShortTermBorrowings: 3848, OtherBorrowings: 5240, SubordinatedLongTermDebt: 990,
       JuniorSubordinatedDebentureOwedToUnconsolidatedSubsidiaryTrust: 86
     }],
+    // Its report for November 2026.
+    ["Oracle, a quarter", 134_851, { LongTermNotesAndLoans: 124_927, NotesPayableCurrent: 9924 }],
+    // Notes to suppliers are no debt (2025, in yuan).
+    ["Li Auto", 9517, {
+      LongTermDebtNoncurrent: 3299, ShortTermBorrowings: 6218, NotesPayableCurrent: 16_865,
+      AccountsPayableTradeCurrent: 23_714
+    }],
     // A stray zero (its report for 2022).
     ["Oracle", 75_859, { LongTermDebt: 0, LongTermNotesPayable: 72_110, DebtCurrent: 3749 }]
   ];
@@ -556,8 +563,26 @@ test("sales: a bank's fees and one part of a utility's sales are not the sales",
   assert.equal(sales({ [contracts]: 4729, Revenues: 0 }), 4729 * M);
   assert.equal(sales({ Revenues: 0, CostOfRevenue: 342 }), undefined);
   assert.equal(sales({ [contracts]: 230, Revenues: -93 }), -93 * M);
+  // Hasbro, 2025: `Revenues` also counts sales between its own parts. Its costs and its profit show which is right.
+  const hasbro = { [contracts]: 4701.3, Revenues: 5365.9, OperatingIncomeLoss: 11.1 };
+  assert.equal(sales({ ...hasbro, CostsAndExpenses: 4690.2 }), 4701.3 * M);
+  assert.equal(sales(hasbro), 5365.9 * M);
   // A shop with a little interest on its cash.
   assert.equal(sales({ [contracts]: 5000, InterestAndDividendIncomeOperating: 40 }), 5000 * M);
+});
+
+test("sales of a bank: the interest it keeps and its other income, as its income statement adds up", () => {
+  const pretax = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
+  // U.S. Bancorp, 2025: its total counts tax-free interest as if it were taxed.
+  const bank = {
+    Revenues: 28_656, InterestIncomeExpenseNet: 16_649, InterestIncomeExpenseAfterProvisionForLoanLoss: 14_463,
+    NoninterestIncome: 11_891, NoninterestExpense: 16_837, [pretax]: 9517
+  };
+  assert.equal(real(bank).revenue, 28_540 * M);
+  // State Street has income beside the two, so the costs do not add up: its total stands.
+  assert.equal(real({ ...bank, [pretax]: 9633 }).revenue, 28_656 * M);
+  // Raymond James prints two totals.
+  assert.equal(real({ ...bank, RevenuesNetOfInterestExpense: 28_540 }).revenue, 28_656 * M);
 });
 
 test("money spent on plants: the name for 'other' plants counts only when it is the whole", () => {
@@ -673,4 +698,33 @@ test("dividends of a foreign company leave out what its subsidiaries pay to othe
   const own = "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities";
   assert.equal(real({ [all]: 1_259_560, [own]: 1_132_329 }, "ifrs-full").dividends, 1_132_329 * M, "Toyota");
   assert.equal(real({ [all]: 900 }, "ifrs-full").dividends, 900 * M);
+});
+
+test("sales: years that only an older report gives say that the company has counted its sales anew since", () => {
+  // Becton Dickinson: its report for 2026 leaves out a part it sold, also in 2025 and 2024.
+  const report = (year: number) => ({ accn: `0000010795-${year - 1999}-000001`, form: "10-K", fy: year, fp: "FY", filed: `${year}-11-25` });
+  const year = (own: number, end: number, value: number) => ({
+    start: `${end - 1}-10-01`, end: `${end}-09-30`, val: value * M, ...report(own)
+  });
+  const json: CompanyFactsJson = {
+    cik: 10795,
+    entityName: "Two Parts Inc.",
+    facts: {
+      "us-gaap": {
+        Revenues: {
+          units: {
+            USD: [
+              year(2024, 2022, 18_870), year(2024, 2023, 19_372), year(2024, 2024, 20_178),
+              year(2025, 2023, 19_372), year(2025, 2024, 20_178), year(2025, 2025, 21_840),
+              year(2026, 2024, 16_820), year(2026, 2025, 18_544), year(2026, 2026, 19_457)
+            ]
+          }
+        }
+      }
+    }
+  };
+  assert.deepEqual(
+    mapAnnualFacts(json).annual.map((row) => [row.fiscal_year, row.revenue! / M, row.recounted_since ?? 0]),
+    [[2022, 18_870, 1], [2023, 19_372, 1], [2024, 16_820, 0], [2025, 18_544, 0], [2026, 19_457, 0]]
+  );
 });

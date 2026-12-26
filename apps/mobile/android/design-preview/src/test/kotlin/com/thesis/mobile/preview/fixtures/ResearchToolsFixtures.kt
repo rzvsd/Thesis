@@ -3,9 +3,10 @@ package com.thesis.mobile.preview.fixtures
 import com.thesis.mobile.model.CompanyFactsParser
 import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.CompareNamesState
+import com.thesis.mobile.model.ComparePeriods
+import com.thesis.mobile.model.ComparePick
 import com.thesis.mobile.model.DcfCompany
 import com.thesis.mobile.model.ReportHistoryItem
-import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.ScenarioShockView
 import com.thesis.mobile.model.ScenarioStressTemplateView
 import com.thesis.mobile.model.SentimentSnapshotView
@@ -13,7 +14,7 @@ import org.json.JSONArray
 
 /**
  * The customizable Research tools on real figures: `research-tools/companies.json` holds what the server's
- * `history.ts` made of the companies' SEC filings on 25 December 2026, in the shape of `GET /v1/companies/:ticker`.
+ * `history.ts` made of the companies' SEC filings on 25 December 2026 (the quarters: 26 December), in the shape of `GET /v1/companies/:ticker`.
  */
 object ResearchToolsFixtures {
     val companies: Map<String, CompanyFactsView> by lazy {
@@ -31,21 +32,17 @@ object ResearchToolsFixtures {
     )
     val periods = mapOf("dd-aapl" to "FY2026", "dd-nvda" to "FY2026")
 
-    private fun report(ticker: String) = ReportSummaryView(
-        reportId = "dd-${ticker.lowercase()}", ticker = ticker, companyName = names[ticker], generatedAt = "2026-11-20T08:00:00Z",
-        filingPeriod = "2026-FY", verdict = null, changeSummary = null,
-        annualHistory = companies.getValue(ticker).history.takeLast(5),
-    )
-
-    /** [tickers] compared; only AAPL and NVDA have a Deep Dive. A ticker the SEC has no years for stays empty. */
+    /** [tickers] compared (a `ComparePick` key each); only AAPL and NVDA have a Deep Dive. A ticker the SEC has no years for stays empty. */
     fun compare(tickers: List<String>) = CompareNamesState(
         tickers = tickers,
-        summaries = tickers.associateWith { t -> t.takeIf { it == "AAPL" || it == "NVDA" }?.let(::report) },
-        companies = tickers.filter { it != "AAPL" && it != "NVDA" }.associateWith {
+        companies = ComparePick.list(tickers).map { it.ticker }.distinct().associateWith {
             companies[it] ?: CompanyFactsView(it, "$it Corp.", null, emptyList(), secUnavailable = false)
         },
+        withDeepDive = setOf("AAPL", "NVDA"),
         isLoading = false,
     )
+
+    val comparePeriods: Map<String, ComparePeriods> by lazy { companies.mapValues { (_, c) -> ComparePeriods.of(c) } }
 
     fun dcf(ticker: String) = companies.getValue(ticker).let {
         DcfCompany(ticker, it.companyName, it.history, it.historyCurrency ?: "USD", isLoading = false)

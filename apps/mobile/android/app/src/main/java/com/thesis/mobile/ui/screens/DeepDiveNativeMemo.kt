@@ -4,6 +4,7 @@ import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.FilingMetricDeltaView
 import com.thesis.mobile.model.FinancialHistoryRowView
 import com.thesis.mobile.model.IndicatorView
+import com.thesis.mobile.model.countsLike
 import com.thesis.mobile.ui.components.KpiSpec
 import com.thesis.mobile.ui.copy.DeepDiveCopy
 import com.thesis.mobile.ui.format.Fmt
@@ -23,13 +24,13 @@ import kotlin.math.abs
 /** How a filing delta is compared: with the previous quarter, the same quarter a year ago, or fiscal year on year. */
 internal enum class DeltaBasis { Quarter, Year, Fiscal }
 
-/** Reads `2025-Q4`, `2025-FY`, `FY2025`, `Q3 FY25` and plain years. */
+/** Reads `2025-Q4`, `2025-FY`, `FY2025`, `Q3 2025`, `Q3 FY25` and plain years. */
 internal data class ParsedPeriod(val year: Int, val quarter: Int?)
 
 internal object ClassicFormat {
     private val isoPeriod = Regex("""^(\d{4})-(Q([1-4])|FY)$""", RegexOption.IGNORE_CASE)
     private val fyPeriod = Regex("""^FY\s?(\d{4})$""", RegexOption.IGNORE_CASE)
-    private val qPeriod = Regex("""^Q([1-4])\s?FY\s?(\d{2,4})$""", RegexOption.IGNORE_CASE)
+    private val qPeriod = Regex("""^Q([1-4])\s?(?:FY\s?)?(\d{2,4})$""", RegexOption.IGNORE_CASE)
     private val plainYear = Regex("""^(\d{4})$""")
 
     fun parsePeriod(raw: String?): ParsedPeriod? {
@@ -46,20 +47,14 @@ internal object ClassicFormat {
         return null
     }
 
-    /** "2025-Q4" → "Q4 FY25", "2025-FY" → "FY2025"; anything else is shown as it came. */
+    /** "2025-Q4" → "Q4 2025", "2025-FY" → "2025"; anything else is shown as it came. */
     fun periodLabel(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val p = parsePeriod(raw) ?: return raw.trim()
         return if (p.quarter != null) Fmt.period(PeriodKind.Q, p.year, p.quarter) else Fmt.period(PeriodKind.FY, p.year)
     }
 
-    /** The period in running text: "fiscal 2025", "Q4 FY25". */
-    fun periodWords(raw: String?): String? {
-        val p = parsePeriod(raw) ?: return raw?.trim()?.ifBlank { null }
-        return if (p.quarter != null) Fmt.period(PeriodKind.Q, p.year, p.quarter) else DeepDiveCopy.fiscalYearWords(p.year)
-    }
-
-    /** "10-Q Q4 FY25", "10-K FY2025", or what is known of it: the source named in a quote (as `ReportQuote`). */
+    /** "10-Q Q4 2025", "10-K 2025", or what is known of it: the source named in a quote (as `ReportQuote`). */
     fun filingLabel(form: String?, period: String?): String? =
         listOfNotNull(form?.trim()?.ifBlank { null }, periodLabel(period)).joinToString(" ").ifBlank { null }
 
@@ -185,7 +180,7 @@ internal object ClassicFormat {
  * Fiscal years for the five-year chart, oldest first, one value per year (null = a line the payload does not have
  * for that year, never interpolated). Years with no value at all are left out ([trimmed]), so a chart never shows
  * an empty slot under a year label; [consecutive] says whether the years left run without a gap (the sample has
- * FY2020, FY2022, FY2024 and FY2025 only). [source] names where the revenue and free cash flow came from and
+ * 2020, 2022, 2024 and 2025 only). [source] names where the revenue and free cash flow came from and
  * [marginsSource] where the margins came from (each chart card's foot): free cash flow is a cash flow statement line,
  * the margins are income statement lines.
  */
@@ -200,7 +195,7 @@ internal data class FiveYearSeries(
 ) {
     val labels: List<String> get() = years.map { Fmt.period(PeriodKind.FY, it) }
 
-    /** True when the years run without a gap (FY2020 to FY2025); false for selected years. */
+    /** True when the years run without a gap (2020 to 2025); false for selected years. */
     val consecutive: Boolean get() = years.zipWithNext().all { (a, b) -> b == a + 1 }
 
     /** The same series without the years that have no value in any line. */
@@ -244,7 +239,8 @@ internal data class FiveYearSeries(
             if (annual.isEmpty()) return null
             val last = annual.keys.max()
             val years = ((last - SPAN + 1)..last).filter { y -> y >= annual.keys.min() }
-            val byYear = years.map { annual[it] }
+            // Years with the sales counted another way would draw growth that was none.
+            val byYear = years.map { y -> annual[y]?.takeIf { it.countsLike(annual.getValue(last)) } }
             // One scale for the whole report (the renderer's rule), never a guess per value: a thin margin stored
             // as a percent (0.8 = 0.8%) must not be drawn as 80% beside years drawn correctly.
             val scale = marginScale(rows)
@@ -308,7 +304,7 @@ private val heroOrder = listOf(
 
 /**
  * The hero's KpiGrid (5.15 item 2): up to four filing lines, each with its period in the label, the change with its
- * sign and tone, and what it is compared with ("vs FY2024"). Fiscal-year comparisons first, then the year-ago
+ * sign and tone, and what it is compared with ("vs 2024"). Fiscal-year comparisons first, then the year-ago
  * quarter. Without a native memo the structured report's annual history gives the same four lines. An odd count
  * drops its last tile, so the two-column grid has no hole.
  */
@@ -355,7 +351,7 @@ private fun signTone(change: Double, step: Double): Tone = when {
 private fun historyKpis(rows: List<FinancialHistoryRowView>): List<KpiSpec> {
     val annual = rows.filter { it.fiscalQuarter == null }.sortedBy { it.fiscalYear }
     val cur = annual.lastOrNull() ?: return emptyList()
-    val prev = annual.getOrNull(annual.size - 2)?.takeIf { it.fiscalYear == cur.fiscalYear - 1 }
+    val prev = annual.getOrNull(annual.size - 2)?.takeIf { it.fiscalYear == cur.fiscalYear - 1 && it.countsLike(cur) }
     val period = Fmt.period(PeriodKind.FY, cur.fiscalYear)
     val reference = prev?.let { DeepDiveCopy.vsPeriod(Fmt.period(PeriodKind.FY, it.fiscalYear)) }
     val scale = marginScale(rows)
@@ -438,7 +434,7 @@ internal fun filingHeadline(deltas: List<FilingMetricDeltaView>): String {
     } ?: table.rows.firstOrNull { it.moved() } ?: return DeepDiveCopy.filingTitle
     val change = ClassicFormat.change(line) ?: return DeepDiveCopy.filingTitle
     val basis = when (table.basis) {
-        DeltaBasis.Fiscal -> ClassicFormat.periodWords(line.currentPeriod)?.let(DeepDiveCopy::basisInPeriod)
+        DeltaBasis.Fiscal -> ClassicFormat.periodLabel(line.currentPeriod)?.let(DeepDiveCopy::basisInPeriod)
             ?: return DeepDiveCopy.filingTitle
         DeltaBasis.Year -> DeepDiveCopy.basisOnYear
         DeltaBasis.Quarter -> DeepDiveCopy.basisOnQuarter
@@ -452,7 +448,7 @@ internal fun indicatorGroups(indicators: List<IndicatorView>): List<Pair<String,
 
 /**
  * Where a quote added to a note comes from (5.13 "Add to note" format): `> "quote" (Ch. 04 Margins, AAPL 10-K
- * FY2025)`. [filing] is the report's filing label when known.
+ * 2025)`. [filing] is the report's filing label when known.
  */
 internal data class QuoteSource(val chapterNumber: Int, val chapterLabel: String, val ticker: String?, val filing: String?)
 
