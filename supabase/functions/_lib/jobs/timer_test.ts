@@ -68,7 +68,8 @@ Deno.test("fund prices are read three times a morning, Tuesday to Saturday, and 
 
   assertEquals((await at("2026-12-28T07:45:00Z")).started, []); // Monday
   assertEquals((await at("2027-01-02T07:45:00Z")).started, ["rebuild-iex.yml"]); // Saturday
-  assertEquals((await at("2027-01-03T07:45:00Z")).started, []); // Sunday
+  // Sunday
+  assertEquals((await at("2027-01-03T07:45:00Z", fakeGithub({ "rebuild-stories.yml": 1 }))).started, []);
   assertEquals((await at("2027-01-02T11:30:00Z", fakeGithub({ "rebuild-iex.yml": 1 }))).started, []);
 
   Deno.env.set("IEX_FUNDS", "off");
@@ -85,4 +86,13 @@ Deno.test("without a GitHub token the timer says so and calls nobody", async () 
   const result = await startDueJobs({ now: new Date("2026-12-28T11:30:05Z"), fetchFn: github.fetchFn });
   assertEquals(result.failed, ["rebuild-daily.yml"]);
   assertEquals(github.calls.length, 0);
+});
+
+Deno.test("the company stories start on Sunday morning, for real and once", async () => {
+  const github = fakeGithub();
+  assertEquals((await at("2026-12-27T07:00:05Z", github)).started, ["rebuild-stories.yml"]);
+  assertEquals(github.calls.at(-1)!.body, { ref: "main", inputs: { dry_run: "false" } });
+  assertEquals((await at("2026-12-27T07:15:05Z", fakeGithub({ "rebuild-stories.yml": 1 }))).started, []);
+  assertEquals((await at("2026-12-26T07:00:05Z")).started, []);
+  assertEquals((await at("2026-12-28T07:00:05Z")).started, []);
 });

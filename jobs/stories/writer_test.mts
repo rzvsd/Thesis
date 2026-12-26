@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
-import { type Deps, factPrompt, parseDraft, reportProblem, summary, type Work, writeStories } from "./writer.mts";
+import { type Deps, factPrompt, OPENINGS, parseDraft, reportProblem, summary, type Work, writeStories } from "./writer.mts";
 
 const SENTENCE = "Services net sales increased 14 percent during 2026 due to more people using the App Store.";
 const HTML = "<p>Item 7. Management's Discussion</p>" + `<p>${SENTENCE} We opened stores in 3 countries. Sales in millions: 478,834.</p>` +
@@ -116,4 +116,11 @@ Deno.test("a question that would go over the money limit is not asked", async ()
   };
   const result = await writeStories(d, { ...options, maxCost: 0.25 });
   assertEquals([asked.length, result.cost, result.stopped], [1, 0.2, true]);
+});
+
+Deno.test("the headlines of one Sunday do not all open the same way", async () => {
+  const { d, asked } = setup(["A", "B", "C"].map((ticker) => work({ ticker })), [FACT, FACT, FACT]);
+  await writeStories(d, options);
+  const openings = asked.filter((p) => !p.includes("strict editor")).map((p) => OPENINGS.findIndex((o) => p.includes(o)));
+  assertEquals([...openings].sort(), [0, 1, 2]);
 });
