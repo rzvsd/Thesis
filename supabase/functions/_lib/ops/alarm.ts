@@ -23,6 +23,13 @@ export function alarmUrl(): string | undefined {
   }
 }
 
+// A short mark of the address, used in the key of the test message: a new address gets its own first message.
+// It does not give the address away.
+export async function addressMark(url: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
+  return [...new Uint8Array(hash)].slice(0, 4).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 // True when the receiver took it.
 export async function postAlarm(
   url: string,

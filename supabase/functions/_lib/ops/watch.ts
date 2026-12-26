@@ -4,7 +4,7 @@
 import type { Sql } from "../../_shared/db.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
 import { instantIn } from "../today/calendar.ts";
-import { alarmUrl, postAlarm, type Problem } from "./alarm.ts";
+import { addressMark, alarmUrl, postAlarm, type Problem } from "./alarm.ts";
 import type { Numbers } from "./numbers.ts";
 
 const MINUTE = 60_000;
@@ -93,6 +93,8 @@ export function findProblems(numbers: Numbers, now: Date, timerFailed: string[] 
 export interface WatchDeps {
   now: () => Date;
   numbers: (now: Date) => Promise<Numbers>;
+  // The key of this month's test message, or undefined when there is no address to send to.
+  testKey: (now: Date) => Promise<string | undefined>;
   // The keys of this list that already had their alarm.
   alreadySent: (keys: string[]) => Promise<Set<string>>;
   markSent: (key: string, at: string) => Promise<void>;
@@ -105,12 +107,26 @@ export interface WatchResult {
   sent: string[];
 }
 
+// An alarm path that is silent for months can break without anyone seeing it. So the first look after an address
+// is set says that alarms are on, and the first look of each later month says it again. It is not a problem: the
+// page does not list it, and `problems` in the result does not hold it.
+export function testMessage(key: string): Problem {
+  return {
+    key,
+    title: "Thesis: alarms are on",
+    body: "Nothing is wrong. This phone gets a message when something in Thesis needs you, " +
+      "and a test like this one at the start of each month.",
+  };
+}
+
 export async function runWatch(deps: WatchDeps, timerFailed: string[] = []): Promise<WatchResult> {
   const now = deps.now();
-  const problems = findProblems(await deps.numbers(now), now, timerFailed);
-  const result: WatchResult = { problems: problems.map((p) => p.key), sent: [] };
+  const found = findProblems(await deps.numbers(now), now, timerFailed);
+  const result: WatchResult = { problems: found.map((p) => p.key), sent: [] };
+  const testKey = await deps.testKey(now);
+  const problems = testKey ? [testMessage(testKey), ...found] : found;
   if (problems.length === 0) return result;
-  const done = await deps.alreadySent(result.problems);
+  const done = await deps.alreadySent(problems.map((p) => p.key));
   for (const problem of problems) {
     if (done.has(problem.key)) continue;
     if (!(await deps.send(problem))) continue;
@@ -126,10 +142,15 @@ export function pgWatchDeps(sql: () => Sql, numbers: (now: Date) => Promise<Numb
   return {
     now: () => new Date(),
     numbers,
+    async testKey(now) {
+      const url = alarmUrl();
+      return url ? `test:${await addressMark(url)}:${now.toISOString().slice(0, 7)}` : undefined;
+    },
+    // 40 days: the key of the test message holds a month, so it must be found for that whole month.
     async alreadySent(keys) {
       const rows = await sql().unsafe(
         `select payload->>'key' as key from audit_events
-          where event_type = 'ops.alarm_sent' and created_at >= now() - interval '14 days'
+          where event_type = 'ops.alarm_sent' and created_at >= now() - interval '40 days'
             and payload->>'key' = any($1::text[])`,
         [keys] as never[],
       );

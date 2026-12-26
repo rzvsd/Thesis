@@ -117,7 +117,10 @@ Deno.test("the right key shows the numbers, and a message cannot inject markup",
       ticker: "KO",
       text: "",
     }],
-    alarms24h: [{ at: "2026-12-28T12:45:00.000Z", key: "deep_dive_failed:2026-12-28" }],
+    alarms24h: [
+      { at: "2026-12-28T12:45:00.000Z", key: "deep_dive_failed:2026-12-28" },
+      { at: "2026-12-28T12:30:00.000Z", key: "test:aaaa1111:2026-12" },
+    ],
   });
   const { d, reads } = deps({ numbers: () => Promise.resolve(numbers), alarmsOn: () => false });
   const res = await ownerNumbersPage(d)(post(KEY));
@@ -150,6 +153,7 @@ Deno.test("the right key shows the numbers, and a message cannot inject markup",
   assertStringIncludes(body, "Report a problem · app 1.0.0 (12) · Android 16");
   assertStringIncludes(body, "About a Deep Dive · bug_report · KO");
   assertStringIncludes(body, "<li>28 Dec, 14:45: Deep Dives failed</li>");
+  assertStringIncludes(body, "<li>28 Dec, 14:30: the test message (alarms are on)</li>");
 });
 
 Deno.test("with nothing wrong the page says so", async () => {

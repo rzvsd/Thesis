@@ -115,6 +115,7 @@ const ALARM_NAMES: Record<string, string> = {
   deep_dive_cap: "the daily Deep Dive limit was reached",
   db_size: "the database is filling up",
   message: "a new message from a person",
+  test: "the test message (alarms are on)",
 };
 
 function alarmName(key: string): string {
