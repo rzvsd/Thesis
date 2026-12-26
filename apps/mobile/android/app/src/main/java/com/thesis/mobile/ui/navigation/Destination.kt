@@ -62,7 +62,7 @@ sealed interface Destination {
     /**
      * One ticker (5.11). [pagerScope] names the list the Name pager walks through. [anchor] is where it opens:
      * [ANCHOR_NOTES] ("Your notes", to read), [noteEntryAnchor] ("Your notes" at one entry), [ANCHOR_WRITE_NOTE]
-     * (the newest note takes focus), [ANCHOR_CHANGES] ("Since the last report"), or null (the top).
+     * (the newest note takes focus), [ANCHOR_CHANGES] ("Since the last report"), [ANCHOR_CHECKS] ("Your checks"), or null (the top).
      */
     data class Name(val ticker: String, val pagerScope: String? = null, val anchor: String? = null) : Destination {
         override val tag get() = "name"
@@ -77,6 +77,9 @@ sealed interface Destination {
 
             /** A thesis drift alert: Name at its "Since the last report" block (5.21.5). */
             const val ANCHOR_CHANGES = "since-last-report"
+
+            /** The alert about a person's own checks: Name at "Your checks". */
+            const val ANCHOR_CHECKS = "checks"
 
             /**
              * A note search hit (5.27): "Your notes" at one trail entry, `notes:<reportId>` (see [noteEntryAnchor]).

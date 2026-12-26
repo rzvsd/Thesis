@@ -81,6 +81,7 @@ object OfflineJsonCodec {
             .put("generated_at", report.generatedAt)
             .put("issuer", issuerToJson(report.issuer))
             .put("schema_version", report.schemaVersion)
+            .put("test_data", report.isTestData)
             .put("story_header", storyHeaderToJson(report.storyHeader))
             .put("change_summary", changeSummaryToJson(report.changeSummary))
             .put(

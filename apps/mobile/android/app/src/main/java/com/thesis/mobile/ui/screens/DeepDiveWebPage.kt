@@ -66,7 +66,7 @@ import java.io.File
  *
  * The host draws the loading state (docs/app-redesign/DESIGN-DIRECTION.md 5.13): [onProgress] reports the load
  * (0..100), [onLoaded] fires once the main frame finished without failing, and [onScroll] reports the page's
- * scroll position and step for the dock. [onAddToNote], when set, adds "Add to note" to the text-selection menu:
+ * scroll position and step for the dock, [onReadTo] the share of the page read so far. [onAddToNote], when set, adds "Add to note" to the text-selection menu:
  * the selection and its chapter are read with [ReportQuote.SelectionScript] (`evaluateJavascript`, no JavaScript
  * interface), so the page's security settings stay as they are.
  *
@@ -86,6 +86,7 @@ internal fun DeepDiveWebPage(
     onProgress: (Int) -> Unit = {},
     onLoaded: () -> Unit = {},
     onScroll: (scrollY: Int, dy: Int) -> Unit = { _, _ -> },
+    onReadTo: (share: Float) -> Unit = {},
     onAddToNote: ((PageSelection) -> Unit)? = null,
 ) {
     val holder = remember { WebViewHolder() }
@@ -94,6 +95,7 @@ internal fun DeepDiveWebPage(
     val currentOnProgress by rememberUpdatedState(onProgress)
     val currentOnLoaded by rememberUpdatedState(onLoaded)
     val currentOnScroll by rememberUpdatedState(onScroll)
+    val currentOnReadTo by rememberUpdatedState(onReadTo)
     val currentOnAddToNote by rememberUpdatedState(onAddToNote)
     val covered = LocalEntryCovered.current
 
@@ -130,6 +132,7 @@ internal fun DeepDiveWebPage(
                         webChromeClient = DeepDiveChromeClient(onProgress = { currentOnProgress(it) })
                         setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                             currentOnScroll(scrollY, scrollY - oldScrollY)
+                            currentOnReadTo(readShare())
                         }
                         addToNote = { selection -> currentOnAddToNote?.invoke(selection) }
                         holder.webView = this
@@ -166,6 +169,10 @@ internal fun DeepDiveWebPage(
 private class ReportWebView(context: Context) : WebView(context) {
     var addToNote: (PageSelection) -> Unit = {}
     var addToNoteEnabled: Boolean = false
+
+    /** The share of the page above the bottom of the view, 1 at its end. */
+    fun readShare(): Float =
+        if (!canScrollVertically(1)) 1f else (scrollY + height).toFloat() / computeVerticalScrollRange().coerceAtLeast(1)
 
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =
         super.startActionMode(wrap(callback))

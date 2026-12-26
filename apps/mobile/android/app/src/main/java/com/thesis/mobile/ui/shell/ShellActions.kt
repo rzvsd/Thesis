@@ -1,6 +1,8 @@
 package com.thesis.mobile.ui.shell
 
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.CheckDraft
+import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
@@ -55,6 +57,18 @@ interface ShellActions {
 
     /** The offer of [ticker]'s Deep Dive again: its price, and any payment still waiting to be confirmed. */
     fun onRefreshDeepDiveOffer(ticker: String) {}
+
+    /**
+     * Finds [ticker]'s Deep Dive by the order number of Google's receipt and starts it as after a payment. [onResult]
+     * gets null once it is found, else what went wrong, in words.
+     */
+    fun onRestorePurchase(ticker: String, order: String, onResult: (error: String?) -> Unit) { onResult(null) }
+
+    /** The report of [entryId] was read, to its end or before it was left: the place for the one question about paying. */
+    fun onReportRead(entryId: String, report: DeepDiveReportView) {}
+
+    /** The answer to that question; null when it was closed. */
+    fun onAnswerWouldPay(answer: WouldPayAnswer?) {}
 
     /** Research tab root with [ticker] in the field (no build). */
     fun onOpenResearchFor(ticker: String) {}
@@ -119,6 +133,12 @@ interface ShellActions {
 
     /** Loads the key numbers, filings and notes of the Name page showing [ticker] again. */
     fun onRetryCompany(ticker: String) {}
+
+    /** Saves the whole list of the person's checks on [ticker]: null once the server has it, else what went wrong, in words. */
+    suspend fun onSaveChecks(ticker: String, checks: List<CheckDraft>): String? = null
+
+    /** Loads the person's checks on [ticker] again. */
+    fun onRetryChecks(ticker: String) {}
 
     /** Pushes `CompareNames(tickers)` (at most five, the table's limit) and loads each name's figures. */
     fun onOpenCompareNames(tickers: List<String>) {}

@@ -442,6 +442,7 @@ private fun ReportWebHost(
                         val visible = dockTracker.onScroll(scrollY, dy, slopPx)
                         if (visible != dockVisible) dockVisible = visible
                     },
+                    onReadTo = { share -> currentTools.host.onReadTo?.invoke(share) },
                     onAddToNote = addToNote,
                 )
             }

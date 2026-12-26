@@ -267,6 +267,7 @@ object DeepDiveCopy {
     // ---- Risks
     const val killSwitches = Words.WARNING_LINES
     const val warningLinesMean = "If one of these happens, look at your thesis again."
+    const val checkYourself = "Check this yourself"
     const val topRisks = "Biggest risks"
     fun threshold(text: String): String = "The line: $text"
 

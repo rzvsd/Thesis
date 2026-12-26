@@ -136,7 +136,10 @@ data class NameDetailView(
     val company: CompanyFactsView? = null,
     val companyLoad: CompanyLoad = CompanyLoad.Idle,
     /** The user's company note could not be read, so whether there is one is not known: it must not be written over. */
-    val companyNoteUnread: Boolean = false
+    val companyNoteUnread: Boolean = false,
+    /** The person's own checks; null until they load. After a failed refresh the last known ones stay. */
+    val checks: CompanyChecksView? = null,
+    val checksLoad: CompanyLoad = CompanyLoad.Idle
 )
 
 /** The load of [NameDetailView.company]: Idle also when it is done, or when Thesis does not know the company. */

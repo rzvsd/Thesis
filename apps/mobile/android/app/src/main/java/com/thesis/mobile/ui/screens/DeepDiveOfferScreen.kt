@@ -85,8 +85,11 @@ fun DeepDiveOfferScreen(
     modifier: Modifier = Modifier,
     preview: OfferPreview? = null,
     padding: PaddingValues? = null,
+    /** Looks a purchase up by its order number (null once it is found, else what went wrong); null hides the way in. */
+    onRestore: ((order: String, onResult: (error: String?) -> Unit) -> Unit)? = null,
 ) {
     var showsTerms by rememberSaveable { mutableStateOf(false) }
+    var restores by rememberSaveable { mutableStateOf(false) }
     // The scene stays dark under the top bar at every scroll position: the text scrolls below the bar.
     if (padding != null) HeroUnderBars(collapsed = false)
     ThesisMaterialTheme(palette = InkDark) {
@@ -133,10 +136,15 @@ fun DeepDiveOfferScreen(
                         color = LocalThesisPalette.current.ink2,
                     )
                     ThesisLink(DeepDiveOfferCopy.TERMS_TITLE, onClick = { showsTerms = true })
+                    // Not while a payment runs or waits: then this purchase is the one that counts.
+                    if (onRestore != null && offer.step.canRestore) {
+                        ThesisLink(DeepDiveOfferCopy.RESTORE, onClick = { restores = true })
+                    }
                 }
             }
         }
     }
+    if (restores && onRestore != null) RestorePurchaseDialog(onRestore, onDismiss = { restores = false })
     if (showsTerms) {
         ThesisSheet(onDismissRequest = { showsTerms = false }, title = DeepDiveOfferCopy.TERMS_TITLE) {
             Column(Modifier.verticalScroll(rememberScrollState())) {

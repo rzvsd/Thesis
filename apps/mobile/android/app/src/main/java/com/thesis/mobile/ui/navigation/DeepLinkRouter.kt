@@ -41,6 +41,7 @@ data class NavRoute(
  * - "names": Names root, focused on the ticker when there is one. A thesis-drift alert (thesis_drift,
  *   contrarian_alert) with a ticker also pushes that Name at "Since the last report" (5.25), where the Inbox opens
  *   the same alert, so a push and an Inbox tap land on the same page.
+ *   An alert about a person's own checks (reason `checks_result`) pushes that Name at "Your checks".
  * - "research": a War Room, a Scenario Stress run, a stored report, or a Deep Dive for the ticker, pushed on
  *   the Research root; nothing pushed when the link names none of these.
  * - "inbox": Inbox root. "you": You on the modal stack.
@@ -63,7 +64,15 @@ object DeepLinkRouter {
                     )
                 )
             }
-            "names" -> namesRoute(normalizeTicker(target.ticker), drift = type != null && type in DRIFT_TYPES, extra = listOf(landed))
+            "names" -> namesRoute(
+                normalizeTicker(target.ticker),
+                anchor = when {
+                    isChecksResult(target.reasonCode) -> Destination.Name.ANCHOR_CHECKS
+                    type != null && type in DRIFT_TYPES -> Destination.Name.ANCHOR_CHANGES
+                    else -> null
+                },
+                extra = listOf(landed)
+            )
             "research" -> researchRoute(
                 warRoomId = target.warRoomId,
                 scenarioRunId = target.scenarioRunId,
@@ -103,6 +112,11 @@ object DeepLinkRouter {
         } else {
             alert.relatedTickers
         }
+        // Whatever route came with it: this alert is about one company's page.
+        val own = normalizeTicker(alert.ticker)
+        if (own != null && isChecksResult(alert.reasonCode)) {
+            return namesRoute(own, anchor = Destination.Name.ANCHOR_CHECKS, extra = emptyList())
+        }
         return when (targetRoute) {
             "today" -> if (!digestDate.isNullOrBlank()) {
                 NavRoute(
@@ -114,13 +128,13 @@ object DeepLinkRouter {
                 NavRoute(tab = ShellTab.Today, actions = listOf(RouteAction.OpenPulse(pulseDate)))
             }
             "names" -> {
-                val own = normalizeTicker(ticker)
+                val symbol = normalizeTicker(ticker)
                 // As the Inbox's own route (InboxModels.route): drift by type, on the alert's ticker.
-                val drift = own != null && briefing == null && isDriftAlert(alert)
+                val drift = symbol != null && briefing == null && isDriftAlert(alert)
                 if (drift) {
-                    namesRoute(own, drift = true, extra = emptyList())
+                    namesRoute(symbol, anchor = Destination.Name.ANCHOR_CHANGES, extra = emptyList())
                 } else {
-                    NavRoute(tab = ShellTab.Names, namesFocusTicker = own ?: relatedTickers.firstNotNullOfOrNull(::normalizeTicker))
+                    NavRoute(tab = ShellTab.Names, namesFocusTicker = symbol ?: relatedTickers.firstNotNullOfOrNull(::normalizeTicker))
                 }
             }
             "research" -> researchRoute(
@@ -165,10 +179,10 @@ object DeepLinkRouter {
         return NavRoute(tab = ShellTab.Research, push = push, actions = actions + extra)
     }
 
-    /** The Names tab focused on [ticker]; a drift alert also pushes its Name at "Since the last report". */
-    private fun namesRoute(ticker: String?, drift: Boolean, extra: List<RouteAction>): NavRoute = NavRoute(
+    /** The Names tab focused on [ticker]; with an [anchor] its Name is pushed too, open at that section. */
+    private fun namesRoute(ticker: String?, anchor: String?, extra: List<RouteAction>): NavRoute = NavRoute(
         tab = ShellTab.Names,
-        push = if (drift && ticker != null) Destination.Name(ticker, anchor = Destination.Name.ANCHOR_CHANGES) else null,
+        push = if (anchor != null && ticker != null) Destination.Name(ticker, anchor = anchor) else null,
         namesFocusTicker = ticker,
         actions = extra
     )
@@ -179,6 +193,11 @@ object DeepLinkRouter {
      */
     private fun isDriftAlert(alert: AlertLedgerItemView): Boolean =
         alert.notificationType.trim().lowercase() in DRIFT_TYPES
+
+    /** The reason code of "2 of your 3 checks hold": a filing_change alert about a person's checks, with no filing in it. */
+    const val CHECKS_RESULT = "checks_result"
+
+    fun isChecksResult(reasonCode: String?): Boolean = reasonCode?.trim()?.lowercase() == CHECKS_RESULT
 
     private val DRIFT_TYPES = setOf("thesis_drift", "contrarian_alert")
 

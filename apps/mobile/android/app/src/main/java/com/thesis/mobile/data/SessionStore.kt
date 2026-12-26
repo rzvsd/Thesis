@@ -183,6 +183,13 @@ class SessionStore(context: Context) : CodeStore {
         prefs.edit().remove(KEY_RESEARCH_SETTINGS).apply()
     }
 
+    /** The question about paying is asked once per phone, whatever ID it has, and never once Deep Dives are for sale. */
+    fun mayAskWouldPay(): Boolean = !prefs.getBoolean(KEY_WOULD_PAY_DONE, false)
+
+    fun setWouldPayDone() {
+        prefs.edit().putBoolean(KEY_WOULD_PAY_DONE, true).apply()
+    }
+
     fun saveBiometricLockEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK_ENABLED, enabled).apply()
     }
@@ -259,6 +266,7 @@ class SessionStore(context: Context) : CodeStore {
         private const val KEY_LAST_VIEWED_TYPE = "last_viewed_type"
         private const val KEY_LAST_VIEWED_REFERENCE_DATE = "last_viewed_reference_date"
         private const val KEY_LAST_VIEWED_TIMESTAMP = "last_viewed_timestamp"
+        private const val KEY_WOULD_PAY_DONE = "would_pay_done"
         private const val KEY_REPORT_OPENS = "report_opens"
         private const val KEY_RESEARCH_SETTINGS = "research_settings"
         private const val KEY_BIOMETRIC_LOCK_ENABLED = "biometric_lock_enabled"

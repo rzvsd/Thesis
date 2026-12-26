@@ -1,0 +1,280 @@
+package com.thesis.mobile.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.thesis.mobile.model.CheckDirection
+import com.thesis.mobile.model.CheckDraft
+import com.thesis.mobile.model.CheckMetric
+import com.thesis.mobile.model.CompanyCheckView
+import com.thesis.mobile.model.CompanyChecksView
+import com.thesis.mobile.ui.components.BannerTone
+import com.thesis.mobile.ui.components.Callout
+import com.thesis.mobile.ui.components.DataRow
+import com.thesis.mobile.ui.components.DockDetent
+import com.thesis.mobile.ui.components.DockPanel
+import com.thesis.mobile.ui.components.InlineBanner
+import com.thesis.mobile.ui.components.NumberField
+import com.thesis.mobile.ui.components.PrimaryButton
+import com.thesis.mobile.ui.components.RowGroup
+import com.thesis.mobile.ui.components.SegmentedControl
+import com.thesis.mobile.ui.components.TextAction
+import com.thesis.mobile.ui.copy.ChecksCopy
+import com.thesis.mobile.ui.copy.CompanyCopy
+import com.thesis.mobile.ui.copy.Words
+import com.thesis.mobile.ui.platform.ThesisBackHandler
+import com.thesis.mobile.ui.theme.LocalThesisPalette
+import com.thesis.mobile.ui.theme.ThesisSpace
+import com.thesis.mobile.ui.theme.ThesisType
+import kotlinx.coroutines.launch
+
+/** Opens the panel at once (renders and tests). [metric] null: the list to choose from. */
+internal data class ChecksSeed(
+    val change: CompanyCheckView? = null,
+    val metric: CheckMetric? = change?.metric,
+    val typed: String? = null,
+    val error: String? = null,
+)
+
+/** What the panel shows and what was typed. Saved, so a rotation or a call does not lose it. */
+@Stable
+internal class ChecksPanelState(
+    open: MutableState<Boolean>,
+    id: MutableState<String?>,
+    metric: MutableState<CheckMetric?>,
+    direction: MutableState<CheckDirection>,
+    typed: MutableState<String?>,
+    error: MutableState<String?>,
+) {
+    var open by open
+        private set
+    /** The check being changed; null while adding one. */
+    var id by id
+        private set
+    var metric by metric
+        private set
+    var direction by direction
+    /** The limit as typed; null while it still follows the suggestion. */
+    var typed by typed
+    var error by error
+
+    fun add() {
+        id = null
+        pick(null)
+        open = true
+    }
+
+    fun change(check: CompanyCheckView) {
+        id = check.id
+        pick(check.metric, check.direction)
+        open = true
+    }
+
+    fun close() { open = false }
+
+    fun pick(metric: CheckMetric?, direction: CheckDirection = CheckDirection.Above) {
+        this.metric = metric
+        this.direction = direction
+        typed = null
+        error = null
+    }
+}
+
+@Composable
+internal fun rememberChecksPanelState(seed: ChecksSeed? = null): ChecksPanelState {
+    val open = rememberSaveable { mutableStateOf(seed != null) }
+    val id = rememberSaveable { mutableStateOf(seed?.change?.id) }
+    val metric = rememberSaveable { mutableStateOf(seed?.metric) }
+    val direction = rememberSaveable { mutableStateOf(seed?.change?.direction ?: CheckDirection.Above) }
+    val typed = rememberSaveable { mutableStateOf(seed?.typed) }
+    val error = rememberSaveable { mutableStateOf(seed?.error) }
+    return remember { ChecksPanelState(open, id, metric, direction, typed, error) }
+}
+
+/**
+ * Adding or changing a check, in a panel over the page (a sheet window would fight with the keyboard, see DockPanel):
+ * first which number, then above or below and the line. A save that fails keeps everything as it was typed.
+ */
+@Composable
+internal fun ChecksPanel(
+    state: ChecksPanelState,
+    checks: CompanyChecksView,
+    onSave: suspend (List<CheckDraft>) -> String?,
+    onSaved: (String) -> Unit,
+) {
+    var detent by rememberSaveable { mutableStateOf(DockDetent.Full) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val changing = state.id?.let { id -> checks.checks.firstOrNull { it.id == id } }
+    LaunchedEffect(state.open, changing) {
+        // The check being changed is gone (removed on another phone): nothing is left to change.
+        if (state.open && state.id != null && changing == null && !saving) state.close()
+        if (state.open) detent = DockDetent.Full
+    }
+    val send: (List<CheckDraft>, String) -> Unit = { list, done ->
+        if (!saving) {
+            saving = true
+            state.error = null
+            scope.launch {
+                val failure = try { onSave(list) } finally { saving = false }
+                state.error = failure
+                if (failure == null) {
+                    state.close()
+                    onSaved(done)
+                }
+            }
+        }
+    }
+    val metric = state.metric
+    DockPanel(
+        visible = state.open,
+        onDismiss = { if (!saving) state.close() },
+        detent = detent,
+        onDetentChange = { detent = it },
+        title = metric?.let(ChecksCopy::metric) ?: ChecksCopy.PICK,
+        verticalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+    ) {
+        if (metric == null) {
+            MetricList(checks) { picked, direction -> state.pick(picked, direction) }
+        } else {
+            // Back goes to the list first, as the button at the end does.
+            ThesisBackHandler(enabled = state.open && changing == null && !saving) { state.pick(null) }
+            LimitForm(state, checks, metric, changing, saving, send)
+        }
+    }
+}
+
+/** Every number there is, with today's value. One that cannot be chosen says why. */
+@Composable
+private fun MetricList(checks: CompanyChecksView, onPick: (CheckMetric, CheckDirection) -> Unit) {
+    RowGroup {
+        CheckMetric.entries.forEach { metric ->
+            val reading = checks.readings[metric]
+            val free = CheckDirection.entries.firstOrNull { !checks.has(metric, it, except = null) }
+            row {
+                if (reading != null && free != null) {
+                    DataRow(
+                        label = ChecksCopy.metric(metric),
+                        value = ChecksCopy.value(metric, reading.value, checks.currency),
+                        sub = ChecksCopy.explain(metric),
+                        onClick = { onPick(metric, free) },
+                    )
+                } else {
+                    ClosedMetric(metric, if (reading == null) "${Words.NOT_REPORTED}. ${ChecksCopy.missing(metric)}" else ChecksCopy.TAKEN)
+                }
+            }
+        }
+    }
+}
+
+/** A number that cannot be chosen. The reason takes the full width, so it stays readable in large text. */
+@Composable
+private fun ClosedMetric(metric: CheckMetric, reason: String) {
+    val p = LocalThesisPalette.current
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+            .padding(horizontal = ThesisSpace.l, vertical = ThesisSpace.rowPaddingV),
+    ) {
+        Text(ChecksCopy.metric(metric), style = ThesisType.body, color = p.ink2)
+        Text(ChecksCopy.explain(metric), style = ThesisType.bodySmall, color = p.ink2)
+        Text(reason, style = ThesisType.bodySmall, color = p.ink)
+    }
+}
+
+@Composable
+private fun ColumnScope.LimitForm(
+    state: ChecksPanelState,
+    checks: CompanyChecksView,
+    metric: CheckMetric,
+    changing: CompanyCheckView?,
+    saving: Boolean,
+    send: (List<CheckDraft>, String) -> Unit,
+) {
+    val p = LocalThesisPalette.current
+    val currency = checks.currency
+    val now = checks.readings[metric]
+    val unit = CheckLimits.unit(metric, now?.value, changing?.limit)
+    // The line follows above or below until the person types one.
+    val stored = changing?.limit?.takeIf { state.direction == changing.direction }
+    val typed = state.typed ?: CheckLimits.show(stored ?: now?.let { CheckLimits.suggest(it.value, state.direction, metric) }, unit)
+    val limit = CheckLimits.read(typed, metric, unit)
+    val problem = when {
+        checks.has(metric, state.direction, except = changing?.id) -> ChecksCopy.duplicate(metric, state.direction)
+        typed.isBlank() -> null
+        limit == null -> ChecksCopy.NOT_A_NUMBER
+        !CheckLimits.inRange(limit, metric) -> ChecksCopy.outOfRange(ChecksCopy.limit(metric, CheckLimits.max(metric), currency))
+        else -> null
+    }
+    val save = {
+        if (limit != null && problem == null) {
+            send(checks.with(CheckDraft(changing?.id, metric.key, state.direction.key, limit)), ChecksCopy.SAVED)
+        }
+    }
+
+    Text(ChecksCopy.explain(metric), style = ThesisType.bodySmall, color = p.ink2)
+    Text(
+        now?.let { ChecksCopy.now(readingText(metric, it, currency)) } ?: ChecksCopy.missing(metric),
+        style = ThesisType.body,
+        color = p.ink,
+    )
+    SegmentedControl(
+        options = CheckDirection.entries.map(ChecksCopy::direction),
+        selectedIndex = state.direction.ordinal,
+        onSelect = { if (!saving) state.direction = CheckDirection.entries[it] },
+    )
+    NumberField(
+        value = typed,
+        onValueChange = { if (!saving) state.typed = it },
+        label = ChecksCopy.LIMIT,
+        unit = if (metric.isMoney) ChecksCopy.unit(currency, billions = unit == CheckUnit.Billions) else "%",
+        error = problem,
+        keyboardActions = KeyboardActions(onDone = { save() }),
+    )
+    // Many number keyboards have no minus key.
+    val minus = CheckLimits.isMinus(typed)
+    TextAction(if (minus) ChecksCopy.MINUS_OFF else ChecksCopy.MINUS_ON, { state.typed = CheckLimits.flip(typed) }, enabled = !saving)
+    if (limit != null && problem == null) {
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            Text(ChecksCopy.tells(state.direction, ChecksCopy.limit(metric, limit, currency)), style = ThesisType.bodySmall, color = p.ink2)
+            if (now != null && !CheckLimits.holds(now.value, state.direction, limit)) {
+                Text(ChecksCopy.BROKEN_NOW, style = ThesisType.bodySmall, color = p.ink2)
+            }
+        }
+    }
+    if (!checks.alerts) Callout(ChecksCopy.ALERTS_OFF)
+    state.error?.let { InlineBanner(it, tone = BannerTone.Error) }
+    PrimaryButton(
+        text = if (state.error == null) ChecksCopy.SAVE else CompanyCopy.TRY_AGAIN,
+        onClick = save,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = limit != null && problem == null,
+        loading = saving,
+    )
+    if (changing == null) {
+        TextAction(ChecksCopy.OTHER_METRIC, { state.pick(null) }, enabled = !saving)
+    } else {
+        TextAction(ChecksCopy.REMOVE, { send(checks.without(changing.id), ChecksCopy.REMOVED) }, enabled = !saving)
+    }
+}
+
+/** Whether another check than [except] already tests [metric] in this direction. */
+private fun CompanyChecksView.has(metric: CheckMetric, direction: CheckDirection, except: String?): Boolean =
+    checks.any { it.metric == metric && it.direction == direction && it.id != except }

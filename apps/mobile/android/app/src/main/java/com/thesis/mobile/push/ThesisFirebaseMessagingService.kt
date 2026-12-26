@@ -64,6 +64,7 @@ class ThesisFirebaseMessagingService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("open_tab", openTab)
             putExtra("notification_type", notificationType)
+            putExtra("reason_code", message.data["reason_code"])
             putExtra("ticker", message.data["ticker"])
             putExtra("pulse_date", message.data["report_date"])
             putExtra("digest_date", message.data["digest_date"])

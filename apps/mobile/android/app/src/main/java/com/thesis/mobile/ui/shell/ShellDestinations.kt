@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.ui.RefreshFailure
 import com.thesis.mobile.ui.UiState
@@ -198,7 +200,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
                     preview = state.deepDiveOfferPreview?.takeIf { it.ticker == offer.ticker },
                     padding = padding,
                     onBuy = { platform.buyDeepDive(offer.ticker) },
-                    onCheckAgain = { actions.onRefreshDeepDiveOffer(offer.ticker) }
+                    onCheckAgain = { actions.onRefreshDeepDiveOffer(offer.ticker) },
+                    onRestore = { order, onResult -> actions.onRestorePurchase(offer.ticker, order, onResult) }
                 )
                 return
             }
@@ -507,6 +510,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
             destination.anchor == Destination.Name.ANCHOR_NOTES -> NameAnchor.Notes
             Destination.Name.noteEntryOf(destination.anchor) != null -> NameAnchor.Notes
             destination.anchor == Destination.Name.ANCHOR_CHANGES -> NameAnchor.Changes
+            destination.anchor == Destination.Name.ANCHOR_CHECKS -> NameAnchor.Checks
             else -> null
         },
         noteKey = Destination.Name.noteEntryOf(destination.anchor),
@@ -518,6 +522,8 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         onSaveNote = { reportId, text -> actions.onSaveNoteFor(reportId, text) },
         onLeaveNote = actions::onSaveNoteOnLeave,
         onShareNote = { text -> platform.shareText("$ticker note", text) },
+        onSaveChecks = { checks -> actions.onSaveChecks(ticker, checks) },
+        onRetryChecks = { actions.onRetryChecks(ticker) },
         onOpenWarRoom = actions::onOpenWarRoom,
         onSeeAlerts = { actions.onOpenInboxFor(ticker) },
         onCompareReports = actions::onOpenCompareReports,
@@ -662,9 +668,34 @@ private fun ShellContentScope.ReportEntry(
         onRetry = { actions.onEnsureReport(reportId) },
         retryLabel = OPEN_REPORT_AGAIN,
         ticker = report?.ticker ?: entryTicker,
-        building = false
+        building = false,
+        onReadTo = report?.let { rememberReading(entry.entryId, it, onTop) }
     )
 }
+
+/**
+ * Follows how [report] is read while the question about paying may still be asked: told once at its end, or when the
+ * entry goes after a good part of it. Null once there is nothing to ask.
+ */
+@Composable
+private fun ShellContentScope.rememberReading(entryId: String, report: DeepDiveReportView, onTop: Boolean): ((Float) -> Unit)? {
+    val asks = state.mayAskWouldPay && WouldPay.fits(report)
+    val reading = remember(entryId, report.reportId) { ReportReading() }
+    val inFront = asks && onTop && platform.isResumed && navigator.modalStack.isEmpty()
+    LaunchedEffect(reading, inFront) {
+        while (inFront && !reading.isFinished) {
+            delay(READING_TICK_S * 1_000L)
+            reading.onTick(READING_TICK_S)
+        }
+        if (inFront) actions.onReportRead(entryId, report)
+    }
+    DisposableEffect(reading) {
+        onDispose { if (reading.wasRead) actions.onReportRead(entryId, report) }
+    }
+    return if (asks) reading::onReadTo else null
+}
+
+private const val READING_TICK_S = 5
 
 /** A `Report(id)` entry is still opening its report (no report yet, no error). */
 internal fun reportEntryLoading(reportId: String, state: UiState): Boolean =
@@ -691,7 +722,8 @@ private fun ShellContentScope.DeepDiveScreenFor(
     retryLabel: String? = null,
     ticker: String? = null,
     building: Boolean,
-    jobStatus: String? = null
+    jobStatus: String? = null,
+    onReadTo: ((Float) -> Unit)? = null
 ) {
     val symbol = ticker?.trim()?.uppercase()?.ifBlank { null }
     val following = symbol != null && state.watchlist.any { it.equals(symbol, ignoreCase = true) }
@@ -756,7 +788,8 @@ private fun ShellContentScope.DeepDiveScreenFor(
             reportHistory = state.reportHistory,
             notesTrail = symbol?.let { state.notesTrails[it] }.orEmpty(),
             onCompareNames = ::openCompare,
-            onCompareReports = actions::onOpenCompareReports
+            onCompareReports = actions::onOpenCompareReports,
+            onReadTo = onReadTo
         )
     )
 }
