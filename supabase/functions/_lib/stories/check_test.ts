@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
-import { plainProblem, quoteStands, strangeNumbers, strangeSizes, wrongWay } from "./check.ts";
+import { aroundQuote, plainProblem, strangeNumbers, strangeSizes, wayOfText, wrongWay } from "./check.ts";
 import { weekOf, weeksFrom } from "./week.ts";
 
 const good = {
@@ -18,43 +18,51 @@ Deno.test("a plain story passes, and each broken rule is named", () => {
   assert(refused({ text: good.text + " Wow!" }).includes("Plain"));
   assert(refused({ headline: "Apple \u2014 the money machine." }).includes("Plain"));
   assert(refused({ figure: "123456789012345" }).includes("14"));
+  assert(refused({ figure: "Buy now" }).includes("number"));
 });
 
 Deno.test("numbers and sizes that the source does not have are found", () => {
   const source = "Sales in 2026: $478.8 billion. It kept 28 cents.";
   assertEquals(strangeNumbers("In 2026 it sold $478.8 billion and kept 28 cents.", source), []);
-  assertEquals(strangeNumbers("It sold $479 billion in 2025.", source), ["479", "2025"]);
+  assertEquals(strangeNumbers("It sold $479 billion in 2025.", source), ["479 billion", "2025"]);
   assertEquals(strangeSizes("Its sales doubled to the highest ever.", source), [
     "doubled",
     "highest",
     "ever",
   ]);
+  assertEquals(strangeNumbers("It sold $478.8 million.", source), ["478.8 million"]);
+  assertEquals(strangeNumbers("$478.8B and 28¢", source), []);
+  assertEquals(strangeSizes("A record summer, five times.", "it recorded sales every day"), [
+    "record",
+    "five",
+  ]);
   assertEquals(strangeSizes("The highest profit.", "the highest yearly profit"), []);
 });
 
-Deno.test("a change told the wrong way round is found", () => {
-  assert(wrongWay("Its sales fell to $5 billion.", "up"));
-  assert(!wrongWay("Its sales rose to $5 billion.", "up"));
-  assert(!wrongWay("They fell first, then grew.", "up"));
-  assert(!wrongWay("Its sales fell.", null));
+Deno.test("a change told the wrong way round is found, in the headline alone too", () => {
+  assert(wrongWay("Its sales fell.", "It sold for $5 billion.", "up"));
+  assert(wrongWay("Apple keeps less of every dollar.", "So more goes to costs.", "up"));
+  assert(wrongWay("Sales in one year.", "In 2024 its sales grew.", "down"));
+  assert(!wrongWay("Its sales rose.", "They fell first.", "up"));
+  assert(!wrongWay("Its sales fell.", "", null));
+  assertEquals([wayOfText("Sales declined."), wayOfText("Sales rose."), wayOfText("Up and down.")], [
+    "down",
+    "up",
+    null,
+  ]);
 });
 
-Deno.test("a quote must stand in the report, whatever the quotes and spaces look like", () => {
+Deno.test("a quote must be a whole sentence of the report", () => {
   const report =
-    "Services net sales increased during 2026 due to higher net sales from the App Store’s  partners.";
-  assert(
-    quoteStands(
-      "Services net sales increased during 2026 due to higher net sales from the App Store's partners.",
-      report,
-    ),
-  );
-  assert(
-    !quoteStands(
-      "Services net sales decreased during 2026 due to higher net sales from the App Store.",
-      report,
-    ),
-  );
-  assert(!quoteStands("Services", report));
+    "One.\nWe do not expect that our new factory in Texas will open before the year 2027. It is big.\n" +
+    "Sales increased due to higher sales from the App Store\u2019s  partners in 2026.\nFar away.\nFarther away.";
+  assertEquals(aroundQuote("our new factory in Texas will open before the year 2027.", report), null);
+  assertEquals(aroundQuote("Sales increased", report), null);
+  const around = aroundQuote(
+    "Sales increased due to higher sales from the App Store's partners in 2026.",
+    report,
+  )!;
+  assert(around.includes("Texas") && around.includes("Far away") && !around.includes("Farther"));
 });
 
 Deno.test("a week is named after its Sunday", () => {

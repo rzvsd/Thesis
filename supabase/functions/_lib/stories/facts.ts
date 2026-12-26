@@ -3,6 +3,9 @@
 // cannot come from it. A figure the company did not report makes no story, never a guess.
 import type { CompanyFiling } from "../sec/filings.ts";
 import { isPeriodic } from "../sec/filings.ts";
+import { numbersBehind } from "../sec/company.ts";
+import { daysBetween } from "../sec/key_numbers.ts";
+import { salesOf } from "../today/sales.ts";
 import type { HistoryYear } from "../sec/history.ts";
 import type { InsiderSummary } from "../sec/insider_trades.ts";
 import type { CompanySecRow } from "../sec/store.ts";
@@ -34,7 +37,10 @@ export interface StoryFact {
   source: StorySource;
 }
 
+const ANNUAL = /^(10-K|20-F|40-F)$/;
 const BARS = 5;
+// A quarter of 16 weeks is not "three months".
+const QUARTER_DAYS = 100;
 const SECONDS_A_YEAR = 365 * 24 * 3600;
 const DAY = 86_400_000;
 // New sales by quarter come first for this long after the report.
@@ -119,7 +125,14 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
   const money = new Money(history.currency);
   const all = history.years;
   const last = all[all.length - 1];
-  const yearly = filingFor(row.filings, last.period_end, /^(10-K|20-F|40-F)$/);
+  // A newer report is out and its numbers have not reached the SEC's number file: these are not the newest any more.
+  if (
+    numbersBehind(row) ||
+    row.filings.some((f) => ANNUAL.test(f.form) && (f.period_end ?? "") > last.period_end)
+  ) {
+    return out;
+  }
+  const yearly = filingFor(row.filings, last.period_end, ANNUAL);
   const yearSource: StorySource = {
     title: yearly?.title ?? "Yearly report",
     url: yearly?.url ?? null,
@@ -157,7 +170,9 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
         facts: [
           of(first),
           of(now),
-          `Sales in ${now.fiscal_year}: ${money.long(now.revenue)}. Profit: ${money.long(now.net_income)}.`,
+          `Sales in ${now.fiscal_year}: ${money.long(now.revenue)}. ${
+            now.net_income < 0 ? "Loss" : "Profit"
+          }: ${money.long(Math.abs(now.net_income))}.`,
         ],
         figure: `${share(now)}¢`,
         bars: bars(shown, share, (n) => `${n}¢`),
@@ -217,7 +232,7 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
         ],
         figure: `-${fell}%`,
         bars: bars(near, (y) => y.revenue, (n) => money.short(n)),
-        way: null,
+        way: "down",
       });
     } else if (worst.change > 0) {
       add("worst_year", {
@@ -247,6 +262,8 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
           }, in ${best.fiscal_year}.`,
           best === profit.at(-1)
             ? "That is the newest year."
+            : last.net_income! < 0
+            ? `In the newest year, ${last.fiscal_year}, it lost ${money.long(-last.net_income!)}.`
             : `In the newest year, ${last.fiscal_year}, the profit was ${money.long(last.net_income!)}.`,
         ],
         figure: money.short(best.net_income),
@@ -262,7 +279,7 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
   const cash = run("free_cash_flow");
   if (cash.length >= 3) {
     const shown = cash.slice(-BARS);
-    const [before, now] = shown.slice(-2);
+    const now = shown[shown.length - 1];
     add("cash_left", {
       angle: "The cash left over after running the business and paying for buildings and equipment.",
       facts: shown.map((y) =>
@@ -276,11 +293,15 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
       ),
       figure: money.short(now.free_cash_flow),
       bars: bars(shown, (y) => y.free_cash_flow, (n) => money.short(n)),
-      way: wayOf(now.free_cash_flow, before.free_cash_flow),
+      // Five years with ups and downs have no one way.
+      way: null,
     });
   }
 
-  if (last.cash !== null && last.debt !== null && last.debt > 0 && last.cash > 0) {
+  // The cash of a bank is mostly what its customers put there.
+  const sic = row.stress?.sic ?? 0;
+  const isFinancial = sic >= 6000 && sic < 6800;
+  if (!isFinancial && last.cash !== null && last.debt !== null && last.debt > 0 && last.cash > 0) {
     add("cash_debt", {
       angle: "What it has in cash against what it owes to lenders.",
       facts: [
@@ -306,7 +327,7 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
     const shown = shares.slice(-BARS);
     const [first, now] = [shown[0], shown[shown.length - 1]];
     const change = Math.round((now.shares / first.shares - 1) * 1000) / 10;
-    if (Math.abs(change) >= 2 && Math.abs(change) <= 60) {
+    if (Math.abs(change) >= 5 && Math.abs(change) <= 60) {
       const count = (n: number) => `${scaled(n).amount}${scaled(n).word}`;
       add("shares", {
         angle: change < 0
@@ -389,8 +410,12 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
     }
   }
 
-  const quarter = row.quarters?.at(-1);
-  if (quarter?.year_ago && quarter.year_ago > 0 && quarter.sales > 0) {
+  // salesOf leaves out companies that stopped giving quarters, and `growth` is null when the two are not equally long.
+  const quarter = salesOf(row)?.last;
+  if (
+    quarter?.year_ago && quarter.growth !== null && quarter.sales > 0 && quarter.year_ago_end &&
+    daysBetween(quarter.start, quarter.end) <= QUARTER_DAYS
+  ) {
     const report = filingFor(row.filings, quarter.end, /^10-[KQ]$/);
     const change = Math.round((quarter.sales / quarter.year_ago - 1) * 100);
     out.push({
@@ -408,11 +433,11 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
       figure: money.short(quarter.sales),
       bars: [
         {
-          label: String(Number(quarter.end.slice(0, 4)) - 1),
+          label: month(quarter.year_ago_end),
           value: quarter.year_ago,
           text: money.short(quarter.year_ago),
         },
-        { label: quarter.end.slice(0, 4), value: quarter.sales, text: money.short(quarter.sales) },
+        { label: month(quarter.end), value: quarter.sales, text: money.short(quarter.sales) },
       ],
       way: change === 0 ? null : change > 0 ? "up" : "down",
       source: {

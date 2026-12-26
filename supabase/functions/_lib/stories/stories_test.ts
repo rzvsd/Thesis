@@ -159,7 +159,7 @@ Deno.test("a story with a wrong number, week, way or report is refused, and a te
   assert((await problem({ fact_key: "nothing:1" })).includes("fact"));
   assert((await problem({ fact_key: null, report_url: "https://evil.example/x.htm" })).includes("report"));
   assert((await problem({ fact_key: null, report_url: REPORT, figure: "44%" })).includes("figure"));
-  assertEquals(await problem({ fact_key: null, report_url: REPORT, figure: "30" }), "");
+  assertEquals(await problem({ fact_key: null, report_url: REPORT, figure: "30¢" }), "");
   assertEquals(stored.length, 1);
   const test = await saveStory(d, story({ dry_run: true }));
   assert(test.ok && !test.stored);

@@ -118,7 +118,7 @@ export async function saveStory(d: StoriesDeps, story: NewStory): Promise<SaveRe
     const all = `${story.headline}\n${story.text}`;
     const strange = [...strangeNumbers(all, fact.facts), ...strangeSizes(all, fact.facts)];
     if (strange.length > 0) return no(`Not in the facts: ${strange.join(", ")}.`);
-    if (wrongWay(all, fact.way)) return no(`The change went ${fact.way}.`);
+    if (wrongWay(story.headline, story.text, fact.way)) return no(`The change went ${fact.way}.`);
     made = { factKey: fact.key, figure: fact.figure, bars: fact.bars, source: fact.source };
   } else {
     const report = newestReport(row.filings);

@@ -499,12 +499,14 @@ is the one place where the AI runs before the app is live; Deep Dives themselves
   figure, the big number and the bars; the AI only finds the words. Example: "Apple keeps 28 cents of every dollar it
   sells." *From the report:* the AI finds one thing in what the company's management wrote in its newest report.
 - **What is checked before a story is stored** (`_lib/stories/check.ts`, `jobs/stories/writer.mts`): every number stands in
-  the source; words such as "doubled" or "highest" too; a rise is not told as a fall; no advice; only everyday words. A story
-  from a report must also give the sentence it rests on, and that sentence must stand in the report letter by letter. A
-  refused story goes back to the AI once, then the other kind is tried, then the company has no story that week.
-- **What the check does not see:** a true number used for the wrong thing. So each page says that an AI wrote it and links
-  the report.
+  the source with the same unit; words such as "doubled" or "highest" too; a rise is not told as a fall; no advice; only
+  everyday words. A story from a report must also give the whole sentence it rests on, letter by letter, and its numbers must
+  stand next to that sentence. Then the AI is asked again, as an editor that sees only the story and its source, whether
+  the one says what the other says. A refused story goes back once with the reason, then the other kind is tried, then the
+  company has no story that week.
+- **What can still slip through:** a wrong claim without a number that the editor misses. So each page says that an AI
+  wrote it and links the report.
 - **No news.** Companies give new numbers every three months. In between a story tells something not told yet. A fact comes
   back after half a year at the earliest, and only when nothing else is left.
-- **Money:** the run stops at `STORIES_MAX_USD` ($0.25), and needs `DEXTER_ALLOW_PAID_MODELS=true`.
+- **Money:** the run stops at `STORIES_MAX_USD` ($0.25; an answer without a price counts as half a cent), and needs `DEXTER_ALLOW_PAID_MODELS=true`.
 - **To stop it:** disable the workflow `rebuild-stories`. Stories already made stay in the app for up to four weeks.

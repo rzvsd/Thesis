@@ -47,37 +47,51 @@ async function call(path: string, init: RequestInit = {}): Promise<Response> {
   }
 }
 
+// What a question is counted at when the service does not say what it cost, or did not answer in time: well above the
+// usual price, so the limit of a run is reached too early and never too late.
+const UNKNOWN_COST = model.endsWith(":free") ? 0 : 0.005;
+
 async function ask(prompt: string): Promise<Answer> {
   for (let i = 1;; i++) {
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "Thesis" },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.6,
-        max_tokens: MAX_TOKENS,
-        reasoning: { effort: "low" },
-        usage: { include: true },
-      }),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    });
-    if (res.status === 429 && i < 3) {
-      await res.body?.cancel();
-      await wait(10_000 * i);
-      continue;
+    let res: Response;
+    try {
+      res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "Thesis" },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content: prompt }],
+          temperature: 0.4,
+          max_tokens: MAX_TOKENS,
+          reasoning: { effort: "low" },
+          usage: { include: true },
+        }),
+        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      });
+      if (res.status === 429 && i < 3) {
+        await res.body?.cancel();
+        await wait(10_000 * i);
+        continue;
+      }
+      if (!res.ok) {
+        await res.body?.cancel();
+        console.log(JSON.stringify({ level: "error", message: "The AI service refused", http_status: res.status }));
+        // Refused questions are not charged.
+        return { text: null, cost: 0 };
+      }
+      const body = await res.json() as {
+        choices?: Array<{ message?: { content?: unknown } }>;
+        usage?: { cost?: unknown };
+      };
+      const text = body.choices?.[0]?.message?.content;
+      const cost = body.usage?.cost;
+      return {
+        text: typeof text === "string" ? text : "",
+        cost: typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : UNKNOWN_COST,
+      };
+    } catch {
+      return { text: null, cost: UNKNOWN_COST };
     }
-    if (!res.ok) {
-      await res.body?.cancel();
-      throw new Error(`The AI service answered ${res.status}`);
-    }
-    const body = await res.json() as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-      usage?: { cost?: unknown };
-    };
-    const text = body.choices?.[0]?.message?.content;
-    const cost = Number(body.usage?.cost ?? 0);
-    return { text: typeof text === "string" ? text : "", cost: Number.isFinite(cost) ? cost : 0 };
   }
 }
 

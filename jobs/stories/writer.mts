@@ -3,7 +3,14 @@
 // the other subject is tried, and after that the company has no story this week: no story is better than a wrong one.
 import { unknownFigures } from "../../apps/dexter-worker/src/section-sources/figures.ts";
 import { readFilingText } from "../../apps/dexter-worker/src/section-sources/filing-html.ts";
-import { plainProblem, quoteStands, strangeNumbers, strangeSizes } from "../../supabase/functions/_lib/stories/check.ts";
+import {
+  aroundQuote,
+  plainProblem,
+  strangeNumbers,
+  strangeSizes,
+  wayOfText,
+  wrongWay,
+} from "../../supabase/functions/_lib/stories/check.ts";
 
 export interface Work {
   ticker: string;
@@ -15,7 +22,8 @@ export interface Work {
 }
 
 export interface Answer {
-  text: string;
+  // null: the question failed. It can still have cost something.
+  text: string | null;
   // Dollars.
   cost: number;
 }
@@ -122,45 +130,100 @@ const tidy = (value: unknown) =>
     ? value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim()
     : "";
 
-export function parseDraft(answer: string): Draft | null {
+function objectIn(answer: string): Record<string, unknown> | null {
   const from = answer.indexOf("{");
   const to = answer.lastIndexOf("}");
   if (from < 0 || to <= from) return null;
   try {
-    const raw = JSON.parse(answer.slice(from, to + 1)) as Record<string, unknown>;
-    const headline = tidy(raw.headline);
-    const text = tidy(raw.text);
-    if (!headline || !text) return null;
-    const figure = tidy(raw.figure);
-    return {
-      headline: /[.?!]$/.test(headline) ? headline : `${headline}.`,
-      text,
-      figure: figure && figure.toLowerCase() !== "null" ? figure : null,
-      quote: tidy(raw.quote) || null,
-    };
+    const raw: unknown = JSON.parse(answer.slice(from, to + 1));
+    return raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
   } catch {
     return null;
   }
 }
 
-// A number of a report story must stand in the report. An amount may be rounded, or come from a table in millions; a
-// number without a unit ("28 cents", "14 countries") must stand there as it is.
+export function parseDraft(answer: string): Draft | null {
+  const raw = objectIn(answer);
+  if (!raw) return null;
+  const headline = tidy(raw.headline);
+  const text = tidy(raw.text);
+  if (!headline || !text) return null;
+  const figure = tidy(raw.figure);
+  return {
+    headline: /[.?!]$/.test(headline) ? headline : `${headline}.`,
+    text,
+    figure: figure && figure.toLowerCase() !== "null" ? figure : null,
+    quote: tidy(raw.quote) || null,
+  };
+}
+
+const AMOUNT =
+  /(?:[$\u20ac\u00a3\u00a5]\s?)[\d.,]*\d(?:\s?(?:trillion|billion|million|[TBMK]\b))?|[\d.,]*\d\s?(?:%|percent\b|trillion\b|billion\b|million\b)/g;
+
+// A story from a report rests on one sentence of it. Its numbers must stand in that paragraph or the ones beside it. An
+// amount may be rounded, or come from a table in millions; a number without a unit ("14 countries") must stand there as
+// it is.
 export function reportProblem(draft: Draft, source: string): string | null {
   const all = `${draft.headline}\n${draft.text}`;
-  if (!draft.quote || !quoteStands(draft.quote, source)) return "The quote does not stand in the SOURCE letter by letter.";
-  const wrong = unknownFigures(all, source).map((f) => f.raw);
-  const bare = strangeNumbers(all.replace(/(?:[$\u20ac\u00a3\u00a5]\s?)[\d.,]*\d(?:\s?(?:trillion|billion|million|[TBMK]\b))?|[\d.,]*\d\s?(?:%|percent|trillion|billion|million)/g, " "), source);
-  const strange = [...new Set([...wrong, ...bare, ...strangeSizes(all, source)])];
-  if (strange.length > 0) return `Not in the SOURCE: ${strange.join(", ")}.`;
-  if (draft.figure && strangeNumbers(draft.figure, all).length > 0) return "The figure must stand in the headline or text.";
+  const around = draft.quote && aroundQuote(draft.quote, source);
+  if (!around) return "The quote must be one whole sentence of the SOURCE, copied letter by letter.";
+  const wrong = unknownFigures(all, around).map((f) => f.raw);
+  const bare = strangeNumbers(all.replace(AMOUNT, " "), around);
+  const strange = [...new Set([...wrong, ...bare, ...strangeSizes(all, around)])];
+  if (strange.length > 0) return `Not in the part of the SOURCE that you quoted: ${strange.join(", ")}.`;
+  if (wrongWay(draft.headline, draft.text, wayOfText(draft.quote!))) return "The change goes the other way in the SOURCE.";
+  if (draft.figure && strangeNumbers(draft.figure, all).length > 0) {
+    return "The figure must stand in the headline or text, with the same unit.";
+  }
   return plainProblem(draft);
+}
+
+// The rules see numbers and single words. Whether the story says what the source says is asked of the AI again, as a
+// fresh question that does not know who wrote the story.
+export function judgePrompt(name: string, draft: Draft, source: string): string {
+  return [
+    `A short story about ${name} is below, and the SOURCE it was made from. Check it like a strict editor.`,
+    "Say no if any of this is true:\n" +
+    "- it states a fact, name, product, place or reason that the SOURCE does not give;\n" +
+    "- a number is used for another thing, another year or another company than in the SOURCE;\n" +
+    "- it says more or less, or up or down, where the SOURCE says the opposite;\n" +
+    "- it leaves out a word such as not, may or expects, so that the meaning changes;\n" +
+    "- a person would come away believing something that the SOURCE does not say.\n" +
+    "Everyday words for the same thing are fine, and so is leaving details out.",
+    'Answer with JSON only: {"ok": true} or {"ok": false, "problem": "one short sentence"}',
+    `STORY\n${draft.headline}\n${draft.text}\nEND OF STORY`,
+    `SOURCE\n${source}\nEND OF SOURCE`,
+  ].join("\n\n");
+}
+
+// null: fine. An answer that cannot be read is a no.
+export function judged(answer: string): string | null {
+  const json = objectIn(answer);
+  if (json?.ok === true) return null;
+  const problem = tidy(json?.problem).slice(0, 200);
+  return problem || "The editor did not agree with it.";
 }
 
 const TRIES = 2;
 const MIN_REPORT = 1500;
+// Beside the money limit: a wrong price from the AI service cannot let a run go on for ever.
+export const MAX_QUESTIONS = 1500;
+const REPORT_STORY_CONTEXT = "The company's management wrote this in its newest report.";
+
+class Stop extends Error {}
 
 export async function writeStories(d: Deps, o: Options): Promise<Result> {
   const out: Result = { week: "", stories: [], failed: [], cost: 0, stopped: false };
+  let questions = 0;
+  // The limits are looked at before every single question.
+  const ask = async (prompt: string) => {
+    if (out.cost >= o.maxCost || questions >= MAX_QUESTIONS) throw new Stop();
+    questions += 1;
+    const answer = await d.ask(prompt);
+    out.cost += answer.cost;
+    if (answer.text === null) throw new Error("the AI did not answer");
+    return answer.text;
+  };
   let after = "";
   while (true) {
     const { data } = await d.api.get(`/internal/stories/work${after ? `?after=${encodeURIComponent(after)}` : ""}`) as {
@@ -170,14 +233,18 @@ export async function writeStories(d: Deps, o: Options): Promise<Result> {
     for (const work of data.companies) {
       if (o.only.length > 0 && !o.only.includes(work.ticker)) continue;
       const reasons: string[] = [];
-      const kinds = work.first === "fact" ? ["fact", "report"] as const : ["report", "fact"] as const;
       let story: Told | null = null;
-      for (const kind of kinds) {
-        if (out.cost >= o.maxCost) {
-          out.stopped = true;
-          return out;
+      for (const kind of work.first === "fact" ? ["fact", "report"] as const : ["report", "fact"] as const) {
+        try {
+          story = await writeOne(d, o, work, kind, data.week, ask, reasons);
+        } catch (error) {
+          if (error instanceof Stop) {
+            out.stopped = true;
+            return out;
+          }
+          // One company that goes wrong does not take the others with it.
+          reasons.push(`${kind}: ${error instanceof Error ? error.message.slice(0, 160) : "failed"}`);
         }
-        story = await writeOne(d, o, work, kind, data.week, out, reasons);
         if (story) break;
       }
       if (story) out.stories.push(story);
@@ -200,10 +267,10 @@ async function writeOne(
   work: Work,
   kind: "fact" | "report",
   week: string,
-  out: Result,
+  ask: (prompt: string) => Promise<string>,
   reasons: string[],
 ): Promise<Told | null> {
-  let source = "";
+  let source = work.fact?.facts ?? "";
   if (kind === "fact") {
     if (!work.fact) return null;
   } else {
@@ -215,49 +282,55 @@ async function writeOne(
       return null;
     }
   }
+  const save = async (draft: Draft, dryRun: boolean) => {
+    const res = await d.api.post("/internal/stories", {
+      ticker: work.ticker,
+      week,
+      ...(kind === "fact" ? { fact_key: work.fact!.key } : { report_url: work.report!.url }),
+      headline: draft.headline,
+      text: draft.text,
+      figure: kind === "report" ? draft.figure : null,
+      model: o.model,
+      dry_run: dryRun,
+    });
+    if (res.status === 200) {
+      return { saved: (res.body as { data: { figure: string | null; source: Told["source"] } }).data, problem: null };
+    }
+    if (res.status !== 422) throw new Error(`the api answered ${res.status} to a story`);
+    return { saved: null, problem: String((res.body as { error_message?: unknown })?.error_message ?? "It broke a rule.") };
+  };
+  const check = async (draft: Draft): Promise<string | null> => {
+    if (kind === "report") {
+      const problem = reportProblem(draft, source);
+      if (problem) return problem;
+    }
+    const { problem } = await save(draft, true);
+    if (problem) return problem;
+    const seen = kind === "fact" ? source : `${REPORT_STORY_CONTEXT}\n${aroundQuote(draft.quote!, source)}`;
+    return judged(await ask(judgePrompt(work.name, draft, seen)));
+  };
+
   let problem: string | null = null;
   for (let tries = 1; tries <= TRIES; tries++) {
-    let answer: Answer;
-    try {
-      answer = await d.ask(kind === "fact" ? factPrompt(work, problem) : reportPrompt(work, source, problem));
-    } catch (error) {
-      reasons.push(`${kind}: ${error instanceof Error ? error.message.slice(0, 160) : "the AI did not answer"}`);
-      return null;
-    }
-    out.cost += answer.cost;
-    const draft = parseDraft(answer.text);
-    problem = draft ? kind === "report" ? reportProblem(draft, source) : null : "It was not the JSON that was asked for.";
+    const draft = parseDraft(await ask(kind === "fact" ? factPrompt(work, problem) : reportPrompt(work, source, problem)));
+    problem = draft ? await check(draft) : "It was not the JSON that was asked for.";
     if (draft && !problem) {
-      const figure = kind === "report" ? draft.figure : null;
-      const res = await d.api.post("/internal/stories", {
+      const { saved, problem: late } = await save(draft, o.dryRun);
+      if (!saved) throw new Error(late!);
+      return {
         ticker: work.ticker,
-        week,
-        ...(kind === "fact" ? { fact_key: work.fact!.key } : { report_url: work.report!.url }),
+        name: work.name,
+        kind,
+        subject: kind === "fact" ? work.fact!.topic : "report",
         headline: draft.headline,
         text: draft.text,
-        figure,
-        model: o.model,
-        dry_run: o.dryRun,
-      });
-      if (res.status === 200) {
-        const saved = (res.body as { data: { figure: string | null; source: Told["source"] } }).data;
-        return {
-          ticker: work.ticker,
-          name: work.name,
-          kind,
-          subject: kind === "fact" ? work.fact!.topic : "report",
-          headline: draft.headline,
-          text: draft.text,
-          figure: saved.figure,
-          quote: kind === "report" ? draft.quote : null,
-          source: saved.source,
-          tries,
-        };
-      }
-      if (res.status !== 422) throw new Error(`The api answered ${res.status} to a story`);
-      problem = String((res.body as { error_message?: unknown })?.error_message ?? "It broke a rule.");
+        figure: saved.figure,
+        quote: kind === "report" ? draft.quote : null,
+        source: saved.source,
+        tries,
+      };
     }
-    reasons.push(`${kind}: ${problem}`);
+    reasons.push(`${kind}: ${problem}${draft ? ` [${draft.headline}]` : ""}`);
   }
   return null;
 }

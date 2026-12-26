@@ -16,7 +16,7 @@ const work = (over: Partial<Work> = {}): Work => ({
   ...over,
 });
 
-function setup(works: Work[], answers: string[], post: (body: Record<string, unknown>) => number = () => 200) {
+function setup(works: Work[], answers: string[], post: (body: Record<string, unknown>) => number = () => 200, editor: string[] = []) {
   const asked: string[] = [];
   const posted: Array<Record<string, unknown>> = [];
   const d: Deps = {
@@ -30,6 +30,7 @@ function setup(works: Work[], answers: string[], post: (body: Record<string, unk
     },
     ask: (prompt) => {
       asked.push(prompt);
+      if (prompt.includes("strict editor")) return Promise.resolve({ text: editor.shift() ?? '{"ok": true}', cost: 0 });
       return Promise.resolve({ text: answers.shift() ?? "", cost: 0.001 });
     },
     page: (url) => Promise.resolve(url === URL ? HTML : null),
@@ -49,7 +50,9 @@ const REPORT = JSON.stringify({
 Deno.test("a good answer is sent once, with the fact it tells", async () => {
   const { d, posted, asked } = setup([work()], ["```json\n" + FACT + "\n```"]);
   const result = await writeStories(d, options);
-  assertEquals([result.stories.length, posted.length, asked.length, posted[0].fact_key], [1, 1, 1, "kept:1"]);
+  // Checked first, then looked at by the editor, then stored.
+  assertEquals([result.stories.length, posted.map((p) => p.dry_run), asked.length], [1, [true, false], 2]);
+  assertEquals(posted[1].fact_key, "kept:1");
   assert(asked[0].includes("An old story."));
   assert(summary(result, true).includes("nothing stored"));
 });
@@ -58,7 +61,7 @@ Deno.test("a refused story goes back once with the reason, then the other subjec
   const { d, asked, posted } = setup([work()], [FACT, FACT, REPORT], (b) => b.fact_key ? 422 : 200);
   const result = await writeStories(d, options);
   assert(asked[1].includes("Not in the facts: 31."));
-  assertEquals([result.stories[0].kind, posted.length, posted[2].report_url], ["report", 3, URL]);
+  assertEquals([result.stories[0].kind, posted.length, posted[2].report_url], ["report", 4, URL]);
 });
 
 Deno.test("no story is better than a wrong one", async () => {
@@ -69,7 +72,7 @@ Deno.test("no story is better than a wrong one", async () => {
 
 Deno.test("the run stops at its money limit and leaves out companies that were not asked for", async () => {
   const two = [work(), work({ ticker: "MSFT" })];
-  const poor = await writeStories(setup(two, [FACT, FACT]).d, { ...options, maxCost: 0.001 });
+  const poor = await writeStories(setup(two, [FACT, FACT]).d, { ...options, maxCost: 0.0015 });
   assertEquals([poor.stories.length, poor.stopped], [1, true]);
   const one = await writeStories(setup(two, [FACT, FACT]).d, { ...options, only: ["MSFT"] });
   assertEquals(one.stories.map((s) => s.ticker), ["MSFT"]);
@@ -84,9 +87,23 @@ Deno.test("a story from a report must stand in the report", () => {
   assert(reportProblem({ ...draft, text: `${draft.text} It is in 5 countries.` }, source)?.includes("5"));
   assert(reportProblem({ ...draft, text: `${draft.text} It was 17% before.` }, source)?.includes("17%"));
   assert(reportProblem({ ...draft, figure: "15%" }, source)?.includes("figure"));
+  assert(reportProblem({ ...draft, headline: "Apple's services sell less." }, source)?.includes("other way"));
 });
 
 Deno.test("the prompt has the source and no more than the source", () => {
   const prompt = factPrompt(work(), null);
   assert(prompt.includes("SOURCE\nIt kept 28 cents.\nEND OF SOURCE"));
+});
+
+Deno.test("the editor can send a story back, and an answer it cannot read is a no", async () => {
+  const { d, asked } = setup([work({ report: null })], [FACT, FACT], () => 200, ['{"ok": false, "problem": "It is about sales."}', "hm"]);
+  const result = await writeStories(d, options);
+  assertEquals(result.stories.length, 0);
+  assert(asked[2].includes("It is about sales."));
+});
+
+Deno.test("a company that goes wrong does not stop the others", async () => {
+  const { d } = setup([work(), work({ ticker: "MSFT" })], [FACT, REPORT, FACT], (b) => b.ticker === "AAPL" ? 500 : 200);
+  const result = await writeStories(d, options);
+  assertEquals([result.failed[0].ticker, result.stories[0].ticker], ["AAPL", "MSFT"]);
 });
