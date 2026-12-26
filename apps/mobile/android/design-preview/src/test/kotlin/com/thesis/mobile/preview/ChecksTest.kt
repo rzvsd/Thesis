@@ -1,10 +1,14 @@
 package com.thesis.mobile.preview
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -15,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.thesis.mobile.model.CheckBasis
 import com.thesis.mobile.model.CheckDirection
 import com.thesis.mobile.model.CheckDraft
@@ -45,6 +51,7 @@ class ChecksTest {
     private var checks by mutableStateOf(ChecksFixtures.none)
     /** While set, a save waits for it. */
     private var server: CompletableDeferred<Unit>? = null
+    private var room = Dp.Unspecified
     private val rotation = Rotation(rule)
 
     /** The page has a note field too. */
@@ -55,11 +62,13 @@ class ChecksTest {
         rotation.setContent {
             ThesisTheme(mode = ThemeMode.Light, reduceMotion = true) {
                 NamesFixtures.Clocked {
-                    // Not followed: checks do not need it.
-                    NameScreen(
-                        padding = PaddingValues(), ticker = "AAPL", detail = NamesFixtures.detail.copy(checks = checks), following = false,
-                        now = NamesFixtures.now, onSaveCheck = { saves += checks.after(it); server?.await(); answer }, onShowMessage = { said += it },
-                    )
+                    Box(Modifier.heightIn(max = room)) {
+                        // Not followed: checks do not need it.
+                        NameScreen(
+                            padding = PaddingValues(), ticker = "AAPL", detail = NamesFixtures.detail.copy(checks = checks), following = false,
+                            now = NamesFixtures.now, onSaveCheck = { saves += checks.after(it); server?.await(); answer }, onShowMessage = { said += it },
+                        )
+                    }
                 }
             }
         }
@@ -87,11 +96,34 @@ class ChecksTest {
         rule.onNodeWithText("Thesis tells you when it rises above 55%.").assertExists()
         rule.onNodeWithText(ChecksCopy.direction(CheckDirection.Above)).performClick()
         rule.onNodeWithText("Thesis tells you when it falls below 45%.").assertExists()
-        rule.onNodeWithText(ChecksCopy.SAVE).performScrollTo().performClick()
+        rule.onNodeWithText(ChecksCopy.SAVE).assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf(listOf(CheckDraft(null, "operating_margin", "above", 45.0))), saves)
         assertEquals(listOf(ChecksCopy.SAVED), said)
         rule.onNodeWithText(ChecksCopy.SAVE).assertDoesNotExist()
+    }
+
+    @Test
+    fun theKeyboardLeavesTheSaveButton() {
+        // What is left of a phone's page above a number keyboard.
+        room = 360.dp
+        page(ChecksFixtures.none)
+        rule.onNodeWithText(ChecksCopy.ADD).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Operating margin, 49.8%").performScrollTo().performClick()
+        rule.onNode(line).performScrollTo().performTextReplacement("40")
+        rule.onNodeWithText(ChecksCopy.SAVE).assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(40.0, saves.single().single().limit, 0.0)
+    }
+
+    @Test
+    fun aLineThatIsAlreadyCrossedDoesNotPromiseAFall() {
+        page(ChecksFixtures.none)
+        rule.onNodeWithText(ChecksCopy.ADD).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Operating margin, 49.8%").performScrollTo().performClick()
+        rule.onNode(line).performTextReplacement("60")
+        rule.onNodeWithText(ChecksCopy.BROKEN_NOW).assertExists()
+        rule.onNodeWithText("Thesis tells you when", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -104,12 +136,12 @@ class ChecksTest {
         rule.onNodeWithText(ChecksCopy.NOT_A_NUMBER).assertExists()
         rule.onNodeWithText(ChecksCopy.SAVE).assertIsNotEnabled()
         rule.onNode(line).performTextReplacement("42,5")
-        rule.onNodeWithText(ChecksCopy.SAVE).performScrollTo().performClick()
+        rule.onNodeWithText(ChecksCopy.SAVE).assertIsDisplayed().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("No connection.").assertExists()
         rule.onNodeWithText("42,5").assertExists()
         answer = null
-        rule.onNodeWithText(CompanyCopy.TRY_AGAIN).performScrollTo().performClick()
+        rule.onNodeWithText(CompanyCopy.TRY_AGAIN).assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf(42.5, 42.5), saves.map { it.single().limit })
     }
@@ -120,7 +152,7 @@ class ChecksTest {
         val row = "Operating margin above 40%: holds. 49.8% in the quarter to 30 Sep 2026, 46.3% the quarter before"
         rule.onNodeWithContentDescription(row).performScrollTo().performClick()
         rule.onNode(line).performTextReplacement("42")
-        rule.onNodeWithText(ChecksCopy.SAVE).performScrollTo().performClick()
+        rule.onNodeWithText(ChecksCopy.SAVE).assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(CheckDraft("c1", "operating_margin", "above", 42.0), saves.last().first())
         assertEquals(3, saves.last().size)
@@ -146,7 +178,7 @@ class ChecksTest {
         rule.onNodeWithText(ChecksCopy.ADD).performScrollTo().performClick()
         rule.onNodeWithContentDescription("Operating margin, 49.8%").performScrollTo().performClick()
         rule.onNode(line).performTextReplacement("40")
-        rule.onNodeWithText(ChecksCopy.SAVE).performScrollTo().performClick()
+        rule.onNodeWithText(ChecksCopy.SAVE).assertIsDisplayed().performClick()
         rule.waitForIdle()
         rotation.turn()
         rule.onNodeWithText(ChecksCopy.SAVE).assertExists()

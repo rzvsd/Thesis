@@ -238,7 +238,7 @@ object NamesCopy {
     }
     fun filingsDeck(period: String, prior: String?): String =
         if (prior == null) "Yearly figures for $period, from the latest Deep Dive." else "Yearly figures, $period compared with $prior, from the latest Deep Dive. Tap a figure for its source."
-    const val SHOW_YEARS = "Show the last four years"
+    const val SHOW_YEARS = "Show the last 4 years"
     const val HIDE_YEARS = "Hide the years"
     const val COPY_TABLE = "Copy as table"
     const val LABEL_REVENUE = "Sales"
