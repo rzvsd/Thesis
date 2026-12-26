@@ -676,6 +676,11 @@ test("profit per share under the name for what goes on is all of it when nothing
   assert.equal(real(airbnb).eps_diluted, 4.03);
   assert.equal(real({ ...airbnb, [going]: 3.5 }).eps_diluted, undefined, "the profit and the shares give another amount");
   assert.equal(real({ ...airbnb, EarningsPerShareDiluted: 4.4 }).eps_diluted, 4.4);
+  // Freeport, 2025: its own profit stands only under the name for the common shares, beside all of it.
+  const common = { NetIncomeLossAvailableToCommonStockholdersBasic: 2204, ProfitLoss: 4152, [going]: 1.52 };
+  const freeport = realReport({ ...common, WeightedAverageNumberOfDilutedSharesOutstanding: 1_443_000_000 });
+  delete freeport.facts["us-gaap"]!.NetIncomeLoss;
+  assert.equal(mapAnnualFacts(freeport).annual.at(-1)!.eps_diluted, 1.52);
   // Carrier's fourth quarter gives only this name, beside a part it sold: nothing shows that it is all of it.
   assert.equal(real({ NetIncomeLoss: 2551, [going]: -0.05 }).eps_diluted, undefined);
   const both = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted";
@@ -692,6 +697,10 @@ test("a foreign company's sales, profit and profit per share under the names it 
   // TotalEnergies, Sanofi and UBS.
   assert.equal(own({ RevenueFromContractsWithCustomers: 201_196 }).revenue, 201_196 * M);
   assert.equal(own({ RevenueFromSaleOfGoods: 43_626 }).revenue, 43_626 * M);
+  // Eni's royalties are a cost. Suncor's are still in its sales, and its list of costs leaves them out.
+  const royalty = { RevenueFromContractsWithCustomers: 54_881, RoyaltyExpense: 4192 };
+  assert.equal(own({ ...royalty, RawMaterialsAndConsumablesUsed: 2244 }).revenue, 54_881 * M);
+  assert.equal(own({ ...royalty, ExpenseByNature: 42_947 }).revenue, undefined);
   assert.equal(own({ RevenueAndOperatingIncome: 48_611, InterestRevenueExpense: 7108 }).revenue, 48_611 * M);
   // The printed total comes first, and a part is not all of it: a bank's fees, or goods next to services.
   assert.equal(own({ Revenue: 900, RevenueFromSaleOfGoods: 700 }).revenue, 900 * M);
@@ -703,8 +712,9 @@ test("a foreign company's sales, profit and profit per share under the names it 
   assert.equal(own({ ProfitLoss: 24_999, [others]: 1020, [common]: 22_917 }).net_income, 23_979 * M, "HSBC");
   // What is left after the dividends on preferred shares is not the net income.
   assert.equal(own({ ProfitLoss: 20_538, [common]: 19_973 }).net_income, 20_538 * M, "Toronto-Dominion");
-  // Suncor, with the part of its oil that is the state's.
-  assert.equal(own({ RevenueFromContractsWithCustomers: 62_907, RoyaltyExpense: 4571 }).revenue, undefined);
+  // IAMGOLD's newer report says only of what goes on how much is not its own.
+  const goingOn = "ProfitLossFromContinuingOperationsAttributableToNoncontrollingInterests";
+  assert.equal(own({ ProfitLoss: 847.8, [goingOn]: 28.2, [common]: 819.6 }).net_income, 819.6 * M);
 
   const going = "DilutedEarningsLossPerShareFromContinuingOperations";
   const shell = { ProfitLossAttributableToOwnersOfParent: 17_837, AdjustedWeightedAverageShares: 5_948_600_000 };
@@ -737,12 +747,19 @@ test("a profit that a later report counts anew takes its profit per share with i
   // The same profit: the later amount per share is on other shares.
   const same = twoReports({ NetIncomeLoss: 225, [eps]: 4 }, { NetIncomeLoss: 225, [eps]: 1.3 });
   assert.equal(same.annual[0]!.eps_diluted, 4);
-  // Sirius XM after its merger: another profit, and a tenth of the shares.
+  // Sirius XM after its merger: another profit, and a tenth of the shares. The first amount does not go with the new
+  // profit, and the second one not with the number of shares.
   const siri = twoReports(
     { NetIncomeLoss: 1213, WeightedAverageNumberOfDilutedSharesOutstanding: 3_990_000_000, [eps]: 0.31 },
     { NetIncomeLoss: 1010, WeightedAverageNumberOfDilutedSharesOutstanding: 341_000_000, [eps]: 2.96 }
   );
-  assert.equal(siri.annual[0]!.eps_diluted, 0.31);
+  assert.equal(siri.annual[0]!.eps_diluted, undefined);
+  // Paccar's shares after a split of three for two are the same shares.
+  const paccar = twoReports(
+    { NetIncomeLoss: 1852.1, WeightedAverageNumberOfDilutedSharesOutstanding: 348_400_000, [eps]: 5.32 },
+    { NetIncomeLoss: 1865.5, WeightedAverageNumberOfDilutedSharesOutstanding: 522_700_000, [eps]: 3.57 }
+  );
+  assert.equal(paccar.annual[0]!.eps_diluted, 3.57);
 });
 
 test("profit per share given in pence under the name for pounds: another report says it right", () => {

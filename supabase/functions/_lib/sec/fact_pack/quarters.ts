@@ -23,6 +23,7 @@ import {
   FactIndex,
   isRecount,
   isSameShares,
+  isSplit,
   RECOUNT,
   type XbrlFact,
 } from "./companyfacts.ts";
@@ -671,7 +672,11 @@ export function mapQuarterFacts(
       ? ownFact(reader, "eps_diluted", `${currency}/shares`, quarter, flows.report!.accn)
       : undefined;
     const counted = (fact: XbrlFact) => sharesOf(index.beside(fact, currency));
-    const eps = own && anew && isSameShares(counted(own), counted(anew)) ? anew : own;
+    const [before, after] = [own, anew].map((fact) => fact && counted(fact));
+    // On other shares neither goes with the new profit (NIQ's report from before it was listed counts 100 shares).
+    const isAgain = isSameShares(before, after) || isSplit(before, after);
+    const isOther = !!before && !!after && !near(own!.val, anew!.val);
+    const eps = isAgain ? anew : isOther ? undefined : own;
     if (eps) {
       row.eps_diluted = eps.val;
       filed.eps_diluted = eps.filed;

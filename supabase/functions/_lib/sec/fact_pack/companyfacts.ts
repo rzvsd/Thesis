@@ -509,26 +509,32 @@ function pickValue(
 
 /** Per-share values come from the year's own report. But a later report that counts the year's profit anew also gives the
  *  profit per share that goes with it: General Electric's -0.05 for 2022 became 0.05. Only on the same shares: Sirius XM's
- *  report after its merger has a tenth of them. */
+ *  report after its merger has a tenth of them, and then neither goes with the rest of the row ("none"). */
 function perShareAnew(
   index: FactIndex,
   spec: FieldSpec,
   period: PickPeriod,
   currency: string,
   profit: Picked | undefined,
-): { fact: XbrlFact; concept: string } | undefined {
+): { fact: XbrlFact; concept: string } | "none" | undefined {
   const change = profit?.restatement;
   if (!change || change.first_concept || near(change.first_value, change.value)) return undefined;
   const picks = perReport(index, spec, period, currency);
   const [own, pick] = [picks.get(period.original?.accn ?? ""), picks.get(change.accession)];
   if (!own || !pick) return undefined;
   const [before, after] = [own, pick].map(({ fact }) => sharesOf(index.beside(fact, currency)));
-  return isSameShares(before, after) ? inPounds(pick, [...picks.values()]) : undefined;
+  if (isSameShares(before, after) || isSplit(before, after)) return inPounds(pick, [...picks.values()]);
+  return before && after && !near(own.fact.val, pick.fact.val) ? "none" : undefined;
 }
 
 /** Two reports count the same shares for a period: no split or merger lies between them. */
 export const isSameShares = (a: number | undefined, b: number | undefined) =>
   !!a && !!b && Math.abs(a / b - 1) <= 0.1;
+
+const USUAL_SPLITS = [1.5, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 50];
+/** The later report counts the same shares after a split (CrowdStrike, 2026), not those of another company. */
+export const isSplit = (a: number | undefined, b: number | undefined) =>
+  !!a && !!b && USUAL_SPLITS.some((ratio) => Math.abs(Math.max(a / b, b / a) / ratio - 1) <= 0.02);
 
 function pickInstant(index: FactIndex, concepts: string[], period: PickPeriod, currency: string) {
   return pickValue(
@@ -648,7 +654,11 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
       currency,
       profit,
     );
-    if (anew && row.eps_diluted !== undefined && anew.fact.val !== row.eps_diluted) {
+    if (anew === "none") {
+      delete row.eps_diluted;
+      delete concepts.eps_diluted;
+      delete filed.eps_diluted;
+    } else if (anew && row.eps_diluted !== undefined && anew.fact.val !== row.eps_diluted) {
       restatements.push({
         fiscal_year: period.fiscalYear,
         field: "eps_diluted",

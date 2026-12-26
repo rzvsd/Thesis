@@ -339,7 +339,9 @@ test("quarters: a profit that a later report counts anew takes its profit per sh
   const row = quartersOf(facts).quarters[1]!;
   assert.deepEqual([row.net_income, row.eps_diluted], [120 * M, 0.4]);
   set("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", () => 30 * M);
-  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, 0.53, "on other shares, after a merger");
+  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, 0.4, "after a split");
+  set("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", () => 28 * M);
+  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, undefined, "on other shares, after a merger");
 });
 
 test("quarters: a split that the yearly report already counts is not counted again (Netflix, 2025)", () => {

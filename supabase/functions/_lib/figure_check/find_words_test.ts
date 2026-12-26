@@ -18,6 +18,9 @@ Deno.test("find: words for the sales", () => {
       "Premiums | 164,592\nTotal operating revenue | 197,584\nNet investment income | 2,029\nTotal revenues | 199,125",
       ["197584?", "199125?"],
     ],
+    // Under the same words, or with one that cannot be read, nothing tells which one it is.
+    ["Total revenues | 100\nTotal revenues | 1,000", []],
+    ["Net sales (1) to affiliates | 100", ["100?"]],
     ["Railway operating revenues | 12,180", ["12180?"]],
     ["Net sales and operating revenues | 20,322\nCost of sales | 16,000", ["20322"]],
     ["Total income and other revenues | 2,378", ["2378?"]],
@@ -31,6 +34,7 @@ Deno.test("find: words for the sales", () => {
     // ING and Lloyds, with the number of a note behind the words.
     ["Net interest income 20 | 14,563\nTotal income | 23,040", ["23040?"]],
     ["Total income | 23,040", []],
+    ["Net interest income | 500\nTotal non-interest income | 300\nTotal net income | 200", ["800?"]],
   ];
   for (const [lines, amounts] of cases) {
     assertEquals(said(income("2025-12-31/12", lines), "revenue"), amounts);
@@ -99,8 +103,15 @@ Deno.test("find: words for the cash from operations", () => {
     ["Net operating cash | 3,452", ["3452"]],
     // Becton Dickinson's total is only what goes on.
     [
-      "Net cash provided by continuing operating activities | 2,773\nNet cash provided by operating activities | 3,427",
+      "Net cash provided by continuing operating activities | 2,773\nNet cash used for continuing investing activities | (900)\n" +
+      "Net cash provided by operating activities | 654\nNet cash provided by discontinued operations | 654",
       ["2773?"],
+    ],
+    // A total that holds what was sold too.
+    [
+      "Net cash provided by continuing operating activities | 2,000\nNet cash provided by discontinued operating activities | 500\n" +
+      "Net cash provided by operating activities | 2,500\nNet cash used for investing activities | (100)",
+      ["2500"],
     ],
     ["Total Net Cash Flow from Operating Activities (1) | 34,800", ["34800"]],
     [
@@ -133,14 +144,26 @@ Deno.test("find: words for the profit per share", () => {
     // Exelon names only what goes on, Baker Hughes only its Class A.
     ["Diluted earnings per average common share from continuing operations | 2.75", ["2.75?"]],
     ["> Common Class A\nDiluted income per Class A common share | 2.60", ["2.6?"]],
+    // BHP's whole page stands under this heading.
+    [
+      "Continuing operations:\nProfit after taxation from Continuing and Discontinued operations | 11,143\n" +
+      "Diluted earnings per ordinary share (cents) | 1.774",
+      ["1.77?"],
+    ],
     [
       "> Common Class A\nDiluted income per Class A common share | 2.60\n" +
       "> Common Class B\nDiluted income per Class B common share | 0.26",
       ["2.6?"],
     ],
+    [
+      "Income per share from continuing operations - diluted | 2.00\n" +
+      "Loss per share from discontinued operations - diluted | (0.50)\nNet income per share | 1.50",
+      ["1.5?"],
+    ],
     // Ingersoll Rand says "basic" twice.
     ["Basic earnings per share | 1.74\nBasic earnings per share | 1.73", ["1.73?"]],
     ["Basic earnings per share | 1.74\nBasic loss per share of a part | 0.10", []],
+    ["Class A:\nEarnings per share, basic | 3.00\nClass B:\nEarnings per share, basic | 2.70", []],
   ];
   for (const [lines, amounts] of cases) {
     assertEquals(

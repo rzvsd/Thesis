@@ -282,8 +282,8 @@ export const RULES: Record<string, Rule> = {
 
 // The words without remarks such as "(including resale agreements of $3,400)".
 const plain = (label: string) =>
-  label.replace(/ ?\((includ|net of|note|unaudited|at |cost|amorti[sz]ed|see |notes |\d+\))[^)]*\)?/gi, "")
-    .trim();
+  label.replace(/ ?\((includ|net of|note|unaudited|at |cost|amorti[sz]ed|see |notes )[^)]*\)/gi, "")
+    .replace(/ \(\d+\)$/, "").trim();
 
 const DAY = 86_400_000;
 
@@ -369,17 +369,27 @@ function findSales(sales: Found | null, pages: Pages, period: Period): Found[] {
     return lines.filter((row, k) => lines.findIndex((one) => one.values[at] === row.values[at]) === k)
       .map((row) => foundOn(pages.income!, row, at, "money", false));
   };
-  if (!sales) return both(/^total (net |operating )*revenues?$/i);
+  if (!sales) {
+    const words = /^total (net |operating )*revenues?$/i;
+    // Under the same words twice, one of them is a part.
+    const isClear = !pages.income?.rows.some((row) => !row.part && row.unread && words.test(row.label));
+    const totals = both(words);
+    return isClear && totals.length === 2 && totals[0]!.label !== totals[1]!.label ? totals : [];
+  }
   if (!/^sales and /i.test(sales.label)) return [sales];
   const total = both(/^total revenues and other income$/i);
   return total.length > 0 ? [{ ...sales, sure: false }, ...total] : [sales];
 }
 
-// Becton Dickinson counts the cash of the part it sold apart, and calls that line by the name of the total.
+// Becton Dickinson counts the cash of the part it sold apart, and calls that line by the name of the total. A total
+// stands before the investments.
 function goingOn(cash: Found | null, pages: Pages, period: Period): Found[] {
   const { rows, at } = linesOn(pages.cash, period);
   const line = rows.find((row) => /^net cash .*by continuing operating activities$/i.test(row.label));
-  return line ? [foundOn(pages.cash!, line, at, "money", false)] : cash ? [cash] : [];
+  const isPart = !!cash && !!line &&
+    rows.slice(rows.indexOf(line), rows.findIndex((row) => row.label === cash.label))
+      .some((row) => /investing activities/i.test(row.label));
+  return line && (!cash || isPart) ? [foundOn(pages.cash!, line, at, "money", false)] : cash ? [cash] : [];
 }
 
 function withoutCosts(pages: Pages, period: Period): Found | null {
@@ -441,7 +451,7 @@ function bankSales(page: Page, at: number): Found | null {
     rows.find((row) => /^total (other |non-?\s?interest )(operating )?(income|revenues?)/i.test(row.label)) ??
       under(/^non-?\s?interest income/i);
   // "Total income" of ING and Lloyds.
-  const total = rows.find((row) => /^total (net )?(operating )?income$/i.test(row.label));
+  const total = rows.find((row) => /^total income$/i.test(row.label));
   if (interest && total) return foundOn(page, total, at, "money", false);
   if (!interest || !other) return null;
   return sum([interest, other].map((row) => ({ found: foundOn(page, row, at, "money", false), sign: 1 })));
@@ -639,15 +649,23 @@ function findPerShare(pages: Pages, period: Period): Found | null {
   // Exelon and TransDigm print it only for what goes on, when nothing was sold, and Baker Hughes only for its Class A.
   const going = page.rows.filter((row) =>
     !row.unread && fits(row) && /dilut/i.test(row.label) &&
-    (row.part ? /per class a /i : /continuing.*per .*share|per .*share.*continuing/i).test(row.label)
+    (row.part ? /per class a /i : /continuing.*per .*share|per .*share.*continuing/i).test(
+      row.part ? row.label : `${row.under} ${row.label}`,
+    )
   );
-  if (going.length > 0 && isSame(going)) return earned(going[0]!, false);
+  const isSold = page.rows.some((row) =>
+    /(?<!continuing and )discontinued/i.test(row.label) && row.values[at] !== 0 &&
+    (row.unread || row.values[at] !== null)
+  );
+  if (going.length > 0 && isSame(going) && !isSold) return earned(going[0]!, false);
   // No line of its own: there is nothing that dilutes, and one amount stands for both.
   const any = rows.filter((row) =>
     /(per (common |ordinary )?share|^basic)/i.test(row.label) && !row.unread && fits(row)
   );
   // Ingersoll Rand's and Ameren's pages say "basic" twice: the smaller one is the diluted.
-  if (any.length === 2 && any[0]!.label === any[1]!.label && !isSame(any)) {
+  const isTwice = any.length === 2 && any[0]!.label === any[1]!.label && any[0]!.under === any[1]!.under &&
+    /^[^:]*\bbasic\b/i.test(any[0]!.label) && !/class/i.test(`${any[0]!.under}`);
+  if (isTwice && !isSame(any)) {
     return earned(any.reduce((least, row) => row.values[at]! < least.values[at]! ? row : least), false);
   }
   return any.length > 0 && isSame(any) ? earned(any[0]!, false) : null;

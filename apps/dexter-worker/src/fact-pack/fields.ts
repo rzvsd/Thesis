@@ -133,7 +133,11 @@ const PER_UNIT = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDilut
  *  not when a part was sold off (Carrier, 2024) or the amount is in pence (NatWest, 2015). */
 export function isWholePerShare(value: number, name: string, beside: Beside): boolean {
   if (name === "EarningsPerShareDiluted" || name === PER_UNIT) return true;
-  return isProfitByShares(value, beside("NetIncomeLoss") ?? beside("ProfitLoss"), sharesOf(beside));
+  const shares = sharesOf(beside);
+  // Freeport names its own profit only for the common shares.
+  const own = ["NetIncomeLoss", COMMON_PROFIT].flatMap((one) => beside(one) ?? []);
+  const profits = own.length > 0 ? own : [beside("ProfitLoss")];
+  return profits.some((profit) => isProfitByShares(value, profit, shares));
 }
 
 /** The average number of shares behind a profit per share. */
@@ -400,6 +404,10 @@ export const OTHER_PLANT_FIELD: FieldSpec = {
 
 const IFRS_COMMON_PROFIT = "ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity";
 const IFRS_OTHERS = "ProfitLossAttributableToNoncontrollingInterests";
+const IFRS_OTHERS_SHOWN = [
+  "ProfitLossFromContinuingOperationsAttributableToNoncontrollingInterests",
+  "ComprehensiveIncomeAttributableToNoncontrollingInterests"
+];
 
 /** Sales under a name for one kind of sales are all of them when the same report shows no other kind next to them. */
 function isAllIfrsSales(value: number, name: string, beside: Beside): boolean {
@@ -407,8 +415,9 @@ function isAllIfrsSales(value: number, name: string, beside: Beside): boolean {
   // A small line of a bank (BBVA, Santander Brasil): it keeps more of its interest, or earns more, than that.
   const more = ["InterestRevenueExpense", "ProfitLossBeforeTax", "ProfitLoss"];
   if (more.some((one) => (beside(i(one)) ?? 0) > value)) return false;
-  // Suncor gives them with the part of its oil that is the state's one year, and without it the next.
-  if (beside(i("RoyaltyExpense"))) return false;
+  // Suncor gives them with the part of its oil that is the state's one year, and without it the next: its own list of
+  // costs leaves that part out. Elsewhere it is a cost like any other (Eni, AngloGold, Teck).
+  if (beside(i("RoyaltyExpense")) && beside(i("ExpenseByNature")) && !beside(i("CostOfSales"))) return false;
   if (name === "RevenueAndOperatingIncome") return true;
   const others = [
     "Revenue",
@@ -458,6 +467,10 @@ export const IFRS_FIELDS: FieldSpec[] = [
     unit: "money",
     // The last one is after the dividends on preferred shares (Toronto-Dominion).
     concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss"), i(IFRS_COMMON_PROFIT)],
+    // IAMGOLD's newer report shows that others have a part, not how much.
+    fits: (_, name, beside) =>
+      name !== "ProfitLoss" || beside(i(IFRS_OTHERS)) !== undefined || beside(i(IFRS_COMMON_PROFIT)) === undefined ||
+      !IFRS_OTHERS_SHOWN.some((one) => beside(i(one))),
     less: (_, name, beside) => (name === "ProfitLoss" ? beside(i(IFRS_OTHERS)) ?? 0 : 0)
   },
   {
