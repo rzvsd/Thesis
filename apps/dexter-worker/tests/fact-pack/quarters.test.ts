@@ -296,11 +296,30 @@ test("quarters: a profit that a later report counts anew takes its profit per sh
       if (fact.accn === accession(5) && fact.end === "2024-06-30") fact.val = change(fact.val);
     }
   };
+  const eps = gaap.EarningsPerShareDiluted!.units["USD/shares"]!;
+  const count = eps.map((fact) => ({ ...fact, val: 300 * M }));
+  gaap.WeightedAverageNumberOfDilutedSharesOutstanding = { units: { shares: count } };
   set("EarningsPerShareDiluted", "USD/shares", (value) => value - 0.13);
   assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, 0.53, "the profit is the same");
   set("NetIncomeLoss", "USD", (value) => value - 40 * M);
   const row = quartersOf(facts).quarters[1]!;
   assert.deepEqual([row.net_income, row.eps_diluted], [120 * M, 0.4]);
+  set("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", () => 30 * M);
+  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, 0.53, "on other shares, after a merger");
+});
+
+test("quarters: a split that the yearly report already counts is not counted again (Netflix, 2025)", () => {
+  // Between the third quarter and the yearly report. Only the next quarterly report shows it in an older quarter.
+  const facts = sampleFacts(5);
+  const gaap = facts.facts["us-gaap"]!;
+  const eps = gaap.EarningsPerShareDiluted!.units["USD/shares"]!;
+  gaap.WeightedAverageNumberOfDilutedSharesOutstanding = {
+    units: { shares: eps.map((fact) => ({ ...fact, val: (fact.accn >= accession(3) ? 3000 : 300) * M })) }
+  };
+  for (const fact of eps) if (fact.accn >= accession(3)) fact.val = Math.round(fact.val * 100) / 1000;
+  const { quarters, splitsSinceYear } = quartersOf(facts);
+  assert.deepEqual(splitsSinceYear, []);
+  assert.deepEqual([quarters[0]!.eps_diluted, quarters[4]!.eps_diluted], [0.05, 0.057]);
 });
 
 test("a period: the pack stands on the day its report was filed", async () => {

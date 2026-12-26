@@ -337,7 +337,20 @@ export function findFigure(pages: Pages, figure: string, period: Period): Found[
   const found = findOne(pages, figure, period) ??
     (figure === "gross_profit" ? withoutCosts(pages, period) : null);
   if (found && figure === "income_tax") return [withSign(found, pages, period)];
+  if (found && figure === "revenue") return withOtherIncome(found, pages, period);
   return found ? [found] : [];
+}
+
+// Chevron's sales are its "Total Revenues and Other Income" at the SEC, and ConocoPhillips' the line at the top of it.
+function withOtherIncome(sales: Found, pages: Pages, period: Period): Found[] {
+  const page = pages.income!;
+  const at = columnFor(page, period);
+  const total = page.rows.find((row) =>
+    !row.part && !row.unread && row.values[at] !== null &&
+    /^total revenues and other income$/i.test(row.label)
+  );
+  if (!total || total.label === sales.label || !/^sales and /i.test(sales.label)) return [sales];
+  return [{ ...sales, sure: false }, foundOn(page, total, at, "money", false)];
 }
 
 function withoutCosts(pages: Pages, period: Period): Found | null {
@@ -404,8 +417,10 @@ function bankSales(page: Page, at: number): Found | null {
 
 const PROFIT = "(net )?(\\(?(income|earnings|profit|loss|losses)\\)?[ /,]*(and )?)+";
 const NOT_ALL =
-  /continuing|discontinued|per (common |ordinary )?(share|unit|ads)|before|basic|dilut|comprehensive|participating|unvested|percent|%|equity method|undistributed|limited partners/i;
+  /continuing|discontinued|per (common |ordinary )?(share|unit|ads)|before|basic|dilut|comprehensive|participating|unvested|percent|%|equity method|undistributed|(limited|general) partner/i;
 const ONLY_COMMON = /common|ordinary|class a/i;
+// "Net income - Linde plc".
+const NAMED = /^net (income|earnings|profit)( ?\(loss\))? ?[-–—] ?[a-z]/i;
 
 // The company's own part of the profit. Where others own a part of a subsidiary, a report prints the total, their part
 // and the company's; we show the company's.
@@ -423,7 +438,7 @@ export function findProfit(pages: Pages, period: Period): Found[] {
   const isTotal = (row: Row) =>
     !/attributable to .*(share|stock|equity |unit)holders/i.test(row.under) &&
     new RegExp(
-      `^((consolidated|total) )*${PROFIT}( ?for the (year|period|quarter)| after tax(es)?| including.*interests?)*$`,
+      `^((consolidated|total) )*${PROFIT}( ?for the (year|period|quarter)| after tax(es)?| \\(?including.*interests?\\)?)*$`,
       "i",
     )
       .test(row.label.trim()) &&
@@ -435,8 +450,7 @@ export function findProfit(pages: Pages, period: Period): Found[] {
       /^(of which )?attributable to (the )?(\S+ ){0,6}(owners|(share|stock|equity )holders|parent)/i.test(
         row.label,
       ) ||
-      // "Net income - Linde plc".
-      /^net (income|earnings|profit)( ?\(loss\))? ?[-–—] ?[a-z]/i.test(row.label) ||
+      NAMED.test(row.label) ||
       (/(attributable|attributed|applicable) to:?$/i.test(row.under) && !/per share/i.test(row.under) &&
         !/comprehensive/i.test(row.under)));
   if (rows.some((row) => row.unread && (isTotal(row) || isOwn(row)))) return [];
@@ -457,7 +471,9 @@ export function findProfit(pages: Pages, period: Period): Found[] {
   const first = all.findIndex((row) => printed.includes(row) && isTotal(row));
   const end = all.findIndex((row, k) => first >= 0 && k > first && isBelow(row));
   const totals = printed.filter((row) => isTotal(row) && (end < 0 || all.indexOf(row) < end));
-  const others = printed.findIndex((row) => OTHERS.test(row.label) || OTHERS.test(row.under));
+  const others = printed.findIndex((row) =>
+    !isTotal(row) && (OTHERS.test(row.label) || OTHERS.test(row.under))
+  );
   // "Less: ..." can be printed as a negative number, and a loss of theirs too.
   const lessOthers = (total: Row): Found => {
     const theirs = foundOn(page, printed[others]!, at, "money", false);
@@ -473,7 +489,11 @@ export function findProfit(pages: Pages, period: Period): Found[] {
     return rest.length > 0 ? rest : both;
   }
   if (whole.length > 0) {
-    if (!isOthers) return one(whole, true);
+    // Any words can stand after the dash. The company's part is what the others leave of the total.
+    const isLeft = both.some((left) =>
+      Math.abs(left.value - whole[0]!.values[at]! * page.unit) <= left.digit
+    );
+    if (!isOthers) return one(whole, isLeft || !whole.every((row) => NAMED.test(row.label)));
     // Alibaba's shareholders have more than its own part. Where the two add up to all of it, the first is somebody else.
     const parts = (one(common, false)[0]?.value ?? 0) + (one(whole, false)[0]?.value ?? 0);
     const isSplit = totals.some((row) => Math.abs(row.values[at]! * page.unit - parts) <= page.unit);
@@ -502,7 +522,7 @@ export function findProfit(pages: Pages, period: Period): Found[] {
 }
 
 const NOT_EARNED =
-  /allocated|participating|weighted|average|number of|shares\)|shares outstanding|dividend|continuing|discontinued|book value|effect|pro forma|adjusted|undistributed/i;
+  /allocated|participating|weighted|average|number of|shares\)|shares? used|shares outstanding|dividend|continuing|discontinued|book value|effect|pro forma|adjusted|undistributed/i;
 
 function findPerShare(pages: Pages, period: Period): Found | null {
   const page = pages.income;
@@ -532,10 +552,12 @@ function findPerShare(pages: Pages, period: Period): Found | null {
   const earned = (row: Row, isSure: boolean) =>
     belowZero(foundOn(page, row, at, "per_share", isSure), LOSS, NOT_LOSS, `${row.label} ${row.under}`);
   if (printed.length > 0) {
-    // Sanofi prints it without a business it is selling, then that business and then the whole. Two amounts under the
-    // same words are two kinds of shares.
-    const isTold = new Set(printed.map((row) => `${row.label} ${row.under}`)).size === printed.length;
-    return isSame(printed) || isTold ? earned(printed.at(-1)!, isSame(printed)) : null;
+    // Sanofi prints it without a business it is selling, then that business and then the whole. Other lines with
+    // another amount are another kind of shares, or of profit.
+    const last = printed.at(-1)!;
+    const lines = page.rows.slice(page.rows.indexOf(printed[0]!), page.rows.indexOf(last));
+    const isWhole = printed.length === 2 && lines.some((row) => /dilut.*discontinued/i.test(row.label));
+    return isSame(printed) || isWhole ? earned(last, isSame(printed)) : null;
   }
   // No line of its own: there is nothing that dilutes, and one amount stands for both.
   const any = rows.filter((row) =>

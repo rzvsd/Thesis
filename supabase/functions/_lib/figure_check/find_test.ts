@@ -42,7 +42,8 @@ Deno.test("find: sales are the total, not the first line with the word", () => {
     "2025-12-31/12",
     "Sales and other operating revenues | 58,944\nOther income | 2,604\nTotal revenues and other income | 61,548",
   );
-  assertEquals([found(conoco, "revenue"), isSure(conoco, "revenue")], [[58_944], true]);
+  // Which of the two is meant, only the tag knows: Chevron's sales are the total.
+  assertEquals([found(conoco, "revenue"), isSure(conoco, "revenue")], [[58_944, 61_548], false]);
   assertEquals(found(income("2025-12-31/12", "Consolidated sales revenue | 57,638"), "revenue"), [57_638]);
   const vertex = (lines: string) => found(income("2025-12-31/12", lines), "revenue");
   assertEquals(vertex("Product revenues, net | 12,001\nCost of sales | 1,651"), [12_001]);
@@ -132,6 +133,10 @@ Deno.test("find: profit is the company's own part", () => {
      Net Income – Linde plc | 6,898`,
   );
   assertEquals([found(linde, "net_income"), isSure(linde, "net_income")], [[6_898], true]);
+  const partners = income("2025-12-31/12", "Net income | 5,000\nNet income - general partner | 1");
+  assertEquals(found(partners, "net_income"), [5_000]);
+  const group = income("2025-12-31/12", "Net income | 5,000\nNet income - Alpha Group | 4,000");
+  assertEquals([found(group, "net_income"), isSure(group, "net_income")], [[4_000], false]);
   const howmet = income(
     "2025-12-31/12",
     `Net income | 1,508
@@ -239,6 +244,8 @@ Deno.test("find: profit per share, under its many headings", () => {
       "Diluted earnings (loss) per share | 6.37",
       [6.37],
     ],
+    ["Diluted earnings per share | 5.00\nCore diluted earnings per share | 5.60", []],
+    ["Class A, diluted (in dollars per share) | 5.00\nClass B, diluted (in dollars per share) | 0.05", []],
     // Two amounts under the same words: nothing is said.
     ["Diluted (in dollars per share) | 1.00\nDiluted (in dollars per share) | 2.00", []],
   ];

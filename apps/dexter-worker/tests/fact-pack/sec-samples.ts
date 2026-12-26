@@ -268,7 +268,7 @@ export function realReport(values: Record<string, number>, taxonomy = "us-gaap")
   const profit = taxonomy === "us-gaap" ? "NetIncomeLoss" : "ProfitLoss";
   const concepts: CompanyFactsJson["facts"][string] = {};
   for (const [name, val] of Object.entries({ [profit]: 1000, ...values })) {
-    const unit = /Per(Diluted|Basic)?Share/.test(name) ? "USD/shares" : name.startsWith("Weighted") ? "shares" : "USD";
+    const unit = /Per(Diluted|Basic)?Share/.test(name) ? "USD/shares" : name.includes("WeightedAverage") ? "shares" : "USD";
     const fact = { ...(isBalance(name) ? { end: year.end } : year), ...own, val: unit === "USD" ? val * 1e6 : val };
     concepts[name] = { units: { [unit]: [fact] } };
   }

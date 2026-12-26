@@ -91,8 +91,6 @@ function aboveBankSales(value: number, name: string, beside: Beside): number {
   const other = beside("NoninterestIncome") ?? NaN;
   const above = value - (beside("InterestIncomeExpenseNet") ?? NaN) - other;
   const afterLosses = beside("InterestIncomeExpenseAfterProvisionForLoanLoss") ?? NaN;
-  // HDFC Bank prints its total after what it expects to lose on loans.
-  if (near(afterLosses + other, value)) return 0;
   const rest = afterLosses + other - (beside("NoninterestExpense") ?? NaN) - (beside(PRETAX) ?? NaN);
   return Math.abs(above) > value * 0.0005 && Math.abs(rest) < Math.abs(above) * 0.1 ? above : 0;
 }
@@ -112,20 +110,26 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
   return all !== undefined && others !== undefined && near(all - others, value);
 }
 
-const CONTINUING_PER_SHARE = "IncomeLossFromContinuingOperationsPerDilutedShare";
-/** Airbnb and General Dynamics give their profit per share only under the name for what the company goes on with. That is
- *  all of it when nothing was sold off. */
+/** Airbnb and General Dynamics give their profit per share only under the name for what the company goes on with, and
+ *  others under one for all their shares. That is the figure when it is the same report's profit divided by its shares,
+ *  not when a part was sold off (Carrier, 2024) or the amount is in pence (NatWest, 2015). */
 export function isWholePerShare(value: number, name: string, beside: Beside): boolean {
-  if (name !== CONTINUING_PER_SHARE) return true;
-  const sold = [
-    "IncomeLossFromDiscontinuedOperationsNetOfTax",
-    "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",
-    "IncomeLossFromDiscontinuedOperationsNetOfTaxPerDilutedShare"
-  ];
-  if (sold.some((part) => (beside(part) ?? 0) !== 0)) return false;
-  const worked = (beside("NetIncomeLoss") ?? NaN) / (beside("WeightedAverageNumberOfDilutedSharesOutstanding") ?? NaN);
-  return !Number.isFinite(worked) || Math.abs(worked - value) <= Math.max(0.02, Math.abs(value) * 0.02);
+  if (name === "EarningsPerShareDiluted") return true;
+  return isProfitByShares(value, beside("NetIncomeLoss") ?? beside("ProfitLoss"), sharesOf(beside));
 }
+
+/** The average number of shares behind a profit per share. */
+export const sharesOf = (beside: Beside): number | undefined =>
+  [
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+    i("AdjustedWeightedAverageShares"),
+    i("WeightedAverageShares")
+  ].flatMap((name) => beside(name) ?? [])[0];
+
+const isProfitByShares = (value: number, profit: number | undefined, shares: number | undefined, slack = 0.02) =>
+  !!profit && !!shares && Math.abs(profit / shares - value) <= Math.max(0.02, Math.abs(value) * slack);
 
 const ALL_CASH = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
 /** The cash that is locked away, for example for a court case. Reports give it whole, or in two parts. */
@@ -255,7 +259,11 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     field: "eps_diluted",
     kind: "duration",
     unit: "per_share",
-    concepts: [g("EarningsPerShareDiluted"), g("EarningsPerShareBasicAndDiluted"), g(CONTINUING_PER_SHARE)],
+    concepts: [
+      g("EarningsPerShareDiluted"),
+      g("EarningsPerShareBasicAndDiluted"),
+      g("IncomeLossFromContinuingOperationsPerDilutedShare")
+    ],
     fits: isWholePerShare
   },
   {
@@ -372,6 +380,8 @@ function isAllIfrsSales(value: number, name: string, beside: Beside): boolean {
   // A small line of a bank (BBVA, Santander Brasil): it keeps more of its interest, or earns more, than that.
   const more = ["InterestRevenueExpense", "ProfitLossBeforeTax", "ProfitLoss"];
   if (more.some((one) => (beside(i(one)) ?? 0) > value)) return false;
+  // Suncor gives them with the part of its oil that is the state's one year, and without it the next.
+  if (beside(i("RoyaltyExpense"))) return false;
   if (name === "RevenueAndOperatingIncome") return true;
   const others = [
     "Revenue",
@@ -419,12 +429,8 @@ export const IFRS_FIELDS: FieldSpec[] = [
     field: "net_income",
     kind: "duration",
     unit: "money",
+    // The last one is after the dividends on preferred shares (Toronto-Dominion).
     concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss"), i(IFRS_COMMON_PROFIT)],
-    fits: (value, name, beside) => {
-      // Without the part of the other owners, the profit for the shareholders is closer to the company's own.
-      const common = beside(i(IFRS_COMMON_PROFIT));
-      return name !== "ProfitLoss" || beside(i(IFRS_OTHERS)) !== undefined || common === undefined || near(common, value);
-    },
     less: (_, name, beside) => (name === "ProfitLoss" ? beside(i(IFRS_OTHERS)) ?? 0 : 0)
   },
   {
@@ -436,12 +442,16 @@ export const IFRS_FIELDS: FieldSpec[] = [
       i("BasicAndDilutedEarningsLossPerShare"),
       i("DilutedEarningsLossPerShareFromContinuingOperations")
     ],
-    // Shell gives only the last name, and has sold off nothing it counts apart.
-    fits: (_, name, beside) =>
-      !name.endsWith("FromContinuingOperations") ||
-      ["DilutedEarningsLossPerShareFromDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"].every(
-        (part) => (beside(i(part)) ?? 0) === 0
-      )
+    // Shell gives only the last name. It is the figure beside a profit and a number of shares that lead to it: a bank
+    // also takes off what it pays on some of its bonds (BBVA). Pearson's 43.7 pounds for 2020 are pence.
+    fits: (value, name, beside) => {
+      const names = [IFRS_COMMON_PROFIT, "ProfitLossAttributableToOwnersOfParent", "ProfitLoss"];
+      const profit = names.flatMap((one) => beside(i(one)) ?? [])[0];
+      const inPence = (value * (sharesOf(beside) ?? 0)) / (profit || Infinity);
+      return name === "DilutedEarningsLossPerShare"
+        ? Math.abs(inPence - 100) > 10
+        : isProfitByShares(value, profit, sharesOf(beside), 0.05);
+    }
   },
   {
     field: "operating_cash_flow",

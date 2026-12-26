@@ -342,7 +342,7 @@ function ownView(entry: SplitRow, row: AnnualFacts, item: Evidence, state: Basis
 /** Index of the first row whose own annual report is on the new basis, or null when the rows do not straddle the
  *  split. */
 function boundary(rows: SplitRow[], original: AnnualFacts[], item: Evidence, ratio: number): number | null {
-  const state = rows.map((entry) => basisOf(entry.originalFiled, item));
+  const state: Array<Basis | "open" | "unknown"> = rows.map((entry) => basisOf(entry.originalFiled, item));
   for (let k = 0; k < rows.length; k += 1) {
     if (state[k] !== "open") continue;
     // Once a row is on the new basis every later row is too.
@@ -353,14 +353,22 @@ function boundary(rows: SplitRow[], original: AnnualFacts[], item: Evidence, rat
     const pre = k > 0 ? state.lastIndexOf("pre", k - 1) : -1;
     const post = state.findIndex((value, j) => j > k && value === "post");
     // Each row is read through the values on its own report's basis only.
-    const view = (j: number) => ownView(rows[j]!, original[j]!, item, state[j]!);
+    const view = (j: number) =>
+      ownView(rows[j]!, original[j]!, item, state[j] === "pre" || state[j] === "post" ? state[j] : "open");
     const before = pre >= 0 ? step(view(pre), view(k)) : null;
     const after = post >= 0 ? step(view(k), view(post)) : null;
-    // With nothing to compare, the row keeps its reported values.
-    let isPost = true;
-    if (before !== null) isPost = distance(before / ratio) < distance(before);
-    else if (after !== null) isPost = distance(after) <= distance(after / ratio);
+    if (before === null && after === null) {
+      state[k] = "unknown";
+      continue;
+    }
+    const isPost = before !== null
+      ? distance(before / ratio) < distance(before)
+      : distance(after!) <= distance(after! / ratio);
     state[k] = isPost ? "post" : "pre";
+  }
+  // With nothing to compare, the row keeps its reported values, unless a later one is still on the old basis.
+  for (let k = rows.length - 1; k >= 0; k -= 1) {
+    if (state[k] === "unknown") state[k] = state[k + 1] === "pre" ? "pre" : "post";
   }
   const first = state.findIndex((s) => s === "post");
   if (first <= 0) return null;
@@ -501,13 +509,16 @@ export function adjustForSplits(
     bases.forEach((fields, k) => {
       for (const field of SHARE_FIELDS) if (fields[field] === "pre") factor[k]![field] *= ratio;
     });
+    // The first report on the new basis can be older than the one that shows the split in earlier figures (Netflix: the
+    // report on 2025, months before the one on the next quarter).
+    const { originalFiled } = rows[first]!;
     splits.push({
       ratio,
       effective_fiscal_year: rows[first]!.row.fiscal_year,
       evidence: item.evidence,
       concept: item.concept,
       ...(item.accession ? { accession: item.accession } : {}),
-      filed: item.hi,
+      filed: originalFiled < item.hi ? originalFiled : item.hi,
     });
   }
 

@@ -44,6 +44,7 @@ import {
   IFRS_FIELDS,
   near,
   OTHER_PLANT_FIELD,
+  sharesOf,
   type UnitKind,
   US_GAAP_FIELDS,
   US_GAAP_REVENUE,
@@ -462,6 +463,10 @@ function pickValue(
       return { ...pick, fact: { ...fact, val: fact.val - less } };
     });
   }
+  // Another name for the profit per share can mean a part of it, or stand in a report on other shares: it counts only
+  // where no report gives the first one (Liberty Global, 2019).
+  const named = spec.unit === "per_share" ? picks.filter((pick) => pick.concept === spec.concepts[0]) : [];
+  if (named.length > 0) picks = named;
   const first = picks[0]!;
   let chosen = picks[picks.length - 1]!;
   const original = period.original;
@@ -474,7 +479,8 @@ function pickValue(
           pick.fact.filed >= original.filed &&
           (period.nextFiled === undefined || pick.fact.filed < period.nextFiled))
     );
-    chosen = inPounds(sameReport[sameReport.length - 1] ?? first, picks);
+    chosen = sameReport[sameReport.length - 1] ?? first;
+    if (spec.unit === "per_share") chosen = inPounds(chosen, picks);
   }
   const sign = (value: number) => (spec.positive ? Math.abs(value) : value);
   const picked: Picked = {
@@ -498,7 +504,8 @@ function pickValue(
 }
 
 /** Per-share values come from the year's own report. But a later report that counts the year's profit anew also gives the
- *  profit per share that goes with it: General Electric's -0.05 for 2022 became 0.05. */
+ *  profit per share that goes with it: General Electric's -0.05 for 2022 became 0.05. Only on the same shares: Sirius XM's
+ *  report after its merger has a tenth of them. */
 function perShareAnew(
   index: FactIndex,
   spec: FieldSpec,
@@ -509,9 +516,15 @@ function perShareAnew(
   const change = profit?.restatement;
   if (!change || change.first_concept || near(change.first_value, change.value)) return undefined;
   const picks = perReport(index, spec, period, currency);
-  const pick = picks.get(change.accession);
-  return pick && inPounds(pick, [...picks.values()]);
+  const [own, pick] = [picks.get(period.original?.accn ?? ""), picks.get(change.accession)];
+  if (!own || !pick) return undefined;
+  const [before, after] = [own, pick].map(({ fact }) => sharesOf(index.beside(fact, currency)));
+  return isSameShares(before, after) ? inPounds(pick, [...picks.values()]) : undefined;
 }
+
+/** Two reports count the same shares for a period: no split or merger lies between them. */
+export const isSameShares = (a: number | undefined, b: number | undefined) =>
+  !!a && !!b && Math.abs(a / b - 1) <= 0.1;
 
 function pickInstant(index: FactIndex, concepts: string[], period: PickPeriod, currency: string) {
   return pickValue(

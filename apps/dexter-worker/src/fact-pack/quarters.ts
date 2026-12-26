@@ -21,10 +21,11 @@ import {
   debtAt,
   FactIndex,
   isRecount,
+  isSameShares,
   RECOUNT,
   type XbrlFact
 } from "./companyfacts.ts";
-import { type FieldName, type FieldSpec, g, near, OTHER_PLANT_FIELD, US_GAAP_FIELDS, wholeCosts } from "./fields.ts";
+import { type FieldName, type FieldSpec, g, near, OTHER_PLANT_FIELD, sharesOf, US_GAAP_FIELDS, wholeCosts } from "./fields.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import type { AnnualFacts, QuarterFacts, StockSplit } from "./types.ts";
 
@@ -572,12 +573,15 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     row.debt_total = year ? year.debt_total : debtAt(index, end, currency);
 
     const filed: SplitRow["filed"] = {};
-    // A later report that counts the profit anew also gives the profit per share that goes with it.
+    // A later report that counts the profit anew also gives the profit per share that goes with it, on the same shares.
     const first = profitViews.find((view) => view.accn === quarter.accession)?.value;
     const isAnew = first !== undefined && row.net_income !== undefined && !near(row.net_income, first);
-    const eps =
-      (isAnew ? ownFact(reader, "eps_diluted", `${currency}/shares`, quarter, flows.report!.accn) : undefined) ??
-      ownFact(reader, "eps_diluted", `${currency}/shares`, quarter);
+    const own = ownFact(reader, "eps_diluted", `${currency}/shares`, quarter);
+    const anew = isAnew
+      ? ownFact(reader, "eps_diluted", `${currency}/shares`, quarter, flows.report!.accn)
+      : undefined;
+    const counted = (fact: XbrlFact) => sharesOf(index.beside(fact, currency));
+    const eps = own && anew && isSameShares(counted(own), counted(anew)) ? anew : own;
     if (eps) {
       row.eps_diluted = eps.val;
       filed.eps_diluted = eps.filed;
