@@ -140,7 +140,7 @@ Deno.test("checks: saved as a whole, answered with how they stand, private to th
   assertEquals(put.json.data.checks[1].status, "not_reported");
   assertEquals((await call("GET", CHECKS, "AAPL")).json, put.json);
   const { metrics, checks: _, ...rest } = put.json.data;
-  assertEquals(rest, { ticker: "AAPL", currency: "USD", max_checks: 5, alerts: true });
+  assertEquals(rest, { ticker: "AAPL", currency: "USD", max_checks: 5, alerts: true, behind: false });
   assertEquals(metrics.map((m: { metric: string; unit: string }) => [m.metric, m.unit]), [
     ["sales_growth", "percent"],
     ["profit_growth", "percent"],

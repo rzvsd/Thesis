@@ -195,3 +195,22 @@ Deno.test("quarters: a utility's total counts, not the part from contracts, also
   });
   assertEquals(salesQuartersFrom(corner).map((q) => q.sales), []);
 });
+
+Deno.test("quarters: `Revenues` that a report shows to be a part, or nothing, is not the sales", () => {
+  const year = (sales: number) => reportsOf(calendarQuarters(2025, Array(6).fill(sales)));
+  const contracts = "RevenueFromContractWithCustomerExcludingAssessedTax";
+  const newest = (tags: Record<string, number>) =>
+    salesQuartersFrom(factsFile(Object.fromEntries(Object.entries(tags).map(([tag, n]) => [tag, year(n)]))))
+      .at(-1)?.sales;
+  // Autohome; NetApp, whose gross profit and costs add up to the sales from contracts; Flowserve.
+  assertEquals(newest({ Revenues: 80, [contracts]: 1600 }), 1600);
+  assertEquals(newest({ Revenues: 2097, [contracts]: 2300, GrossProfit: 1517, CostOfRevenue: 783 }), 2300);
+  assertEquals(newest({ Revenues: 0, [contracts]: 1200 }), 1200);
+  // Zions: its interest alone is more than five times that.
+  assertEquals(newest({ Revenues: 192, InterestAndDividendIncomeOperating: 1046 }), undefined);
+  // Caterpillar: with the money its bank earns, the total is the larger one.
+  assertEquals(
+    newest({ Revenues: 17000, [contracts]: 16000, GrossProfit: 5000, CostOfRevenue: 11000 }),
+    17000,
+  );
+});

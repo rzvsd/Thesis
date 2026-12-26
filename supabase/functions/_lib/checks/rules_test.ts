@@ -71,7 +71,7 @@ Deno.test("checks: a list is taken whole or not at all, and only ids the person 
     [{ ...ok, limit: NaN }],
     [{ ...ok, limit: 1000.1 }],
     [{ ...ok, limit: -1001 }],
-    [{ ...ok, metric: "free_cash_flow", limit: 10_000_001 }],
+    [{ ...ok, metric: "free_cash_flow", limit: 10_000_000_001 }],
     Array.from({ length: 6 }, () => ok),
   ];
   for (const raw of bad) assertEquals(typeof parse(raw), "string", JSON.stringify(raw));
@@ -101,7 +101,7 @@ Deno.test("alert text: how many hold, and the first that no longer does with its
   ]);
   assertEquals(say(["free_cash_flow", "above", 5000]), [
     "MSFT: your check does not hold",
-    "Free cash flow was -$1,250 million, below your $5,000 million.",
+    "Free cash flow was -$1.25 billion, below your $5 billion.",
   ]);
   // A number that is not there is never called broken.
   assertEquals(say([...gross], ["net_margin", "above", 5]), [
@@ -109,4 +109,9 @@ Deno.test("alert text: how many hold, and the first that no longer does with its
     "Profit margin is not reported this time.",
   ]);
   assertEquals(say(["net_margin", "above", 5])[0], "MSFT: your check has no number this time");
+  // One does not hold and one has no number: that is not "none".
+  assertEquals(
+    say([...margin], ["net_margin", "above", 5])[0],
+    "MSFT: 1 of your 2 checks does not hold",
+  );
 });

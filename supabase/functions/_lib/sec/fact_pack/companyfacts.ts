@@ -283,6 +283,12 @@ interface PeriodYear {
   nextFiled?: string;
 }
 
+/** The calendar year a fiscal year belongs to by its last day. A year that ends in the first days of January is still
+ *  the year before: Cheesecake Factory's 2022 ended on 3 January 2023. */
+function yearOf(end: string): number {
+  return new Date(Date.parse(end) - 10 * DAY_MS).getUTCFullYear();
+}
+
 /** Fiscal year ends from annual duration facts of the anchor concepts, with the fiscal year of each. */
 function fiscalYears(index: FactIndex, anchors: string[], currency: string): PeriodYear[] {
   const facts = anchors.flatMap((concept) => index.annualFacts(concept, currency)).filter(isAnnualDuration);
@@ -309,7 +315,7 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
     // to the first filing that showed them.
     const own = sorted.filter((fact) => currentEnd.get(fact.accn) === end);
     const original = own[0] ?? sorted[0]!;
-    const year = Number.parseInt(end.slice(0, 4), 10);
+    const year = yearOf(end);
     const fy = own[0]?.fy;
     const plausible = typeof fy === "number" && Math.abs(fy - year) <= 1;
     periods.push({ end, original, anchorFy: plausible ? fy : undefined });
@@ -330,7 +336,6 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
   // A filer now and then tags DocumentFiscalYearFocus one year off (the 10-K for the year ending 2025-12-31 with
   // fy 2024). Anchors whose offset from the calendar year of their end disagrees with the offset most anchored
   // years use are dropped; those years then count from the nearest good anchor. On a tie nothing is dropped.
-  const yearOf = (end: string) => Number.parseInt(end.slice(0, 4), 10);
   const offsetCounts = new Map<number, number>();
   for (const period of merged) {
     if (period.anchorFy === undefined) continue;
@@ -367,7 +372,7 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
     if (period.anchorFy !== undefined) {
       return { end: period.end, fiscalYear: period.anchorFy, original: period.original };
     }
-    let fiscalYear = Number.parseInt(period.end.slice(0, 4), 10);
+    let fiscalYear = yearOf(period.end);
     let nearest: (typeof anchored)[number] | undefined;
     for (const candidate of anchored) {
       if (!nearest || Math.abs(days(candidate.end, period.end)) < Math.abs(days(nearest.end, period.end))) {
@@ -610,6 +615,11 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
             restatements.push({ fiscal_year: period.fiscalYear, field: "gross_profit", ...cost.restatement });
           }
         }
+      }
+      // More profit than sales: one of the two is not what its name says.
+      if (row.revenue !== undefined && row.revenue >= 0 && (row.gross_profit ?? 0) > row.revenue * 1.005) {
+        row.gross_profit = undefined;
+        delete concepts.gross_profit;
       }
       const debt = pickDebt((names) => pickInstant(index, names, period, currency));
       if (debt) {

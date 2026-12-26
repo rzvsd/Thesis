@@ -38,6 +38,7 @@ Deno.test("refunds at Google: every page is read, an empty list is no refund", a
 function setup(play: PlayRefunds | undefined, open = true) {
   const days = new Set<string>();
   const marked: VoidedPurchase[][] = [];
+  const alarms: string[] = [];
   const state = { now: new Date("2026-12-28T06:00:00Z") };
   const deps: RefundDeps = {
     open: () => open,
@@ -52,9 +53,13 @@ function setup(play: PlayRefunds | undefined, open = true) {
       marked.push(voided);
       return Promise.resolve(voided.length);
     },
+    alarm: (problem) => {
+      alarms.push(problem.key);
+      return Promise.reject(new Error("no signal"));
+    },
     now: () => state.now,
   };
-  return { deps, marked, days, state };
+  return { deps, marked, days, state, alarms };
 }
 
 Deno.test("the timer reads refunds once a day, only while sales are on and the Play key is set", async () => {
@@ -77,6 +82,8 @@ Deno.test("a failure at Google marks nothing and never reaches the timer", async
   const refused = setup(google([[500, {}]]));
   await checkRefundsQuietly(refused.deps);
   assertEquals(refused.marked.length, 0);
+  // The owner is told, and an alarm that cannot be sent stops nothing either.
+  assertEquals(refused.alarms, ["refunds:2026-12-28"]);
   const down = setup({ voided: () => Promise.reject(new Error("net")) });
   await checkRefundsQuietly(down.deps);
   assertEquals(down.marked.length, 0);

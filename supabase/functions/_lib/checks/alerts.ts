@@ -4,7 +4,6 @@
 import { deliverAlert } from "../evaluators/alerts.ts";
 import type { EvaluatorDeps } from "../evaluators/deps.ts";
 import { stableId } from "../evaluators/util.ts";
-import { carriesNumbers } from "../sec/filings.ts";
 import type { CompanySecRow } from "../sec/store.ts";
 import type { CheckFigures } from "./metrics.ts";
 import { evaluate } from "./rules.ts";
@@ -20,17 +19,15 @@ export interface CheckAlertDeps {
 // As long as a filing alert waits for a person who has paused these alerts. After that the results are old news.
 const WAIT_MS = 3 * 86_400_000;
 
-// Results are news when they are for a newer period than the person's checks were last looked at with. When that is not
-// known (the SEC did not answer while they saved), only results from after that day count.
+// Results are news when they are for a newer period than the person's checks were last looked at with. When there were
+// no numbers at all while they saved, only results from that day on count.
 const isNews = (saved: SavedChecks, figures: CheckFigures) =>
-  saved.seen === null ? figures.filed > saved.savedOn : figures.period_end > saved.seen;
+  saved.seen === null ? figures.filed >= saved.savedOn : figures.period_end > saved.seen;
 
-// The period a person has seen when they save their checks now. null: nobody knows, because the SEC could not be read or
-// the numbers kept here are behind the company's newest report.
-export function seenPeriod({ row, stale }: { row?: CompanySecRow; stale: boolean }): string | null {
-  if (!row?.checks || stale) return null;
-  const report = row.filings.find((f) => carriesNumbers(f.form));
-  return report && report.accession !== row.numbersAccession ? null : row.checks.period_end;
+// The period a person sees when they save their checks now, also when it is an older copy: the numbers after it are
+// news to them. null: there were no numbers to see.
+export function seenPeriod({ row }: { row?: CompanySecRow }): string | null {
+  return row?.checks?.period_end ?? null;
 }
 
 export async function alertChecks(

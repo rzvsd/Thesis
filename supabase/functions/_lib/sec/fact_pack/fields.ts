@@ -48,14 +48,30 @@ export const REVENUE_CONTRACTS = [
 ];
 const NOT_FROM_CONTRACTS = ["InterestAndDividendIncomeOperating", "NoninterestIncome", "PremiumsEarnedNet"];
 
+const COSTS = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"];
+
 /** Is this amount all the sales, as far as the same report shows? A bank's fees are not (its interest alone is more),
- *  and a total far below the sales from contracts is the total of something else. A little below is real: NextEra takes
- *  its losses on power contracts off its sales. */
+ *  and a total far below the sales from contracts is the total of something else, also when its name is `Revenues`
+ *  (Autohome, Zions). A little below is real: NextEra takes its losses on power contracts off its sales. */
 export function isAllSales(value: number, name: string, beside: Beside): boolean {
+  const costs = COSTS.flatMap((cost) => beside(cost) ?? []);
+  // CleanSpark gave its sales of 2026 as zero, beside a cost of 342 million.
+  if (value === 0 && costs.some((cost) => cost > 0)) return false;
   if (REVENUE_CONTRACTS.includes(name)) {
     return !NOT_FROM_CONTRACTS.some((other) => (beside(other) ?? 0) > value);
   }
-  return name === "Revenues" || !REVENUE_CONTRACTS.some((part) => (beside(part) ?? 0) > value * 2);
+  // Below zero can be real (Plug Power, 2020).
+  if (value < 0) return true;
+  const parts = name === "Revenues"
+    ? [...REVENUE_CONTRACTS, "InterestAndDividendIncomeOperating"]
+    : REVENUE_CONTRACTS;
+  if (parts.some((part) => (beside(part) ?? 0) > value * 2)) return false;
+  // NetApp: its gross profit and its costs add up to the larger sales from contracts, not to this total.
+  const gross = beside("GrossProfit");
+  return !REVENUE_CONTRACTS.some((part) => {
+    const sales = beside(part) ?? 0;
+    return sales > value && !near(sales, value) && costs.some((cost) => near((gross ?? NaN) + cost, sales));
+  });
 }
 
 export const US_GAAP_REVENUE = [...REVENUE_TOTALS, ...REVENUE_CONTRACTS].map(g);
@@ -88,19 +104,26 @@ const PLANT_PARTS = [
   "PaymentsToDevelopSoftware",
 ];
 
-export const US_GAAP_COST_OF_REVENUE = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"].map(
-  g,
-);
+export const US_GAAP_COST_OF_REVENUE = COSTS.map(g);
 
 /** Beside one of these, the cost of goods is only a part of the cost: UnitedHealth's is what its pharmacies sell, not
- *  the care it pays for, and McDonald's is the food, not the people and the rent. `CostOfRevenue` is the whole cost by
- *  its name. */
+ *  the care it pays for, McDonald's is the food, not the people and the rent, and Chevron's is the oil it buys, not the
+ *  oil it pumps. The same for a utility, a broker and a company that lets out buildings. `CostOfRevenue` is the whole
+ *  cost by its name. */
 const BESIDE_COST_OF_GOODS = [
   "PolicyholderBenefitsAndClaimsIncurredNet",
   "PremiumsEarnedNet",
   "CostOfServices",
   "FranchisorCosts",
   "NumberOfRestaurants",
+  "OperatingCostsAndExpenses",
+  "ExplorationExpense",
+  "RegulatedOperatingRevenue",
+  "RegulatedAndUnregulatedOperatingRevenue",
+  "UtilitiesOperatingExpenseMaintenanceAndOperations",
+  "RevenuesNetOfInterestExpense",
+  "RealEstateGrossAtCarryingValue",
+  "RealEstateInvestmentPropertyNet",
 ].map(g);
 
 /** The names for the whole cost of what a company sold, given which names it reports around that time. */

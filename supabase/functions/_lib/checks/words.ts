@@ -14,8 +14,14 @@ const NAMES: Record<Metric, string> = {
 function amount(metric: Metric, value: number, currency: string): string {
   if (unitOf(metric) === "percent") return `${value}%`;
   const sign = value < 0 ? "-" : "";
-  const money = Math.abs(value).toLocaleString("en-US");
-  return `${sign}${currency === "USD" ? "$" : `${currency} `}${money} million`;
+  const [size, name] = Math.abs(value) >= 1e6
+    ? [1e6, "trillion"]
+    : Math.abs(value) >= 1e3
+    ? [1e3, "billion"]
+    : [1, "million"];
+  // All digits: rounded, a number just under the line would look like one that is on it.
+  const money = (Math.abs(value) / Number(size)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+  return `${sign}${currency === "USD" ? "$" : `${currency} `}${money} ${name}`;
 }
 
 function sentence({ metric, limit, value }: CheckResult, currency: string): string {
@@ -48,6 +54,10 @@ function count(all: number, kept: number, missing: number): string {
   }
   if (all === 1) return kept ? "your check holds" : "your check does not hold";
   if (kept === all) return all === 2 ? "both of your checks hold" : `all ${all} of your checks hold`;
+  const broken = all - kept - missing;
+  if (kept === 0 && missing > 0) {
+    return `${broken} of your ${all} checks ${broken === 1 ? "does" : "do"} not hold`;
+  }
   return kept === 0
     ? `none of your ${all} checks hold`
     : `${kept} of your ${all} checks ${kept === 1 ? "holds" : "hold"}`;

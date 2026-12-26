@@ -239,13 +239,16 @@ Razvan's words: "price = 9.99 per deep dive of company (not per year)". **Built,
   10-K, 10-Q, 20-F or 40-F at the SEC. A report made with test data (`test_data: true`) is never handed out again.
 - **Refunds made in Google Play** (built 2026-12-26). Once a UTC day, while sales are on, the timer asks Google which
   purchases were given back (`_lib/billing/refunds.ts`) and marks them `refunded`. That Deep Dive can no longer be opened
-  as a paid one. The service account needs the Play Console permission to see financial data.
+  as a paid one. The service account needs the Play Console permission to see financial data; if Google refuses, the owner
+  gets an alarm (D16). **When you refund somebody yourself, also choose "remove entitlement"**: as far as Google's help
+  says, a refund without it is not in that list, and the person keeps the Deep Dive.
 - **A lost recovery code does not lose a purchase** (built 2026-12-26). "Already bought it?" on the buying screen takes
   Google's order number and moves the payment, with its Deep Dive, to the new ID. At most 3 moves in 12 months, 5 tries an
   hour. Example: a new phone, no backup, code gone, but the receipt is still in the person's email. Whoever has the
   number can do this, so the terms say to keep it private.
 - **One spelling per company.** BRK-B, BRK.B and "brk b" are the same company for payments, jobs and reports.
-- **Not tested yet:** a real payment, refund or restore, which needs the product in the Play Console.
+- **Not tested yet:** a real payment, refund or restore, which needs the product in the Play Console. Restore cannot be
+  tried with a test buyer: a test payment is no proof, so its order number always answers "not found".
 
 ## D9 The new Today page (owner, 2026-12-22)
 
@@ -395,8 +398,8 @@ true.
     by the job overnight is not active that day.
   - Two numbers for the test with real people (2026-12-26). "Came back": of the hidden IDs that were new between
     five weeks and one week ago, how many used the app again a week or more after that. "Would pay": the answers to one question at the end of a
-    Deep Dive, "Would you pay €9.99 for this?" with yes, maybe or no and a free comment, one answer per person and report.
-    An answer is not a purchase, so read it as a hint.
+    Deep Dive, "Would you pay €9.99 for this?" with yes, maybe or no and a free comment, one answer per person and report
+    (the page counts each person's newest one). An answer is not a purchase, so read it as a hint.
   - Days are the owner's days: `OWNER_TIME_ZONE`, default `Europe/Bucharest`.
   - Code: `_lib/ops/numbers.ts` (the queries), `api/features/web/owner.ts` and `owner_page.ts` (the page).
 - **The watch.** Every timer call (`POST /internal/timer`) also looks for problems (`_lib/ops/watch.ts`):
@@ -427,8 +430,8 @@ true.
 from the audit: a subscription, because D9 says one payment per Deep Dive.
 
 - **Your checks.** On a company's page a person sets up to 5 lines, such as "operating margin above 40%". After new
-  results Thesis holds each line against the SEC numbers, shows "holds" or "broken" with the quarter before, and sends one
-  alert per company and period. Example: Microsoft's margin was 49.8% in the quarter to September 2026, so that line
+  results Thesis holds each line against the SEC numbers, shows "Holds", "No longer holds" or "Does not hold" with the
+  quarter before, and sends one alert per company and period. Example: Microsoft's margin was 49.8% in the quarter to September 2026, so that line
   holds. There are six measures: growth of sales and of profit, three margins, and free cash flow.
   - Fixed rules on official numbers, no AI. A number the company does not report is "not reported", never a guess.
   - Only totals are possible. "Azure growth above 30%" is not: the SEC's number files have no figure for one product.
@@ -440,8 +443,11 @@ from the audit: a subscription, because D9 says one payment per Deep Dive.
 - **Our numbers against the reports.** `jobs/accuracy/` compares the yearly figures with the lines printed in the filed
   report, and lists what changed when the reading rules change. Run it before and after each change to
   `src/fact-pack/`. State and results: `jobs/accuracy/RESULTS.md`.
-  - The rules fixed that day: debt from the parts a company prints, all the sales of banks and utilities and not only
-    their fees, no gross margin from a part of the costs (UnitedHealth, McDonald's), twelve months to March are not a
-    fiscal year (JBT Marel's years were named three too high).
+  - The SEC's number files can be weeks behind the report (Exxon, PG&E in 2026). The app then says that a newer report is
+    out, and Thesis looks once a day until the numbers are there.
+  - The rules fixed that day: debt from the parts a company prints; all the sales of banks and utilities and not only
+    their fees; not the figure named "Revenues" when the same report shows that it is a part (NetApp, Autohome, Zions);
+    no gross margin from a part of the costs (UnitedHealth, McDonald's, Chevron) or above 100%; twelve months to March are
+    not a fiscal year (JBT Marel's years were named three too high); a year that ends on 3 January is the year before.
   - When the names in the file do not settle a figure, it stays empty.
   - The printed pages open only for callers with a real contact address (`SEC_USER_AGENT`). Never make one up.

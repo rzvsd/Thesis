@@ -55,8 +55,10 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
       findPaidJob: () => Promise.resolve(undefined),
       restore: (...asked) => {
         restored.push(asked);
-        return Promise.resolve(asked[1] === "MSFT" ? "moved" : asked[1] === "KO" ? "too_often" : "not_found");
+        const answers = { MSFT: "moved", NVDA: "moved", KO: "too_often", PEP: "busy" } as const;
+        return Promise.resolve(answers[asked[1] as keyof typeof answers] ?? "not_found");
       },
+      reportOf: (_order, ticker) => Promise.resolve(ticker === "NVDA" ? "report-1" : undefined),
     }),
     preview: (ticker) => {
       if (ticker === "DOWN") return Promise.reject(new SecError(0));
@@ -108,8 +110,10 @@ Deno.test("purchase: another person's, another company's, canceled and unknown p
   assertEquals([unknown.saved.length, unknown.state.consumed], [0, 0]);
   const taken = setup();
   taken.state.owner = "u9";
+  // Paid by this ID and moved to another one since (restore). It stays there, and Google hears that it was used:
+  // else Google gives the money back after three days and the Deep Dive is gone.
   assertEquals(await taken.send(), [409, "purchase_mismatch"]);
-  assertEquals(taken.state.consumed, 0);
+  assertEquals([taken.saved.length, taken.state.consumed], [0, 1]);
 });
 
 Deno.test("purchase: a payment still on its way waits, and gives nothing yet", async () => {
@@ -197,6 +201,13 @@ Deno.test("restore: the order number moves the payment, and every other case giv
   assertEquals(await t.restore({ order_number: ORDER, ticker: "BRK-B" }), [404, "purchase_not_found"]);
   assertEquals(t.restored[1][1], "BRK.B");
   assertEquals(await t.restore({ order_number: ORDER, ticker: "KO" }), [409, "purchase_moved_too_often"]);
+  assertEquals(await t.restore({ order_number: ORDER, ticker: "PEP" }), [409, "deep_dive_running"]);
+  // Its Deep Dive is finished: the app opens that one.
+  assertEquals(await t.restore({ order_number: ORDER, ticker: "NVDA" }), [200, {
+    ticker: "NVDA",
+    status: "paid",
+    report_id: "report-1",
+  }]);
 });
 
 Deno.test("restore: a mistyped number costs no try, too many tries and closed sales stop before the lookup", async () => {

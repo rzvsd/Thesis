@@ -13,7 +13,7 @@ export type Status = "holds" | "broken" | "not_reported";
 export type CheckResult = Check & { status: Status } & Omit<MetricFigure, "metric">;
 
 export const MAX_CHECKS = 5;
-const MAX_LIMIT = { percent: 1000, money: 10_000_000 };
+const MAX_LIMIT = { percent: 1000, money: 10_000_000_000 };
 
 // The checks of a request, or what is wrong with them. An id the person already has on this company stays; any other
 // one is replaced, so nobody picks ids.

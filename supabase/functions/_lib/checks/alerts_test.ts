@@ -75,7 +75,7 @@ Deno.test("checks alert: saved on the newest results, so nothing is told", async
   assertEquals(await alertChecks(t.deps, "MSFT", SEPTEMBER), 0);
 });
 
-Deno.test("checks alert: saved while the SEC could not be read, only results from after that day count", async () => {
+Deno.test("checks alert: saved without any numbers to see, only results from that day on count", async () => {
   const t = setup();
   await t.store.save("ana", "MSFT", MARGIN, null);
   assertEquals(await alertChecks(t.deps, "MSFT", SEPTEMBER), 0);
@@ -101,10 +101,9 @@ Deno.test("checks alert: switched off means none, and none for old results after
 Deno.test("checks: which results count as seen when a person saves", () => {
   const report = { accession: "a", form: "10-Q", title: "", accepted_at: "", period_end: null, url: "" };
   const row = { checks: JUNE, filings: [report], numbersAccession: "a" } as unknown as CompanySecRow;
-  assertEquals(seenPeriod({ row, stale: false }), "2026-06-30");
-  assertEquals(seenPeriod({ row, stale: true }), null);
-  // A newer report is out and its numbers could not be read.
-  assertEquals(seenPeriod({ row: { ...row, numbersAccession: "older" }, stale: false }), null);
-  assertEquals(seenPeriod({ row: { ...row, checks: null }, stale: false }), null);
-  assertEquals(seenPeriod({ stale: false }), null);
+  assertEquals(seenPeriod({ row }), "2026-06-30");
+  // A newer report is out and its numbers could not be read: the person sees June, so September is news later.
+  assertEquals(seenPeriod({ row: { ...row, numbersAccession: "older" } }), "2026-06-30");
+  assertEquals(seenPeriod({ row: { ...row, checks: null } }), null);
+  assertEquals(seenPeriod({}), null);
 });

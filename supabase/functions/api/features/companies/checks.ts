@@ -4,7 +4,7 @@ import { seenPeriod } from "../../../_lib/checks/alerts.ts";
 import { type Metric, METRICS, notReported, unitOf } from "../../../_lib/checks/metrics.ts";
 import { type Check, evaluate, MAX_CHECKS, parseChecks } from "../../../_lib/checks/rules.ts";
 import type { CheckStore } from "../../../_lib/checks/store_pg.ts";
-import type { CompanyResult } from "../../../_lib/sec/company.ts";
+import { type CompanyResult, numbersBehind } from "../../../_lib/sec/company.ts";
 import { normalizeTicker } from "../../../_lib/store/tickers.ts";
 import { apiError, json } from "../../../_shared/http.ts";
 import type { Route, RouteContext } from "../../router.ts";
@@ -40,6 +40,7 @@ export function checksRoutes(deps: () => ChecksDeps): Route[] {
         currency: figures?.currency ?? row?.keyNumbers?.currency ?? "USD",
         max_checks: MAX_CHECKS,
         alerts: await deps().alertsOn(userId),
+        behind: !!row && numbersBehind(row),
       },
     });
   };

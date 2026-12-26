@@ -97,9 +97,8 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
       isTest: purchase.isTest,
       purchasedAt: purchase.purchasedAt,
     });
-    if (saved === "other_user") {
-      return apiError(409, "purchase_mismatch", "This payment belongs to another Deep Dive.");
-    }
+    // Also for a payment that was moved to another ID before Google knew it was used: Google gives one that nobody
+    // confirms back after three days.
     if (!purchase.consumed) {
       try {
         // Only after the payment is stored: a purchase Google has let go of cannot be found on the phone again.
@@ -108,6 +107,9 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
         logError("Purchase could not be confirmed", { user_id: userId, ticker });
         return unavailable();
       }
+    }
+    if (saved === "other_user") {
+      return apiError(409, "purchase_mismatch", "This payment belongs to another Deep Dive.");
     }
     if (saved === "saved") logInfo("Deep Dive paid", { user_id: userId, ticker, test: purchase.isTest });
     return json({ data: { ticker, status: "paid" } });
@@ -142,8 +144,17 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     if (result === "too_often") {
       return apiError(409, "purchase_moved_too_often", "This payment was moved too often. Try again later.");
     }
+    if (result === "busy") {
+      return apiError(
+        409,
+        "deep_dive_running",
+        "Your own Deep Dive on this company is still being made. Try again when it is ready.",
+      );
+    }
     if (result === "moved") logInfo("Deep Dive payment moved", { user_id: userId, ticker });
-    return json({ data: { ticker, status: "paid" } });
+    // A finished one is opened as it is. Asking POST /jobs for it would ask for money when newer results are out.
+    const reportId = await deps.purchases().reportOf(order, ticker, userId);
+    return json({ data: { ticker, status: "paid", ...(reportId ? { report_id: reportId } : {}) } });
   };
 
   const preview = async ({ req, params }: RouteContext): Promise<Response> => {

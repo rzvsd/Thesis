@@ -117,7 +117,7 @@ export function jobsDeps(): JobsDeps {
       buildTickers: parseBuildTickers(env("DEEP_DIVE_BUILD_TICKERS")),
       // Reports made before this can hold wrong or missing figures: debt (Pepsi, AT&T), the sales of banks and
       // utilities, money spent on plants (Lilly), gross margin (UnitedHealth), dividends.
-      figuresFixedAt: "2026-12-26T17:00:00Z",
+      figuresFixedAt: "2026-12-26T16:00:00Z",
     },
     background,
   };

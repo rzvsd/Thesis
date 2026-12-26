@@ -3,6 +3,7 @@
 // which Google could not be asked is made up for by the next one.
 import { db, type Sql } from "../../_shared/db.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
+import { alarmUrl, postAlarm, type Problem } from "../ops/alarm.ts";
 import { pgCounter } from "../store/rate_limit.ts";
 import { salesOpen, sha256 } from "./deep_dive_sales.ts";
 import { type PlayRefunds, playStoreFromEnv, type VoidedPurchase } from "./play.ts";
@@ -14,6 +15,8 @@ export interface RefundDeps {
   claimDay(now: Date): Promise<boolean>;
   // Marks the payments as refunded and answers how many were still open.
   mark(voided: VoidedPurchase[]): Promise<number>;
+  // Tells the owner (D16). Google lists refunds for 30 days only, so a check that keeps failing must not go unseen.
+  alarm(problem: Problem): Promise<unknown>;
   now(): Date;
 }
 
@@ -29,7 +32,13 @@ export async function markRefunded(sql: Sql, voided: VoidedPurchase[]): Promise<
     const jobs = rows.flatMap((r) => r.job_id ? [String(r.job_id)] : []);
     // The Deep Dive leaves the person's list, because reports are opened through the job's owner. The report itself
     // stays for others who pay for the same company.
-    if (jobs.length) await tx`update jobs set user_id = null where id = any(${jobs})`;
+    if (jobs.length) {
+      await tx`
+        update kill_switch_rules k set state = 'inactive', deactivated_at = now(), updated_at = now()
+          from jobs j where j.id = any(${jobs}) and k.report_id = j.report_id and k.user_id = j.user_id
+           and k.state = 'active'`;
+      await tx`update jobs set user_id = null where id = any(${jobs})`;
+    }
     return rows.length;
   }) as number;
 }
@@ -41,6 +50,10 @@ export const pgRefundDeps: RefundDeps = {
   claimDay: async (now) =>
     await pgCounter("play_refunds", `${now.toISOString().slice(0, 10)}T00:00:00.000Z`) === 1,
   mark: (voided) => markRefunded(db(), voided),
+  alarm: (problem) => {
+    const url = alarmUrl();
+    return url ? postAlarm(url, problem) : Promise.resolve();
+  },
   now: () => new Date(),
 };
 
@@ -53,5 +66,12 @@ export async function checkRefundsQuietly(deps: RefundDeps = pgRefundDeps): Prom
     logInfo("Refunds checked", { refunded });
   } catch (err) {
     logError("Refunds could not be checked", { error: err instanceof Error ? err.name : "unknown" });
+    await deps.alarm({
+      key: `refunds:${deps.now().toISOString().slice(0, 10)}`,
+      title: "Thesis: refunds could not be checked",
+      body:
+        "Google Play did not say which Deep Dives were paid back. It is tried again tomorrow. If this comes " +
+        "again, check that the service account may see financial data in the Play Console.",
+    }).catch(() => undefined);
   }
 }

@@ -21,6 +21,8 @@ export interface CompanyDeps {
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;
+// Sometimes weeks after it (PG&E, Exxon in 2026). Then the file is read once a day, for as long as a quarter lasts.
+const NUMBERS_LATE_MS = 120 * 24 * 3600_000;
 
 export type CompanyResult =
   | { kind: "unknown" }
@@ -133,6 +135,16 @@ export async function newestReportFiledAt(
   }
 }
 
+// The company has published a yearly or quarterly report whose numbers are not in the SEC's file yet.
+export function numbersBehind(row: Pick<CompanySecRow, "filings" | "checks">): boolean {
+  const have = row.checks?.period_end;
+  return !!have &&
+    row.filings.some((f) =>
+      isPeriodic(f.form) && f.period_end !== null &&
+      Date.parse(f.period_end) - Date.parse(have) > 10 * 24 * 3600_000
+    );
+}
+
 function numbersNeeded(
   row: CompanySecRow,
   report: { accession: string; accepted_at: string } | undefined,
@@ -144,6 +156,10 @@ function numbersNeeded(
   if (row.keyNumbers && isOlderCopy) return true;
   if (!report) return false;
   if (report.accession !== row.numbersAccession) return true;
+  const age = nowMs - Date.parse(report.accepted_at);
+  if (numbersBehind(row) && age < NUMBERS_LATE_MS) {
+    return nowMs - Date.parse(row.numbersFetchedAt) >= NUMBERS_SETTLE_MS;
+  }
   // Read within a day of the report: read once more after that day.
   const settled = Date.parse(report.accepted_at) + NUMBERS_SETTLE_MS;
   return Date.parse(row.numbersFetchedAt) < settled && nowMs >= settled;

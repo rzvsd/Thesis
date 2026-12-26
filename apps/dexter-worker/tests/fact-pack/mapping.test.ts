@@ -95,6 +95,12 @@ test("gross profit: the cost of goods beside another big cost is not the whole c
   assert.equal(goods({ PolicyholderBenefitsAndClaimsIncurredNet: 264_185 }), undefined);
   assert.equal(goods({ PolicyholderBenefitsAndClaimsIncurredNet: 264_185, CostOfRevenue: 310_879 }), 89_419 * M);
   assert.equal(goods({}), 353_584 * M);
+  // Chevron, a utility, and a company that lets out buildings.
+  for (const beside of ["OperatingCostsAndExpenses", "RegulatedOperatingRevenue", "RealEstateGrossAtCarryingValue"]) {
+    assert.equal(goods({ [beside]: 5000 }), undefined, beside);
+  }
+  // More gross profit than sales is never shown.
+  assert.equal(real({ [sales]: 2900, GrossProfit: 4600 }).gross_profit, undefined);
 });
 
 test("capex fallback order, never the accrued capex note, and free cash flow", () => {
@@ -340,6 +346,19 @@ test("twelve months that end between two fiscal years are not a fiscal year (JBT
   );
 });
 
+test("a year that ends in the first days of January belongs to the year before (Cheesecake Factory)", () => {
+  // Tagged fy 2023 although its 53 weeks ended on 3 January 2023.
+  const years: Array<[string, string, number]> = [
+    ["2020-12-30", "2021-12-28", 2021], ["2021-12-29", "2023-01-03", 2023], ["2023-01-04", "2024-01-02", 2023],
+    ["2024-01-03", "2024-12-31", 2024], ["2025-01-01", "2025-12-30", 2025]
+  ];
+  const revenue = years.map(([start, end, fy]) =>
+    tenK({ start, end, val: fy, accn: `K${end}`, fy, filed: `${Number(end.slice(0, 4)) + 1}-02-20` })
+  );
+  const facts = { cik: 1, entityName: "Weeks", facts: { "us-gaap": { Revenues: money(...revenue) } } };
+  assert.deepEqual(mapAnnualFacts(facts).annual.map((row) => row.fiscal_year), [2021, 2022, 2023, 2024, 2025]);
+});
+
 test("20-F cover share count dated at the period end is used", () => {
   const mapping = mapAnnualFacts({
     cik: 1,
@@ -514,6 +533,17 @@ test("sales: a bank's fees and one part of a utility's sales are not the sales",
   assert.equal(sales({ [contracts]: 23_000, RegulatedAndUnregulatedOperatingRevenue: 20_956 }), 20_956 * M);
   // Portland General names only a corner of its sales that way.
   assert.equal(sales({ [contracts]: 3555, RegulatedAndUnregulatedOperatingRevenue: 88 }), 3555 * M);
+  // `Revenues` as the name for a part: Autohome 2025 (in yuan), Zions 2025 and NetApp 2026. NetApp's gross profit and
+  // costs add up to its sales from contracts.
+  assert.equal(sales({ [contracts]: 6452, Revenues: 326 }), 6452 * M);
+  assert.equal(sales({ Revenues: 662, InterestAndDividendIncomeOperating: 3900 }), undefined);
+  const netapp = { [contracts]: 6925, Revenues: 6237, CostOfRevenue: 2026 };
+  assert.equal(sales({ ...netapp, GrossProfit: 4899 }), 6925 * M);
+  assert.equal(sales(netapp), 6237 * M);
+  // Flowserve's empty total, CleanSpark's zero beside its costs, and Plug Power's real loss on its sales.
+  assert.equal(sales({ [contracts]: 4729, Revenues: 0 }), 4729 * M);
+  assert.equal(sales({ Revenues: 0, CostOfRevenue: 342 }), undefined);
+  assert.equal(sales({ [contracts]: 230, Revenues: -93 }), -93 * M);
   // A shop with a little interest on its cash.
   assert.equal(sales({ [contracts]: 5000, InterestAndDividendIncomeOperating: 40 }), 5000 * M);
 });

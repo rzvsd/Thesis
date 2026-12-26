@@ -216,6 +216,9 @@ export class FakePurchases implements PurchaseStore {
       job && { job: { ...job }, fingerprint: this.store.reports.get(job.reportId ?? "")?.fingerprint },
     );
   }
+  reportOf(): Promise<string | undefined> {
+    return Promise.reject(new Error("not used here"));
+  }
   restore(orderId: string, ticker: string, userId: string) {
     const row = this.rows.find((p) => p.orderId === orderId && p.ticker === ticker && !p.isTest);
     if (!row) return Promise.resolve("not_found" as const);

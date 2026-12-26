@@ -2,7 +2,7 @@ import { check, memoryChecks } from "../checks/testing.ts";
 import { assertNewWords } from "../testing/old_words.ts";
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
-import { type CompanyDeps, newestReportFiledAt, readCompany } from "./company.ts";
+import { type CompanyDeps, newestReportFiledAt, numbersBehind, readCompany } from "./company.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
 import { type CompanySecRow, numbersFromJson, numbersToJson } from "./store.ts";
@@ -367,6 +367,40 @@ function sweepSetup() {
   };
   return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows, checked, checks };
 }
+
+Deno.test("company: numbers that reach the SEC's file weeks late are looked for once a day, not for ever", async () => {
+  const t = setup();
+  const file = (sales: number[]) => factsFile({ Revenues: reportsOf(calendarQuarters(2025, sales)) });
+  t.state.facts = file([10, 10, 10, 10, 11, 11]); // to 30 June 2026
+  t.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-12-21T14:00:00.000Z"]]); // to 26 September
+  const reads = () => t.calls.filter((c) => c.startsWith("facts")).length;
+  const read = async () => {
+    const got = await readCompany(t.deps, "AAPL", HOUR);
+    return got.kind === "found" && [got.row?.checks?.period_end, numbersBehind(got.row!)];
+  };
+  assertEquals(await read(), ["2026-06-30", true]);
+  for (let day = 1; day <= 5; day++) {
+    t.advance(12 * HOUR);
+    await read();
+    t.advance(12 * HOUR);
+    await read();
+    assertEquals(reads(), 1 + day);
+  }
+  t.state.facts = file([10, 10, 10, 10, 11, 11, 12]);
+  t.advance(24 * HOUR);
+  assertEquals([await read(), reads()], [["2026-09-30", false], 7]);
+  t.advance(48 * HOUR);
+  await read();
+  assertEquals(reads(), 7);
+
+  const never = setup();
+  never.state.facts = file([10, 10, 10, 10, 11, 11]);
+  never.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-08-01T14:00:00.000Z"]]);
+  await readCompany(never.deps, "AAPL", HOUR);
+  never.advance(48 * HOUR);
+  await readCompany(never.deps, "AAPL", HOUR);
+  assertEquals(never.calls.filter((c) => c.startsWith("facts")).length, 1);
+});
 
 Deno.test("sweep: followers hear of a new filing once; not those who followed later or turned it off", async () => {
   const t = sweepSetup();

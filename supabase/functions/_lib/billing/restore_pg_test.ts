@@ -110,8 +110,19 @@ Deno.test({
 
       assertEquals(await t.purchases.restore(t.order, "MSFT", t.fresh), "not_found");
       assertEquals(await t.purchases.restore("GPA.0000-0000-0000-00000", t.ticker, t.fresh), "not_found");
+      const watched = async () =>
+        (await t.sql`select user_id, state from kill_switch_rules where report_id = ${reportId}`)
+          .map((r) => [r.user_id, r.state]);
+      await t.sql`
+        insert into kill_switch_rules (id, user_id, ticker, report_id, condition_id, condition_text, signal_type,
+                                       rationale, prompt_version, state, source)
+        values (${crypto.randomUUID()}, ${t.old}, ${t.ticker}, ${reportId}, 'ks_1', 'x', 'thesis_state', 'x', 'v',
+                'active', 'dexter_prompt')`;
+      assertEquals(await t.purchases.reportOf(t.order, t.ticker, t.fresh), undefined);
       assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
       assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "mine");
+      assertEquals(await t.purchases.reportOf(t.order, t.ticker, t.fresh), reportId);
+      assertEquals(await watched(), [[t.fresh, "active"]]);
 
       const again = await t.start(t.fresh);
       assertEquals([again.status, again.body.job_id, again.body.report_id], [200, job.body.job_id, reportId]);
@@ -122,6 +133,10 @@ Deno.test({
       assertEquals([await t.canOpen(t.fresh, reportId), await t.canOpen(t.old, reportId)], [true, false]);
       // Moved, not copied: the old ID has to pay again.
       assertEquals((await t.start(t.old)).status, 402);
+      // A refund stops the warning lines too.
+      assertEquals(await markRefunded(t.sql, [{ orderId: t.order }]), 1);
+      assertEquals(await watched(), [[t.fresh, "inactive"]]);
+      await t.sql`delete from kill_switch_rules where report_id = ${reportId}`;
     }),
 });
 
@@ -154,12 +169,16 @@ Deno.test({
       const reportId = await t.finish(job.body.job_id);
       assertEquals([await t.canOpen(t.fresh, reportId), await t.canOpen(t.old, reportId)], [true, false]);
 
-      // Back to the old ID, whose own Deep Dive is open and in the way of a running one: the payment is unused again.
+      // Back to the old ID, whose own Deep Dive is still being made: it waits, and nothing changes.
       await t.sql`update jobs set status = 'running' where id = ${job.body.job_id}`;
       await t.sql`insert into jobs (id, type, user_id, ticker, status, created_at)
                   values (${crypto.randomUUID()}, 'deep_dive', ${t.old}, ${t.ticker}, 'queued', now())`;
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.old), "busy");
+      assertEquals(await t.purchases.findUnused(t.old, t.ticker), undefined);
+      const [row] = await t.sql`select user_id, job_id from deep_dive_purchases where id = ${id}`;
+      assertEquals([row.user_id, row.job_id], [t.fresh, job.body.job_id]);
+      await t.sql`update jobs set status = 'failed' where user_id = ${t.old}`;
       assertEquals(await t.purchases.restore(t.order, t.ticker, t.old), "moved");
-      assertEquals(await t.purchases.findUnused(t.old, t.ticker), id);
     }),
 });
 

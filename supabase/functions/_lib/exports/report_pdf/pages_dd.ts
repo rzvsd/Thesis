@@ -520,7 +520,7 @@ export function drawRiskMonitoringPage(
     430,
     columnWidth,
     200,
-    "Worth checking yourself",
+    "Also worth knowing",
     model.risksAndChallenges.bullets,
     "neutral",
   );

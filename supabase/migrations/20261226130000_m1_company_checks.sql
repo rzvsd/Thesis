@@ -1,5 +1,6 @@
 -- The checks a person sets on a company, such as "Operating margin above 40%". One row per user and company, with or
 -- without following it. Additive only (AGENTS rule 8). RLS on, no grants to anon or authenticated.
+-- Apply BEFORE deploying the api: the filing sweep reads this table, and without it nobody gets alerts about filings.
 create table if not exists app.company_checks (
   user_id text not null references app.users(id) on delete cascade,
   ticker text not null,

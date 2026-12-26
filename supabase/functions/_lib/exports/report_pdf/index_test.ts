@@ -9,7 +9,7 @@ import { sampleLegacyReport, sampleSparseReport } from "../../reports/testdata/e
 // (checked byte for byte against apps/product-api/src/report-pdf.ts when this was ported).
 // The byte counts moved once since, on 2026-12-26: the words around the warning lines changed.
 const cases = [
-  { name: "institutional", report: sampleInstitutionalReport("job-1", "rep-1"), pages: 10, bytes: 64215 },
+  { name: "institutional", report: sampleInstitutionalReport("job-1", "rep-1"), pages: 10, bytes: 64210 },
   { name: "sparse", report: sampleSparseReport("job-2", "rep-2"), pages: 6, bytes: 34646 },
   { name: "legacy", report: sampleLegacyReport("job-3", "rep-3"), pages: 6, bytes: 30630 },
 ];

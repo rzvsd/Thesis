@@ -577,8 +577,14 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
   const latestYear = n ? years[n - 1] : 0;
   const latestLabel = n ? fyLabel(latestYear) : "the latest year";
   // A one-year change needs the fiscal year right before the latest. When the history skips it (FY2022 then
-  // FY2025), the preceding row is not "the year before", so every one-year change is null.
-  const priorIndex = n > 1 && years[n - 2] === latestYear - 1 ? n - 2 : null;
+  // FY2025), the preceding row is not "the year before", so every one-year change is null. Nor is it when the company
+  // moved the end of its year and the two end 14 months apart.
+  const isYearApart = (a: string, b: string) =>
+    !(Math.abs((Date.parse(b) - Date.parse(a)) / 86_400_000 - 365) > 15);
+  const priorIndex =
+    n > 1 && years[n - 2] === latestYear - 1 && isYearApart(rows[n - 2].period_end, latest.period_end)
+      ? n - 2
+      : null;
   const prior = priorIndex === null ? null : rows[priorIndex];
   const prevOf = (a: Num[]): Num => (priorIndex === null ? null : a[priorIndex] ?? null);
 
