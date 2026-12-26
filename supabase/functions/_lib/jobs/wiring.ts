@@ -11,7 +11,7 @@ import { pricesLicensed } from "../store/price_licence.ts";
 import { secClient } from "../sec/client.ts";
 import { type MonthPrices, monthPricesOn, monthPriceView } from "../sec/month_prices.ts";
 import { pgMonthPriceStore } from "../sec/month_prices_pg.ts";
-import { newestReportFiledAt } from "../sec/company.ts";
+import { FIGURES_FIXED_AT, newestReportFiledAt } from "../sec/company.ts";
 import { pgCompanySecStore } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
@@ -140,10 +140,7 @@ export function jobsDeps(): JobsDeps {
       unknownCoverageReuseHours: intEnv("DEEP_DIVE_UNKNOWN_COVERAGE_REUSE_HOURS", 2160),
       subscriptionTimezone: env("SUBSCRIPTION_TIMEZONE") ?? "America/New_York",
       buildTickers: parseBuildTickers(env("DEEP_DIVE_BUILD_TICKERS")),
-      // Reports made before this can hold wrong or missing figures: debt (Pepsi, AT&T), the sales of banks and
-      // utilities, money spent on plants (Lilly, Verizon), gross margin (UnitedHealth), dividends, profit with the
-      // part of other owners in it (Tenet).
-      figuresFixedAt: "2026-12-26T18:00:00Z",
+      figuresFixedAt: FIGURES_FIXED_AT,
     },
     background,
   };
