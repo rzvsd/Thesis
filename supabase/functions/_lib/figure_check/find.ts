@@ -96,7 +96,7 @@ export const RULES: Record<string, Rule> = {
       },
     ],
     not:
-      /cost|marketing|other revenue|before|expenses?(?! ?(, )?net\b|\)|$)|excess|%|percent|from (affil|related)/i,
+      /cost|marketing|other revenue|before|expenses?(?! ?(, )?net\b|\)|$)|excess|%|percent|(from|to) (affil|related)/i,
   },
   gross_profit: {
     on: "income",
@@ -341,6 +341,12 @@ function lineFor(rows: Row[], at: number, rule: Rule): { row: Row; sure: boolean
 }
 
 // What the report prints for the figure. More than one reading: the words leave open which of them is meant.
+// Does this report print an amount of the whole company for the period, under whatever words?
+export function hasPeriod(pages: Pages, figure: string, period: Period): boolean {
+  const page = pages[RULES[figure]?.on ?? "income"];
+  return !!page && columnFor(page, period) >= 0;
+}
+
 export function findFigure(pages: Pages, figure: string, period: Period): Found[] {
   if (figure === "net_income") return findProfit(pages, period);
   if (figure === "equity") return findEquity(pages, period);
@@ -348,7 +354,6 @@ export function findFigure(pages: Pages, figure: string, period: Period): Found[
     (figure === "gross_profit" ? withoutCosts(pages, period) : null);
   if (found && figure === "income_tax") return [withSign(found, pages, period)];
   if (figure === "revenue") return findSales(found, pages, period);
-  if (figure === "operating_cash_flow") return goingOn(found, pages, period);
   return found ? [found] : [];
 }
 
@@ -373,23 +378,14 @@ function findSales(sales: Found | null, pages: Pages, period: Period): Found[] {
     const words = /^total (net |operating )*revenues?$/i;
     // Under the same words twice, one of them is a part.
     const isClear = !pages.income?.rows.some((row) => !row.part && row.unread && words.test(row.label));
-    const totals = both(words);
-    return isClear && totals.length === 2 && totals[0]!.label !== totals[1]!.label ? totals : [];
+    const kinds = rows.filter((row) => words.test(row.label)).map((row) =>
+      row.label.toLowerCase().match(/net|operating/g)?.join(" ") ?? ""
+    );
+    return isClear && kinds.length === 2 && kinds[0] !== kinds[1] ? both(words) : [];
   }
   if (!/^sales and /i.test(sales.label)) return [sales];
   const total = both(/^total revenues and other income$/i);
   return total.length > 0 ? [{ ...sales, sure: false }, ...total] : [sales];
-}
-
-// Becton Dickinson counts the cash of the part it sold apart, and calls that line by the name of the total. A total
-// stands before the investments.
-function goingOn(cash: Found | null, pages: Pages, period: Period): Found[] {
-  const { rows, at } = linesOn(pages.cash, period);
-  const line = rows.find((row) => /^net cash .*by continuing operating activities$/i.test(row.label));
-  const isPart = !!cash && !!line &&
-    rows.slice(rows.indexOf(line), rows.findIndex((row) => row.label === cash.label))
-      .some((row) => /investing activities/i.test(row.label));
-  return line && (!cash || isPart) ? [foundOn(pages.cash!, line, at, "money", false)] : cash ? [cash] : [];
 }
 
 function withoutCosts(pages: Pages, period: Period): Found | null {
@@ -654,7 +650,7 @@ function findPerShare(pages: Pages, period: Period): Found | null {
     )
   );
   const isSold = page.rows.some((row) =>
-    /(?<!continuing and )discontinued/i.test(row.label) && row.values[at] !== 0 &&
+    /(?<!continuing and )discontinued/i.test(`${row.under} ${row.label}`) && row.values[at] !== 0 &&
     (row.unread || row.values[at] !== null)
   );
   if (going.length > 0 && isSame(going) && !isSold) return earned(going[0]!, false);

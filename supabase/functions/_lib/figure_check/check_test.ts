@@ -203,22 +203,24 @@ Deno.test("check: a figure given anew by a later report is held against that rep
   }];
   const check = await checkPack(corrected, { read: reading({ ...FILES, ...again }), restated });
   assertEquals([statusOf(check, "2025-FY", "revenue"), check.reports[0]!.form], ["same", "10-K/A"]);
-  // Where its words leave open which total is meant, the amount of the older report still does not count.
-  const open = filing(
-    "1",
-    "0000000001-26-000099",
-    statements(
-      ["2025-12-31/12", "Total net revenues | 990\nTotal revenues | 995\nNet income | 100"],
-      ["2025-12-31", "Total assets | 2,000"],
-      ["2025-12-31/12", "Net cash provided by operating activities | 200"],
-    ),
-  );
-  // The profit of 98 makes the check open that report.
-  const old = await checkPack(pack({ y2025: { net_income: 98 * M } }), {
-    read: reading({ ...FILES, ...open }),
-    restated: [{ ...restated[0]!, field: "net_income" }],
-  });
-  assertEquals([statusOf(old, "2025-FY", "revenue"), old.reports[0]!.form], ["not_found", "10-K/A"]);
+  // Where its words leave open which total is meant, or say nothing, the older report's amount still does not count.
+  for (const second of ["Total net revenues", "Total revenues"]) {
+    const open = filing(
+      "1",
+      "0000000001-26-000099",
+      statements(
+        ["2025-12-31/12", `Total revenues | 995\n${second} | 990\nNet income | 100`],
+        ["2025-12-31", "Total assets | 2,000"],
+        ["2025-12-31/12", "Net cash provided by operating activities | 200"],
+      ),
+    );
+    // The profit of 98 makes the check open that report.
+    const old = await checkPack(pack({ y2025: { net_income: 98 * M } }), {
+      read: reading({ ...FILES, ...open }),
+      restated: [{ ...restated[0]!, field: "net_income" }],
+    });
+    assertEquals([statusOf(old, "2025-FY", "revenue"), old.reports[0]!.form], ["not_found", "10-K/A"]);
+  }
   // That report cannot be opened: the figure stays open, it is not called wrong.
   const closed = await checkPack(corrected, { read: reading(FILES), restated });
   assertEquals(statusOf(closed, "2025-FY", "revenue"), "not_found");

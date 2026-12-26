@@ -20,7 +20,8 @@ Deno.test("find: words for the sales", () => {
     ],
     // Under the same words, or with one that cannot be read, nothing tells which one it is.
     ["Total revenues | 100\nTotal revenues | 1,000", []],
-    ["Net sales (1) to affiliates | 100", ["100?"]],
+    ["Total revenue | 100\nTotal Revenues | 1,000", []],
+    ["Net sales (1) to affiliates | 100", []],
     ["Railway operating revenues | 12,180", ["12180?"]],
     ["Net sales and operating revenues | 20,322\nCost of sales | 16,000", ["20322"]],
     ["Total income and other revenues | 2,378", ["2378?"]],
@@ -101,12 +102,8 @@ Deno.test("find: words for the profit", () => {
 Deno.test("find: words for the cash from operations", () => {
   const cases: Array<[string, string[]]> = [
     ["Net operating cash | 3,452", ["3452"]],
-    // Becton Dickinson's total is only what goes on.
-    [
-      "Net cash provided by continuing operating activities | 2,773\nNet cash used for continuing investing activities | (900)\n" +
-      "Net cash provided by operating activities | 654\nNet cash provided by discontinued operations | 654",
-      ["2773?"],
-    ],
+    // Becton Dickinson prints no total, only what goes on: nothing is said.
+    ["Net cash provided by continuing operating activities | 2,773", []],
     // A total that holds what was sold too.
     [
       "Net cash provided by continuing operating activities | 2,000\nNet cash provided by discontinued operating activities | 500\n" +
@@ -159,6 +156,11 @@ Deno.test("find: words for the profit per share", () => {
       "Income per share from continuing operations - diluted | 2.00\n" +
       "Loss per share from discontinued operations - diluted | (0.50)\nNet income per share | 1.50",
       ["1.5?"],
+    ],
+    [
+      "Income per share from continuing operations:\nDiluted | 2.00\n" +
+      "Loss per share from discontinued operations:\nDiluted | (0.50)\nNet income per share | 1.50",
+      [],
     ],
     // Ingersoll Rand says "basic" twice.
     ["Basic earnings per share | 1.74\nBasic earnings per share | 1.73", ["1.73?"]],

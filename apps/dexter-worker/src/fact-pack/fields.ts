@@ -127,6 +127,12 @@ export function partOfOthers(all: number, name: string, beside: Beside): number 
   return isOwn ? others : 0;
 }
 
+const SOLD_PROFIT = [
+  "IncomeLossFromDiscontinuedOperationsNetOfTax",
+  "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",
+  "IncomeLossFromDiscontinuedOperationsNetOfTaxPerDilutedShare",
+  "DiscontinuedOperationIncomeLossFromDiscontinuedOperationNetOfTaxPerDilutedShare"
+];
 const PER_UNIT = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted";
 /** Airbnb and General Dynamics give their profit per share only under the name for what the company goes on with, and
  *  others under one for all their shares. That is the figure when it is the same report's profit divided by its shares,
@@ -134,8 +140,9 @@ const PER_UNIT = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDilut
 export function isWholePerShare(value: number, name: string, beside: Beside): boolean {
   if (name === "EarningsPerShareDiluted" || name === PER_UNIT) return true;
   const shares = sharesOf(beside);
-  // Freeport names its own profit only for the common shares.
-  const own = ["NetIncomeLoss", COMMON_PROFIT].flatMap((one) => beside(one) ?? []);
+  // Freeport names its own profit only for the common shares. Dell's amount under that name is without the part it sold.
+  const names = SOLD_PROFIT.some((sold) => beside(sold)) ? ["NetIncomeLoss"] : ["NetIncomeLoss", COMMON_PROFIT];
+  const own = names.flatMap((one) => beside(one) ?? []);
   const profits = own.length > 0 ? own : [beside("ProfitLoss")];
   return profits.some((profit) => isProfitByShares(value, profit, shares));
 }

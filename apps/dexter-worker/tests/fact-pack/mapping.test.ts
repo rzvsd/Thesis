@@ -681,6 +681,14 @@ test("profit per share under the name for what goes on is all of it when nothing
   const freeport = realReport({ ...common, WeightedAverageNumberOfDilutedSharesOutstanding: 1_443_000_000 });
   delete freeport.facts["us-gaap"]!.NetIncomeLoss;
   assert.equal(mapAnnualFacts(freeport).annual.at(-1)!.eps_diluted, 1.52);
+  // Dell sold VMware that year: the amount for the common shares is without it.
+  const dell = {
+    NetIncomeLoss: 5563,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 4948,
+    IncomeLossFromDiscontinuedOperationsNetOfTax: 765,
+    WeightedAverageNumberOfDilutedSharesOutstanding: 791_000_000
+  };
+  assert.equal(real({ ...dell, [going]: 6.26 }).eps_diluted, undefined);
   // Carrier's fourth quarter gives only this name, beside a part it sold: nothing shows that it is all of it.
   assert.equal(real({ NetIncomeLoss: 2551, [going]: -0.05 }).eps_diluted, undefined);
   const both = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted";

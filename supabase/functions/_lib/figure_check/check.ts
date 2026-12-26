@@ -1,7 +1,7 @@
 // The number check of a Deep Dive (DECISIONS D22): a second program reads the same figures from the pages the company
 // printed, by their words, and sets them against the pack. It never uses the names (tags) the pack was made with.
 import { contradictions } from "./arithmetic.ts";
-import { columnFor, findFigure, type Found, type Period } from "./find.ts";
+import { columnFor, findFigure, type Found, hasPeriod, type Period } from "./find.ts";
 import { loadReport, type Read, type Report, reportsFor, type Wanted } from "./reports.ts";
 import { MAIN_FIELDS, mainPeriods } from "./rule.ts";
 import {
@@ -232,9 +232,12 @@ function answerFor(pack: CheckablePack, asked: Asked, reports: Report[]): Answer
   const from = field === "shares_outstanding"
     ? reports.filter((one) => one.accession === row.accession)
     : reports;
-  const direct = from.map((report) =>
-    findFigure(report.pages, field, period).map((found) => ({ ...found, filed: report.filed }))
-  ).filter((found) => found.length > 0);
+  const isAmount = isMain && !PER_SHARE.has(field);
+  const read = from.map((report) => ({
+    found: findFigure(report.pages, field, period).map((found) => ({ ...found, filed: report.filed })),
+    isPrinted: isAmount && hasPeriod(report.pages, field, period),
+  })).filter(({ found, isPrinted }) => found.length > 0 || isPrinted);
+  const direct = read.map(({ found }) => found);
   const ours = valueOf(row, field);
   if (ours === undefined) {
     const printed = direct[0]?.[0];
@@ -261,10 +264,11 @@ function answerFor(pack: CheckablePack, asked: Asked, reports: Report[]): Answer
     return hit ? { status: hit.workedOut ? "worked_out" : "same", printed: hit } : null;
   };
 
-  // A main figure has to be the one of the newest report that prints it, also where its words leave something open: an
-  // older report can have an amount that was corrected since. Per-share values stay as first reported.
+  // A main figure has to be the one of the newest report that prints it, also where we cannot read its words or they
+  // leave something open: an older report can have an amount that was corrected since. Per-share values stay as first
+  // reported.
   const newest = direct[0];
-  const isBound = isMain && !PER_SHARE.has(field) && (newest?.length ?? 0) > 0;
+  const isBound = isAmount && !!newest;
   // But never far from it: that is a split we have wrong.
   if (
     isMain && field === "eps_diluted" && newest?.[0]?.sure && !newest.some(fits) &&
