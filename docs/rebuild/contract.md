@@ -253,7 +253,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 
 | Method | Path | Aud | Auth | Kind | Kt | MS | Notes |
 |---|---|---|---|---|---|---|---|
-| GET | /legal/privacy | web | none | read | no (opened by app) | M1 | HTML, `public, max-age=300`. A trailing slash is accepted. Served before the runtime and DB init. The app builds the URL as `<apiBaseUrl>/legal/privacy`. |
+| GET | /legal/privacy | web | none | read | no (opened by app) | M1 | HTML, `public, max-age=300`. A trailing slash is accepted. Served before the runtime and DB init. The app builds the URL as `<apiBaseUrl>/legal/privacy`. Optional secrets `OWNER_NAME`, `OWNER_ADDRESS` and `SUPPORT_EMAIL` fill in who runs Thesis. |
 | GET | /legal/terms | web | none | read | no (opened by app) | M1 | Same. |
 | GET | / | web | none | read | no | M1 | New in the rebuild (D15): the home page. HTML, `public, max-age=300`. Optional secrets `SUPPORT_EMAIL` and `PLAY_STORE_URL`. |
 | GET | /support | web | none | read | no | M1 | New in the rebuild (D15): the help page, same headers. |
