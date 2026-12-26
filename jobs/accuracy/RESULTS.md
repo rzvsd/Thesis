@@ -15,7 +15,7 @@ between.
 | Not reported by the company                                         | 332     |
 
 Only the two newest years and the newest quarter are compared. Older years were compared old code against new
-code, over 11 years, for about 500 companies, and the changed lines were read by hand.
+code, over 11 years, for about 500 companies, and the large changes were looked at one by one.
 
 ## What the printed pages showed to be wrong (now corrected)
 
