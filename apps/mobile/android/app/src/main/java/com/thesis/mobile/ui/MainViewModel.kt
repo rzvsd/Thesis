@@ -162,8 +162,11 @@ class MainViewModel(
     private var inboxInFlight = 0
     private var historyInFlight = 0
     private var reportOpenGeneration = 0
-    /** The report the person opened and that has not loaded yet: loading it again is still their open. */
-    private var openedByPerson: String? = null
+    /** The reports the person opened that have not loaded yet, by id: loading one again is still that open. */
+    private val openedByPerson = mutableMapOf<String, PersonOpen>()
+
+    /** When the person tapped it, and whether its company was known then (else it is once the report is here). */
+    private class PersonOpen(val atMs: Long, val companyKnown: Boolean)
     private var searchJob: Job? = null
     private var summaryRefetchJob: Job? = null
 
@@ -1441,15 +1444,14 @@ class MainViewModel(
     /**
      * [byPerson]: the person opened it, which makes it recent and brings a removed company back to Research (D14). Both
      * count from the tap, so what they remove or clear while it loads stays so. False when the app loads the page on
-     * screen again by itself, such as after a restart.
+     * screen again by itself, such as after a restart: that counts only for an open that has not loaded yet.
      */
     fun openHistoryReport(reportId: String, byPerson: Boolean = true) {
         val generation = ++reportOpenGeneration
-        val openedAt = System.currentTimeMillis()
-        val known = reportTicker(reportId, null)
         if (byPerson) {
-            openedByPerson = reportId
-            backInResearch(known)
+            val ticker = reportTicker(reportId, null)
+            openedByPerson[reportId] = PersonOpen(System.currentTimeMillis(), companyKnown = ticker != null)
+            backInResearch(ticker)
         }
         viewModelScope.launch {
             publish(state.copy(isOpeningReport = true, message = null, deepDiveError = null))
@@ -1480,17 +1482,16 @@ class MainViewModel(
                     )
                 )
                 val tickerSafe = report.ticker ?: "unknown"
-                openedByPerson = null
-                if (byPerson) {
-                    sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE", atMs = openedAt)
+                openedByPerson.remove(reportId)?.let { open ->
+                    sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE", atMs = open.atMs)
                     publish(
                         state.copy(
                             lastViewedReport = sessionStore.getLastViewedReport(),
-                            reportOpenedAtMs = sessionStore.markReportOpened(report.reportId, openedAt)
+                            reportOpenedAtMs = sessionStore.markReportOpened(report.reportId, open.atMs)
                         )
                     )
                     // Opened from a notification before the list of Deep Dives came: only now is its company known.
-                    if (known == null) backInResearch(report.ticker)
+                    if (!open.companyKnown) backInResearch(report.ticker)
                 }
                 refreshConvictionForReport(report)
                 trackEvent(
@@ -1531,11 +1532,10 @@ class MainViewModel(
                             deepDiveError = null
                         )
                     )
-                    openedByPerson = null
-                    if (byPerson) {
+                    openedByPerson.remove(reportId)?.let { open ->
                         // Read offline is still an open (Research's "You read ... ago", D-09).
-                        publish(state.copy(reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId, openedAt)))
-                        if (known == null) backInResearch(cached.ticker)
+                        publish(state.copy(reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId, open.atMs)))
+                        if (!open.companyKnown) backInResearch(cached.ticker)
                     }
                     trackEvent(
                         "cache_hit",
@@ -2550,6 +2550,7 @@ class MainViewModel(
         DateReminders.cancelAll(getApplication<Application>())
         sessionStore.clearLastViewedReport()
         sessionStore.clearReportOpens()
+        openedByPerson.clear()
         sessionStore.clearResearchSettings()
         sessionStore.clearTokens()
         deepDivePoll?.cancel()
@@ -2992,7 +2993,7 @@ class MainViewModel(
             )?.trim()?.uppercase()?.ifBlank { null }
 
     override fun onEnsureReport(reportId: String) {
-        if (state.deepDiveReport?.reportId != reportId) openHistoryReport(reportId, byPerson = openedByPerson == reportId)
+        if (state.deepDiveReport?.reportId != reportId) openHistoryReport(reportId, byPerson = false)
     }
 
     override fun onEnsurePulse(date: String?) {
