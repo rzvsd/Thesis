@@ -48,7 +48,7 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         ticker = state.selectedTicker.orEmpty(),
         recentHistory = recent,
         allHistory = state.reportHistory,
-        onClearRecent = { actions.onSetResearch(settings.copy(recentClearedAtMs = System.currentTimeMillis())) },
+        onClearRecent = { actions.onSetResearch(settings.cleared(System.currentTimeMillis(), state.watchlist)) },
         onTickerChange = { typed ->
             actions.onTickerChange(typed)
             actions.onSearchTickers(typed)

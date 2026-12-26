@@ -26,25 +26,37 @@ data class ResearchSettings(
     val compareChart: String? = null,
     /** Companies taken off the person's list, the latest last: Research leaves them out until one is opened again. */
     val removed: List<String> = emptyList(),
-    /** When the person last cleared "Opened recently" (epoch ms); 0 for never. */
+    /** When the person last pressed "Clear" in Research (epoch ms); 0 for never. */
     val recentClearedAtMs: Long = 0L,
 ) {
     /** The person took [ticker] off their list: it leaves Research, and no tool opens with it. */
     fun without(ticker: String): ResearchSettings {
         val symbol = ticker.trim().uppercase().ifBlank { return this }
-        return copy(
-            compareTickers = compareTickers - symbol,
-            stressTickers = stressTickers - symbol,
-            dcfTicker = dcfTicker.takeIf { it != symbol },
-            removed = (removed - symbol + symbol).takeLast(REMOVED_MAX),
-        )
+        val key = tickerKey(symbol)
+        return toolsKeep { it != key }.copy(removed = (removed.filter { tickerKey(it) != key } + symbol).takeLast(REMOVED_MAX))
     }
 
     /** The person follows [ticker] again or opened its Deep Dive: Research shows it again. */
     fun with(ticker: String?): ResearchSettings {
-        val symbol = ticker?.trim()?.uppercase()
-        return if (symbol in removed) copy(removed = removed - symbol!!) else this
+        val key = tickerKey(ticker ?: return this)
+        return if (removed.any { tickerKey(it) == key }) copy(removed = removed.filter { tickerKey(it) != key }) else this
     }
+
+    /**
+     * The person cleared Research at [atMs]: "Opened recently" starts again from there, and the tools open with no
+     * company but the [followed] ones. What they typed in the calculator stays.
+     */
+    fun cleared(atMs: Long, followed: List<String>): ResearchSettings {
+        val keys = followed.map(::tickerKey).toSet()
+        return toolsKeep { it in keys }.copy(recentClearedAtMs = atMs)
+    }
+
+    /** The companies the tools open with, only those whose [tickerKey] passes [keep]. */
+    private fun toolsKeep(keep: (String) -> Boolean): ResearchSettings = copy(
+        compareTickers = compareTickers.filter { keep(tickerKey(it)) },
+        stressTickers = stressTickers.filter { keep(tickerKey(it)) },
+        dcfTicker = dcfTicker?.takeIf { keep(tickerKey(it)) },
+    )
 
     /** [choice] for [ticker], newest last; an empty choice forgets the company. Keeps the [DCF_MAX] newest. */
     fun withDcf(ticker: String, choice: DcfChoice): ResearchSettings {

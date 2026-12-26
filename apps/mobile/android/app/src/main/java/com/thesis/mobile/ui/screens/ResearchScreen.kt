@@ -49,6 +49,7 @@ import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportOpens
 import com.thesis.mobile.model.TickerSearchItem
+import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.EmptyState
 import com.thesis.mobile.ui.components.Kicker
@@ -259,11 +260,16 @@ fun ResearchScreen(
             Spacer(Modifier.height(ThesisSpace.l))
             // The last one: an issue of Morning markets is not a Deep Dive, so the line names the last Deep Dive.
             val last = recentHistory.filter { it.type == TYPE_DEEP_DIVE }.maxByOrNull { openedAt(it) ?: Instant.MIN }
-            val recentHeadline = ResearchCopy.recentHeadline(
-                openedThisWeek = openedSince(recentHistory, clock.instant().minus(7, ChronoUnit.DAYS), openedAt),
-                lastTicker = last?.ticker?.uppercase(),
-                lastAgo = last?.let(openedAt)?.let(fmt::relative),
-            )
+            // Only while the list holds everything: of a list the person tidied, "You opened 2 this week" is not true.
+            val recentHeadline = if (recentHistory.size < allHistory.size) {
+                null
+            } else {
+                ResearchCopy.recentHeadline(
+                    openedThisWeek = openedSince(recentHistory, clock.instant().minus(7, ChronoUnit.DAYS), openedAt),
+                    lastTicker = last?.ticker?.uppercase(),
+                    lastAgo = last?.let(openedAt)?.let(fmt::relative),
+                )
+            }
             // Part of "Deep Dives", so a kicker and one quiet line, not a section of its own.
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = ThesisSpace.gutter),
@@ -434,9 +440,6 @@ internal enum class TickerCheck {
     Unchecked,
 }
 
-/** BRK-B and BRK.B are one ticker. */
-private fun tickerKey(t: String): String = t.trim().uppercase().replace('-', '.')
-
 /**
  * Whether [symbol] is a listed company's ticker (T-06), from what is already on the device: your names, a stored
  * report, company names from your reports, and the server's search answer when it answers this very query
@@ -462,7 +465,7 @@ internal fun tickerCheck(
 internal fun storedReportFor(ticker: String, history: List<ReportHistoryItem>): ReportHistoryItem? {
     if (ticker.isBlank()) return null
     return history
-        .filter { it.type == TYPE_DEEP_DIVE && it.ticker.equals(ticker, ignoreCase = true) }
+        .filter { it.type == TYPE_DEEP_DIVE && tickerKey(it.ticker.orEmpty()) == tickerKey(ticker) }
         .maxByOrNull { it.createdAt }
 }
 

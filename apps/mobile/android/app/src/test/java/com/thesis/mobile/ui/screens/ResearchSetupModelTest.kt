@@ -64,6 +64,15 @@ class ResearchSetupModelTest {
     }
 
     @Test
+    fun aTickerWrittenAnotherWayIsTheSameCompany() {
+        val brk = listOf(dive("b1", "BRK.B", "05"))
+        val gone = ResearchSettings().without("BRK-B")
+        assertEquals(emptyList<ReportHistoryItem>(), recentHistory(brk, gone, emptyList(), ::builtAt))
+        assertEquals(brk, offeredHistory(brk, gone, listOf("BRK-B"), ::builtAt))
+        assertEquals("the one you have is opened, not got again", "b1", storedReportFor("brk-b", brk)?.reportId)
+    }
+
+    @Test
     fun clearingEmptiesTheRecentListAndKeepsTheCompaniesYouFollow() {
         val cleared = ResearchSettings(recentClearedAtMs = ms("22"))
         assertEquals("only what came after", listOf("p1"), recentHistory(history, cleared, listOf("AAPL"), ::builtAt).map { it.reportId })

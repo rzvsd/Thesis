@@ -321,8 +321,6 @@ object ResearchCopy {
     const val FILING = "Report"
     const val LATEST_FY = "Latest year"
     const val MEDIAN = "Median"
-    /** The zero gridline of a money axis: "$0", not "$0.00". */
-    const val ZERO_DOLLARS = "\$0"
     /** Companies past the table's [max] columns: "Not in the table: AMZN. It fits 5 companies at a time." */
     fun namesLeftOut(tickers: List<String>, max: Int): String =
         "Not in the table: ${tickers.joinToString(", ")}. It fits ${companies(max)} at a time."
@@ -367,6 +365,10 @@ object ResearchCopy {
     fun chartPercentSub(number: String): String = "$number by fiscal year, in percent"
     /** Under amounts whose growth cannot be drawn: a line cannot start at 100 from a loss. */
     const val CHART_NO_GROWTH = "There is no growth view here, because one of these numbers is zero or below zero."
+    /** In place of a chart that would mislead: amounts in two currencies share no scale, and growth needs amounts above zero. */
+    const val CHART_NOT_FAIR =
+        "These companies report in different currencies, and one of the numbers is zero or below zero. One chart cannot show them fairly."
+    const val CHART_TOO_FEW_YEARS = "There are not enough years that these companies share to draw a chart."
     /** Under the chart: the compared companies it has no line for. */
     fun chartLeftOut(tickers: List<String>): String =
         "Not in the chart: ${tickers.joinToString(", ")}. We do not have this number for enough years."

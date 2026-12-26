@@ -328,15 +328,17 @@ words").
 
 ## D14 A removed company also leaves Research (owner, 2026-12-26)
 
-**Pick: a company the person removes from Companies is no longer shown in Research, and nothing of it is deleted.** Razvan
-removed all his companies to clean up and still saw them in Research.
+**Pick: a company the person removes from Companies is no longer listed in Research, and nothing of it is deleted.**
+Before, someone who removed every company to clean up still saw them there.
 
 - **Where it goes:** "Opened recently", "Continue reading" and the lists that Compare, the Stress test and "What is it
   worth?" offer leave it out. Its Deep Dives stay in All Deep Dives and its notes in Notes, because a Deep Dive is
   something a person will pay for.
-- **How it comes back:** follow it again, or open one of its Deep Dives. The search field in Research always opens a Deep
+- **How it comes back:** follow it again, or open one of its Deep Dives. A page that the app loads again by itself after a
+  restart does not count. The search field in Research always opens a Deep
   Dive the person already has, also one of a removed company: it never offers to get it a second time.
-- **"Clear"** empties "Opened recently" by the same rule. It is the way out for companies removed before this version.
+- **"Clear"** empties "Opened recently" and lets the tools forget the companies the person does not follow. It is the way
+  out for companies removed before this version.
 - **On the phone only** (`ResearchSettings.removed`, `recentClearedAtMs`): no table changed, and "delete my data" clears it.
 - **The chart in Compare shows the number the person picks** (`ui/screens/CompareChart.kt`), kept on the phone too. Growth
   is drawn only when every amount is above zero, and amounts only when all companies report in one currency.

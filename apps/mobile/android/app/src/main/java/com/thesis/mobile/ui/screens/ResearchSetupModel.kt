@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ResearchSettings
+import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.copy.ResearchSetupCopy
 import java.time.Instant
 
@@ -31,17 +32,17 @@ internal fun recentHistory(
     val gone = removedCompanies(settings, watchlist)
     val cleared = Instant.ofEpochMilli(settings.recentClearedAtMs)
     return history.filter { item ->
-        item.ticker?.trim()?.uppercase() !in gone && (settings.recentClearedAtMs == 0L || openedAt(item)?.isAfter(cleared) == true)
+        item.ticker?.let(::tickerKey) !in gone && (settings.recentClearedAtMs == 0L || openedAt(item)?.isAfter(cleared) == true)
     }
 }
 
 /** [last] as Continue reading may offer it, by the same two rules as [recentHistory]; a Pulse issue has no company. */
 internal fun recentContinue(last: LastViewedReport?, settings: ResearchSettings, watchlist: List<String>): LastViewedReport? =
-    last?.takeIf { it.timestampMs > settings.recentClearedAtMs && it.label.trim().uppercase() !in removedCompanies(settings, watchlist) }
+    last?.takeIf { it.timestampMs > settings.recentClearedAtMs && tickerKey(it.label) !in removedCompanies(settings, watchlist) }
 
-/** The companies the person removed and does not follow now (the list may have them back from another phone). */
+/** The [tickerKey]s of the companies the person removed and does not follow now (another phone may have them back). */
 private fun removedCompanies(settings: ResearchSettings, watchlist: List<String>): Set<String> =
-    settings.removed.toSet() - symbols(watchlist).toSet()
+    settings.removed.map(::tickerKey).toSet() - watchlist.map(::tickerKey).toSet()
 
 /**
  * The Deep Dives whose companies a tool offers to pick: those of the companies in [recentHistory], and of every
@@ -53,8 +54,8 @@ internal fun offeredHistory(
     watchlist: List<String>,
     openedAt: (ReportHistoryItem) -> Instant?,
 ): List<ReportHistoryItem> {
-    val offered = deepDiveTickers(recentHistory(history, settings, watchlist, openedAt)).toSet() + symbols(watchlist)
-    return history.filter { it.ticker?.trim()?.uppercase() in offered }
+    val offered = (deepDiveTickers(recentHistory(history, settings, watchlist, openedAt)) + watchlist).map(::tickerKey).toSet()
+    return history.filter { it.ticker?.let(::tickerKey) in offered }
 }
 
 /** Companies with a Deep Dive first, then the followed ones, then what the person added by hand. */

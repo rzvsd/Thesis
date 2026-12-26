@@ -71,6 +71,29 @@ class ResearchSettingsTest {
     }
 
     @Test
+    fun `clearing keeps only followed companies in the tools`() {
+        val s = ResearchSettings(
+            compareTickers = listOf("AAPL", "BRK-B"),
+            compareRows = listOf("Eps"),
+            stressTickers = listOf("KO"),
+            dcfTicker = "AAPL",
+            dcf = mapOf("AAPL" to DcfChoice(growth = 8.0)),
+            compareChart = "Debt",
+        )
+        val none = s.cleared(5L, emptyList())
+        assertEquals(ResearchSettings(compareRows = s.compareRows, dcf = s.dcf, compareChart = "Debt", recentClearedAtMs = 5L), none)
+        assertEquals(listOf("BRK-B"), s.cleared(5L, listOf("brk.b")).compareTickers)
+    }
+
+    @Test
+    fun `two spellings of one ticker are one company`() {
+        val gone = ResearchSettings(dcfTicker = "BRK.B").without("BRK-B")
+        assertNull(gone.dcfTicker)
+        assertEquals(listOf("BRK.B"), gone.without("BRK.B").removed)
+        assertEquals(emptyList<String>(), gone.with("brk.b").removed)
+    }
+
+    @Test
     fun `settings stored before these choices existed read as shipped`() {
         val old = ResearchSettings.decode("""{"compare_tickers":["AAPL"],"dcf":[]}""")
         assertNull(old.compareChart)

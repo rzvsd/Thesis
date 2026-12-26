@@ -313,6 +313,9 @@ class CompareModelTest {
         assertFalse(NameMetric.NetIncome in offered)
         assertFalse(NameMetric.NetCash in offered)
         assertTrue(NameMetric.Revenue in offered && NameMetric.NetMargin in offered)
+        // Sales stays on offer even then, and the page says why there is no chart.
+        val noSales = chartState(aaplYears, listOf(fy(2023, 0.0, 0.0), fy(2024, 245e9, 44.6), fy(2025, 281e9, 45.6)))
+        assertEquals(emptyList<ChartView>(), chartViews(metricSeries(noSales, compareNameColumns(noSales, emptyMap())), null))
     }
 
     @Test
@@ -329,6 +332,9 @@ class CompareModelTest {
         assertEquals(listOf(2023, 2024, 2025), sales.years)
         assertEquals(listOf("SPCX"), sales.leftOut)
         assertEquals("Not in the chart: SPCX. We do not have this number for enough years.", ResearchCopy.chartLeftOut(sales.leftOut))
+        // A company that did not load is not one without the number: the page offers "Try again" for it.
+        val failed = s.copy(summaries = s.summaries - "SPCX", errors = mapOf("SPCX" to "offline"))
+        assertEquals(emptyList<String>(), metricSeries(failed, compareNameColumns(failed, emptyMap())).leftOut)
         // A number nobody has is not offered; sales always is.
         val none = chartState(aaplYears.map { it.copy(debtTotal = null) }, msftYears.map { it.copy(debtTotal = null) })
         val options = chartOptions(none, compareNameColumns(none, emptyMap())).map { it.metric }

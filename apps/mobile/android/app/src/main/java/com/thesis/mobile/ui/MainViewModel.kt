@@ -1435,8 +1435,14 @@ class MainViewModel(
         if (fetched.isNotEmpty()) publish(state.copy(reportSummaries = state.reportSummaries + fetched))
     }
 
-    fun openHistoryReport(reportId: String) {
+    /**
+     * [byPerson]: the person opened it, which brings a removed company back to Research (D14) at once, so a removal
+     * while it loads still counts. False when the app loads the page on screen again by itself, such as after a restart.
+     */
+    fun openHistoryReport(reportId: String, byPerson: Boolean = true) {
         val generation = ++reportOpenGeneration
+        val known = reportTicker(reportId, null)
+        if (byPerson) backInResearch(known)
         viewModelScope.launch {
             publish(state.copy(isOpeningReport = true, message = null, deepDiveError = null))
             val error = runAuthorizedWithRefresh {
@@ -1470,10 +1476,11 @@ class MainViewModel(
                 publish(
                     state.copy(
                         lastViewedReport = sessionStore.getLastViewedReport(),
-                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId),
-                        researchSettings = stored(state.researchSettings.with(report.ticker))
+                        reportOpenedAtMs = sessionStore.markReportOpened(report.reportId)
                     )
                 )
+                // Opened from a notification before the list of Deep Dives came: only now is its company known.
+                if (byPerson && known == null) backInResearch(report.ticker)
                 refreshConvictionForReport(report)
                 trackEvent(
                     "deep_dive_viewed",
@@ -1512,10 +1519,10 @@ class MainViewModel(
                             message = AppMessages.REPORT_OFFLINE,
                             deepDiveError = null,
                             // Read offline is still an open (Research's "You read ... ago", D-09).
-                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId),
-                            researchSettings = stored(state.researchSettings.with(cached.ticker))
+                            reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId)
                         )
                     )
+                    if (byPerson && known == null) backInResearch(cached.ticker)
                     trackEvent(
                         "cache_hit",
                         mapOf(
@@ -2121,7 +2128,12 @@ class MainViewModel(
         if (error != null || imported == null) {
             return Result.failure(IllegalStateException(toMessage(error ?: IllegalStateException(AppMessages.IMPORT_FAILED))))
         }
-        publish(state.copy(watchlist = imported.watchlist))
+        publish(
+            state.copy(
+                watchlist = imported.watchlist,
+                researchSettings = stored(imported.watchlist.fold(state.researchSettings) { settings, ticker -> settings.with(ticker) })
+            )
+        )
         refreshToday()
         refreshMonitorSnapshots()
         return Result.success(imported)
@@ -2967,7 +2979,7 @@ class MainViewModel(
             )?.trim()?.uppercase()?.ifBlank { null }
 
     override fun onEnsureReport(reportId: String) {
-        if (state.deepDiveReport?.reportId != reportId) openHistoryReport(reportId)
+        if (state.deepDiveReport?.reportId != reportId) openHistoryReport(reportId, byPerson = false)
     }
 
     override fun onEnsurePulse(date: String?) {
@@ -3138,6 +3150,9 @@ class MainViewModel(
         if (value == state.researchSettings) return
         publish(state.copy(researchSettings = stored(value)))
     }
+
+    /** The person used [ticker] again: Research shows it, also after they removed it (D14). */
+    private fun backInResearch(ticker: String?) = onSetResearch(state.researchSettings.with(ticker))
 
     /** [value], saved on the phone when it differs from what is there; the caller publishes it. */
     private fun stored(value: ResearchSettings): ResearchSettings =

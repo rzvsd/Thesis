@@ -48,7 +48,7 @@ internal enum class ChartView { Growth, Amounts, Percent }
 /**
  * [metric] by fiscal year: one line per company that has it, over the fiscal years every one of those lines has
  * (oldest first), so indexing to the first year (= 100) uses a year each line really has. [leftOut] are the compared
- * companies without a line.
+ * companies whose numbers are too few for a line; one that did not load is not among them, the page says that itself.
  */
 @Immutable
 internal data class MetricSeries(
@@ -116,7 +116,7 @@ internal fun metricSeries(
         metric = metric,
         years = years,
         series = if (years.isEmpty()) emptyList() else series,
-        leftOut = columns.map { it.ticker }.filter { it !in lines },
+        leftOut = columns.filter { !it.loadFailed && it.ticker !in lines }.map { it.ticker },
     )
 }
 
@@ -167,7 +167,7 @@ internal fun CompareChart(
     val chart = options.firstOrNull { it.metric == metric } ?: options.first()
     val currency = commonCurrency(columns)
     val views = chartViews(chart, currency)
-    val view = views.getOrNull(mode) ?: views.firstOrNull() ?: ChartView.Growth
+    val view = (views.getOrNull(mode) ?: views.firstOrNull()).takeIf { chart.drawable }
     val label = metricLabel(chart.metric)
     val key = columns.map { it.ticker } + chart.metric.name
     Column {
@@ -179,12 +179,13 @@ internal fun CompareChart(
                 ChartView.Growth -> ResearchCopy.chartIndexedSub(label)
                 ChartView.Amounts -> ResearchCopy.chartSideSub(label)
                 ChartView.Percent -> ResearchCopy.chartPercentSub(label)
+                null -> null
             },
             source = ResearchCopy.CHART_SOURCE,
-            legend = if (view == ChartView.Amounts) emptyList() else legendFor(chart.series),
+            legend = if (view == null || view == ChartView.Amounts) emptyList() else legendFor(chart.series),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
-                if (views.size > 1) {
+                if (view != null && views.size > 1) {
                     SegmentedControl(
                         options = listOf(ResearchCopy.CHART_INDEXED, ResearchCopy.CHART_SIDE_BY_SIDE),
                         selectedIndex = mode,
@@ -207,8 +208,13 @@ internal fun CompareChart(
                         items = chart.series.map { s -> SmallMultiple(title = s.name, values = s.values, xLabels = chart.labels) },
                         valueFormat = { Fmt.money(it, currency ?: "USD") },
                         // The zero gridline reads "$0" beside "$200B", not "$0.00".
-                        tickFormat = { if (it == 0.0) ResearchCopy.ZERO_DOLLARS else Fmt.money(it, currency ?: "USD") },
+                        tickFormat = { if (it == 0.0) "${Fmt.currencyPrefix(currency)}0" else Fmt.money(it, currency ?: "USD") },
                         dataKey = key,
+                    )
+                    null -> Text(
+                        if (chart.drawable) ResearchCopy.CHART_NOT_FAIR else ResearchCopy.CHART_TOO_FEW_YEARS,
+                        style = ThesisType.bodySmall,
+                        color = LocalThesisPalette.current.ink2,
                     )
                 }
                 val notes = listOfNotNull(
