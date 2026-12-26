@@ -651,7 +651,18 @@ test("net income is the company's own part, also when only the name for common s
   assert.equal(profit({ ProfitLoss: 5364.1, [others]: 736.5, [common]: 4624.3 }), 4624.3 * M);
   // PG&E: the difference is dividends on preferred shares, or not explained.
   assert.equal(profit({ ProfitLoss: 2703, [common]: 2593 }), 2703 * M);
-  assert.equal(profit({ ProfitLoss: 2703, [others]: 14, [common]: 2593 }), 2703 * M);
+  assert.equal(profit({ ProfitLoss: 2703, [others]: 14, [common]: 2593 }), 2689 * M);
+  // PNC, 2024: the part of the others is taken off. Mastercard, 2020: its profit is already without it, as 6.37 a share
+  // for 1,006 million shares tells.
+  const perShare = (eps: number, shares: number) => ({
+    EarningsPerShareDiluted: eps,
+    WeightedAverageNumberOfDilutedSharesOutstanding: shares * M
+  });
+  assert.equal(profit({ ProfitLoss: 5953, [others]: 64, ...perShare(13.74, 400) }), 5889 * M);
+  assert.equal(profit({ ProfitLoss: 6411, [others]: -73, ...perShare(6.37, 1006) }), 6411 * M);
+  // So small that a rounded profit per share cannot tell: only preferred dividends do (Truist, 2020).
+  assert.equal(profit({ ProfitLoss: 3263, [others]: 4, ...perShare(3.53, 925) }), 3263 * M);
+  assert.equal(profit({ ProfitLoss: 4492, [others]: 10, ...perShare(3.08, 1358) }), 4482 * M);
   // Booking has no other name for it. The profit before tax less the tax shows that it is all of it.
   const pretax = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
   const booking = { [pretax]: 6832, IncomeTaxExpenseBenefit: 1428 };
@@ -823,4 +834,9 @@ test("sales: years that only an older report gives say that the company has coun
     mapAnnualFacts(json).annual.map((row) => [row.fiscal_year, row.revenue! / M, row.recounted_since ?? 0]),
     [[2022, 18_870, 1], [2023, 19_372, 1], [2024, 16_820, 0], [2025, 18_544, 0], [2026, 19_457, 0]]
   );
+});
+
+test("a partnership's profit per unit is its profit per share", () => {
+  const perUnit = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted";
+  assert.equal(real({ Revenues: 1, NetIncomeLoss: 4807, [perUnit]: 1.28 }).eps_diluted, 1.28);
 });

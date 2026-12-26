@@ -160,7 +160,7 @@ Deno.test("find: profit is the company's own part", () => {
      Net income (loss) | 1,000
      Total comprehensive income (loss) | 1,010`,
   );
-  assertEquals(found(welltower, "net_income"), [940, 940]);
+  assertEquals(found(welltower, "net_income"), [940]);
   // Per-share lines with the words of the profit.
   const rtx = income(
     "2025-12-31/12",

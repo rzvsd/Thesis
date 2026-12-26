@@ -1,0 +1,152 @@
+// The companies' own words for the four main numbers, one company or two for each. The amounts are from their reports.
+import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { findFigure, type Pages } from "./find.ts";
+import { cash, income, page } from "./testdata.ts";
+
+const YEAR = { end: "2025-12-31", months: 12, currency: "USD" };
+const M = 1_000_000;
+// A line that leaves something open stands with "?" behind its amount.
+const said = (pages: Pages, figure: string, unit = M) =>
+  findFigure(pages, figure, YEAR).map((one) =>
+    `${Math.round((one.value / unit) * 100) / 100}${one.sure ? "" : "?"}`
+  );
+
+Deno.test("find: words for the sales", () => {
+  const cases: Array<[string, string[]]> = [
+    // Elevance and Ameriprise print two totals: neither is sure.
+    [
+      "Premiums | 164,592\nTotal operating revenue | 197,584\nNet investment income | 2,029\nTotal revenues | 199,125",
+      ["197584?", "199125?"],
+    ],
+    ["Railway operating revenues | 12,180", ["12180?"]],
+    ["Net sales and operating revenues | 20,322\nCost of sales | 16,000", ["20322"]],
+    ["Total income and other revenues | 2,378", ["2378?"]],
+    ["Total service revenues and vehicle sales | 4,647", ["4647?"]],
+    ["Net sales and other revenues | 9,911", ["9911"]],
+    // What MPLX earns from leases is a part.
+    [
+      "Sales-type lease revenue | 540\nTotal revenues and other income | 12,998",
+      ["12998?"],
+    ],
+    // ING and Lloyds, with the number of a note behind the words.
+    ["Net interest income 20 | 14,563\nTotal income | 23,040", ["23040?"]],
+    ["Total income | 23,040", []],
+  ];
+  for (const [lines, amounts] of cases) {
+    assertEquals(said(income("2025-12-31/12", lines), "revenue"), amounts);
+  }
+});
+
+Deno.test("find: words for the profit", () => {
+  const cases: Array<[string, string[]]> = [
+    // American Tower's "basic" is the profit behind that figure per share, and "net loss (income)" has its sign.
+    [
+      "Net income | 2,628\nNet loss (income) attributable to noncontrolling interests | (98)\n" +
+      "Net income attributable to American Tower Corporation common stockholders | 2,530",
+      ["2530?"],
+    ],
+    [
+      "Net income | 2,628\nNet (income) loss attributable to noncontrolling interests | (98)",
+      ["2530?"],
+    ],
+    // Entergy's page adds the word for the total.
+    [
+      "Net Income (Loss), Including Portion Attributable to Noncontrolling Interest | 1,773\n" +
+      "Preferred dividend requirements and net income attributable to noncontrolling interests | 15\n" +
+      "Net Income (Loss) Available to Common Stockholders, Basic, Total | 1,758",
+      ["1758?"],
+    ],
+    ["Net earnings | 2,300\nNet earnings common stockholders | 2,293", ["2300"]],
+    // Dominion prints the profit per share under the same words.
+    [
+      "Net income attributable to Dominion Energy | 2,998\nNet income attributable to Dominion Energy | 3.45",
+      ["2998"],
+    ],
+    ["Net income | 1,166\nNet income (in US dollars) | 1,166", ["1166"]],
+    // Tenaris calls its shareholders their equity, and prints the total again.
+    [
+      "Income for the year | 1,973\nAttributable to:\nShareholders' equity | 1,933\n" +
+      "Non-controlling interests | 40\nIncome for the year | 1,973",
+      ["1933"],
+    ],
+    ["Owners of the parent | 1,292", ["1292?"]],
+    // Elevance and Sun Life.
+    [
+      "Net income | 5,667\nNet loss (income) attributable to noncontrolling interests | (5)\nShareholders' net income | 5,662",
+      [
+        "5662",
+      ],
+    ],
+    // Sempra takes the part of others off with a minus before it.
+    [
+      "Net income | 2,056\nEarnings attributable to noncontrolling interests | (222)\n" +
+      "Earnings attributable to common shares | 1,796",
+      ["2278?", "1834?", "1796?"],
+    ],
+    // JD.com repeats the total above its comprehensive income.
+    [
+      "Net income | 45\nNet income attributable to non-controlling interests | 4\nNet income | 45",
+      ["41?"],
+    ],
+  ];
+  for (const [lines, amounts] of cases) {
+    assertEquals(said(income("2025-12-31/12", lines), "net_income"), amounts, lines);
+  }
+});
+
+Deno.test("find: words for the cash from operations", () => {
+  const cases: Array<[string, string[]]> = [
+    ["Net operating cash | 3,452", ["3452"]],
+    // Becton Dickinson's total is only what goes on.
+    [
+      "Net cash provided by continuing operating activities | 2,773\nNet cash provided by operating activities | 3,427",
+      ["2773?"],
+    ],
+    ["Total Net Cash Flow from Operating Activities (1) | 34,800", ["34800"]],
+    [
+      "Cash flows from (used in) operations | 40,000\nCash flow from operating activities | 33,000",
+      ["33000"],
+    ],
+  ];
+  for (const [lines, amounts] of cases) {
+    assertEquals(said(cash("2025-12-31/12", lines), "operating_cash_flow"), amounts, lines);
+  }
+});
+
+Deno.test("find: words for the profit per share", () => {
+  const cases: Array<[string, string[]]> = [
+    // DoorDash and Cardinal Health call it a number of shares.
+    [
+      "Net loss per share attributable to common stockholders, diluted (in shares) | (1.42)\n" +
+      "Weighted-average number of shares used to compute net loss per share, diluted (in shares) | 392,948",
+      ["-1.42"],
+    ],
+    [
+      "Earnings per common share attributable to Cardinal Health, Inc.:\nDiluted (in shares) | 2.38\n" +
+      "Diluted (in shares) | 233,000",
+      ["2.38"],
+    ],
+    ["Diluted earnings per share (continuing and discontinued) | 0.59", ["0.59"]],
+    // NetEase prints it for one share and for the five that trade together in America.
+    ["Net income per share, diluted | 10.50\nNet income per ADS, diluted | 52.50", ["10.5"]],
+    ["Net income per ADS, diluted | 52.50", ["52.5"]],
+    // Exelon names only what goes on, Baker Hughes only its Class A.
+    ["Diluted earnings per average common share from continuing operations | 2.75", ["2.75?"]],
+    ["> Common Class A\nDiluted income per Class A common share | 2.60", ["2.6?"]],
+    [
+      "> Common Class A\nDiluted income per Class A common share | 2.60\n" +
+      "> Common Class B\nDiluted income per Class B common share | 0.26",
+      ["2.6?"],
+    ],
+    // Ingersoll Rand says "basic" twice.
+    ["Basic earnings per share | 1.74\nBasic earnings per share | 1.73", ["1.73?"]],
+    ["Basic earnings per share | 1.74\nBasic loss per share of a part | 0.10", []],
+  ];
+  for (const [lines, amounts] of cases) {
+    assertEquals(
+      said({ income: page("Income - USD ($) $ in Millions", "2025-12-31/12", lines) }, "eps_diluted", 1),
+      amounts,
+      lines,
+    );
+  }
+});

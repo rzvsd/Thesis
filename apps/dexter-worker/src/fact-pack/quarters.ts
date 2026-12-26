@@ -280,18 +280,18 @@ class QuarterReader {
     return before ? { by: by * share(before, firstOf(before)), from: firstOf(before) } : { by, from: first };
   }
 
-  /** Reports show both names for the same months, always with one amount. */
+  /** Reports show both names for the same months, always with one amount. Freeport changed the name in 2026: no report
+   *  has both, but the new ones give the months of a year ago again. */
   isSame(a: string, b: string): boolean {
-    let shared = 0;
-    for (const fact of this.facts(a)) {
-      const other = this.facts(b).find(
-        (one) => one.accn === fact.accn && one.start === fact.start && one.end === fact.end
-      );
-      if (!other) continue;
-      if (!near(other.val, fact.val)) return false;
-      shared += 1;
-    }
-    return shared > 0;
+    const both = this.facts(a).flatMap((fact) =>
+      this.facts(b)
+        .filter((one) => one.start === fact.start && one.end === fact.end)
+        .map((one) => ({ isBeside: one.accn === fact.accn, isRecent: fact.end >= this.since, agrees: near(one.val, fact.val) }))
+    );
+    const beside = both.filter((one) => one.isBeside);
+    const later = both.filter((one) => one.isRecent);
+    const isRenamed = !beside.some((one) => one.isRecent) && later.length >= 3 && later.every((one) => one.agrees);
+    return (beside.length > 0 && beside.every((one) => one.agrees)) || isRenamed;
   }
 }
 
@@ -309,6 +309,13 @@ function readerOf(
   quarters: FiscalQuarter[],
   yearly: string | undefined
 ): Reading {
+  // Whether the profit counts the part of others shows in the newest year: a quarter that is worked out has no profit
+  // per share to tell it.
+  const takesOff = (concept: string, name: string) => {
+    if (spec.field !== "net_income") return true;
+    const year = reader.facts(concept).filter((fact) => days(fact.start!, fact.end) > 340).pop();
+    return !year || !!spec.less?.(year.val, name, reader.index.beside(year, reader.currency));
+  };
   const values = (concept: string, quarter: FiscalQuarter): Value[] => {
     const found = reader.views(concept, quarter);
     // Cash paid. Below zero is a payment only where the company writes its payments that way.
@@ -320,7 +327,7 @@ function readerOf(
       };
       const name = concept.slice(concept.indexOf(":") + 1);
       if (spec.fits && !spec.fits(view.value, name, beside)) return [];
-      const less = spec.less?.(view.value, name, beside) ?? 0;
+      const less = takesOff(concept, name) ? (spec.less?.(view.value, name, beside) ?? 0) : 0;
       if (less) return [{ ...view, value: view.value - less }];
       if (!spec.positive || view.value >= 0) return [view];
       return writesBelowZero ? [{ ...view, value: -view.value }] : [];

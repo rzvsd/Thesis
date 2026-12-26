@@ -58,7 +58,7 @@ Deno.test("earnings per share of what the company goes on with count only when n
       NetIncomeLoss: usd({ ...Y25, ...R25, val: 30 }),
       IncomeLossFromDiscontinuedOperationsNetOfTax: usd({ ...Y25, ...R25, val: sold }),
       IncomeLossFromContinuingOperationsPerDilutedShare: {
-        units: { "USD/shares": [{ ...Y25, ...R25, val: 3 }] },
+        units: { "USD/shares": [{ ...Y25, ...R25, val: (30 - sold) / 10 }] },
       },
       WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [{ ...Y25, ...R25, val: 10 }] } },
     }))!.years[0].eps_diluted;

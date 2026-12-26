@@ -137,6 +137,40 @@ test("quarters: two recounts in a row are not taken for one (DuPont, 2025)", () 
   assert.deepEqual(cash(), [564 * M, 87 * M]);
 });
 
+test("quarters: a name that changed with the year is one figure (Freeport, 2026)", () => {
+  const facts = sampleFacts(8);
+  const cash = () => quartersOf(facts).quarters.map((quarter) => quarter.operating_cash_flow);
+  const before = cash();
+  const units = facts.facts["us-gaap"]![CASH]!.units;
+  const older = new Set([0, 1, 2, 3].map(accession));
+  facts.facts["us-gaap"]![`${CASH}ContinuingOperations`] = { units: { USD: units.USD!.filter((fact) => older.has(fact.accn)) } };
+  units.USD = units.USD!.filter((fact) => !older.has(fact.accn));
+  assert.deepEqual(cash(), before);
+  // The new reports count something else than the old name.
+  for (const fact of facts.facts["us-gaap"]![`${CASH}ContinuingOperations`]!.units.USD!) fact.val *= 2;
+  assert.deepEqual(cash().slice(-4), before.slice(-4));
+  assert.ok(!cash().includes(before[0]! * 2));
+});
+
+test("quarters: the part of others is taken off all of the profit, unless the year shows that it is already", () => {
+  const profits = (perShare: number) => {
+    const facts = sampleFacts(8);
+    const all = facts.facts["us-gaap"]!;
+    all.ProfitLoss = all.NetIncomeLoss!;
+    delete all.NetIncomeLoss;
+    const part = all.ProfitLoss.units.USD!.map((fact) => ({ ...fact, val: fact.val / 10 }));
+    all.NetIncomeLossAttributableToNoncontrollingInterest = { units: { USD: part } };
+    const years = all.ProfitLoss.units.USD!.filter((fact) => fact.start!.endsWith("-01-01") && fact.end.endsWith("-12-31"));
+    const aYear = (value: (profit: number) => number) => years.map((fact) => ({ ...fact, val: value(fact.val) }));
+    all.EarningsPerShareDiluted = { units: { "USD/shares": aYear((profit) => (profit * perShare) / (100 * M)) } };
+    all.WeightedAverageNumberOfDilutedSharesOutstanding = { units: { shares: aYear(() => 100 * M) } };
+    return quartersOf(facts).quarters.map((quarter) => quarter.net_income);
+  };
+  const all = quartersOf(sampleFacts(8)).quarters.map((quarter) => quarter.net_income!);
+  assert.deepEqual(profits(0.9), all.map((profit) => profit * 0.9));
+  assert.deepEqual(profits(1), all);
+});
+
 test("quarters: a recount that hardly touches one quarter is still seen (CVS, 2023)", () => {
   const facts = sampleFacts(8);
   change(facts, "NetIncomeLoss", 6, "2024-01-01", "2024-09-30", 400);

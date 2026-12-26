@@ -106,6 +106,7 @@ function aboveBankSales(value: number, name: string, beside: Beside): number {
   return Math.abs(above) > value * 0.0005 && Math.abs(rest) < Math.abs(above) * 0.1 ? above : 0;
 }
 
+const OTHERS_PROFIT = "NetIncomeLossAttributableToNoncontrollingInterest";
 const COMMON_PROFIT = "NetIncomeLossAvailableToCommonStockholdersBasic";
 /** Some companies name only the profit with the part of other owners in it (Tenet: 2,367 where 1,407 is its own), and
  *  their own profit under the name for common shares. That name also takes off preferred dividends, so it counts only
@@ -116,16 +117,34 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
   // Booking gives its net income only under this name: the profit before tax less the tax is all of it.
   const taxed = (beside(PRETAX) ?? NaN) - (beside("IncomeTaxExpenseBenefit") ?? NaN);
   if (all === undefined && near(taxed, value)) return true;
-  const others = beside("NetIncomeLossAttributableToNoncontrollingInterest") ??
+  const others = beside(OTHERS_PROFIT) ??
     beside("NetIncomeLossAttributableToRedeemableNoncontrollingInterest");
   return all !== undefined && others !== undefined && near(all - others, value);
 }
 
+/** PNC names only all of the profit and the part of the others in it. Mastercard gives a part too, but its profit under
+ *  the same name is already without it. The profit per share times the shares tells: it lies closer to the company's
+ *  own part, or below both where preferred dividends are paid. */
+function partOfOthers(all: number, beside: Beside): number {
+  const others = beside(OTHERS_PROFIT) ?? 0;
+  const shares = sharesOf(beside) ?? NaN;
+  const earned = (beside("EarningsPerShareDiluted") ?? NaN) * shares;
+  const own = all - others;
+  if (Number.isNaN(earned)) return others;
+  // Half a cent per share either way.
+  const isSmall = Math.abs(others) <= shares * 0.01;
+  const isOwn = isSmall
+    ? earned < Math.min(own, all) - shares * 0.01
+    : Math.abs(own - earned) < Math.abs(all - earned);
+  return isOwn ? others : 0;
+}
+
+const PER_UNIT = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted";
 /** Airbnb and General Dynamics give their profit per share only under the name for what the company goes on with, and
  *  others under one for all their shares. That is the figure when it is the same report's profit divided by its shares,
  *  not when a part was sold off (Carrier, 2024) or the amount is in pence (NatWest, 2015). */
 export function isWholePerShare(value: number, name: string, beside: Beside): boolean {
-  if (name === "EarningsPerShareDiluted") return true;
+  if (name === "EarningsPerShareDiluted" || name === PER_UNIT) return true;
   return isProfitByShares(value, beside("NetIncomeLoss") ?? beside("ProfitLoss"), sharesOf(beside));
 }
 
@@ -285,6 +304,7 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     unit: "money",
     concepts: [g("NetIncomeLoss"), g(COMMON_PROFIT), g("ProfitLoss")],
     fits: isOwnProfit,
+    less: (value, name, beside) => (name === "ProfitLoss" ? partOfOthers(value, beside) : 0),
   },
   {
     field: "eps_diluted",
@@ -294,6 +314,8 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
       g("EarningsPerShareDiluted"),
       g("EarningsPerShareBasicAndDiluted"),
       g("IncomeLossFromContinuingOperationsPerDilutedShare"),
+      // The profit per unit of a partnership (Energy Transfer).
+      g(PER_UNIT),
     ],
     fits: isWholePerShare,
   },
