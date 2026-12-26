@@ -81,6 +81,9 @@ class ResearchHistoryModelTest {
         assertEquals(listOf("r1", "p1", "r3", "r4", "r2"), recentRows(history, null, periods).map { it.reportId })
         // Continue reading holds r1: only that Deep Dive leaves the list.
         assertEquals(listOf("p1", "r3", "r4", "r2"), recentRows(history, "r1", periods).map { it.reportId })
+        // Also when the list holds another copy of that filing, kept for its note.
+        val copy = history.map { if (it.reportId == "r1") it.copy(reportId = "r1n") else it }
+        assertEquals(listOf("p1", "r3", "r4", "r2"), recentRows(copy, "r1", periods + ("r1n" to "2026-FY"), all = history + copy).map { it.reportId })
     }
 
     @Test

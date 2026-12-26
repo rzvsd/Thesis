@@ -179,8 +179,8 @@ fun ResearchScreen(
     val dives = remember(history, filingPeriods, notedReportIds, openedAtMs, continueReading) {
         historyRows(history, filingPeriods, notedReportIds, openedAt)
     }
-    val recent = remember(dives, continueItem?.reportId, filingPeriods, openedAtMs, continueReading) {
-        recentRows(dives, continueItem?.reportId, filingPeriods, filingOpenedAt(history, filingPeriods, openedAt))
+    val recent = remember(dives, history, continueItem?.reportId, filingPeriods, openedAtMs, continueReading) {
+        recentRows(dives, continueItem?.reportId, filingPeriods, filingOpenedAt(history, filingPeriods, openedAt), all = history)
     }
     val picks = remember(symbol, suggestions, watchlist, companyNames) {
         tickerSuggestions(symbol, suggestions, watchlist, companyNames)
@@ -380,11 +380,13 @@ internal fun recentRows(
     continueId: String?,
     periods: Map<String, String> = emptyMap(),
     openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
+    /** Where [continueId] is looked up: [history] may hold another copy of the same filing in its place. */
+    all: List<ReportHistoryItem> = history,
 ): List<ReportHistoryItem> {
     // Two of one company whose period is not known yet look the same, so they count as one (phone re-test R-3).
     fun key(item: ReportHistoryItem) =
         Triple(item.type.lowercase(), item.ticker?.let(::tickerKey)?.ifEmpty { null } ?: item.reportId, filingKeyOf(periods[item.reportId]))
-    val continueKey = history.firstOrNull { it.reportId == continueId }?.let(::key)
+    val continueKey = all.firstOrNull { it.reportId == continueId }?.let(::key)
     return history.filter { it.reportId != continueId && (continueKey == null || key(it) != continueKey) }
         .sortedWith(compareByDescending<ReportHistoryItem> { openedAt(it) ?: Instant.MIN }.thenByDescending { it.createdAt })
         .distinctBy(::key)
