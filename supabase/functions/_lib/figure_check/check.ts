@@ -289,7 +289,7 @@ function answerFor(pack: CheckablePack, asked: Asked, reports: Report[]): Answer
     const answer = same(readings);
     if (answer) return { ...answer, status: "worked_out" };
   }
-  const printed = newest?.[0] ?? (isOneCount ? parts[0]?.[0] : undefined);
+  const printed = newest?.[0] ?? (isOneCount && !isBound ? parts[0]?.[0] : undefined);
   const isWrong = !!printed &&
     (printed.sure || (printed.atLeast === true && ours < printed.value - printed.digit));
   return isWrong ? { status: "different", printed } : { status: "not_found" };

@@ -340,13 +340,17 @@ function lineFor(rows: Row[], at: number, rule: Rule): { row: Row; sure: boolean
   return null;
 }
 
-// What the report prints for the figure. More than one reading: the words leave open which of them is meant.
-// Does this report print an amount of the whole company for the period, under whatever words?
+// Does this report print the figure's statement for the period, under whatever words? A column with a few amounts is not
+// it: beside its months, a quarterly report can have only the cash of the last year's end.
 export function hasPeriod(pages: Pages, figure: string, period: Period): boolean {
   const page = pages[RULES[figure]?.on ?? "income"];
-  return !!page && columnFor(page, period) >= 0;
+  if (!page) return false;
+  const at = columnFor(page, period);
+  const filled = page.columns.map((_, k) => page.rows.filter((row) => row.values[k] !== null).length);
+  return at >= 0 && filled[at]! * 2 >= Math.max(...filled);
 }
 
+// What the report prints for the figure. More than one reading: the words leave open which of them is meant.
 export function findFigure(pages: Pages, figure: string, period: Period): Found[] {
   if (figure === "net_income") return findProfit(pages, period);
   if (figure === "equity") return findEquity(pages, period);

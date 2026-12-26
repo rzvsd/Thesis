@@ -282,6 +282,34 @@ Deno.test("check: nine months counted anew since are not taken from the year (Du
   ]);
 });
 
+Deno.test("check: a cash page with a few amounts for the quarter alone (Union Pacific, Amphenol)", async () => {
+  const check = async (words: string, ...quarter: string[]) => {
+    const yearly = filing("1", "0000000001-26-000010", [{
+      name: "Consolidated Statements of Cash Flows",
+      html: pageHtml(
+        TITLE,
+        "2025-12-31/12 2024-12-31/12 2025-12-31/3",
+        [
+          "Net income | 100 | 90",
+          `${words} | 200 | 180`,
+          "Capital expenditures | (60) | (50)",
+          "Shares bought | (9) | (8)",
+        ]
+          .map((line, k) => `${line} | ${quarter[k] ?? ""}`).join("\n"),
+      ),
+    }]);
+    const asked = pack();
+    asked.latest_filing!.period_label = "2025-Q4";
+    const result = await checkPack(asked, { read: reading({ ...NINE_MONTHS, ...yearly }) });
+    return statusOf(result, "2025-Q4", "operating_cash_flow");
+  };
+  const words = "Net cash provided by operating activities";
+  // The quarter's column holds the profit only: the quarter is the year minus nine months.
+  assertEquals(await check(words, "26"), "worked_out");
+  // It is a full column, under words that say nothing: not confirmed by the sum of other reports, and not wrong either.
+  assertEquals(await check(words, "26", "", "(15)", "(2)"), "not_found");
+});
+
 Deno.test("check: per-share values after a split, on the basis of the report they are from", async () => {
   const split = pack({ y2025: { eps_diluted: 0.1 }, y2024: { eps_diluted: 0.09 } });
   (split.annual[1] as { as_reported?: object }).as_reported = { eps_diluted: 1 };
