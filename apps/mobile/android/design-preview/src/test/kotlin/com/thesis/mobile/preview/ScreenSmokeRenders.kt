@@ -65,7 +65,7 @@ class ScreenSmokeRenders {
     fun research() {
         renderScreen("smoke-research") {
             ResearchScreen(
-                ticker = "", recentHistory = emptyList(), onTickerChange = {}, onRunReport = {}, onOpenReport = {},
+                ticker = "", history = emptyList(), onTickerChange = {}, onRunReport = {}, onOpenReport = {},
                 onOpenPulse = {}, padding = PaddingValues(),
             )
         }

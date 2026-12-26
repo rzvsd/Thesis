@@ -56,11 +56,34 @@ class ResearchHistoryModelTest {
     }
 
     @Test
-    fun openedThisWeekCountsReportsNotPulseBriefs() {
-        // r1, r3 and p1 are within the week; p1 is a Pulse brief.
-        assertEquals(2, openedSince(history, now.minusDays(7).toInstant()))
-        assertEquals("You opened 2 Deep Dives this week", ResearchCopy.recentHeadline(2, "AAPL", "3 h ago"))
-        assertNull(ResearchCopy.recentHeadline(0, null, null))
+    fun theDeepDiveOnTheNewestPeriodIsOpenedNotTheOneMadeLast() {
+        // The person got Q3 2026 first and the older year 2025 after it.
+        val made = listOf(dd("q3", "AAPL", "2026-11-01T06:00:00Z"), dd("fy25", "AAPL", "2026-11-20T06:00:00Z"))
+        val of = mapOf("q3" to "2026-Q3", "fy25" to "2025-FY")
+        assertEquals("q3", storedReportFor("AAPL", made, of)?.reportId)
+        assertEquals("the full year says more than its last quarter", "fy", storedReportFor("AAPL", listOf(dd("fy", "AAPL", "2026-01-01T06:00:00Z"), dd("q4", "AAPL", "2026-02-01T06:00:00Z")), mapOf("fy" to "2025-FY", "q4" to "2025-Q4"))?.reportId)
+    }
+
+    @Test
+    fun deepDivesFilterByYearAndQuarter() {
+        assertEquals(listOf(2026, 2025), historyYears(history, periods))
+        assertEquals(listOf(YearPart(null), YearPart(3)), historyParts(history, periods))
+        fun ids(year: Int?, part: YearPart?) = ofPeriod(history, periods, year, part).map { it.reportId }
+        assertEquals("no choice hides nothing", history.map { it.reportId }, ids(null, null))
+        assertEquals(listOf("r1", "r3", "r4"), ids(2026, null))
+        assertEquals(listOf("r1", "r2", "r3"), ids(null, YearPart(null)))
+        assertEquals(listOf("r4"), ids(2026, YearPart(3)))
+        assertEquals(emptyList<String>(), ids(2025, YearPart(3)))
+    }
+
+    @Test
+    fun yourDeepDivesListsEveryPeriodOfACompany() {
+        assertEquals(listOf("r1", "p1", "r3", "r4", "r2"), recentRows(history, null, periods).map { it.reportId })
+        // Continue reading holds r1: only that Deep Dive leaves the list.
+        assertEquals(listOf("p1", "r3", "r4", "r2"), recentRows(history, "r1", periods).map { it.reportId })
+        // Also when the list holds another copy of that filing, kept for its note.
+        val copy = history.map { if (it.reportId == "r1") it.copy(reportId = "r1n") else it }
+        assertEquals(listOf("p1", "r3", "r4", "r2"), recentRows(copy, "r1", periods + ("r1n" to "2026-FY"), all = history + copy).map { it.reportId })
     }
 
     @Test
@@ -207,10 +230,9 @@ class ResearchHistoryModelTest {
         val viewed = LastViewedReport("r1", "AAPL", "DEEP_DIVE", null, now.minusMinutes(13).toInstant().toEpochMilli())
         assertEquals("13 min ago", fmt.relative(openedAtOf(r1, opens, viewed)!!))
         assertEquals("2 min ago", fmt.relative(openedAtOf(r3, opens, viewed)!!))
-        // Rows and the headline follow the opens: r3, just opened, comes first.
+        // Rows follow the opens: r3, just opened, comes first.
         val openedAt = { item: ReportHistoryItem -> openedAtOf(item, opens, null) }
-        assertEquals(listOf("r3", "r1", "p1"), recentRows(history, null, openedAt).map { it.reportId })
-        assertEquals(2, openedSince(history, now.minusDays(7).toInstant(), openedAt))
+        assertEquals(listOf("r3", "r1", "p1"), recentRows(history, null, openedAt = openedAt).map { it.reportId })
     }
 
     @Test

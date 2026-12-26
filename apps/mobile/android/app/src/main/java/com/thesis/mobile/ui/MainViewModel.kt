@@ -43,6 +43,7 @@ import com.thesis.mobile.model.NotificationPreferenceView
 import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.RecoveryCode
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.ResearchSettings
@@ -78,6 +79,7 @@ import com.thesis.mobile.ui.navigation.RouteAction
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
+import com.thesis.mobile.ui.screens.deepDivesToFollow
 import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
@@ -173,13 +175,16 @@ class MainViewModel(
     private var inboxInFlight = 0
     private var historyInFlight = 0
     private var reportOpenGeneration = 0
-    /** The reports the person opened that have not loaded yet, by id: loading one again is still that open. */
-    private val openedByPerson = mutableMapOf<String, PersonOpen>()
-
-    /** When the person tapped it, and whether its company was known then (else it is once the report is here). */
-    private class PersonOpen(val atMs: Long, val companyKnown: Boolean)
+    /** When the person opened the reports that have not loaded yet, by id: loading one again is still that open. */
+    private val openedByPerson = mutableMapOf<String, Long>()
+    /** Companies the app already tried to put on Companies because of their Deep Dive ([followDeepDives]), by `tickerKey`. */
+    private val deepDiveFollowTried = mutableSetOf<String>()
+    private var deepDiveFollowJob: Job? = null
     private var searchJob: Job? = null
     private var summaryRefetchJob: Job? = null
+    /** Reads the notes on Deep Dives this phone has not read ([syncReportNotes]), and the ones already asked for. */
+    private var reportNotesJob: Job? = null
+    private val reportNotesAsked = mutableSetOf<String>()
 
     /** Report ids whose summary read failed this session; not fetched again on every history refresh. */
     private val summaryRefetchFailed = mutableSetOf<String>()
@@ -1168,7 +1173,6 @@ class MainViewModel(
 
         // The entry that shows this build's progress and failure is DeepDiveRunning(buildTicker) (ShellDestinations).
         val buildTicker = ticker.trim().uppercase()
-        backInResearch(buildTicker)
         // Marked running before the request goes out, so a second tap in the same frame finds the build running.
         activeDeepDiveJobId = null
         publish(
@@ -1210,6 +1214,9 @@ class MainViewModel(
             createdJobId = job.jobId
             activeDeepDiveJobId = job.jobId
             publish(state.copy(jobStatus = job.status))
+            // A company with a Deep Dive is on Companies, also one removed there before: the person asked for it again.
+            onSetResearch(state.researchSettings.with(buildTicker))
+            followQuietly(listOf(buildTicker))
             trackEvent(
                 "deep_dive_requested",
                 mapOf(
@@ -1566,10 +1573,12 @@ class MainViewModel(
         }) {
             val reports = client.listReports(state.apiBaseUrl, requireTokens().accessToken)
             publish(state.copy(reportHistory = reports, reportHistoryLoaded = true, historyLoadError = null))
+            followDeepDives()
             refreshHeldNameDetail()
             loadReportSummaries()
             syncCompanyNotes()
             allNotes()
+            if (reportNotesJob?.isActive != true) reportNotesJob = viewModelScope.launch { syncReportNotes(reports) }
         }
     }
 
@@ -1609,17 +1618,13 @@ class MainViewModel(
     }
 
     /**
-     * [byPerson]: the person opened it, which makes it recent and brings a removed company back to Research (D14). Both
-     * count from the tap, so what they remove or clear while it loads stays so. False when the app loads the page on
+     * [byPerson]: the person opened it, which makes it recent from the tap on. False when the app loads the page on
      * screen again by itself, such as after a restart: that counts only for an open that has not loaded yet.
+     * Reading a Deep Dive never puts a company the person removed back on Companies (D20).
      */
     fun openHistoryReport(reportId: String, byPerson: Boolean = true) {
         val generation = ++reportOpenGeneration
-        if (byPerson) {
-            val ticker = reportTicker(reportId, null)
-            openedByPerson[reportId] = PersonOpen(System.currentTimeMillis(), companyKnown = ticker != null)
-            backInResearch(ticker)
-        }
+        if (byPerson) openedByPerson[reportId] = System.currentTimeMillis()
         viewModelScope.launch {
             publish(state.copy(isOpeningReport = true, message = null, deepDiveError = null))
             val error = runAuthorizedWithRefresh {
@@ -1649,16 +1654,14 @@ class MainViewModel(
                     )
                 )
                 val tickerSafe = report.ticker ?: "unknown"
-                openedByPerson.remove(reportId)?.let { open ->
-                    sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE", atMs = open.atMs)
+                openedByPerson.remove(reportId)?.let { openedAt ->
+                    sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE", atMs = openedAt)
                     publish(
                         state.copy(
                             lastViewedReport = sessionStore.getLastViewedReport(),
-                            reportOpenedAtMs = sessionStore.markReportOpened(report.reportId, open.atMs)
+                            reportOpenedAtMs = sessionStore.markReportOpened(report.reportId, openedAt)
                         )
                     )
-                    // Opened from a notification before the list of Deep Dives came: only now is its company known.
-                    if (!open.companyKnown) backInResearch(report.ticker)
                 }
                 refreshConvictionForReport(report)
                 trackEvent(
@@ -1699,10 +1702,9 @@ class MainViewModel(
                             deepDiveError = null
                         )
                     )
-                    openedByPerson.remove(reportId)?.let { open ->
+                    openedByPerson.remove(reportId)?.let { openedAt ->
                         // Read offline is still an open (Research's "You read ... ago", D-09).
-                        publish(state.copy(reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId, open.atMs)))
-                        if (!open.companyKnown) backInResearch(cached.ticker)
+                        publish(state.copy(reportOpenedAtMs = sessionStore.markReportOpened(cached.reportId, openedAt)))
                     }
                     trackEvent(
                         "cache_hit",
@@ -2268,6 +2270,7 @@ class MainViewModel(
         }) {
             val items = client.getWatchlist(state.apiBaseUrl, requireTokens().accessToken)
             publish(state.copy(watchlist = items, watchlistLoaded = true, watchlistLoadError = null))
+            followDeepDives()
             if (thenSnapshots) refreshMonitorSnapshots()
         }
     }
@@ -2337,8 +2340,17 @@ class MainViewModel(
             )
             return
         }
+        // Known from the start, so a list that arrives meanwhile does not put its Deep Dive's company back.
+        onSetResearch(state.researchSettings.removing(normalized))
         // Names hid the row while its Undo snackbar showed: a refused remove brings it back.
-        withAuthorizedCall(onError = { publish(state.copy(watchlistRemoveFailure = removeFailureFor(normalized))) }) {
+        withAuthorizedCall(onError = {
+            publish(
+                state.copy(
+                    watchlistRemoveFailure = removeFailureFor(normalized),
+                    researchSettings = stored(state.researchSettings.with(normalized))
+                )
+            )
+        }) {
             val items = client.removeWatchlistTicker(
                 state.apiBaseUrl,
                 requireTokens().accessToken,
@@ -2348,8 +2360,11 @@ class MainViewModel(
             publish(
                 state.copy(
                     watchlist = items,
-                    message = if (announce) NamesCopy.removed(normalized) else state.message,
-                    researchSettings = stored(state.researchSettings.without(normalized))
+                    // The tools forget it too, unless the person asked for it again while the call ran.
+                    researchSettings = state.researchSettings.let {
+                        if (normalized in it.removed) stored(it.without(normalized)) else it
+                    },
+                    message = if (announce) NamesCopy.removed(normalized) else state.message
                 )
             )
             trackEvent(
@@ -2358,6 +2373,48 @@ class MainViewModel(
             )
             refreshMonitorSnapshots()
             refreshToday()
+        }
+    }
+
+    /**
+     * Puts every company with a Deep Dive on Companies (D20), except the ones the person removed. Runs once both lists
+     * are here; a company the server refused is not tried again until the app starts anew.
+     */
+    private fun followDeepDives() {
+        if (!state.watchlistLoaded || !state.reportHistoryLoaded) return
+        followQuietly(
+            deepDivesToFollow(state.reportHistory, state.watchlist, state.researchSettings.removed)
+                .filter { tickerKey(it) !in deepDiveFollowTried }
+        )
+    }
+
+    /** Follows [tickers] one after another without a message; what the person removes meanwhile stays removed. */
+    private fun followQuietly(tickers: List<String>) {
+        if (!state.watchlistFeatureEnabled || tickers.isEmpty()) return
+        val before = deepDiveFollowJob
+        deepDiveFollowTried += tickers.map(::tickerKey)
+        deepDiveFollowJob = viewModelScope.launch {
+            before?.join()
+            var added = false
+            for (ticker in tickers) {
+                val key = tickerKey(ticker)
+                if (key !in deepDiveFollowTried) return@launch
+                val unwanted = state.researchSettings.removed.any { tickerKey(it) == key } || followWanted.keys.any { tickerKey(it) == key }
+                if (unwanted || state.watchlist.any { tickerKey(it) == key }) continue
+                val error = runAuthorizedWithRefresh {
+                    val items = client.addWatchlistTicker(state.apiBaseUrl, requireTokens().accessToken, ticker)
+                    // Removed while the call ran: the remove's own answer is the newer one.
+                    if (state.researchSettings.removed.none { tickerKey(it) == key }) publish(state.copy(watchlist = items))
+                    added = true
+                }
+                // The next refresh tries again, except a company the server refuses (unknown, or the list is full).
+                val refused = error is ProductApiException && error.code in 400..499 && error.code != 401 && error.code != 429
+                if (error != null && !refused) deepDiveFollowTried -= key
+            }
+            if (added) {
+                refreshMonitorSnapshots()
+                refreshToday()
+            }
         }
     }
 
@@ -2722,6 +2779,9 @@ class MainViewModel(
         summaryRefetchJob?.cancelAndJoin()
         summaryRefetchJob = null
         summaryRefetchFailed.clear()
+        reportNotesJob?.cancelAndJoin()
+        reportNotesJob = null
+        reportNotesAsked.clear()
         checks.clear()
         cacheStore.clearAll()
         todayJob?.cancel()
@@ -2731,6 +2791,8 @@ class MainViewModel(
         sessionStore.clearLastViewedReport()
         sessionStore.clearReportOpens()
         openedByPerson.clear()
+        // Also ends a run of [followQuietly] that is still going: it was for the data that is gone.
+        deepDiveFollowTried.clear()
         sessionStore.clearResearchSettings()
         sessionStore.clearTokens()
         deepDivePoll?.cancel()
@@ -3356,9 +3418,6 @@ class MainViewModel(
         publish(state.copy(researchSettings = stored(value)))
     }
 
-    /** The person used [ticker] again: Research shows it, also after they removed it (D14). */
-    private fun backInResearch(ticker: String?) = onSetResearch(state.researchSettings.with(ticker))
-
     /** [value], saved on the phone when it differs from what is there; the caller publishes it. */
     private fun stored(value: ResearchSettings): ResearchSettings =
         value.also { if (it != state.researchSettings) sessionStore.saveResearchSettings(it) }
@@ -3516,6 +3575,32 @@ class MainViewModel(
         runCatchingNonCancellation {
             cacheStore.replaceCompanyNotes(client.getCompanyNotes(state.apiBaseUrl, requireTokens().accessToken))
         }
+    }
+
+    /**
+     * The notes on the Deep Dives in [reports] this phone has not read yet: a new phone starts without any, and a note
+     * that names another company must show there without its own page being opened first.
+     */
+    private suspend fun syncReportNotes(reports: List<ReportHistoryItem>) {
+        var found = false
+        for (item in reports) {
+            val ticker = item.ticker?.trim()?.uppercase()?.ifBlank { null } ?: continue
+            if (item.type != "deep_dive" || item.reportId in reportNotesAsked) continue
+            if (cacheStore.getCachedReportNote(item.reportId) != null) continue
+            // No sign-in handling here: clearing the session waits for this job, so it must not run inside it.
+            val answer = runCatchingNonCancellation {
+                client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
+            }
+            val failure = answer.exceptionOrNull()
+            // A Deep Dive without a note is asked about once; after any other failure the next refresh asks again.
+            if (failure == null || (failure as? ProductApiException)?.code == 404) reportNotesAsked += item.reportId
+            val note = answer.getOrNull() ?: continue
+            // Written and saved while the call ran: that one is newer.
+            if (cacheStore.getCachedReportNote(item.reportId) != null) continue
+            cacheStore.cacheReportNote(item.reportId, note, ticker = ticker)
+            found = found || note.content.isNotBlank()
+        }
+        if (found) allNotes()
     }
 
     override fun onResumeLastViewed(report: LastViewedReport) {

@@ -338,6 +338,8 @@ words").
 
 ## D14 A removed company also leaves Research (owner, 2026-12-26)
 
+**Replaced by D20, except the chart in Compare:** Research shows every Deep Dive again, and "Clear" is gone.
+
 **Pick: a company the person removes from Companies is no longer listed in Research, and nothing of it is deleted.**
 Before, someone who removed every company to clean up still saw them there.
 
@@ -484,3 +486,22 @@ like this" on the mock-up of the price chart. Files of the US government are fre
   - A new Deep Dive keeps the prices of the day it is made (`month_prices`, chapter 08). The sentence that compares price
     and value in chapter 01 stays off until a lawyer has looked.
   - Off-switch: `SEC_PRICES=off`. Prices of IEX and Massive stay apart from these.
+
+## D20 Deep Dives always stay, Companies fills itself, one note for several companies (owner, 2026-12-26)
+
+**Pick: a Deep Dive can never leave Research, and it puts its company on Companies.** Razvan's words: "the deep dives cant
+never be removed bc people paid for them always will be there". This replaces D14 for Research.
+
+- **Companies** = every company with a Deep Dive plus every company the person follows. One without a Deep Dive carries
+  the label "Get a Deep Dive". Any company can be removed: its alerts stop, its Deep Dives and notes stay.
+- **A removed company does not come back by itself.** Asking for it by name in Research, or getting a new Deep Dive on it,
+  puts it back. Only reading an old Deep Dive does not. The list of removed companies is on the phone
+  (`ResearchSettings.removed`), so after a reinstall a removed company with a Deep Dive comes back once.
+- **It is the same list as before** (`/watchlist`, at most 50 companies), so what the app adds also gets alerts. When the
+  list is full, nothing is added and the Deep Dive is in Research as always.
+- **Research** shows the last five under "Your Deep Dives" and has no "Clear". All Deep Dives has a search field and
+  filters for year and for full year or quarter (`ui/screens/HistoryScreen.kt`).
+- **One note, several companies** (his pick on a card). A note names another company as `$TSLA` in its own text
+  (`model/NoteLinks.kt`): "Add a company to this note" writes it, typing it works too. The note then shows on that
+  company's page and under it in Notes; tapping a company in the note opens it. There is no second store and no server
+  change, so a link travels with the note to a new phone and into the export.
