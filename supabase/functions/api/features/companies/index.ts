@@ -1,5 +1,6 @@
 // Feature "companies": what the free app shows for any US company without a Deep Dive (DECISIONS D8).
-// Key numbers and filings come straight from the SEC (_lib/sec), the note is the user's own.
+// Key numbers and filings come straight from the SEC (_lib/sec), the note and the checks (checks.ts) are the user's own.
+import { pgCheckStore } from "../../../_lib/checks/store_pg.ts";
 import { env } from "../../../_shared/env.ts";
 import { apiError, json } from "../../../_shared/http.ts";
 import { PostgresEvaluatorStore } from "../../../_lib/evaluators/store_pg.ts";
@@ -17,12 +18,13 @@ import {
   listCompanyNotes,
   saveCompanyNote,
 } from "../../../_lib/store/company_notes.ts";
+import { getNotificationPreferences } from "../../../_lib/store/profile.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
-import { generalLimit, type Limiter, readJsonBody, validationFailed } from "../user/http.ts";
+import { generalLimit, readJsonBody, validationFailed } from "../user/http.ts";
+import { type ChecksDeps, checksRoutes } from "./checks.ts";
 
-export interface CompaniesDeps {
-  limit: Limiter;
+export interface CompaniesDeps extends ChecksDeps {
   company: (ticker: string) => Promise<CompanyResult>;
   isSupported(ticker: string): Promise<boolean>;
   notes: {
@@ -47,12 +49,19 @@ function pgDeps(): CompaniesDeps {
   const sweepDeps = (): SweepDeps => ({
     ...sec,
     follows: pgFollowStore,
+    checks: pgCheckStore,
     alerts: makeDeps(new PostgresEvaluatorStore(db)),
     pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
   return {
     limit: generalLimit,
     company: (ticker) => readCompany(sec, ticker, refreshMs(), { withHistory: true }),
+    companyForChecks: (ticker) => readCompany(sec, ticker, refreshMs(), { withChecks: true }),
+    checks: pgCheckStore,
+    alertsOn: async (userId) => {
+      const saved = await getNotificationPreferences(userId);
+      return saved.find((p) => p.type === "filing_change")?.enabled ?? true;
+    },
     isSupported: isSupportedTicker,
     notes: {
       list: listCompanyNotes,
@@ -138,6 +147,7 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     { method: "GET", path: "/v1/companies/:ticker", auth: "user", handler: company },
     { method: "GET", path: "/v1/companies/:ticker/note", auth: "user", handler: getNote },
     { method: "PUT", path: "/v1/companies/:ticker/note", auth: "user", handler: putNote },
+    ...checksRoutes(deps),
     { method: "GET", path: "/v1/notes", auth: "user", handler: listNotes },
     {
       method: "POST",

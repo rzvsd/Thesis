@@ -1,3 +1,4 @@
+import { check, memoryChecks } from "../checks/testing.ts";
 import { assertNewWords } from "../testing/old_words.ts";
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
@@ -225,6 +226,25 @@ Deno.test("company: a copy from before the history is read again at once, only f
   assertEquals(t.calls, []);
 });
 
+Deno.test("company: a copy from before the check figures is read again at once, only for who asks for them", async () => {
+  const t = setup();
+  await readCompany(t.deps, "AAPL", 6 * HOUR);
+  const { checks, ...old } = t.rows.get("AAPL")!;
+  assertEquals([checks?.period_end, checks?.metrics.length], ["2026-09-26", 6]);
+  t.rows.set("AAPL", old);
+  t.advance(HOUR);
+  t.calls.length = 0;
+  await readCompany(t.deps, "AAPL", 6 * HOUR, { withHistory: true });
+  assertEquals(t.calls, []);
+  await readCompany(t.deps, "AAPL", 6 * HOUR, { withChecks: true });
+  const row = t.rows.get("AAPL")!;
+  assertEquals([t.calls, row.checks], [["submissions", "facts"], checks]);
+  // Kept inside the key numbers and never sent with them. "None" is remembered too.
+  const kept = numbersFromJson(JSON.parse(numbersToJson(row)!));
+  assertEquals([kept.checks, "checks" in kept.keyNumbers!], [checks, false]);
+  assertEquals(numbersFromJson(JSON.parse(numbersToJson({ ...row, checks: null })!)).checks, null);
+});
+
 Deno.test("company: a corrected report is listed, read for its numbers, and not alerted", async () => {
   const t = setup();
   await readCompany(t.deps, "AAPL", HOUR);
@@ -337,13 +357,15 @@ function sweepSetup() {
         { userId: "off", since: "2026-12-01T00:00:00.000Z" },
       ]),
   };
+  const checks = memoryChecks(() => t.deps.now().toISOString().slice(0, 10));
   const deps = {
     ...t.deps,
     follows,
+    checks: checks.store,
     alerts: makeDeps(store, { push, now: t.deps.now }),
     pause: () => Promise.resolve(),
   };
-  return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows, checked };
+  return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows, checked, checks };
 }
 
 Deno.test("sweep: followers hear of a new filing once; not those who followed later or turned it off", async () => {
@@ -387,4 +409,25 @@ Deno.test("sweep: reads the numbers of a few companies a call and leaves the res
   assertEquals([first.companies, first.more], [8, true]);
   const second = await t.sweep();
   assertEquals([second.companies, second.more, t.checked], [4, false, all]);
+});
+
+Deno.test("sweep: a person with checks hears of new results when the numbers are there, without following", async () => {
+  const t = sweepSetup();
+  t.follows.followers = () => Promise.resolve([]);
+  const file = (sales: number[]) => factsFile({ Revenues: reportsOf(calendarQuarters(2025, sales)) });
+  t.state.facts = file([10, 10, 10, 10, 11, 11]);
+  await t.checks.store.save("early", "AAPL", [check("sales_growth", "above", 5)], "2026-06-30");
+  assertEquals((await t.sweep()).alerts, 0);
+
+  // The report is out, but the numbers file does not have it yet.
+  t.advance(3 * HOUR);
+  t.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-12-22T14:00:00.000Z"]]);
+  assertEquals((await t.sweep()).alerts, 0);
+  t.state.facts = file([10, 10, 10, 10, 11, 11, 10.2]);
+  t.advance(24 * HOUR);
+  assertEquals((await t.sweep()).alerts, 1);
+  t.advance(24 * HOUR);
+  assertEquals((await t.sweep()).alerts, 0);
+  assertEquals(t.pushed, ["early: AAPL: your check does not hold"]);
+  assertEquals(t.store.alerts[0].body, "Sales growth was 2%, below your 5%.");
 });

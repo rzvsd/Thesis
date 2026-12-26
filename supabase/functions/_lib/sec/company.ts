@@ -1,6 +1,7 @@
 // Reads a company from the SEC and keeps the shared copy fresh. Filings are read again after `maxAgeMs`; the numbers
 // (a large file) only when a new or corrected annual or quarterly report is out, or once more when the copy is from
-// before the sales by quarter, the stress figures or the history were kept.
+// before the sales by quarter, the stress figures, the history or the check figures were kept.
+import { checkFiguresFrom } from "../checks/figures.ts";
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
 import { carriesNumbers, companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
@@ -32,19 +33,20 @@ export type CompanyResult =
     stale: boolean;
   };
 
-// `withHistory`: a copy from before the history was kept is read again now, however new it is.
+// `withHistory`, `withChecks`: a copy from before these were kept is read again now, however new it is.
 export async function readCompany(
   d: CompanyDeps,
   ticker: string,
   maxAgeMs: number,
-  { withHistory = false } = {},
+  { withHistory = false, withChecks = false } = {},
 ): Promise<CompanyResult> {
   const known = await d.store.company(ticker);
   if (!known) return { kind: "unknown" };
   const cached = await d.store.get(ticker);
   const found = { kind: "found" as const, name: known.name, exchange: known.exchange };
   const nowMs = d.now().getTime();
-  const complete = !withHistory || !cached?.keyNumbers || cached.history !== undefined;
+  const complete = !cached?.keyNumbers ||
+    ((!withHistory || cached.history !== undefined) && (!withChecks || cached.checks !== undefined));
   if (cached?.resultsDates && complete && nowMs - Date.parse(cached.filingsFetchedAt) < maxAgeMs) {
     return { ...found, row: cached, stale: false };
   }
@@ -67,6 +69,7 @@ export async function readCompany(
       ...(cached?.quarters ? { quarters: cached.quarters } : {}),
       ...(cached?.stress !== undefined ? { stress: cached.stress } : {}),
       ...(cached?.history !== undefined ? { history: cached.history } : {}),
+      ...(cached?.checks !== undefined ? { checks: cached.checks } : {}),
       resultsDates: resultsDatesFrom(submissions),
     };
     const report = filings.find((f) => carriesNumbers(f.form));
@@ -79,6 +82,7 @@ export async function readCompany(
         row.quarters = numbers ? salesQuartersFrom(facts) : row.quarters ?? [];
         row.stress = numbers ? stressFactsFrom(facts, sicOf(submissions)) : row.stress ?? null;
         row.history = numbers ? historyFrom(facts) : row.history ?? null;
+        row.checks = numbers ? checkFiguresFrom(facts, row.history) : row.checks ?? null;
         row.numbersAccession = report?.accession ?? null;
         row.numbersFetchedAt = fetchedAt;
       } catch (err) {
@@ -135,7 +139,9 @@ function numbersNeeded(
   nowMs: number,
 ): boolean {
   if (!row.numbersFetchedAt) return true;
-  if (row.keyNumbers && (!row.quarters || row.stress === undefined || row.history === undefined)) return true;
+  const isOlderCopy = !row.quarters || row.stress === undefined || row.history === undefined ||
+    row.checks === undefined;
+  if (row.keyNumbers && isOlderCopy) return true;
   if (!report) return false;
   if (report.accession !== row.numbersAccession) return true;
   // Read within a day of the report: read once more after that day.
