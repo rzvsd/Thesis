@@ -177,3 +177,21 @@ Deno.test("quarters: another tag is a gap, unless the new reports give the year 
   }));
   assertEquals(split.at(-1)?.end, "2025-09-30");
 });
+
+Deno.test("quarters: a utility's total counts, not the part from contracts, also when losses make it the smaller", () => {
+  const facts = factsFile({
+    [CONTRACTS]: reportsOf(calendarQuarters(2023, SALES)),
+    RegulatedAndUnregulatedOperatingRevenue: reportsOf(
+      calendarQuarters(2023, SALES.map((sales, i) => sales + (i % 2 ? 10 : -10))),
+    ),
+  });
+  const quarters = salesQuartersFrom(facts);
+  assertEquals(quarters.map((q) => q.sales), [94, 115, 96, 117, 98, 119, 100, 121]);
+  assertEquals([...new Set(quarters.map((q) => q.tag))], ["RegulatedAndUnregulatedOperatingRevenue"]);
+  // A name used for a corner of the sales is not the total. Beside it, nothing says the contracts are all.
+  const corner = factsFile({
+    [CONTRACTS]: reportsOf(calendarQuarters(2023, SALES)),
+    RegulatedAndUnregulatedOperatingRevenue: reportsOf(calendarQuarters(2023, SALES.map(() => 5))),
+  });
+  assertEquals(salesQuartersFrom(corner).map((q) => q.sales), []);
+});

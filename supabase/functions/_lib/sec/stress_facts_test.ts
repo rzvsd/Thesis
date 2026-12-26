@@ -67,3 +67,16 @@ Deno.test("stress figures: the worst year is the one its own report showed", () 
   assertEquals([facts?.worst_fall?.year_end, facts?.years_compared], ["2020-12-31", 3]);
   assertEquals(Math.round(facts!.worst_fall!.change * 100), -40);
 });
+
+Deno.test("stress figures: a bank's fees are not its sales", () => {
+  // M&T Bank's kind of report: the only sales name holds the fees, a small part next to the interest it earns.
+  const bank = stressFactsFrom(
+    factsFile({
+      [CONTRACTS]: report(2025, 136, 130),
+      InterestAndDividendIncomeOperating: report(2025, 4693, 4500),
+      NetIncomeLoss: report(2025, 900, 850),
+    }),
+    6022,
+  );
+  assertEquals([bank?.year_end, bank?.sales, bank?.sales_before], ["2025-12-31", null, null]);
+});

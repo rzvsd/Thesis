@@ -258,3 +258,19 @@ export function acmeRoutes(): Record<string, unknown> {
 
 /** SEC client options for tests: no waiting between requests or retries. */
 export const FAST = { minIntervalMs: 0, backoffMs: 0, sleep: () => Promise.resolve() };
+
+/** One yearly report cut down to a few names of a real company, in millions (per-share values and MCD's shares as they
+ *  are). It always carries a profit, so the year exists. */
+export function realReport(values: Record<string, number>, taxonomy = "us-gaap"): CompanyFactsJson {
+  const own = { accn: A24, fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" };
+  const year = { start: "2025-01-01", end: "2025-12-31" };
+  const isBalance = (name: string) => /Debt|Borrow|CommercialPaper|Notes|HomeLoan/.test(name);
+  const profit = taxonomy === "us-gaap" ? "NetIncomeLoss" : "ProfitLoss";
+  const concepts: CompanyFactsJson["facts"][string] = {};
+  for (const [name, val] of Object.entries({ [profit]: 1000, ...values })) {
+    const unit = name.startsWith("EarningsPerShare") ? "USD/shares" : name.startsWith("Weighted") ? "shares" : "USD";
+    const fact = { ...(isBalance(name) ? { end: year.end } : year), ...own, val: unit === "USD" ? val * 1e6 : val };
+    concepts[name] = { units: { [unit]: [fact] } };
+  }
+  return { cik: 1, entityName: "Real sample", facts: { [taxonomy]: concepts } };
+}

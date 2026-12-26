@@ -1,0 +1,283 @@
+// Which SEC names stand for which figure of the fact pack, best first, and when a name does not mean what it says.
+import type { AnnualFacts } from "./types";
+
+export type FieldName = Exclude<
+  keyof AnnualFacts,
+  "fiscal_year" | "period_end" | "filing_date" | "form" | "accession" | "concepts" | "free_cash_flow"
+>;
+export type Kind = "duration" | "instant";
+export type UnitKind = "money" | "per_share" | "shares";
+
+export interface FieldSpec {
+  field: FieldName;
+  kind: Kind;
+  unit: UnitKind;
+  /** Qualified concept names in priority order. */
+  concepts: string[];
+  /** Cash payments: always stored as positive numbers. */
+  positive?: boolean;
+  /** Says no to a value that the rest of the same report shows to be something else than this field. */
+  fits?: (value: number, concept: string, beside: Beside) => boolean;
+}
+
+/** What the same report gives for the same period under another us-gaap name. */
+type Beside = (name: string) => number | undefined;
+
+export const g = (name: string) => `us-gaap:${name}`;
+export const i = (name: string) => `ifrs-full:${name}`;
+
+export const BEFORE_TAX = "IncomeLossFromContinuingOperationsBeforeIncomeTaxes";
+const PRETAX = `${BEFORE_TAX}ExtraordinaryItemsNoncontrollingInterest`;
+/** The same amount, rounded another way. */
+export const near = (a: number, b: number) => Math.abs(a - b) <= Math.abs(b) * 0.005;
+
+/** Names for all the sales of a company: in general, of a bank or broker, and of a utility. */
+export const REVENUE_TOTALS = [
+  "Revenues",
+  "RevenuesNetOfInterestExpense",
+  "RegulatedAndUnregulatedOperatingRevenue"
+];
+/** Names for sales from contracts with customers: all the sales of most companies, but only a part where a company
+ *  also earns interest, premiums or income from leases. */
+export const REVENUE_CONTRACTS = [
+  "RevenueFromContractWithCustomerExcludingAssessedTax",
+  "RevenueFromContractWithCustomerIncludingAssessedTax",
+  "SalesRevenueNet",
+  "SalesRevenueGoodsNet"
+];
+const NOT_FROM_CONTRACTS = ["InterestAndDividendIncomeOperating", "NoninterestIncome", "PremiumsEarnedNet"];
+
+/** Is this amount all the sales, as far as the same report shows? A bank's fees are not (its interest alone is more),
+ *  and a total far below the sales from contracts is the total of something else. A little below is real: NextEra takes
+ *  its losses on power contracts off its sales. */
+export function isAllSales(value: number, name: string, beside: Beside): boolean {
+  if (REVENUE_CONTRACTS.includes(name)) {
+    return !NOT_FROM_CONTRACTS.some((other) => (beside(other) ?? 0) > value);
+  }
+  return name === "Revenues" || !REVENUE_CONTRACTS.some((part) => (beside(part) ?? 0) > value * 2);
+}
+
+export const US_GAAP_REVENUE = [...REVENUE_TOTALS, ...REVENUE_CONTRACTS].map(g);
+
+const OTHER_PLANT = "PaymentsToAcquireOtherPropertyPlantAndEquipment";
+/** Eli Lilly gives all it spends on plants under the name for "other" plants. Next to one of these it is only a part. */
+const PLANT_PARTS = [
+  "PaymentsToAcquireMachineryAndEquipment",
+  "PaymentsToAcquireOtherProductiveAssets",
+  "PaymentsForFlightEquipment",
+  "PaymentsForProceedsFromProductiveAssets",
+  "PaymentsToAcquireOtherRealEstate",
+  "PaymentsToAcquireBuildings",
+  "PaymentsToAcquireLand",
+  "PaymentsToAcquireEquipmentOnLease",
+  "PaymentsToAcquireOilAndGasProperty",
+  "PaymentsToAcquireOilAndGasPropertyAndEquipment",
+  "PaymentsToAcquireOilAndGasEquipment",
+  "PaymentsToExploreAndDevelopOilAndGasProperties",
+  "PaymentsToAcquireMiningAssets",
+  "PaymentsToAcquireRealEstate",
+  "PaymentsToAcquireRealEstateHeldForInvestment",
+  "PaymentsToAcquireCommercialRealEstate",
+  "PaymentsToAcquireResidentialRealEstate",
+  "PaymentsToAcquireAndDevelopRealEstate",
+  "PaymentsToDevelopRealEstateAssets",
+  "PaymentsForCapitalImprovements",
+  "PaymentsToAcquireSoftware",
+  "PaymentsForSoftware",
+  "PaymentsToDevelopSoftware"
+];
+
+export const US_GAAP_COST_OF_REVENUE = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"].map(
+  g
+);
+
+export const US_GAAP_FIELDS: FieldSpec[] = [
+  { field: "revenue", kind: "duration", unit: "money", concepts: US_GAAP_REVENUE, fits: isAllSales },
+  { field: "gross_profit", kind: "duration", unit: "money", concepts: [g("GrossProfit")] },
+  {
+    field: "operating_income",
+    kind: "duration",
+    unit: "money",
+    concepts: [g("OperatingIncomeLoss")],
+    // An insurer goes from sales less all costs straight to the profit before tax. Another "operating income" is then
+    // from a note, counted in its own way (MetLife's adjusted earnings).
+    fits: (value, _, beside) => {
+      const costs = beside("BenefitsLossesAndExpenses");
+      const sales = beside("Revenues");
+      const pretax = beside(PRETAX);
+      if (costs === undefined || sales === undefined || pretax === undefined) return true;
+      return !near(sales - costs, pretax) || near(value, pretax);
+    }
+  },
+  {
+    field: "pretax_income",
+    kind: "duration",
+    unit: "money",
+    concepts: [
+      g(PRETAX),
+      g("IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments")
+    ]
+  },
+  { field: "income_tax", kind: "duration", unit: "money", concepts: [g("IncomeTaxExpenseBenefit")] },
+  { field: "net_income", kind: "duration", unit: "money", concepts: [g("NetIncomeLoss"), g("ProfitLoss")] },
+  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [g("EarningsPerShareDiluted")] },
+  {
+    field: "operating_cash_flow",
+    kind: "duration",
+    unit: "money",
+    concepts: [
+      g("NetCashProvidedByUsedInOperatingActivities"),
+      g("NetCashProvidedByUsedInOperatingActivitiesContinuingOperations")
+    ]
+  },
+  // Never CapitalExpendituresIncurredButNotYetPaid: that is a non-cash note, not the cash spent.
+  {
+    field: "capex",
+    kind: "duration",
+    unit: "money",
+    concepts: [g("PaymentsToAcquirePropertyPlantAndEquipment"), g("PaymentsToAcquireProductiveAssets")],
+    positive: true
+  },
+  {
+    field: "buybacks",
+    kind: "duration",
+    unit: "money",
+    concepts: [g("PaymentsForRepurchaseOfCommonStock")],
+    positive: true
+  },
+  {
+    field: "dividends",
+    kind: "duration",
+    unit: "money",
+    concepts: [
+      g("PaymentsOfDividends"),
+      g("PaymentsOfDividendsCommonStock"),
+      g("PaymentsOfOrdinaryDividends")
+    ],
+    positive: true
+  },
+  {
+    field: "stock_comp",
+    kind: "duration",
+    unit: "money",
+    concepts: [g("ShareBasedCompensation"), g("AllocatedShareBasedCompensationExpense")]
+  },
+  {
+    field: "cash",
+    kind: "instant",
+    unit: "money",
+    concepts: [
+      g("CashAndCashEquivalentsAtCarryingValue"),
+      g("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")
+    ]
+  },
+  {
+    field: "short_term_investments",
+    kind: "instant",
+    unit: "money",
+    concepts: [
+      g("MarketableSecuritiesCurrent"),
+      g("ShortTermInvestments"),
+      g("AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
+      // Last: it leaves out shares of other companies, which NVIDIA now shows on a line of their own.
+      g("DebtSecuritiesCurrent")
+    ]
+  },
+  {
+    field: "shares_diluted",
+    kind: "duration",
+    unit: "shares",
+    concepts: [g("WeightedAverageNumberOfDilutedSharesOutstanding")],
+    // McDonald's gives 716.4 where it means millions. Profit divided by profit per share tells the size.
+    fits: (value, _, beside) => {
+      const profit = beside("NetIncomeLoss");
+      const perShare = beside("EarningsPerShareDiluted");
+      if (!profit || !perShare || value <= 0) return true;
+      const ratio = Math.abs(profit / perShare) / value;
+      return ratio < 500 && ratio > 1 / 500;
+    }
+  },
+  {
+    field: "equity",
+    kind: "instant",
+    unit: "money",
+    concepts: [
+      g("StockholdersEquity"),
+      g("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")
+    ]
+  },
+  { field: "total_assets", kind: "instant", unit: "money", concepts: [g("Assets")] }
+];
+
+/** Used when a report has no capex under the usual names. Not in the list above: that is also read without `fits`. */
+export const OTHER_PLANT_FIELD: FieldSpec = {
+  field: "capex",
+  kind: "duration",
+  unit: "money",
+  concepts: [g(OTHER_PLANT)],
+  positive: true,
+  fits: (_value, _name, beside) => !PLANT_PARTS.some((part) => beside(part))
+};
+
+// IFRS filers (20-F with the ifrs-full taxonomy). Only the plain equivalents are mapped. Debt, short-term
+// investments and the gross-profit fallback are left out on purpose (IFRS names and scopes differ too much to
+// add up safely), so a pack from these facts lists "ifrs_mapping" in missing.
+export const IFRS_FIELDS: FieldSpec[] = [
+  { field: "revenue", kind: "duration", unit: "money", concepts: [i("Revenue")] },
+  { field: "gross_profit", kind: "duration", unit: "money", concepts: [i("GrossProfit")] },
+  {
+    field: "operating_income",
+    kind: "duration",
+    unit: "money",
+    concepts: [i("ProfitLossFromOperatingActivities")]
+  },
+  { field: "pretax_income", kind: "duration", unit: "money", concepts: [i("ProfitLossBeforeTax")] },
+  {
+    field: "income_tax",
+    kind: "duration",
+    unit: "money",
+    concepts: [i("IncomeTaxExpenseContinuingOperations")]
+  },
+  {
+    field: "net_income",
+    kind: "duration",
+    unit: "money",
+    concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss")]
+  },
+  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [i("DilutedEarningsLossPerShare")] },
+  {
+    field: "operating_cash_flow",
+    kind: "duration",
+    unit: "money",
+    concepts: [i("CashFlowsFromUsedInOperatingActivities")]
+  },
+  {
+    field: "capex",
+    kind: "duration",
+    unit: "money",
+    concepts: [
+      i("PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
+      i("PurchaseOfPropertyPlantAndEquipment"),
+      // One line for plants and software together (SAP), as NVIDIA prints it too.
+      i(
+        "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"
+      )
+    ],
+    positive: true
+  },
+  {
+    field: "dividends",
+    kind: "duration",
+    unit: "money",
+    concepts: [i("DividendsPaidClassifiedAsFinancingActivities"), i("DividendsPaid")],
+    positive: true
+  },
+  { field: "cash", kind: "instant", unit: "money", concepts: [i("CashAndCashEquivalents")] },
+  {
+    field: "equity",
+    kind: "instant",
+    unit: "money",
+    concepts: [i("EquityAttributableToOwnersOfParent"), i("Equity")]
+  },
+  { field: "total_assets", kind: "instant", unit: "money", concepts: [i("Assets")] }
+];

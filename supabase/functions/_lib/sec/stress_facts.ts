@@ -2,7 +2,7 @@
 // rules as key_numbers.ts: a number belongs to its period, the latest filed value wins, and one the company did not tag
 // is null, never a guess. Two years are only compared when both have the same tag, or two tags that gave the same amount
 // for a year they share (Alphabet changed the tag of its sales in 2025, not the way it counts them).
-import { daysBetween, type Fact, isYear, type Reader, readerOf } from "./key_numbers.ts";
+import { daysBetween, type Fact, isYear, type Reader, readerOf, yearsOf } from "./key_numbers.ts";
 
 export interface StressFacts {
   // The SEC's industry code. null: not given.
@@ -100,8 +100,11 @@ export function stressFactsFrom(companyFacts: unknown, sic: number | null): Stre
     return [only, null];
   };
 
-  const [sales, salesBefore] = pair(reader.names.revenue);
-  const [equipment, equipmentBefore] = pair(reader.names.capex);
+  // The Deep Dive's rules say whether these are what their names promise (a bank's fees are not its sales).
+  const year = yearsOf(companyFacts)!.annual.find((row) => row.period_end === end);
+  const none: [null, null] = [null, null];
+  const [sales, salesBefore] = year?.revenue === undefined ? none : pair(reader.names.revenue);
+  const [equipment, equipmentBefore] = year?.capex === undefined ? none : pair(reader.names.capex);
   return {
     sic,
     year_end: end,
@@ -110,7 +113,7 @@ export function stressFactsFrom(companyFacts: unknown, sic: number | null): Stre
     sales_before: salesBefore,
     equipment: equipment === null ? null : Math.abs(equipment),
     equipment_before: equipmentBefore === null ? null : Math.abs(equipmentBefore),
-    operating_income: at(reader.names.operating_income),
+    operating_income: year?.operating_income ?? null,
     pretax_income: at(TAGS.pretax),
     interest: at(TAGS.interest),
     profit_abroad: at(TAGS.abroad),

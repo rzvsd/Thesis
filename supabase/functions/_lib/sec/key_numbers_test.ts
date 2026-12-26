@@ -100,3 +100,34 @@ Deno.test("no numbers, or not the file we expect: null", () => {
     assertEquals(keyNumbersFrom(bad), null);
   }
 });
+
+Deno.test("sales: the total of a utility or a broker, and never only a bank's fees, in the year and the quarter", () => {
+  const NOW = { start: "2025-09-28", end: "2025-12-27", ...Q1 };
+  const AGO = { start: "2024-09-29", end: "2024-12-28", ...Q1 };
+  const sales = (tags: Record<string, [year: number, now: number, ago: number]>) => {
+    const n = keyNumbersFrom(file({
+      NetIncomeLoss: usd({ ...Y25, ...R25, val: 5 }, { ...NOW, val: 1 }, { ...AGO, val: 1 }),
+      ...Object.fromEntries(
+        Object.entries(tags).map(([tag, [year, now, ago]]) => [
+          tag,
+          usd({ ...Y25, ...R25, val: year }, { ...NOW, val: now }, { ...AGO, val: ago }),
+        ]),
+      ),
+    }))!;
+    return [n.years[0].revenue, n.quarter!.revenue, n.quarter!.revenue_year_ago];
+  };
+  const CONTRACTS = "RevenueFromContractWithCustomerExcludingAssessedTax";
+  // American Express for 2025 and its autumn quarter, in millions.
+  assertEquals(
+    sales({ [CONTRACTS]: [41304, 11232, 10415], RevenuesNetOfInterestExpense: [72229, 20062, 18426] }),
+    [72229, 20062, 18426],
+  );
+  assertEquals(
+    sales({ [CONTRACTS]: [136, 34, 33], InterestAndDividendIncomeOperating: [4693, 1200, 1150] }),
+    [
+      null,
+      null,
+      null,
+    ],
+  );
+});

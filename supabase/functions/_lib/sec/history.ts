@@ -2,7 +2,7 @@
 // debt and shares. They are read with the Deep Dive's own code (fact_pack, derive.ts), so a company shows the same
 // figures here as in its Deep Dive. A figure the company did not report is null, never a guess.
 import { derive } from "../reports/deep_dive_v2/derive.ts";
-import { type CompanyFactsJson, mapAnnualFacts } from "./fact_pack/companyfacts.ts";
+import { yearsOf } from "./key_numbers.ts";
 
 export interface HistoryYear {
   fiscal_year: number;
@@ -29,9 +29,9 @@ export interface CompanyHistory {
 const PERCENT_DIGITS = 4;
 
 export function historyFrom(companyFacts: unknown): CompanyHistory | null {
-  if (!(companyFacts as Partial<CompanyFactsJson> | null)?.facts) return null;
-  const { annual, currency, splits } = mapAnnualFacts(companyFacts as CompanyFactsJson);
-  if (annual.length === 0) return null;
+  const mapping = yearsOf(companyFacts);
+  if (!mapping) return null;
+  const { annual, currency, splits } = mapping;
   const d = derive(annual, splits);
   const ends = new Map(annual.map((row) => [row.fiscal_year, row.period_end]));
   const percent = (value: number | null) => value === null ? null : Number(value.toFixed(PERCENT_DIGITS));
