@@ -220,9 +220,10 @@ data class UiState(
             .mapNotNull { s -> s.ticker?.trim()?.uppercase()?.ifBlank { null }?.let { t -> s.companyName?.trim()?.ifBlank { null }?.let { t to it } } }
             .toMap()
 
-    /** Report id to the filing period its report read ("FY2025"), from [reportSummaries]. */
+    /** Report id to the period its report is about ("2025-FY"): the server's word, else what the phone read in it. */
     val filingPeriods: Map<String, String>
-        get() = reportSummaries.mapNotNull { (id, s) -> s.filingPeriod?.trim()?.ifBlank { null }?.let { id to it } }.toMap()
+        get() = reportSummaries.mapNotNull { (id, s) -> s.filingPeriod?.trim()?.ifBlank { null }?.let { id to it } }.toMap() +
+            reportHistory.mapNotNull { item -> item.filingPeriod?.trim()?.ifBlank { null }?.let { item.reportId to it } }
 
     /** Report ids with a non-empty note ([allNotes]). */
     val notedReportIds: Set<String>
