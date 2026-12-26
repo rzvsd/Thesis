@@ -484,3 +484,27 @@ like this" on the mock-up of the price chart. Files of the US government are fre
   - A new Deep Dive keeps the prices of the day it is made (`month_prices`, chapter 08). The sentence that compares price
     and value in chapter 01 stays off until a lawyer has looked.
   - Off-switch: `SEC_PRICES=off`. Prices of IEX and Massive stay apart from these.
+
+## D19 New company stories every Sunday, written by an AI (owner, 2026-12-26)
+
+**Pick: one short story a week about every company a person has a Deep Dive for, written by a paid AI.** Razvan asked for
+"some weekly run that ads new stories about the companies in deep dives", and chose "AI writes them, paid" on a card. This
+is the one place where the AI runs before the app is live; Deep Dives themselves still make no AI calls (D8).
+
+- **In the app:** a button on Today, "This week's stories", under the one-minute story. One full-screen page per company,
+  the last four weeks. `GET /v1/stories`, table `app.company_stories`. A company that is only followed has no stories.
+- **One story per company, shared.** A thousand people with Apple need one Apple story, so the cost follows the number of
+  companies, not of people.
+- **Two kinds, in turns.** *From the numbers:* fixed rules (`_lib/stories/facts.ts`) pick a fact and work out every
+  figure, the big number and the bars; the AI only finds the words. Example: "Apple keeps 28 cents of every dollar it
+  sells." *From the report:* the AI finds one thing in what the company's management wrote in its newest report.
+- **What is checked before a story is stored** (`_lib/stories/check.ts`, `jobs/stories/writer.mts`): every number stands in
+  the source; words such as "doubled" or "highest" too; a rise is not told as a fall; no advice; only everyday words. A story
+  from a report must also give the sentence it rests on, and that sentence must stand in the report letter by letter. A
+  refused story goes back to the AI once, then the other kind is tried, then the company has no story that week.
+- **What the check does not see:** a true number used for the wrong thing. So each page says that an AI wrote it and links
+  the report.
+- **No news.** Companies give new numbers every three months. In between a story tells something not told yet. A fact comes
+  back after half a year at the earliest, and only when nothing else is left.
+- **Money:** the run stops at `STORIES_MAX_USD` ($0.25), and needs `DEXTER_ALLOW_PAID_MODELS=true`.
+- **To stop it:** disable the workflow `rebuild-stories`. Stories already made stay in the app for up to four weeks.

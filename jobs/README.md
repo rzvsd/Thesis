@@ -12,3 +12,6 @@ Code that runs on GitHub Actions for the serverless rebuild. Owners are in `docs
 
 Rules: jobs call the API's internal routes with `THESIS_INTERNAL_TOKEN`; they do not hold the database password.
 Every workflow has a timeout, `cancel-in-progress` where safe, and a minutes budget (`docs/rebuild/DECISIONS.md` D7).
+
+`jobs/stories` writes one short story a week about every company somebody has a Deep Dive for (DECISIONS D19):
+`node --experimental-strip-types jobs/stories/run.mts`, started by the workflow `rebuild-stories`. No packages needed.
