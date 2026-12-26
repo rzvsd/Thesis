@@ -413,6 +413,9 @@ private fun ReportWebHost(
                     if (text.isNotBlank()) currentTools.onReportNoteChange(text.trim())
                 },
                 scrollToEnd = scrollNoteToEnd,
+                companies = {
+                    tools.host.noteLinks?.let { NoteCompanies(ticker, tools.reportNoteDraft, it, tools.onReportNoteChange) }
+                },
             )
             ReportFeedbackPanel(
                 visible = panel == ReportPanel.Feedback,

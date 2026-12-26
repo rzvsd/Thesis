@@ -208,6 +208,20 @@ class NamesModelTest {
         assertFalse(filterNotes(groups, "zzz").isNotEmpty())
     }
 
+    @Test
+    fun `a note that names another company stands under both`() {
+        val notes = listOf(
+            NoteTrailEntry("company:AAPL", "AAPL", "Better margins.\n\n\$TSLA", "2026-11-01T00:00:00Z", null, null),
+            NoteTrailEntry("r3", "MSFT", "msft", "2026-10-01T00:00:00Z", "FY2026", null),
+        )
+        val groups = groupNotes(notes)
+        assertEquals(listOf("AAPL", "TSLA", "MSFT"), groups.map { it.ticker })
+        assertEquals(
+            listOf("also about Tesla", "Note on Apple", "FY2026"),
+            groups.map { groupNoteSource(it, mapOf("AAPL" to "Apple Inc.", "TSLA" to "Tesla, Inc.")) },
+        )
+    }
+
     // Phone test N-03: rows say their state in words, and a name with a last close shows price and day change.
     @Test
     fun `line 2 leads with the state in words`() {

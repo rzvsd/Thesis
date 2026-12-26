@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,8 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.ui.components.BannerTone
@@ -50,6 +54,7 @@ import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.platform.ThesisBackHandler
+import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import java.time.Clock
 import java.time.Instant
@@ -58,6 +63,12 @@ import java.time.ZoneId
 
 /** History's filter chips (5.18 item 2). The Pulse is not listed in History (phone test RS-02), so it has no chip. */
 enum class HistoryFilter { All, DeepDives, WithNotes }
+
+/** The part of a year a Deep Dive reads: the whole year ([quarter] null) or one quarter. */
+@Immutable
+internal data class YearPart(val quarter: Int?) {
+    val label: String get() = quarter?.let(ResearchCopy::quarter) ?: ResearchCopy.FULL_YEAR
+}
 
 /** One day of History: its header label and its items, newest first. */
 @Immutable
@@ -103,6 +114,9 @@ fun HistoryScreen(
     onReportBounds: ((ReportHistoryItem, Rect) -> Unit)? = null,
     initialFilter: HistoryFilter = HistoryFilter.All,
     initialQuery: String = "",
+    initialYear: Int? = null,
+    /** 0 for the full year, 1 to 4 for a quarter, null for any. */
+    initialQuarter: Int? = null,
     initialCompareMode: Boolean = false,
     initialPicked: List<String> = emptyList(),
     clock: Clock = Clock.systemDefaultZone(),
@@ -116,6 +130,9 @@ fun HistoryScreen(
     val collapsed by rememberTopBarCollapsed(listState)
     var filter by rememberSaveable { mutableStateOf(initialFilter) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var year by rememberSaveable { mutableStateOf(initialYear) }
+    // Saved as a number: 0 is the full year, 1 to 4 a quarter.
+    var partKey by rememberSaveable { mutableStateOf(initialQuarter) }
     var compareMode by rememberSaveable { mutableStateOf(initialCompareMode) }
     // The picks survive a rotation with compare mode itself (report ids only).
     var picked by rememberSaveable { mutableStateOf(initialPicked) }
@@ -130,8 +147,19 @@ fun HistoryScreen(
     }
     // A row's time is the last open of any copy of its filing, so opening a newer copy moves the kept row.
     val openedAt = remember(historyItems, filingPeriods, copyOpenedAt) { filingOpenedAt(historyItems, filingPeriods, copyOpenedAt) }
-    val visible = remember(rows, filter, query, notedReportIds, companyNames, openedAt) {
-        filterHistory(rows, filter, query, notedReportIds, companyNames, openedAt)
+    val years = remember(rows, filingPeriods) { historyYears(rows, filingPeriods) }
+    val parts = remember(rows, filingPeriods) { historyParts(rows, filingPeriods) }
+    // A choice whose chip is gone (the list changed) no longer filters.
+    val chosenYear = year?.takeIf { it in years }
+    val chosenPart = partKey?.let { YearPart(it.takeIf { q -> q > 0 }) }?.takeIf { it in parts }
+    val visible = remember(rows, filter, query, chosenYear, chosenPart, filingPeriods, notedReportIds, companyNames, openedAt) {
+        filterHistory(ofPeriod(rows, filingPeriods, chosenYear, chosenPart), filter, query, notedReportIds, companyNames, openedAt)
+    }
+    val showAll = {
+        filter = HistoryFilter.All
+        query = ""
+        year = null
+        partKey = null
     }
     val days = remember(visible, clock, openedAt) { historyDays(visible, clock.zone, openedAt) }
     val today = remember(clock) { LocalDate.now(clock) }
@@ -161,8 +189,7 @@ fun HistoryScreen(
                     contentDescription = ResearchCopy.COMPARE_ACTION,
                     onClick = {
                         // The chips and the field hide in compare mode, so no hidden filter may narrow the picks.
-                        filter = HistoryFilter.All
-                        query = ""
+                        showAll()
                         compareMode = true
                     },
                 )
@@ -237,24 +264,35 @@ fun HistoryScreen(
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
                     } else if (loaded && rows.isNotEmpty()) {
+                        ThesisTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            label = ResearchCopy.FILTER_FIELD,
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                            trailing = {
+                                Icon(
+                                    ThesisIcons.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ThesisSpace.iconM),
+                                    tint = LocalThesisPalette.current.ink2,
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
+                        )
+                        Spacer(Modifier.height(ThesisSpace.s))
                         HistoryFilters(
                             items = rows,
                             noted = notedReportIds,
                             selected = filter,
                             onSelect = { filter = it },
                         )
-                        Spacer(Modifier.height(ThesisSpace.s))
-                        ThesisTextField(
-                            value = query,
-                            onValueChange = { query = it.uppercase() },
-                            label = ResearchCopy.FILTER_FIELD,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Characters,
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Search,
-                            ),
-                            modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
-                        )
+                        // A choice of one is no choice: each row shows once there are two years, or two parts of a year.
+                        if (years.size > 1) {
+                            PeriodChips(ResearchCopy.FILTER_YEAR, years, chosenYear, { it.toString() }) { year = it }
+                        }
+                        if (parts.size > 1) {
+                            PeriodChips(ResearchCopy.FILTER_PERIOD, parts, chosenPart, YearPart::label) { partKey = it?.let { part -> part.quarter ?: 0 } }
+                        }
                     }
                     if (error != null && historyItems.isNotEmpty()) {
                         Spacer(Modifier.height(ThesisSpace.m))
@@ -297,9 +335,12 @@ fun HistoryScreen(
                             // The sentence follows the filter that left no rows (phone test RS-02).
                             sentence = when {
                                 query.isNotBlank() -> ResearchCopy.historyNoMatch(query.trim())
+                                chosenYear != null || chosenPart != null -> ResearchCopy.HISTORY_NO_PERIOD
                                 filter == HistoryFilter.WithNotes -> ResearchCopy.HISTORY_NO_NOTES
                                 else -> ResearchCopy.HISTORY_EMPTY
                             },
+                            actionLabel = ResearchCopy.CLEAR_FILTERS,
+                            onAction = showAll,
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
                     }
@@ -415,6 +456,38 @@ private fun HistoryFilters(
                 )
             }
         }
+    }
+}
+
+/** One row of choices, "Year: 2026, 2025"; a second tap on the chosen one lets it go. */
+@Composable
+private fun <T : Any> PeriodChips(name: String, options: List<T>, chosen: T?, label: (T) -> String, onChoose: (T?) -> Unit) {
+    Spacer(Modifier.height(ThesisSpace.s))
+    ChipRow(Modifier.semantics { contentDescription = name }) {
+        items(options, key = label) { option ->
+            ThesisChip(
+                label = label(option),
+                selected = option == chosen,
+                onClick = { onChoose(option.takeIf { it != chosen }) },
+            )
+        }
+    }
+}
+
+/** The years [items] read, the latest first. */
+internal fun historyYears(items: List<ReportHistoryItem>, periods: Map<String, String>): List<Int> =
+    items.mapNotNull { filingKeyOf(periods[it.reportId])?.fiscalYear }.distinct().sortedDescending()
+
+/** The parts of a year [items] read: the full year, then the quarters in order. */
+internal fun historyParts(items: List<ReportHistoryItem>, periods: Map<String, String>): List<YearPart> =
+    items.mapNotNull { filingKeyOf(periods[it.reportId]) }.map { YearPart(it.quarter) }.distinct().sortedBy { it.quarter ?: 0 }
+
+/** The [items] on [year] and [part]; null takes any. One whose period is not known passes only without a choice. */
+internal fun ofPeriod(items: List<ReportHistoryItem>, periods: Map<String, String>, year: Int?, part: YearPart?): List<ReportHistoryItem> {
+    if (year == null && part == null) return items
+    return items.filter { item ->
+        val key = filingKeyOf(periods[item.reportId]) ?: return@filter false
+        (year == null || key.fiscalYear == year) && (part == null || key.quarter == part.quarter)
     }
 }
 

@@ -43,6 +43,7 @@ import com.thesis.mobile.ui.screens.InboxScreen
 import com.thesis.mobile.ui.screens.NameAnchor
 import com.thesis.mobile.ui.screens.NameScreen
 import com.thesis.mobile.ui.screens.NamesScreen
+import com.thesis.mobile.model.notedCompanies
 import com.thesis.mobile.ui.screens.NotesMarkdown
 import com.thesis.mobile.ui.screens.PulseScreen
 import com.thesis.mobile.ui.screens.ResearchSetupFor
@@ -336,7 +337,7 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         onOpenCompare = {
             actions.onOpenResearchSetup(
                 ResearchSetupFor.Compare.key,
-                compareStart(state.researchSettings, state.offeredDives(), state.watchlist),
+                compareStart(state.researchSettings, state.reportHistory, state.watchlist),
             )
         },
         onCompareWith = { ticker -> actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, listOf(ticker)) },
@@ -474,9 +475,11 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
     LaunchedEffect(ticker, onTop) {
         if (onTop) actions.onRefreshConvictionFor(ticker)
     }
+    // The notes on other companies that name this one.
+    LaunchedEffect(ticker, onTop) { if (onTop) actions.onLoadAllNotes() }
     val warRooms = warRoomsInEarningsWindow(state.alertLedger)
     val live = liveWarRoomTickers()
-    val notedTickers = state.allNotes.filter { it.text.isNotBlank() }.mapNotNull { it.ticker?.trim()?.uppercase() }.toSet()
+    val notedTickers = remember(state.allNotes) { notedCompanies(state.allNotes) }
     val order = remember(destination.pagerScope, state.watchlist, state.monitorSnapshots, state.alertLedger, state.snapshotDeltas, notedTickers, state.reportHistory) {
         namesBoardOrder(
             destination.pagerScope,
@@ -524,6 +527,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         onSaveNote = { reportId, text -> actions.onSaveNoteFor(reportId, text) },
         onLeaveNote = actions::onSaveNoteOnLeave,
         onShareNote = { text -> platform.shareText("$ticker note", text) },
+        noteLinks = noteLinkTools(),
         onSaveCheck = { change -> actions.onSaveCheck(ticker, change) },
         onRetryChecks = { actions.onRetryChecks(ticker) },
         onOpenWarRoom = actions::onOpenWarRoom,
@@ -789,6 +793,7 @@ private fun ShellContentScope.DeepDiveScreenFor(
             watchlist = state.watchlist,
             reportHistory = state.reportHistory,
             notesTrail = symbol?.let { state.notesTrails[it] }.orEmpty(),
+            noteLinks = symbol?.let { noteLinkTools() },
             onCompareNames = ::openCompare,
             onCompareReports = actions::onOpenCompareReports,
             onReadTo = onReadTo

@@ -2,6 +2,7 @@ package com.thesis.mobile.ui.screens.report
 
 import androidx.compose.runtime.Immutable
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.ui.screens.NoteLinkTools
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.ui.parseInstantMs
 
@@ -31,6 +32,8 @@ data class ReportHostExtras(
     val reportHistory: List<ReportHistoryItem> = emptyList(),
     /** This ticker's notes trail (newest first), for the earlier note above the field. */
     val notesTrail: List<NoteTrailEntry> = emptyList(),
+    /** Naming other companies in the note; null leaves it out. */
+    val noteLinks: NoteLinkTools? = null,
     /** Open the page that picks what to compare, with these tickers ticked: the report's own. */
     val onCompareNames: ((List<String>) -> Unit)? = null,
     /** Push What changed: the earlier report's id, then this report's id. */

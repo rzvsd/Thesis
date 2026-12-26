@@ -74,6 +74,10 @@ import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.linkedCompanies
+import com.thesis.mobile.model.noteWords
+import com.thesis.mobile.model.notedCompanies
+import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
@@ -114,6 +118,7 @@ import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.NoteCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
@@ -233,7 +238,7 @@ fun latestBoardReports(history: List<ReportHistoryItem>, filingPeriods: Map<Stri
         .filter { it.type == "deep_dive" && !it.ticker.isNullOrBlank() }
         .groupBy { it.ticker!!.trim().uppercase() }
         .mapValues { (_, items) ->
-            val newest = items.maxBy { it.createdAt }
+            val newest = items.maxWith(newestPeriodLast(filingPeriods))
             BoardReport(newest.reportId, parseMs(newest.createdAt), filingPeriods[newest.reportId]?.trim()?.ifBlank { null })
         }
 
@@ -547,7 +552,7 @@ fun followError(input: String, watchlist: List<String>): String? {
 // Notes view model (pure)
 // =====================================================================================================================
 
-/** One ticker in the Notes view: its latest note and how many earlier ones it has. */
+/** One ticker in the Notes view: its latest note (its own, or one on another company that names it) and how many earlier ones it has. */
 @Immutable
 data class NotesGroup(
     val ticker: String,
@@ -558,12 +563,23 @@ data class NotesGroup(
     val texts: List<String>,
 )
 
-/** Tickers that have notes, newest note first (5.28); blank notes are not notes. */
+/**
+ * Tickers that have notes, newest note first (5.28); blank notes are not notes. A note that names other companies
+ * stands under each of them.
+ */
 fun groupNotes(notes: List<NoteTrailEntry>, companyNames: Map<String, String> = emptyMap()): List<NotesGroup> =
     notes.asSequence()
         .filter { it.text.isNotBlank() && !it.ticker.isNullOrBlank() }
-        .groupBy { it.ticker!!.trim().uppercase() }
-        .map { (ticker, entries) ->
+        .flatMap { note ->
+            val own = note.ticker!!.trim().uppercase()
+            (listOf(own) + linkedCompanies(note.text, own)).map { it to note }
+        }
+        .groupBy({ tickerKey(it.first) }, { it })
+        .values
+        .map { pairs ->
+            // The spelling of the company's own notes, when it has any.
+            val ticker = (pairs.firstOrNull { (t, note) -> t.equals(note.ticker?.trim(), ignoreCase = true) } ?: pairs.first()).first
+            val entries = pairs.map { it.second }
             val sorted = entries.sortedByDescending { parseMs(it.updatedAt) ?: Long.MIN_VALUE }
             NotesGroup(
                 ticker = ticker,
@@ -575,6 +591,17 @@ fun groupNotes(notes: List<NoteTrailEntry>, companyNames: Map<String, String> = 
             )
         }
         .sortedWith(compareByDescending<NotesGroup> { it.latestAtMs ?: Long.MIN_VALUE }.thenBy { it.ticker })
+
+/** What the group's latest note is on, for its caption: the company it was written on, or its period and the others it names. */
+internal fun groupNoteSource(group: NotesGroup, companyNames: Map<String, String>): String? {
+    fun name(ticker: String) = CompanyCopy.shortName(companyNames[ticker], ticker)
+    val own = group.latest.ticker?.trim()?.uppercase()
+    if (own != null && tickerKey(own) != tickerKey(group.ticker)) return NoteCopy.noteOn(name(own))
+    return listOfNotNull(
+        group.latest.filingPeriod?.trim()?.ifBlank { null },
+        NoteCopy.alsoAbout(linkedCompanies(group.latest.text, own).map(::name)),
+    ).joinToString(" · ").ifEmpty { null }
+}
 
 /** The Notes view's local text filter: ticker, company or any note text, case-insensitive. */
 fun filterNotes(groups: List<NotesGroup>, query: String): List<NotesGroup> {
@@ -715,7 +742,7 @@ fun NamesScreen(
     LaunchedEffect(Unit) { onLoadNotes() }
 
     val notedTickers = remember(allNotes) {
-        allNotes.filter { it.text.isNotBlank() }.mapNotNull { it.ticker?.trim()?.uppercase() }.toSet()
+        notedCompanies(allNotes)
     }
     val inputs = BoardInputs(
         watchlist = watchlist,
@@ -1242,6 +1269,7 @@ private fun Board(
                         confirmRemove = ticker
                     },
                     onRemoved = { ticker -> if (undo == null) commitRemoval(ticker) },
+                    onGetReport = onRunDeepDive,
                 )
             }
         }
@@ -1400,6 +1428,7 @@ private fun LazyListScope.boardBody(
     onContext: (String) -> Unit,
     onSwipeRemove: (String) -> Unit,
     onRemoved: (String) -> Unit,
+    onGetReport: (String) -> Unit,
 ) {
     when {
         firstLoad -> item(key = "skeleton", contentType = "skeleton") {
@@ -1462,47 +1491,62 @@ private fun LazyListScope.boardBody(
                     SwipeToRemove(onRemove = { onSwipeRemove(row.ticker) }) {
                         val short = CompanyCopy.shortName(row.company, row.ticker)
                         val more = NamesCopy.moreFor(short)
-                        BoxWithConstraints {
-                            // On a narrow row the count moves from its badge into line 2, so the company keeps its name.
-                            val narrow = !alignedCompact && maxWidth < NarrowRow * LocalDensity.current.fontScale
-                            val newAlerts = row.newAlerts.takeIf { it > 0 }
-                            TickerRow(
-                                ticker = row.ticker,
-                                stateTone = row.stateTone,
-                                onClick = { onOpen(row.ticker) },
-                                // Opaque, so the swipe's Remove background shows only where the row has moved away.
-                                modifier = Modifier.background(LocalThesisPalette.current.surface).padding(end = RowMoreInset),
-                                company = short.takeIf { it != row.ticker } ?: row.company,
-                                line2 = if (narrow && newAlerts != null) NamesCopy.withNewAlerts(newAlerts, row.line2) else row.line2,
-                                // A reason is a sentence and the row's meaning: the comfortable row wraps it whole at any
-                                // width and font size (rubric A4); REASON_MAX_LINES only bounds an unexpectedly long text.
-                                line2MaxLines = if (compact) 1 else REASON_MAX_LINES,
-                                figure = row.figure,
-                                // Compact columns hold the change alone, so the Δ column keeps one width; a name without
-                                // a report says so in its empty figure columns (compact rows have no line 2).
-                                figureCaption = when {
-                                    !alignedCompact -> row.figureCaption
-                                    row.figure == null && row.reportId != null -> row.figureCaption
-                                    row.figure == null -> NamesCopy.NO_REPORT
-                                    else -> row.compactCaption
-                                },
-                                figureCaptionTone = row.figureTone,
-                                stateLabel = row.stateWord,
-                                hasNote = row.hasNote,
-                                count = newAlerts?.takeIf { !narrow }?.let(NamesCopy::newAlerts),
-                                live = row.live,
-                                compact = compact,
-                                onLongClick = { onContext(row.ticker) },
-                                onLongClickLabel = more,
-                                onBoundsCaptured = onBounds,
-                            )
-                            // The same sheet as the long press, for people who never think of pressing long.
-                            ThesisIconButton(
-                                ThesisIcons.Overflow,
-                                more,
-                                { onContext(row.ticker) },
-                                Modifier.align(Alignment.CenterEnd),
-                            )
+                        Column(Modifier.background(LocalThesisPalette.current.surface)) {
+                            BoxWithConstraints {
+                                // On a narrow row the count moves from its badge into line 2, so the company keeps its name.
+                                val narrow = !alignedCompact && maxWidth < NarrowRow * LocalDensity.current.fontScale
+                                val newAlerts = row.newAlerts.takeIf { it > 0 }
+                                TickerRow(
+                                    ticker = row.ticker,
+                                    stateTone = row.stateTone,
+                                    onClick = { onOpen(row.ticker) },
+                                    // Opaque, so the swipe's Remove background shows only where the row has moved away.
+                                    modifier = Modifier.background(LocalThesisPalette.current.surface).padding(end = RowMoreInset),
+                                    company = short.takeIf { it != row.ticker } ?: row.company,
+                                    line2 = if (narrow && newAlerts != null) NamesCopy.withNewAlerts(newAlerts, row.line2) else row.line2,
+                                    // A reason is a sentence and the row's meaning: the comfortable row wraps it whole at any
+                                    // width and font size (rubric A4); REASON_MAX_LINES only bounds an unexpectedly long text.
+                                    line2MaxLines = if (compact) 1 else REASON_MAX_LINES,
+                                    figure = row.figure,
+                                    // Compact columns hold the change alone, so the Δ column keeps one width; a name without
+                                    // a report says so in its empty figure columns (compact rows have no line 2).
+                                    figureCaption = when {
+                                        !alignedCompact -> row.figureCaption
+                                        row.figure == null && row.reportId != null -> row.figureCaption
+                                        row.figure == null -> NamesCopy.NO_REPORT
+                                        else -> row.compactCaption
+                                    },
+                                    figureCaptionTone = row.figureTone,
+                                    stateLabel = row.stateWord,
+                                    hasNote = row.hasNote,
+                                    count = newAlerts?.takeIf { !narrow }?.let(NamesCopy::newAlerts),
+                                    live = row.live,
+                                    compact = compact,
+                                    onLongClick = { onContext(row.ticker) },
+                                    onLongClickLabel = more,
+                                    onBoundsCaptured = onBounds,
+                                )
+                                // The same sheet as the long press, for people who never think of pressing long.
+                                ThesisIconButton(
+                                    ThesisIcons.Overflow,
+                                    more,
+                                    { onContext(row.ticker) },
+                                    Modifier.align(Alignment.CenterEnd),
+                                )
+                            }
+                            // Compact rows are one line high: there the menu has the same action.
+                            if (row.reportId == null && !compact) {
+                                ThesisChip(
+                                    label = NamesCopy.GET_REPORT,
+                                    selected = false,
+                                    onClick = { onGetReport(row.ticker) },
+                                    leadingIcon = ThesisIcons.Small.DeepDive,
+                                    role = Role.Button,
+                                    modifier = Modifier
+                                        .padding(start = ThesisSpace.l + ThesisSpace.leadingColumn + ThesisSpace.leadingGap, bottom = ThesisSpace.s)
+                                        .semantics { contentDescription = NamesCopy.getReportFor(short) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1733,7 +1777,7 @@ private fun NotesView(
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     val groups = remember(notes, companyNames) { groupNotes(notes, companyNames) }
     val shown = remember(groups, query) { filterNotes(groups, query) }
-    val noteCount = remember(groups) { groups.sumOf { it.earlier + 1 } }
+    val noteCount = remember(notes) { notes.filter { it.text.isNotBlank() && !it.ticker.isNullOrBlank() }.distinctBy { it.reportId }.size }
 
     LazyColumn(
         modifier = Modifier
@@ -1788,7 +1832,7 @@ private fun NotesView(
                 NotesRow(
                     group = group,
                     meta = listOfNotNull(
-                        group.latest.filingPeriod?.trim()?.ifBlank { null },
+                        groupNoteSource(group, companyNames),
                         group.latestAtMs?.let { fmt.relative(Instant.ofEpochMilli(it)) },
                         NamesCopy.earlierNotes(group.earlier),
                     ).joinToString(" · "),
@@ -1833,7 +1877,7 @@ private fun NotesRow(group: NotesGroup, meta: String, onClick: () -> Unit, modif
             }
         }
         Text(
-            group.latest.text.trim(),
+            noteWords(group.latest.text),
             style = ThesisType.bodySmall,
             color = p.ink2,
             maxLines = 2,
