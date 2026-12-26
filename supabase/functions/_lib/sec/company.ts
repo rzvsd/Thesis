@@ -147,6 +147,13 @@ export async function newestReportFiledAt(
   }
 }
 
+// The numbers were read since the company's newest report. False: a year or a quarter can be missing in this copy.
+export function numbersRead(row: CompanySecRow): boolean {
+  const report = row.filings.find((f) => carriesNumbers(f.form));
+  if (report && report.accession !== row.numbersAccession) return false;
+  return !row.keyNumbers || (row.history !== undefined && row.quarterHistory !== undefined);
+}
+
 // The company has published a yearly or quarterly report whose numbers are not in the SEC's file yet.
 export function numbersBehind(row: Pick<CompanySecRow, "filings" | "checks">): boolean {
   const have = row.checks?.period_end;

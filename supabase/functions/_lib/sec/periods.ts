@@ -1,6 +1,6 @@
 // The years and quarters of a company that a Deep Dive can be made for (DECISIONS D21), from the figures Thesis keeps.
 import { secClient } from "./client.ts";
-import { type CompanyDeps, readCompany } from "./company.ts";
+import { type CompanyDeps, numbersRead, readCompany } from "./company.ts";
 import type { CompanyHistory, QuarterHistory } from "./history.ts";
 import { pgCompanySecStore } from "./store.ts";
 
@@ -22,7 +22,7 @@ export interface PeriodList {
 
 export interface CompanyPeriods extends PeriodList {
   company: string;
-  // The SEC could not be read just now: the lists are older, or empty because nothing was kept yet.
+  // The SEC, or only its numbers, could not be read just now: the lists are older, or empty because nothing was kept yet.
   stale: boolean;
 }
 
@@ -90,7 +90,7 @@ export async function companyPeriods(
   if (found.kind === "unknown") return undefined;
   return {
     company: found.name,
-    stale: found.stale,
+    stale: found.stale || (found.row !== undefined && !numbersRead(found.row)),
     ...periodsFrom(found.row?.history, found.row?.quarterHistory),
   };
 }

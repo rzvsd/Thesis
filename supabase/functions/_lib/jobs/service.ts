@@ -291,12 +291,16 @@ export async function createDeepDiveJob(
   // What was paid for on this period opens again for free, always.
   const paid = priced ? await deps.sales.purchases.findPaidJob(userId, ticker, period) : undefined;
   if (period && paid) return json(buildJobStatusResponse(paid.job), 200);
+  // Paid for by its period, and that period is the newest one: the same Deep Dive.
+  const byPeriod = priced && otherName
+    ? await deps.sales.purchases.findPaidJob(userId, ticker, otherName)
+    : undefined;
   let reusable = period
     ? await findReusableForPeriod(deps, ticker, period, now)
     : await findReusable(deps, ticker, newest, now);
   // ticker_coverage only learns about a new filing from the next Deep Dive, so the SEC is asked before an older one is
   // handed out. A company that may not be built keeps its older report, but it is never sold.
-  const filedAt = reusable || paid ? await deps.newestReportFiledAt(ticker) : undefined;
+  const filedAt = reusable || paid || byPeriod ? await deps.newestReportFiledAt(ticker) : undefined;
   const outdated = reusable !== undefined && isBefore(generatedAt(deps, reusable), filedAt);
   const stale = !period && reusable &&
     [filedAt, deps.config.figuresFixedAt].some((since) => isBefore(generatedAt(deps, reusable!), since));
@@ -321,8 +325,6 @@ export async function createDeepDiveJob(
   let purchaseId: string | undefined;
   if (priced) {
     const { purchases } = deps.sales;
-    // Paid for by its period, and that period is the newest one: the same Deep Dive.
-    const byPeriod = otherName ? await purchases.findPaidJob(userId, ticker, otherName) : undefined;
     for (const had of period ? [] : [paid, byPeriod]) {
       if (had && isPaidStillCurrent(deps, had, known, newest, reusable, filedAt, now)) {
         return json(buildJobStatusResponse(had.job), 200);
