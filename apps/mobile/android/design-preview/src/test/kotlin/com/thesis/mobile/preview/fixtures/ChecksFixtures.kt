@@ -29,9 +29,12 @@ object ChecksFixtures {
         alerts = true,
     )
 
-    val margin = CompanyCheckView("c1", CheckMetric.OperatingMargin, CheckDirection.Above, 40.0, CheckStatus.Holds, quarter(49.8))
-    val cashLine = CompanyCheckView("c2", CheckMetric.FreeCashFlow, CheckDirection.Above, 70_000.0, CheckStatus.Broken, cash)
+    val margin = CompanyCheckView("c1", CheckMetric.OperatingMargin, CheckDirection.Above, 40.0, CheckStatus.Holds, quarter(49.8), quarter(46.3).copy(periodEnd = "2026-06-30"))
+    val cashLine = CompanyCheckView("c2", CheckMetric.FreeCashFlow, CheckDirection.Above, 70_000.0, CheckStatus.Broken, cash, cash.copy(value = 71_600.0, periodEnd = "2026-06-30"))
     val profit = CompanyCheckView("c3", CheckMetric.ProfitGrowth, CheckDirection.Above, 5.0, CheckStatus.NotReported, null)
+
+    /** Close to its line, and already on the wrong side a quarter earlier. */
+    val cashNear = cashLine.copy(limit = 67_000.0, reading = cash.copy(value = 66_987.0), previous = cash.copy(value = 66_400.0, periodEnd = "2026-06-30"))
 
     /** One of every state. */
     val three = none.copy(checks = listOf(margin, cashLine, profit))

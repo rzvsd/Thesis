@@ -67,6 +67,31 @@ class CompanyChecksParserTest {
     }
 
     @Test
+    fun `newly broken only when it held one period earlier`() {
+        fun parsed(previous: String) = CompanyChecksParser.parse(
+            JSONObject("""{"data":{"ticker":"A","behind":true,"checks":[{"id":"x","metric":"net_margin","direction":"above","limit":20,"status":"broken","value":19.8,"period_end":"2026-09-30","basis":"quarter"$previous}]}}"""),
+        )!!
+        val held = parsed(""","previous_value":20,"previous_period_end":"2026-06-30"""").checks.single()
+        assertEquals(CheckReading(20.0, "2026-06-30", CheckBasis.Quarter), held.previous)
+        assertTrue("exactly on the line held", held.isNewlyBroken)
+        assertFalse(parsed(""","previous_value":19.9""").checks.single().isNewlyBroken)
+        assertFalse("nothing to compare with", parsed(""","previous_value":null""").checks.single().isNewlyBroken)
+        assertFalse("still holds", checks.checks[0].isNewlyBroken)
+        assertTrue(parsed("").behind)
+        assertFalse("an older server does not say", checks.behind)
+    }
+
+    @Test
+    fun `the same new line sent twice stays one, and a changed one that is gone becomes new`() {
+        val again = checks.after(CheckChange.Put(CheckDraft(null, "operating_margin", "above", 45.0)))
+        assertEquals(listOf("a", "b", "c", "d"), again.map { it.id })
+        assertEquals(45.0, again.first().limit, 0.0)
+        val gone = checks.after(CheckChange.Put(CheckDraft("removed", "net_margin", "above", 20.0)))
+        assertEquals(listOf("a", "b", "c", null, "d"), gone.map { it.id })
+        assertEquals(listOf("b", "c", "d"), checks.after(CheckChange.Remove("a")).map { it.id })
+    }
+
+    @Test
     fun `five is the most, also counting one that is not shown`() {
         assertFalse(checks.isFull)
         assertTrue(checks.copy(maxChecks = 4).isFull)

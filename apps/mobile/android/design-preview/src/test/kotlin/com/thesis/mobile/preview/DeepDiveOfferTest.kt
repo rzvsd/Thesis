@@ -20,6 +20,7 @@ import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
+import com.thesis.mobile.ui.shell.RestoreTry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -111,21 +112,29 @@ class DeepDiveOfferTest {
     @Test
     fun anEarlierPurchaseIsFoundByItsOrderNumber() {
         val orders = mutableListOf<String>()
-        var failure: String? = DeepDiveOfferCopy.restoreFailed(404, "purchase_not_found")
+        val failure = DeepDiveOfferCopy.restoreFailed(404, "purchase_not_found")
         offer = DeepDiveOffer("MSFT", OfferStep.ForSale, PRICE)
-        rule.setContent {
+        var attempt by mutableStateOf<RestoreTry?>(null)
+        val rotation = Rotation(rule)
+        rotation.setContent {
             ThesisTheme(mode = ThemeMode.Light, reduceMotion = true) {
-                DeepDiveOfferScreen(offer, onBuy = {}, onCheckAgain = {}, onRestore = { order, result -> orders += order; result(failure) })
+                DeepDiveOfferScreen(offer, onBuy = {}, onCheckAgain = {}, restore = attempt, onRestore = { orders += it; attempt = RestoreTry() })
             }
         }
         rule.onNodeWithText(DeepDiveOfferCopy.RESTORE).performClick()
         rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_SEND).assertIsNotEnabled()
         rule.onNode(hasSetTextAction()).performTextInput("GPA.1234-5678-9012-34567")
         rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_SEND).performClick()
+        // Turning the phone loses neither that it runs nor how it ended.
+        rotation.turn()
+        rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_BUSY).assertIsNotEnabled()
+        attempt = RestoreTry(failure)
+        rotation.turn()
         // It failed: the words say why, and the number is still there for another try.
-        rule.onNodeWithText(failure!!).assertExists()
-        failure = null
+        rule.onNodeWithText(failure).assertExists()
         rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_SEND).performClick()
+        rule.waitForIdle()
+        attempt = null
         rule.waitForIdle()
         assertEquals(List(2) { "GPA.1234-5678-9012-34567" }, orders)
         rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_BODY).assertDoesNotExist()

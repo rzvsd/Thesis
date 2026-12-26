@@ -328,7 +328,9 @@ class DeepDiveClassicModelTest {
 
     @Test
     fun onlyTheLinesThesisLooksAtAreNotLeftToTheReader() {
-        assertTrue(listOf("price_move_pct", "price_move", "thesis_state", "thesis_drift").all(::isWatchedByThesis))
+        assertTrue(listOf("thesis_state", "thesis_drift").all(::isWatchedByThesis))
+        // Prices only once there is a licence for them.
+        assertFalse(listOf("price_move_pct", "price_move").any(::isWatchedByThesis))
         assertFalse(listOf("gross_margin", "services_growth", "filing", "").any(::isWatchedByThesis))
     }
 

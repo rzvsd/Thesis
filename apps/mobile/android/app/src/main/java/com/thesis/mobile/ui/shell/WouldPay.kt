@@ -1,12 +1,13 @@
 package com.thesis.mobile.ui.shell
 
 import com.thesis.mobile.model.DeepDiveReportView
+import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.screens.DeepDiveWebPolicy
 
 /*
  * "Would you pay €9.99 for a Deep Dive like this?", asked once per phone, after a Deep Dive was really read. It sits in
- * a strip under the page, so it never covers a word. It is never asked again once it was asked, closed, or once the
- * server has asked money for a Deep Dive: from then on the price is a real one.
+ * a strip under the page, so it never covers a word. It is never asked again once it was asked, closed, or once Deep
+ * Dives are for sale: from then on the price is a real one. The server is asked about that first ([WouldPay.salesOpen]).
  */
 
 /** The answer, as the server's feedback code. */
@@ -51,4 +52,32 @@ class ReportReading {
 object WouldPay {
     /** A real report of the server's: not the sample, not one made with test data. */
     fun fits(report: DeepDiveReportView): Boolean = !report.isTestData && DeepDiveWebPolicy.hasServerReportId(report.reportId)
+
+    /**
+     * The page the question goes under, or null for not now. At its end that is the report itself. After the report was
+     * [left] it is the page the person came back to, unless that is a report or a build of its own. A report that is
+     * still open was not left: the phone was rotated, or something was opened over it.
+     */
+    fun entryToAsk(navigator: AppNavigator, entryId: String, reportId: String, left: Boolean): String? {
+        if (navigator.modalStack.isNotEmpty()) return null
+        val top = navigator.tabTop
+        if (top.entryId == entryId) return entryId.takeUnless { left }
+        val stillOpen = navigator.isOnAnyStack {
+            it is Destination.Report && it.reportId == reportId || it is Destination.ReportClassic && it.reportId == reportId
+        }
+        val next = top.destination
+        val ownPage = next is Destination.Report || next is Destination.ReportClassic || next is Destination.DeepDiveRunning
+        return top.entryId.takeUnless { stillOpen || ownPage }
+    }
+
+    /**
+     * Whether Deep Dives are for sale, by the server's answer to `GET /v1/purchases/deep-dive/:ticker` ([status] null: it
+     * could not be reached). Null when the answer does not tell. The server looks at the numbers only while sales are
+     * open, so an answer about those says open too.
+     */
+    fun salesOpen(status: Int?, code: String?): Boolean? = when {
+        status == 503 && code == "sales_closed" -> false
+        status == 200 || code == "no_numbers" || code == "sec_unavailable" -> true
+        else -> null
+    }
 }

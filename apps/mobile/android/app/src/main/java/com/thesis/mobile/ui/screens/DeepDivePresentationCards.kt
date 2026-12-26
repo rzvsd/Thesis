@@ -514,9 +514,12 @@ internal fun killSwitchSub(signalType: String, threshold: String?): String? {
     return listOfNotNull(signal, line?.let(DeepDiveCopy::threshold)).joinToString(" · ").ifBlank { null }
 }
 
-/** The only lines Thesis itself looks at (the server's kill_switch evaluator). The reader has to check every other one. */
+/**
+ * The only lines Thesis itself looks at (the server's kill_switch evaluator); `thesis_drift` is an old name of the same
+ * one. Prices are not watched: that needs a licence for them (DECISIONS D17). The reader has to check every other line.
+ */
 internal fun isWatchedByThesis(signalType: String): Boolean =
-    signalType.trim().lowercase() in setOf("price_move_pct", "price_move", "thesis_state", "thesis_drift")
+    signalType.trim().lowercase() in setOf("thesis_state", "thesis_drift")
 
 /**
  * A kill switch: the condition and, under it, what it watches and its line, and that the reader checks it themself

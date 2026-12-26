@@ -22,8 +22,7 @@ import com.thesis.mobile.data.SessionStore
 import com.thesis.mobile.data.SessionTokens
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
-import com.thesis.mobile.model.CheckDraft
-import com.thesis.mobile.model.CompanyChecksView
+import com.thesis.mobile.model.CheckChange
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.DcfCompany
@@ -66,6 +65,7 @@ import com.thesis.mobile.offline.TodayStore
 import com.thesis.mobile.push.DateReminders
 import com.thesis.mobile.ui.copy.AccountCopy
 import com.thesis.mobile.ui.copy.AppMessages
+import com.thesis.mobile.ui.copy.ChecksCopy
 import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
@@ -81,6 +81,7 @@ import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
+import com.thesis.mobile.ui.shell.CompanyChecksKeeper
 import com.thesis.mobile.ui.shell.DeepDiveCheckout
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.DeepDiveStartDecision
@@ -91,6 +92,7 @@ import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.shell.PAYMENT_REQUIRED
 import com.thesis.mobile.ui.shell.PlayPurchase
 import com.thesis.mobile.ui.shell.PlayStoreException
+import com.thesis.mobile.ui.shell.RestoreTry
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
@@ -184,12 +186,18 @@ class MainViewModel(
     private val companyFacts = mutableMapOf<String, CompanyFactsView>()
     private val companyLoads = mutableMapOf<String, CompanyLoad>()
 
-    /**
-     * The person's own checks by ticker, read this session: they stay on the page when a refresh fails. Another ID gets
-     * new maps, so an answer still on its way for the old one lands nowhere.
-     */
-    private var companyChecks = mutableMapOf<String, CompanyChecksView>()
-    private var checksLoads = mutableMapOf<String, CompanyLoad>()
+    /** The person's own checks on each company. */
+    private val checks = CompanyChecksKeeper(
+        scope = viewModelScope,
+        read = { symbol ->
+            authorized { client.getCompanyChecks(state.apiBaseUrl, requireTokens().accessToken, symbol) }
+        },
+        write = { symbol, list ->
+            authorized { client.saveCompanyChecks(state.apiBaseUrl, requireTokens().accessToken, symbol, list) }
+        },
+        onChange = ::publishChecks,
+        onLost = { symbol, change -> publish(state.copy(message = ChecksCopy.notSaved(symbol, change))) }
+    )
 
     /** Companies whose note could not be read and is not on this phone either: no editor until it is. */
     private val companyNotesUnread = mutableSetOf<String>()
@@ -245,6 +253,7 @@ class MainViewModel(
     }
     private var offerJob: Job? = null
     private var isBuying = false
+    private var wouldPayJob: Job? = null
 
     // Only one Pulse / macro stress refresh runs at a time: a newer refresh cancels the older one, so a
     // slow or stuck older request can no longer finish late and replace fresh data with the saved copy.
@@ -1283,43 +1292,78 @@ class MainViewModel(
         }
     }
 
-    override fun onRestorePurchase(ticker: String, order: String, onResult: (error: String?) -> Unit) {
-        if (isBuying) return onResult(AppMessages.UNEXPECTED)
+    override fun onRestorePurchase(ticker: String, order: String) {
+        if (state.deepDiveRestore?.isBusy == true) return
+        if (isBuying) {
+            publish(state.copy(deepDiveRestore = RestoreTry(AppMessages.UNEXPECTED)))
+            return
+        }
+        publish(state.copy(deepDiveRestore = RestoreTry()))
         viewModelScope.launch {
+            var reportId: String? = null
             val error = runAuthorizedWithRefresh {
-                client.restoreDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, ticker, order.trim())
+                reportId = client.restoreDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, ticker, order.trim())
             }
             if (error != null) {
                 trackApiError(error)
                 val answer = error as? ProductApiException
-                onResult(DeepDiveOfferCopy.restoreFailed(answer?.code, answer?.errorCode))
+                publish(state.copy(deepDiveRestore = RestoreTry(DeepDiveOfferCopy.restoreFailed(answer?.code, answer?.errorCode))))
                 return@launch
             }
-            onResult(null)
+            publish(state.copy(deepDiveRestore = null))
             // The price that may still be on its way must not put the offer back.
             offerJob?.cancel()
-            startPaidDeepDive(ticker)
+            reportId?.let { openRestoredReport(ticker, it) } ?: startPaidDeepDive(ticker)
         }
+    }
+
+    /**
+     * The Deep Dive of a found purchase exists already. It is opened, never asked for again: after newer results
+     * `POST /jobs` would want a new payment.
+     */
+    private fun openRestoredReport(ticker: String, reportId: String) {
+        if (state.deepDiveOffer?.ticker == ticker) publish(state.copy(deepDiveOffer = null))
+        navigator.replaceWhere(Destination.Report(reportId, ticker)) {
+            it is Destination.DeepDiveRunning && it.ticker.equals(ticker, ignoreCase = true)
+        }
+        if ((navigator.tabTop.destination as? Destination.Report)?.reportId == reportId) {
+            openHistoryReport(reportId)
+        } else {
+            publish(
+                state.copy(
+                    message = DEEP_DIVE_READY_MESSAGE,
+                    messageAction = MessageAction.OpenReport(DEEP_DIVE_READY_MESSAGE, reportId, ticker)
+                )
+            )
+        }
+        refreshReportHistory()
+        refreshMonitorSnapshots()
     }
 
     // ---- "Would you pay for this?" (asked once per phone)
 
-    override fun onReportRead(entryId: String, report: DeepDiveReportView) {
-        if (!state.mayAskWouldPay || !WouldPay.fits(report)) return
-        if (navigator.modalStack.isNotEmpty()) return
-        // At its end the question stands under the report. After the report was left it stands under the page the person
-        // came back to, unless that is a report or a build of its own.
-        val top = navigator.tabTop
-        if (top.entryId != entryId) {
-            val stillOpen = navigator.isOnAnyStack {
-                it is Destination.Report && it.reportId == report.reportId ||
-                    it is Destination.ReportClassic && it.reportId == report.reportId
+    override fun onReportRead(entryId: String, report: DeepDiveReportView, left: Boolean) {
+        if (!state.mayAskWouldPay || !WouldPay.fits(report) || wouldPayJob?.isActive == true) return
+        val ticker = report.ticker?.trim()?.ifBlank { null } ?: return
+        if (WouldPay.entryToAsk(navigator, entryId, report.reportId, left) == null) return
+        wouldPayJob = viewModelScope.launch {
+            val error = runAuthorizedWithRefresh {
+                client.askDeepDiveSales(state.apiBaseUrl, requireTokens().accessToken, ticker)
             }
-            val next = top.destination
-            if (stillOpen || next is Destination.Report || next is Destination.ReportClassic || next is Destination.DeepDiveRunning) return
+            val refusal = error as? ProductApiException
+            when (WouldPay.salesOpen(if (error == null) 200 else refusal?.code, refusal?.errorCode)) {
+                true -> endWouldPay()
+                // Not known now: the question keeps its one chance for another report.
+                null -> Unit
+                false -> {
+                    // The person may have moved on meanwhile.
+                    val under = WouldPay.entryToAsk(navigator, entryId, report.reportId, left)
+                    if (under == null || !state.mayAskWouldPay) return@launch
+                    sessionStore.setWouldPayDone()
+                    publish(state.copy(mayAskWouldPay = false, wouldPay = WouldPayAsk(under, report.reportId, report.ticker)))
+                }
+            }
         }
-        sessionStore.setWouldPayDone()
-        publish(state.copy(mayAskWouldPay = false, wouldPay = WouldPayAsk(top.entryId, report.reportId, report.ticker)))
     }
 
     override fun onAnswerWouldPay(answer: WouldPayAnswer?) {
@@ -2603,6 +2647,13 @@ class MainViewModel(
         }
     }
 
+    /** [runAuthorizedWithRefresh] for a call with an answer: throws what went wrong. */
+    private suspend fun <T : Any> authorized(call: suspend () -> T): T {
+        var answer: T? = null
+        runAuthorizedWithRefresh { answer = call() }?.let { throw it }
+        return checkNotNull(answer)
+    }
+
     private suspend fun runAuthorizedWithRefresh(block: suspend () -> Unit): Throwable? {
         return runCatching {
             block()
@@ -2650,8 +2701,7 @@ class MainViewModel(
         summaryRefetchJob?.cancelAndJoin()
         summaryRefetchJob = null
         summaryRefetchFailed.clear()
-        companyChecks = mutableMapOf()
-        checksLoads = mutableMapOf()
+        checks.clear()
         cacheStore.clearAll()
         todayJob?.cancel()
         todayStore.clear()
@@ -2738,6 +2788,7 @@ class MainViewModel(
                 isDeepDiveRunning = false,
                 deepDiveBuildTicker = null,
                 deepDiveOffer = null,
+                deepDiveRestore = null,
                 wouldPay = null,
                 isOpeningReport = false,
                 lastInboxVisitAtMs = 0L,
@@ -2988,6 +3039,9 @@ class MainViewModel(
         noteTabLeft(previousTab, navigator.currentTab)
         route.tab?.let { refreshTab(it, force = forceRefresh, skipPulse = opensPulse) }
         if (route.modal is Destination.You) refreshYou()
+        // The page may still be held with the numbers from before the results the alert is about.
+        (route.push as? Destination.Name)?.takeIf { it.anchor == Destination.Name.ANCHOR_CHECKS }
+            ?.let { checks.load(it.ticker.trim().uppercase()) }
         route.actions.forEach { action ->
             when (action) {
                 is RouteAction.OpenPulse -> openPulseFromNotification(action.date)
@@ -3253,7 +3307,12 @@ class MainViewModel(
         // Another name, or none: load it. The held name keeps its page when Name comes back on top (no reload, no
         // notes blink): refreshHeldNameDetail rebuilds it from what arrived while no Name page held it, and opens
         // it again only when its report is now known but not read yet.
-        if (held == null || held.ticker != symbol) openName(symbol) else refreshHeldNameDetail()
+        if (held == null || held.ticker != symbol) {
+            openName(symbol)
+        } else {
+            checks.loadIfOld(symbol)
+            refreshHeldNameDetail()
+        }
     }
 
     override fun onOpenCompareNames(tickers: List<String>) {
@@ -3566,7 +3625,7 @@ class MainViewModel(
     fun openName(ticker: String) {
         val symbol = ticker.trim().uppercase().ifBlank { return }
         loadCompany(symbol)
-        loadChecks(symbol)
+        checks.load(symbol)
         publish(state.copy(nameDetail = nameDetailFor(symbol, null, state.notesTrails[symbol].orEmpty(), loading = true)))
         viewModelScope.launch {
             val reportId = nameReportId(symbol)
@@ -3615,8 +3674,8 @@ class MainViewModel(
         company = companyFacts[symbol],
         companyLoad = companyLoads[symbol] ?: CompanyLoad.Idle,
         companyNoteUnread = symbol in companyNotesUnread,
-        checks = companyChecks[symbol],
-        checksLoad = checksLoads[symbol] ?: CompanyLoad.Idle
+        checks = checks.checks(symbol),
+        checksLoad = checks.loadOf(symbol)
     )
 
     /** Loads [symbol]'s key numbers and filings and puts them on its Name page. One load at a time per company. */
@@ -3644,57 +3703,21 @@ class MainViewModel(
         )
     }
 
-    /** Loads the person's checks on [symbol] and puts them on its Name page. One load at a time per company. */
-    private fun loadChecks(symbol: String) {
-        val held = companyChecks
-        val loads = checksLoads
-        if (loads[symbol] == CompanyLoad.Loading) return
-        loads[symbol] = CompanyLoad.Loading
-        viewModelScope.launch {
-            // A save that ends while this runs is the newer word.
-            val before = held[symbol]
-            var read: CompanyChecksView? = null
-            val error = runAuthorizedWithRefresh {
-                read = client.getCompanyChecks(state.apiBaseUrl, requireTokens().accessToken, symbol)
-            }
-            if (held[symbol] === before) read?.let { held[symbol] = it }
-            // The server does not know the company: the page has no checks to show.
-            val unknown = error is ProductApiException && error.code == 404
-            loads[symbol] = if (error == null || unknown) CompanyLoad.Idle else CompanyLoad.Failed
-            publishChecks(symbol)
-        }
-    }
-
     private fun publishChecks(symbol: String) {
         val held = state.nameDetail?.takeIf { it.ticker == symbol } ?: return
         publish(
             state.copy(
-                nameDetail = held.copy(checks = companyChecks[symbol], checksLoad = checksLoads[symbol] ?: CompanyLoad.Idle)
+                nameDetail = held.copy(checks = checks.checks(symbol), checksLoad = checks.loadOf(symbol))
             )
         )
     }
 
     override fun onRetryChecks(ticker: String) {
-        val symbol = ticker.trim().uppercase().ifBlank { return }
-        loadChecks(symbol)
-        publishChecks(symbol)
+        checks.load(ticker.trim().uppercase().ifBlank { return })
     }
 
-    /** Runs in the ViewModel's scope, so leaving the page does not cut a save off half way. */
-    override suspend fun onSaveChecks(ticker: String, checks: List<CheckDraft>): String? = viewModelScope.async {
-        val symbol = ticker.trim().uppercase()
-        val held = companyChecks
-        var saved: CompanyChecksView? = null
-        val error = runAuthorizedWithRefresh {
-            saved = client.saveCompanyChecks(state.apiBaseUrl, requireTokens().accessToken, symbol, checks)
-        }
-        val answer = saved
-        if (error != null || answer == null) return@async error?.let(::toMessage) ?: AppMessages.UNEXPECTED
-        held[symbol] = answer
-        if (checksLoads[symbol] == CompanyLoad.Failed) checksLoads[symbol] = CompanyLoad.Idle
-        publishChecks(symbol)
-        null
-    }.await()
+    override suspend fun onSaveCheck(ticker: String, change: CheckChange): String? =
+        checks.save(ticker.trim().uppercase(), change)?.let(::toMessage)
 
     override fun onRetryCompany(ticker: String) {
         val symbol = ticker.trim().uppercase().ifBlank { return }

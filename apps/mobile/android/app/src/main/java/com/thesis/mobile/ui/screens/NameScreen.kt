@@ -55,7 +55,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import com.thesis.mobile.model.CheckDraft
+import com.thesis.mobile.model.CheckChange
 import com.thesis.mobile.model.CompanyCheckView
 import com.thesis.mobile.model.ConvictionJournalEntryView
 import com.thesis.mobile.model.FinancialHistoryRowView
@@ -642,8 +642,8 @@ fun NameScreen(
     onSaveNote: suspend (reportId: String, text: String) -> Boolean = { _, _ -> false },
     onLeaveNote: (reportId: String, text: String) -> Unit = { _, _ -> },
     onShareNote: ((String) -> Unit)? = null,
-    /** Saves the whole list of "Your checks": null once the server has it, else what went wrong, in words. */
-    onSaveChecks: suspend (List<CheckDraft>) -> String? = { null },
+    /** Saves a change to one line of "Your checks": null once the server has it, else what went wrong, in words. */
+    onSaveCheck: suspend (CheckChange) -> String? = { null },
     onRetryChecks: () -> Unit = {},
     onOpenWarRoom: (String) -> Unit = {},
     onSeeAlerts: (() -> Unit)? = null,
@@ -810,7 +810,7 @@ fun NameScreen(
             )
         }
         detail?.checks?.let { checks ->
-            ChecksPanel(state = checksPanel, checks = checks, onSave = onSaveChecks, onSaved = { onShowMessage?.invoke(it) })
+            ChecksPanel(state = checksPanel, checks = checks, onSave = onSaveCheck, onSaved = { onShowMessage?.invoke(it) })
         }
     }
 
