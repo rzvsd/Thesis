@@ -43,6 +43,15 @@ class NameCompanyTest {
     }
 
     @Test
+    fun `a figure that is missing is not compared with a year`() {
+        val tiles = companyKpis(CompanyKeyNumbersView("USD", listOf(y2024.copy(operatingIncome = null), y2025.copy(revenue = null)), null), day)
+            .associate { it.first.label to it.first.reference }
+        assertNull(tiles["Sales growth, FY2025"])
+        assertNull(tiles["Operating margin, FY2025"])
+        assertEquals("vs $8.00B in FY2024", tiles["Profit, FY2025"])
+    }
+
+    @Test
     fun `growth from a loss or from nothing has no percent`() {
         assertNull(growthOf(5.0, 0.0))
         assertNull(growthOf(5.0, -2.0))
