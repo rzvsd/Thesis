@@ -1,6 +1,6 @@
 # M1: backup of Supabase Auth users (H11)
 
-The weekly backup (`jobs/ops/backup.sh`, workflow `rebuild-backup.yml`) dumps schema `app` only.
+The daily backup (`jobs/ops/backup.sh`, workflow `rebuild-backup.yml`) dumps schema `app` only.
 Passwords, sign-in identities and email confirmations live in `auth.users` and `auth.identities`, which Supabase owns.
 `app.users.auth_user_id` points at `auth.users`, so a restore without them leaves every account unusable.
 This must be fixed before anyone but the owner signs up.
@@ -38,7 +38,7 @@ docker run --rm -e PGURL="$BACKUP_DB_URL" postgres:17-alpine sh -c '
   | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "$out" 3<<<"$BACKUP_PASSPHRASE"
 ```
 
-## Automatic restore check (every weekly run)
+## Automatic restore check (every daily run)
 
 After storing the file, `rebuild-backup.yml` runs `jobs/ops/restore_check.sh`. It decrypts the new file inside the
 run, starts a throwaway Postgres 17 container, creates stand-ins for `auth.users` and `auth.identities` from the
@@ -57,7 +57,7 @@ passphrase, a missing auth part and an auth row missing for an app user (SQLSTAT
 ## Restore drill (do it once before real users sign up)
 
 1. Download the newest `thesis-db-*.sql.gz.gpg` file from the Supabase dashboard: Storage > `db-backups`
-   (the private bucket the workflow writes to; it keeps the newest 5). Run artifacts are no longer used, because
+   (the private bucket the workflow writes to; it keeps the newest 14). Run artifacts are no longer used, because
    the repository is public.
 2. `gpg --decrypt thesis-db-YYYYMMDD.sql.gz.gpg | gunzip > thesis-db.sql`
 3. Split it: everything above the line `-- Supabase Auth rows.` is the app dump, the rest is the auth rows.

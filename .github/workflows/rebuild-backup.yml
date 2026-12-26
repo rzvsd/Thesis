@@ -1,15 +1,17 @@
 name: rebuild-backup
 
-# Weekly encrypted dump of the Supabase database (rebuild audit H11). Owner: M0.
+# Daily encrypted dump of the Supabase database (rebuild audit H11). Owner: M0.
+# It was weekly until the launch check of 2026-12-26: with real users, losing up to a week of their notes is too much.
 # Dormant until the owner sets BACKUP_DB_URL (pooler URL of the read-only role thesis_backup) and BACKUP_PASSPHRASE.
-# The dump is encrypted, then stored in the private Supabase Storage bucket "db-backups". The newest 5 files are
-# kept. It is not a run artifact: this repository is public, and anyone signed in to GitHub can download artifacts.
+# The dump is encrypted, then stored in the private Supabase Storage bucket "db-backups". The newest 14 files are
+# kept, so two weeks. It is not a run artifact: this repository is public, and anyone signed in to GitHub can download artifacts.
 # Storing needs the secret BACKUP_STORAGE_KEY (a Supabase secret key). If the dump exists and that secret is
 # missing, the run fails so the gap is seen. Then jobs/ops/restore_check.sh loads the new file into a throwaway
-# database inside the run and fails if it does not restore (log shows counts only). About 3 minutes a week.
+# database inside the run and fails if it does not restore (log shows counts only). About 3 minutes a day, free
+# because the repository is public.
 on:
   schedule:
-    - cron: "17 3 * * 0"
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -49,6 +51,7 @@ jobs:
         env:
           SUPABASE_URL: https://oizahjzcowflmrffoxjg.supabase.co
           BACKUP_STORAGE_KEY: ${{ secrets.BACKUP_STORAGE_KEY }}
+          BACKUP_KEEP: "14"
           BACKUP_FILE: ${{ steps.dump.outputs.file }}
         run: node jobs/ops/backup_store.mts "$BACKUP_FILE"
 
