@@ -1,10 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import {
-  createWorker,
-  type Env,
-  type ExecutionContext,
-  upstreamPath,
-} from "./index.ts";
+import { createWorker, type Env, type ExecutionContext, upstreamPath } from "./index.ts";
 
 const env: Env = { API_ORIGIN: "https://up.example", API_FUNCTION: "api" };
 
@@ -19,9 +14,7 @@ function fakeUpstream(answer: (req: Request) => Response | Promise<Response>) {
 }
 
 Deno.test("path mapping keeps the query string", async () => {
-  const up = fakeUpstream(() =>
-    new Response("{}", { headers: { "content-type": "application/json" } })
-  );
+  const up = fakeUpstream(() => new Response("{}", { headers: { "content-type": "application/json" } }));
   const w = createWorker(up.fn);
   const res = await w.fetch(
     new Request("https://door.example/auth/login?x=1&y=two"),
@@ -74,17 +67,8 @@ Deno.test("API_FUNCTION cannot point the Worker at another function (S6)", async
 Deno.test("internal routes are 404 at the front door and never reach the api (S9)", async () => {
   const up = fakeUpstream(() => new Response("ok"));
   const w = createWorker(up.fn);
-  for (
-    const path of [
-      "/internal/push/send",
-      "/internal",
-      "/functions/v1/api/internal/pulse/dispatch",
-    ]
-  ) {
-    const res = await w.fetch(
-      new Request(`https://door.example${path}`, { method: "POST" }),
-      env,
-    );
+  for (const path of ["/internal/push/send", "/internal", "/functions/v1/api/internal/pulse/dispatch"]) {
+    const res = await w.fetch(new Request(`https://door.example${path}`, { method: "POST" }), env);
     assertEquals(res.status, 404);
     await res.body?.cancel();
   }
@@ -246,9 +230,7 @@ Deno.test("redirects pass through unfollowed", async () => {
 });
 
 Deno.test("upstream network failure is a 502 JSON error", async () => {
-  const w = createWorker(() =>
-    Promise.reject(new TypeError("connection refused"))
-  );
+  const w = createWorker(() => Promise.reject(new TypeError("connection refused")));
   const res = await w.fetch(new Request("https://door.example/watchlist"), env);
   assertEquals(res.status, 502);
   assertEquals(await res.json(), {
@@ -284,10 +266,7 @@ Deno.test("scheduled keep-alive sends the edge token so the api answers it (S1)"
     { ...env, EDGE_TOKEN: "edge-test-value" },
     ctx,
   );
-  assertEquals(
-    up.seen[0].headers.get("x-thesis-edge-token"),
-    "edge-test-value",
-  );
+  assertEquals(up.seen[0].headers.get("x-thesis-edge-token"), "edge-test-value");
 });
 
 Deno.test("scheduled keep-alive survives an upstream failure", async () => {
@@ -308,15 +287,9 @@ Deno.test("the morning trigger asks the api to start the jobs that are due", asy
   assertEquals(waited.length, 1);
   assertEquals(up.seen.length, 1);
   assertEquals(up.seen[0].method, "POST");
-  assertEquals(
-    up.seen[0].url,
-    "https://up.example/functions/v1/api/internal/timer",
-  );
+  assertEquals(up.seen[0].url, "https://up.example/functions/v1/api/internal/timer");
   assertEquals(up.seen[0].headers.get("x-thesis-timer"), "1");
-  assertEquals(
-    up.seen[0].headers.get("x-thesis-edge-token"),
-    "edge-test-value",
-  );
+  assertEquals(up.seen[0].headers.get("x-thesis-edge-token"), "edge-test-value");
   await createWorker(() => Promise.reject(new Error("down"))).scheduled(
     { cron: "*/15 7-13 * * *", scheduledTime: 0 },
     env,
@@ -328,10 +301,7 @@ Deno.test("a visitor cannot make the timer call through the front door", async (
   const up = fakeUpstream(() => new Response("{}"));
   const visit = (path: string) =>
     createWorker(up.fn).fetch(
-      new Request(`https://front.example${path}`, {
-        method: "POST",
-        headers: { "x-thesis-timer": "1" },
-      }),
+      new Request(`https://front.example${path}`, { method: "POST", headers: { "x-thesis-timer": "1" } }),
       { ...env, EDGE_TOKEN: "edge-test-value" },
     );
   assertEquals((await visit("/internal/timer")).status, 404);
@@ -344,11 +314,13 @@ Deno.test("a visitor cannot make the timer call through the front door", async (
 const HOURLY = { cron: "5 * * * *", scheduledTime: 0 };
 const ALARM = "https://alarm.example/thesis-test-topic";
 
-// Answers the timer calls with `statuses` in turn (0 = no answer) and takes every alarm.
-function hourlyRun(statuses: number[]) {
+const TIMER_BODY = '{"started":[],"already_started":[],"failed":[],"alarms":[]}';
+
+// Answers the timer calls with `statuses` in turn (0 = no answer) and takes every alarm. `body` is what a call that
+// answers 200 or 502 carries: the timer's own answer unless a test says otherwise.
+function hourlyRun(statuses: number[], body = TIMER_BODY) {
   const timer: Request[] = [];
-  const alarms: { title: string | null; body: string; tags: string | null }[] =
-    [];
+  const alarms: { title: string | null; body: string; tags: string | null }[] = [];
   const waits: number[] = [];
   const fn = async (req: Request): Promise<Response> => {
     if (req.url.startsWith("https://alarm.example/")) {
@@ -362,7 +334,7 @@ function hourlyRun(statuses: number[]) {
     timer.push(req);
     const status = statuses[timer.length - 1] ?? 200;
     if (status === 0) throw new Error("down");
-    return new Response("{}", { status });
+    return new Response(status === 200 || status === 502 ? body : "{}", { status });
   };
   const worker = createWorker(fn, (ms) => {
     waits.push(ms);
@@ -421,13 +393,13 @@ Deno.test("two failed calls send one alarm that says what happened", async () =>
   const broken = hourlyRun([500, 503]);
   await broken.run();
   assertEquals(broken.alarms[0].title, "Thesis: the server does not answer");
-  assertEquals(broken.alarms[0].body.includes("error 503"), true);
+  assertEquals(broken.alarms[0].body.includes("status 503"), true);
 
   // The api answers but refuses the timer, for example after the edge token was changed in one place only.
   const refused = hourlyRun([404, 404]);
   await refused.run();
   assertEquals(refused.alarms[0].title, "Thesis: the hourly check is refused");
-  assertEquals(refused.alarms[0].body.includes("error 404"), true);
+  assertEquals(refused.alarms[0].body.includes("status 404"), true);
 });
 
 Deno.test("without a good alarm address nothing is posted, and a failing receiver does not break the run", async () => {
@@ -460,4 +432,26 @@ Deno.test("the morning and keep-alive triggers never send an alarm", async () =>
     assertEquals(seen.length, 1);
     assertEquals(seen[0].startsWith("https://up.example/"), true);
   }
+});
+
+Deno.test("a 502 or a 200 that is not the timer's own answer counts as no answer", async () => {
+  // What a gateway in front of the api says when the api is down.
+  for (
+    const body of ["<html>Bad gateway</html>", '{"message":"bad gateway"}', "", "null", '{"failed":"no"}']
+  ) {
+    const gateway = hourlyRun([502, 502], body);
+    await gateway.run();
+    assertEquals(gateway.timer.length, 2, body);
+    assertEquals(gateway.alarms.length, 1, body);
+    assertEquals(gateway.alarms[0].title, "Thesis: the server does not answer");
+    assertEquals(gateway.alarms[0].body.includes("status 502"), true);
+  }
+  const page = hourlyRun([200, 200], "<html>Welcome</html>");
+  await page.run();
+  assertEquals(page.alarms.length, 1);
+  assertEquals(page.alarms[0].title, "Thesis: the hourly check is refused");
+  // The timer's own 502 after a gateway 502: the api is back and reports its own trouble.
+  const back = hourlyRun([503, 502]);
+  await back.run();
+  assertEquals(back.alarms, []);
 });

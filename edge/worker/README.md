@@ -36,14 +36,12 @@ no dependencies. Every command below runs from this folder (`edge/worker`).
 
 ## What the Worker refuses
 
-- `/internal/*` answers 404 here (audit S9). The scheduled jobs and the Deep
-  Dive runner call the function address directly with the internal token.
-- Every forwarded request carries `x-thesis-edge-token`. With `EDGE_TOKEN` set
-  in Supabase, the api answers 404 to any direct call that has neither that
-  token nor the internal token (audit S1), and reads the client IP only from
-  `x-thesis-client-ip`. The daily keep-alive sends the token too.
-- The preview functions `api-m1` .. `api-m4` were removed (audit S6).
-  `API_FUNCTION` is always `api`.
+- `/internal/*` answers 404 here (audit S9). The scheduled jobs and the Deep Dive runner call the function
+  address directly with the internal token.
+- Every forwarded request carries `x-thesis-edge-token`. With `EDGE_TOKEN` set in Supabase, the api answers 404
+  to any direct call that has neither that token nor the internal token (audit S1), and reads the client IP only
+  from `x-thesis-client-ip`. The daily keep-alive sends the token too.
+- The preview functions `api-m1` .. `api-m4` were removed (audit S6). `API_FUNCTION` is always `api`.
 
 ## Roll back
 

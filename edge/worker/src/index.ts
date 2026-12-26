@@ -144,9 +144,7 @@ export async function forward(
 ): Promise<Response> {
   const url = new URL(req.url);
   const path = upstreamPath(url.pathname, functionName(env));
-  if (path === null || isInternalPath(path)) {
-    return jsonError(404, "not_found", "Not found.");
-  }
+  if (path === null || isInternalPath(path)) return jsonError(404, "not_found", "Not found.");
   const target = `${origin(env)}${path}${url.search}`;
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const init: RequestInit & { duplex?: "half" } = {
@@ -195,27 +193,44 @@ export async function keepAlive(env: Env, fetchFn: FetchFn): Promise<number> {
 
 // Morning timer: the api starts the GitHub jobs that are due (_lib/jobs/timer.ts). A visitor cannot make this
 // call through the front door: /internal/* answers 404 there and x-thesis-* headers are dropped.
-export async function morningTimer(
-  env: Env,
-  fetchFn: FetchFn,
-): Promise<number> {
+export async function morningTimer(env: Env, fetchFn: FetchFn): Promise<number> {
+  return (await timerCall(env, fetchFn)).status;
+}
+
+// What one timer call gave. `fromTimer`: the body is the timer's own answer ({ started, already_started, failed }).
+// A gateway in front of the api can also say 200 or 502, and that is not the api answering.
+interface TimerAnswer {
+  status: number;
+  fromTimer: boolean;
+}
+
+async function timerCall(env: Env, fetchFn: FetchFn): Promise<TimerAnswer> {
   const url = `${origin(env)}/functions/v1/${functionName(env)}/internal/timer`;
   const headers = new Headers({ [H_TIMER]: "1" });
   if (env.EDGE_TOKEN) headers.set(H_EDGE_TOKEN, env.EDGE_TOKEN);
   try {
     const res = await fetchFn(new Request(url, { method: "POST", headers }));
-    await res.body?.cancel();
+    const fromTimer = await hasTimerBody(res);
     console.log(JSON.stringify({ event: "morning_timer", status: res.status }));
-    return res.status;
+    return { status: res.status, fromTimer };
   } catch {
     console.log(JSON.stringify({ event: "morning_timer", status: 0 }));
-    return 0;
+    return { status: 0, fromTimer: false };
   }
 }
 
-// The api's own answers to the timer call: 200, or 502 when GitHub refused a start. The api reports that one.
-const timerAnswered = (status: number): boolean =>
-  status === 200 || status === 502;
+async function hasTimerBody(res: Response): Promise<boolean> {
+  try {
+    const body = await res.json() as { failed?: unknown } | null;
+    return Array.isArray(body?.failed);
+  } catch {
+    return false;
+  }
+}
+
+// The api's own answers to the timer call: 200, or 502 when GitHub refused a start. The api reports that one itself.
+const timerAnswered = (answer: TimerAnswer): boolean =>
+  answer.fromTimer && (answer.status === 200 || answer.status === 502);
 
 // Only https, and never logged: the address is the secret.
 function alarmUrl(env: Env): string | undefined {
@@ -229,36 +244,24 @@ function alarmUrl(env: Env): string | undefined {
 }
 
 // One POST of plain text, the same shape the api sends (supabase/functions/_lib/ops/alarm.ts).
-export async function sendAlarm(
-  env: Env,
-  fetchFn: FetchFn,
-  status: number,
-): Promise<boolean> {
+export async function sendAlarm(env: Env, fetchFn: FetchFn, status: number): Promise<boolean> {
   const url = alarmUrl(env);
   if (!url) {
-    console.log(
-      JSON.stringify({ event: "alarm", sent: false, reason: "no_address" }),
-    );
+    console.log(JSON.stringify({ event: "alarm", sent: false, reason: "no_address" }));
     return false;
   }
   const down = status === 0 || status >= 500;
-  const title = down
-    ? "Thesis: the server does not answer"
-    : "Thesis: the hourly check is refused";
+  const title = down ? "Thesis: the server does not answer" : "Thesis: the hourly check is refused";
   const body = status === 0
     ? "The front door could not reach the server, twice in a row. The app cannot load anything until it is back. " +
       "Look at the Supabase dashboard."
-    : `The server answered the hourly check with error ${status}, twice in a row. ` +
+    : `The hourly check got status ${status} and not the timer's own answer, twice in a row. ` +
       "The morning jobs and the other alarms may not work. Look at the logs of the api function in Supabase.";
   try {
     const res = await fetchFn(
       new Request(url, {
         method: "POST",
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          title,
-          tags: "warning",
-        },
+        headers: { "content-type": "text/plain; charset=utf-8", title, tags: "warning" },
         body,
         signal: AbortSignal.timeout(ALARM_TIMEOUT_MS),
       }),
@@ -278,23 +281,16 @@ const sleep: WaitFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // The hourly look (DECISIONS D16): the timer call, all day, so the api also looks for things that need the owner
 // outside the morning. An api that is down cannot report it, so after two failed calls the Worker sends the alarm.
 // This trigger runs once an hour, so there is at most one alarm an hour.
-export async function hourlyLook(
-  env: Env,
-  fetchFn: FetchFn,
-  wait: WaitFn = sleep,
-): Promise<number> {
-  let status = await morningTimer(env, fetchFn);
-  if (timerAnswered(status)) return status;
+export async function hourlyLook(env: Env, fetchFn: FetchFn, wait: WaitFn = sleep): Promise<number> {
+  let answer = await timerCall(env, fetchFn);
+  if (timerAnswered(answer)) return answer.status;
   await wait(RETRY_AFTER_MS);
-  status = await morningTimer(env, fetchFn);
-  if (!timerAnswered(status)) await sendAlarm(env, fetchFn, status);
-  return status;
+  answer = await timerCall(env, fetchFn);
+  if (!timerAnswered(answer)) await sendAlarm(env, fetchFn, answer.status);
+  return answer.status;
 }
 
-export function createWorker(
-  fetchFn: FetchFn = (r) => fetch(r),
-  wait: WaitFn = sleep,
-) {
+export function createWorker(fetchFn: FetchFn = (r) => fetch(r), wait: WaitFn = sleep) {
   const hourly = (env: Env, fn: FetchFn) => hourlyLook(env, fn, wait);
   return {
     fetch(req: Request, env: Env, _ctx?: ExecutionContext): Promise<Response> {

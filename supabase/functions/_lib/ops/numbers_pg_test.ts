@@ -40,11 +40,15 @@ Deno.test({
           at,
         ]);
       }
-      // A used the app. B only has a line that a job wrote, so B was not active.
+      // A used the app. B only has the lines that a finished Deep Dive writes, so B was not active.
       await sql.unsafe(
         `insert into audit_events (id, user_id, event_type, payload, created_at) values
            ($1, $2, 'report.retrieved', '{}'::jsonb, $5::timestamptz),
-           ($3, $4, 'job.complete', '{}'::jsonb, $5::timestamptz)`,
+           ($3, $4, 'job.complete', '{}'::jsonb, $5::timestamptz),
+           ($3 || '-anchor', $4, 'contrarian.anchor_created', '{}'::jsonb, $5::timestamptz),
+           ($3 || '-rules', $4, 'kill_switch.rules_created', '{}'::jsonb, $5::timestamptz),
+           ($3 || '-names', $4, 'name_relationships.upserted', '{}'::jsonb, $5::timestamptz),
+           ($3 || '-monitor', $4, 'monitor.snapshot_upserted', '{}'::jsonb, $5::timestamptz)`,
         [`${tag}-e1`, a, `${tag}-e2`, b, at],
       );
       await sql.unsafe(

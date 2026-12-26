@@ -5,14 +5,23 @@ import type { Sql } from "../../_shared/db.ts";
 import { asRecord } from "../research/rows.ts";
 
 // Log lines that a job writes about a person without the person doing anything. An ID with only such lines on a day
-// did not use the app that day.
+// did not use the app that day. Three writers: the job's own steps (_lib/jobs/service.ts), what a finished Deep Dive
+// sets up (_lib/jobs/effects/), and the runner's reads (_lib/jobs/historical.ts). A new line from one of them belongs
+// here; background_events_test.ts fails when a finished Deep Dive writes one that is missing.
 export const BACKGROUND_EVENTS = [
   "job.running",
   "job.complete",
   "job.failed",
   "monitor.snapshot_upserted",
-  "kill_switch.rules_created",
+  "contrarian.anchor_created",
   "contrarian.anchor_skipped",
+  "kill_switch.rules_created",
+  "kill_switch.rules_skipped",
+  "name_relationships.upserted",
+  "historical.coverage_retrieved",
+  "historical.filing_sections_retrieved",
+  "historical.financials_retrieved",
+  "historical.transcripts_retrieved",
 ];
 
 export const DAYS_SHOWN = 14;
