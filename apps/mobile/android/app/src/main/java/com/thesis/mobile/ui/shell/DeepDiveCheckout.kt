@@ -5,6 +5,7 @@ import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 
 /*
  * Buying one Deep Dive (docs/rebuild/DECISIONS.md D9). The server decides whether Deep Dives cost anything: while sales
@@ -33,6 +34,9 @@ enum class OfferStep {
 
     /** A payment was started and its end is not known. */
     val isPaymentOpen: Boolean get() = this == Pending || this == Unconfirmed
+
+    /** No payment runs or waits, so an earlier purchase may be looked up. */
+    val canRestore: Boolean get() = this == Loading || this == ForSale || this == Unavailable
 }
 
 /** The offer to buy [ticker]'s Deep Dive. [price] is Google's own text ("€9.99"), never made in the app. */
@@ -62,6 +66,15 @@ data class OfferPreview(
     companion object {
         const val TESTS = 4
     }
+}
+
+/** The report a found purchase already paid for; null when its Deep Dive was never made, so it can still be started. */
+fun restoredReportId(answer: JSONObject): String? =
+    answer.optJSONObject("data")?.takeUnless { it.isNull("report_id") }?.optString("report_id")?.trim()?.ifBlank { null }
+
+/** Looking up an earlier purchase by its order number: [error] is null while it runs, else what went wrong, in words. */
+data class RestoreTry(val error: String? = null) {
+    val isBusy: Boolean get() = error == null
 }
 
 /** Why the last try did not end in a Deep Dive. */

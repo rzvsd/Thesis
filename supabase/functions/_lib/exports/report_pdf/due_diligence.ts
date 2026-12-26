@@ -1,7 +1,7 @@
 // Due diligence view model and page list.
 // Ported from apps/product-api/src/report-pdf.ts (M4). Logic kept as is; only plumbing changed.
 import type { AnalysisReport, Loose } from "../../reports/types.ts";
-import { reportLabelMap, reportSentenceMap } from "../../reports/label_map.ts";
+import { reportLabelMap, reportSentenceMap, warningLineLabel } from "../../reports/label_map.ts";
 import {
   drawAppendixPage,
   drawCompetitivePositioningPage,
@@ -252,7 +252,7 @@ export function buildDueDiligenceViewModel(
         narrative: firstNonEmpty(base.riskItems[0], base.coverageNote),
         bullets: [...base.riskItems, ...base.mindChangeItems],
         detailPairs: (report.kill_switch_conditions ?? []).slice(0, 3).map((condition: Loose) => ({
-          label: reportLabelMap(condition.signal_type),
+          label: warningLineLabel(condition.signal_type),
           value: shortenText(condition.condition_text, 88),
         })),
         omissions: base.missingInputs,

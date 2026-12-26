@@ -13,7 +13,7 @@ export class FakeStore implements JobsStore {
   dispatches = new Map<string, number>();
   usage = new Map<string, number>();
   tiers = new Map<string, "FREE" | "PRO">();
-  tickers = new Set(["AAPL", "MSFT", "FAIL"]);
+  tickers = new Set(["AAPL", "MSFT", "FAIL", "BRK.B"]);
   coverage = new Map<string, string>();
 
   getJob(id: string) {
@@ -203,7 +203,7 @@ export class FakePurchases implements PurchaseStore {
     );
   }
   async createPaidJob(purchaseId: string, input: Parameters<JobsStore["createJob"]>[0]) {
-    const row = this.rows.find((p) => p.id === purchaseId && this.unused(p));
+    const row = this.rows.find((p) => p.id === purchaseId && p.userId === input.userId && this.unused(p));
     const job = row && await this.store.createJob(input);
     if (job) row.jobId = job.id;
     return job;
@@ -215,6 +215,18 @@ export class FakePurchases implements PurchaseStore {
     return Promise.resolve(
       job && { job: { ...job }, fingerprint: this.store.reports.get(job.reportId ?? "")?.fingerprint },
     );
+  }
+  reportOf(): Promise<string | undefined> {
+    return Promise.reject(new Error("not used here"));
+  }
+  restore(orderId: string, ticker: string, userId: string) {
+    const row = this.rows.find((p) => p.orderId === orderId && p.ticker === ticker && !p.isTest);
+    if (!row) return Promise.resolve("not_found" as const);
+    if (row.userId === userId) return Promise.resolve("mine" as const);
+    row.userId = userId;
+    const job = row.jobId ? this.store.jobs.get(row.jobId) : undefined;
+    if (job && job.status !== "failed") job.userId = userId;
+    return Promise.resolve("moved" as const);
   }
 }
 

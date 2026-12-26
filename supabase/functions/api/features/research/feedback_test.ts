@@ -1,6 +1,7 @@
 // Behaviour from apps/product-api/tests/m3-feedback.test.ts.
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { call, memoryDeps, OTHER_USER, USER } from "../../../_lib/research/testing.ts";
+import type { UserFeedbackQueueRecord } from "../../../_lib/research/types.ts";
 import {
   APP_MESSAGES_PER_HOUR,
   appFeedbackHandler,
@@ -49,7 +50,8 @@ Deno.test("report feedback 422s and 404s", async () => {
     [{ code: "stale", source_surface: "x" }, "report_id is required."],
     [
       { report_id: "rep-1", code: "meh", source_surface: "x" },
-      "code must be one of: useful, confusing, generic, stale, bug_report.",
+      "code must be one of: useful, confusing, generic, stale, bug_report, would_pay_yes, " +
+      "would_pay_maybe, would_pay_no.",
     ],
     [
       { report_id: "rep-1", code: "stale", source_surface: "x".repeat(101) },
@@ -185,4 +187,27 @@ Deno.test("messages sent at the same moment cannot pass the hourly limit togethe
   assertEquals(answers.filter((a) => a.status === 202).length, APP_MESSAGES_PER_HOUR);
   assertEquals(answers.filter((a) => a.status === 429).length, 12 - APP_MESSAGES_PER_HOUR);
   assertEquals(d.store.feedback.length, APP_MESSAGES_PER_HOUR);
+});
+
+Deno.test("would you pay: the answer is kept once per person and report, and nobody has to triage it", async () => {
+  const d = deps();
+  const answers = new Map<string, UserFeedbackQueueRecord>();
+  const h = reportFeedbackHandler(d, (a) => Promise.resolve(void answers.set(a.id, a)));
+  const ids: string[] = [];
+  for (const code of ["would_pay_yes", "would_pay_maybe", "would_pay_no"]) {
+    const res = await call(h, {
+      method: "POST",
+      path: "/v1/feedback/report",
+      body: { report_id: "rep-1", ticker: "AAPL", code, source_surface: "deep_dive_end" },
+    });
+    assertEquals([res.status, res.body.data.status], [202, "queued_for_review"]);
+    ids.push(res.body.data.feedback_id);
+  }
+  assertEquals([new Set(ids).size, answers.size, d.store.feedback.length], [1, 1, 0]);
+  const last = answers.get(ids[0])!;
+  assertEquals([last.code, last.triageStatus, last.routeStatus], [
+    "would_pay_no",
+    "resolved",
+    "not_applicable",
+  ]);
 });

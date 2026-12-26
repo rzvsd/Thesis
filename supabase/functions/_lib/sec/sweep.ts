@@ -1,8 +1,11 @@
-// POST /internal/filings/sweep: reads the SEC for every followed company and tells its followers about new filings.
+// POST /internal/filings/sweep: reads the SEC for every company somebody follows or has checks on. Tells the followers
+// about new filings, and the people with checks how those stand after new results (checks/alerts.ts).
 // Called by the news job a few times a day (jobs/data/filings_sweep.py). No Deep Dive is needed for these alerts.
 // Safe to repeat: the alert id is fixed per user and filing, so nobody is told twice. A filing older than three days,
 // or from before the user followed the company, is never alerted.
 import { logError, logInfo } from "../../_shared/log.ts";
+import { alertChecks } from "../checks/alerts.ts";
+import type { CheckStore } from "../checks/store_pg.ts";
 import { deliverAlert } from "../evaluators/alerts.ts";
 import type { EvaluatorDeps } from "../evaluators/deps.ts";
 import { stableId } from "../evaluators/util.ts";
@@ -10,7 +13,7 @@ import { type CompanyDeps, readCompany } from "./company.ts";
 import { type CompanyFiling, isAlertWorthy } from "./filings.ts";
 
 export interface FollowStore {
-  // Followed companies whose followers were last told before `before` (or never), the longest waiting first. Not the
+  // Companies with followers or checks whose people were last told before `before` (or never), the longest waiting first. Not the
   // time the filings were read: somebody opening the company reads them too, and tells nobody.
   dueTickers(before: string, limit: number): Promise<string[]>;
   markChecked(ticker: string, at: string): Promise<void>;
@@ -19,6 +22,7 @@ export interface FollowStore {
 
 export interface SweepDeps extends CompanyDeps {
   follows: FollowStore;
+  checks: CheckStore;
   // Gives push, preferences and the inbox.
   alerts: EvaluatorDeps;
   pause: (ms: number) => Promise<void>;
@@ -84,6 +88,7 @@ export async function sweepFilings(d: SweepDeps): Promise<SweepResult> {
       failuresInARow = 0;
       out.companies += 1;
       out.alerts += await alertFollowers(d, ticker, company.row.companyName, company.row.filings);
+      out.alerts += await alertChecks(d, ticker, company.row.checks);
       await d.follows.markChecked(ticker, d.now().toISOString());
     } catch (err) {
       out.unavailable += 1;

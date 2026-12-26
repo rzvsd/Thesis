@@ -35,6 +35,8 @@ data class ReportHostExtras(
     val onCompareNames: ((List<String>) -> Unit)? = null,
     /** Push What changed: the earlier report's id, then this report's id. */
     val onCompareReports: ((earlierReportId: String, reportId: String) -> Unit)? = null,
+    /** Told how far the report is read, as it scrolls: the share above the bottom of the screen, 1 at its end. */
+    val onReadTo: ((share: Float) -> Unit)? = null,
 )
 
 /**

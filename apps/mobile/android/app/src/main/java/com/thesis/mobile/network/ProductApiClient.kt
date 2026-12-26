@@ -4,6 +4,9 @@ import android.os.Build
 import com.thesis.mobile.BuildConfig
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.CheckDraft
+import com.thesis.mobile.model.CompanyChecksParser
+import com.thesis.mobile.model.CompanyChecksView
 import com.thesis.mobile.model.CompanyFactsParser
 import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.ConvictionEvidenceRefView
@@ -47,6 +50,7 @@ import com.thesis.mobile.model.ReportViewMapper
 import com.thesis.mobile.model.WarRoomViewMapper
 import com.thesis.mobile.ui.copy.ProductCopy
 import com.thesis.mobile.ui.shell.OfferPreview
+import com.thesis.mobile.ui.shell.restoredReportId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -283,6 +287,22 @@ class ProductApiClient {
             json.optJSONObject("data")?.optString("status") == "paid"
         }
 
+    /** Moves the purchase of Google's order [order] to this phone's ID: the id of its report when that was made already. */
+    suspend fun restoreDeepDivePurchase(baseUrl: String, accessToken: String, ticker: String, order: String): String? =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("ticker", ticker).put("order_number", order)
+            restoredReportId(
+                requestJson(baseUrl, "POST", "/v1/purchases/deep-dive/restore", accessToken = accessToken, body = body)
+            )
+        }
+
+    /** The server's answer to `GET /v1/purchases/deep-dive/:ticker`, only to learn whether Deep Dives are for sale. */
+    suspend fun askDeepDiveSales(baseUrl: String, accessToken: String, ticker: String) {
+        withContext(Dispatchers.IO) {
+            requestJson(baseUrl, "GET", "/v1/purchases/deep-dive/${urlEncode(ticker)}", accessToken = accessToken)
+        }
+    }
+
     suspend fun getJobStatus(baseUrl: String, accessToken: String, jobId: String): JobStatus =
         withContext(Dispatchers.IO) {
             parseJobStatus(requestJson(baseUrl, "GET", "/jobs/$jobId", accessToken = accessToken))
@@ -335,6 +355,22 @@ class ProductApiClient {
             CompanyFactsParser.parse(requestJson(baseUrl, "GET", "/v1/companies/$ticker", accessToken = accessToken))
                 ?: throw ProductApiException(500, "Company response was missing expected fields.")
         }
+
+    /** The user's own checks on the company, with the newest number of everything that can be checked. */
+    suspend fun getCompanyChecks(baseUrl: String, accessToken: String, ticker: String): CompanyChecksView =
+        withContext(Dispatchers.IO) {
+            companyChecks(requestJson(baseUrl, "GET", "/v1/companies/$ticker/checks", accessToken = accessToken))
+        }
+
+    /** Replaces the user's checks on the company by [checks]; an empty list removes them all. */
+    suspend fun saveCompanyChecks(baseUrl: String, accessToken: String, ticker: String, checks: List<CheckDraft>): CompanyChecksView =
+        withContext(Dispatchers.IO) {
+            val body = CompanyChecksParser.body(checks)
+            companyChecks(requestJson(baseUrl, "PUT", "/v1/companies/$ticker/checks", accessToken = accessToken, body = body))
+        }
+
+    private fun companyChecks(json: JSONObject): CompanyChecksView =
+        CompanyChecksParser.parse(json) ?: throw ProductApiException(500, "Checks response was missing expected fields.")
 
     /** The Today page's data, as sent: the phone keeps a copy. [part]: see [com.thesis.mobile.model.TodayView.nextPart]. */
     suspend fun getToday(baseUrl: String, accessToken: String, part: Int): JSONObject =

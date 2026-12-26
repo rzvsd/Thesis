@@ -8,12 +8,12 @@
 // - Per-share values are never worked out, and are compared only within one report (a split changes them).
 import {
   FactIndex,
-  US_GAAP_COST_OF_REVENUE,
   US_GAAP_FIELDS,
   US_GAAP_REVENUE,
   balanceAt,
   days,
   debtAt,
+  wholeCosts,
   type CompanyFactsJson,
   type XbrlFact
 } from "../fact-pack/companyfacts";
@@ -215,7 +215,7 @@ export function readQuarters(json: CompanyFactsJson, currency: string): QuarterF
     if (field === "revenue") revenueConcept = concept;
     if (field === "gross_profit" && !concept && revenueConcept) {
       const revenue = revenueConcept;
-      US_GAAP_COST_OF_REVENUE.find((cost) =>
+      wholeCosts((name) => reader.index.isReported(name, latest.end)).find((cost) =>
         fill(field, (end) => {
           const sales = reader.quarter(revenue, end);
           const costs = reader.quarter(cost, end);

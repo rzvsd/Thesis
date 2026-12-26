@@ -10,7 +10,7 @@ import {
   recentFilings
 } from "../../src/fact-pack/submissions";
 import { findCik, normalizeSecTicker } from "../../src/fact-pack/ticker-cik";
-import { A22, A23, A24, CIK, TICKERS, acmeFacts, acmeSubmissions, euroFacts } from "./sec-samples";
+import { A22, A23, A24, CIK, TICKERS, acmeFacts, acmeSubmissions, euroFacts, realReport } from "./sec-samples";
 
 const B = 1_000_000_000;
 
@@ -85,6 +85,22 @@ test("gross profit: GrossProfit, else revenue minus cost of revenue, else missin
   assert.equal(acmeYear(2023).gross_profit, (383 - 214) * B);
   assert.match(acmeYear(2023).concepts?.gross_profit ?? "", /- us-gaap:CostOfRevenue$/);
   assert.equal(acmeYear(2022).gross_profit, undefined);
+});
+
+test("gross profit: the cost of goods beside another big cost is not the whole cost", () => {
+  const sales = "RevenueFromContractWithCustomerExcludingAssessedTax";
+  const goods = (more: Record<string, number>) =>
+    real({ [sales]: 400_298, CostOfGoodsAndServicesSold: 46_714, ...more }).gross_profit;
+  // UnitedHealth, 2024: without the care it pays for, its gross margin would be 88%.
+  assert.equal(goods({ PolicyholderBenefitsAndClaimsIncurredNet: 264_185 }), undefined);
+  assert.equal(goods({ PolicyholderBenefitsAndClaimsIncurredNet: 264_185, CostOfRevenue: 310_879 }), 89_419 * M);
+  assert.equal(goods({}), 353_584 * M);
+  // Chevron, a utility, and a company that lets out buildings.
+  for (const beside of ["OperatingCostsAndExpenses", "RegulatedOperatingRevenue", "RealEstateGrossAtCarryingValue"]) {
+    assert.equal(goods({ [beside]: 5000 }), undefined, beside);
+  }
+  // More gross profit than sales is never shown.
+  assert.equal(real({ [sales]: 2900, GrossProfit: 4600 }).gross_profit, undefined);
 });
 
 test("capex fallback order, never the accrued capex note, and free cash flow", () => {
@@ -319,6 +335,30 @@ test("a mis-tagged fy (10-K for 2025 tagged 2024) never gives two rows with one 
   assert.deepEqual(two.annual.map((row) => row.fiscal_year), [2024, 2025]);
 });
 
+test("twelve months that end between two fiscal years are not a fiscal year (JBT)", () => {
+  const facts = acmeFacts();
+  const income = facts.facts!["us-gaap"]!.NetIncomeLoss!.units!.USD!;
+  const original = income.find((fact) => fact.accn === A24)!;
+  income.push({ ...original, start: "2022-04-01", end: "2023-03-31", val: 1 * B });
+  assert.deepEqual(
+    mapAnnualFacts(facts).annual.map((row) => [row.fiscal_year, row.period_end]),
+    [[2021, "2021-09-25"], [2022, "2022-09-24"], [2023, "2023-09-30"], [2024, "2024-09-28"]]
+  );
+});
+
+test("a year that ends in the first days of January belongs to the year before (Cheesecake Factory)", () => {
+  // Tagged fy 2023 although its 53 weeks ended on 3 January 2023.
+  const years: Array<[string, string, number]> = [
+    ["2020-12-30", "2021-12-28", 2021], ["2021-12-29", "2023-01-03", 2023], ["2023-01-04", "2024-01-02", 2023],
+    ["2024-01-03", "2024-12-31", 2024], ["2025-01-01", "2025-12-30", 2025]
+  ];
+  const revenue = years.map(([start, end, fy]) =>
+    tenK({ start, end, val: fy, accn: `K${end}`, fy, filed: `${Number(end.slice(0, 4)) + 1}-02-20` })
+  );
+  const facts = { cik: 1, entityName: "Weeks", facts: { "us-gaap": { Revenues: money(...revenue) } } };
+  assert.deepEqual(mapAnnualFacts(facts).annual.map((row) => row.fiscal_year), [2021, 2022, 2023, 2024, 2025]);
+});
+
 test("20-F cover share count dated at the period end is used", () => {
   const mapping = mapAnnualFacts({
     cik: 1,
@@ -415,4 +455,138 @@ test("debt under other names: the long-term part counts, and short-term debt alo
   gaap.LongTermDebtAndCapitalLeaseObligations = usd(42 * B);
   gaap.LongTermDebtAndCapitalLeaseObligationsCurrent = usd(1 * B);
   assert.equal(latest().debt_total, 53 * B);
+});
+
+const real = (values: Record<string, number>, taxonomy?: string) =>
+  mapAnnualFacts(realReport(values, taxonomy)).annual.at(-1)!;
+const M = 1_000_000;
+
+test("debt as the balance sheet prints it: real reports for 2025, in millions", () => {
+  const printed: Array<[string, number, Record<string, number>]> = [
+    // LongTermDebt leaves out the commercial paper that DebtCurrent holds.
+    ["PepsiCo", 49_182, { DebtCurrent: 6861, LongTermDebt: 46_351, LongTermDebtNoncurrent: 42_321 }],
+    ["Johnson & Johnson", 47_938, {
+      DebtCurrent: 8500, ShortTermBorrowings: 8495, LongTermDebtCurrent: 2000, LongTermDebt: 41_438,
+      LongTermDebtNoncurrent: 39_438
+    }],
+    ["Exxon Mobil", 43_537, {
+      DebtCurrent: 9296, LongTermDebtAndCapitalLeaseObligations: 34_241, LongTermDebtCurrent: 6200, CommercialPaper: 3059
+    }],
+    ["Coca-Cola", 45_492, {
+      LongTermDebtAndCapitalLeaseObligations: 42_119, LongTermDebtAndCapitalLeaseObligationsCurrent: 1822,
+      CommercialPaper: 1495, OtherShortTermBorrowings: 56
+    }],
+    ["Boeing", 54_098, { DebtCurrent: 8461, LongTermDebtAndCapitalLeaseObligations: 45_637, LongTermDebt: 53_848 }],
+    // LongTermDebt is only the long-term part here. Leases (223) are not in it.
+    ["Tesla", 8153, { DebtCurrent: 1569, LongTermDebt: 6584, DebtInstrumentCarryingAmount: 8177 }],
+    // One amount under two names.
+    ["AMD", 3222, { LongTermDebtNoncurrent: 2348, LongTermDebtCurrent: 874, ShortTermBorrowings: 874 }],
+    ["PG&E", 60_883, {
+      LongTermDebt: 57_387, LongTermDebtNoncurrent: 57_387, LongTermDebtCurrent: 821, ShortTermBorrowings: 2675
+    }],
+    // A stray zero (its report for 2022).
+    ["Oracle", 75_859, { LongTermDebt: 0, LongTermNotesPayable: 72_110, DebtCurrent: 3749 }]
+  ];
+  for (const [company, debt, values] of printed) {
+    assert.equal(real(values).debt_total, debt * M, company);
+  }
+});
+
+test("debt stays unknown when the names cannot show what the balance sheet prints", () => {
+  const unclear: Array<[string, Record<string, number>]> = [
+    // Prints 43,330: 7,120 due within a year has no name of its own.
+    ["Caterpillar", {
+      LongTermDebtNoncurrent: 30_696, ShortTermBorrowings: 5514,
+      LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: 7120
+    }],
+    // Prints 39,973: the commercial paper is already in it.
+    ["McDonald's", {
+      LongTermDebt: 39_973, LongTermDebtNoncurrent: 39_973, LongTermDebtCurrent: 725, CommercialPaper: 798,
+      LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: 0
+    }],
+    // Prints 40,758: most of DebtCurrent is shown as long-term.
+    ["Chevron", {
+      LongTermDebtAndCapitalLeaseObligations: 39_781, DebtCurrent: 10_918, LongTermDebtCurrent: 2345,
+      ShortTermBorrowings: 977, CommercialPaper: 4642
+    }],
+    // 2019, printed 26,973: here the paper seems to explain DebtCurrent, by chance.
+    ["Chevron 2019", {
+      LongTermDebtAndCapitalLeaseObligations: 23_691, DebtCurrent: 13_032, LongTermDebtCurrent: 5054,
+      LongTermDebt: 18_730, ShortTermBorrowings: 3282, CommercialPaper: 4654
+    }],
+    ["Bank of America", { LongTermDebt: 317_816, CommercialPaper: 20_400, OtherShortTermBorrowings: 48_088 }],
+    ["Schwab", {
+      LongTermDebtAndCapitalLeaseObligations: 22_199, ShortTermBorrowings: 6913, AdvancesFromFederalHomeLoanBanks: 1850
+    }]
+  ];
+  for (const [company, values] of unclear) assert.equal(real(values).debt_total, undefined, company);
+});
+
+test("sales: a bank's fees and one part of a utility's sales are not the sales", () => {
+  const contracts = "RevenueFromContractWithCustomerExcludingAssessedTax";
+  const sales = (values: Record<string, number>) => real(values).revenue;
+  // American Express and NextEra for 2025; Cullen/Frost without its total.
+  assert.equal(sales({ [contracts]: 41_304, RevenuesNetOfInterestExpense: 72_229 }), 72_229 * M);
+  assert.equal(sales({ [contracts]: 25_800, RegulatedAndUnregulatedOperatingRevenue: 27_412 }), 27_412 * M);
+  assert.equal(sales({ [contracts]: 122, InterestAndDividendIncomeOperating: 2421, NoninterestIncome: 499 }), undefined);
+  // NextEra in 2022: losses on power contracts make the total the smaller one.
+  assert.equal(sales({ [contracts]: 23_000, RegulatedAndUnregulatedOperatingRevenue: 20_956 }), 20_956 * M);
+  // Portland General names only a corner of its sales that way.
+  assert.equal(sales({ [contracts]: 3555, RegulatedAndUnregulatedOperatingRevenue: 88 }), 3555 * M);
+  // `Revenues` as the name for a part: Autohome 2025 (in yuan), Zions 2025 and NetApp 2026. NetApp's gross profit and
+  // costs add up to its sales from contracts.
+  assert.equal(sales({ [contracts]: 6452, Revenues: 326 }), 6452 * M);
+  assert.equal(sales({ Revenues: 662, InterestAndDividendIncomeOperating: 3900 }), undefined);
+  const netapp = { [contracts]: 6925, Revenues: 6237, CostOfRevenue: 2026 };
+  assert.equal(sales({ ...netapp, GrossProfit: 4899 }), 6925 * M);
+  assert.equal(sales(netapp), 6237 * M);
+  // Flowserve's empty total, CleanSpark's zero beside its costs, and Plug Power's real loss on its sales.
+  assert.equal(sales({ [contracts]: 4729, Revenues: 0 }), 4729 * M);
+  assert.equal(sales({ Revenues: 0, CostOfRevenue: 342 }), undefined);
+  assert.equal(sales({ [contracts]: 230, Revenues: -93 }), -93 * M);
+  // A shop with a little interest on its cash.
+  assert.equal(sales({ [contracts]: 5000, InterestAndDividendIncomeOperating: 40 }), 5000 * M);
+});
+
+test("money spent on plants: the name for 'other' plants counts only when it is the whole", () => {
+  const other = "PaymentsToAcquireOtherPropertyPlantAndEquipment";
+  const lilly = real({ NetCashProvidedByUsedInOperatingActivities: 16_813, [other]: 7841 });
+  assert.deepEqual([lilly.capex, lilly.free_cash_flow], [7841 * M, 8972 * M]);
+  // EOG spends most of it on oil fields.
+  const eog = real({
+    NetCashProvidedByUsedInOperatingActivities: 11_000, [other]: 479, PaymentsToAcquireOilAndGasPropertyAndEquipment: 6115
+  });
+  assert.deepEqual([eog.capex, eog.free_cash_flow], [undefined, undefined]);
+  // SAP: plants and software on one line.
+  const sap =
+    "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets";
+  assert.equal(real({ [sap]: 739 }, "ifrs-full").capex, 739 * M);
+});
+
+test("operating income from a note is left out, dividends and profit before tax under other names are found", () => {
+  const pretax = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
+  // MetLife goes from its sales less all costs to the profit before tax. UnitedHealth prints operating income.
+  const metlife = { Revenues: 77_084, BenefitsLossesAndExpenses: 72_423, [pretax]: 4661, OperatingIncomeLoss: 6137 };
+  assert.equal(real(metlife).operating_income, undefined);
+  const united = { Revenues: 447_567, BenefitsLossesAndExpenses: 428_603, [pretax]: 14_697, OperatingIncomeLoss: 18_964 };
+  assert.equal(real(united).operating_income, 18_964 * M);
+  // A fund of Blackstone that lets out buildings: its "operating" profit leaves out most of the costs.
+  const fund = { Revenues: 7962, CostsAndExpenses: 8873, OperatingIncomeLoss: 4034 };
+  assert.equal(real(fund).operating_income, undefined);
+
+  assert.equal(real({ PaymentsOfOrdinaryDividends: 12_381 }).dividends, 12_381 * M);
+
+  // Oracle, 2026. Without a tax that confirms the sum there is none.
+  const before = "IncomeLossFromContinuingOperationsBeforeIncomeTaxes";
+  const oracle = { NetIncomeLoss: 17_087, [`${before}Domestic`]: 8693, [`${before}Foreign`]: 10_861 };
+  assert.equal(real({ ...oracle, IncomeTaxExpenseBenefit: 2467 }).pretax_income, 19_554 * M);
+  assert.equal(real(oracle).pretax_income, undefined);
+});
+
+test("a share count given in millions without saying so is left out", () => {
+  const shares = (count: number) =>
+    real({ NetIncomeLoss: 8563, EarningsPerShareDiluted: 11.95, WeightedAverageNumberOfDilutedSharesOutstanding: count })
+      .shares_diluted;
+  assert.equal(shares(716.4), undefined);
+  assert.equal(shares(716_400_000), 716_400_000);
 });

@@ -50,7 +50,7 @@ object AccountCopy {
 
     const val ONBOARDING_THESIS_EYEBROW = "The idea"
     const val ONBOARDING_THESIS_TITLE = "What is a thesis?"
-    const val ONBOARDING_THESIS_LEDE = Words.THESIS_EXPLAINED + " It does that in a Deep Dive, after reading the company\u2019s own reports."
+    const val ONBOARDING_THESIS_LEDE = Words.THESIS_EXPLAINED + " The score comes from a Deep Dive, made from the company\u2019s own reports."
 
     /**
      * One row of the thesis page's sample list (5.2: "two TickerRows from a fixture"). [state] is the server's word;
@@ -206,6 +206,7 @@ object AccountCopy {
     const val FAMILY_RESULTS_SOON = "Results coming up"
     const val FAMILY_THIS_MORNING = "Your companies this morning"
     const val FAMILY_RELATED = "Related companies"
+    const val FAMILY_NEW_REPORT = "New report"
 
     /** The name of a kind of alert (the API's type key). */
     fun notificationFamily(type: String): String = when (type) {
@@ -216,7 +217,7 @@ object AccountCopy {
         "freshness_decay" -> "Deep Dive out of date"
         "morning_exception_briefing" -> FAMILY_THIS_MORNING
         "earnings_war_room" -> Words.RESULTS_DAY
-        "filing_change" -> "New report"
+        "filing_change" -> FAMILY_NEW_REPORT
         "cross_name_propagation" -> FAMILY_RELATED
         "weekly_digest" -> Words.YOUR_WEEK
         "market_pulse_ready" -> TodayPageCopy.MARKETS
@@ -236,11 +237,11 @@ object AccountCopy {
     fun notificationFamilyHow(type: String): String? = when (type) {
         "earnings_preview" -> "The day before a company you follow shows its results"
         "contrarian_alert" -> "When the share price moves 5% or more against what your Deep Dive found"
-        "kill_switch" -> "When the thesis turns Weaker or Unclear, or the price crosses a line set in your Deep Dive"
+        "kill_switch" -> "When the thesis turns Weaker or Unclear"
         "freshness_decay" -> "When a Deep Dive is missing, over 45 days old, or a lot has happened since"
         "morning_exception_briefing" -> "Which of your companies needs a look today"
         "earnings_war_room" -> "When the page for a company\u2019s results day opens or changes"
-        "filing_change" -> "When a company you follow publishes a report or company news"
+        "filing_change" -> "When a company you follow publishes a report or company news, and when new results are held against your checks"
         "cross_name_propagation" -> "When news at one company may touch another one you follow"
         "weekly_digest" -> "A short summary of your companies, once a week"
         "market_pulse_ready" -> "When the market news of the morning is ready"

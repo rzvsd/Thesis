@@ -177,3 +177,58 @@ Deno.test("quarters: another tag is a gap, unless the new reports give the year 
   }));
   assertEquals(split.at(-1)?.end, "2025-09-30");
 });
+
+Deno.test("quarters: a utility's total counts, not the part from contracts, also when losses make it the smaller", () => {
+  const facts = factsFile({
+    [CONTRACTS]: reportsOf(calendarQuarters(2023, SALES)),
+    RegulatedAndUnregulatedOperatingRevenue: reportsOf(
+      calendarQuarters(2023, SALES.map((sales, i) => sales + (i % 2 ? 10 : -10))),
+    ),
+  });
+  const quarters = salesQuartersFrom(facts);
+  assertEquals(quarters.map((q) => q.sales), [94, 115, 96, 117, 98, 119, 100, 121]);
+  assertEquals([...new Set(quarters.map((q) => q.tag))], ["RegulatedAndUnregulatedOperatingRevenue"]);
+  // A name used for a corner of the sales is not the total. Beside it, nothing says the contracts are all.
+  const corner = factsFile({
+    [CONTRACTS]: reportsOf(calendarQuarters(2023, SALES)),
+    RegulatedAndUnregulatedOperatingRevenue: reportsOf(calendarQuarters(2023, SALES.map(() => 5))),
+  });
+  assertEquals(salesQuartersFrom(corner).map((q) => q.sales), []);
+});
+
+Deno.test("quarters: `Revenues` that a report shows to be a part, or nothing, is not the sales", () => {
+  const year = (sales: number) => reportsOf(calendarQuarters(2025, Array(6).fill(sales)));
+  const contracts = "RevenueFromContractWithCustomerExcludingAssessedTax";
+  const newest = (tags: Record<string, number>) =>
+    salesQuartersFrom(factsFile(Object.fromEntries(Object.entries(tags).map(([tag, n]) => [tag, year(n)]))))
+      .at(-1)?.sales;
+  // Autohome; NetApp, whose gross profit and costs add up to the sales from contracts; Flowserve.
+  assertEquals(newest({ Revenues: 80, [contracts]: 1600 }), 1600);
+  assertEquals(newest({ Revenues: 2097, [contracts]: 2300, GrossProfit: 1517, CostOfRevenue: 783 }), 2300);
+  assertEquals(newest({ Revenues: 0, [contracts]: 1200 }), 1200);
+  // Zions: its interest alone is more than five times that.
+  assertEquals(newest({ Revenues: 192, InterestAndDividendIncomeOperating: 1046 }), undefined);
+  // A lender that pays most of its interest on: 400 is what is left, with its fees.
+  const lender = { InterestAndDividendIncomeOperating: 920, InterestExpense: 560, NoninterestIncome: 40 };
+  assertEquals(newest({ Revenues: 400, ...lender }), 400);
+  assertEquals(newest({ Revenues: 300, ...lender }), undefined);
+  // One old quarter given as zero loses only itself, and never makes a part (60) stand for the whole (100).
+  const slip = year(100).map((f) =>
+    f.start === "2025-01-01" && f.end === "2025-03-31" ? { ...f, val: 0 } : f
+  );
+  const late = reportsOf(calendarQuarters(2025, Array(8).fill(100))).map((f) =>
+    f.end === "2025-03-31" ? { ...f, val: 0 } : f
+  );
+  const part = reportsOf(calendarQuarters(2025, Array(8).fill(60)));
+  const kept = salesQuartersFrom(factsFile({ Revenues: late, [contracts]: part }));
+  assertEquals([kept.at(-1)?.sales, kept.some((q) => q.end === "2025-03-31")], [100, false]);
+  assertEquals(
+    salesQuartersFrom(factsFile({ Revenues: slip, [contracts]: year(60) })).every((q) => q.sales === 100),
+    true,
+  );
+  // Caterpillar: with the money its bank earns, the total is the larger one.
+  assertEquals(
+    newest({ Revenues: 17000, [contracts]: 16000, GrossProfit: 5000, CostOfRevenue: 11000 }),
+    17000,
+  );
+});

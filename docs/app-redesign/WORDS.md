@@ -51,9 +51,14 @@ Never an empty cell, never a dash, never "n/a".
 ## The word "thesis"
 
 It stays, and it is explained where it first matters. On the welcome pages: "A thesis is the reason to own a company.
-Thesis checks if the company's own numbers still support it." On the company page, over the box where a person writes
-their own: "Your thesis is your reason to own a company. Write it here in your own words, and read it again when the
-numbers change." Never say that Thesis checks what a person wrote: the score judges the story of the Deep Dive.
+You set the numbers it depends on, and Thesis checks them against new results." On the company page, over the box where
+a person writes their own: "Your thesis is your reason to own a company. Write it here in your own words. Thesis does
+not check this text: it checks the numbers you set under “Your checks”."
+
+Thesis checks only the checks a person sets, never the free text. The score judges the story of the Deep Dive.
+
+A check is one number and a line, such as "operating margin above 40%". It "holds", "no longer holds" (it did one
+period earlier), "does not hold" (it did not then either, or nothing is known of then) or is "not reported". A warning line comes from the Deep Dive; a check comes from the person.
 
 ## What does not change
 

@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { freeTickers } from "../billing/deep_dive_sales.ts";
-import { completeJob, createDeepDiveJob, failJob } from "./service.ts";
+import { completeJob, createDeepDiveJob, failJob, isBuildAllowed, parseBuildTickers } from "./service.ts";
 import { fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
@@ -143,4 +143,26 @@ Deno.test("on sale: a payment another request used first starts nothing", async 
 Deno.test("free companies: Apple unless told otherwise", () => {
   assertEquals(freeTickers(undefined), ["AAPL"]);
   assertEquals(freeTickers("msft, nvda"), ["MSFT", "NVDA"]);
+  assertEquals(freeTickers("BRK-B"), ["BRK.B"]);
+});
+
+Deno.test("BRK-B and BRK.B are one company: one payment, one Deep Dive, one build list", async () => {
+  const t = onSale();
+  await t.pay("u1", "BRK.B");
+  const job = await t.start("u1", "BRK-B");
+  assertEquals([job.status, job.body.ticker], [202, "BRK.B"]);
+  assertEquals((await t.start("u1", "brk.b")).body.job_id, job.body.job_id);
+  await t.finish(job.body.job_id);
+  for (const spelling of ["BRK-B", "BRK.B"]) {
+    const again = await t.start("u1", spelling);
+    assertEquals([again.status, again.body.job_id], [200, job.body.job_id]);
+  }
+  assertEquals(isBuildAllowed(parseBuildTickers("BRK-B"), "BRK.B"), true);
+
+  // Nothing paid: the second person follows the first one's run, whichever spelling they use.
+  const free = fakeDeps();
+  for (const [userId, ticker] of [["u1", "BRK.B"], ["u2", "BRK-B"]]) {
+    assertEquals((await createDeepDiveJob(free.deps, { userId, ticker, requestId: "r" })).status, 202);
+  }
+  assertEquals(free.runner.dispatched.length, 1);
 });

@@ -3,6 +3,7 @@ package com.thesis.mobile.ui.copy
 import com.thesis.mobile.ui.shell.OfferNotice
 import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.OfferStep
+import com.thesis.mobile.ui.shell.WouldPayAnswer
 
 /**
  * Copy of the offer to buy one Deep Dive (docs/rebuild/DECISIONS.md D9). The price is always Google Play's own text.
@@ -74,6 +75,34 @@ object DeepDiveOfferCopy {
         "Google Play takes the payment. Thesis never sees your card.",
         "It is something to read, not investment advice.",
     )
+
+    // ---- "Already bought it?": the way back to a purchase without its recovery code
+    const val RESTORE = "Already bought it?"
+    const val RESTORE_BODY = "Write the order number from Google’s receipt email. It starts with GPA."
+    const val RESTORE_FIELD = "Order number"
+    const val RESTORE_SEND = "Use this order"
+    const val RESTORE_BUSY = "Checking"
+    private const val RESTORE_NOT_FOUND =
+        "There is no Deep Dive on this company with that order number. Compare it with the receipt, and try again."
+
+    /** The server's answer to a restore, in words; [status] is null when it could not be reached. */
+    fun restoreFailed(status: Int?, code: String?): String = when {
+        status == null -> AppMessages.NO_CONNECTION
+        status == 429 -> "That was too many tries. Wait a while, then try again."
+        code == "purchase_not_found" -> RESTORE_NOT_FOUND
+        code == "validation_failed" -> "That is not a Google order number. It looks like GPA.1234-5678-9012-34567."
+        code == "purchase_moved_too_often" -> "This order was moved to another phone too often, so it can’t be moved again. " +
+            "Write to us with Report a problem in ${Words.SETTINGS}."
+        code == "deep_dive_running" -> "Your own Deep Dive on this company is still being made. Try again when it is ready."
+        code == "sales_closed" -> "Orders can’t be looked up right now. Try again later."
+        else -> AppMessages.UNEXPECTED
+    }
+
+    // ---- The one question about paying, while Deep Dives are free
+    const val WOULD_YOU_PAY = "Would you pay €9.99 for a Deep Dive like this?"
+    fun wouldPay(answer: WouldPayAnswer): String = answer.name
+    const val THANK_YOU = "Thank you"
+    const val CLOSE_QUESTION = "Close this question"
 
     fun notice(notice: OfferNotice): String = when (notice) {
         OfferNotice.Offline -> "Couldn’t reach Google Play or Thesis. Check your connection and try again."

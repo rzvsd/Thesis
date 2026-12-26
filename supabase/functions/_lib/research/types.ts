@@ -71,7 +71,16 @@ export interface NameRelationshipRecord {
 }
 
 // ---- Feedback ----
-export const reportFeedbackCodes = ["useful", "confusing", "generic", "stale", "bug_report"] as const;
+// "Would you pay EUR 9.99 for this?" at the end of a Deep Dive.
+export const wouldPayCodes = ["would_pay_yes", "would_pay_maybe", "would_pay_no"] as const;
+export const reportFeedbackCodes = [
+  "useful",
+  "confusing",
+  "generic",
+  "stale",
+  "bug_report",
+  ...wouldPayCodes,
+] as const;
 export type ReportFeedbackCode = (typeof reportFeedbackCodes)[number];
 export const subscriptionFeedbackCodes = [
   "cancel_price",

@@ -1,6 +1,8 @@
 package com.thesis.mobile.ui.shell
 
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.CheckChange
+import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
@@ -55,6 +57,21 @@ interface ShellActions {
 
     /** The offer of [ticker]'s Deep Dive again: its price, and any payment still waiting to be confirmed. */
     fun onRefreshDeepDiveOffer(ticker: String) {}
+
+    /**
+     * Finds [ticker]'s Deep Dive by the order number of Google's receipt, then opens it, or starts it as after a payment
+     * when it was never made. `UiState.deepDiveRestore` says how it goes.
+     */
+    fun onRestorePurchase(ticker: String, order: String) {}
+
+    /**
+     * The report of [entryId] was read to its end, or well into it before its page went ([left]): the place for the one
+     * question about paying. A page also goes when the phone is rotated.
+     */
+    fun onReportRead(entryId: String, report: DeepDiveReportView, left: Boolean) {}
+
+    /** The answer to that question; null when it was closed. */
+    fun onAnswerWouldPay(answer: WouldPayAnswer?) {}
 
     /** Research tab root with [ticker] in the field (no build). */
     fun onOpenResearchFor(ticker: String) {}
@@ -119,6 +136,12 @@ interface ShellActions {
 
     /** Loads the key numbers, filings and notes of the Name page showing [ticker] again. */
     fun onRetryCompany(ticker: String) {}
+
+    /** Saves a change to one of the person's checks on [ticker]: null once the server has it, else what went wrong, in words. */
+    suspend fun onSaveCheck(ticker: String, change: CheckChange): String? = null
+
+    /** Loads the person's checks on [ticker] again. */
+    fun onRetryChecks(ticker: String) {}
 
     /** Pushes `CompareNames(tickers)` (at most five, the table's limit) and loads each name's figures. */
     fun onOpenCompareNames(tickers: List<String>) {}

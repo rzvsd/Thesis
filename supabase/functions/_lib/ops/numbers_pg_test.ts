@@ -81,10 +81,43 @@ Deno.test({
         [capDay],
       );
 
+      // C and D were new three weeks ago. C came back; D only has what a job wrote. C first said no, then yes.
+      const [c, d] = [`${tag}-c`, `${tag}-d`];
+      const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+      for (const id of [c, d]) {
+        await sql`insert into users (id, email, created_at) values (${id}, ${id + "@example.invalid"}, ${
+          ago(21)
+        })`;
+      }
+      await sql`insert into audit_events (id, user_id, event_type, payload, created_at) values
+        (${tag + "-c1"}, ${c}, 'report.retrieved', '{}'::jsonb, ${ago(13)}),
+        (${tag + "-d1"}, ${d}, 'report.retrieved', '{}'::jsonb, ${ago(20)}),
+        (${tag + "-d2"}, ${d}, 'job.complete', '{}'::jsonb, ${ago(10)})`;
+      for (
+        const [id, user, code, text, when] of [
+          ["w1", c, "would_pay_no", "", ago(2)],
+          ["w2", c, "would_pay_yes", "Worth it.", ago(1)],
+          ["w3", d, "would_pay_no", "", ago(1)],
+          ["w4", d, "would_pay_yes", "", ago(40)],
+        ]
+      ) {
+        await sql`insert into user_feedback_queue (id, user_id, feedback_type, code, severity, source_surface,
+            user_tier, message, created_at)
+          values (${`${tag}-${id}`}, ${user}, 'report', ${code}, 'normal', 'deep_dive_end', 'PRO', ${text}, ${when})`;
+      }
+
       const after = await readNumbers(sql as unknown as Sql, opts);
-      assertEquals(after.ids.total, before.ids.total + 2);
+      assertEquals(after.cameBack.of, before.cameBack.of + 2);
+      assertEquals(after.cameBack.back, before.cameBack.back + 1);
+      assertEquals(after.wouldPay.yes, before.wouldPay.yes + 1);
+      assertEquals(after.wouldPay.no, before.wouldPay.no + 1);
+      assertEquals(after.wouldPay.maybe, before.wouldPay.maybe);
+      assertEquals(after.wouldPay.comments[0].text, "Worth it.");
+      assertEquals(after.messages.some((m) => m.code.startsWith("would_pay")), false);
+      assertEquals(after.days[1].messages, before.days[1].messages);
+      assertEquals(after.ids.total, before.ids.total + 4);
       assertEquals(after.ids.today, before.ids.today + 2);
-      assertEquals(after.ids.days30, before.ids.days30 + 2);
+      assertEquals(after.ids.days30, before.ids.days30 + 4);
       assertEquals(after.active.today, before.active.today + 1);
       assertEquals(after.active.days7, before.active.days7 + 1);
       assertEquals(after.days[0].newIds, before.days[0].newIds + 2);

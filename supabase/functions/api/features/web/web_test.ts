@@ -100,6 +100,12 @@ Deno.test("the home and help pages are public HTML and say how to reach us (D15)
   });
 });
 
+Deno.test("help page: getting a bought Deep Dive back is explained only while they are for sale", async () => {
+  const help = async () => await (await handle(new Request("http://x/support"))).text();
+  await withEnv({ DEEP_DIVE_SALES: "" }, async () => assertEquals((await help()).includes("GPA"), false));
+  await withEnv({ DEEP_DIVE_SALES: "on" }, async () => assertStringIncludes(await help(), "starts with GPA"));
+});
+
 Deno.test("home page: the contact address and the store link appear only when they are well formed", async () => {
   await withEnv({
     SUPPORT_EMAIL: " hello@example.com ",

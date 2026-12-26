@@ -1,5 +1,7 @@
 // Runs only when THESIS_TEST_DB_URL points at a Postgres with the migrations (CI has none).
 import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { pgCheckStore } from "../checks/store_pg.ts";
+import { check, figuresOf } from "../checks/testing.ts";
 import { db } from "../store/common.ts";
 import {
   deleteCompanyNote,
@@ -7,11 +9,12 @@ import {
   listCompanyNotes,
   saveCompanyNote,
 } from "../store/company_notes.ts";
+import { pgAuthStore } from "../store/auth.ts";
 import { pgFollowStore } from "./follows_pg.ts";
 import { type CompanySecRow, pgCompanySecStore } from "./store.ts";
 
 Deno.test({
-  name: "postgres: company rows, due companies, followers and notes",
+  name: "postgres: company rows, due companies, followers, checks and notes",
   ignore: !Deno.env.get("THESIS_TEST_DB_URL"),
   sanitizeResources: false,
   sanitizeOps: false,
@@ -80,6 +83,41 @@ Deno.test({
       assertEquals((await pgFollowStore.dueTickers(now, 500)).includes("ZZSEC"), false);
       const later = new Date(Date.parse(now) + 1000).toISOString();
       assertEquals((await pgFollowStore.dueTickers(later, 500)).includes("ZZSEC"), true);
+
+      const checks = figuresOf("2026-09-30", "2026-10-28", { net_margin: [12.5, null] });
+      await pgCompanySecStore.save({ ...full, checks });
+      assertEquals(await pgCompanySecStore.get("ZZSEC"), { ...full, checks });
+
+      // A company somebody only has checks on is swept too, and once.
+      await sql`delete from watchlists where user_id = ${user} and ticker = 'ZZSEC'`;
+      assertEquals((await pgFollowStore.dueTickers(later, 500)).includes("ZZSEC"), false);
+      const list = [check("net_margin", "above", 12.5), check("free_cash_flow", "below", -3)];
+      await pgCheckStore.save(user, "ZZSEC", list, null);
+      assertEquals((await pgFollowStore.dueTickers(later, 500)).filter((t) => t === "ZZSEC"), ["ZZSEC"]);
+      const saved = {
+        userId: user,
+        checks: list,
+        seen: null,
+        savedOn: new Date().toISOString().slice(0, 10),
+      };
+      assertEquals(await pgCheckStore.onCompany("ZZSEC"), [saved]);
+      await pgCheckStore.markSeen(user, "ZZSEC", "2026-09-30");
+      await pgCheckStore.markSeen(user, "ZZSEC", "2026-06-30");
+      assertEquals((await pgCheckStore.onCompany("ZZSEC"))[0].seen, "2026-09-30");
+      await pgCheckStore.save(user, "ZZSEC", [list[1]], "2026-06-30");
+      assertEquals(await pgCheckStore.onCompany("ZZSEC"), [{
+        ...saved,
+        checks: [list[1]],
+        seen: "2026-06-30",
+      }]);
+      assertEquals(await pgCheckStore.get(user, "ZZNO"), []);
+      await pgCheckStore.save(user, "ZZSEC", [], null);
+      assertEquals(await pgCheckStore.get(user, "ZZSEC"), []);
+      // "Delete my data" takes them along.
+      await pgCheckStore.save(user, "ZZSEC", list, null);
+      await pgAuthStore.deleteUserRows(user);
+      assertEquals(await pgCheckStore.onCompany("ZZSEC"), []);
+      await sql`insert into users (id, email, created_at) values (${user}, ${`${user}@x.invalid`}, now())`;
 
       await saveCompanyNote(user, "ZZSEC", "one");
       await saveCompanyNote(user, "ZZSEC", "two");

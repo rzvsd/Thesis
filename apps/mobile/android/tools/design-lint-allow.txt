@@ -20,3 +20,7 @@ ui/screens/PlasmaGlobe.kt:/tween(GlobeTokens./ tween  # The globe's own two anim
 ui/screens/PlasmaGlobe.kt:/GlobeTokens.shine.copy(alpha/ copy-alpha  # One colour fading to nothing
 ui/screens/TodayStoryScreen.kt:/delay(doubleTap)/ delay  # Tells one tap from two
 ui/shell/EntryEdges.kt:/bg.copy(alpha = BUTTON_STRIP_ALPHA)/ copy-alpha  # The strip behind the phone's own buttons
+
+# The question about paying: how long "Thank you" stays, and the clock of how long a report was read.
+ui/screens/WouldPayStrip.kt:/delay(THANKS_MS)/ delay  # "Thank you" goes by itself
+ui/shell/ShellDestinations.kt:/delay(READING_TICK_S/ delay  # Counts the seconds a report is in front

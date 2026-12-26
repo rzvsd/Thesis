@@ -23,6 +23,7 @@ import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferNotice
 import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.OfferStep
+import com.thesis.mobile.ui.shell.WouldPayAsk
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.ThesisShell
 import com.thesis.mobile.ui.theme.ThemeMode
@@ -122,6 +123,19 @@ class ShellRenders {
         offer("shell-deep-dive-offer-unconfirmed", DeepDiveOffer("MSFT", OfferStep.Unconfirmed))
     @Test fun deepDiveOfferShort() = offer("shell-deep-dive-offer-short", forSale, heightDp = 640)
     @Test fun deepDiveOfferLargeText() = offer("shell-deep-dive-offer-2x", forSale, fontScale = 2f)
+
+    /** The question about paying, under the page a person comes back to after reading a Deep Dive. */
+    private fun wouldPay(name: String, thanked: Boolean = false, fontScale: Float = 1f) {
+        val entry = ShellFixtures.navigator(ShellTab.Research, null, null).tabTop.entryId
+        shell(
+            name, ShellTab.Research, fontScale = fontScale,
+            state = ShellFixtures.state.copy(wouldPay = WouldPayAsk(entry, "rep-aapl", "AAPL", thanked))
+        )
+    }
+
+    @Test fun wouldPay() = wouldPay("shell-would-pay")
+    @Test fun wouldPayLargeText() = wouldPay("shell-would-pay-2x", fontScale = 2f)
+    @Test fun wouldPayThanks() = wouldPay("shell-would-pay-thanks", thanked = true)
 
     @Test fun deepDiveRunningEnded() = shell(
         "shell-research-running-ended", ShellTab.Research, push = Destination.DeepDiveRunning("AAPL")

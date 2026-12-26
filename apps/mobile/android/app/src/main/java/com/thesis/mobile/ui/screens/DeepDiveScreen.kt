@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -304,6 +305,9 @@ internal fun DeepDiveClassic(
     // again, so a sheet, a note keystroke or a running scenario does not hand every list item new lambdas. The
     // blocks read the tools through this state, so each recomposes only when what it reads changes.
     val current by rememberUpdatedState(tools)
+    LaunchedEffect(report.reportId, listState) {
+        snapshotFlow { listState.readShare() }.collect { share -> current.host.onReadTo?.invoke(share) }
+    }
     // Exports lay out and write a whole PDF or bitmap: off the main thread (P1, 5.13), shared on it after.
     val exporter = rememberReportExporter { current.onNotify(DeepDiveCopy.exportFailed) }
 

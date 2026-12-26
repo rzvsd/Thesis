@@ -327,6 +327,14 @@ class DeepDiveClassicModelTest {
     }
 
     @Test
+    fun onlyTheLinesThesisLooksAtAreNotLeftToTheReader() {
+        assertTrue(listOf("thesis_state", "thesis_drift").all(::isWatchedByThesis))
+        // Prices only once there is a licence for them.
+        assertFalse(listOf("price_move_pct", "price_move").any(::isWatchedByThesis))
+        assertFalse(listOf("gross_margin", "services_growth", "filing", "").any(::isWatchedByThesis))
+    }
+
+    @Test
     fun killSwitchSubLineDoesNotRepeatTheSignal() {
         assertEquals("The line: Gross margin under 44%", killSwitchSub("gross_margin", "Gross margin under 44%"))
         assertEquals("Services growth · The line: under 5%", killSwitchSub("services_growth", "under 5%"))

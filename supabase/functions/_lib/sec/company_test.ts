@@ -1,7 +1,8 @@
+import { check, memoryChecks } from "../checks/testing.ts";
 import { assertNewWords } from "../testing/old_words.ts";
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { cik10, type SecClient, secClient, SecError } from "./client.ts";
-import { type CompanyDeps, newestReportFiledAt, readCompany } from "./company.ts";
+import { type CompanyDeps, newestReportFiledAt, numbersBehind, readCompany } from "./company.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
 import { type CompanySecRow, numbersFromJson, numbersToJson } from "./store.ts";
@@ -225,6 +226,25 @@ Deno.test("company: a copy from before the history is read again at once, only f
   assertEquals(t.calls, []);
 });
 
+Deno.test("company: a copy from before the check figures is read again at once, only for who asks for them", async () => {
+  const t = setup();
+  await readCompany(t.deps, "AAPL", 6 * HOUR);
+  const { checks, ...old } = t.rows.get("AAPL")!;
+  assertEquals([checks?.period_end, checks?.metrics.length], ["2026-09-26", 6]);
+  t.rows.set("AAPL", old);
+  t.advance(HOUR);
+  t.calls.length = 0;
+  await readCompany(t.deps, "AAPL", 6 * HOUR, { withHistory: true });
+  assertEquals(t.calls, []);
+  await readCompany(t.deps, "AAPL", 6 * HOUR, { withChecks: true });
+  const row = t.rows.get("AAPL")!;
+  assertEquals([t.calls, row.checks], [["submissions", "facts"], checks]);
+  // Kept inside the key numbers and never sent with them. "None" is remembered too.
+  const kept = numbersFromJson(JSON.parse(numbersToJson(row)!));
+  assertEquals([kept.checks, "checks" in kept.keyNumbers!], [checks, false]);
+  assertEquals(numbersFromJson(JSON.parse(numbersToJson({ ...row, checks: null })!)).checks, null);
+});
+
 Deno.test("company: a corrected report is listed, read for its numbers, and not alerted", async () => {
   const t = setup();
   await readCompany(t.deps, "AAPL", HOUR);
@@ -337,14 +357,55 @@ function sweepSetup() {
         { userId: "off", since: "2026-12-01T00:00:00.000Z" },
       ]),
   };
+  const checks = memoryChecks(() => t.deps.now().toISOString().slice(0, 10));
   const deps = {
     ...t.deps,
     follows,
+    checks: checks.store,
     alerts: makeDeps(store, { push, now: t.deps.now }),
     pause: () => Promise.resolve(),
   };
-  return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows, checked };
+  return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows, checked, checks };
 }
+
+Deno.test("company: numbers that reach the SEC's file weeks late are looked for once a day, not for ever", async () => {
+  const t = setup();
+  const file = (sales: number[]) => factsFile({ Revenues: reportsOf(calendarQuarters(2025, sales)) });
+  t.state.facts = file([10, 10, 10, 10, 11, 11]); // to 30 June 2026
+  t.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-12-21T14:00:00.000Z"]]); // to 26 September
+  const reads = () => t.calls.filter((c) => c.startsWith("facts")).length;
+  const read = async () => {
+    const got = await readCompany(t.deps, "AAPL", HOUR);
+    return got.kind === "found" && [got.row?.checks?.period_end, numbersBehind(got.row!)];
+  };
+  assertEquals(await read(), ["2026-06-30", true]);
+  for (let day = 1; day <= 5; day++) {
+    t.advance(12 * HOUR);
+    await read();
+    t.advance(12 * HOUR);
+    await read();
+    assertEquals(reads(), 1 + day);
+  }
+  t.state.facts = file([10, 10, 10, 10, 11, 11, 12]);
+  t.advance(24 * HOUR);
+  assertEquals([await read(), reads()], [["2026-09-30", false], 7]);
+  t.advance(48 * HOUR);
+  await read();
+  assertEquals(reads(), 7);
+
+  // A mistyped year in the list of filings (2062) is not a newer report.
+  const [filing] = filingsFrom(t.state.submissions, "0000320193");
+  const checks = { period_end: "2026-09-26" } as unknown as CompanySecRow["checks"];
+  assertEquals(numbersBehind({ checks, filings: [{ ...filing, period_end: "2062-12-31" }] }), false);
+
+  const never = setup();
+  never.state.facts = file([10, 10, 10, 10, 11, 11]);
+  never.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-08-01T14:00:00.000Z"]]);
+  await readCompany(never.deps, "AAPL", HOUR);
+  never.advance(48 * HOUR);
+  await readCompany(never.deps, "AAPL", HOUR);
+  assertEquals(never.calls.filter((c) => c.startsWith("facts")).length, 1);
+});
 
 Deno.test("sweep: followers hear of a new filing once; not those who followed later or turned it off", async () => {
   const t = sweepSetup();
@@ -387,4 +448,25 @@ Deno.test("sweep: reads the numbers of a few companies a call and leaves the res
   assertEquals([first.companies, first.more], [8, true]);
   const second = await t.sweep();
   assertEquals([second.companies, second.more, t.checked], [4, false, all]);
+});
+
+Deno.test("sweep: a person with checks hears of new results when the numbers are there, without following", async () => {
+  const t = sweepSetup();
+  t.follows.followers = () => Promise.resolve([]);
+  const file = (sales: number[]) => factsFile({ Revenues: reportsOf(calendarQuarters(2025, sales)) });
+  t.state.facts = file([10, 10, 10, 10, 11, 11]);
+  await t.checks.store.save("early", "AAPL", [check("sales_growth", "above", 5)], "2026-06-30");
+  assertEquals((await t.sweep()).alerts, 0);
+
+  // The report is out, but the numbers file does not have it yet.
+  t.advance(3 * HOUR);
+  t.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-12-22T14:00:00.000Z"]]);
+  assertEquals((await t.sweep()).alerts, 0);
+  t.state.facts = file([10, 10, 10, 10, 11, 11, 10.2]);
+  t.advance(24 * HOUR);
+  assertEquals((await t.sweep()).alerts, 1);
+  t.advance(24 * HOUR);
+  assertEquals((await t.sweep()).alerts, 0);
+  assertEquals(t.pushed, ["early: AAPL: your check does not hold"]);
+  assertEquals(t.store.alerts[0].body, "Sales growth was 2%, below your 5%.");
 });

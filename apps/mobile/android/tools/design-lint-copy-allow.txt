@@ -13,3 +13,9 @@ ui/copy/InboxCopy.kt:/"Earnings War Room" to/ copy-old-word
 ui/copy/InboxCopy.kt:/"Weekly digest" to/ copy-old-word
 ui/copy/InboxCopy.kt:/kill switch fired/ copy-old-word
 ui/copy/DeepDiveCopy.kt:/Regex("\\brevenues? (?:growth/ copy-old-word
+
+# A check "holds" when the company's number is on the right side of the person's line, not advice.
+ui/copy/ChecksCopy.kt:/of your checks hold"/ copy-banned-word
+ui/copy/ChecksCopy.kt:/of your $total checks hold"/ copy-banned-word
+ui/copy/ChecksCopy.kt:/"do"} not hold, "/ copy-banned-word
+ui/copy/ChecksCopy.kt:/else "Does not hold"/ copy-banned-word

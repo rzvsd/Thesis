@@ -34,8 +34,25 @@
 //   the nearest such report by counting years, else the calendar year of the period end. An fy whose offset
 //   from the calendar year of the period end disagrees with the offset most years use is a mis-tag and is not
 //   trusted, and fiscal years always go up.
+import { pickDebt } from "./debt";
+import {
+  BEFORE_TAX,
+  type FieldName,
+  type FieldSpec,
+  g,
+  i,
+  IFRS_FIELDS,
+  near,
+  OTHER_PLANT_FIELD,
+  type UnitKind,
+  US_GAAP_FIELDS,
+  US_GAAP_REVENUE,
+  wholeCosts
+} from "./fields";
 import { adjustForSplits, type SplitRow } from "./splits";
 import type { AnnualFacts, StockSplit } from "./types";
+
+export { US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields";
 
 export interface XbrlFact {
   start?: string;
@@ -60,176 +77,6 @@ export interface CompanyFactsJson {
   entityName: string;
   facts: Record<string, Record<string, XbrlConcept>>;
 }
-
-type FieldName = Exclude<
-  keyof AnnualFacts,
-  "fiscal_year" | "period_end" | "filing_date" | "form" | "accession" | "concepts" | "free_cash_flow"
->;
-type Kind = "duration" | "instant";
-type UnitKind = "money" | "per_share" | "shares";
-
-export interface FieldSpec {
-  field: FieldName;
-  kind: Kind;
-  unit: UnitKind;
-  /** Qualified concept names in priority order. */
-  concepts: string[];
-  /** Cash payments: always stored as positive numbers. */
-  positive?: boolean;
-}
-
-const g = (name: string) => `us-gaap:${name}`;
-const i = (name: string) => `ifrs-full:${name}`;
-
-export const US_GAAP_REVENUE = [
-  "Revenues",
-  "RevenueFromContractWithCustomerExcludingAssessedTax",
-  "RevenueFromContractWithCustomerIncludingAssessedTax",
-  "SalesRevenueNet",
-  "SalesRevenueGoodsNet"
-].map(g);
-
-export const US_GAAP_COST_OF_REVENUE = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"].map(g);
-
-export const US_GAAP_FIELDS: FieldSpec[] = [
-  { field: "revenue", kind: "duration", unit: "money", concepts: US_GAAP_REVENUE },
-  { field: "gross_profit", kind: "duration", unit: "money", concepts: [g("GrossProfit")] },
-  { field: "operating_income", kind: "duration", unit: "money", concepts: [g("OperatingIncomeLoss")] },
-  {
-    field: "pretax_income",
-    kind: "duration",
-    unit: "money",
-    concepts: [
-      g("IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"),
-      g("IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments")
-    ]
-  },
-  { field: "income_tax", kind: "duration", unit: "money", concepts: [g("IncomeTaxExpenseBenefit")] },
-  { field: "net_income", kind: "duration", unit: "money", concepts: [g("NetIncomeLoss"), g("ProfitLoss")] },
-  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [g("EarningsPerShareDiluted")] },
-  {
-    field: "operating_cash_flow",
-    kind: "duration",
-    unit: "money",
-    concepts: [
-      g("NetCashProvidedByUsedInOperatingActivities"),
-      g("NetCashProvidedByUsedInOperatingActivitiesContinuingOperations")
-    ]
-  },
-  // Never CapitalExpendituresIncurredButNotYetPaid: that is a non-cash note, not the cash spent.
-  {
-    field: "capex",
-    kind: "duration",
-    unit: "money",
-    concepts: [g("PaymentsToAcquirePropertyPlantAndEquipment"), g("PaymentsToAcquireProductiveAssets")],
-    positive: true
-  },
-  {
-    field: "buybacks",
-    kind: "duration",
-    unit: "money",
-    concepts: [g("PaymentsForRepurchaseOfCommonStock")],
-    positive: true
-  },
-  {
-    field: "dividends",
-    kind: "duration",
-    unit: "money",
-    concepts: [g("PaymentsOfDividends"), g("PaymentsOfDividendsCommonStock")],
-    positive: true
-  },
-  {
-    field: "stock_comp",
-    kind: "duration",
-    unit: "money",
-    concepts: [g("ShareBasedCompensation"), g("AllocatedShareBasedCompensationExpense")]
-  },
-  {
-    field: "cash",
-    kind: "instant",
-    unit: "money",
-    concepts: [g("CashAndCashEquivalentsAtCarryingValue"), g("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")]
-  },
-  {
-    field: "short_term_investments",
-    kind: "instant",
-    unit: "money",
-    concepts: [
-      g("MarketableSecuritiesCurrent"),
-      g("ShortTermInvestments"),
-      g("AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
-      // Last: it leaves out shares of other companies, which NVIDIA now shows on a line of their own.
-      g("DebtSecuritiesCurrent")
-    ]
-  },
-  {
-    field: "shares_diluted",
-    kind: "duration",
-    unit: "shares",
-    concepts: [g("WeightedAverageNumberOfDilutedSharesOutstanding")]
-  },
-  {
-    field: "equity",
-    kind: "instant",
-    unit: "money",
-    concepts: [g("StockholdersEquity"), g("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")]
-  },
-  { field: "total_assets", kind: "instant", unit: "money", concepts: [g("Assets")] }
-];
-
-// IFRS filers (20-F with the ifrs-full taxonomy). Only the plain equivalents are mapped. Debt, short-term
-// investments and the gross-profit fallback are left out on purpose (IFRS names and scopes differ too much to
-// add up safely), so a pack from these facts lists "ifrs_mapping" in missing.
-const IFRS_FIELDS: FieldSpec[] = [
-  { field: "revenue", kind: "duration", unit: "money", concepts: [i("Revenue")] },
-  { field: "gross_profit", kind: "duration", unit: "money", concepts: [i("GrossProfit")] },
-  { field: "operating_income", kind: "duration", unit: "money", concepts: [i("ProfitLossFromOperatingActivities")] },
-  { field: "pretax_income", kind: "duration", unit: "money", concepts: [i("ProfitLossBeforeTax")] },
-  {
-    field: "income_tax",
-    kind: "duration",
-    unit: "money",
-    concepts: [i("IncomeTaxExpenseContinuingOperations")]
-  },
-  {
-    field: "net_income",
-    kind: "duration",
-    unit: "money",
-    concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss")]
-  },
-  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [i("DilutedEarningsLossPerShare")] },
-  {
-    field: "operating_cash_flow",
-    kind: "duration",
-    unit: "money",
-    concepts: [i("CashFlowsFromUsedInOperatingActivities")]
-  },
-  {
-    field: "capex",
-    kind: "duration",
-    unit: "money",
-    concepts: [
-      i("PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
-      i("PurchaseOfPropertyPlantAndEquipment")
-    ],
-    positive: true
-  },
-  {
-    field: "dividends",
-    kind: "duration",
-    unit: "money",
-    concepts: [i("DividendsPaidClassifiedAsFinancingActivities"), i("DividendsPaid")],
-    positive: true
-  },
-  { field: "cash", kind: "instant", unit: "money", concepts: [i("CashAndCashEquivalents")] },
-  {
-    field: "equity",
-    kind: "instant",
-    unit: "money",
-    concepts: [i("EquityAttributableToOwnersOfParent"), i("Equity")]
-  },
-  { field: "total_assets", kind: "instant", unit: "money", concepts: [i("Assets")] }
-];
 
 const ANNUAL_FORM = /^(10-K|20-F|40-F)(\/A)?$/;
 const BALANCE_FORM = /^(10-K|10-Q|20-F|40-F)(\/A)?$/;
@@ -313,6 +160,30 @@ export class FactIndex {
     return facts.filter((fact) => validFact(fact) && this.forms.test(fact.form.trim().toUpperCase()));
   }
 
+  /** Looks up what the report of this fact gives for the same period under another name. */
+  beside(fact: XbrlFact, currency: string): (name: string) => number | undefined {
+    return (name) => {
+      const units = this.concept(g(name))?.units;
+      const facts = units?.[currency] ?? units?.[`${currency}/shares`];
+      if (!Array.isArray(facts)) return undefined;
+      return facts.find(
+        (f) => validFact(f) && f.accn === fact.accn && f.end === fact.end && f.start === fact.start
+      )?.val;
+    };
+  }
+
+  /** Does a report give this concept, in any unit, for a day less than a year from this one? */
+  isReported(qualified: string, day: string): boolean {
+    return Object.values(this.concept(qualified)?.units ?? {})
+      .flat()
+      .some(
+        (fact) =>
+          validFact(fact) &&
+          this.forms.test(fact.form.trim().toUpperCase()) &&
+          Math.abs(days(fact.end, day)) < 370
+      );
+  }
+
   /** fy/fp the filing with this accession carries in its facts (its DocumentFiscalYearFocus/Period). */
   fiscalInfoForAccession(accession: string): { fy: number; fp: string } | null {
     for (const taxonomy of Object.values(this.json.facts ?? {})) {
@@ -357,7 +228,9 @@ function anchorFacts(index: FactIndex, concepts: string[]): Array<{ unit: string
   for (const concept of concepts) {
     for (const unit of Object.keys(index.concept(concept)?.units ?? {})) {
       if (!/^[A-Z]{3}$/.test(unit)) continue;
-      for (const fact of index.annualFacts(concept, unit)) if (isAnnualDuration(fact)) out.push({ unit, fact });
+      for (const fact of index.annualFacts(concept, unit)) {
+        if (isAnnualDuration(fact)) out.push({ unit, fact });
+      }
     }
   }
   return out;
@@ -409,6 +282,12 @@ interface PeriodYear {
   nextFiled?: string;
 }
 
+/** The calendar year a fiscal year belongs to by its last day. A year that ends in the first days of January is still
+ *  the year before: Cheesecake Factory's 2022 ended on 3 January 2023. */
+function yearOf(end: string): number {
+  return new Date(Date.parse(end) - 10 * DAY_MS).getUTCFullYear();
+}
+
 /** Fiscal year ends from annual duration facts of the anchor concepts, with the fiscal year of each. */
 function fiscalYears(index: FactIndex, anchors: string[], currency: string): PeriodYear[] {
   const facts = anchors.flatMap((concept) => index.annualFacts(concept, currency)).filter(isAnnualDuration);
@@ -435,7 +314,7 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
     // to the first filing that showed them.
     const own = sorted.filter((fact) => currentEnd.get(fact.accn) === end);
     const original = own[0] ?? sorted[0]!;
-    const year = Number.parseInt(end.slice(0, 4), 10);
+    const year = yearOf(end);
     const fy = own[0]?.fy;
     const plausible = typeof fy === "number" && Math.abs(fy - year) <= 1;
     periods.push({ end, original, anchorFy: plausible ? fy : undefined });
@@ -456,7 +335,6 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
   // A filer now and then tags DocumentFiscalYearFocus one year off (the 10-K for the year ending 2025-12-31 with
   // fy 2024). Anchors whose offset from the calendar year of their end disagrees with the offset most anchored
   // years use are dropped; those years then count from the nearest good anchor. On a tie nothing is dropped.
-  const yearOf = (end: string) => Number.parseInt(end.slice(0, 4), 10);
   const offsetCounts = new Map<number, number>();
   for (const period of merged) {
     if (period.anchorFy === undefined) continue;
@@ -484,11 +362,16 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
   }
 
   const anchored = merged.filter((period) => period.anchorFy !== undefined);
-  const rows: PeriodYear[] = merged.map((period) => {
+  // Twelve months that end between two fiscal year ends are not a fiscal year (JBT once gave the twelve months to each
+  // March). Counted as one, they pushed the label of every later year up.
+  const years = merged.filter((period) =>
+    period.anchorFy !== undefined || !anchored.some((year) => Math.abs(days(year.end, period.end)) < 300)
+  );
+  const rows: PeriodYear[] = years.map((period) => {
     if (period.anchorFy !== undefined) {
       return { end: period.end, fiscalYear: period.anchorFy, original: period.original };
     }
-    let fiscalYear = Number.parseInt(period.end.slice(0, 4), 10);
+    let fiscalYear = yearOf(period.end);
     let nearest: (typeof anchored)[number] | undefined;
     for (const candidate of anchored) {
       if (!nearest || Math.abs(days(candidate.end, period.end)) < Math.abs(days(nearest.end, period.end))) {
@@ -535,11 +418,16 @@ function pickValue(
   const perFiling = new Map<string, { fact: XbrlFact; concept: string; rank: number }>();
   spec.concepts.forEach((concept, rank) => {
     for (const fact of index.annualFacts(concept, unit)) {
-      const matches =
-        spec.kind === "duration"
-          ? fact.end === period.end && isAnnualDuration(fact)
-          : fact.end === period.end && !fact.start;
+      const matches = spec.kind === "duration"
+        ? fact.end === period.end && isAnnualDuration(fact)
+        : fact.end === period.end && !fact.start;
       if (!matches) continue;
+      if (
+        spec.fits &&
+        !spec.fits(fact.val, concept.slice(concept.indexOf(":") + 1), index.beside(fact, currency))
+      ) {
+        continue;
+      }
       const seen = perFiling.get(fact.accn);
       if (!seen || rank < seen.rank || (rank === seen.rank && byFiledAsc(fact, seen.fact) < 0)) {
         perFiling.set(fact.accn, { fact, concept, rank });
@@ -578,70 +466,28 @@ function pickValue(
   return picked;
 }
 
-function pickInstant(index: FactIndex, concept: string | string[], period: PickPeriod, currency: string) {
-  return pickValue(index, { field: "debt_total", kind: "instant", unit: "money", concepts: [concept].flat() }, period, currency);
+function pickInstant(index: FactIndex, concepts: string[], period: PickPeriod, currency: string) {
+  return pickValue(
+    index,
+    { field: "debt_total", kind: "instant", unit: "money", concepts },
+    period,
+    currency
+  );
 }
 
 /** A balance sheet amount on one day: the first of the concepts that a report gives for it. */
-export function balanceAt(index: FactIndex, concepts: string[], end: string, currency: string): number | undefined {
-  return pickValue(index, { field: "cash", kind: "instant", unit: "money", concepts }, { end }, currency)?.value;
+export function balanceAt(
+  index: FactIndex,
+  concepts: string[],
+  end: string,
+  currency: string
+): number | undefined {
+  return pickValue(index, { field: "cash", kind: "instant", unit: "money", concepts }, { end }, currency)
+    ?.value;
 }
 
 export function debtAt(index: FactIndex, end: string, currency: string): number | undefined {
-  return pickDebt(index, { end }, currency)?.value;
-}
-
-/** The part of long-term debt due after a year, and the part due within one. */
-const LONG_TERM_DEBT = [
-  "LongTermDebtNoncurrent",
-  "LongTermDebtAndCapitalLeaseObligations",
-  "LongTermNotesAndLoans",
-  "LongTermNotesPayable"
-].map(g);
-const LONG_TERM_DEBT_DUE = ["LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent"].map(g);
-
-/** Debt: LongTermDebt (it includes the current portion), else noncurrent + current portion (LongTermDebtCurrent,
- *  else DebtCurrent). Plus short-term debt when tagged, except next to DebtCurrent, which already includes it:
- *  ShortTermBorrowings, else CommercialPaper (many filers tag ShortTermBorrowings as the total that holds their
- *  commercial paper, so the two are never added).
- *  Some filers use other names for the long-term part (Coca-Cola, Oracle). When none is found, the combined total is
- *  used, else the debt is unknown: short-term debt alone made Coca-Cola's 44 billion look like 1. */
-function pickDebt(index: FactIndex, period: PickPeriod, currency: string) {
-  const parts: Picked[] = [];
-  const total = pickInstant(index, g("LongTermDebt"), period, currency);
-  let currentIsDebtCurrent = false;
-  if (total) {
-    parts.push(total);
-  } else {
-    const noncurrent = pickInstant(index, LONG_TERM_DEBT, period, currency);
-    if (!noncurrent) {
-      const combined = pickInstant(index, g("DebtLongtermAndShorttermCombinedAmount"), period, currency);
-      return combined && { value: combined.value, concept: combined.concept, restatements: combined.restatement ? [combined.restatement] : [] };
-    }
-    parts.push(noncurrent);
-    const current = pickInstant(index, LONG_TERM_DEBT_DUE, period, currency);
-    if (current) {
-      parts.push(current);
-    } else {
-      const debtCurrent = pickInstant(index, g("DebtCurrent"), period, currency);
-      if (debtCurrent) {
-        parts.push(debtCurrent);
-        currentIsDebtCurrent = true;
-      }
-    }
-  }
-  if (!currentIsDebtCurrent) {
-    const shortTerm =
-      pickInstant(index, g("ShortTermBorrowings"), period, currency) ??
-      pickInstant(index, g("CommercialPaper"), period, currency);
-    if (shortTerm) parts.push(shortTerm);
-  }
-  if (parts.length === 0) return undefined;
-  return {
-    value: parts.reduce((sum, part) => sum + part.value, 0),
-    concept: parts.map((part) => part.concept).join(" + "),
-    restatements: parts.flatMap((part) => (part.restatement ? [part.restatement] : []))
-  };
+  return pickDebt((names) => pickInstant(index, names, { end }, currency))?.value;
 }
 
 /** Shares outstanding: the cover page count of the annual report (a 10-K dates it after the period end, a 20-F
@@ -655,7 +501,12 @@ function pickSharesOutstanding(index: FactIndex, period: PeriodYear) {
   if (own) return { value: own.val, concept: "dei:EntityCommonStockSharesOutstanding", filed: own.filed };
   const sheet = pickValue(
     index,
-    { field: "shares_outstanding", kind: "instant", unit: "shares", concepts: [g("CommonStockSharesOutstanding")] },
+    {
+      field: "shares_outstanding",
+      kind: "instant",
+      unit: "shares",
+      concepts: [g("CommonStockSharesOutstanding")]
+    },
     period,
     "USD"
   );
@@ -666,11 +517,24 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
   const index = new FactIndex(json);
   const taxonomy = pickTaxonomy(index);
   if (!taxonomy) {
-    return { taxonomy: null, currency: "USD", annual: [], restatements: [], unmapped: [], splits: [], droppedCurrencies: [] };
+    return {
+      taxonomy: null,
+      currency: "USD",
+      annual: [],
+      restatements: [],
+      unmapped: [],
+      splits: [],
+      droppedCurrencies: []
+    };
   }
 
   const specs = taxonomy === "us-gaap" ? US_GAAP_FIELDS : IFRS_FIELDS;
-  const anchorFields = new Set<FieldName>(["revenue", "net_income", "operating_income", "operating_cash_flow"]);
+  const anchorFields = new Set<FieldName>([
+    "revenue",
+    "net_income",
+    "operating_income",
+    "operating_cash_flow"
+  ]);
   const anchors = specs.filter((spec) => anchorFields.has(spec.field)).flatMap((spec) => spec.concepts);
   const money = anchorFacts(index, anchors);
   const currency = pickCurrency(money);
@@ -694,9 +558,12 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     const concepts: Record<string, string> = {};
     const filed: SplitRow["filed"] = {};
     for (const spec of specs) {
-      const picked =
-        pickValue(index, spec, period, currency) ??
-        (spec.field === "short_term_investments" ? pickValue(withQuarters, spec, period, currency) : undefined);
+      const picked = pickValue(index, spec, period, currency) ??
+        (spec.field === "short_term_investments"
+          ? pickValue(withQuarters, spec, period, currency)
+          : spec.field === "capex" && taxonomy === "us-gaap"
+          ? pickValue(index, OTHER_PLANT_FIELD, period, currency)
+          : undefined);
       if (!picked) continue;
       row[spec.field] = picked.value;
       concepts[spec.field] = picked.concept;
@@ -707,10 +574,36 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     }
 
     if (taxonomy === "us-gaap") {
+      if (row.pretax_income === undefined) {
+        // Oracle and McDonald's name only the profit made at home and abroad. Used when profit and tax confirm the sum.
+        const [home, abroad] = ["Domestic", "Foreign"].map((where) =>
+          pickValue(
+            index,
+            {
+              field: "pretax_income",
+              kind: "duration",
+              unit: "money",
+              concepts: [g(`${BEFORE_TAX}${where}`)]
+            },
+            period,
+            currency
+          )
+        );
+        const after = (row.net_income ?? NaN) + (row.income_tax ?? NaN);
+        if (home && abroad && near(home.value + abroad.value, after)) {
+          row.pretax_income = home.value + abroad.value;
+          concepts.pretax_income = `${home.concept} + ${abroad.concept}`;
+        }
+      }
       if (row.gross_profit === undefined && row.revenue !== undefined) {
         const cost = pickValue(
           index,
-          { field: "gross_profit", kind: "duration", unit: "money", concepts: US_GAAP_COST_OF_REVENUE },
+          {
+            field: "gross_profit",
+            kind: "duration",
+            unit: "money",
+            concepts: wholeCosts((name) => index.isReported(name, period.end))
+          },
           period,
           currency
         );
@@ -722,7 +615,12 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
           }
         }
       }
-      const debt = pickDebt(index, period, currency);
+      // More profit than sales: one of the two is not what its name says.
+      if (row.revenue !== undefined && row.revenue >= 0 && (row.gross_profit ?? 0) > row.revenue * 1.005) {
+        row.gross_profit = undefined;
+        delete concepts.gross_profit;
+      }
+      const debt = pickDebt((names) => pickInstant(index, names, period, currency));
       if (debt) {
         row.debt_total = debt.value;
         concepts.debt_total = debt.concept;
@@ -748,7 +646,9 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
   });
   const splits = adjustForSplits(index, splitRows, taxonomy, currency);
 
-  const unmapped = taxonomy === "ifrs-full" ? ["debt_total", "short_term_investments", "buybacks", "stock_comp", "shares_diluted"] : [];
+  const unmapped = taxonomy === "ifrs-full"
+    ? ["debt_total", "short_term_investments", "buybacks", "stock_comp", "shares_diluted"]
+    : [];
   return { taxonomy, currency, annual, restatements, unmapped, splits, droppedCurrencies };
 }
 

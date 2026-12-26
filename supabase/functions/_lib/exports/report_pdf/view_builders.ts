@@ -4,7 +4,7 @@ import type { AnalysisReport, FinancialHistoryRow, Loose } from "../../reports/t
 
 type InvestmentMemoSection = Loose;
 type ValueDisciplineSignal = Loose;
-import { reportLabelMap, reportSentenceMap } from "../../reports/label_map.ts";
+import { reportLabelMap, reportSentenceMap, warningLineLabel } from "../../reports/label_map.ts";
 import { collectStringList } from "./due_diligence.ts";
 import {
   CanonicalDueDiligenceSectionId,
@@ -136,15 +136,14 @@ export function buildKillSwitchCards(report: AnalysisReport): ExecutiveCard[] {
     return [
       {
         title: "Coverage note",
-        body:
-          "No explicit kill-switch rules were attached to this report, so the risk framing remains qualitative.",
+        body: "This Deep Dive has no warning lines.",
         tone: "warning",
       },
     ];
   }
 
   return conditions.slice(0, 3).map((condition: Loose, index: Loose) => ({
-    title: reportLabelMap(condition.signal_type),
+    title: warningLineLabel(condition.signal_type),
     body: shortenText(condition.condition_text, 100),
     tone: index === 0 ? "warning" : index === 1 ? "gold" : "neutral",
   }));
@@ -533,7 +532,7 @@ export function buildRiskItems(
     ...collectStringList(dueDiligenceSection, ["key_points", "bullets", "findings"]),
     ...(risksSection?.key_points ?? []),
     ...(report.kill_switch_conditions ?? []).map((condition: Loose) =>
-      `${reportLabelMap(condition.signal_type)}: ${sanitizeInline(condition.condition_text)}`
+      `${warningLineLabel(condition.signal_type)}: ${sanitizeInline(condition.condition_text)}`
     ),
   ]
     .map((item) => shortenText(item, 100))

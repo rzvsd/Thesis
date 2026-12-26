@@ -495,6 +495,8 @@ data class DeepDiveReportView(
     val issuer: IssuerView? = null,
     val schemaVersion: String = "1.0",
     val isLegacy: Boolean = false,
+    /** Made with test data instead of the company's reports. */
+    val isTestData: Boolean = false,
     val thesisStatement: String? = null,
     val storyHeader: DeepDiveStoryHeaderView? = null,
     val changeSummary: DeepDiveChangeSummaryView? = null,

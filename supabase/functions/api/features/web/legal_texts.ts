@@ -40,15 +40,16 @@ The short version: there is no sign-up. We do not ask for your name, email or ph
 
 - The companies you follow.
 - Holdings, if you choose to enter them: company, and optionally quantity, cost, a label and notes.
-- Your notes, your alert rules and your notification settings.
-- Feedback you send about a Deep Dive, and messages you send us with "Report a problem". With such a message we get your app version and Android version, and anything you write in it.
+- Your notes, the checks you set on companies, your alert rules and your notification settings.
+- Feedback you send about a Deep Dive, such as if you would pay for one, and messages you send us with "Report a problem". With such a message we get your app version and Android version, and anything you write in it.
 - The Deep Dives you ask for, and how many per day.
 - Links you make to share a report. Anyone with such a link can read the report until you delete your data.
 
 ### 2.3 Purchases
 
 - Google Play handles payments. We never receive your card number, name or address.
-- For each Deep Dive you buy we store the company, the time, Google's order number, whether it was paid or refunded, and a one-way hash of Google's purchase token.
+- For each Deep Dive you buy we store the company, the time, Google's order number, whether it was paid or refunded, and a one-way hash of Google's purchase token. If you move a purchase to a new hidden ID with the order number, we store when it was moved.
+- Once a day we ask Google Play which payments were refunded.
 - To match a payment to you, the app gives Google Play your hidden ID and the company you bought the report for.
 
 [VERIFY: sales are switched off today. Keep this section only if they are on, or planned, when this text is published.]
@@ -114,7 +115,7 @@ Cloudflare, Google, GitHub and Supabase are US companies or have US parent compa
 - Your data: until you delete it. [VERIFY: decide whether IDs that have not been used for a long time are deleted automatically.]
 - Log of actions: 90 days.
 - Counters with IP addresses: about one day.
-- Encrypted backups: made every week, the newest five are kept, so deleted data leaves the last backup after about five weeks.
+- Encrypted backups: made every day, the newest 14 are kept, so deleted data leaves the last backup after about two weeks.
 - Records of sales that the law makes us keep: for as long as the law says. [VERIFY: which records and how long.]
 
 ## 8. Delete your data
@@ -122,7 +123,7 @@ Cloudflare, Google, GitHub and Supabase are US companies or have US parent compa
 - In the app: Settings > Your data > Delete my data.
 - Without the app: open /auth/delete-account on this website and enter your recovery code.
 
-This deletes your hidden ID, list, holdings, notes, alerts, settings, notification address, share links and our record of your purchases. Reports about companies can stay, because they are not about you. The log keeps the random number of the deleted ID for up to 90 days as proof of the deletion.
+This deletes your hidden ID, list, holdings, notes, checks, alerts, settings, notification address, share links and our record of your purchases. Reports about companies can stay, because they are not about you. The log keeps the random number of the deleted ID for up to 90 days as proof of the deletion.
 
 Removing the app from your phone does not delete the data on our server.
 
@@ -181,16 +182,17 @@ Thesis is a research tool. It collects public company filings, market data and e
 
 - There is no account to sign up for. Your data belongs to a hidden ID, and your recovery code is the only key to it.
 - Write the code down and keep it private. Anyone who has it can read, change and delete your data.
-- If you lose both your phone and the code, we cannot bring your data back.
+- If you lose both your phone and the code, we cannot bring your data back. A Deep Dive you bought is the exception, see section 5.
 
 ## 5. Price and purchases
 
 - The app is free. Some reports, called Deep Dives, may cost money. The price, with tax, is shown before you buy. [VERIFY: sales are switched off today.]
 - A purchase is one payment for one Deep Dive about one company. It is not a subscription and nothing renews.
 - You can open a Deep Dive you bought again at no extra cost while the Service exists and you keep your data. A new Deep Dive made after the company reports new results is a new purchase.
+- If you lose your code, Google's order number (on the receipt, it starts with GPA) moves a Deep Dive you bought to your new hidden ID, up to 3 times in 12 months. It is then gone from the old ID. Keep the number private: anyone who has it can do this.
 - If a Deep Dive you paid for cannot be made, you can make one for the same company again without paying again. Your legal right to your money back stays as it is.
-- Google Play takes the payment, and its terms apply to it. Ask Google Play for a refund first, or write to us at [CONTACT EMAIL].
-- Deleting your data also removes the Deep Dives you bought.
+- Google Play takes the payment, and its terms apply to it. Ask Google Play for a refund first, or write to us at [CONTACT EMAIL]. After a refund you can no longer open that Deep Dive in the app.
+- Deleting your data also removes the Deep Dives you bought. The order number cannot bring them back after that.
 
 ## 6. Right to withdraw (EU and UK consumers)
 
