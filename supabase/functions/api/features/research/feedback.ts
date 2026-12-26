@@ -1,4 +1,5 @@
-// POST /v1/feedback/report and POST /v1/feedback/subscription. Both answer 202 queued_for_review.
+// POST /v1/feedback/report, POST /v1/feedback/subscription and POST /v1/feedback/app (Settings > Report a problem,
+// DECISIONS D15). All answer 202 queued_for_review.
 import { json } from "../../../_shared/http.ts";
 import { appendAudit, requestId } from "../../../_lib/research/audit.ts";
 import { readJsonBody, requireUserId, type ResearchDeps } from "../../../_lib/research/deps.ts";
@@ -146,6 +147,81 @@ export function subscriptionFeedbackHandler({ store }: ResearchDeps) {
       code,
       severity: common.severity,
       source_surface: common.sourceSurface,
+      user_tier: tier,
+    }, userId);
+    return accepted(queued);
+  };
+}
+
+interface AppFeedbackBody {
+  message?: unknown;
+  source_surface?: unknown;
+  app_version?: unknown;
+  os_version?: unknown;
+}
+
+// One person can send this many messages an hour. The page says so when the limit is reached.
+export const APP_MESSAGES_PER_HOUR = 5;
+const HOUR_MS = 3_600_000;
+
+// A short label such as "1.0.0 (1012)" or "Android 16". Anything else is left out.
+function shortLabel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  return text.length > 0 && text.length <= 40 && /^[\w .()+-]+$/.test(text) ? text : undefined;
+}
+
+// A message that hangs on no Deep Dive: a problem, or something that is missing. The app has no accounts, so
+// nobody can answer it; the owner reads it on the numbers page.
+export function appFeedbackHandler({ store }: ResearchDeps, now: () => Date = () => new Date()) {
+  return async ({ req, path, auth }: RouteContext): Promise<Response> => {
+    const userId = requireUserId(auth.userId);
+    const body = await readJsonBody<AppFeedbackBody>(req);
+    const message = normalizeFeedbackMessage(body.message);
+    if (!message) return invalid("message is required and must be at most 2000 characters.");
+    const sourceSurface = typeof body.source_surface === "string" && body.source_surface.trim()
+      ? body.source_surface.trim()
+      : "settings";
+    if (sourceSurface.length > 100) return invalid("source_surface must be at most 100 characters.");
+
+    const at = now();
+    const tier = await store.getSubscriptionTier(userId);
+    const nowIso = at.toISOString();
+    const rid = requestId(req);
+    const appVersion = shortLabel(body.app_version);
+    const osVersion = shortLabel(body.os_version);
+    // The count and the insert are one locked step in the store, so calls sent together cannot all pass.
+    const queued = await store.enqueueUserFeedbackWithin({
+      id: createId(),
+      userId,
+      feedbackType: "app",
+      code: "message",
+      severity: "normal",
+      sourceSurface,
+      userTier: tier,
+      message,
+      metadata: {
+        request_id: rid,
+        ...(appVersion ? { app_version: appVersion } : {}),
+        ...(osVersion ? { os_version: osVersion } : {}),
+      },
+      triageStatus: "new",
+      routeStatus: "not_applicable",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }, { since: new Date(at.getTime() - HOUR_MS).toISOString(), max: APP_MESSAGES_PER_HOUR });
+    if (!queued) {
+      return json({
+        error: "rate_limited",
+        error_message: "You sent several messages in the last hour. Please try again later.",
+      }, 429);
+    }
+    // The words of the message stay out of the action log.
+    await appendAudit(store, "feedback.app_submitted", {
+      request_id: rid,
+      route: path,
+      feedback_id: queued.id,
+      source_surface: sourceSurface,
       user_tier: tier,
     }, userId);
     return accepted(queued);

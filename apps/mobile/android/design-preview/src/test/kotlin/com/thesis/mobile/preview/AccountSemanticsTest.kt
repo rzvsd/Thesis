@@ -35,7 +35,9 @@ import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.screens.DeleteAccountControl
 import com.thesis.mobile.ui.screens.OnboardingScreen
 import com.thesis.mobile.ui.screens.RecoveryCodeSection
+import com.thesis.mobile.ui.screens.ReportProblemRow
 import com.thesis.mobile.ui.screens.SetupScreen
+import com.thesis.mobile.ui.screens.UpdateScreen
 import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.theme.InkDark
@@ -176,6 +178,55 @@ class AccountSemanticsTest {
         rule.waitForIdle()
         assertEquals(1, used.size)
         rule.onNodeWithText("We do not know that code.", substring = true).assertExists()
+    }
+
+    // ---- The update page and Report a problem (DECISIONS D15) ------------------------------------------------------
+
+    @Test
+    fun `the update page has one heading and one button to the store`() {
+        var opens = 0
+        set { UpdateScreen(onOpenStore = { opens++ }) }
+        rule.onNodeWithText(AccountCopy.UPDATE_TITLE).assertExists()
+        rule.onNodeWithText(AccountCopy.UPDATE_BODY).assertExists()
+        rule.onNodeWithText(AccountCopy.UPDATE_BUTTON).assertTouchTargetAtLeast().performClick()
+        assertEquals(1, opens)
+    }
+
+    @Test
+    fun `a message is sent only when something is typed, and a failure keeps the text`() {
+        val sent = mutableListOf<String>()
+        var answer: String? = "No connection."
+        set { ReportProblemRow(onSend = { text, done -> sent += text; done(answer) }) }
+        rule.onNodeWithText(AccountCopy.REPORT_PROBLEM).assertTouchTargetAtLeast().performClick()
+        rule.onNodeWithText(AccountCopy.REPORT_PROBLEM_BODY).assertExists()
+        val send = rule.onNode(hasClickAction() and hasText(AccountCopy.REPORT_PROBLEM_SEND))
+        send.assertIsNotEnabled()
+        field(AccountCopy.REPORT_PROBLEM_FIELD).performTextInput("   ")
+        send.assertIsNotEnabled()
+        field(AccountCopy.REPORT_PROBLEM_FIELD).performTextInput("The chart stays empty.")
+        send.assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(1, sent.size)
+        rule.onNodeWithText("No connection.", substring = true).assertExists()
+        rule.onNodeWithText("The chart stays empty.", substring = true).assertExists()
+
+        // The second try works: the box closes and the next one starts empty.
+        answer = null
+        send.performClick()
+        rule.waitForIdle()
+        assertEquals(2, sent.size)
+        rule.onAllNodesWithText(AccountCopy.REPORT_PROBLEM_BODY).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a message cannot grow past the limit`() {
+        val sent = mutableListOf<String>()
+        set { ReportProblemRow(onSend = { text, done -> sent += text; done(null) }, initiallyOpen = true) }
+        field(AccountCopy.REPORT_PROBLEM_FIELD).performTextInput("a".repeat(AccountCopy.REPORT_PROBLEM_MAX + 50))
+        rule.onNodeWithText(AccountCopy.reportProblemLeft(0)).assertExists()
+        rule.onNode(hasClickAction() and hasText(AccountCopy.REPORT_PROBLEM_SEND)).performClick()
+        rule.waitForIdle()
+        assertEquals(AccountCopy.REPORT_PROBLEM_MAX, sent.single().length)
     }
 
     // ---- Delete account -------------------------------------------------------------------------------------------

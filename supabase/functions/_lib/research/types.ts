@@ -80,6 +80,9 @@ export const subscriptionFeedbackCodes = [
   "cancel_other",
 ] as const;
 export type SubscriptionFeedbackCode = (typeof subscriptionFeedbackCodes)[number];
+// A message from Settings > Report a problem (DECISIONS D15). It hangs on no Deep Dive.
+export const appFeedbackCodes = ["message"] as const;
+export type AppFeedbackCode = (typeof appFeedbackCodes)[number];
 export const feedbackSeverityLevels = ["normal", "high", "blocker"] as const;
 export type FeedbackSeverity = (typeof feedbackSeverityLevels)[number];
 export type FeedbackTriageStatus = "new" | "reviewed" | "routed" | "resolved" | "dismissed";
@@ -88,8 +91,8 @@ export type FeedbackRouteStatus = "pending" | "routed" | "not_applicable";
 export interface UserFeedbackQueueRecord {
   id: string;
   userId: string;
-  feedbackType: "report" | "subscription";
-  code: ReportFeedbackCode | SubscriptionFeedbackCode;
+  feedbackType: "report" | "subscription" | "app";
+  code: ReportFeedbackCode | SubscriptionFeedbackCode | AppFeedbackCode;
   severity: FeedbackSeverity;
   sourceSurface: string;
   userTier: SubscriptionTier;

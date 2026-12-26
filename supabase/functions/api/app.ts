@@ -6,6 +6,7 @@ import {
   supabaseUserVerifier,
   type UserVerifier,
 } from "../_shared/auth.ts";
+import { updateRequired } from "../_shared/app_version.ts";
 import { resetDb } from "../_shared/db.ts";
 import { env } from "../_shared/env.ts";
 import { apiError, json } from "../_shared/http.ts";
@@ -108,6 +109,15 @@ export async function handle(
   const found = router.match(req.method, path);
   if (found.kind === "not_found") return json({ status: "not_found" }, 404);
   if (found.kind === "method_not_allowed") return apiError(405, "method_not_allowed");
+
+  // An app that is too old is told to update before anything else happens (DECISIONS D15).
+  if (found.route.auth !== "internal") {
+    const old = updateRequired(req);
+    if (old) {
+      await req.body?.cancel();
+      return old;
+    }
+  }
 
   const auth = await authorize(req, found.route.auth, verifyUser);
   if (!auth.ok) return apiError(auth.status, auth.error, auth.message);

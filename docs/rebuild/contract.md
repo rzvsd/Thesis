@@ -39,6 +39,7 @@ These apply to every route and are part of the contract.
 - **Rate limit.** Applies to every non-`/internal/` path, per client IP + method + bucket (`server.ts:1159`). `POST /auth/login`, `/auth/register` and `/auth/refresh` each have their own auth limit. Other `/auth/*` paths share the login limit. Everything else uses the general limit. Buckets collapse `/jobs/*`, `/reports/*`, `/pulse/*`, `/watchlist/*` and `/v1/user/alerts/*` into one key each. Over the limit: `429 { error: "rate_limited", error_message, retry_after_seconds }`.
 - **Body limit.** A JSON body over `maxJsonBodyBytes` returns `413 { error: "payload_too_large", error_message }`.
 - **Unknown route.** `404 { status: "not_found" }`. This body has **no** `error` field.
+- **Old app (new in the rebuild, D15).** The app sends `X-App-Version: <versionCode>`. With the secret `MIN_APP_VERSION` set and a lower number in the header, every route except `/internal/*` answers `426 { error: "update_required", error_message, min_version }`. No header, or the secret not set: no check.
 - **Unhandled error.** `500 { error: "internal_error", error_message: "Product API failed to process the request." }`.
 - **Runtime init failure.** `500 { error: "service_unavailable", error_message }`.
 - **CORS.** `OPTIONS` returns 204 for an allowed origin, 400 if the preflight headers are missing, and 403 `forbidden_origin` if the origin is not allowed.
@@ -223,6 +224,7 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | GET | /v1/user/monitor-snapshots | app | user JWT | read | yes | M3 | |
 | POST | /v1/feedback/report | app | user JWT | write | yes | M3 | **202** `queued_for_review`. 422 for code, source_surface, severity or a message over 2000 chars. 404 `report_not_found`. |
 | POST | /v1/feedback/subscription | app | user JWT | write | yes | M3 | **202**. Same validations. |
+| POST | /v1/feedback/app | app | user JWT | write | yes | M3 | New in the rebuild (D15): a message from Settings > Report a problem. **202**. 422 without a message or over 2000 chars. 429 `rate_limited` after 5 in one hour. |
 
 ### Billing and RevenueCat
 
@@ -246,6 +248,8 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 |---|---|---|---|---|---|---|---|
 | GET | /legal/privacy | web | none | read | no (opened by app) | M1 | HTML, `public, max-age=300`. A trailing slash is accepted. Served before the runtime and DB init. The app builds the URL as `<apiBaseUrl>/legal/privacy`. |
 | GET | /legal/terms | web | none | read | no (opened by app) | M1 | Same. |
+| GET | / | web | none | read | no | M1 | New in the rebuild (D15): the home page. HTML, `public, max-age=300`. Optional secrets `SUPPORT_EMAIL` and `PLAY_STORE_URL`. |
+| GET | /support | web | none | read | no | M1 | New in the rebuild (D15): the help page, same headers. |
 
 (`/auth/delete-account*` and `/r/:token` are web pages too. They are listed under Account and Reports.)
 
@@ -488,6 +492,7 @@ interface AlertView { id; user_id; notification_type; category; route; title; bo
 
 // POST /v1/feedback/report        req { report_id; code: "useful"|"confusing"|"generic"|"stale"|"bug_report"; source_surface (<=100); severity?: "normal"|"high"|"blocker"; ticker?; message? (<=2000) }
 // POST /v1/feedback/subscription  req { code: "cancel_price"|"cancel_low_value"|"cancel_too_noisy"|"cancel_other"; source_surface; severity?; message? }
+// POST /v1/feedback/app           req { message (1..2000); source_surface? (<=100, default "settings"); app_version? (<=40); os_version? (<=40) }
 // 202 { data: { feedback_id; status: "queued_for_review"; triage_status; route_status; created_at } }
 ```
 

@@ -127,6 +127,8 @@ fun SettingsScreen(
     onExportNotes: ((fileName: String, markdown: String) -> Unit)? = null,
     /** Opens the holdings CSV import (WP-B's panel); the row is hidden while null. */
     onImportHoldings: (() -> Unit)? = null,
+    /** Sends a message from "Report a problem" (D15); the row is hidden while null. */
+    onSendMessage: ((text: String, onResult: (error: String?) -> Unit) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     val p = LocalThesisPalette.current
@@ -284,6 +286,9 @@ fun SettingsScreen(
 
         section("legal", AccountCopy.SECTION_LEGAL) {
             RowGroup {
+                if (onSendMessage != null) {
+                    row { ReportProblemRow(onSend = onSendMessage) }
+                }
                 row {
                     ActionRow(
                         icon = null,

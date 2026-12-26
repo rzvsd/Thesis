@@ -112,6 +112,69 @@ Deno.test("with EDGE_TOKEN set, only the Worker and internal callers get past th
   }
 });
 
+Deno.test("an app older than MIN_APP_VERSION is told to update, everyone else passes (D15)", async () => {
+  const call = (headers: Record<string, string> = {}, path = "/health") =>
+    handle(new Request(`http://x/functions/v1/api${path}`, { headers }), noUser);
+  // Without the setting nobody is stopped.
+  const off = await call({ "x-app-version": "1" });
+  assertEquals(off.status, 200);
+  await off.body?.cancel();
+
+  Deno.env.set("MIN_APP_VERSION", "1012");
+  Deno.env.set("INTERNAL_API_TOKEN", "internal-test-value");
+  try {
+    const old = await call({ "x-app-version": "1011" });
+    assertEquals(old.status, 426);
+    assertEquals(await old.json(), {
+      error: "update_required",
+      error_message: "This version of Thesis is too old. Update it in Google Play.",
+      min_version: 1012,
+    });
+    for (const version of ["1012", "2000"]) {
+      const fresh = await call({ "x-app-version": version });
+      assertEquals(fresh.status, 200);
+      await fresh.body?.cancel();
+    }
+    // A browser, a job and a test build from before this rule send no number. A broken number counts as none.
+    for (
+      const headers of [{}, { "x-app-version": "" }, { "x-app-version": "1.0.0" }, { "x-app-version": "-5" }]
+    ) {
+      const res = await call(headers as Record<string, string>);
+      assertEquals(res.status, 200);
+      await res.body?.cancel();
+    }
+    // The legal pages stay open to an old app, because the browser shows them.
+    const legal = await call({}, "/legal/privacy");
+    assertEquals(legal.status, 200);
+    await legal.body?.cancel();
+    // Internal routes never get the answer: the wrong token is still a 401, not a 426.
+    const internal = await handle(
+      new Request("http://x/functions/v1/api/internal/jobs/job-1/claim", {
+        method: "POST",
+        headers: { "x-app-version": "1", "x-internal-token": "wrong" },
+      }),
+      noUser,
+    );
+    assertEquals(internal.status, 401);
+    await internal.body?.cancel();
+  } finally {
+    Deno.env.delete("MIN_APP_VERSION");
+    Deno.env.delete("INTERNAL_API_TOKEN");
+  }
+
+  // A setting that is not a whole number above zero switches the rule off.
+  for (const bad of ["0", "soon", "-3"]) {
+    Deno.env.set("MIN_APP_VERSION", bad);
+    try {
+      const res = await call({ "x-app-version": "1" });
+      assertEquals(res.status, 200);
+      await res.body?.cancel();
+    } finally {
+      Deno.env.delete("MIN_APP_VERSION");
+    }
+  }
+});
+
 Deno.test("OPTIONS gets no CORS answer (S11)", async () => {
   const res = await handle(new Request("http://x/functions/v1/api/health", { method: "OPTIONS" }), noUser);
   assert(res.status === 404 || res.status === 405);

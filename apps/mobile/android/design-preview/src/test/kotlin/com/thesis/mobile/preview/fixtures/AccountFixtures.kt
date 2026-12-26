@@ -126,6 +126,7 @@ object AccountFixtures {
                 notes = notesList,
                 onExportNotes = onExportNotes,
                 onImportHoldings = {},
+                onSendMessage = { _, done -> done(null) },
                 clock = clock,
             )
         }

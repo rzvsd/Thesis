@@ -1,5 +1,7 @@
 package com.thesis.mobile.network
 
+import android.os.Build
+import com.thesis.mobile.BuildConfig
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.CompanyFactsParser
@@ -56,7 +58,15 @@ import org.json.JSONObject
 import java.io.IOException
 
 class ProductApiClient {
-    private val client = OkHttpClient()
+    // Every call says which version of the app is asking, and a 426 answer turns on the update page (D15).
+    private val client = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val request = chain.request().newBuilder()
+                .header(AppVersionGate.HEADER, BuildConfig.VERSION_CODE.toString())
+                .build()
+            chain.proceed(request).also { AppVersionGate.onStatus(it.code) }
+        }
+        .build()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     /**
@@ -351,6 +361,29 @@ class ProductApiClient {
 
     private fun companyNote(json: JSONObject): NoteTrailEntry =
         CompanyFactsParser.parseNote(json) ?: throw ProductApiException(500, "Note response was missing expected fields.")
+
+    /**
+     * Asks the server once more whether it still wants a newer app (D15). The answer itself is not used: the
+     * interceptor reads its status, and a call that worked takes the update page away. A failed call changes nothing.
+     */
+    suspend fun checkAppVersion(baseUrl: String) {
+        withContext(Dispatchers.IO) { runCatching { requestJson(baseUrl, "GET", "/health") } }
+    }
+
+    /**
+     * Settings > Report a problem: sends [message] to the people who run Thesis, with the app and Android version so a
+     * problem can be found. There are no accounts, so nothing else says who wrote it.
+     */
+    suspend fun sendAppMessage(baseUrl: String, accessToken: String, message: String) {
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("message", message.trim())
+                .put("source_surface", "settings")
+                .put("app_version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                .put("os_version", "Android ${Build.VERSION.RELEASE}")
+            requestJson(baseUrl, "POST", "/v1/feedback/app", accessToken = accessToken, body = body)
+        }
+    }
 
     suspend fun submitReportFeedback(
         baseUrl: String,

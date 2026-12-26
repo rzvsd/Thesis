@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.OnBackPressedDispatcher
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.thesis.mobile.BuildConfig
 import com.thesis.mobile.LaunchTarget
+import com.thesis.mobile.network.AppVersionGate
 import com.thesis.mobile.ui.components.ProvidePageBackground
 import com.thesis.mobile.ui.components.pageBackground
 import com.thesis.mobile.ui.components.showThesisSnackbar
@@ -42,6 +45,7 @@ import com.thesis.mobile.ui.screens.DeleteAccountSection
 import com.thesis.mobile.ui.screens.OnboardingScreen
 import com.thesis.mobile.ui.screens.SampleDeepDiveScreen
 import com.thesis.mobile.ui.screens.SetupScreen
+import com.thesis.mobile.ui.screens.UpdateScreen
 import com.thesis.mobile.ui.screens.writePulsePdfExport
 import com.thesis.mobile.ui.screens.shareExport
 import com.thesis.mobile.ui.shell.LocalScreenChrome
@@ -57,9 +61,10 @@ import java.time.ZoneId
 
 /**
  * Which top-level surface is showing: the app shell needs a session, Onboarding and Setup (this phone
- * getting its ID, [SetupScreen]) do not.
+ * getting its ID, [SetupScreen]) do not. Update covers them all when the server says this version is too old
+ * ([AppVersionGate], DECISIONS D15).
  */
-private enum class AppSurface { Onboarding, Setup, Shell }
+private enum class AppSurface { Update, Onboarding, Setup, Shell }
 
 /**
  * The Activity's content (DESIGN-DIRECTION 5.5): collects [UiState], applies launch targets, provides the
@@ -115,7 +120,9 @@ fun ThesisApp(
     val fmt = remember(context) {
         Fmt(Clock.systemDefaultZone(), ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
     }
+    val updateRequired by AppVersionGate.updateRequired.collectAsState()
     val surface = when {
+        updateRequired -> AppSurface.Update
         uiState.showWelcome -> AppSurface.Onboarding
         uiState.tokens == null -> AppSurface.Setup
         else -> AppSurface.Shell
@@ -123,6 +130,7 @@ fun ThesisApp(
     // Status bar icons (2.7, 5.1): light over a HeroBand at rest in both themes, else the theme's. The shell
     // reports its page in front; Onboarding, Auth and Password reset report through their own ScreenChrome.
     val surfaceKey = when (surface) {
+        AppSurface.Update -> SURFACE_UPDATE
         AppSurface.Onboarding -> SURFACE_ONBOARDING
         AppSurface.Setup -> SURFACE_SETUP
         AppSurface.Shell -> null
@@ -160,6 +168,9 @@ fun ThesisApp(
                         label = "surface"
                     ) { current ->
                         when (current) {
+                            AppSurface.Update -> SurfaceChrome(SURFACE_UPDATE, surfaceChromes) {
+                                UpdateScreen(onOpenStore = { openStorePage(context) })
+                            }
                             // Onboarding and Setup own their insets (Onboarding's HeroBand runs under the status bar).
                             AppSurface.Onboarding -> SurfaceChrome(SURFACE_ONBOARDING, surfaceChromes) {
                                 OnboardingScreen(apiBaseUrl = uiState.apiBaseUrl, onComplete = mainViewModel::completeWelcome)
@@ -184,6 +195,7 @@ fun ThesisApp(
     }
 }
 
+private const val SURFACE_UPDATE = "update"
 private const val SURFACE_ONBOARDING = "onboarding"
 private const val SURFACE_SETUP = "setup"
 
@@ -242,6 +254,23 @@ private fun ShellApp(
         platform = platform,
         snackbarHostState = snackbarHostState
     )
+}
+
+/**
+ * Opens this app's page in the Google Play app, or in the browser on a phone without it. The package name is the
+ * app's own, so a test version with another name opens its own page (which may not exist).
+ */
+private fun openStorePage(context: Context) {
+    val id = context.packageName
+    val inStore = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")).apply {
+        setPackage("com.android.vending")
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val onWeb = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")).apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(inStore) }
+        .recoverCatching { context.startActivity(onWeb) }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
