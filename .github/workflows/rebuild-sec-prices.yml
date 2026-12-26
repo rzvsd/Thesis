@@ -1,0 +1,53 @@
+name: rebuild-sec-prices
+
+# Share prices for the company page and the Deep Dives: one a month, ten years, from the free files of the SEC
+# (docs/rebuild/DECISIONS.md D18). The SEC publishes a new file twice a month. This looks for one every Monday and
+# Thursday. Nothing new: it stops after a few seconds. A new file: it reads all files again (about 300 MB, one to three
+# minutes) and stores the prices through /internal/data/month-prices/ingest.
+# Schedules run from the default branch only, so this starts when the file reaches main.
+# To stop it: the api secret SEC_PRICES=off. Then a run downloads nothing, and the app hides the prices.
+# Secrets reach only the step that needs them, through env. Nothing here prints them.
+on:
+  schedule:
+    - cron: "23 6 * * 1,4"
+  workflow_dispatch:
+
+# A run must not be killed half way, so a new run waits for the running one and then finds the file stored.
+concurrency:
+  group: rebuild-sec-prices
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Test mode unless the owner sets the repository variable THESIS_DATA_LIVE to "true"; then nothing is read.
+      DATA_OPENBB_FIXTURE_MODE: ${{ vars.THESIS_DATA_LIVE == 'true' && 'false' || 'true' }}
+      # Time for the calls to the api only; reading the files does not count.
+      STEP_TIMEOUT_SECONDS: "300"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Schedules run from main; a run started by hand on another branch also uses main's code.
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Read and store the share prices
+        env:
+          THESIS_API_URL: ${{ secrets.THESIS_API_URL }}
+          THESIS_INTERNAL_TOKEN: ${{ secrets.THESIS_INTERNAL_TOKEN }}
+          # App name and a real contact address: the SEC refuses downloads without one.
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || vars.SEC_USER_AGENT }}
+        run: python jobs/data/run_sec_prices.py
