@@ -131,3 +131,22 @@ Deno.test("sales: the total of a utility or a broker, and never only a bank's fe
     ],
   );
 });
+
+Deno.test("profit: a company's own part, in the year and the quarter", () => {
+  // Simon Property for 2025 and its summer quarter, in millions. It never uses the name NetIncomeLoss.
+  const NOW = { start: "2025-09-28", end: "2025-12-27", ...Q1 };
+  const AGO = { start: "2024-09-29", end: "2024-12-28", ...Q1 };
+  const tag = (year: number, now: number, ago: number) =>
+    usd({ ...Y25, ...R25, val: year }, { ...NOW, val: now }, { ...AGO, val: ago });
+  const n = keyNumbersFrom(file({
+    Revenues: tag(6365, 1799, 1602),
+    ProfitLoss: tag(5364, 565, 703),
+    NetIncomeLossAttributableToNoncontrollingInterest: tag(737, 65, 96),
+    NetIncomeLossAvailableToCommonStockholdersBasic: tag(4624, 499, 606),
+  }))!;
+  assertEquals([n.years[0].net_income, n.quarter!.net_income, n.quarter!.net_income_year_ago], [
+    4624,
+    499,
+    606,
+  ]);
+});

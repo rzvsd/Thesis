@@ -2,10 +2,11 @@
 import { compare, type Line, tableRow } from "./compare.ts";
 import { COMPANIES } from "./companies.ts";
 import { oursFrom } from "./ours.ts";
-import { facts, newestReports, statementPages } from "./sec.ts";
+import { facts, newestReports, pagesAsRead, statementPages } from "./sec.ts";
 
 const flag = (name: string) => Deno.args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const factsOnly = Deno.args.includes("--facts-only");
+const showPages = Deno.args.includes("--pages");
 const asked = Deno.args.filter((a) => !a.startsWith("--"));
 const save = flag("save");
 const before = flag("before");
@@ -60,6 +61,14 @@ for (const ticker of asked.length > 0 ? asked : Object.keys(COMPANIES)) {
       }
     }
     if (factsOnly) continue;
+    if (showPages) {
+      for (const report of [year, quarter]) {
+        for (const line of report ? await pagesAsRead(cik, report.accession) : []) {
+          console.log(`${ticker} ${line}`);
+        }
+      }
+      continue;
+    }
     const lines: Line[] = [];
     if (year) {
       const pages = await statementPages(cik, year.accession);

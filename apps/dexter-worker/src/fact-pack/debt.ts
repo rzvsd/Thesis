@@ -13,6 +13,11 @@ const LONG_TERM_DEBT = [
 const DUE_WITH_LEASES = "LongTermDebtAndCapitalLeaseObligationsCurrent";
 const LONG_TERM_DEBT_DUE = ["LongTermDebtCurrent", DUE_WITH_LEASES].map(g);
 
+const SUBORDINATED = [
+  "SubordinatedLongTermDebt",
+  "JuniorSubordinatedDebentureOwedToUnconsolidatedSubsidiaryTrust"
+].map(g);
+
 const REPAID_IN = ["InYearTwo", "InYearThree", "InYearFour", "InYearFive", "AfterYearFive"];
 const repaid = (when: string) => g(`LongTermDebtMaturitiesRepaymentsOfPrincipal${when}`);
 
@@ -60,8 +65,8 @@ export function pickDebt<T extends { value: number; concept: string; restatement
   const paper = pick(g("CommercialPaper"));
   const other = pick(g("OtherShortTermBorrowings"));
   const paperInOther = !borrowings && !!paper?.value && (other?.value ?? 0) >= paper.value;
-  // The same amount under both names is one line, not two (AMD, Dover).
-  const isDuePart = !!due?.value && borrowings?.value === due.value;
+  // The same amount under both names is one line, not two (AMD), also with a little paper on top (IBM and Dover, 2024).
+  const isDuePart = !!due?.value && !!borrowings && borrowings.value >= due.value && borrowings.value <= due.value * 1.01;
   const shortTerm = isDuePart ? [] : borrowings ? [borrowings] : [paper, other];
   const shortValue = shortTerm.reduce((value, part) => value + (part?.value ?? 0), 0);
   const dueThisYear = debtCurrent && debtCurrent.value >= (due?.value ?? 0) * 0.99 ? debtCurrent : undefined;
@@ -81,7 +86,7 @@ export function pickDebt<T extends { value: number; concept: string; restatement
     if (dueThisYear) return sum([noncurrent, dueThisYear]);
     const paperInside = total?.value === noncurrent.value && dueInNotes === 0;
     if (paperInside && !borrowings && shortValue > 0) return undefined;
-    if (due) return sum([noncurrent, paperInside ? undefined : due, ...shortTerm]);
+    if (due) return sum([noncurrent, paperInside ? undefined : isDuePart ? borrowings : due, ...shortTerm]);
     if (total && total.value >= noncurrent.value) return sum([total, ...shortTerm]);
     // Short-term debt of the same size is that part (IBM).
     if (
@@ -110,7 +115,9 @@ export function pickDebt<T extends { value: number; concept: string; restatement
     const isPart = dueLine && toRepay !== undefined &&
       Math.abs(toRepay - total.value - dueLine.value) < Math.abs(toRepay - total.value);
     if (isPart) return sum(dueThisYear ? [total, dueThisYear] : [total, due, ...shortTerm]);
-    return sum([total, ...shortTerm]);
+    // "Other borrowings" that are exactly these leave out what a bank prints on a line of its own (Western Alliance).
+    const apart = pick(g("OtherBorrowings"))?.value === total.value + shortValue ? SUBORDINATED.map(pick) : [];
+    return sum([total, ...shortTerm, ...apart]);
   }
   return combined ? sum([combined]) : given && sum([given, ...shortTerm]);
 }

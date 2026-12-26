@@ -161,15 +161,16 @@ export class FactIndex {
     return facts.filter((fact) => validFact(fact) && this.forms.test(fact.form.trim().toUpperCase()));
   }
 
-  /** Looks up what the report of this fact gives for the same period under another name. */
-  beside(fact: XbrlFact, currency: string): (name: string) => number | undefined {
+  /** Looks up what the report of this fact gives for the same period under another name. With `anyReport`, the newest
+   *  other report that gives it counts when this one does not. */
+  beside(fact: XbrlFact, currency: string, anyReport = false): (name: string) => number | undefined {
     return (name) => {
       const units = this.concept(g(name))?.units;
       const facts = units?.[currency] ?? units?.[`${currency}/shares`];
       if (!Array.isArray(facts)) return undefined;
-      return facts.find(
-        (f) => validFact(f) && f.accn === fact.accn && f.end === fact.end && f.start === fact.start,
-      )?.val;
+      const same = facts.filter((f) => validFact(f) && f.end === fact.end && f.start === fact.start);
+      const own = same.find((f) => f.accn === fact.accn);
+      return (own ?? (anyReport ? same.sort(byFiledAsc).at(-1) : undefined))?.val;
     };
   }
 
@@ -423,20 +424,24 @@ function pickValue(
         ? fact.end === period.end && isAnnualDuration(fact)
         : fact.end === period.end && !fact.start;
       if (!matches) continue;
-      if (
-        spec.fits &&
-        !spec.fits(fact.val, concept.slice(concept.indexOf(":") + 1), index.beside(fact, currency))
-      ) {
-        continue;
-      }
+      const name = concept.slice(concept.indexOf(":") + 1);
+      if (spec.fits && !spec.fits(fact.val, name, index.beside(fact, currency))) continue;
       const seen = perFiling.get(fact.accn);
       if (!seen || rank < seen.rank || (rank === seen.rank && byFiledAsc(fact, seen.fact) < 0)) {
         perFiling.set(fact.accn, { fact, concept, rank });
       }
     }
   });
-  const picks = [...perFiling.values()].sort((a, b) => byFiledAsc(a.fact, b.fact));
+  let picks = [...perFiling.values()].sort((a, b) => byFiledAsc(a.fact, b.fact));
   if (picks.length === 0) return undefined;
+  const last = spec.lastResort;
+  if (last) {
+    const better = picks.filter((pick) => pick.concept !== last.concept);
+    picks = better.length > 0 ? better : picks.map(({ fact, ...pick }) => {
+      const less = last.less?.(fact.val, index.beside(fact, currency, true)) ?? 0;
+      return { ...pick, fact: { ...fact, val: fact.val - less } };
+    });
+  }
   const first = picks[0]!;
   let chosen = picks[picks.length - 1]!;
   const original = period.original;
@@ -482,9 +487,10 @@ export function balanceAt(
   concepts: string[],
   end: string,
   currency: string,
+  { fits, lastResort }: Pick<FieldSpec, "fits" | "lastResort"> = {},
 ): number | undefined {
-  return pickValue(index, { field: "cash", kind: "instant", unit: "money", concepts }, { end }, currency)
-    ?.value;
+  const spec: FieldSpec = { field: "cash", kind: "instant", unit: "money", concepts, fits, lastResort };
+  return pickValue(index, spec, { end }, currency)?.value;
 }
 
 export function debtAt(index: FactIndex, end: string, currency: string): number | undefined {
