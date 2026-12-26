@@ -14,6 +14,8 @@ export interface AnalysisRequest {
   request_id: string;
   type: string;
   ticker?: string;
+  // "2025-FY" or "2026-Q2": the results this Deep Dive is about. Missing: the newest ones.
+  period?: string;
   user_id?: string;
   job_id: string;
   requested_at: string;
@@ -128,11 +130,25 @@ export function missingAiTexts(report: unknown, sectionIds: readonly string[]): 
 // The same check for a run without AI texts: the page is then only the company's yearly numbers from the SEC, and without
 // one year of them the server has nothing to draw. Funds have none, a company that just joined the exchange can have none
 // yet, and the SEC can be out of reach.
-export function missingNumbers(report: unknown): string | undefined {
-  const annual = (report as { fact_pack?: { annual?: unknown } } | null | undefined)?.fact_pack?.annual;
+// With a period asked for, the numbers must also be on that period, never on another one.
+export function missingNumbers(report: unknown, period?: string): string | undefined {
+  const pack = (report as { fact_pack?: { annual?: unknown; latest_filing?: { period_label?: string } } } | null)
+    ?.fact_pack;
+  const annual = pack?.annual;
+  if (period && (!pack || pack.latest_filing?.period_label !== period)) {
+    return `This Deep Dive could not be made: we did not find this company's report on ${periodText(period)} at the ` +
+      "SEC. It may not be out yet, or the SEC did not answer. Please try again later, or pick another period.";
+  }
   if (Array.isArray(annual) && annual.length > 0) return undefined;
   return "This Deep Dive could not be made: we found no yearly numbers for this company at the SEC. Funds and companies " +
     "new to the exchange often have none. For any other company, please try again later.";
+}
+
+// "2025-FY" is "the year 2025", "2026-Q2" is "the second quarter of 2026" (the company's own fiscal year).
+function periodText(period: string): string {
+  const [year, part] = period.split("-");
+  const quarter = ["first", "second", "third", "fourth"][Number(part?.slice(1)) - 1];
+  return quarter ? `the ${quarter} quarter of ${year}` : `the year ${year}`;
 }
 
 // Runs the pipeline for a claimed job, then reports complete or fail. Returns the final outcome.

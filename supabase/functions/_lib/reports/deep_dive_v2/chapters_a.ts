@@ -103,7 +103,7 @@ export function priceSentence(c: Ctx): string {
     : "";
 }
 
-interface Change {
+export interface Change {
   dir: "up" | "dn" | "w";
   title: string;
   text: string;
@@ -182,7 +182,7 @@ function changes(c: Ctx): Change[] {
   return out.slice(0, 5);
 }
 
-function changesHtml(list: Change[]): string {
+export function changesHtml(list: Change[]): string {
   const icon = { up: "↑", dn: "↓", w: "→" };
   const aria = { up: "up", dn: "down", w: "flat" };
   return `<div class="changes">${

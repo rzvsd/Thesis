@@ -12,6 +12,7 @@ import { secClient } from "../sec/client.ts";
 import { type MonthPrices, monthPricesOn, monthPriceView } from "../sec/month_prices.ts";
 import { pgMonthPriceStore } from "../sec/month_prices_pg.ts";
 import { FIGURES_FIXED_AT, newestReportFiledAt } from "../sec/company.ts";
+import { type CompanyPeriods, companyPeriods } from "../sec/periods.ts";
 import { pgCompanySecStore } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
@@ -24,7 +25,7 @@ import {
 } from "./effects/index.ts";
 import type { AnalysisReport } from "./types.ts";
 import { type HistoricalSource, postgresHistoricalSource } from "./historical.ts";
-import { type CompletionEffects, type JobsDeps, parseBuildTickers } from "./service.ts";
+import { type CompletionEffects, type JobsDeps, type KnownPeriods, parseBuildTickers } from "./service.ts";
 import { postgresJobsStore } from "./store.ts";
 
 function intEnv(name: string, fallback: number): number {
@@ -72,8 +73,24 @@ export function postgresLatestClose(
   };
 }
 
-// The share prices of the day the Deep Dive is made stay in it (chapter 08). Without them, or when they cannot be read,
-// the chapter says that there are none.
+// The prices as they stood on that day: nothing later, and on the share count of then.
+export function monthPricesAt(prices: MonthPrices, day: string): MonthPrices {
+  const later = prices.splits.filter(([on]) => on > day).reduce((factor, [, ratio]) => factor * ratio, 1);
+  return {
+    points: prices.points.filter(([on]) => on <= day)
+      .map(([on, price]) => [on, Number((price * later).toFixed(2))]),
+    splits: prices.splits.filter(([on]) => on <= day),
+  };
+}
+
+// The day an older period's own report was filed; undefined for a Deep Dive on the newest one.
+function olderAsOf(report: AnalysisReport): string | undefined {
+  const asOf = (report as { fact_pack?: { as_of?: { filed?: unknown; older?: unknown } } }).fact_pack?.as_of;
+  return asOf?.older === true ? String(asOf.filed).slice(0, 10) : undefined;
+}
+
+// The share prices of the day the Deep Dive is made stay in it (chapter 08); for an older period those up to its own
+// report. Without them, or when they cannot be read, the chapter says that there are none.
 export function monthPricesAdder(
   prices: (ticker: string) => Promise<MonthPrices | undefined>,
   on: () => boolean = monthPricesOn,
@@ -81,7 +98,11 @@ export function monthPricesAdder(
   return async (report) => {
     if (report.type !== "deep_dive" || !report.ticker || "month_prices" in report || !on()) return report;
     try {
-      const found = monthPriceView(await prices(report.ticker), undefined, new Date());
+      const stored = await prices(report.ticker);
+      const day = olderAsOf(report);
+      const found = day
+        ? monthPriceView(stored && monthPricesAt(stored, day), undefined, new Date(day))
+        : monthPriceView(stored, undefined, new Date());
       return found
         ? { ...report, month_prices: { source: "SEC", points: found.points } } as AnalysisReport
         : report;
@@ -107,6 +128,24 @@ export function completionEffects(deps: EffectsDeps): CompletionEffects {
   };
 }
 
+export async function knownPeriods(
+  periods: (ticker: string) => Promise<CompanyPeriods | undefined>,
+  ticker: string,
+): Promise<KnownPeriods> {
+  try {
+    const found = await periods(ticker);
+    const names = new Set([...found?.years ?? [], ...found?.quarters ?? []].map((entry) => entry.period));
+    return {
+      newest: found?.newest ?? undefined,
+      has: (period) => names.has(period),
+      stale: found?.stale ?? false,
+    };
+  } catch {
+    logError("Period lookup failed", { ticker });
+    return { has: () => false, stale: true };
+  }
+}
+
 export function jobsDeps(): JobsDeps {
   const sql = db();
   const artifacts = supabaseStorageArtifacts();
@@ -129,6 +168,7 @@ export function jobsDeps(): JobsDeps {
           logError("Newest filing lookup failed", { ticker });
           return undefined;
         }),
+    periods: (ticker) => knownPeriods(companyPeriods, ticker),
     dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),
     config: {
       dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),

@@ -22,11 +22,11 @@ export interface FactPackStepDeps {
   ingestFetch?: FetchLike;
   timeBoxMs?: number;
   /** Extra SEC client options (tests turn the throttle and backoff off). */
-  build?: Omit<BuildFactPackDeps, "jobId">;
+  build?: Omit<BuildFactPackDeps, "jobId" | "period">;
 }
 
 export async function runFactPackStep(
-  input: { ticker: string; jobId?: string },
+  input: { ticker: string; jobId?: string; period?: string },
   config: FactPackStepConfig,
   deps: FactPackStepDeps = {}
 ): Promise<FactPack | null> {
@@ -44,6 +44,7 @@ export async function runFactPackStep(
   const build = buildFactPack(input.ticker, {
     ...deps.build,
     jobId: input.jobId,
+    ...(input.period ? { period: input.period } : {}),
     clientOptions: {
       userAgent: config.secUserAgent,
       ...(deps.secFetch ? { fetchImpl: deps.secFetch } : {}),
@@ -55,7 +56,8 @@ export async function runFactPackStep(
   clearTimeout(timer);
   if (!pack) return null;
 
-  if (config.financialsIngestUrl && config.financialsIngestToken) {
+  // An older period must not become what the server knows as the company's newest numbers.
+  if (!pack.as_of?.older && config.financialsIngestUrl && config.financialsIngestToken) {
     await postFinancialsIngest(
       pack,
       {

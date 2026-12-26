@@ -70,7 +70,8 @@ export interface ResearchStore {
 
   getReportById(id: string): Promise<ReportRecord | undefined>;
   hasReportAccessForUser(userId: string, reportId: string): Promise<boolean>;
-  listReportsByUser(userId: string): Promise<ReportRecord[]>;
+  // Newest first. A Deep Dive on an older period (is_current = false) says nothing about the company now: left out.
+  listCurrentReportsByUser(userId: string): Promise<ReportRecord[]>;
 
   listConvictionJournalEntriesByUser(
     input: { userId: string; ticker?: string; limit: number },
@@ -237,13 +238,14 @@ export class PostgresResearchStore implements ResearchStore {
     return rows.length > 0;
   }
 
-  async listReportsByUser(userId: string): Promise<ReportRecord[]> {
+  async listCurrentReportsByUser(userId: string): Promise<ReportRecord[]> {
     const rows = await this.q(
       `select distinct r.*
          from reports r
          join jobs j on j.report_id = r.id
         where j.user_id = $1
           and j.status = 'complete'
+          and r.is_current
         order by r.created_at desc`,
       [userId],
     );

@@ -1064,6 +1064,10 @@ export function validateAnalysisRequest(value: unknown): string[] {
     errors.push("requested_at must be an ISO datetime string");
   }
 
+  if (value.period !== undefined && (typeof value.period !== "string" || !/^\d{4}-(FY|Q[1-4])$/.test(value.period))) {
+    errors.push("period must be like 2025-FY or 2026-Q2 when provided");
+  }
+
   if (value.options !== undefined) {
     if (!isObject(value.options)) {
       errors.push("options must be an object when provided");

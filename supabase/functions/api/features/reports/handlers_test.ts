@@ -86,6 +86,7 @@ Deno.test("GET /reports returns a bare array of the user's reports", async () =>
     schema_version: "2.0",
     created_at: "2026-03-30T09:31:00.000Z",
     filing_period: null,
+    is_current: true,
   }]);
   const other = await h.list(ctx(jsonRequest("GET", "/reports"), { userId: OTHER }));
   assertEquals(await other.json(), []);

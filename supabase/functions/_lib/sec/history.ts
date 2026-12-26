@@ -1,12 +1,12 @@
-// The yearly figures behind Compare and the DCF tool, for any US company: up to eleven fiscal years with margins, cash,
-// debt and shares. They are read with the Deep Dive's own code (fact_pack, derive.ts), so a company shows the same
+// The yearly and quarterly figures behind Compare, the DCF tool and the list of periods, for any US company: up to eleven
+// fiscal years and twelve quarters with margins, cash, debt and shares. They are read with the Deep Dive's own code (fact_pack, derive.ts), so a company shows the same
 // figures here as in its Deep Dive. A figure the company did not report is null, never a guess.
 import { derive } from "../reports/deep_dive_v2/derive.ts";
+import { type CompanyFactsJson } from "./fact_pack/companyfacts.ts";
+import { mapQuarterFacts } from "./fact_pack/quarters.ts";
 import { yearsOf } from "./key_numbers.ts";
 
-export interface HistoryYear {
-  fiscal_year: number;
-  period_end: string;
+interface Figures {
   revenue: number | null;
   // Percent of revenue.
   gross_margin: number | null;
@@ -21,25 +21,58 @@ export interface HistoryYear {
   eps: number | null;
 }
 
+export interface HistoryYear extends Figures {
+  fiscal_year: number;
+  period_end: string;
+  // The day of the year's own report. null: the year is only known from a later report.
+  filed: string | null;
+}
+
+export interface HistoryQuarter extends Figures {
+  // "2026-Q2", in the company's own fiscal year.
+  period: string;
+  fiscal_year: number;
+  fiscal_quarter: number;
+  period_start: string;
+  period_end: string;
+  filed: string;
+  // How many times the company has counted its sales anew since, for example without a part it split off. Growth between
+  // two quarters is only real when this is the same for both.
+  recounted_since: number;
+}
+
 export interface CompanyHistory {
   currency: string;
   years: HistoryYear[]; // oldest first
 }
 
+export interface QuarterHistory {
+  currency: string;
+  quarters: HistoryQuarter[]; // oldest first
+}
+
 const PERCENT_DIGITS = 4;
+// Eight quarters, each with the same quarter a year before.
+const QUARTERS = 12;
+
+const percent = (value: number | null) => value === null ? null : Number(value.toFixed(PERCENT_DIGITS));
 
 export function historyFrom(companyFacts: unknown): CompanyHistory | null {
   const mapping = yearsOf(companyFacts);
   if (!mapping) return null;
   const { annual, currency, splits } = mapping;
   const d = derive(annual, splits);
-  const ends = new Map(annual.map((row) => [row.fiscal_year, row.period_end]));
-  const percent = (value: number | null) => value === null ? null : Number(value.toFixed(PERCENT_DIGITS));
+  const rows = new Map(annual.map((row, i) => [row.fiscal_year, {
+    end: row.period_end,
+    // The same report gives the year after too: it is not this year's own.
+    filed: annual[i + 1]?.accession === row.accession ? null : row.filing_date ?? null,
+  }]));
   return {
     currency,
     years: d.years.map((year, i) => ({
       fiscal_year: year,
-      period_end: ends.get(year) ?? "",
+      period_end: rows.get(year)?.end ?? "",
+      filed: rows.get(year)?.filed ?? null,
       revenue: d.revenue[i],
       gross_margin: percent(d.grossMargin[i]),
       operating_margin: percent(d.opMargin[i]),
@@ -49,6 +82,37 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
       debt: d.debt[i],
       shares: d.shares[i],
       eps: d.eps[i],
+    })),
+  };
+}
+
+// null: the company gives no quarters (most foreign ones).
+export function quarterHistoryFrom(companyFacts: unknown): QuarterHistory | null {
+  const mapping = yearsOf(companyFacts);
+  if (!mapping) return null;
+  const { quarters } = mapQuarterFacts(companyFacts as CompanyFactsJson, mapping, QUARTERS);
+  if (quarters.length === 0) return null;
+  const ofSales = (part: number | undefined, sales: number | undefined) =>
+    percent(part !== undefined && sales !== undefined && sales > 0 ? (part / sales) * 100 : null);
+  return {
+    currency: mapping.currency,
+    quarters: quarters.map((q) => ({
+      period: q.label,
+      fiscal_year: q.fiscal_year,
+      fiscal_quarter: q.fiscal_quarter,
+      period_start: q.period_start,
+      period_end: q.period_end,
+      filed: q.filed,
+      recounted_since: q.recounted_since ?? 0,
+      revenue: q.revenue ?? null,
+      gross_margin: ofSales(q.gross_profit, q.revenue),
+      operating_margin: ofSales(q.operating_income, q.revenue),
+      net_income: q.net_income ?? null,
+      free_cash_flow: q.free_cash_flow ?? null,
+      cash: q.cash === undefined ? null : q.cash + (q.short_term_investments ?? 0),
+      debt: q.debt_total ?? null,
+      shares: q.shares_outstanding ?? null,
+      eps: q.eps_diluted ?? null,
     })),
   };
 }

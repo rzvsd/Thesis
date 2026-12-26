@@ -38,7 +38,9 @@ Deno.test("history: the Deep Dive's figures by year, margins in percent, cash wi
     [2024, "2024-12-31", 160],
     [2025, "2025-12-31", 200],
   ]);
-  const { fiscal_year: _, period_end: __, ...newest } = history!.years[1];
+  const { fiscal_year: _, period_end: __, filed, ...newest } = history!.years[1];
+  assertEquals(filed, "2026-02-10");
+  assertEquals(history!.years[0].filed, "2025-02-10");
   assertEquals(newest, {
     revenue: 200,
     gross_margin: 45,

@@ -149,7 +149,8 @@ export interface EvaluatorStore {
   createWarRoomTimelineEvent(input: WarRoomTimelineEventRecord): Promise<void>;
 
   // ---- Reports (metadata only; M2 owns the tables) ----
-  listDeepDiveReportsByUser(userId: string): Promise<ReportMeta[]>;
+  // Newest first. A Deep Dive on an older period (is_current = false) says nothing about the company now: left out.
+  listCurrentDeepDivesByUser(userId: string): Promise<ReportMeta[]>;
   getReportMeta(reportId: string): Promise<ReportMeta | undefined>;
   getPulseReportByDate(date: string): Promise<ReportMeta | undefined>;
 

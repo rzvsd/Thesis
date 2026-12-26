@@ -3,7 +3,7 @@ import { assertEquals } from "jsr:@std/assert@1.0.13";
 import postgres from "npm:postgres@3.4.5";
 import type { MonthPrices } from "../sec/month_prices.ts";
 import type { AnalysisReport } from "./types.ts";
-import { monthPricesAdder, postgresLatestClose } from "./wiring.ts";
+import { knownPeriods, monthPricesAdder, postgresLatestClose } from "./wiring.ts";
 
 const url = Deno.env.get("TEST_DB_URL");
 
@@ -70,4 +70,51 @@ Deno.test("a new Deep Dive keeps the share prices of its day; without them it st
   assertEquals(await add(() => Promise.resolve(prices), false), report);
   assertEquals(await add(() => Promise.resolve(undefined)), report);
   assertEquals(await add(() => Promise.reject(new Error("no table"))), report);
+});
+
+Deno.test("an older period keeps the prices up to its own report, on the share count of that day", async () => {
+  const points = Array.from({ length: 30 }, (_, i): [string, number] => {
+    const month = new Date(Date.UTC(2023, i, 15));
+    return [month.toISOString().slice(0, 10), 10 + i];
+  });
+  const prices: MonthPrices = { points, splits: [["2023-06-01", 2], ["2025-01-10", 4]] };
+  const add = async (older: boolean) => {
+    const fact_pack = { as_of: { period: "2024-FY", filed: "2024-11-01", older } };
+    const report = { type: "deep_dive", ticker: "ZED", fact_pack } as unknown as AnalysisReport;
+    const made = await monthPricesAdder(() => Promise.resolve(prices), () => true)(report);
+    return (made as { month_prices?: { points: Array<[string, number]> } }).month_prices?.points;
+  };
+  const kept = await add(true);
+  // 31 before the split of 2025, which nobody knew of yet: 4 times today's number.
+  assertEquals([kept?.length, kept?.at(-1)], [22, ["2024-10-15", 124]]);
+  assertEquals(kept?.[0], ["2023-01-15", 40]);
+  // On the newest report the day it is made counts, and these prices are too old for that.
+  assertEquals(await add(false), undefined);
+});
+
+Deno.test("a period exists when the company's lists have it, and is unknown while the SEC is out of reach", async () => {
+  const entry = (period: string) => ({
+    period,
+    fiscal_year: 2025,
+    fiscal_quarter: null,
+    period_start: null,
+    period_end: "2025-12-31",
+    filed: "2026-02-01",
+  });
+  const lists = (stale: boolean) => () =>
+    Promise.resolve({
+      company: "X",
+      stale,
+      newest: "2025-FY",
+      years: [entry("2025-FY")],
+      quarters: [entry("2025-Q4")],
+    });
+  const ask = async (periods: Parameters<typeof knownPeriods>[0], period: string) => {
+    const known = await knownPeriods(periods, "X");
+    return [known.newest, known.has(period), known.stale];
+  };
+  assertEquals(await ask(lists(false), "2025-Q4"), ["2025-FY", true, false]);
+  assertEquals(await ask(lists(true), "2031-FY"), ["2025-FY", false, true]);
+  assertEquals(await ask(() => Promise.resolve(undefined), "2025-FY"), [undefined, false, false]);
+  assertEquals(await ask(() => Promise.reject(new Error("db")), "2025-FY"), [undefined, false, true]);
 });

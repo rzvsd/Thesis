@@ -73,6 +73,7 @@ function buildReportListItem(report: ReportRecord) {
     schema_version: report.schemaVersion,
     created_at: report.createdAt,
     filing_period: periodOfFingerprint(report.fingerprint) ?? null,
+    is_current: report.isCurrent,
   };
 }
 

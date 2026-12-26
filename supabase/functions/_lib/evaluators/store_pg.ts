@@ -272,10 +272,10 @@ export class PostgresEvaluatorStore extends PgStoreBase implements EvaluatorStor
 
   // ---- Reports ----
 
-  async listDeepDiveReportsByUser(userId: string): Promise<ReportMeta[]> {
+  async listCurrentDeepDivesByUser(userId: string): Promise<ReportMeta[]> {
     const rows = await this.q(
       `select distinct r.* from reports r join jobs j on j.report_id = r.id
-        where j.user_id = $1 and j.status = 'complete' and r.type = 'deep_dive'
+        where j.user_id = $1 and j.status = 'complete' and r.type = 'deep_dive' and r.is_current
         order by r.created_at desc`,
       [userId],
     );

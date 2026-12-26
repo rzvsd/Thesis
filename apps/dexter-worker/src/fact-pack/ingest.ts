@@ -3,6 +3,7 @@
 // one try, failures are logged (never the token) and the run goes on.
 import { logInfo, logWarn } from "../logging";
 import type { FetchLike } from "./sec-client";
+import { periodLabel } from "./submissions";
 import type { AnnualFacts, FactPack } from "./types";
 
 export const FINANCIALS_INGEST_PATH = "/internal/financials/ingest";
@@ -95,10 +96,12 @@ function onePerFiscalYear(rows: AnnualFacts[]): AnnualFacts[] {
 }
 
 export function ingestBodyFromPack(pack: FactPack): IngestBody {
+  const latest = pack.latest_filing;
   return {
     ticker: pack.ticker,
     provider: "sec_companyfacts",
-    latest_period: pack.latest_filing?.period_label ?? null,
+    // The newest report by its own name, also when its fourth quarter was asked for ("2025-Q4").
+    latest_period: latest ? periodLabel(latest.fiscal_year, latest.fiscal_period) : null,
     snapshots: onePerFiscalYear(pack.annual).slice(-MAX_SNAPSHOTS).map(snapshotFromAnnual)
   };
 }

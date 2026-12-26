@@ -145,6 +145,11 @@ Deno.test("dispatchFilingChangeAlerts skips same or older periods and never thro
     report,
     prior: { ...prior, fingerprint: "AAPL|2.0|LATEST_UNKNOWN" },
   });
+  // The fourth quarter stands in the same report as the year.
+  await dispatchFilingChangeAlerts(depsFor(store), {
+    report: deepDiveFixture({ historical_context: { latest_period: "2025-Q4" } }),
+    prior: { ...prior, fingerprint: "AAPL|2.1|2025-FY" },
+  });
   assertEquals(store.alerts.length, 0);
 
   store.listUsersWithWatchlist = () => Promise.reject(new Error("db down"));

@@ -41,6 +41,8 @@ Deno.test("offer preview: counts the report's failing tests and gives three plai
   assertEquals(got, {
     ticker: "SMPL",
     company: "Sample",
+    period: null,
+    fiscal_year: 2026,
     tests: { on: 1, unknown: 1 },
     currency: "USD",
     sales: 200,
@@ -64,4 +66,21 @@ Deno.test("offer preview: nothing to say without a company, its SEC number or it
     undefined,
   ]);
   assertEquals(previewOf("SMPL", "S", facts({})), undefined);
+});
+
+Deno.test("offer preview: an older year as it stood then, a quarter with the last full year before it", () => {
+  const all = facts({ Revenues: [100, 120, 150, 200], NetIncomeLoss: [20, 24, 30, 50] });
+  // 2024 told again in the report on 2025, with another number: the report on 2024 did not have it.
+  const sales = all.facts["us-gaap"].Revenues.units.USD;
+  sales.push({ ...sales[1], val: 90, accn: "a-2025", fy: 2025, filed: "2026-02-01" });
+  const ask = (period?: string) => {
+    const got = previewOf("SMPL", "S", all, period);
+    return got && [got.period, got.fiscal_year, got.sales, got.sales_before?.years];
+  };
+  assertEquals(ask("2024-FY"), ["2024-FY", 2024, 120, 1]);
+  assertEquals(ask("2025-Q1"), ["2025-Q1", 2024, 120, 1]);
+  assertEquals(ask("2024-Q4"), ["2024-Q4", 2024, 120, 1]);
+  assertEquals(ask("2027-Q2"), ["2027-Q2", 2026, 200, 3]);
+  assertEquals(ask(), [null, 2026, 200, 3]);
+  assertEquals(ask("2019-FY"), undefined);
 });

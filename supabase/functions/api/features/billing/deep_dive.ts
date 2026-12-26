@@ -1,7 +1,7 @@
 // POST /v1/purchases/deep-dive: the app hands over a Google Play purchase; from then on the server knows it is paid.
 // Safe to repeat: the app sends every purchase Google still lists until it gets a 200.
 // POST /v1/purchases/deep-dive/restore: moves a payment to this ID, for a person who shows Google's order number.
-// GET /v1/purchases/deep-dive/:ticker: what the buying screen says about the company (_lib/billing/offer_preview.ts).
+// GET /v1/purchases/deep-dive/:ticker?period=: what the buying screen says about the company (_lib/billing/offer_preview.ts).
 import type { Route, RouteContext } from "../../router.ts";
 import { apiError, json } from "../../../_shared/http.ts";
 import { db } from "../../../_shared/db.ts";
@@ -16,6 +16,7 @@ import {
 import { type OfferPreview, offerPreview } from "../../../_lib/billing/offer_preview.ts";
 import { type PlayStore, playStoreFromEnv } from "../../../_lib/billing/play.ts";
 import { clientIp, type LimitRule, underKeyedLimit } from "../../../_lib/store/rate_limit.ts";
+import { parsePeriod } from "../../../_lib/reports/period.ts";
 import { normalizeTicker, registrySymbol } from "../../../_lib/store/tickers.ts";
 import { secClient, SecError } from "../../../_lib/sec/client.ts";
 import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
@@ -28,7 +29,7 @@ export interface DeepDivePurchaseDeps {
   open(): boolean;
   play(): PlayStore | undefined;
   purchases(): PurchaseStore;
-  preview(ticker: string): Promise<OfferPreview | undefined>;
+  preview(ticker: string, period?: string): Promise<OfferPreview | undefined>;
 }
 
 // An order number opens a payment, so it is guarded like a password: a person needs one or two tries. Phones on one
@@ -46,8 +47,21 @@ export const pgDeepDivePurchaseDeps: DeepDivePurchaseDeps = {
   open: salesOpen,
   play: playStoreFromEnv,
   purchases: () => postgresPurchaseStore(db()),
-  preview: (ticker) => offerPreview({ company: pgCompanySecStore.company, sec: secClient() }, ticker),
+  preview: (ticker, period) =>
+    offerPreview({ company: pgCompanySecStore.company, sec: secClient() }, ticker, period),
 };
+
+const PERIOD_INVALID = "period must look like 2025-FY or 2026-Q2.";
+// null: something was sent that is no period. Undefined: none was sent, which means the newest one.
+function periodOf(value: unknown): string | undefined | null {
+  return value === undefined || value === null ? undefined : parsePeriod(value) ?? null;
+}
+
+// What the app told Google the payment is for: "AAPL|2025-FY", or "AAPL" from an app without periods.
+function boughtFor(profileId: string | undefined): { ticker: string; period?: string | null } {
+  const [ticker, period] = (profileId ?? "").split("|");
+  return { ticker: registrySymbol(ticker), period: periodOf(period) };
+}
 
 export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePurchaseDeps): Route[] {
   const record = async ({ req, path, auth }: RouteContext): Promise<Response> => {
@@ -59,6 +73,8 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     const ticker = normalizeTicker(read.body.ticker);
     const token = typeof read.body.purchase_token === "string" ? read.body.purchase_token.trim() : "";
     if (!ticker) return validationFailed("ticker must be a valid US symbol.");
+    const period = periodOf(read.body.period);
+    if (period === null) return validationFailed(PERIOD_INVALID);
     if (!token || token.length > 2000) return validationFailed("purchase_token is required.");
 
     const play = deps.play();
@@ -82,16 +98,21 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     if (!purchase || purchase.state === "canceled") {
       return apiError(402, "purchase_not_valid", "Google Play has no payment for this Deep Dive.");
     }
-    // Bought by another ID, or for another company, than the request says. The app may have sent BRK-B for BRK.B.
-    if (purchase.accountId !== userId || registrySymbol(purchase.profileId ?? "") !== ticker) {
+    // Bought by another ID, or for another company or period, than the request says. The app may have sent BRK-B for
+    // BRK.B.
+    const bought = boughtFor(purchase.profileId);
+    if (purchase.accountId !== userId || bought.ticker !== ticker || bought.period !== period) {
       return apiError(409, "purchase_mismatch", "This payment belongs to another Deep Dive.");
     }
-    if (purchase.state === "pending") return json({ data: { ticker, status: "pending" } }, 202);
+    if (purchase.state === "pending") {
+      return json({ data: { ticker, period: period ?? null, status: "pending" } }, 202);
+    }
 
     const saved = await deps.purchases().save({
       id: crypto.randomUUID(),
       userId,
       ticker,
+      period,
       tokenHash: await sha256(token),
       orderId: purchase.orderId,
       isTest: purchase.isTest,
@@ -112,7 +133,7 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
       return apiError(409, "purchase_mismatch", "This payment belongs to another Deep Dive.");
     }
     if (saved === "saved") logInfo("Deep Dive paid", { user_id: userId, ticker, test: purchase.isTest });
-    return json({ data: { ticker, status: "paid" } });
+    return json({ data: { ticker, period: period ?? null, status: "paid" } });
   };
 
   // Never logs the order number, and says the same whatever the reason is that no payment was found.
@@ -153,18 +174,27 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     }
     if (result === "moved") logInfo("Deep Dive payment moved", { user_id: userId, ticker });
     // A finished one is opened as it is. Asking POST /jobs for it would ask for money when newer results are out.
-    const reportId = await deps.purchases().reportOf(order, ticker, userId);
-    return json({ data: { ticker, status: "paid", ...(reportId ? { report_id: reportId } : {}) } });
+    const { period, reportId } = await deps.purchases().paidBy(order, ticker, userId);
+    return json({
+      data: {
+        ticker,
+        period: period ?? null,
+        status: "paid",
+        ...(reportId ? { report_id: reportId } : {}),
+      },
+    });
   };
 
-  const preview = async ({ req, params }: RouteContext): Promise<Response> => {
+  const preview = async ({ req, url, params }: RouteContext): Promise<Response> => {
     const limited = await deps.limit(req, "/v1/purchases/deep-dive/:ticker");
     if (limited) return limited;
     const ticker = normalizeTicker(params.ticker);
     if (!ticker) return validationFailed("ticker must be a valid US symbol.");
+    const period = periodOf(url.searchParams.get("period"));
+    if (period === null) return validationFailed(PERIOD_INVALID);
     if (!deps.open()) return apiError(503, "sales_closed", "Deep Dives are not on sale yet.");
     try {
-      const data = await deps.preview(ticker);
+      const data = await deps.preview(ticker, period);
       return data
         ? json({ data })
         : apiError(404, "no_numbers", "There are no yearly numbers for this company.");

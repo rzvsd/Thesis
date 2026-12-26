@@ -167,6 +167,7 @@ export function mapReport(row: Row): ReportRecord {
     schemaVersion: String(row.schema_version),
     artifactKey: String(row.artifact_key),
     createdAt: asIsoString(row.created_at) ?? now(),
+    isCurrent: row.is_current !== false,
   };
 }
 

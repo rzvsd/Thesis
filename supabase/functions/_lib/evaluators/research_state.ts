@@ -263,7 +263,7 @@ export async function refreshResearchState(
       userId: user.userId,
       asOf: addDaysToIsoDate(asOf, -1),
     });
-    const reports = (await deps.store.listDeepDiveReportsByUser(user.userId))
+    const reports = (await deps.store.listCurrentDeepDivesByUser(user.userId))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const snapshots = new Map(
       (await deps.store.listThesisMonitorSnapshotsByUser(user.userId)).map((s) => [s.ticker, s]),

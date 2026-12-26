@@ -3,6 +3,7 @@
 // report when it completes. Copying a stored report onto a job is shared with the reuse path in service.ts.
 import { logError, logInfo } from "../../_shared/log.ts";
 import { assertIncomingAnalysisReport } from "../reports/validation.ts";
+import { comparePeriods, periodName, periodOfFingerprint } from "../reports/period.ts";
 import type { JobsDeps } from "./service.ts";
 import { MSG_NOT_STARTED, sweepOnPoll } from "./sweeper.ts";
 import type { AnalysisReport, JobRecord, ReportRecord } from "./types.ts";
@@ -20,18 +21,22 @@ export type AttachResult =
   | { kind: "lost"; job?: JobRecord };
 
 // Stores a copy of `source` as this job's report and completes the job. Throws on storage errors after cleaning
-// up what it created. The copy keeps the source's fingerprint and expiry, as the old reuse path did.
+// up what it created. The copy keeps the source's fingerprint and expiry, as the old reuse path did. A copy of an older
+// Deep Dive never counts as the company's newest one, so it changes nothing around it (DECISIONS D21).
 export async function attachReportCopy(
   deps: JobsDeps,
   job: JobRecord,
   source: ReportRecord,
-  ctx: { requestId: string; route: string; auditEvent: string },
+  ctx: { requestId: string; route: string; auditEvent: string; outdated?: boolean },
 ): Promise<AttachResult> {
   const artifact = await deps.artifacts.readReport(source.artifactKey);
   if (!artifact || !("job_id" in artifact)) return { kind: "artifact_missing" };
 
   const nowIso = stamp(deps);
   const reportId = crypto.randomUUID();
+  const newest = job.ticker ? await deps.store.getCoverageLatestPeriod(job.ticker) : undefined;
+  const isCurrent = source.isCurrent && !ctx.outdated &&
+    (comparePeriods(periodOfFingerprint(source.fingerprint), newest) ?? 0) >= 0;
   let artifactKey: string | undefined;
   let stored = false;
   const cleanup = async () => {
@@ -58,7 +63,7 @@ export async function attachReportCopy(
       fingerprint: source.fingerprint,
       freshnessExpiresAt: source.freshnessExpiresAt,
       createdAt: nowIso,
-      isCurrent: true,
+      isCurrent,
     });
     stored = true;
     completed = await deps.store.markJobComplete(job.id, nowIso, reportId);
@@ -81,13 +86,15 @@ export async function attachReportCopy(
       ticker: completed.ticker,
       fingerprint: source.fingerprint,
     }, completed.userId);
-    await deps.effects.apply({
-      report,
-      userId: completed.userId,
-      requestId: ctx.requestId,
-      route: ctx.route,
-      includeMonitorSnapshot: false,
-    });
+    if (isCurrent) {
+      await deps.effects.apply({
+        report,
+        userId: completed.userId,
+        requestId: ctx.requestId,
+        route: ctx.route,
+        includeMonitorSnapshot: false,
+      });
+    }
   } catch {
     logError("Copied report side effects failed", { job_id: completed.id, report_id: reportId });
   }
@@ -118,6 +125,11 @@ export async function resolveFollower(
   }
   const source = await deps.store.getReport(leader.reportId);
   if (!source) return await failWith(MSG_NOT_STARTED);
+  // The run was on "the newest one", and a newer report came out meanwhile.
+  const made = periodOfFingerprint(source.fingerprint);
+  if (job.period && made && made !== job.period) {
+    return await failWith(`The Deep Dive is not on ${periodName(job.period)}. Please try again.`);
+  }
   try {
     const result = await attachReportCopy(deps, job, source, {
       requestId,

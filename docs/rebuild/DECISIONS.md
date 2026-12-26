@@ -539,3 +539,21 @@ never be removed bc people paid for them always will be there". This replaces D1
   (`model/NoteLinks.kt`): "Add a company to this note" writes it, typing it works too. The note then shows on that
   company's page and under it in Notes; tapping a company in the note opens it. There is no second store and no server
   change, so a link travels with the note to a new phone and into the export.
+
+## D21 A Deep Dive on one quarter or one year, and Compare like with like (owner, 2026-12-26)
+
+**Pick: the person chooses the period.** Razvan's words: "one should be able to pick which one it wants (quarter 1, 2, 4
+etc, year 2024, year 2025 etc)" and "quarter company A vs quarter company B, or year vs year, including same company year 1
+vs year 2". On a card he chose **one period only**: EUR 9.99 opens one period of one company. Apple 2025 and Apple 2024 are
+two payments, and so is each quarter. Sales are still off (D9).
+
+- **Label.** `YYYY-FY` or `YYYY-Q1` to `YYYY-Q4`, in the company's own fiscal year (`_lib/reports/period.ts`). It is the
+  third part of a report's fingerprint, `period` in `POST /jobs`, `filing_period` in `GET /reports`. No period means the
+  newest one, so older app versions keep working.
+- **As known then.** A Deep Dive on an older period uses only what the company had filed up to that period's own report.
+  Apple 2024 says nothing about 2025. The builder reads the SEC files cut off at that day; it has no second set of rules.
+- **Real quarter numbers.** A quarter is worked out from the company's reports: Q2 = six months minus three, Q4 = the year
+  minus nine months, always with the same SEC name for the number. Otherwise there is a gap, never a guess.
+- **An older period changes nothing around it.** It never counts as the company's newest Deep Dive: no alerts, warning
+  lines, Pulse, monitor or coverage from it (`reports.is_current = false`).
+- **Compare.** A table holds years only or quarters only. One company can stand in it with several periods.

@@ -255,7 +255,7 @@ export async function recomputeMonitor(
     if (entry.tickers.length === 0) continue;
     users += 1;
     names += entry.tickers.length;
-    const reports = (await deps.store.listDeepDiveReportsByUser(entry.userId))
+    const reports = (await deps.store.listCurrentDeepDivesByUser(entry.userId))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const matched = await deps.store.listKillSwitchEvaluations({
       userId: entry.userId,

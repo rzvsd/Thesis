@@ -15,7 +15,7 @@ const plain = (text: string): string =>
 // The tests run in apps/dexter-worker.
 const read = async (path: string): Promise<string> => plain(await readFile(join(process.cwd(), path), "utf8"));
 
-for (const name of ["companyfacts", "fields", "debt", "splits"]) {
+for (const name of ["companyfacts", "fields", "debt", "splits", "quarters"]) {
   test(`fact pack: the api's copy of ${name}.ts is the same`, async () => {
     const copy = await read(`../../supabase/functions/_lib/sec/fact_pack/${name}.ts`);
     const source = await read(`src/fact-pack/${name}.ts`);

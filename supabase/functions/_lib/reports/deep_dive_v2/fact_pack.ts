@@ -98,6 +98,41 @@ export interface PriceAtFiling {
   source: string;
 }
 
+/** One fiscal quarter (quarters.ts). Money in the pack's currency; a missing field is not given by the reports. */
+export interface QuarterFacts {
+  /** "2026-Q2", in the company's own fiscal year. */
+  label: string;
+  fiscal_year: number;
+  fiscal_quarter: 1 | 2 | 3 | 4;
+  period_start: string;
+  period_end: string;
+  /** The day of the report that first gave the quarter. */
+  filed: string;
+  /** How many times the company has counted its sales anew since (a part split off, for example). Absent: never. Only
+   *  quarters with the same count can be set against each other. */
+  recounted_since?: number;
+  revenue?: number;
+  gross_profit?: number;
+  operating_income?: number;
+  net_income?: number;
+  eps_diluted?: number;
+  operating_cash_flow?: number;
+  capex?: number;
+  free_cash_flow?: number;
+  cash?: number;
+  short_term_investments?: number;
+  debt_total?: number;
+  shares_outstanding?: number;
+}
+
+/** Set when a period was asked for: the pack holds only what was filed up to that period's report. */
+export interface AsOf {
+  period: string;
+  filed: string;
+  /** The company had filed a newer yearly or quarterly report when the Deep Dive was made. */
+  older: boolean;
+}
+
 export interface FactPack {
   version: 1;
   source: "sec_companyfacts";
@@ -119,6 +154,11 @@ export interface FactPack {
    *  share counts of earlier rows are then adjusted to the latest year's basis (as_reported keeps the originals).
    *  Absent means none was found, not that none happened. */
   splits?: StockSplit[];
+  as_of?: AsOf;
+  /** Oldest first, up to 9 fiscal quarters in a row up to the newest one known. Absent when there are none. */
+  quarters?: QuarterFacts[];
+  /** Splits since the newest yearly report: `quarters` are on the new share basis, `annual` is not yet. */
+  quarter_splits?: StockSplit[];
   /** Periodic and 8-K filings in the 12 months up to the latest filing, newest first. */
   filings: FilingRef[];
   /** Closing price on the filing date. Null until a licensed price source exists (SPEC rule 3). */

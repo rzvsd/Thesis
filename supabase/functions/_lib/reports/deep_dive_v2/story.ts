@@ -131,6 +131,12 @@ export function dateText(iso: string | null | undefined): string {
   return `${Number(mt[3])} ${MONTHS[mo - 1]} ${mt[1]}`;
 }
 
+/** "2024-11-01" -> "1 November 2024". */
+export function longDateText(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  return `${day} ${MONTHS_LONG[month - 1]} ${year}`;
+}
+
 /** "0927" -> "September". */
 export function monthOf(mmdd: string | null): string | null {
   const mo = mmdd && /^\d{4}$/.test(mmdd) ? Number(mmdd.slice(0, 2)) : 0;

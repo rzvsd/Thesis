@@ -14,6 +14,7 @@ const REPORT = "https://www.sec.gov/Archives/edgar/data/320193/00003201932600000
 const year = (fiscal_year: number, revenue: number | null, net_income: number | null): HistoryYear => ({
   fiscal_year,
   period_end: `${fiscal_year}-09-26`,
+  filed: null,
   revenue,
   net_income,
   gross_margin: 45,
@@ -40,6 +41,7 @@ const row = (years = [year(2022, 400e9, 100e9), year(2023, 390e9, 97e9), year(20
   filingsFetchedAt: NOW.toISOString(),
   keyNumbers: { currency: "USD", years: [], quarter: null },
   history: { currency: "USD", years },
+  quarterHistory: null,
   numbersAccession: null,
   numbersFetchedAt: null,
   resultsDates: [],

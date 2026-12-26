@@ -5,10 +5,10 @@ import type { JobRecord, JobType, ReportRecord } from "./types.ts";
 
 export interface JobsStore {
   getJob(id: string): Promise<JobRecord | undefined>;
-  // sinceIso undefined = any age.
-  findOpenJob(userId: string, ticker: string, sinceIso?: string): Promise<JobRecord | undefined>;
-  // Returns undefined when the user already has an open Deep Dive for the ticker (unique index
-  // jobs_one_open_deep_dive), so two overlapping requests cannot both create a job.
+  // The open job on exactly this period; period undefined = the job that asked for the newest one.
+  findOpenJob(userId: string, ticker: string, period?: string): Promise<JobRecord | undefined>;
+  // Returns undefined when the user already has an open Deep Dive for the ticker and period (unique index
+  // jobs_one_open_deep_dive_period), so two overlapping requests cannot both create a job.
   createJob(
     input: {
       id: string;
@@ -17,11 +17,16 @@ export interface JobsStore {
       ticker?: string;
       createdAt: string;
       followsJobId?: string;
+      period?: string;
     },
   ): Promise<JobRecord | undefined>;
-  // The oldest open Deep Dive run for the ticker that a new request can follow: not a follower itself and not
-  // the given user's own job.
-  findOpenRunForTicker(ticker: string, excludeUserId: string): Promise<JobRecord | undefined>;
+  // The oldest open Deep Dive run for the ticker and period that a new request can follow: not a follower itself and
+  // not the given user's own job.
+  findOpenRunForTicker(
+    ticker: string,
+    excludeUserId: string,
+    period?: string,
+  ): Promise<JobRecord | undefined>;
   // Followers of a job that are still waiting.
   listOpenFollowers(jobId: string): Promise<JobRecord[]>;
   // Counts one more runner start for a still-queued job. When previousDispatchedAt is given, the update only
@@ -57,6 +62,7 @@ export interface JobsStore {
   deleteReport(id: string): Promise<void>;
   getReport(id: string): Promise<ReportRecord | undefined>;
   findReusableDeepDiveReport(input: ReusableQuery): Promise<ReportRecord | undefined>;
+  // The company's newest Deep Dive. One on an older period (is_current = false) never counts.
   findLatestComparableDeepDiveReport(
     input: { ticker: string; schemaMajor: number; sinceIso: string },
   ): Promise<ReportRecord | undefined>;
@@ -65,12 +71,14 @@ export interface JobsStore {
 // A fresh report with this fingerprint. With anyPeriod (filing period unknown), also any fingerprint with that
 // prefix whose freshness runs past freshAfterIso. Freshness, not created_at, because copies keep the source's
 // freshness but get a new created_at. Matches rank by freshness for the same reason: a new copy of an older
-// analysis must not outrank a newer report.
+// analysis must not outrank a newer report. Only reports that count as the newest (is_current).
+// With askedPeriod the fingerprint alone decides: that period was asked for, and what was known then does not age.
 export interface ReusableQuery {
   ticker: string;
   fingerprint: string;
   nowIso: string;
   anyPeriod?: { prefix: string; freshAfterIso: string };
+  askedPeriod?: boolean;
 }
 
 // Escapes LIKE wildcards so a prefix matches literally.
@@ -80,7 +88,8 @@ export function likePrefix(prefix: string): string {
 
 type Row = Record<string, unknown>;
 
-export const OPEN_JOB_CONSTRAINT = "jobs_one_open_deep_dive";
+// The second name is the index that the first one replaced (migration 20261226185520).
+export const OPEN_JOB_CONSTRAINTS = ["jobs_one_open_deep_dive_period", "jobs_one_open_deep_dive"];
 
 function iso(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
@@ -106,6 +115,7 @@ export function mapJob(row: Row): JobRecord {
     runUrl: row.run_url ? String(row.run_url) : undefined,
     checkedAt: iso(row.checked_at),
     followsJobId: row.follows_job_id ? String(row.follows_job_id) : undefined,
+    period: row.period ? String(row.period) : undefined,
   };
 }
 
@@ -129,10 +139,10 @@ export function mapReport(row: Row): ReportRecord {
 
 const one = (rows: Row[]) => rows[0];
 
-// The user already has an open Deep Dive for this ticker.
+// The user already has an open Deep Dive for this ticker and period.
 export function isOpenJobClash(err: unknown): boolean {
   const e = err as { code?: string; constraint_name?: string };
-  return e.code === "23505" && e.constraint_name === OPEN_JOB_CONSTRAINT;
+  return e.code === "23505" && OPEN_JOB_CONSTRAINTS.includes(e.constraint_name ?? "");
 }
 
 export function postgresJobsStore(sql: Sql): JobsStore {
@@ -142,12 +152,12 @@ export function postgresJobsStore(sql: Sql): JobsStore {
       return row ? mapJob(row) : undefined;
     },
 
-    async findOpenJob(userId, ticker, sinceIso) {
+    async findOpenJob(userId, ticker, period) {
       const row = one(
         await sql`select * from jobs
           where user_id = ${userId} and ticker = ${ticker} and type = 'deep_dive'
             and status in ('queued', 'running')
-            and created_at >= ${sinceIso ?? "1970-01-01T00:00:00Z"}
+            and period is not distinct from ${period ?? null}
           order by created_at desc limit 1`,
       );
       return row ? mapJob(row) : undefined;
@@ -156,9 +166,9 @@ export function postgresJobsStore(sql: Sql): JobsStore {
     async createJob(input) {
       try {
         const row = one(
-          await sql`insert into jobs (id, type, status, user_id, ticker, created_at, follows_job_id)
+          await sql`insert into jobs (id, type, status, user_id, ticker, created_at, follows_job_id, period)
             values (${input.id}, ${input.type}, 'queued', ${input.userId ?? null}, ${input.ticker ?? null},
-                    ${input.createdAt}, ${input.followsJobId ?? null})
+                    ${input.createdAt}, ${input.followsJobId ?? null}, ${input.period ?? null})
             returning *`,
         );
         return mapJob(row);
@@ -168,11 +178,12 @@ export function postgresJobsStore(sql: Sql): JobsStore {
       }
     },
 
-    async findOpenRunForTicker(ticker, excludeUserId) {
+    async findOpenRunForTicker(ticker, excludeUserId, period) {
       const row = one(
         await sql`select * from jobs
           where type = 'deep_dive' and ticker = ${ticker} and status in ('queued', 'running')
             and follows_job_id is null and user_id is distinct from ${excludeUserId}
+            and period is not distinct from ${period ?? null}
           order by created_at asc limit 1`,
       );
       return row ? mapJob(row) : undefined;
@@ -323,12 +334,14 @@ export function postgresJobsStore(sql: Sql): JobsStore {
         ? sql`(r.fingerprint = ${q.fingerprint} or (r.fingerprint like ${likePrefix(q.anyPeriod.prefix)}
             and r.freshness_expires_at > ${q.anyPeriod.freshAfterIso}::timestamptz))`
         : sql`r.fingerprint = ${q.fingerprint}`;
+      const usable = q.askedPeriod
+        ? sql`true`
+        : sql`r.is_current and r.freshness_expires_at > ${nowIso}::timestamptz`;
       const row = one(
         await sql`select r.* from reports r
-          where r.type = 'deep_dive' and r.ticker = ${ticker} and ${match}
-            and r.freshness_expires_at > ${nowIso}::timestamptz
+          where r.type = 'deep_dive' and r.ticker = ${ticker} and ${match} and ${usable}
             and exists (select 1 from jobs j where j.report_id = r.id and j.status = 'complete')
-          order by r.freshness_expires_at desc, r.created_at desc limit 1`,
+          order by r.freshness_expires_at desc nulls last, r.created_at desc limit 1`,
       );
       return row ? mapReport(row) : undefined;
     },
@@ -336,7 +349,7 @@ export function postgresJobsStore(sql: Sql): JobsStore {
     async findLatestComparableDeepDiveReport({ ticker, schemaMajor, sinceIso }) {
       const row = one(
         await sql`select r.* from reports r
-          where r.type = 'deep_dive' and r.ticker = ${ticker}
+          where r.type = 'deep_dive' and r.ticker = ${ticker} and r.is_current
             and split_part(r.schema_version, '.', 1) = ${String(schemaMajor)}
             and r.created_at >= ${sinceIso}::timestamptz
             and exists (select 1 from jobs j where j.report_id = r.id and j.status = 'complete')

@@ -107,11 +107,16 @@ function isAnnualDuration(fact: XbrlFact): boolean {
 }
 
 /** One value per filing for each period end of a concept, filings in filing order. */
-function byPeriod(index: FactIndex, concept: string, unit: string): Map<string, XbrlFact[]> {
+function byPeriod(
+  index: FactIndex,
+  concept: string,
+  unit: string,
+  fits: (fact: XbrlFact) => boolean
+): Map<string, XbrlFact[]> {
   const out = new Map<string, XbrlFact[]>();
   const facts = index
     .annualFacts(concept, unit)
-    .filter(isAnnualDuration)
+    .filter(fits)
     .sort((a, b) => (a.filed < b.filed ? -1 : a.filed > b.filed ? 1 : 0));
   for (const fact of facts) {
     const list = out.get(fact.end) ?? [];
@@ -121,18 +126,23 @@ function byPeriod(index: FactIndex, concept: string, unit: string): Map<string, 
   return out;
 }
 
-function restatementEvidence(index: FactIndex, concepts: Concepts, currency: string): Evidence[] {
+function restatementEvidence(
+  index: FactIndex,
+  concepts: Concepts,
+  currency: string,
+  fits: (fact: XbrlFact) => boolean
+): Evidence[] {
   const out: Evidence[] = [];
   const netIncome = new Map<string, Map<string, number>>();
   for (const concept of concepts.netIncome) {
-    for (const [end, facts] of byPeriod(index, concept, currency)) {
+    for (const [end, facts] of byPeriod(index, concept, currency, fits)) {
       const perFiling = netIncome.get(end) ?? new Map<string, number>();
       for (const fact of facts) if (!perFiling.has(fact.accn)) perFiling.set(fact.accn, fact.val);
       netIncome.set(end, perFiling);
     }
   }
   const scan = (concept: string, unit: string, kind: "shares" | "eps") => {
-    for (const [end, facts] of byPeriod(index, concept, unit)) {
+    for (const [end, facts] of byPeriod(index, concept, unit, fits)) {
       for (let k = 1; k < facts.length; k += 1) {
         const before = facts[k - 1]!;
         const after = facts[k]!;
@@ -414,16 +424,17 @@ const round = (value: number, digits: number) => {
 /**
  * Finds stock splits within `rows` (oldest first) and rescales eps_diluted, shares_diluted and
  * shares_outstanding of the rows before each split to the latest row's basis, keeping the reported values in
- * as_reported. Mutates the rows; returns the splits applied, oldest first.
+ * as_reported. `fits` says which facts are of the rows' kind (years, or quarters). Mutates the rows; returns the splits applied, oldest first.
  */
 export function adjustForSplits(
   index: FactIndex,
   rows: SplitRow[],
   taxonomy: "us-gaap" | "ifrs-full",
-  currency: string
+  currency: string,
+  fits: (fact: XbrlFact) => boolean = isAnnualDuration
 ): StockSplit[] {
   if (rows.length < 2) return [];
-  const evidence = [...restatementEvidence(index, CONCEPTS[taxonomy], currency), ...tagEvidence(index, rows)];
+  const evidence = [...restatementEvidence(index, CONCEPTS[taxonomy], currency, fits), ...tagEvidence(index, rows)];
   if (evidence.length === 0) return [];
   const rank = (item: Evidence) => (item.evidence === "restatement" ? 0 : 1);
   evidence.sort((a, b) => (a.hi < b.hi ? -1 : a.hi > b.hi ? 1 : rank(a) - rank(b)));

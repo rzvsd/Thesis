@@ -12,6 +12,7 @@ import { monthPricesOn } from "../../../_lib/sec/month_prices.ts";
 import { pgMonthPriceStore } from "../../../_lib/sec/month_prices_pg.ts";
 import { type CompanyDeps, type CompanyResult, readCompany } from "../../../_lib/sec/company.ts";
 import { pgFollowStore } from "../../../_lib/sec/follows_pg.ts";
+import { periodsFrom } from "../../../_lib/sec/periods.ts";
 import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
 import { type SweepDeps, sweepFilings } from "../../../_lib/sec/sweep.ts";
 import { db } from "../../../_shared/db.ts";
@@ -119,12 +120,28 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
         key_numbers: row?.keyNumbers ?? null,
         // Up to eleven years, as a Deep Dive counts them: for Compare and the DCF tool.
         history: row?.history ?? null,
+        // Up to twelve quarters. null: the company gives none.
+        quarter_history: row?.quarterHistory ?? null,
         filings: row?.filings ?? [],
         // The SEC could not be read just now: what is shown is older, or nothing yet.
         sec_unavailable: result.stale,
         updated_at: row?.filingsFetchedAt ?? null,
         source: "SEC EDGAR",
       },
+    });
+  };
+
+  // What a person can pick a Deep Dive on.
+  const periods = async ({ req, params }: RouteContext) => {
+    const limited = await deps().limit(req, "/v1/companies/:ticker/periods");
+    if (limited) return limited;
+    const ticker = normalizeTicker(params.ticker);
+    if (!ticker) return badTicker();
+    const result = await deps().company(ticker);
+    if (result.kind === "unknown") return notFound();
+    const { newest, years, quarters } = periodsFrom(result.row?.history, result.row?.quarterHistory);
+    return json({
+      data: { ticker, company: result.name, newest, years, quarters, sec_unavailable: result.stale },
     });
   };
 
@@ -168,6 +185,7 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
 
   return [
     { method: "GET", path: "/v1/companies/:ticker", auth: "user", handler: company },
+    { method: "GET", path: "/v1/companies/:ticker/periods", auth: "user", handler: periods },
     { method: "GET", path: "/v1/companies/:ticker/note", auth: "user", handler: getNote },
     { method: "PUT", path: "/v1/companies/:ticker/note", auth: "user", handler: putNote },
     ...checksRoutes(deps),

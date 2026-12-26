@@ -5,10 +5,13 @@
 
 import {
   type AnnualFacts,
+  type AsOf,
   type FactPack,
   type FilingRef,
   type PriceAtFiling,
+  type QuarterFacts,
   readFactPack,
+  readSplits,
   type StockSplit,
 } from "./fact_pack.ts";
 
@@ -19,6 +22,8 @@ export interface LatestFilingInfo {
   fiscalPeriod: string | null;
   filingDate: string | null;
   periodEnd: string | null;
+  /** What this Deep Dive is about: "2025-FY", "2026-Q2". Null for legacy reports. */
+  label: string | null;
 }
 
 export interface MonthPricePoint {
@@ -45,6 +50,12 @@ export interface ReportFacts {
    *  packs that list none; derive.ts then looks for a split in the share counts itself. */
   splits: StockSplit[];
   latestFiling: LatestFilingInfo | null;
+  /** Set when the reader asked for this period. */
+  asOf: AsOf | null;
+  /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
+  quarters: QuarterFacts[];
+  /** Splits since the newest yearly report; `annual` here is already on the new share basis. */
+  quarterSplits: StockSplit[];
   /** Newest first. */
   filings: FilingRef[];
   price: PriceAtFiling | null;
@@ -141,6 +152,7 @@ function legacyLatest(report: Rec): LatestFilingInfo | null {
     fiscalPeriod: /^10-K/.test(form) ? "FY" : q ? `Q${q}` : null,
     filingDate: date(lf.filing_date),
     periodEnd: null,
+    label: null,
   };
 }
 
@@ -167,14 +179,76 @@ function validPrice(p: PriceAtFiling | null): PriceAtFiling | null {
     : null;
 }
 
-/** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. */
-function monthPrices(report: Rec): MonthPricePoint[] {
+const QUARTER_FIELDS = [
+  "recounted_since",
+  "revenue",
+  "gross_profit",
+  "operating_income",
+  "net_income",
+  "eps_diluted",
+  "operating_cash_flow",
+  "capex",
+  "free_cash_flow",
+  "cash",
+  "short_term_investments",
+  "debt_total",
+  "shares_outstanding",
+] as const;
+
+function readQuarters(raw: unknown): QuarterFacts[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((q) => {
+    if (!isRec(q)) return [];
+    const [, year, n] = /^(\d{4})-Q([1-4])$/.exec(str(q.label) ?? "") ?? [];
+    const start = date(q.period_start), end = date(q.period_end), filed = date(q.filed);
+    if (!year || !start || !end || !filed) return [];
+    const out: QuarterFacts = {
+      label: `${year}-Q${n}`,
+      fiscal_year: Number(year),
+      fiscal_quarter: Number(n) as QuarterFacts["fiscal_quarter"],
+      period_start: start,
+      period_end: end,
+      filed,
+    };
+    for (const field of QUARTER_FIELDS) {
+      const v = num(q[field]);
+      if (v !== undefined) out[field] = v;
+    }
+    return [out];
+  }).sort((a, b) => (a.period_end < b.period_end ? -1 : 1));
+}
+
+function readAsOf(raw: unknown): AsOf | null {
+  if (!isRec(raw)) return null;
+  const period = str(raw.period), filed = date(raw.filed);
+  return period && /^\d{4}-(FY|Q[1-4])$/.test(period) && filed
+    ? { period, filed, older: raw.older === true }
+    : null;
+}
+
+/** The yearly rows on the share basis of the newest quarter, so one page never counts shares in two ways. */
+function onNewestBasis(annual: AnnualFacts[], splits: StockSplit[]): AnnualFacts[] {
+  const ratio = splits.reduce((all, x) => all * x.ratio, 1);
+  if (ratio === 1) return annual;
+  return annual.map((row) => ({
+    ...row,
+    ...(num(row.eps_diluted) !== undefined ? { eps_diluted: row.eps_diluted! / ratio } : {}),
+    ...(num(row.shares_diluted) !== undefined ? { shares_diluted: row.shares_diluted! * ratio } : {}),
+    ...(num(row.shares_outstanding) !== undefined
+      ? { shares_outstanding: row.shares_outstanding! * ratio }
+      : {}),
+  }));
+}
+
+/** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. A Deep Dive on an older
+ *  period keeps no price from after its day. */
+function monthPrices(report: Rec, until?: string): MonthPricePoint[] {
   const raw = isRec(report.month_prices) ? report.month_prices.points : undefined;
   if (!Array.isArray(raw)) return [];
   const points = raw.flatMap((pair) => {
     const on = Array.isArray(pair) ? date(pair[0]) : null;
     const price = Array.isArray(pair) ? num(pair[1]) : undefined;
-    return on && price !== undefined && price > 0 ? [{ on, price }] : [];
+    return on && (!until || on <= until) && price !== undefined && price > 0 ? [{ on, price }] : [];
   }).sort((a, b) => (a.on < b.on ? -1 : 1));
   return points.length >= 12 ? points.slice(-121) : [];
 }
@@ -191,16 +265,19 @@ export function readReportFacts(report: unknown): ReportFacts {
   const pack: FactPack | null = readFactPack(r);
   const ticker = (str(r.ticker) ?? pack?.ticker ?? "").toUpperCase().slice(0, 12);
   const name = issuerText(r, "name") ?? str(pack?.entity_name) ?? (ticker || "This company");
+  const asOf = readAsOf(pack?.as_of);
   const common = {
     ticker,
     name,
     generatedAt: date(r.generated_at),
     relationships: relationships(r),
-    monthPrices: monthPrices(r),
+    monthPrices: monthPrices(r, asOf?.filed),
+    asOf,
     sample: r.sample === true,
   };
   if (pack) {
     const lf = pack.latest_filing;
+    const quarterSplits = readSplits(pack.quarter_splits);
     return {
       ...common,
       mode: "fact_pack",
@@ -209,7 +286,9 @@ export function readReportFacts(report: unknown): ReportFacts {
       sic: str(pack.sic),
       fiscalYearEnd: str(pack.fiscal_year_end),
       currency: str(pack.currency) ?? "USD",
-      annual: pack.annual,
+      annual: onNewestBasis(pack.annual, quarterSplits),
+      quarters: readQuarters(pack.quarters),
+      quarterSplits,
       splits: pack.splits ?? [],
       latestFiling: lf
         ? {
@@ -218,6 +297,7 @@ export function readReportFacts(report: unknown): ReportFacts {
           fiscalPeriod: str(lf.fiscal_period),
           filingDate: date(lf.filing_date),
           periodEnd: date(lf.period_end),
+          label: str(lf.period_label),
         }
         : null,
       filings: pack.filings.filter((f) => isRec(f) && str(f.form) && date(f.filing_date))
@@ -248,6 +328,8 @@ export function readReportFacts(report: unknown): ReportFacts {
     fiscalYearEnd: null,
     currency: issuerText(r, "currency") ?? "USD",
     annual: legacyAnnual(fa.annual_history),
+    quarters: [],
+    quarterSplits: [],
     splits: [],
     latestFiling: latest,
     filings: latest

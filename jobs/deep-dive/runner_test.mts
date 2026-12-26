@@ -146,6 +146,15 @@ Deno.test("without AI texts a report needs at least one year of SEC numbers", ()
   }
 });
 
+Deno.test("a period that was asked for is never answered with another one", () => {
+  const on = (period_label: string) => ({ fact_pack: { annual: [{ fiscal_year: 2025 }], latest_filing: { period_label } } });
+  assertEquals(missingNumbers(on("2025-Q4"), "2025-Q4"), undefined);
+  for (const report of [on("2026-Q2"), {}, null]) {
+    assertEquals(missingNumbers(report, "2026-Q3")?.includes("report on the third quarter of 2026"), true);
+  }
+  assertEquals(missingNumbers({}, "2024-FY")?.includes("report on the year 2024"), true);
+});
+
 Deno.test("the run log of a run without AI shows no engine and no cost", () => {
   const log = buildRunLog({
     request,

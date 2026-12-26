@@ -135,9 +135,9 @@ export class MemoryResearchStore implements ResearchStore {
     return Promise.resolve(this.reportAccess.has(`${userId}:${reportId}`));
   }
 
-  listReportsByUser(userId: string): Promise<ReportRecord[]> {
+  listCurrentReportsByUser(userId: string): Promise<ReportRecord[]> {
     return Promise.resolve(
-      this.reports.filter((r) => this.reportAccess.has(`${userId}:${r.id}`))
+      this.reports.filter((r) => r.isCurrent !== false && this.reportAccess.has(`${userId}:${r.id}`))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(clone),
     );
   }

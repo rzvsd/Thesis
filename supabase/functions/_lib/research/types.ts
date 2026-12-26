@@ -126,6 +126,8 @@ export interface ReportRecord {
   schemaVersion: string;
   artifactKey: string;
   createdAt: string;
+  // False: a Deep Dive on an older period.
+  isCurrent?: boolean;
 }
 
 // The parts of the stored report body these routes read.
