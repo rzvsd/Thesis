@@ -455,7 +455,9 @@ from the audit: a subscription, because D9 says one payment per Deep Dive.
   - When the names in the file do not settle a figure, it stays empty.
   - The comparison with the printed pages then found more: the debt due this year counted twice (IBM, GE HealthCare), profit
     with the part of other owners in it (Tenet, Simon Property), Verizon's money spent on plants missing, short-term
-    investments missing (Nike), and locked-away cash counted as cash (American Airlines). All corrected.
+    investments missing (Nike), and locked-away cash counted as cash (Chevron, American Airlines). All corrected.
+  - It also led to a mistake in older years: a report repeats only the wider totals for its third year, and the newest
+    report won. So cash (Apple, Amazon) and equity (Exxon, Walmart) were too high in all but the last two years.
   - The printed pages open only for callers with a real contact address (`SEC_USER_AGENT`). Never make one up. The
     workflow `rebuild-accuracy`, started by hand, uses the owner's.
 
