@@ -188,6 +188,13 @@ interface ShellActions {
     fun onOpenTodayCalendar() {}
     fun onOpenTodayStory() {}
 
+    /** `GET /v1/stories` again: the weekly company stories. */
+    fun onRefreshStories() {}
+    fun onOpenCompanyStories() {}
+
+    /** The story [id] has been in view: it is not new any more. Kept on the phone only. */
+    fun onStorySeen(id: String) {}
+
     /** Sets or removes the 08:00 message on the day of [reminder]. */
     fun onSetReminder(reminder: TodayReminder, on: Boolean) {}
 

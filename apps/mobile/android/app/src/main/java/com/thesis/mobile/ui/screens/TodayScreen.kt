@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
+import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.ui.components.BannerTone
@@ -75,6 +76,7 @@ import com.thesis.mobile.ui.components.SkeletonText
 import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisDivider
 import com.thesis.mobile.ui.components.ThesisRefreshBox
+import com.thesis.mobile.ui.copy.CompanyStoryCopy
 import com.thesis.mobile.ui.copy.TodayCardCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.copy.Words
@@ -96,9 +98,11 @@ import com.thesis.mobile.ui.theme.TodayPageTokens
 import com.thesis.mobile.ui.today.CompanyCard
 import com.thesis.mobile.ui.today.LetterPart
 import com.thesis.mobile.ui.today.LocalTodayClock
+import com.thesis.mobile.ui.today.StoriesInvite
 import com.thesis.mobile.ui.today.TodayGuess
 import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayPage
+import com.thesis.mobile.ui.today.invite
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -135,6 +139,10 @@ fun TodayScreen(
     memory: TodayMemory = TodayMemory(),
     onGuess: (TodayGuess) -> Unit = {},
     onSalesSeen: (String, LocalDate) -> Unit = { _, _ -> },
+    /** The weekly company stories; null until they are loaded, or when the server does not have them. */
+    stories: StoriesView? = null,
+    storiesSeen: Set<String> = emptySet(),
+    onOpenStories: (Rect?) -> Unit = {},
 ) {
     val page = rememberTodayPage(view, memory)
     val clock = LocalTodayClock.current
@@ -143,12 +151,14 @@ fun TodayScreen(
     val stale = view != null && page != null && (view.asOf?.atZone(clock.zone)?.toLocalDate() ?: LocalDate.MIN) < page.today
     LaunchedEffect(page?.today, stale) { if (stale) onRefresh() }
 
+    val invite = remember(stories, storiesSeen, page?.today) { page?.let { stories?.invite(storiesSeen, it.today) } }
+
     Box(Modifier.fillMaxSize().padding(padding.exceptTop())) {
         val top = padding.calculateTopPadding()
         when {
             page != null && view != null -> ThesisRefreshBox(refreshing = refreshing, onRefresh = onRefresh, indicatorTop = top) {
                 TodayList(
-                    page, view, failed, reminders, top, onOpenName, onOpenNames, onAddName, onOpenStory,
+                    page, view, failed, reminders, top, onOpenName, onOpenNames, onAddName, onOpenStory, invite, onOpenStories,
                     onSetReminder, onGuess, onSalesSeen, setOpen,
                 ) {
                     EndPart(page) {
@@ -181,6 +191,8 @@ private fun TodayList(
     onOpenNames: () -> Unit,
     onAddName: () -> Unit,
     onOpenStory: (Rect?) -> Unit,
+    invite: StoriesInvite?,
+    onOpenStories: (Rect?) -> Unit,
     onSetReminder: (TodayReminder, Boolean) -> Unit,
     onGuess: (TodayGuess) -> Unit,
     onSalesSeen: (String, LocalDate) -> Unit,
@@ -214,7 +226,7 @@ private fun TodayList(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item(key = PagePart.Letter) {
-                TodayLetterPart(page, if (failed) view.asOf else null, onOpenStory, onOpenDate, onAddName) { ticker ->
+                TodayLetterPart(page, if (failed) view.asOf else null, onOpenStory, invite, onOpenStories, onOpenDate, onAddName) { ticker ->
                     if (cards.none { it.ticker == ticker }) {
                         onOpenName(ticker)
                     } else {
@@ -265,6 +277,8 @@ private fun TodayLetterPart(
     page: TodayPage,
     olderFrom: Instant?,
     onOpenStory: (Rect?) -> Unit,
+    invite: StoriesInvite?,
+    onOpenStories: (Rect?) -> Unit,
     onOpenDate: (OpenDate) -> Unit,
     onAddName: () -> Unit,
     onOpenCompany: (String) -> Unit,
@@ -287,7 +301,18 @@ private fun TodayLetterPart(
             LetterText(letter.body, Modifier.padding(top = ThesisSpace.m), onOpenCompany) { id -> onOpenDate(OpenDate(id, null)) }
             val isNew = page.view.companies.isEmpty()
             if (isNew) PrimaryButton(TodayPageCopy.ADD_COMPANY, onAddName, Modifier.fillMaxWidth().padding(top = ThesisSpace.l))
-            StoryButton(onOpenStory, isQuiet = isNew, Modifier.padding(top = if (isNew) ThesisSpace.m else ThesisSpace.l))
+            StoryButton(TodayPageCopy.STORY, onOpenStory, isQuiet = isNew, Modifier.padding(top = if (isNew) ThesisSpace.m else ThesisSpace.l), marks = TodayPageTokens.MARKS)
+            when (invite) {
+                is StoriesInvite.Open -> StoryButton(
+                    CompanyStoryCopy.BUTTON, onOpenStories, isQuiet = true, Modifier.padding(top = ThesisSpace.m),
+                    note = CompanyStoryCopy.fresh(invite.fresh).takeIf { invite.fresh > 0 },
+                )
+                is StoriesInvite.Soon -> Text(
+                    TodayPageCopy.held(CompanyStoryCopy.firstOn(invite.day)),
+                    Modifier.padding(top = ThesisSpace.m), style = ThesisType.bodySmall, color = p.ink2,
+                )
+                null -> Unit
+            }
         }
     }
 }
@@ -311,9 +336,12 @@ private fun LetterText(parts: List<LetterPart>, modifier: Modifier, onOpenCompan
     )
 }
 
-/** Opens the one-minute story, whose five pages are the five marks. [isQuiet]: another button comes first. */
+/**
+ * Opens a story out of itself: the one-minute one, whose five pages are the five [marks], or the week's with how many
+ * are new in its [note]. [isQuiet]: another button comes first.
+ */
 @Composable
-private fun StoryButton(onOpen: (Rect?) -> Unit, isQuiet: Boolean, modifier: Modifier) {
+private fun StoryButton(text: String, onOpen: (Rect?) -> Unit, isQuiet: Boolean, modifier: Modifier, marks: Int = 0, note: String? = null) {
     val p = LocalThesisPalette.current
     val look = if (isQuiet) TodayFill(Color.Transparent, p.accent) else TodayColors.story(p)
     val t = TodayPageTokens
@@ -333,9 +361,9 @@ private fun StoryButton(onOpen: (Rect?) -> Unit, isQuiet: Boolean, modifier: Mod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Large words need the room.
-        if (LocalDensity.current.fontScale <= ThesisType.MAX_DISPLAY_SCALE) Spacer(
-            Modifier.size((t.markWidth + t.markGap) * t.MARKS - t.markGap, t.markHeight).drawBehind {
-                repeat(t.MARKS) { i ->
+        if (marks > 0 && LocalDensity.current.fontScale <= ThesisType.MAX_DISPLAY_SCALE) Spacer(
+            Modifier.size((t.markWidth + t.markGap) * marks - t.markGap, t.markHeight).drawBehind {
+                repeat(marks) { i ->
                     drawRoundRect(
                         look.ink, Offset((t.markWidth + t.markGap).toPx() * i, 0f), Size(t.markWidth.toPx(), size.height),
                         CornerRadius(size.height / 2f), alpha = if (i == 0) 1f else t.MARK_REST,
@@ -343,7 +371,8 @@ private fun StoryButton(onOpen: (Rect?) -> Unit, isQuiet: Boolean, modifier: Mod
                 }
             },
         )
-        Text(TodayPageCopy.STORY, style = ThesisType.rowTitle, color = look.ink)
+        Text(text, Modifier.weight(1f, fill = false), style = ThesisType.rowTitle, color = look.ink)
+        if (note != null) Text(note, style = ThesisType.bodySmall, color = p.ink2)
     }
 }
 

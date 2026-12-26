@@ -72,6 +72,6 @@ internal fun BoxScope.ButtonStrip() {
 
 /** Whether [ButtonStrip] is drawn over the bottom edge of [destination]'s page. */
 internal fun hasButtonStrip(destination: Destination, overBottomBar: Boolean): Boolean = !overBottomBar && when (destination) {
-    Destination.TodayStory, is Destination.Report, is Destination.ReportClassic -> false
+    Destination.TodayStory, Destination.CompanyStories, is Destination.Report, is Destination.ReportClassic -> false
     else -> true
 }

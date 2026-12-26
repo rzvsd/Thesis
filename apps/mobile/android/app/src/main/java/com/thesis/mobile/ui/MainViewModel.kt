@@ -34,6 +34,7 @@ import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.CompanyPricesView
 import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.StoriesParser
 import com.thesis.mobile.model.TodayParser
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
@@ -108,6 +109,7 @@ import com.thesis.mobile.ui.today.TodayGuess
 import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayRecord
 import com.thesis.mobile.ui.today.TodayReminders
+import com.thesis.mobile.ui.today.keepSeen
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -285,6 +287,7 @@ class MainViewModel(
     private var macroStressRefreshJob: Job? = null
     private var todayJob: Job? = null
     private var todayGeneration = 0
+    private var storiesJob: Job? = null
     private val todayStore by lazy { TodayStore(getApplication<Application>()) }
     private var todayRecord = TodayRecord()
 
@@ -336,6 +339,8 @@ class MainViewModel(
                 today = todayStore.loadPage(),
                 todayReminders = TodayReminders.shown(todayStore.loadReminders(), LocalDate.now()),
                 todayMemory = todayRecord.memory,
+                stories = todayStore.loadStories(),
+                storiesSeen = todayStore.loadStoriesSeen(),
                 pulseError = null,
                 deepDiveError = null
             )
@@ -2161,6 +2166,7 @@ class MainViewModel(
      */
     private fun refreshToday() {
         if (state.tokens == null) return
+        refreshStories()
         todayJob?.cancel()
         val generation = ++todayGeneration
         publish(state.copy(isTodayRefreshing = true))
@@ -2190,6 +2196,45 @@ class MainViewModel(
                 if (generation == todayGeneration) publish(state.copy(isTodayRefreshing = false))
             }
         }
+    }
+
+    /** Loads the weekly company stories. Today never shows an error because of them. */
+    private fun refreshStories() {
+        if (state.tokens == null) return
+        storiesJob?.cancel()
+        storiesJob = viewModelScope.launch {
+            val error = runAuthorizedWithRefresh {
+                val json = client.getStories(state.apiBaseUrl, requireTokens().accessToken)
+                val view = StoriesParser.parse(json)
+                    ?: throw ProductApiException(500, "Stories response was missing expected fields.")
+                val seen = view.keepSeen(state.storiesSeen)
+                todayStore.saveStories(json)
+                todayStore.saveStoriesSeen(seen)
+                publish(state.copy(stories = view, storiesSeen = seen, storiesFailed = false))
+            }
+            when {
+                error == null -> Unit
+                // An older server does not know them: then there is no button.
+                error is ProductApiException && error.code == 404 -> {
+                    todayStore.saveStories(null)
+                    publish(state.copy(stories = null, storiesFailed = true))
+                }
+                else -> publish(state.copy(storiesFailed = true))
+            }
+        }
+    }
+
+    override fun onRefreshStories() = refreshStories()
+
+    override fun onOpenCompanyStories() {
+        navigator.push(Destination.CompanyStories)
+    }
+
+    override fun onStorySeen(id: String) {
+        if (id in state.storiesSeen) return
+        val seen = state.storiesSeen + id
+        todayStore.saveStoriesSeen(seen)
+        publish(state.copy(storiesSeen = seen))
     }
 
     /** The saved reminders follow their dates in [view]. */
@@ -2725,6 +2770,7 @@ class MainViewModel(
         checks.clear()
         cacheStore.clearAll()
         todayJob?.cancel()
+        storiesJob?.cancel()
         todayStore.clear()
         todayRecord = TodayRecord()
         DateReminders.cancelAll(getApplication<Application>())
@@ -2776,6 +2822,9 @@ class MainViewModel(
                 todayFailed = false,
                 todayReminders = emptySet(),
                 todayMemory = TodayMemory(),
+                stories = null,
+                storiesFailed = false,
+                storiesSeen = emptySet(),
                 pulseReport = null,
                 pulseLoadedFromCache = false,
                 pulseError = null,

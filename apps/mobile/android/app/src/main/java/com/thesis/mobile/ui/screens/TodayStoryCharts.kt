@@ -21,6 +21,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import com.thesis.mobile.model.StoryBarView
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.theme.ThesisType
 import com.thesis.mobile.ui.theme.TodayStoryColors
@@ -29,13 +30,17 @@ import com.thesis.mobile.ui.today.OrbitBody
 import com.thesis.mobile.ui.today.WeekColumn
 import com.thesis.mobile.ui.today.placeOrbit
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/* The story's two drawings that say something: how near the next results are, and what fills the busiest week. */
+/*
+ * The drawings that say something: how near the next results are, what fills the busiest week, and the numbers of a
+ * company's story.
+ */
 
 /** The words inside the drawings. They grow with the user's font size as far as a drawing has room for them. */
 @Immutable
@@ -194,6 +199,68 @@ internal fun CacheDrawScope.week(columns: List<WeekColumn>, measurer: TextMeasur
             drawText(days[i], line, Offset(x + (slot - days[i].size.width) / 2f, base + 8f * u + weekdays[i].size.height), alpha = quiet)
         }
     }
+}
+
+// ---- The bars
+
+private const val BAR_WIDE = 104f
+private const val BARS_HIGH = 230f
+/** The columns before the newest one stand back a little. */
+private const val BAR_BEFORE = 0.72f
+
+/** Numbers side by side, measured from one zero line: a lower number is a lower column, one below zero hangs under it. */
+internal fun CacheDrawScope.bars(bars: List<StoryBarView>, measurer: TextMeasurer, words: ArtWords, r: Rect, drawn: () -> Float): DrawResult {
+    val u = density
+    val line = TodayStoryColors.line
+    val slot = min((r.width - 2 * 24f * u) / bars.size, BAR_WIDE * u)
+    val left = r.center.x - slot * bars.size / 2
+    val inset = 5f * u
+    val values = oneLine(bars.map { it.text }, words.day, slot, measurer)
+    val labels = oneLine(bars.map { it.label }, words.weekday, slot, measurer)
+    val gap = 6f * u
+    val beside = values.maxOf { it.size.height } + gap
+    val most = bars.maxOf { it.value }.coerceAtLeast(0.0)
+    val least = bars.minOf { it.value }.coerceAtMost(0.0)
+    val above = if (bars.any { it.value >= 0 }) beside else gap
+    val below = if (least < 0) beside else 0f
+    val under = 8f * u + labels.maxOf { it.size.height }
+    val high = (r.height - above - below - under).coerceIn(0f, BARS_HIGH * u)
+    val top = r.center.y - (above + high + below + under) / 2f + above
+    val scale = if (most > least) high / (most - least) else 0.0
+    val zero = top + (most * scale).toFloat()
+    val foot = top + high + below + 8f * u
+    val step = 5f * u
+    return onDrawBehind {
+        val t = drawn()
+        val named = artPart(t * 3f - 1.6f)
+        bars.forEachIndexed { i, b ->
+            val full = (abs(b.value) * scale).toFloat()
+            val h = full * artEase(t * 1.9f - i * 0.16f)
+            val away = if (b.value < 0) 1f else -1f
+            val x = left + i * slot
+            val ink = if (i == bars.lastIndex) 1f else BAR_BEFORE
+            var y = step
+            while (y < h) {
+                drawLine(line, Offset(x + inset, zero + away * y), Offset(x + slot - inset, zero + away * y), artMix(1.7f, 1f, y / full) * u, alpha = ink)
+                y += step
+            }
+            drawLine(line, Offset(x + inset, zero + away * h), Offset(x + slot - inset, zero + away * h), 2.4f * u, alpha = ink)
+            val value = values[i]
+            val at = if (b.value < 0) zero + h + gap else zero - h - gap - value.size.height
+            drawText(value, line, Offset(x + (slot - value.size.width) / 2f, at), alpha = named)
+            drawText(labels[i], line, Offset(x + (slot - labels[i].size.width) / 2f, foot), alpha = named)
+        }
+        drawLine(line, Offset(left, zero), Offset(left + slot * bars.size, zero), 1.2f * u, alpha = artPart(t * 3f))
+    }
+}
+
+/** [texts] in one size, each on one line of [width]. */
+private fun CacheDrawScope.oneLine(texts: List<String>, style: TextStyle, width: Float, measurer: TextMeasurer): List<TextLayoutResult> {
+    val room = width * SNUG - 4f * density
+    val longest = texts.maxOf { measurer.measure(it, style, softWrap = false).size.width }
+    val smallest = TodayStoryType.name.fontSize.value * density * SMALLEST / style.fontSize.toPx()
+    val fitting = TodayStoryType.scaled(style, (room / longest.coerceAtLeast(1)).coerceIn(min(smallest, 1f), 1f))
+    return texts.map { measurer.measure(it, fitting, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room.roundToInt().coerceAtLeast(1))) }
 }
 
 /** How small the names may get, as a share of their size without the user's font size. */

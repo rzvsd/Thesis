@@ -1,6 +1,8 @@
 package com.thesis.mobile.offline
 
 import android.content.Context
+import com.thesis.mobile.model.StoriesParser
+import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayParser
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
@@ -9,7 +11,10 @@ import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** What this phone keeps for the Today page: the last answer of the server, the dates to remind of, your visits and guesses. */
+/**
+ * What this phone keeps for the Today page: the last answer of the server, the weekly stories,
+ * the dates to remind of, your visits and guesses, and the stories you have seen.
+ */
 class TodayStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("thesis_today", Context.MODE_PRIVATE)
 
@@ -38,11 +43,24 @@ class TodayStore(context: Context) {
     fun loadRecord(): TodayRecord =
         prefs.getString(KEY_RECORD, null)?.let { raw -> runCatching { TodayRecord.fromJson(JSONObject(raw)) }.getOrNull() } ?: TodayRecord()
 
+    /** Null when the server has no stories to give. */
+    fun saveStories(json: JSONObject?) = prefs.edit().putString(KEY_STORIES, json?.toString()).apply()
+
+    fun loadStories(): StoriesView? =
+        prefs.getString(KEY_STORIES, null)?.let { raw -> runCatching { StoriesParser.parse(JSONObject(raw)) }.getOrNull() }
+
+    fun saveStoriesSeen(ids: Set<String>) = prefs.edit().putStringSet(KEY_STORIES_SEEN, ids).apply()
+
+    /** A copy: the set that the preferences give may not be changed or kept. */
+    fun loadStoriesSeen(): Set<String> = prefs.getStringSet(KEY_STORIES_SEEN, null).orEmpty().toSet()
+
     fun clear() = prefs.edit().clear().apply()
 
     private companion object {
         const val KEY_PAGE = "page"
         const val KEY_REMINDERS = "reminders"
         const val KEY_RECORD = "record"
+        const val KEY_STORIES = "stories"
+        const val KEY_STORIES_SEEN = "stories_seen"
     }
 }

@@ -30,6 +30,7 @@ import com.thesis.mobile.model.SentimentSnapshotView
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
+import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.model.WarRoomView
@@ -119,6 +120,12 @@ data class UiState(
     val todayReminders: Set<String> = emptySet(),
     /** What this phone remembers for Today: your last visit, the sales you have seen, your guesses. */
     val todayMemory: TodayMemory = TodayMemory(),
+    /** The weekly company stories; null until they are loaded, or when the server does not have them. */
+    val stories: StoriesView? = null,
+    /** The last load of [stories] failed. Only the stories' own page says so. */
+    val storiesFailed: Boolean = false,
+    /** Ids of the stories seen on this phone. */
+    val storiesSeen: Set<String> = emptySet(),
     val pulseReport: PulseReportView? = null,
     val pulseLoadedFromCache: Boolean = false,
     val pulseError: String? = null,

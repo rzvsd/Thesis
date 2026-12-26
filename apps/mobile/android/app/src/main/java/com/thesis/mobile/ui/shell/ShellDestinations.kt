@@ -138,6 +138,7 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             onClose = { actions.onBack() },
             memory = state.todayMemory,
         )
+        Destination.CompanyStories -> CompanyStoriesEntry(padding)
         Destination.MacroStress -> MacroStressEntry(padding)
         is Destination.WeeklyDigest -> WeeklyDigestScreen(
             digestDate = destination.date,
@@ -629,6 +630,9 @@ private fun ShellContentScope.TodayHome(padding: PaddingValues) {
         memory = memory,
         onGuess = actions::onGuess,
         onSalesSeen = actions::onSalesSeen,
+        stories = state.stories,
+        storiesSeen = state.storiesSeen,
+        onOpenStories = { button -> navigator.pushFrom(button) { actions.onOpenCompanyStories() } },
     )
 }
 

@@ -393,6 +393,10 @@ class ProductApiClient {
     suspend fun getToday(baseUrl: String, accessToken: String, part: Int): JSONObject =
         withContext(Dispatchers.IO) { requestJson(baseUrl, "GET", "/v1/today?part=$part", accessToken = accessToken) }
 
+    /** The weekly company stories, as sent: the phone keeps a copy. An older server answers 404. */
+    suspend fun getStories(baseUrl: String, accessToken: String): JSONObject =
+        withContext(Dispatchers.IO) { requestJson(baseUrl, "GET", "/v1/stories", accessToken = accessToken) }
+
     /** The user's note on the company; its text is empty when there is none. */
     suspend fun getCompanyNote(baseUrl: String, accessToken: String, ticker: String): NoteTrailEntry =
         withContext(Dispatchers.IO) {
