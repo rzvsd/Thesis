@@ -4,6 +4,11 @@
 callers with a real contact address, and none was set (answer 403). What was checked instead is below. To
 finish, see `README.md`.
 
+The counts below were made before two reviews of the code on the same day. The reviews tightened a few rules more:
+which line is all the sales, the interest a lender pays, an operating profit that leaves out most of the costs, and
+one mistyped old quarter. Those last changes were compared, old against new, on about 430 companies, not on printed
+pages.
+
 ## Counts
 
 | Check                                                                          | Result                                                                 |
