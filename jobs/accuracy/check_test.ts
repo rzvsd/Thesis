@@ -38,6 +38,11 @@ const income = page(
     "6,946",
   ),
   row("Sales and marketing", "us-gaap_SellingAndMarketingExpense", "900", "800"),
+  row("Interest", "us-gaap_InterestExpense", "10", "9")
+    .replace(
+      '<td class="nump">',
+      '<td class="th" style="border-bottom: 0px;"><sup></sup></td><td class="nump">',
+    ),
   row("Provision for income taxes", "us-gaap_IncomeTaxExpenseBenefit", "(1,741)", "(1,254)"),
   row("Diluted", "us-gaap_EarningsPerShareDiluted", "$ 3.30", "$ 3.37"),
   row(
@@ -114,6 +119,11 @@ Deno.test("accuracy: a figure is found by its words, in the page's own scale", (
   // A quarter is not on a page of years, and neither is another year.
   assertEquals(findFigure(pages, "revenue", "2025-12-27", 3), null);
   assertEquals(find("revenue", "2023-12-30"), undefined);
+});
+
+Deno.test("accuracy: a line with an empty cell for a footnote is read", () => {
+  assertEquals(income.skipped, 0);
+  assertEquals(income.rows.find((r) => r.label === "Interest")?.values, [10, 9]);
 });
 
 Deno.test("accuracy: the debt is what the balance sheet lines add up to", () => {

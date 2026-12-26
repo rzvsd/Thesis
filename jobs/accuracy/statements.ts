@@ -115,7 +115,7 @@ export function parsePage(html: string): Page | null {
     // Footnote marks and a lone currency sign stand in cells of their own on some pages.
     const values = cells.slice(1)
       .filter((c) =>
-        !/class="fn"/.test(c[1]) &&
+        !/class="(fn|th)"/.test(c[1]) &&
         !/^(\[[\w, ]+\],?\s*)+$|^[^\d\s\w]$/.test(text(c[2]))
       );
     // Another number of cells than columns: we cannot say which is which, so the line counts as not read.
