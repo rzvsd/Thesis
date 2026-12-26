@@ -17,6 +17,7 @@ import {
   type CompanyFactsJson,
   type XbrlFact
 } from "../fact-pack/companyfacts";
+import { g } from "../fact-pack/fields";
 
 const REPORTS = /^10-[KQ](\/A)?$/;
 const DAY_MS = 86_400_000;
@@ -211,7 +212,16 @@ export function readQuarters(json: CompanyFactsJson, currency: string): QuarterF
       // Cash paid. A negative rest means the company moved amounts between lines: not a payment, so no value.
       return found.derived && found.value < 0 ? undefined : { ...found, value: Math.abs(found.value) };
     };
-    const concept = spec.concepts.find((name) => fill(field, (end) => positive(reader.quarter(name, end))));
+    const read = (name: string, end: string) => {
+      const found = positive(reader.quarter(name, end));
+      if (!found || !spec.fits) return found;
+      const beside = (other: string) => {
+        const next = reader.quarter(g(other), end);
+        return next?.start === found.start ? next.value : undefined;
+      };
+      return spec.fits(found.value, name.slice(name.indexOf(":") + 1), beside) ? found : undefined;
+    };
+    const concept = spec.concepts.find((name) => fill(field, (end) => read(name, end)));
     if (field === "revenue") revenueConcept = concept;
     if (field === "gross_profit" && !concept && revenueConcept) {
       const revenue = revenueConcept;

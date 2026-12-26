@@ -161,16 +161,16 @@ export class FactIndex {
     return facts.filter((fact) => validFact(fact) && this.forms.test(fact.form.trim().toUpperCase()));
   }
 
-  /** Looks up what the report of this fact, or any report, gives for the same period under another name. */
+  /** Looks up what the report of this fact gives for the same period under another name. With `anyReport`, the newest
+   *  other report that gives it counts when this one does not. */
   beside(fact: XbrlFact, currency: string, anyReport = false): (name: string) => number | undefined {
     return (name) => {
       const units = this.concept(g(name))?.units;
       const facts = units?.[currency] ?? units?.[`${currency}/shares`];
       if (!Array.isArray(facts)) return undefined;
-      return facts.find(
-        (f) =>
-          validFact(f) && (anyReport || f.accn === fact.accn) && f.end === fact.end && f.start === fact.start,
-      )?.val;
+      const same = facts.filter((f) => validFact(f) && f.end === fact.end && f.start === fact.start);
+      const own = same.find((f) => f.accn === fact.accn);
+      return (own ?? (anyReport ? same.sort(byFiledAsc).at(-1) : undefined))?.val;
     };
   }
 

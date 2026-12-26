@@ -664,6 +664,8 @@ test("a later report that repeats only the wider total does not replace the prin
   assert.equal(twice({ [all]: 500 }, { [all]: 510 }).equity, 510 * M, "the only name a company uses");
   const chevron = twice({ [total]: 9275, RestrictedCashCurrent: 275, RestrictedCashNoncurrent: 822 }, { [total]: 9275 });
   assert.equal(chevron.cash, 8178 * M, "the locked part comes from the earlier report");
+  const corrected = twice({ [total]: 110, RestrictedCash: 10 }, { [total]: 120, RestrictedCash: 20 });
+  assert.equal(corrected.cash, 100 * M, "a report's own locked part comes first");
 });
 
 test("dividends of a foreign company leave out what its subsidiaries pay to others", () => {
