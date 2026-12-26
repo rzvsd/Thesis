@@ -2,7 +2,6 @@ package com.thesis.mobile.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
@@ -161,6 +160,12 @@ internal fun ChecksPanel(
         }
     }
     val metric = state.metric
+    val limit = metric?.let { rememberLimit(state, checks, it, changing) }
+    val save = {
+        if (metric != null && limit?.value != null && limit.canSave) {
+            send(CheckChange.Put(CheckDraft(changing?.id, metric.key, state.direction.key, limit.value)), ChecksCopy.SAVED)
+        }
+    }
     DockPanel(
         visible = state.open,
         onDismiss = { if (!saving) state.close() },
@@ -168,13 +173,25 @@ internal fun ChecksPanel(
         onDetentChange = { detent = it },
         title = metric?.let(ChecksCopy::metric) ?: ChecksCopy.PICK,
         verticalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+        // Under the part that scrolls, so the keyboard never covers it.
+        footer = limit?.let {
+            {
+                PrimaryButton(
+                    text = if (state.error == null) ChecksCopy.SAVE else CompanyCopy.TRY_AGAIN,
+                    onClick = save,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = it.canSave,
+                    loading = saving,
+                )
+            }
+        },
     ) {
-        if (metric == null) {
+        if (metric == null || limit == null) {
             MetricList(checks) { picked, direction -> state.pick(picked, direction) }
         } else {
             // Back goes to the list first, as the button at the end does.
             ThesisBackHandler(enabled = state.open && changing == null && !saving) { state.pick(null) }
-            LimitForm(state, checks, metric, changing, saving, send)
+            LimitForm(state, checks, metric, limit, changing, saving, save) { send(CheckChange.Remove(it.id), ChecksCopy.REMOVED) }
         }
     }
 }
@@ -216,17 +233,13 @@ private fun ClosedMetric(metric: CheckMetric, basis: CheckBasis?, reason: String
     }
 }
 
+/** What the field says now: the text, the line it means, and why it cannot be saved. */
+private class Limit(val typed: String, val unit: CheckUnit, val value: Double?, val problem: String?) {
+    val canSave: Boolean get() = value != null && problem == null
+}
+
 @Composable
-private fun ColumnScope.LimitForm(
-    state: ChecksPanelState,
-    checks: CompanyChecksView,
-    metric: CheckMetric,
-    changing: CompanyCheckView?,
-    saving: Boolean,
-    send: (CheckChange, String) -> Unit,
-) {
-    val p = LocalThesisPalette.current
-    val currency = checks.currency
+private fun rememberLimit(state: ChecksPanelState, checks: CompanyChecksView, metric: CheckMetric, changing: CompanyCheckView?): Limit {
     val now = checks.readings[metric]
     // Kept while the panel is open: a typed 60 must not turn from millions into billions when a new number arrives.
     val unit = rememberSaveable(metric, changing?.id) { CheckLimits.unit(metric, now?.value, changing?.limit) }
@@ -247,18 +260,29 @@ private fun ColumnScope.LimitForm(
         typed.isBlank() -> null
         unclear != null -> ChecksCopy.unclear(unclear.first, unclear.second)
         limit == null -> ChecksCopy.NOT_A_NUMBER
-        !CheckLimits.inRange(limit, metric) -> ChecksCopy.outOfRange(ChecksCopy.limit(metric, CheckLimits.max(metric), currency))
+        !CheckLimits.inRange(limit, metric) -> ChecksCopy.outOfRange(ChecksCopy.limit(metric, CheckLimits.max(metric), checks.currency))
         else -> null
     }
-    val save = {
-        if (limit != null && problem == null) {
-            send(CheckChange.Put(CheckDraft(changing?.id, metric.key, state.direction.key, limit)), ChecksCopy.SAVED)
-        }
-    }
+    return Limit(typed, unit, limit, problem)
+}
 
+@Composable
+private fun LimitForm(
+    state: ChecksPanelState,
+    checks: CompanyChecksView,
+    metric: CheckMetric,
+    limit: Limit,
+    changing: CompanyCheckView?,
+    saving: Boolean,
+    onSave: () -> Unit,
+    onRemove: (CompanyCheckView) -> Unit,
+) {
+    val p = LocalThesisPalette.current
+    val currency = checks.currency
+    val now = checks.readings[metric]
     Text(ChecksCopy.explain(metric, now?.basis), style = ThesisType.bodySmall, color = p.ink2)
     Text(
-        now?.let { ChecksCopy.now(readingText(metric, it, currency, limit)) } ?: ChecksCopy.missing(metric),
+        now?.let { ChecksCopy.now(readingText(metric, it, currency, limit.value)) } ?: ChecksCopy.missing(metric),
         style = ThesisType.body,
         color = p.ink,
     )
@@ -269,37 +293,31 @@ private fun ColumnScope.LimitForm(
         onSelect = { if (!saving) state.direction = CheckDirection.entries[it] },
     )
     NumberField(
-        value = typed,
+        value = limit.typed,
         onValueChange = { if (!saving) state.typed = it },
         label = ChecksCopy.LIMIT,
-        unit = if (metric.isMoney) ChecksCopy.unit(currency, billions = unit == CheckUnit.Billions) else "%",
-        error = problem,
-        keyboardActions = KeyboardActions(onDone = { save() }),
+        unit = if (metric.isMoney) ChecksCopy.unit(currency, billions = limit.unit == CheckUnit.Billions) else "%",
+        error = limit.problem,
+        keyboardActions = KeyboardActions(onDone = { onSave() }),
     )
-    // Many number keyboards have no minus key.
-    val minus = CheckLimits.isMinus(typed)
-    TextAction(if (minus) ChecksCopy.MINUS_OFF else ChecksCopy.MINUS_ON, { state.typed = CheckLimits.flip(typed) }, enabled = !saving)
-    if (limit != null && problem == null) {
-        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-            Text(ChecksCopy.tells(state.direction, ChecksCopy.limit(metric, limit, currency)), style = ThesisType.bodySmall, color = p.ink2)
-            if (now != null && !CheckLimits.holds(now.value, state.direction, limit)) {
-                Text(ChecksCopy.BROKEN_NOW, style = ThesisType.bodySmall, color = p.ink2)
-            }
-        }
+    if (limit.value != null && limit.canSave) {
+        val broken = now != null && !CheckLimits.holds(now.value, state.direction, limit.value)
+        Text(
+            if (broken) ChecksCopy.BROKEN_NOW else ChecksCopy.tells(state.direction, ChecksCopy.limit(metric, limit.value, currency)),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = ThesisType.bodySmall,
+            color = p.ink2,
+        )
     }
+    // Many number keyboards have no minus key.
+    val minus = CheckLimits.isMinus(limit.typed)
+    TextAction(if (minus) ChecksCopy.MINUS_OFF else ChecksCopy.MINUS_ON, { state.typed = CheckLimits.flip(limit.typed) }, enabled = !saving)
     if (!checks.alerts) Callout(ChecksCopy.ALERTS_OFF)
     state.error?.let { InlineBanner(it, tone = BannerTone.Error) }
-    PrimaryButton(
-        text = if (state.error == null) ChecksCopy.SAVE else CompanyCopy.TRY_AGAIN,
-        onClick = save,
-        modifier = Modifier.fillMaxWidth(),
-        enabled = limit != null && problem == null,
-        loading = saving,
-    )
     if (changing == null) {
         TextAction(ChecksCopy.OTHER_METRIC, { state.pick(null) }, enabled = !saving)
     } else {
-        TextAction(ChecksCopy.REMOVE, { send(CheckChange.Remove(changing.id), ChecksCopy.REMOVED) }, enabled = !saving)
+        TextAction(ChecksCopy.REMOVE, { onRemove(changing) }, enabled = !saving)
     }
 }
 

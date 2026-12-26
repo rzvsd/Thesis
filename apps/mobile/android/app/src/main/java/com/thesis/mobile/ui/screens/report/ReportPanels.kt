@@ -280,6 +280,8 @@ fun ReportNotesPanel(
     earlier: EarlierNote? = null,
     onCarryForward: () -> Unit = {},
     scrollToEnd: Int = 0,
+    /** Under the note: the other companies it is about. */
+    companies: @Composable () -> Unit = {},
 ) {
     val end = remember { BringIntoViewRequester() }
     LaunchedEffect(scrollToEnd, visible) {
@@ -316,6 +318,7 @@ fun ReportNotesPanel(
             onRetry = onRetry,
             onCopy = onCopy,
         )
+        companies()
         Spacer(Modifier.bringIntoViewRequester(end))
     }
 }

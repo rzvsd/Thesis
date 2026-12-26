@@ -23,6 +23,7 @@ import androidx.compose.ui.text.AnnotatedString
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.model.isCompanyNoteKey
+import com.thesis.mobile.model.noteWords
 import com.thesis.mobile.ui.components.Callout
 import com.thesis.mobile.ui.components.NoteAutosave
 import com.thesis.mobile.ui.components.NoteBlock
@@ -130,6 +131,7 @@ internal fun WhyThisCompany(
     onSaveNote: suspend (String, String) -> Boolean,
     onLeaveNote: (String, String) -> Unit,
     onShareNote: ((String) -> Unit)?,
+    links: NoteLinkTools? = null,
 ) {
     if (loading) {
         SkeletonCard()
@@ -159,6 +161,10 @@ internal fun WhyThisCompany(
             onShare = onShareNote?.let { share -> { share("$ticker · ${Words.WHY_THIS_COMPANY}\n\n${draft.text}") } }?.takeIf { draft.text.isNotBlank() },
             eyebrow = Words.WHY_THIS_COMPANY,
         )
+        if (links != null) {
+            Spacer(Modifier.height(ThesisSpace.s))
+            NoteCompanies(ticker, draft.text, links, { draft.text = it })
+        }
         Spacer(Modifier.height(ThesisSpace.s))
         Text(CompanyCopy.WHY_SAVED, style = ThesisType.caption, color = p.muted)
         TextAction(CompanyCopy.WHY_DONE, { editing = false })
@@ -171,11 +177,12 @@ internal fun WhyThisCompany(
             Text(Words.THESIS_WRITE, style = ThesisType.bodySmall, color = p.ink2)
             SecondaryButton(CompanyCopy.WHY_WRITE, { editing = true })
         } else {
-            Text(draft.text, style = ThesisType.story, color = p.ink)
+            Text(if (links != null) noteWords(draft.text) else draft.text, style = ThesisType.story, color = p.ink)
             note.atMs?.takeIf { note.text == draft.text }?.let { at ->
                 val day = fmt.shortDate(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate())
                 Text(CompanyCopy.whyWritten(day), style = ThesisType.caption, color = p.muted)
             }
+            if (links != null) NoteCompanies(ticker, draft.text, links, { draft.text = it })
             TextAction(CompanyCopy.WHY_CHANGE, { editing = true })
         }
     }
@@ -194,6 +201,7 @@ internal fun NotesSection(
     onSaveNote: suspend (String, String) -> Boolean,
     onLeaveNote: (String, String) -> Unit,
     onShareNote: ((String) -> Unit)?,
+    links: NoteLinkTools? = null,
 ) {
     val fmt = LocalFmt.current
     val zone = ZoneId.systemDefault()
@@ -240,6 +248,7 @@ internal fun NotesSection(
         focusKey = focusKey,
         onFocusPlaced = { top -> entryTop = top },
         onCarryForward = { draft.text = it.text },
+        underOlder = { old -> if (links != null) NoteCompanies(ticker, old.text, links, onTextChange = null) },
     ) { entry ->
         key(entry.key) {
             NoteBlock(
@@ -254,6 +263,7 @@ internal fun NotesSection(
                 onCopy = { clipboard.setText(AnnotatedString(draft.text)) }.takeIf { draft.text.isNotBlank() },
                 onShare = onShareNote?.let { share -> { share("$ticker · ${entry.filing}\n\n${draft.text}") } }?.takeIf { draft.text.isNotBlank() },
             )
+            if (links != null) NoteCompanies(ticker, draft.text, links, { draft.text = it })
         }
     }
     // Write a note (5.10 item 7): the newest note takes focus once, after the trail has arrived.

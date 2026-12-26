@@ -180,9 +180,9 @@ export function jobsDeps(): JobsDeps {
       subscriptionTimezone: env("SUBSCRIPTION_TIMEZONE") ?? "America/New_York",
       buildTickers: parseBuildTickers(env("DEEP_DIVE_BUILD_TICKERS")),
       // Reports made before this can hold wrong or missing figures: debt (Pepsi, AT&T), the sales of banks and
-      // utilities, money spent on plants (Lilly), gross margin (UnitedHealth), dividends.
-      // Those made before 2026-12-27 have no numbers by quarter.
-      figuresFixedAt: "2026-12-27T06:00:00Z",
+      // utilities, money spent on plants (Lilly, Verizon), gross margin (UnitedHealth), dividends, profit with the
+      // part of other owners in it (Tenet). None of them has numbers by quarter (D19).
+      figuresFixedAt: "2026-12-26T19:00:00Z",
     },
     background,
   };

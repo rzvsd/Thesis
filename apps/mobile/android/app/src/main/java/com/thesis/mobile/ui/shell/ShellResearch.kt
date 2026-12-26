@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import com.thesis.mobile.model.DcfChoice
-import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.screens.CompareNamesScreen
@@ -17,13 +17,10 @@ import com.thesis.mobile.ui.screens.ResearchScreen
 import com.thesis.mobile.ui.screens.ResearchSetupFor
 import com.thesis.mobile.ui.screens.ResearchSetupScreen
 import com.thesis.mobile.ui.screens.ScenarioStressScreen
+import com.thesis.mobile.ui.screens.NoteLinkTools
 import com.thesis.mobile.ui.screens.TickerSearch
 import com.thesis.mobile.ui.screens.compareStart
 import com.thesis.mobile.ui.screens.companyOptions
-import com.thesis.mobile.ui.screens.offeredHistory
-import com.thesis.mobile.ui.screens.openedAtOf
-import com.thesis.mobile.ui.screens.recentContinue
-import com.thesis.mobile.ui.screens.recentHistory
 import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.screens.stressPick
 
@@ -32,28 +29,14 @@ import com.thesis.mobile.ui.screens.stressPick
  * Market pressure, What is it worth?). How each is set up is `UiState.researchSettings`, kept on the phone.
  */
 
-/** The Deep Dives whose companies a tool offers: without the ones the person removed or cleared ([offeredHistory]). */
-internal fun UiState.offeredDives(): List<ReportHistoryItem> =
-    offeredHistory(reportHistory, researchSettings, watchlist) { openedAtOf(it, reportOpenedAtMs, lastViewedReport) }
-
 /** The Research root (5.12). */
 @Composable
 internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
     val rowBounds = remember { RowBounds() }
     val settings = state.researchSettings
-    val recent = remember(state.reportHistory, settings, state.watchlist, state.reportOpenedAtMs, state.lastViewedReport) {
-        recentHistory(state.reportHistory, settings, state.watchlist) { openedAtOf(it, state.reportOpenedAtMs, state.lastViewedReport) }
-    }
     ResearchScreen(
         ticker = state.selectedTicker.orEmpty(),
-        recentHistory = recent,
-        allHistory = state.reportHistory,
-        // Only once the list of companies is here: before that nobody can say which ones the tools may keep.
-        onClearRecent = if (state.watchlistLoaded) {
-            { actions.onSetResearch(settings.cleared(System.currentTimeMillis(), state.watchlist)) }
-        } else {
-            null
-        },
+        history = state.reportHistory,
         onTickerChange = { typed ->
             actions.onTickerChange(typed)
             actions.onSearchTickers(typed)
@@ -64,6 +47,10 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         onOpenReport = { reportId ->
             actions.onTickerChange("")
             navigator.pushFrom(rowBounds.take()) { actions.onOpenReport(reportId) }
+        },
+        // Asked for by name in the field, so the company belongs on Companies too, also after it was removed there.
+        onAskFor = { ticker ->
+            if (state.watchlist.none { tickerKey(it) == tickerKey(ticker) }) actions.onSetFollowing(ticker, true)
         },
         onOpenPulse = { date ->
             rowBounds.take()
@@ -79,7 +66,7 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         companyNames = state.companyNames,
         filingPeriods = state.filingPeriods,
         notedReportIds = state.notedReportIds,
-        continueReading = recentContinue(state.lastViewedReport, settings, state.watchlist),
+        continueReading = state.lastViewedReport,
         openedAtMs = state.reportOpenedAtMs,
         onDismissContinue = actions::onDismissResumeCard,
         onResumeContinue = actions::onResumeLastViewed,
@@ -87,7 +74,7 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         onOpenCompareNames = {
             actions.onOpenResearchSetup(
                 ResearchSetupFor.Compare.key,
-                compareStart(settings, state.offeredDives(), state.watchlist),
+                compareStart(settings, state.reportHistory, state.watchlist),
             )
         },
         onOpenScenarioStress = { actions.onOpenScenarioStress() },
@@ -188,7 +175,7 @@ internal fun ShellContentScope.ResearchSetupEntry(destination: Destination.Resea
         use = use,
         settings = settings,
         initial = destination.tickers,
-        history = state.offeredDives(),
+        history = state.reportHistory,
         watchlist = state.watchlist,
         companyNames = state.companyNames,
         filingPeriods = state.filingPeriods,
@@ -226,7 +213,7 @@ internal fun ShellContentScope.DcfEntry(entry: NavEntry, destination: Destinatio
     val ticker = destination.ticker?.trim()?.uppercase()?.ifBlank { null }
     if (ticker == null) {
         DcfPickScreen(
-            options = companyOptions(state.offeredDives(), state.watchlist, emptyList(), state.companyNames, state.filingPeriods),
+            options = companyOptions(state.reportHistory, state.watchlist, emptyList(), state.companyNames, state.filingPeriods),
             search = tickerSearch(),
             watchlist = state.watchlist,
             companyNames = state.companyNames,
@@ -259,3 +246,19 @@ internal fun ShellContentScope.openCompare(tickers: List<String>) =
 @Composable
 private fun ShellContentScope.tickerSearch(): TickerSearch =
     remember(state.tickers, state.tickersQuery, actions) { TickerSearch(state.tickers, state.tickersQuery, actions::onSearchTickers) }
+
+/** What a note on the company page and in a Deep Dive needs to name other companies. */
+@Composable
+internal fun ShellContentScope.noteLinkTools(): NoteLinkTools {
+    val search = tickerSearch()
+    return remember(search, state.watchlist, state.companyNames, state.allNotes, actions) {
+        NoteLinkTools(
+            search = search,
+            watchlist = state.watchlist,
+            companyNames = state.companyNames,
+            allNotes = state.allNotes,
+            onOpenCompany = { ticker -> actions.onOpenNameIn(ticker, null, null) },
+            onOpenNote = { ticker, key -> actions.onOpenNameIn(ticker, null, Destination.Name.noteEntryAnchor(key)) },
+        )
+    }
+}

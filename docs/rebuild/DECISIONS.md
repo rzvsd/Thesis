@@ -338,6 +338,8 @@ words").
 
 ## D14 A removed company also leaves Research (owner, 2026-12-26)
 
+**Replaced by D20, except the chart in Compare:** Research shows every Deep Dive again, and "Clear" is gone.
+
 **Pick: a company the person removes from Companies is no longer listed in Research, and nothing of it is deleted.**
 Before, someone who removed every company to clean up still saw them there.
 
@@ -451,7 +453,13 @@ from the audit: a subscription, because D9 says one payment per Deep Dive.
     no gross margin from a part of the costs (UnitedHealth, McDonald's, Chevron) or above 100%; twelve months to March are
     not a fiscal year (JBT Marel's years were named three too high); a year that ends on 3 January is the year before.
   - When the names in the file do not settle a figure, it stays empty.
-  - The printed pages open only for callers with a real contact address (`SEC_USER_AGENT`). Never make one up.
+  - The comparison with the printed pages then found more: the debt due this year counted twice (IBM, GE HealthCare), profit
+    with the part of other owners in it (Tenet, Simon Property), Verizon's money spent on plants missing, short-term
+    investments missing (Nike), and locked-away cash counted as cash (Chevron, American Airlines). All corrected.
+  - It also led to a mistake in older years: a report repeats only the wider totals for its third year, and the newest
+    report won. So cash (Apple, Amazon) and equity (Exxon, Walmart) were too high in all but the last two years.
+  - The printed pages open only for callers with a real contact address (`SEC_USER_AGENT`). Never make one up. The
+    workflow `rebuild-accuracy`, started by hand, uses the owner's.
 
 ## D18 Boss trades and share prices, both from the SEC (owner, 2026-12-26)
 
@@ -502,3 +510,22 @@ two payments, and so is each quarter. Sales are still off (D9).
 - **An older period changes nothing around it.** It never counts as the company's newest Deep Dive: no alerts, warning
   lines, Pulse, monitor or coverage from it (`reports.is_current = false`).
 - **Compare.** A table holds years only or quarters only. One company can stand in it with several periods.
+
+## D20 Deep Dives always stay, Companies fills itself, one note for several companies (owner, 2026-12-26)
+
+**Pick: a Deep Dive can never leave Research, and it puts its company on Companies.** Razvan's words: "the deep dives cant
+never be removed bc people paid for them always will be there". This replaces D14 for Research.
+
+- **Companies** = every company with a Deep Dive plus every company the person follows. One without a Deep Dive carries
+  the label "Get a Deep Dive". Any company can be removed: its alerts stop, its Deep Dives and notes stay.
+- **A removed company does not come back by itself.** Asking for it by name in Research, or getting a new Deep Dive on it,
+  puts it back. Only reading an old Deep Dive does not. The list of removed companies is on the phone
+  (`ResearchSettings.removed`), so after a reinstall a removed company with a Deep Dive comes back once.
+- **It is the same list as before** (`/watchlist`, at most 50 companies), so what the app adds also gets alerts. When the
+  list is full, nothing is added and the Deep Dive is in Research as always.
+- **Research** shows the last five under "Your Deep Dives" and has no "Clear". All Deep Dives has a search field and
+  filters for year and for full year or quarter (`ui/screens/HistoryScreen.kt`).
+- **One note, several companies** (his pick on a card). A note names another company as `$TSLA` in its own text
+  (`model/NoteLinks.kt`): "Add a company to this note" writes it, typing it works too. The note then shows on that
+  company's page and under it in Notes; tapping a company in the note opens it. There is no second store and no server
+  change, so a link travels with the note to a new phone and into the export.

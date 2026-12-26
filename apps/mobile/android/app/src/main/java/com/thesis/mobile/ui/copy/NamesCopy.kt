@@ -68,6 +68,7 @@ object NamesCopy {
     // States.
     const val EMPTY_BOARD = "Follow a company to start your list"
     const val EMPTY_BOARD_HOW = "Type its ticker above. That is the short code your broker shows, such as AAPL for Apple. " +
+        "A company you get a Deep Dive of is added by itself. " +
         "Its latest Deep Dive, alerts and your notes are then kept here."
     const val ERROR_SUBJECT = "your companies"
     const val EMPTY_CHANGED = "Nothing changed since your last visit"
@@ -78,6 +79,9 @@ object NamesCopy {
 
     // Rows. One no-report phrase on every surface: row line 2, the compact caption, compare selection, Name's badge.
     const val NO_REPORT = "No Deep Dive yet"
+    /** The small label on a row without one; a tap gets it. */
+    const val GET_REPORT = Words.GET_DEEP_DIVE
+    fun getReportFor(company: String): String = "$GET_REPORT of $company"
     /** The state of a company that has a Deep Dive but no thesis score yet (phone test T-03, N-02). */
     const val NOT_SCORED = "Not scored yet"
 
@@ -128,8 +132,7 @@ object NamesCopy {
     const val REMOVE = "Remove from your list"
     fun removeTitle(ticker: String): String = "Remove $ticker from your list?"
     const val REMOVE_BODY =
-        "It also leaves the lists in Research. Nothing is deleted: its Deep Dives stay in ${ResearchCopy.HISTORY_TITLE}, " +
-            "and your notes in Notes. You can follow it again at any time."
+        "You will get no more alerts about it. Its Deep Dives stay in Research and your notes stay in Notes."
     const val REMOVE_CONFIRM = "Remove"
     fun removed(ticker: String): String = "Removed $ticker from your list"
     fun added(ticker: String): String = "Added $ticker to your list"
@@ -238,7 +241,7 @@ object NamesCopy {
     }
     fun filingsDeck(period: String, prior: String?): String =
         if (prior == null) "Yearly figures for $period, from the latest Deep Dive." else "Yearly figures, $period compared with $prior, from the latest Deep Dive. Tap a figure for its source."
-    const val SHOW_YEARS = "Show the last four years"
+    const val SHOW_YEARS = "Show the last 4 years"
     const val HIDE_YEARS = "Hide the years"
     const val COPY_TABLE = "Copy as table"
     const val LABEL_REVENUE = "Sales"

@@ -225,6 +225,7 @@ fun DockPanel(
     modifier: Modifier = Modifier,
     title: String? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val p = LocalThesisPalette.current
@@ -283,6 +284,9 @@ fun DockPanel(
                     verticalArrangement = verticalArrangement,
                     content = content,
                 )
+                if (footer != null) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = ThesisSpace.l, vertical = ThesisSpace.m)) { footer() }
+                }
             }
         }
     }

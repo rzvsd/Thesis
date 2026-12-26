@@ -25,12 +25,10 @@ class ResearchRenders {
     // ---- Research root (5.12)
 
     @Composable
-    private fun Root(ticker: String = "", empty: Boolean = false, cleared: Boolean = false) = F.Fixed {
+    private fun Root(ticker: String = "", empty: Boolean = false) = F.Fixed {
         ResearchScreen(
             ticker = ticker,
-            recentHistory = if (empty || cleared) emptyList() else F.history,
-            allHistory = if (empty) emptyList() else F.history,
-            onClearRecent = {},
+            history = if (empty) emptyList() else F.history,
             onTickerChange = {}, onRunReport = {}, onOpenReport = {}, onOpenPulse = {},
             padding = PaddingValues(),
             onSeeAllHistory = {},
@@ -39,7 +37,7 @@ class ResearchRenders {
             companyNames = F.companyNames,
             filingPeriods = F.filingPeriods,
             notedReportIds = F.noted,
-            continueReading = if (empty || cleared) null else F.continueReading,
+            continueReading = if (empty) null else F.continueReading,
             onOpenCompareNames = {}, onOpenScenarioStress = {}, onOpenMacroStress = {}, onOpenDcf = {}, onOpenWeeklyDigest = {},
             clock = F.clock,
         )
@@ -47,7 +45,6 @@ class ResearchRenders {
 
     @Test fun root() { renderScreen("research-root") { Root() } }
     @Test fun rootEmpty() { renderScreen("research-root-empty", glow = false) { Root(empty = true) } }
-    @Test fun rootCleared() { renderScreen("research-root-cleared", glow = false) { Root(cleared = true) } }
     @Test fun rootStored() { renderScreen("research-root-stored", glow = false) { Root(ticker = "AAPL") } }
     @Test fun rootTyping() { renderScreen("research-root-typing", glow = false) { Root(ticker = "AA") } }
     @Test fun rootFont13() { renderScreen("research-root-font13", fontScale = 1.3f, glow = false) { Root() } }

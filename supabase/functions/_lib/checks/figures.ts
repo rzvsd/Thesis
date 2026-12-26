@@ -87,6 +87,15 @@ function quarterly(companyFacts: unknown, reader: Reader, facts: Fact[]): CheckF
       reader.concept(name, REPORTS).find((f) => f.val !== 0 && f.end <= day && daysBetween(f.end, day) < 370)
         ?.val;
 
+  // The tags of a figure that mean what they say in this quarter.
+  const fitting = (field: string, day: string) =>
+    specsOf(field).flatMap((spec) =>
+      spec.concepts.map(plain).filter((tag) => {
+        const value = flows(tag).quarter(day)?.val;
+        return value !== undefined && (!spec.fits || spec.fits(value, tag, besideQuarter(day)));
+      })
+    );
+
   // The first tag that gives a profit for the days of the sales.
   const margin = (tags: string[], day: string, isCost = false): Value | null => {
     const q = salesAt(day);
@@ -105,7 +114,7 @@ function quarterly(companyFacts: unknown, reader: Reader, facts: Fact[]): CheckF
       return value === null ? null : { value, tag: q!.tag };
     },
     profit_growth: (day) => {
-      for (const tag of tagsOf("net_income")) {
+      for (const tag of fitting("net_income", day)) {
         const q = flows(tag).quarter(day);
         if (!q) continue;
         const value = growth(q, q.before);
@@ -118,16 +127,8 @@ function quarterly(companyFacts: unknown, reader: Reader, facts: Fact[]): CheckF
       // More profit than sales: one of the two is not what its name says.
       return found && found.value <= 100 ? found : null;
     },
-    operating_margin: (day) => {
-      const tags = specsOf("operating_income").flatMap((spec) =>
-        spec.concepts.filter((concept) => {
-          const value = flows(plain(concept)).quarter(day)?.val;
-          return value !== undefined && (!spec.fits || spec.fits(value, concept, besideQuarter(day)));
-        })
-      );
-      return margin(tags.map(plain), day);
-    },
-    net_margin: (day) => margin(tagsOf("net_income"), day),
+    operating_margin: (day) => margin(fitting("operating_income", day), day),
+    net_margin: (day) => margin(fitting("net_income", day), day),
     free_cash_flow: (day) => {
       const over = (specs: FieldSpec[]) => {
         for (const { concepts, fits } of specs) {
