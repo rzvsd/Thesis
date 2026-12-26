@@ -16,6 +16,7 @@ import com.thesis.mobile.ui.screens.NameAnchor
 import com.thesis.mobile.ui.screens.NameScreen
 import com.thesis.mobile.ui.screens.NameSeed
 import com.thesis.mobile.ui.screens.RestorePurchaseDialog
+import com.thesis.mobile.ui.shell.RestoreTry
 import org.junit.Test
 
 /** "Your checks" on the company page, and adding one. Run: render.sh '^checks-' */
@@ -51,6 +52,13 @@ class ChecksRenders {
     @Test fun three() { page("checks-three") }
     @Test fun threeLarge() { page("checks-three-2x", fontScale = 2f, heightDp = 1_300) }
     @Test fun alertsOff() { page("checks-alerts-off", ChecksFixtures.three.copy(alerts = false)) }
+    @Test fun behind() { page("checks-behind", ChecksFixtures.none.copy(checks = listOf(ChecksFixtures.cashNear, ChecksFixtures.profit), behind = true)) }
+    @Test fun behindLarge() {
+        page(
+            "checks-behind-2x", ChecksFixtures.none.copy(checks = listOf(ChecksFixtures.cashNear, ChecksFixtures.profit), behind = true),
+            fontScale = 2f, heightDp = 1_300,
+        )
+    }
     @Test fun older() { page("checks-older", load = CompanyLoad.Failed) }
     @Test fun failed() { page("checks-failed", checks = null, load = CompanyLoad.Failed) }
 
@@ -61,6 +69,9 @@ class ChecksRenders {
         page("checks-add-2-limit-2x", ChecksFixtures.none, panel = ChecksSeed(metric = CheckMetric.OperatingMargin), fontScale = 2f)
     }
     @Test fun limitMoney() { page("checks-add-2-money", ChecksFixtures.none, panel = ChecksSeed(metric = CheckMetric.FreeCashFlow)) }
+    @Test fun limitUnclear() {
+        page("checks-add-2-unclear", ChecksFixtures.none, panel = ChecksSeed(metric = CheckMetric.FreeCashFlow, typed = "1.500"))
+    }
     @Test fun saveFailed() {
         page(
             "checks-add-3-failed", ChecksFixtures.none,
@@ -69,10 +80,10 @@ class ChecksRenders {
     }
     @Test fun change() { page("checks-change", panel = ChecksSeed(change = ChecksFixtures.cashLine)) }
 
-    @Test fun restore() { renderScreen("checks-restore") { RestorePurchaseDialog({ _, _ -> }, {}) } }
+    @Test fun restore() { renderScreen("checks-restore") { RestorePurchaseDialog(null, {}, {}) } }
     @Test fun restoreLarge() {
         renderScreen("checks-restore-failed-2x", fontScale = 2f) {
-            RestorePurchaseDialog({ _, _ -> }, {}, "GPA.1234-5678-9012-34567", DeepDiveOfferCopy.restoreFailed(404, "purchase_not_found"))
+            RestorePurchaseDialog(RestoreTry(DeepDiveOfferCopy.restoreFailed(404, "purchase_not_found")), {}, {}, "GPA.1234-5678-9012-34567")
         }
     }
 }

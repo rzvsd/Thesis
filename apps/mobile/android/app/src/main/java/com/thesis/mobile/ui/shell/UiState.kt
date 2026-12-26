@@ -39,6 +39,7 @@ import com.thesis.mobile.ui.shell.AppearancePrefs
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.SetupState
+import com.thesis.mobile.ui.shell.RestoreTry
 import com.thesis.mobile.ui.shell.WouldPayAsk
 import com.thesis.mobile.ui.today.TodayMemory
 
@@ -84,6 +85,8 @@ data class UiState(
     val deepDiveOffer: DeepDiveOffer? = null,
     /** What that offer says about the company; kept by ticker, null until the server has answered. */
     val deepDiveOfferPreview: OfferPreview? = null,
+    /** The last try to get an earlier purchase back; null once it is found. Kept here, so a rotation loses nothing. */
+    val deepDiveRestore: RestoreTry? = null,
     /** The question about paying may still be asked on this phone: it never was, and no Deep Dive was ever for sale here. */
     val mayAskWouldPay: Boolean = false,
     /** That question, under the page it was asked on. */

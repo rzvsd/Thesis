@@ -50,6 +50,7 @@ import com.thesis.mobile.model.ReportViewMapper
 import com.thesis.mobile.model.WarRoomViewMapper
 import com.thesis.mobile.ui.copy.ProductCopy
 import com.thesis.mobile.ui.shell.OfferPreview
+import com.thesis.mobile.ui.shell.restoredReportId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -286,11 +287,19 @@ class ProductApiClient {
             json.optJSONObject("data")?.optString("status") == "paid"
         }
 
-    /** Moves the purchase of Google's order [order] to this phone's ID. */
-    suspend fun restoreDeepDivePurchase(baseUrl: String, accessToken: String, ticker: String, order: String) {
+    /** Moves the purchase of Google's order [order] to this phone's ID: the id of its report when that was made already. */
+    suspend fun restoreDeepDivePurchase(baseUrl: String, accessToken: String, ticker: String, order: String): String? =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("ticker", ticker).put("order_number", order)
-            requestJson(baseUrl, "POST", "/v1/purchases/deep-dive/restore", accessToken = accessToken, body = body)
+            restoredReportId(
+                requestJson(baseUrl, "POST", "/v1/purchases/deep-dive/restore", accessToken = accessToken, body = body)
+            )
+        }
+
+    /** The server's answer to `GET /v1/purchases/deep-dive/:ticker`, only to learn whether Deep Dives are for sale. */
+    suspend fun askDeepDiveSales(baseUrl: String, accessToken: String, ticker: String) {
+        withContext(Dispatchers.IO) {
+            requestJson(baseUrl, "GET", "/v1/purchases/deep-dive/${urlEncode(ticker)}", accessToken = accessToken)
         }
     }
 

@@ -12,6 +12,7 @@ class RestoreCopyTest {
             DeepDiveOfferCopy.restoreFailed(null, null),
             DeepDiveOfferCopy.restoreFailed(404, "purchase_not_found"),
             DeepDiveOfferCopy.restoreFailed(409, "purchase_moved_too_often"),
+            DeepDiveOfferCopy.restoreFailed(409, "deep_dive_running"),
             DeepDiveOfferCopy.restoreFailed(422, "validation_failed"),
             DeepDiveOfferCopy.restoreFailed(429, "too_many_requests"),
             DeepDiveOfferCopy.restoreFailed(503, "sales_closed"),

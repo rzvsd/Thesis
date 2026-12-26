@@ -77,6 +77,7 @@ internal fun CompanyChecks(
                     holds = checks.checks.count { it.status == CheckStatus.Holds },
                     broken = checks.checks.count { it.status == CheckStatus.Broken },
                     total = checks.checks.size,
+                    newlyBroken = checks.checks.any { it.isNewlyBroken },
                 ),
             )
             Spacer(Modifier.height(ThesisSpace.l))
@@ -84,6 +85,10 @@ internal fun CompanyChecks(
                 checks.checks.forEach { check -> row { CheckRow(check, checks.currency, onChange = { onChange(check) }) } }
             }
             Spacer(Modifier.height(ThesisSpace.m))
+            if (checks.behind) {
+                Text(ChecksCopy.BEHIND, style = ThesisType.caption, color = p.ink2)
+                Spacer(Modifier.height(ThesisSpace.m))
+            }
             if (load == CompanyLoad.Failed) {
                 Text(ChecksCopy.OLDER, style = ThesisType.caption, color = p.ink2)
                 TextAction(CompanyCopy.TRY_AGAIN, onRetry)
@@ -107,8 +112,8 @@ private fun CheckRow(check: CompanyCheckView, currency: String, onChange: () -> 
     val p = LocalThesisPalette.current
     val touch = remember { MutableInteractionSource() }
     val line = ChecksCopy.line(check.metric, check.direction, check.limit, currency)
-    val status = ChecksCopy.status(check.status)
-    val reading = check.reading?.let { readingText(check.metric, it, currency) } ?: ChecksCopy.missing(check.metric)
+    val status = ChecksCopy.status(check.status, check.isNewlyBroken)
+    val reading = check.reading?.let { rowReading(check, it, currency) } ?: ChecksCopy.missing(check.metric)
     Column(
         Modifier
             .fillMaxWidth()
@@ -135,10 +140,19 @@ private fun checkTone(status: CheckStatus): Tone = when (status) {
     CheckStatus.NotReported -> Tone.Unknown
 }
 
-/** "49.8% in the quarter to 30 Sep 2026". The year always shows: a check is read again a long time later. */
-internal fun readingText(metric: CheckMetric, reading: CheckReading, currency: String): String =
+/** "49.8% in the quarter to 30 Sep 2026, 46.3% the quarter before". */
+private fun rowReading(check: CompanyCheckView, reading: CheckReading, currency: String): String = listOfNotNull(
+    readingText(check.metric, reading, currency, check.limit),
+    check.previous?.let { ChecksCopy.before(ChecksCopy.value(check.metric, it.value, currency, check.limit), it.basis) },
+).joinToString(", ")
+
+/**
+ * "49.8% in the quarter to 30 Sep 2026". The year always shows: a check is read again a long time later. [limit]: the
+ * line it stands next to.
+ */
+internal fun readingText(metric: CheckMetric, reading: CheckReading, currency: String, limit: Double? = null): String =
     ChecksCopy.reading(
-        value = ChecksCopy.value(metric, reading.value, currency),
+        value = ChecksCopy.value(metric, reading.value, currency, limit),
         basis = reading.basis,
         end = parseDay(reading.periodEnd)?.let { Fmt.dateWithYear(it) },
     )

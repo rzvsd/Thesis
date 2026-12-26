@@ -2,9 +2,11 @@ package com.thesis.mobile.ui.shell
 
 import com.thesis.mobile.model.ReportViewMapper
 import com.thesis.mobile.offline.OfflineJsonCodec
+import com.thesis.mobile.ui.navigation.Destination
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,6 +48,43 @@ class WouldPayTest {
         // The copy on the phone still knows.
         assertFalse(WouldPay.fits(OfflineJsonCodec.decodeDeepDiveReport(OfflineJsonCodec.encodeDeepDiveReport(fixture))!!))
         assertFalse("with a fact pack too", WouldPay.fits(report("4b1f", ""","test_data":true,"fact_pack":{"latest_filing":{"form":"10-K","period_label":"2026-FY"}}""")))
+    }
+
+    @Test
+    fun `turning the phone in the middle of a report asks nothing`() {
+        val nav = AppNavigator()
+        val report = nav.push(Destination.Report("4b1f", "MSFT"))
+        assertNull("the page went, the report is still open", WouldPay.entryToAsk(nav, report.entryId, "4b1f", left = true))
+        assertEquals(report.entryId, WouldPay.entryToAsk(nav, report.entryId, "4b1f", left = false))
+        // Something was opened over it.
+        nav.push(Destination.Name("MSFT"))
+        assertNull(WouldPay.entryToAsk(nav, report.entryId, "4b1f", left = true))
+    }
+
+    @Test
+    fun `after a report was left it stands under the page behind it, never under another report`() {
+        val nav = AppNavigator()
+        val report = nav.push(Destination.Report("4b1f", "MSFT"))
+        nav.pop()
+        assertEquals(nav.tabTop.entryId, WouldPay.entryToAsk(nav, report.entryId, "4b1f", left = true))
+        nav.openModal(Destination.You)
+        assertNull(WouldPay.entryToAsk(nav, report.entryId, "4b1f", left = true))
+        nav.closeModals()
+        nav.push(Destination.DeepDiveRunning("KO"))
+        assertNull(WouldPay.entryToAsk(nav, report.entryId, "4b1f", left = true))
+    }
+
+    @Test
+    fun `only a server that says sales are closed lets the question come`() {
+        assertEquals(false, WouldPay.salesOpen(503, "sales_closed"))
+        assertEquals(true, WouldPay.salesOpen(200, null))
+        assertEquals(true, WouldPay.salesOpen(404, "no_numbers"))
+        assertEquals(true, WouldPay.salesOpen(503, "sec_unavailable"))
+        // Not known: not asked, and the one chance stays.
+        assertNull(WouldPay.salesOpen(null, null))
+        assertNull(WouldPay.salesOpen(503, null))
+        assertNull(WouldPay.salesOpen(429, "rate_limited"))
+        assertNull(WouldPay.salesOpen(404, null))
     }
 
     @Test

@@ -93,6 +93,7 @@ object DeepDiveOfferCopy {
         code == "validation_failed" -> "That is not a Google order number. It looks like GPA.1234-5678-9012-34567."
         code == "purchase_moved_too_often" -> "This order was moved to another phone too often, so it can’t be moved again. " +
             "Write to us with Report a problem in ${Words.SETTINGS}."
+        code == "deep_dive_running" -> "Your own Deep Dive on this company is still being made. Try again when it is ready."
         code == "sales_closed" -> "Orders can’t be looked up right now. Try again later."
         else -> AppMessages.UNEXPECTED
     }

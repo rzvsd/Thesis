@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui.copy
 
 import com.thesis.mobile.model.CheckBasis
+import com.thesis.mobile.model.CheckChange
 import com.thesis.mobile.model.CheckDirection
 import com.thesis.mobile.model.CheckMetric
 import com.thesis.mobile.model.CheckStatus
@@ -17,38 +18,51 @@ object ChecksCopy {
     const val ADD = "Add a check"
     fun full(max: Int): String = "You can have $max checks on a company. Change or remove one to set another."
 
-    /** "2 of your 3 checks hold", the words of the alert too. */
-    fun headline(holds: Int, broken: Int, total: Int): String = when {
+    /** "2 of your 3 checks hold", the words of the alert too. [newlyBroken]: a single check that held before these results. */
+    fun headline(holds: Int, broken: Int, total: Int, newlyBroken: Boolean = true): String = when {
         holds + broken == 0 -> if (total == 1) "Your check has no number yet" else "Your checks have no numbers yet"
-        total == 1 -> if (holds == 1) "Your check holds" else "Your check no longer holds"
+        total == 1 -> if (holds == 1) "Your check holds" else "Your check ${brokenWord(newlyBroken).lowercase()}"
         holds == total -> "All $total of your checks hold"
+        holds == 0 && broken < total -> "$broken of your $total checks ${if (broken == 1) "does" else "do"} not hold, " +
+            (total - broken).let { if (it == 1) "1 has" else "$it have" } + " no number yet"
         holds == 0 -> "None of your $total checks holds"
         holds == 1 -> "1 of your $total checks holds"
         else -> "$holds of your $total checks hold"
     }
 
-    fun status(status: CheckStatus): String = when (status) {
+    /** [newlyBroken]: it held one period earlier. */
+    fun status(status: CheckStatus, newlyBroken: Boolean): String = when (status) {
         CheckStatus.Holds -> "Holds"
-        CheckStatus.Broken -> "No longer holds"
+        CheckStatus.Broken -> brokenWord(newlyBroken)
         CheckStatus.NotReported -> Words.NOT_REPORTED
     }
+
+    private fun brokenWord(newly: Boolean): String = if (newly) "No longer holds" else "Does not hold"
 
     fun metric(metric: CheckMetric): String = when (metric) {
         CheckMetric.SalesGrowth -> "Sales growth"
         CheckMetric.ProfitGrowth -> "Profit growth"
         CheckMetric.GrossMargin -> "Gross margin"
         CheckMetric.OperatingMargin -> "Operating margin"
-        CheckMetric.NetMargin -> "Net margin"
+        CheckMetric.NetMargin -> "Profit margin"
         CheckMetric.FreeCashFlow -> "Free cash flow"
     }
 
-    fun explain(metric: CheckMetric): String = when (metric) {
-        CheckMetric.SalesGrowth -> "How much more it sold in the quarter than a year earlier."
-        CheckMetric.ProfitGrowth -> "How much more profit it made in the quarter than a year earlier."
+    /** [basis]: the time its newest number covers; null when there is none. */
+    fun explain(metric: CheckMetric, basis: CheckBasis?): String = when (metric) {
+        CheckMetric.SalesGrowth -> "How much more it sold ${comparedWith(basis)}."
+        CheckMetric.ProfitGrowth -> "How much more profit it made ${comparedWith(basis)}."
         CheckMetric.GrossMargin -> "The part of sales left after the cost of making what it sells."
         CheckMetric.OperatingMargin -> "The part of sales left after the costs of running the business."
         CheckMetric.NetMargin -> "The part of sales left as profit, after every cost and tax."
         CheckMetric.FreeCashFlow -> "The cash it brought in over a year, less what it spent on buildings and equipment."
+    }
+
+    private fun comparedWith(basis: CheckBasis?): String = when (basis) {
+        CheckBasis.Quarter -> "in the quarter than a year earlier"
+        CheckBasis.TwelveMonths -> "in the 12 months than a year earlier"
+        CheckBasis.Year -> "in the year than the year before"
+        null -> "than a year earlier"
     }
 
     /** Why there is no number, so a metric cannot be chosen or a check cannot be judged. */
@@ -64,9 +78,16 @@ object ChecksCopy {
 
     fun direction(direction: CheckDirection): String = if (direction == CheckDirection.Above) "Above" else "Below"
 
-    /** The newest number: "49.8%", "$67.0 billion". */
-    fun value(metric: CheckMetric, value: Double, currency: String): String =
-        if (metric.isMoney) TodayCardCopy.spokenMoney(Fmt.money(value * MILLION, currency)) else Fmt.pct(value, 1)
+    /**
+     * The newest number: "49.8%", "$67.0 billion". Money that would read the same as the line [limit] without being it
+     * shows every digit: "$66.987 billion" for a line of $67 billion.
+     */
+    fun value(metric: CheckMetric, value: Double, currency: String, limit: Double? = null): String {
+        if (!metric.isMoney) return Fmt.pct(value, 1)
+        val short = Fmt.money(value * MILLION, currency)
+        if (limit != null && limit != value && short == Fmt.money(limit * MILLION, currency)) return limit(metric, value, currency)
+        return TodayCardCopy.spokenMoney(short)
+    }
 
     /** A limit exactly as it was typed, without empty decimals: "40%", "12.5%", "$60.25 billion". */
     fun limit(metric: CheckMetric, limit: Double, currency: String): String {
@@ -74,11 +95,15 @@ object ChecksCopy {
         val size = abs(limit)
         if (!metric.isMoney) return "$minus${plain(size)}%"
         val prefix = minus + Fmt.currencyPrefix(currency)
-        return if (size >= THOUSAND) "$prefix${plain(size / THOUSAND)} billion" else "$prefix${plain(size)} million"
+        return when {
+            size >= MILLION -> "$prefix${plain(size / MILLION, 6)} trillion"
+            size >= THOUSAND -> "$prefix${plain(size / THOUSAND)} billion"
+            else -> "$prefix${plain(size)} million"
+        }
     }
 
-    private fun plain(v: Double): String =
-        BigDecimal.valueOf(v).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    private fun plain(v: Double, decimals: Int = 3): String =
+        BigDecimal.valueOf(v).setScale(decimals, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
     /** "49.8% in the quarter to 30 Sep 2026". */
     fun reading(value: String, basis: CheckBasis?, end: String?): String = when {
@@ -87,6 +112,14 @@ object ChecksCopy {
         basis == CheckBasis.TwelveMonths -> "$value in the 12 months to $end"
         basis == CheckBasis.Year -> "$value in the year to $end"
         else -> "$value, $end"
+    }
+
+    /** "46.3% the quarter before", after the newest number. */
+    fun before(value: String, basis: CheckBasis?): String = when (basis) {
+        CheckBasis.Quarter -> "$value the quarter before"
+        CheckBasis.TwelveMonths -> "$value a quarter earlier"
+        CheckBasis.Year -> "$value the year before"
+        null -> "$value before"
     }
 
     // ---- Adding and changing
@@ -100,6 +133,8 @@ object ChecksCopy {
     const val MINUS_ON = "Make it a minus number"
     const val MINUS_OFF = "Make it a plus number"
     const val NOT_A_NUMBER = "Write a number, such as 40 or 12.5."
+    /** For "1.500": what was typed can mean both. */
+    fun unclear(whole: String, decimal: String): String = "Write $whole or $decimal."
     fun outOfRange(max: String): String = "Write a number of at most $max."
     fun duplicate(metric: CheckMetric, direction: CheckDirection): String =
         "You already have a check on ${metric(metric).lowercase()} ${direction(direction).lowercase()} a line. Change that one instead."
@@ -108,6 +143,9 @@ object ChecksCopy {
     const val SAVED = "Check saved"
     const val REMOVE = "Remove this check"
     const val REMOVED = "Check removed"
+    /** Said when the page is gone by the time a save fails. */
+    fun notSaved(ticker: String, change: CheckChange): String =
+        "Your check on $ticker was not ${if (change is CheckChange.Remove) "removed" else "saved"}."
     const val OTHER_METRIC = "Choose another number"
     const val CHANGE = "Change this check"
 
@@ -115,6 +153,7 @@ object ChecksCopy {
     const val ALERTS_OFF = "The alert for this is switched off, so Thesis will not tell you. Switch on " +
         "“${AccountCopy.FAMILY_NEW_REPORT}” in ${Words.SETTINGS}."
     const val NOT_LOADED = "Your checks did not load. Check your connection, then try again."
+    const val BEHIND = "A newer report is out. Its numbers are not in the SEC’s number files yet."
     const val OLDER = "These could not be refreshed just now, so a newer result may be missing."
 
     private const val MILLION = 1e6

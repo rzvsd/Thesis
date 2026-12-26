@@ -57,8 +57,8 @@ not check this text: it checks the numbers you set under “Your checks”."
 
 Thesis checks only the checks a person sets, never the free text. The score judges the story of the Deep Dive.
 
-A check is one number and a line, such as "operating margin above 40%". It "holds", "no longer holds" or is "not
-reported". A warning line comes from the Deep Dive; a check comes from the person.
+A check is one number and a line, such as "operating margin above 40%". It "holds", "no longer holds" (it did one
+period earlier), "does not hold" (it did not then either, or nothing is known of then) or is "not reported". A warning line comes from the Deep Dive; a check comes from the person.
 
 ## What does not change
 

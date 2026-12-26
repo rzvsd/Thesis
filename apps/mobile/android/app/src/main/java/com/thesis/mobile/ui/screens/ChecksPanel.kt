@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import com.thesis.mobile.model.CheckBasis
+import com.thesis.mobile.model.CheckChange
 import com.thesis.mobile.model.CheckDirection
 import com.thesis.mobile.model.CheckDraft
 import com.thesis.mobile.model.CheckMetric
@@ -63,6 +65,7 @@ internal class ChecksPanelState(
     direction: MutableState<CheckDirection>,
     typed: MutableState<String?>,
     error: MutableState<String?>,
+    sent: MutableState<Double?>,
 ) {
     var open by open
         private set
@@ -75,6 +78,8 @@ internal class ChecksPanelState(
     /** The limit as typed; null while it still follows the suggestion. */
     var typed by typed
     var error by error
+    /** The limit of a line on its way to the server, so a panel made new by a rotation knows it when it arrives. */
+    var sent by sent
 
     fun add() {
         id = null
@@ -95,6 +100,7 @@ internal class ChecksPanelState(
         this.direction = direction
         typed = null
         error = null
+        sent = null
     }
 }
 
@@ -106,7 +112,8 @@ internal fun rememberChecksPanelState(seed: ChecksSeed? = null): ChecksPanelStat
     val direction = rememberSaveable { mutableStateOf(seed?.change?.direction ?: CheckDirection.Above) }
     val typed = rememberSaveable { mutableStateOf(seed?.typed) }
     val error = rememberSaveable { mutableStateOf(seed?.error) }
-    return remember { ChecksPanelState(open, id, metric, direction, typed, error) }
+    val sent = rememberSaveable { mutableStateOf<Double?>(null) }
+    return remember { ChecksPanelState(open, id, metric, direction, typed, error, sent) }
 }
 
 /**
@@ -117,24 +124,34 @@ internal fun rememberChecksPanelState(seed: ChecksSeed? = null): ChecksPanelStat
 internal fun ChecksPanel(
     state: ChecksPanelState,
     checks: CompanyChecksView,
-    onSave: suspend (List<CheckDraft>) -> String?,
+    onSave: suspend (CheckChange) -> String?,
     onSaved: (String) -> Unit,
 ) {
     var detent by rememberSaveable { mutableStateOf(DockDetent.Full) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val changing = state.id?.let { id -> checks.checks.firstOrNull { it.id == id } }
+    // Saved while the phone was rotated: the call that would have closed the panel went with the old page.
+    val arrived = !saving && checks.checks.any { it.metric == state.metric && it.direction == state.direction && it.limit == state.sent }
+    LaunchedEffect(state.open, arrived) {
+        if (state.open && arrived) {
+            state.close()
+            onSaved(ChecksCopy.SAVED)
+        }
+    }
     LaunchedEffect(state.open, changing) {
         // The check being changed is gone (removed on another phone): nothing is left to change.
         if (state.open && state.id != null && changing == null && !saving) state.close()
         if (state.open) detent = DockDetent.Full
     }
-    val send: (List<CheckDraft>, String) -> Unit = { list, done ->
+    val send: (CheckChange, String) -> Unit = { change, done ->
         if (!saving) {
             saving = true
             state.error = null
+            state.sent = (change as? CheckChange.Put)?.draft?.limit
             scope.launch {
-                val failure = try { onSave(list) } finally { saving = false }
+                val failure = try { onSave(change) } finally { saving = false }
+                state.sent = null
                 state.error = failure
                 if (failure == null) {
                     state.close()
@@ -174,11 +191,11 @@ private fun MetricList(checks: CompanyChecksView, onPick: (CheckMetric, CheckDir
                     DataRow(
                         label = ChecksCopy.metric(metric),
                         value = ChecksCopy.value(metric, reading.value, checks.currency),
-                        sub = ChecksCopy.explain(metric),
+                        sub = ChecksCopy.explain(metric, reading.basis),
                         onClick = { onPick(metric, free) },
                     )
                 } else {
-                    ClosedMetric(metric, if (reading == null) "${Words.NOT_REPORTED}. ${ChecksCopy.missing(metric)}" else ChecksCopy.TAKEN)
+                    ClosedMetric(metric, reading?.basis, if (reading == null) "${Words.NOT_REPORTED}. ${ChecksCopy.missing(metric)}" else ChecksCopy.TAKEN)
                 }
             }
         }
@@ -187,14 +204,14 @@ private fun MetricList(checks: CompanyChecksView, onPick: (CheckMetric, CheckDir
 
 /** A number that cannot be chosen. The reason takes the full width, so it stays readable in large text. */
 @Composable
-private fun ClosedMetric(metric: CheckMetric, reason: String) {
+private fun ClosedMetric(metric: CheckMetric, basis: CheckBasis?, reason: String) {
     val p = LocalThesisPalette.current
     Column(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
             .padding(horizontal = ThesisSpace.l, vertical = ThesisSpace.rowPaddingV),
     ) {
         Text(ChecksCopy.metric(metric), style = ThesisType.body, color = p.ink2)
-        Text(ChecksCopy.explain(metric), style = ThesisType.bodySmall, color = p.ink2)
+        Text(ChecksCopy.explain(metric, basis), style = ThesisType.bodySmall, color = p.ink2)
         Text(reason, style = ThesisType.bodySmall, color = p.ink)
     }
 }
@@ -206,32 +223,42 @@ private fun ColumnScope.LimitForm(
     metric: CheckMetric,
     changing: CompanyCheckView?,
     saving: Boolean,
-    send: (List<CheckDraft>, String) -> Unit,
+    send: (CheckChange, String) -> Unit,
 ) {
     val p = LocalThesisPalette.current
     val currency = checks.currency
     val now = checks.readings[metric]
-    val unit = CheckLimits.unit(metric, now?.value, changing?.limit)
+    // Kept while the panel is open: a typed 60 must not turn from millions into billions when a new number arrives.
+    val unit = rememberSaveable(metric, changing?.id) { CheckLimits.unit(metric, now?.value, changing?.limit) }
     // The line follows above or below until the person types one.
     val stored = changing?.limit?.takeIf { state.direction == changing.direction }
-    val typed = state.typed ?: CheckLimits.show(stored ?: now?.let { CheckLimits.suggest(it.value, state.direction, metric) }, unit)
-    val limit = CheckLimits.read(typed, metric, unit)
+    val start = stored ?: now?.let { CheckLimits.suggest(it.value, state.direction, metric) }
+    val shown = CheckLimits.show(start, unit)
+    val typed = state.typed ?: shown
+    val untouched = start != null && CheckLimits.isUntouched(typed, shown)
+    val limit = when {
+        !untouched -> CheckLimits.read(typed, metric, unit)
+        CheckLimits.isMinus(typed) == CheckLimits.isMinus(shown) -> start
+        else -> start?.unaryMinus()
+    }
+    val unclear = if (untouched) null else CheckLimits.unclear(typed, metric)
     val problem = when {
         checks.has(metric, state.direction, except = changing?.id) -> ChecksCopy.duplicate(metric, state.direction)
         typed.isBlank() -> null
+        unclear != null -> ChecksCopy.unclear(unclear.first, unclear.second)
         limit == null -> ChecksCopy.NOT_A_NUMBER
         !CheckLimits.inRange(limit, metric) -> ChecksCopy.outOfRange(ChecksCopy.limit(metric, CheckLimits.max(metric), currency))
         else -> null
     }
     val save = {
         if (limit != null && problem == null) {
-            send(checks.with(CheckDraft(changing?.id, metric.key, state.direction.key, limit)), ChecksCopy.SAVED)
+            send(CheckChange.Put(CheckDraft(changing?.id, metric.key, state.direction.key, limit)), ChecksCopy.SAVED)
         }
     }
 
-    Text(ChecksCopy.explain(metric), style = ThesisType.bodySmall, color = p.ink2)
+    Text(ChecksCopy.explain(metric, now?.basis), style = ThesisType.bodySmall, color = p.ink2)
     Text(
-        now?.let { ChecksCopy.now(readingText(metric, it, currency)) } ?: ChecksCopy.missing(metric),
+        now?.let { ChecksCopy.now(readingText(metric, it, currency, limit)) } ?: ChecksCopy.missing(metric),
         style = ThesisType.body,
         color = p.ink,
     )
@@ -271,7 +298,7 @@ private fun ColumnScope.LimitForm(
     if (changing == null) {
         TextAction(ChecksCopy.OTHER_METRIC, { state.pick(null) }, enabled = !saving)
     } else {
-        TextAction(ChecksCopy.REMOVE, { send(checks.without(changing.id), ChecksCopy.REMOVED) }, enabled = !saving)
+        TextAction(ChecksCopy.REMOVE, { send(CheckChange.Remove(changing.id), ChecksCopy.REMOVED) }, enabled = !saving)
     }
 }
 

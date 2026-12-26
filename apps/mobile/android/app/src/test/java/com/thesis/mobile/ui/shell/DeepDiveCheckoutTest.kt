@@ -3,6 +3,7 @@ package com.thesis.mobile.ui.shell
 import com.thesis.mobile.network.ProductApiException
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +24,15 @@ class DeepDiveCheckoutTest {
 
     private fun purchase(token: String = "t1", ticker: String? = "MSFT", user: String? = ME, paid: Boolean = true) =
         PlayPurchase(token, user, ticker, paid)
+
+    @Test
+    fun aFoundPurchaseNamesItsReportOnlyWhenThatExists() {
+        fun of(data: String) = restoredReportId(JSONObject("""{"data":{"ticker":"MSFT","status":"paid"$data}}"""))
+        assertEquals("r-1", of(""","report_id":"r-1""""))
+        assertNull(of(""))
+        assertNull(of(""","report_id":null"""))
+        assertNull(of(""","report_id":" """"))
+    }
 
     private fun refused(code: String): () -> Boolean = { throw ProductApiException(400, "no", errorCode = code) }
 

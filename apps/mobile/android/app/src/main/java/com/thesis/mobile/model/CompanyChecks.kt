@@ -17,7 +17,12 @@ enum class CheckMetric(val key: String, val isMoney: Boolean = false) {
     }
 }
 
-enum class CheckDirection(val key: String) { Above("above"), Below("below") }
+enum class CheckDirection(val key: String) {
+    Above("above"), Below("below");
+
+    /** The server's rule: exactly on the line still holds. */
+    fun holds(value: Double, limit: Double): Boolean = if (this == Above) value >= limit else value <= limit
+}
 
 enum class CheckStatus { Holds, Broken, NotReported }
 
@@ -36,10 +41,23 @@ data class CompanyCheckView(
     val status: CheckStatus,
     /** Null when the company did not report it. */
     val reading: CheckReading?,
-)
+    /** The same number one period earlier; null when there is none to compare with. */
+    val previous: CheckReading? = null,
+) {
+    /** Broken by the newest results: it still held one period earlier. */
+    val isNewlyBroken: Boolean
+        get() = status == CheckStatus.Broken && previous != null && direction.holds(previous.value, limit)
+}
 
 /** A line to save: [id] is null for a new one. [metric] is the server's key. */
 data class CheckDraft(val id: String?, val metric: String, val direction: String, val limit: Double)
+
+/** What a person did to one line. */
+sealed interface CheckChange {
+    /** A new line, or another one in the place of the check with its id. */
+    data class Put(val draft: CheckDraft) : CheckChange
+    data class Remove(val id: String) : CheckChange
+}
 
 /** A person's own checks on a company, and what they can choose from (`GET /v1/companies/:ticker/checks`). */
 data class CompanyChecksView(
@@ -53,13 +71,28 @@ data class CompanyChecksView(
     val alerts: Boolean,
     /** Checks this version of the app cannot show. A save replaces the whole list, so they are sent back as they were. */
     val unknown: List<CheckDraft> = emptyList(),
+    /** The SEC has a newer report than its number files, and so than these numbers. */
+    val behind: Boolean = false,
 ) {
     val isFull: Boolean get() = checks.size + unknown.size >= maxChecks
 
-    /** The whole list with [draft] added, or put in place of the check with its id. */
+    /** The whole list after [change], to save. */
+    fun after(change: CheckChange): List<CheckDraft> = when (change) {
+        is CheckChange.Put -> with(change.draft)
+        is CheckChange.Remove -> without(change.id)
+    }
+
+    /**
+     * The whole list with [draft] added, or put in place of the check with its id. A new line on a number and direction
+     * that is there already (the same save sent twice) takes that one's place: the server refuses two of them. One whose
+     * check is gone meanwhile becomes a new line.
+     */
     fun with(draft: CheckDraft): List<CheckDraft> {
-        val mine = checks.map { if (it.id == draft.id) draft else it.toDraft() }
-        return (if (draft.id == null) mine + draft else mine) + unknown
+        val place = checks.firstOrNull { it.id == draft.id }
+            ?: checks.firstOrNull { it.metric.key == draft.metric && it.direction.key == draft.direction }
+        val line = draft.copy(id = place?.id)
+        val mine = checks.map { if (it === place) line else it.toDraft() }
+        return (if (place == null) mine + line else mine) + unknown
     }
 
     fun without(id: String): List<CheckDraft> = checks.filterNot { it.id == id }.map { it.toDraft() } + unknown
@@ -84,6 +117,7 @@ object CompanyChecksParser {
             currency = data.text("currency") ?: "USD",
             maxChecks = data.optInt("max_checks", 0).takeIf { it > 0 } ?: MAX_CHECKS,
             alerts = data.optBoolean("alerts", true),
+            behind = data.optBoolean("behind", false),
             unknown = rows.filter { check(it) == null }.mapNotNull(::draft),
         )
     }
@@ -114,6 +148,7 @@ object CompanyChecksParser {
                 else -> CheckStatus.NotReported
             },
             reading = reading,
+            previous = o.number("previous_value")?.let { CheckReading(it, o.text("previous_period_end"), reading?.basis) },
         )
     }
 

@@ -201,7 +201,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
                     padding = padding,
                     onBuy = { platform.buyDeepDive(offer.ticker) },
                     onCheckAgain = { actions.onRefreshDeepDiveOffer(offer.ticker) },
-                    onRestore = { order, onResult -> actions.onRestorePurchase(offer.ticker, order, onResult) }
+                    restore = state.deepDiveRestore,
+                    onRestore = { order -> actions.onRestorePurchase(offer.ticker, order) }
                 )
                 return
             }
@@ -465,8 +466,9 @@ private fun ShellContentScope.SearchEntry(padding: PaddingValues) {
 private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destination.Name, padding: PaddingValues) {
     val ticker = destination.ticker.trim().uppercase()
     val onTop = navigator.top.entryId == entry.entryId
-    LaunchedEffect(ticker, onTop) {
-        if (onTop) actions.onEnsureName(ticker)
+    // Also when the person comes back to the app: new results may have come in meanwhile.
+    LaunchedEffect(ticker, onTop, platform.isResumed) {
+        if (onTop && platform.isResumed) actions.onEnsureName(ticker)
     }
     // The journal is one shared list (the last report's ticker), so Name loads its own.
     LaunchedEffect(ticker, onTop) {
@@ -522,7 +524,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         onSaveNote = { reportId, text -> actions.onSaveNoteFor(reportId, text) },
         onLeaveNote = actions::onSaveNoteOnLeave,
         onShareNote = { text -> platform.shareText("$ticker note", text) },
-        onSaveChecks = { checks -> actions.onSaveChecks(ticker, checks) },
+        onSaveCheck = { change -> actions.onSaveCheck(ticker, change) },
         onRetryChecks = { actions.onRetryChecks(ticker) },
         onOpenWarRoom = actions::onOpenWarRoom,
         onSeeAlerts = { actions.onOpenInboxFor(ticker) },
@@ -687,10 +689,10 @@ private fun ShellContentScope.rememberReading(entryId: String, report: DeepDiveR
             delay(READING_TICK_S * 1_000L)
             reading.onTick(READING_TICK_S)
         }
-        if (inFront) actions.onReportRead(entryId, report)
+        if (inFront) actions.onReportRead(entryId, report, left = false)
     }
     DisposableEffect(reading) {
-        onDispose { if (reading.wasRead) actions.onReportRead(entryId, report) }
+        onDispose { if (reading.wasRead) actions.onReportRead(entryId, report, left = true) }
     }
     return if (asks) reading::onReadTo else null
 }

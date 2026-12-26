@@ -6,6 +6,7 @@ import com.thesis.mobile.model.CheckDirection.Below
 import com.thesis.mobile.model.CheckMetric
 import com.thesis.mobile.model.CheckMetric.FreeCashFlow
 import com.thesis.mobile.model.CheckMetric.OperatingMargin
+import com.thesis.mobile.model.CheckStatus
 import com.thesis.mobile.ui.copy.ChecksCopy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,6 +75,73 @@ class CheckLimitsTest {
         assertEquals("Free cash flow above −€83 million", ChecksCopy.line(FreeCashFlow, Above, -83.0, "EUR"))
         assertEquals("$67.0 billion", ChecksCopy.value(FreeCashFlow, 67_000.0, "USD"))
         assertEquals("49.8% in the quarter to 30 Sep 2026", ChecksCopy.reading("49.8%", CheckBasis.Quarter, "30 Sep 2026"))
+    }
+
+    @Test
+    fun moneyWithThreeDigitsAfterOneMarkIsAskedBack() {
+        for (typed in listOf("1.500", "1,500", "-1.500", "−1,500", " 1.500 ")) {
+            assertNull(typed, CheckLimits.read(typed, FreeCashFlow, CheckUnit.Billions))
+        }
+        assertEquals("1500" to "1.5", CheckLimits.unclear("1.500", FreeCashFlow))
+        assertEquals("1250" to "1.25", CheckLimits.unclear("1,250", FreeCashFlow))
+        assertEquals("Write 1500 or 1.5.", ChecksCopy.unclear("1500", "1.5"))
+        // Both ways to write it are taken then, also when all three digits count.
+        for (typed in listOf("1.500", "1,234", "100.000", "-2.050")) {
+            val (whole, decimal) = CheckLimits.unclear(typed, FreeCashFlow)!!
+            for (clear in listOf(whole, decimal)) {
+                assertNull(clear, CheckLimits.unclear(clear, FreeCashFlow))
+                assertTrue(clear, CheckLimits.read(clear, FreeCashFlow, CheckUnit.Billions) != null)
+            }
+        }
+        for (clear in listOf("1.5", "1,25", "0.500", "1500", "1,234.50", "1.234.567", "1234.500")) assertNull(clear, CheckLimits.unclear(clear, FreeCashFlow))
+        // A percent has no thousands.
+        assertNull(CheckLimits.unclear("1,250", OperatingMargin))
+        assertEquals(1.25, CheckLimits.read("1,250", OperatingMargin, CheckUnit.Percent)!!, 0.0)
+        assertEquals(12.35, CheckLimits.read("12.345%", OperatingMargin, CheckUnit.Percent)!!, 0.0)
+        assertTrue(CheckLimits.isUntouched("-60.125", "60.125"))
+    }
+
+    @Test
+    fun aRoundedValueNeverReadsAsTheLineItIsNotOn() {
+        assertEquals("$66.987 billion", ChecksCopy.value(FreeCashFlow, 66_987.0, "USD", limit = 67_000.0))
+        assertEquals("$67.04 billion", ChecksCopy.value(FreeCashFlow, 67_040.0, "USD", limit = 67_020.0))
+        assertEquals("−$1.234 billion", ChecksCopy.value(FreeCashFlow, -1_234.0, "USD", limit = -1_230.0))
+        // On the line, or far enough from it: short.
+        assertEquals("$67.0 billion", ChecksCopy.value(FreeCashFlow, 67_000.0, "USD", limit = 67_000.0))
+        assertEquals("$67.0 billion", ChecksCopy.value(FreeCashFlow, 66_987.0, "USD", limit = 70_000.0))
+    }
+
+    @Test
+    fun moreThanAThousandBillionIsSaidInTrillion() {
+        assertEquals("Free cash flow above $1.5 trillion", ChecksCopy.line(FreeCashFlow, Above, 1_500_000.0, "USD"))
+        assertEquals("Free cash flow above JPY 1 trillion", ChecksCopy.line(FreeCashFlow, Above, 1_000_000.0, "JPY"))
+        assertEquals("$1.234567 trillion", ChecksCopy.limit(FreeCashFlow, 1_234_567.0, "USD"))
+        assertEquals("$999.999 billion", ChecksCopy.limit(FreeCashFlow, 999_999.0, "USD"))
+        assertTrue(CheckLimits.inRange(10_000_000_000.0, FreeCashFlow))
+        assertFalse(CheckLimits.inRange(10_000_000_001.0, FreeCashFlow))
+    }
+
+    @Test
+    fun noLongerHoldsOnlyWhenItDid() {
+        assertEquals("No longer holds", ChecksCopy.status(CheckStatus.Broken, newlyBroken = true))
+        assertEquals("Does not hold", ChecksCopy.status(CheckStatus.Broken, newlyBroken = false))
+        assertEquals("Your check does not hold", ChecksCopy.headline(holds = 0, broken = 1, total = 1, newlyBroken = false))
+        assertEquals("46.3% the quarter before", ChecksCopy.before("46.3%", CheckBasis.Quarter))
+    }
+
+    @Test
+    fun theHeadlineKeepsWhatHasNoNumberApart() {
+        assertEquals("1 of your 3 checks does not hold, 2 have no number yet", ChecksCopy.headline(holds = 0, broken = 1, total = 3))
+        assertEquals("2 of your 3 checks do not hold, 1 has no number yet", ChecksCopy.headline(holds = 0, broken = 2, total = 3))
+        assertEquals("None of your 3 checks holds", ChecksCopy.headline(holds = 0, broken = 3, total = 3))
+    }
+
+    @Test
+    fun theExplanationNamesTheTimeOfItsNumber() {
+        assertEquals("How much more it sold in the quarter than a year earlier.", ChecksCopy.explain(CheckMetric.SalesGrowth, CheckBasis.Quarter))
+        assertEquals("How much more it sold in the year than the year before.", ChecksCopy.explain(CheckMetric.SalesGrowth, CheckBasis.Year))
+        assertEquals("How much more it sold than a year earlier.", ChecksCopy.explain(CheckMetric.SalesGrowth, null))
+        assertEquals("Profit margin", ChecksCopy.metric(CheckMetric.NetMargin))
     }
 
     @Test
