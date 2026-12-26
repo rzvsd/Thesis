@@ -115,6 +115,10 @@ Deno.test({
       assertEquals([...await watch.alreadySent([key, "other"])], []);
       await watch.markSent(key, now.toISOString());
       assertEquals([...await watch.alreadySent([key, "other"])], [key]);
+      // A key that holds a month is still found three weeks after it was sent.
+      const monthKey = `test:${tag}`;
+      await watch.markSent(monthKey, new Date(now.getTime() - 21 * 24 * 3_600_000).toISOString());
+      assertEquals([...await watch.alreadySent([monthKey])], [monthKey]);
       const withAlarm = await readNumbers(sql as unknown as Sql, opts);
       assert(withAlarm.alarms24h.some((alarm) => alarm.key === key));
     } finally {

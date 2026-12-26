@@ -399,6 +399,9 @@ true.
   alarm, and the page says so.
   - An alarm never carries what a person wrote, or an ID. Example: "Thesis: a new message from a person. Open the
     numbers page to read it."
+  - A test message. The first look after an address is set sends "Thesis: alarms are on", and the first look of each
+    later month sends it again. An alarm path that is silent for months can break without anyone seeing it: a wrong
+    address, or an app that was removed. With the test, the owner sees it the same day or at the start of the month.
   - Why not the app's own push: there are no accounts, and the owner's hidden ID changes each time he clears the app.
     Why not email: the project has no email sender for general mail.
 - **When the server itself is down.** It cannot report that. So the Worker makes the timer call once an hour, all day

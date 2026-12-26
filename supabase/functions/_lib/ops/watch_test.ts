@@ -2,7 +2,15 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import { alarmUrl, postAlarm, type Problem } from "./alarm.ts";
 import { quietNumbers } from "./testing.ts";
-import { DB_WARN_BYTES, findProblems, pulseDue, runWatch, type WatchDeps, watchQuietly } from "./watch.ts";
+import {
+  DB_WARN_BYTES,
+  findProblems,
+  pgWatchDeps,
+  pulseDue,
+  runWatch,
+  type WatchDeps,
+  watchQuietly,
+} from "./watch.ts";
 
 // A Monday. Morning markets is due at 06:30 in New York, which is 11:30 UTC in winter.
 const MONDAY_NOON = new Date("2026-12-28T13:00:00.000Z");
@@ -84,6 +92,7 @@ function fakeDeps(over: Partial<WatchDeps> = {}) {
     now: () => MONDAY_NOON,
     numbers: () =>
       Promise.resolve(quietNumbers({ deepDives: { ...base.deepDives, failed24h: 4, startedToday: 15 } })),
+    testKey: () => Promise.resolve(undefined),
     alreadySent: (asked) => Promise.resolve(new Set(asked.filter((k) => marked.includes(k)))),
     markSent: (key) => {
       marked.push(key);
@@ -131,6 +140,66 @@ Deno.test("with nothing wrong the watch asks for nothing and sends nothing", asy
   assertEquals(await runWatch(deps), { problems: [], sent: [] });
   assertEquals(asked, 0);
   assertEquals(sent, []);
+});
+
+Deno.test("a new alarm address gets one test message, and one more at the start of each month", async () => {
+  // Weekend days, so that no Morning markets is due and nothing else is wrong.
+  let now = new Date("2026-12-05T12:00:00.000Z");
+  let mark = "aaaa1111";
+  const { deps, sent, marked } = fakeDeps({
+    now: () => now,
+    numbers: () => Promise.resolve(quietNumbers()),
+    testKey: (at) => Promise.resolve(`test:${mark}:${at.toISOString().slice(0, 7)}`),
+  });
+  // Nothing is wrong, and still the first look says that alarms are on. It is not listed as a problem.
+  assertEquals(await runWatch(deps), { problems: [], sent: ["test:aaaa1111:2026-12"] });
+  assertEquals(sent[0].title, "Thesis: alarms are on");
+  assertEquals(sent[0].body.includes("Nothing is wrong."), true);
+  // Not again in the same month, also not weeks later.
+  assertEquals((await runWatch(deps)).sent, []);
+  now = new Date("2026-12-27T23:50:00.000Z");
+  assertEquals((await runWatch(deps)).sent, []);
+  // Next month: once more.
+  now = new Date("2027-01-02T00:05:00.000Z");
+  assertEquals((await runWatch(deps)).sent, ["test:aaaa1111:2027-01"]);
+  assertEquals((await runWatch(deps)).sent, []);
+  // Another address: its own first message at once.
+  mark = "bbbb2222";
+  assertEquals((await runWatch(deps)).sent, ["test:bbbb2222:2027-01"]);
+  assertEquals(marked.length, 3);
+});
+
+Deno.test("the test message comes before a real problem and does not hide it", async () => {
+  const { deps, sent } = fakeDeps({ testKey: () => Promise.resolve("test:aaaa1111:2026-12") });
+  const result = await runWatch(deps);
+  assertEquals(result.problems, ["deep_dive_failed:2026-12-28", "deep_dive_cap:2026-12-28"]);
+  assertEquals(result.sent, ["test:aaaa1111:2026-12", ...result.problems]);
+  assertEquals(sent.length, 3);
+});
+
+Deno.test("the key of the test message holds a mark of the address and the month, never the address", async () => {
+  const before = Deno.env.get("ALARM_URL");
+  // The database is not needed for the key.
+  const deps = pgWatchDeps(() => {
+    throw new Error("no database here");
+  }, () => Promise.resolve(quietNumbers()));
+  const at = new Date("2026-12-28T12:00:00.000Z");
+  try {
+    Deno.env.delete("ALARM_URL");
+    assertEquals(await deps.testKey(at), undefined);
+    Deno.env.set("ALARM_URL", "http://ntfy.example/plain-is-refused");
+    assertEquals(await deps.testKey(at), undefined);
+    Deno.env.set("ALARM_URL", "https://ntfy.example/thesis-test-topic-one");
+    const one = await deps.testKey(at);
+    assertEquals(/^test:[0-9a-f]{8}:2026-12$/.test(one ?? ""), true);
+    assertEquals(one?.includes("topic"), false);
+    assertEquals(await deps.testKey(at), one);
+    Deno.env.set("ALARM_URL", "https://ntfy.example/thesis-test-topic-two");
+    assertEquals(await deps.testKey(at) === one, false);
+  } finally {
+    if (before === undefined) Deno.env.delete("ALARM_URL");
+    else Deno.env.set("ALARM_URL", before);
+  }
 });
 
 Deno.test("a watch that breaks does not break the timer", async () => {
