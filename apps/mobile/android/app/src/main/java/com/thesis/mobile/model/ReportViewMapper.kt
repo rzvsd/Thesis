@@ -27,6 +27,7 @@ object ReportViewMapper {
             issuer = mapIssuer(payload.optJSONObject("issuer"), payload),
             schemaVersion = schemaVersion,
             isLegacy = majorVersion < 2,
+            isTestData = isTestData(payload),
             thesisStatement = thesisFromSection,
             storyHeader = mapStoryHeader(payload.optJSONObject("story_header")),
             changeSummary = mapChangeSummary(payload.optJSONObject("change_summary")),
@@ -55,6 +56,12 @@ object ReportViewMapper {
         return withFactPack(legacy, factPack)
     }
 
+    /** Made in the runner's fixture mode (jobs/deep-dive), which marks the texts it fills in. */
+    private fun isTestData(payload: JSONObject): Boolean = payload.optBoolean("test_data", false) ||
+        listOf("investment_memo", "due_diligence").any {
+            payload.optJSONObject(it)?.optString("generation_mode") == "deterministic_fixture"
+        }
+
     /**
      * A report with a fact pack, read the way its page reads it (phone test D-01, T-04, D-03, D-06, D-10). The page
      * (Deep Dive 2.0, `deep_dive_v2/adapter.ts`) draws only the fact pack and never reads the legacy blocks; in
@@ -71,6 +78,7 @@ object ReportViewMapper {
             issuer = report.issuer,
             schemaVersion = report.schemaVersion,
             isLegacy = report.isLegacy,
+            isTestData = report.isTestData,
             financialAnalysis = FinancialAnalysisView(annualHistory = factPack.annual),
             signalValue = null,
             confidenceLabel = null,

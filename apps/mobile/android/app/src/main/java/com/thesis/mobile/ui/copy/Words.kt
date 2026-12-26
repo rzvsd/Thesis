@@ -32,12 +32,13 @@ object Words {
     const val OPEN_DEEP_DIVE = "Open the Deep Dive"
 
     // ---- What a thesis is
-    /** The welcome pages. The score judges the story of the Deep Dive, not what a person wrote. */
+    /** The welcome pages. Thesis checks the lines a person sets, never the text they write. */
     const val THESIS_EXPLAINED =
-        "A thesis is the reason to own a company. Thesis checks if the company’s own numbers still support it."
+        "A thesis is the reason to own a company. You set the numbers it depends on, and Thesis checks them against new results."
     /** The box on the company page where a person writes their own. */
     const val THESIS_WRITE =
-        "Your thesis is your reason to own a company. Write it here in your own words, and read it again when the numbers change."
+        "Your thesis is your reason to own a company. Write it here in your own words. Thesis does not check this text: " +
+            "it checks the numbers you set under “Your checks”."
     const val WHY_THIS_COMPANY = "Why this company?"
 
     /** Which way the thesis score is good, in the words that stand under it. */

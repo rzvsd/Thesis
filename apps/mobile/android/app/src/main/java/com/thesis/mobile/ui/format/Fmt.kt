@@ -116,6 +116,9 @@ class Fmt(
         const val NA = Words.DOES_NOT_APPLY
         const val NOT_COMPUTED = Words.NOT_YET
 
+        /** "30 Sep 2026": a date that must still be right when it is read a year later. */
+        fun dateWithYear(date: LocalDate): String = date.format(DateYear)
+
         /** Beyond this many days, [relative] shows the date. */
         const val RELATIVE_DAYS_MAX = 30L
 

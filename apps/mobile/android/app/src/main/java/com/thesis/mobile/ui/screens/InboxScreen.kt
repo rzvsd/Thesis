@@ -73,7 +73,9 @@ import com.thesis.mobile.ui.components.ThesisSheet
 import com.thesis.mobile.ui.components.ThesisSnackbarHost
 import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.components.showThesisSnackbar
+import com.thesis.mobile.ui.copy.ChecksCopy
 import com.thesis.mobile.ui.copy.InboxCopy
+import com.thesis.mobile.ui.navigation.DeepLinkRouter
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
@@ -131,6 +133,9 @@ internal sealed interface InboxRoute {
 
     /** An earnings alert with a War Room. */
     data class WarRoom(val id: String) : InboxRoute
+
+    /** What a person's own checks say about new results: the Name page at "Your checks" (DeepLinkRouter). */
+    data class Checks(val ticker: String) : InboxRoute
 
     /** Everything else: the alert's own route (DeepLinkRouter). */
     data object Alert : InboxRoute
@@ -258,6 +263,7 @@ internal object InboxModels {
         val ticker = alert.ticker?.trim()?.takeIf { it.isNotEmpty() }
         val warRoom = alert.warRoomId?.trim()?.takeIf { it.isNotEmpty() }
         return when {
+            ticker != null && canOpen && DeepLinkRouter.isChecksResult(alert.reasonCode) -> InboxRoute.Checks(ticker)
             ticker != null && (canOpenName || canOpen) && (type == "thesis_drift" || type == "contrarian_alert") ->
                 InboxRoute.NameChanges(ticker)
             ticker != null && (canOpenName || canOpen) && (type == "kill_switch" || type == "freshness_decay") ->
@@ -273,6 +279,7 @@ internal object InboxModels {
     fun openLabel(alert: AlertLedgerItemView, route: InboxRoute): String = when (route) {
         is InboxRoute.NameChanges -> InboxCopy.openName(route.ticker)
         is InboxRoute.Name -> InboxCopy.openName(route.ticker)
+        is InboxRoute.Checks -> InboxCopy.openName(route.ticker)
         is InboxRoute.WarRoom -> InboxCopy.OPEN_WAR_ROOM
         InboxRoute.Alert -> {
             val type = alert.notificationType.trim().lowercase()
@@ -461,7 +468,7 @@ fun InboxScreen(
             is InboxRoute.NameChanges -> (onOpenNameAtChanges ?: onOpenName)?.invoke(route.ticker) ?: onOpenAlert(alert)
             is InboxRoute.Name -> onOpenName?.invoke(route.ticker) ?: onOpenAlert(alert)
             is InboxRoute.WarRoom -> onOpenWarRoom?.invoke(route.id) ?: onOpenAlert(alert)
-            InboxRoute.Alert -> onOpenAlert(alert)
+            is InboxRoute.Checks, InboxRoute.Alert -> onOpenAlert(alert)
         }
     }
 
@@ -816,7 +823,8 @@ private fun InboxRow(
 ) {
     val ticker = alert.ticker?.trim()?.takeIf { it.isNotEmpty() }
     // The family, as Settings names its toggle ("Your companies this morning"); the square's colour stays the group's.
-    val family = InboxCopy.family(alert.notificationType)
+    // An alert about a person's checks shares the switch of "New report", but no report came with it.
+    val family = if (DeepLinkRouter.isChecksResult(alert.reasonCode)) ChecksCopy.TITLE else InboxCopy.family(alert.notificationType)
     SwipeToQuiet(onQuiet = onQuiet, enabled = swipeEnabled, actionLabel = InboxCopy.QUIET_24H) {
         AlertRow(
             categoryColor = alertCategoryColor(categoryKey),

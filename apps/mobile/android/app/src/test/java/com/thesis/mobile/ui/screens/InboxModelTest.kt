@@ -224,4 +224,11 @@ class InboxModelTest {
         assertNull(InboxModels.instant(""))
         assertNull(InboxModels.instant(null))
     }
+
+    @Test
+    fun anAlertAboutAPersonsChecksOpensTheCompany() {
+        val checks = alert("k", category = "earnings", type = "filing_change", ticker = "MSFT").copy(reasonCode = "checks_result")
+        assertEquals(InboxRoute.Checks("MSFT"), InboxModels.route(checks, canOpen = true))
+        assertEquals("Open MSFT", InboxModels.openLabel(checks, InboxRoute.Checks("MSFT")))
+    }
 }

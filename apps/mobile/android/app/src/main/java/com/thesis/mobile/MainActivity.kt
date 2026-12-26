@@ -169,7 +169,8 @@ class MainActivity : FragmentActivity() {
                 pulseDate = extractPulseDate(intent),
                 digestDate = extractDigestDate(intent),
                 notificationType = normalizedType,
-                ticker = extractDeepDiveTicker(intent)
+                ticker = extractDeepDiveTicker(intent),
+                reasonCode = intent.getStringExtra("reason_code")
             )
         }
 

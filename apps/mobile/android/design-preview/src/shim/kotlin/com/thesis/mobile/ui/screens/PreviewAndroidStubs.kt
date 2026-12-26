@@ -74,6 +74,7 @@ internal fun DeepDiveWebPage(
     onProgress: (Int) -> Unit = {},
     onLoaded: () -> Unit = {},
     onScroll: (scrollY: Int, dy: Int) -> Unit = { _, _ -> },
+    onReadTo: (share: Float) -> Unit = {},
     onAddToNote: ((com.thesis.mobile.ui.screens.report.PageSelection) -> Unit)? = null,
 ) {
     androidx.compose.foundation.layout.Box(

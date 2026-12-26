@@ -514,12 +514,17 @@ internal fun killSwitchSub(signalType: String, threshold: String?): String? {
     return listOfNotNull(signal, line?.let(DeepDiveCopy::threshold)).joinToString(" · ").ifBlank { null }
 }
 
+/** The only lines Thesis itself looks at (the server's kill_switch evaluator). The reader has to check every other one. */
+internal fun isWatchedByThesis(signalType: String): Boolean =
+    signalType.trim().lowercase() in setOf("price_move_pct", "price_move", "thesis_state", "thesis_drift")
+
 /**
- * A kill switch: the condition and, under it, what it watches and its line. The square stays neutral grey: the
+ * A kill switch: the condition and, under it, what it watches and its line, and that the reader checks it themself
+ * unless it is one [watched] by Thesis. The square stays neutral grey: the
  * report carries the line but not the latest reading (HANDOFF-D), so the row has no state to colour.
  */
 @Composable
-private fun KillSwitchRow(condition: String, sub: String?) {
+private fun KillSwitchRow(condition: String, sub: String?, watched: Boolean) {
     val p = LocalThesisPalette.current
     Row(
         Modifier
@@ -534,6 +539,7 @@ private fun KillSwitchRow(condition: String, sub: String?) {
         Column(Modifier.weight(1f)) {
             Text(condition, style = ThesisType.body, color = p.ink)
             if (sub != null) Text(sub, style = ThesisType.bodySmall, color = p.ink2)
+            if (!watched) Text(DeepDiveCopy.checkYourself, style = ThesisType.caption, color = p.muted)
         }
     }
 }
@@ -1201,7 +1207,7 @@ private fun ClassicItems.riskBlocks(report: DeepDiveReportView, plan: ClassicPla
                 ScoreLine(DeepDiveCopy.warningLinesMean)
                 RowGroup {
                     report.killSwitchConditions.forEach { k ->
-                        row { KillSwitchRow(condition = k.conditionText, sub = killSwitchSub(k.signalType, k.thresholdDescription)) }
+                        row { KillSwitchRow(condition = k.conditionText, sub = killSwitchSub(k.signalType, k.thresholdDescription), watched = isWatchedByThesis(k.signalType)) }
                     }
                 }
             }

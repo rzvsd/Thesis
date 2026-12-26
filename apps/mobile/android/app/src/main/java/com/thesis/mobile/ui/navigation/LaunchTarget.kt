@@ -18,5 +18,7 @@ data class LaunchTarget(
     val digestDate: String? = null,
     val notificationType: String? = null,
     val ticker: String? = null,
+    /** Why the server sent it: a type can hold more than one kind of news ([DeepLinkRouter.CHECKS_RESULT]). */
+    val reasonCode: String? = null,
     val requestId: Long = System.nanoTime()
 )

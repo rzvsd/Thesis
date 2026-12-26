@@ -33,6 +33,9 @@ enum class OfferStep {
 
     /** A payment was started and its end is not known. */
     val isPaymentOpen: Boolean get() = this == Pending || this == Unconfirmed
+
+    /** No payment runs or waits, so an earlier purchase may be looked up. */
+    val canRestore: Boolean get() = this == Loading || this == ForSale || this == Unavailable
 }
 
 /** The offer to buy [ticker]'s Deep Dive. [price] is Google's own text ("€9.99"), never made in the app. */

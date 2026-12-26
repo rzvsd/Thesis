@@ -55,6 +55,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import com.thesis.mobile.model.CheckDraft
+import com.thesis.mobile.model.CompanyCheckView
 import com.thesis.mobile.model.ConvictionJournalEntryView
 import com.thesis.mobile.model.FinancialHistoryRowView
 import com.thesis.mobile.model.NameDetailView
@@ -640,6 +642,9 @@ fun NameScreen(
     onSaveNote: suspend (reportId: String, text: String) -> Boolean = { _, _ -> false },
     onLeaveNote: (reportId: String, text: String) -> Unit = { _, _ -> },
     onShareNote: ((String) -> Unit)? = null,
+    /** Saves the whole list of "Your checks": null once the server has it, else what went wrong, in words. */
+    onSaveChecks: suspend (List<CheckDraft>) -> String? = { null },
+    onRetryChecks: () -> Unit = {},
     onOpenWarRoom: (String) -> Unit = {},
     onSeeAlerts: (() -> Unit)? = null,
     onCompareWith: (() -> Unit)? = null,
@@ -669,6 +674,7 @@ fun NameScreen(
     var moreOpen by rememberSaveable { mutableStateOf(seed.moreOpen) }
     var confirmRemove by rememberSaveable { mutableStateOf(seed.confirmRemove) }
     var showYears by rememberSaveable { mutableStateOf(seed.showYears) }
+    val checksPanel = rememberChecksPanelState(seed.checks)
     // "Copied as a table" confirms the last copy of these figures: it resets when the table hides or the figures
     // change (another report, another name).
     var copied by remember(detail?.summary?.annualHistory) { mutableStateOf(false) }
@@ -764,6 +770,9 @@ fun NameScreen(
                     onSaveNote = onSaveNote,
                     onLeaveNote = onLeaveNote,
                     onShareNote = onShareNote,
+                    onAddCheck = checksPanel::add,
+                    onChangeCheck = checksPanel::change,
+                    onRetryChecks = onRetryChecks,
                     onOpenWarRoom = onOpenWarRoom,
                     onSeeAlerts = onSeeAlerts,
                     onCompareReports = onCompareReports,
@@ -799,6 +808,9 @@ fun NameScreen(
                 },
                 onMore = { moreOpen = true },
             )
+        }
+        detail?.checks?.let { checks ->
+            ChecksPanel(state = checksPanel, checks = checks, onSave = onSaveChecks, onSaved = { onShowMessage?.invoke(it) })
         }
     }
 
@@ -856,6 +868,7 @@ internal data class NameSeed(
     val confirmRemove: Boolean = false,
     val showYears: Boolean = false,
     val selectReports: List<String>? = null,
+    val checks: ChecksSeed? = null,
 )
 
 internal val LocalNameSeed = staticCompositionLocalOf { NameSeed() }
@@ -1012,9 +1025,10 @@ private fun NameLoading() {
 
 /**
  * A section Name can open at (`Destination.Name` anchors): "Since the last report" or "Your notes"; a Notes link whose
- * note is the one on the company itself lands on "Why this company?" ([notesOpenAtWhy]).
+ * note is the one on the company itself lands on "Why this company?" ([notesOpenAtWhy]). The alert about a person's
+ * checks lands on "Your checks".
  */
-enum class NameAnchor { Changes, Notes, Why }
+enum class NameAnchor { Changes, Notes, Why, Checks }
 
 /** A zero-size mark that reports its y in the page column, for [NameScreen]'s `scrollTo`. */
 @Composable
@@ -1048,6 +1062,9 @@ private fun NameBody(
     onSaveNote: suspend (String, String) -> Boolean,
     onLeaveNote: (String, String) -> Unit,
     onShareNote: ((String) -> Unit)?,
+    onAddCheck: () -> Unit,
+    onChangeCheck: (CompanyCheckView) -> Unit,
+    onRetryChecks: () -> Unit,
     onOpenWarRoom: (String) -> Unit,
     onSeeAlerts: (() -> Unit)?,
     onCompareReports: (String, String) -> Unit,
@@ -1104,6 +1121,13 @@ private fun NameBody(
         onLeaveNote = onLeaveNote,
         onShareNote = onShareNote,
     )
+
+    // ---- Your checks: the numbers that reason depends on.
+    if (showsChecks(detail.checks, detail.checksLoad)) {
+        Spacer(Modifier.height(ThesisSpace.sectionGapData))
+        AnchorMark(NameAnchor.Checks, onAnchorPlaced)
+        CompanyChecks(detail.checks, detail.checksLoad, onAdd = onAddCheck, onChange = onChangeCheck, onRetry = onRetryChecks)
+    }
 
     // ---- Do more with this company
     Spacer(Modifier.height(ThesisSpace.sectionGapData))

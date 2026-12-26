@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
 import com.thesis.mobile.ui.screens.OfferDemo
@@ -104,6 +106,33 @@ class DeepDiveOfferTest {
         rule.onNodeWithContentDescription("Four warning lights, 1 on").assertExists()
         rule.onNodeWithText(DeepDiveOfferCopy.buy(PRICE)).performClick()
         rule.runOnIdle { assertEquals(false, open) }
+    }
+
+    @Test
+    fun anEarlierPurchaseIsFoundByItsOrderNumber() {
+        val orders = mutableListOf<String>()
+        var failure: String? = DeepDiveOfferCopy.restoreFailed(404, "purchase_not_found")
+        offer = DeepDiveOffer("MSFT", OfferStep.ForSale, PRICE)
+        rule.setContent {
+            ThesisTheme(mode = ThemeMode.Light, reduceMotion = true) {
+                DeepDiveOfferScreen(offer, onBuy = {}, onCheckAgain = {}, onRestore = { order, result -> orders += order; result(failure) })
+            }
+        }
+        rule.onNodeWithText(DeepDiveOfferCopy.RESTORE).performClick()
+        rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_SEND).assertIsNotEnabled()
+        rule.onNode(hasSetTextAction()).performTextInput("GPA.1234-5678-9012-34567")
+        rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_SEND).performClick()
+        // It failed: the words say why, and the number is still there for another try.
+        rule.onNodeWithText(failure!!).assertExists()
+        failure = null
+        rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_SEND).performClick()
+        rule.waitForIdle()
+        assertEquals(List(2) { "GPA.1234-5678-9012-34567" }, orders)
+        rule.onNodeWithText(DeepDiveOfferCopy.RESTORE_BODY).assertDoesNotExist()
+        // Never next to a payment that waits.
+        offer = DeepDiveOffer("MSFT", OfferStep.Pending, PRICE)
+        rule.waitForIdle()
+        rule.onNodeWithText(DeepDiveOfferCopy.RESTORE).assertDoesNotExist()
     }
 
     companion object {

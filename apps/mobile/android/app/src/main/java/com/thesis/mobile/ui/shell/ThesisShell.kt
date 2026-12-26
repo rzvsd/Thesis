@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -58,6 +59,7 @@ import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.components.BottomBarItem
+import com.thesis.mobile.ui.screens.WouldPayStrip
 import com.thesis.mobile.ui.components.LoadingHairline
 import com.thesis.mobile.ui.components.LocalPageBackgroundCache
 import com.thesis.mobile.ui.components.ProvidePageBackground
@@ -408,10 +410,18 @@ private fun ShellContentScope.EntryFrame(entry: NavEntry, inModal: Boolean, bott
             containerColor = Color.Transparent,
             topBar = { EntryTopBarSlot(entry, bar, chrome) },
             bottomBar = {
-                // Reserves the shell's bottom bar (drawn above the tab layer) in this entry's padding.
-                if (reserveBottomBar) {
-                    val height = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
-                    Spacer(Modifier.fillMaxWidth().height(height))
+                val ask = state.wouldPay?.takeIf { it.entryId == entry.entryId && !inModal }
+                val height = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
+                when {
+                    // The question about paying takes room of its own under the page, so it covers nothing.
+                    ask != null -> WouldPayStrip(
+                        thanked = ask.thanked,
+                        onAnswer = actions::onAnswerWouldPay,
+                        onClose = { actions.onAnswerWouldPay(null) },
+                        modifier = if (reserveBottomBar) Modifier.padding(bottom = height) else Modifier.navigationBarsPadding()
+                    )
+                    // Reserves the shell's bottom bar (drawn above the tab layer) in this entry's padding.
+                    reserveBottomBar -> Spacer(Modifier.fillMaxWidth().height(height))
                 }
             }
         ) { padding ->
