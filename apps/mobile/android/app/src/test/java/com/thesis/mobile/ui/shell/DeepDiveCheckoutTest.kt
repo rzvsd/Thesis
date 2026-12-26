@@ -83,6 +83,46 @@ class DeepDiveCheckoutTest {
     }
 
     @Test
+    fun aPaymentForTheCompanyIsAskedAboutBeforeAnotherPriceIsShown() = runBlocking {
+        val newest = DeepDiveKey("MSFT", "2026-Q4")
+        // Paid without a period, and the same Deep Dive picked by its name: only the server knows that they are one.
+        owned = listOf(purchase())
+        val first = checkout.open(newest, ME, newest = "2026-Q4", asked = false)
+        assertEquals(DeepDiveOffer.of(newest), first)
+        assertEquals("handed in before anything is asked", listOf(MSFT to "t1"), sent)
+        // The server still wants a payment: that is the answer, also while Google goes on listing the old one.
+        assertEquals(OfferStep.ForSale, checkout.open(newest, ME, newest = "2026-Q4", asked = true)?.step)
+        owned = listOf(purchase(dive = DeepDiveKey("KO")))
+        assertEquals("another company says nothing about it", OfferStep.ForSale, checkout.open(newest, ME, "2026-Q4", asked = false)?.step)
+        owned = listOf(purchase(dive = newest))
+        assertNull("paid under this very name", checkout.open(newest, ME, "2026-Q4", asked = false))
+    }
+
+    @Test
+    fun whileAPaymentIsOpenTheNewestPeriodIsNotSoldUnderItsOtherName() = runBlocking {
+        val newest = DeepDiveKey("MSFT", "2026-Q4")
+        val older = DeepDiveKey("MSFT", "2024-FY")
+        owned = listOf(purchase(paid = false))
+        assertEquals(DeepDiveOffer.of(newest, OfferStep.Pending), checkout.open(newest, ME, "2026-Q4", asked = false))
+        assertEquals("another period is another payment", OfferStep.ForSale, checkout.open(older, ME, "2026-Q4", asked = false)?.step)
+        assertEquals("it may be the newest", OfferStep.Pending, checkout.open(older, ME, newest = null, asked = false)?.step)
+        owned = listOf(purchase(dive = newest, paid = false))
+        assertEquals("the other way round", OfferStep.Pending, checkout.open(MSFT, ME, "2026-Q4", asked = false)?.step)
+        assertEquals(OfferStep.ForSale, checkout.open(older, ME, newest = null, asked = false)?.step)
+        owned = listOf(purchase())
+        answer = { throw IOException("offline") }
+        assertEquals(OfferStep.Unconfirmed, checkout.open(newest, ME, "2026-Q4", asked = false)?.step)
+    }
+
+    @Test
+    fun anOfferOpenedDuringAnotherPaymentStillNeedsItsPrice() {
+        val other = DeepDiveKey("MSFT", "2024-FY")
+        assertTrue(DeepDiveOffer.of(other).waitedFor(MSFT))
+        assertFalse("the payment itself says what becomes of its own offer", DeepDiveOffer.of(MSFT).waitedFor(MSFT))
+        assertFalse("it was asked for already", DeepDiveOffer.of(other, OfferStep.ForSale).waitedFor(MSFT))
+    }
+
+    @Test
     fun moneyNotReceivedYetIsPendingAndNotSent() = runBlocking {
         owned = listOf(purchase(paid = false))
         assertEquals(OfferStep.Pending, checkout.open(MSFT, ME)?.step)

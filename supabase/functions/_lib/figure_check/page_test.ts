@@ -38,6 +38,17 @@ Deno.test("page: the scale of money and of shares, in the wording of today and o
   assertEquals(units("Income ¥ in Millions, $ in Thousands")[0], 0);
 });
 
+Deno.test("page: the currency is no word in brackets", () => {
+  const currencyOf = (title: string) =>
+    parsePage(pageHtml(title, "2025-12-31/12", "Net loss | (1)"))!.currency;
+  assertEquals(
+    ["STATEMENTS OF NET (LOSS) - USD ($)", "Income - CHF (SFr) SFr in Millions", "NET (LOSS)"].map(
+      currencyOf,
+    ),
+    ["USD", "CHF", null],
+  );
+});
+
 Deno.test("page: a line keeps the heading it stands under, and says when it cannot be read", () => {
   const parsed = page(
     "Income - USD ($) $ in Millions",

@@ -48,6 +48,7 @@ import com.thesis.mobile.ui.components.SourceSheet
 import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
+import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.ResearchSetupCopy
@@ -200,7 +201,7 @@ fun CompareNamesScreen(
                 }
                 base.none { it.figures != null } && (state.error != null || base.all { it.loadFailed }) -> ErrorState(
                     title = KitCopy.couldNotLoad(ResearchCopy.COMPARE_NAMES_FAILED),
-                    cause = state.error ?: state.errors.values.first(),
+                    cause = state.error ?: state.errors.values.firstOrNull() ?: CompanyCopy.SEC_DOWN_EMPTY,
                     onRetry = onRetry,
                 )
                 model != null -> {

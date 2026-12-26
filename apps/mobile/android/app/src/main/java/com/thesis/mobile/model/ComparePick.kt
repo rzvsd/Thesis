@@ -40,8 +40,16 @@ data class ComparePeriods(
     val quarters: List<String> = emptyList(),
     /** They could not be read. */
     val failed: Boolean = false,
+    /** The years are there, but the SEC did not answer for the quarters ([CompanyFactsView.quartersUnread]). */
+    val quartersUnread: Boolean = false,
 ) {
     fun of(quarterly: Boolean): List<String> = if (quarterly) quarters else years
+
+    /** Nothing has to be asked for again. */
+    val isComplete: Boolean get() = !failed && !quartersUnread
+
+    /** Of years or of quarters: there is no list, and a new try can bring one. */
+    fun isMissing(quarterly: Boolean): Boolean = failed || quarterly && quartersUnread
 
     companion object {
         /** As many as a new Deep Dive offers, so each of them also has the period a year before to compare with. */
@@ -51,6 +59,7 @@ data class ComparePeriods(
         fun of(company: CompanyFactsView?): ComparePeriods = ComparePeriods(
             years = company?.history.orEmpty().map { it.period }.takeLast(YEARS).reversed(),
             quarters = company?.quarterHistory.orEmpty().map { it.period }.takeLast(QUARTERS).reversed(),
+            quartersUnread = company?.quartersUnread == true,
         )
     }
 }

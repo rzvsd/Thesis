@@ -89,6 +89,38 @@ class SalesCountTest {
     }
 
     @Test
+    fun theProfitOfTheWholeCompanyIsNoMarginOnSalesWithoutAPart() {
+        val (now, before, old) = compareNameColumns(compare("HON@Q", "HON@2025-Q3", "HON@2026-Q2"), emptyMap())
+        assertEquals("10.0%", cellText(now, NameMetric.NetMargin))
+        assertEquals(Fmt.NOT_COMPUTED, cellText(before, NameMetric.NetMargin))
+        assertEquals("both counted the old way", "10.0%", cellText(old, NameMetric.NetMargin))
+        assertEquals(ResearchCopy.RECOUNTED_WHY, compareNamesSource(before, NameMetric.NetMargin, null).derivation)
+        assertTrue(recountNotes(listOf(now, before), listOf(NameMetric.NetMargin)).single().contains("no profit margin for Q3 2025"))
+    }
+
+    @Test
+    fun salesCountedInTwoWaysAreNotRankedAndTheTableSaysSo() {
+        val sales = listOf(NameMetric.Revenue)
+        val cols = compareNameColumns(compare("HON@Q", "HON@2026-Q2"), emptyMap())
+        // $9.72B against $4.99B: the older quarter still holds the part that left.
+        assertNull(compareNamesHeadline(cols, sales))
+        assertEquals(
+            "Honeywell has since changed how it counts its sales, for example without a part it sold or split off. " +
+                "Q2 2026 is counted in an older way than Q3 2026, so their sales do not compare.",
+            recountNotes(cols, sales).single(),
+        )
+        assertTrue("cash does not depend on it", recountNotes(cols, listOf(NameMetric.Cash)).isEmpty())
+        assertEquals("one line per company", 1, recountNotes(compareNameColumns(compare("HON@Q", "HON@2025-Q3", "HON@2026-Q2"), emptyMap())).size)
+
+        val alike = compareNameColumns(compare("HON@Q", "HON@2025-Q3"), emptyMap())
+        assertEquals("Honeywell Q3 2026 has the most sales of the two", compareNamesHeadline(alike, sales))
+        assertTrue(recountNotes(alike, sales).isEmpty())
+        val large = listOf(company("HON", "Honeywell Inc", honeywell), company("GE", "GE Inc", listOf(quarter(2026, 3, 20.0, 0))))
+        val three = compareNameColumns(compare("HON@Q", "HON@2026-Q2", "GE@Q", companies = large), emptyMap())
+        assertEquals("ahead of both, however they are counted", "GE has the most sales of the three", compareNamesHeadline(three, sales))
+    }
+
+    @Test
     fun aQuarterIsRecountedOnlyAfterOneThatIsStillCountedTheOldWay() {
         assertEquals(listOf("2025-Q3"), honeywell.filter { it.recountedSince == 0 && honeywell.isRecounted(it) }.map { it.period })
         assertFalse("one way of counting", honeywell.map { it.copy(recountedSince = 0) }.let { all -> all.any(all::isRecounted) })
@@ -132,6 +164,55 @@ class SalesCountTest {
         val same = compare("AAPL@Q", "ACN@Q", companies = alike).let { metricSeries(it, compareNameColumns(it, emptyMap())) }
         assertFalse(same.byMonths)
         assertEquals("one name is true for both", "Q1 2025" to "Q4 2026", same.labels.first() to same.labels.last())
+    }
+
+    /** Quarters of 12 or 16 weeks one after the other: [weeks] in each fiscal year, the first year of [years] from [start] on. */
+    private fun inWeeks(start: String, years: IntRange, vararg weeks: Int): List<FinancialHistoryRowView> {
+        var day = LocalDate.parse(start)
+        return years.flatMap { y ->
+            weeks.mapIndexed { i, n ->
+                val end = day.plusWeeks(n.toLong()).minusDays(1)
+                quarter(y, i + 1, 60.0 + i, 0).copy(periodStart = day.toString(), periodEnd = end.toString()).also { day = end.plusDays(1) }
+            }
+        }
+    }
+
+    @Test
+    fun quartersOf12And16WeeksEachHaveTheirOwnPlaceInTheChart() {
+        val costco = inWeeks("2023-09-04", 2024..2026, 12, 12, 12, 16)
+        val kroger = inWeeks("2024-02-04", 2024..2026, 16, 12, 12, 12)
+        for (rows in listOf(costco, kroger)) {
+            val places = placesOf(rows).values.toList()
+            assertEquals("none shared, none left empty", (places.first()..places.first() + 11).toList(), places)
+        }
+        val microsoft = (2024..2027).flatMap { y -> (1..4).map { quarter(y, it, 10.0 + it, 0, shift = -6) } }
+        val all = listOf(company("COST", "Costco Inc", costco), company("KR", "Kroger Co", kroger), company("MSFT", "Microsoft Corp", microsoft))
+        val state = compare("COST@Q", "KR@Q", "MSFT@Q", companies = all)
+        val cols = compareNameColumns(state, emptyMap())
+        val chart = metricSeries(state, cols)
+        assertTrue(chart.byMonths)
+        assertTrue("no gap", chart.series.all { line -> line.values.none { it == null } })
+        val spring = chart.labels.indexOf("Apr to Jun 2025")
+        // Costco's third quarter (17 February to 11 May), Kroger's second (25 May to 16 August), Microsoft's fourth.
+        assertEquals(listOf(62e9, 61e9, 14e9), chart.series.map { it.values[spring] })
+        assertEquals("Jul to Sep 2026", chart.labels.last())
+
+        // The chart ends on Kroger's second quarter: most of it lies in July and August, where the third stands.
+        val june = listOf(company("KR", "Kroger Co", kroger.dropLast(2)), company("MSFT", "Microsoft Corp", microsoft.dropLast(4)))
+        val early = compare("KR@Q", "MSFT@Q", companies = june)
+        val shown = compareNameColumns(early, emptyMap())
+        val ends = metricSeries(early, shown)
+        assertEquals(listOf(ShiftedQuarter("Kroger", "Jun to Aug 2026", "Apr to Jun 2026", most = false)), ends.shifted)
+        assertNull("the newest quarter of both is in the chart", chartEndsEarly(ends, shown))
+    }
+
+    @Test
+    fun aQuarterFromBeforeTheFiscalYearMovedKeepsItsMonths() {
+        val before = (1..4).map { quarter(2023, it, 10.0, 0, shift = -6) }
+        val after = (2024..2025).flatMap { y -> (1..4).map { quarter(y, it, 10.0, 0) } }
+        val places = placesOf(before + after)
+        assertEquals(FilingKey(2022, 3).order, places[FilingKey(2023, 1)])
+        assertEquals(FilingKey(2024, 1).order, places[FilingKey(2024, 1)])
     }
 
     // ---- What changed

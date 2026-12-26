@@ -694,7 +694,12 @@ export async function completeJob(
   }
   // Made-up test data belongs to no period.
   const testData = input.body.test_data === true;
-  const refusal = testData ? undefined : reasonToRefuse(job, report, deps.sales.priced(job.ticker ?? ""));
+  const priced = deps.sales.priced(job.ticker ?? "");
+  const refusal = !testData
+    ? reasonToRefuse(job, report, priced)
+    : priced
+    ? "This Deep Dive was made from test data. Your payment stays valid: you can use it again."
+    : undefined;
   if (refusal) {
     await failJob(deps, { jobId, errorMessage: refusal, requestId: input.requestId });
     return apiError(422, "validation_failed", refusal);

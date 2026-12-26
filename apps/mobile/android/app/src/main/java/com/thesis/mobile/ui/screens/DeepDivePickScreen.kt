@@ -40,6 +40,7 @@ import com.thesis.mobile.ui.components.SegmentedControl
 import com.thesis.mobile.ui.components.SkeletonRow
 import com.thesis.mobile.ui.components.TertiaryButton
 import com.thesis.mobile.ui.components.ThesisRadio
+import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.StateCopy
 import com.thesis.mobile.ui.motion.ShimmerHost
@@ -118,7 +119,11 @@ fun DeepDivePickScreen(
             )
             when {
                 choices != null -> {
-                    if (choices.secUnavailable) InlineBanner(PeriodCopy.OLDER_LIST)
+                    if (choices.quartersUnread) {
+                        InlineBanner(PeriodCopy.QUARTERS_UNREAD, actionLabel = KitCopy.TRY_AGAIN, onAction = onRetry)
+                    } else if (choices.secUnavailable) {
+                        InlineBanner(PeriodCopy.OLDER_LIST)
+                    }
                     if (choices.years.isNotEmpty() && choices.quarters.isNotEmpty()) {
                         SegmentedControl(
                             options = listOf(PeriodCopy.YEAR, PeriodCopy.QUARTER),
@@ -134,7 +139,7 @@ fun DeepDivePickScreen(
                         writing = writing,
                         onPick = { if (quarters) pickedQuarter = it else pickedYear = it },
                     )
-                    if (choices.quarters.isEmpty()) Note(PeriodCopy.ONLY_YEARS)
+                    if (choices.quarters.isEmpty() && !choices.quartersUnread) Note(PeriodCopy.ONLY_YEARS)
                     if (choices.years.isEmpty()) Note(PeriodCopy.ONLY_QUARTERS)
                 }
                 periods?.problem != null -> Problem(ticker, periods.problem, onRetry, onNewest = { onStart(null) })

@@ -339,10 +339,17 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
 // A pack that passed the number check (DECISIONS D22), as a Deep Dive that somebody pays for must have.
 export function checkedPack(latest_filing: { form: string; period_label: string } | null = null) {
   const row = { fiscal_year: 2025, period_end: "2025-12-31", revenue: 100, net_income: 10 };
-  const figures = ["revenue", "net_income"].map((field) => ({ period: "2025-FY", field, status: "same" }));
+  const [year, part] = (latest_filing?.period_label ?? "2025-FY").split("-");
+  const own = { ...row, fiscal_year: Number(year), period_end: `${year}-12-31` };
+  const figures = [...new Set(["2025-FY", `${year}-${part}`])].flatMap((period) =>
+    ["revenue", "net_income"].map((field) => ({ period, field, status: "same" }))
+  );
   return {
     version: 1,
-    annual: [row],
+    annual: part === "FY" && year !== "2025" ? [row, own] : [row],
+    ...(part === "FY"
+      ? {}
+      : { quarters: [{ ...own, label: `${year}-${part}`, fiscal_quarter: Number(part[1]) }] }),
     latest_filing,
     check: {
       version: 1,

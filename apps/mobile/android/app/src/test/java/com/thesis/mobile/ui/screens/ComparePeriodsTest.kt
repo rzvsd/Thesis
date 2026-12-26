@@ -85,6 +85,32 @@ class ComparePeriodsTest {
     }
 
     @Test
+    fun anEmptyNumberOfAQuarterIsAGapOnOurSide() {
+        val gaps = apple.copy(
+            history = apple.history.map { it.copy(revenue = null, debtTotal = null) },
+            quarterHistory = apple.quarterHistory.map { it.copy(revenue = null, grossMargin = null, debtTotal = null) },
+        )
+        fun cell(key: String, metric: NameMetric) =
+            cellText(compareNameColumns(state(key).copy(companies = mapOf("AAPL" to gaps)), emptyMap()).single(), metric)
+        for (metric in listOf(NameMetric.Revenue, NameMetric.Growth, NameMetric.Gross, NameMetric.Fcf, NameMetric.NetCash)) {
+            assertEquals(metric.name, "Not available yet", cell("AAPL@2026-Q2", metric))
+        }
+        assertEquals("Not reported", cell("AAPL", NameMetric.Revenue))
+        assertEquals("Not reported", cell("AAPL", NameMetric.Debt))
+    }
+
+    @Test
+    fun quartersTheSecDidNotGiveJustNowDidNotLoad() {
+        val down = state("MSFT@Q", "AAPL@Q").copy(companies = mapOf("AAPL" to apple.copy(quarterHistory = emptyList(), secUnavailable = true), "MSFT" to microsoft))
+        val column = compareNameColumns(down, emptyMap()).last()
+        assertTrue(column.loadFailed)
+        assertEquals("Not available yet", cellText(column, NameMetric.Revenue))
+        assertFalse("its years are there", compareNameColumns(down.copy(tickers = listOf("AAPL", "MSFT")), emptyMap()).any { it.loadFailed })
+        val none = down.copy(companies = down.companies + ("AAPL" to apple.copy(quarterHistory = emptyList())))
+        assertFalse("a company that reports only years", compareNameColumns(none, emptyMap()).last().loadFailed)
+    }
+
+    @Test
     fun oneCompanyTwiceHasNoMedianAndIsNamedWithItsYear() {
         val cols = columns("AAPL", "AAPL@2025-FY")
         val table = compareNamesTable(cols)

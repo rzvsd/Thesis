@@ -18,6 +18,13 @@ data class DeepDiveKey(val ticker: String, val period: String? = null) {
     /** What a Google Play purchase carries (at most 64 characters): "AAPL|2025-FY", or "AAPL". */
     val profileId: String get() = listOfNotNull(ticker, period).joinToString("|")
 
+    /**
+     * Whether a payment for this one can be the payment for [other]: the [newest] period is bought with or without its name.
+     * While its name is not known, any period can be it.
+     */
+    fun mayBe(other: DeepDiveKey, newest: String?): Boolean = ticker == other.ticker &&
+        (period == other.period || (period == null || other.period == null) && (newest == null || (period ?: other.period) == newest))
+
     companion object {
         fun of(ticker: String, period: String?): DeepDiveKey = DeepDiveKey(
             ticker.trim().uppercase(),

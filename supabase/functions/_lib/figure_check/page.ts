@@ -78,7 +78,8 @@ export function numberOf(printed: string): number | null {
 }
 
 const span = (attributes: string) => Number(/colspan="(\d+)"/.exec(attributes)?.[1] ?? 1);
-const currencyIn = (words: string) => /\b([A-Z]{3}) \(/.exec(words)?.[1] ?? null;
+// "USD ($)", "CHF (SFr)"; not "NET (LOSS)".
+const currencyIn = (words: string) => /\b([A-Z]{3}) \((?![A-Z]{3,}\))[^\s)]{1,4}\)/.exec(words)?.[1] ?? null;
 
 export function parsePage(html: string, name = ""): Page | null {
   const table = /<table[^>]*class="report"[\s\S]*?<\/table>/.exec(html)?.[0];

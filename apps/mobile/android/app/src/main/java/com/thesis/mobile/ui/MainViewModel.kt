@@ -1178,8 +1178,11 @@ class MainViewModel(
         publish(state.copy(selectedTicker = symbol))
     }
 
-    /** [justPaid]: a payment for it was confirmed a moment ago, so it must not be offered for sale again. */
-    private fun runDeepDive(dive: DeepDiveKey, justPaid: Boolean = false) {
+    /**
+     * [justPaid]: a payment for it was confirmed a moment ago, so it must not be offered for sale again. [askedAgain]: the
+     * server is asked a second time, because a payment for this company came in ([askAgain]).
+     */
+    private fun runDeepDive(dive: DeepDiveKey, justPaid: Boolean = false, askedAgain: Boolean = false) {
         // One build at a time: callers go through startOrShowDeepDive, which shows the running build instead.
         if (state.isDeepDiveRunning) return
 
@@ -1220,7 +1223,7 @@ class MainViewModel(
                 client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, dive)
             } catch (error: ProductApiException) {
                 if (error.errorCode != PAYMENT_REQUIRED) throw error
-                offerDeepDive(dive, justPaid)
+                offerDeepDive(dive, justPaid, askedAgain)
                 return@withAuthorizedCall
             }
             createdJobId = job.jobId
@@ -1251,7 +1254,7 @@ class MainViewModel(
     // ---- Buying a Deep Dive (DECISIONS D9)
 
     /** The server wants [dive] paid first: its entry shows the offer instead of a build. */
-    private fun offerDeepDive(dive: DeepDiveKey, justPaid: Boolean) {
+    private fun offerDeepDive(dive: DeepDiveKey, justPaid: Boolean, askedAgain: Boolean) {
         // Deep Dives cost money now, so whether a person would pay is no question any more.
         endWouldPay()
         publish(state.copy(isDeepDiveRunning = false, jobStatus = null, deepDiveOffer = DeepDiveOffer.of(dive)))
@@ -1260,7 +1263,7 @@ class MainViewModel(
         if (justPaid) {
             showOffer(DeepDiveOffer.of(dive, OfferStep.Unconfirmed))
         } else {
-            onRefreshDeepDiveOffer(dive)
+            refreshOffer(dive, askedAgain)
         }
     }
 
@@ -1275,14 +1278,17 @@ class MainViewModel(
         }
     }
 
-    override fun onRefreshDeepDiveOffer(dive: DeepDiveKey) {
+    override fun onRefreshDeepDiveOffer(dive: DeepDiveKey) = refreshOffer(dive, askedAgain = false)
+
+    private fun refreshOffer(dive: DeepDiveKey, askedAgain: Boolean) {
+        // The end of that payment refreshes an offer that was opened meanwhile (buyDeepDive).
         if (isBuying) return
         val before = state.deepDiveOffer
         showOffer(DeepDiveOffer.of(dive))
         offerJob?.cancel()
         offerJob = viewModelScope.launch {
             val offer = try {
-                checkout.open(dive, userId())
+                checkout.open(dive, userId(), newestPeriod(dive.ticker), askedAgain)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -1292,6 +1298,7 @@ class MainViewModel(
             if (offer?.step?.isPaymentOpen == true) keepPurchaseWaiting(true)
             when {
                 offer == null -> startPaidDeepDive(dive)
+                offer.step == OfferStep.Loading -> askAgain(dive)
                 // The server may have the payment although its answer never came, and Google then no longer lists it.
                 // So the build is asked for again, and only another "payment required" puts the report up for sale.
                 offer.step == OfferStep.ForSale && before?.dive == dive && before.step.isPaymentOpen -> {
@@ -1329,6 +1336,7 @@ class MainViewModel(
             } finally {
                 isBuying = false
             }
+            state.deepDiveOffer?.takeIf { it.waitedFor(offer.dive) }?.let { onRefreshDeepDiveOffer(it.dive) }
         }
     }
 
@@ -1446,10 +1454,14 @@ class MainViewModel(
         val delivery = checkout.deliver(userId, fresh)
         keepPurchaseWaiting(delivery.open)
         sayPaid(delivery.paid - offer.dive)
-        val next = checkout.after(offer.dive, delivery) {
+        val next = checkout.after(offer.dive, delivery, newestPeriod(offer.ticker), asked = false) {
             offer.copy(notice = if (delivery.otherCode) OfferNotice.OtherCode else otherwise)
         }
-        if (next == null) startPaidDeepDive(offer.dive) else showOffer(next)
+        when {
+            next == null -> startPaidDeepDive(offer.dive)
+            next.step == OfferStep.Loading -> askAgain(offer.dive)
+            else -> showOffer(next)
+        }
     }
 
     /**
@@ -1463,10 +1475,32 @@ class MainViewModel(
             val delivery = runCatchingNonCancellation { checkout.deliver(userId()) }.getOrNull() ?: return@launch
             keepPurchaseWaiting(delivery.open || isBuying)
             val offered = state.deepDiveOffer?.dive
-            if (offered != null && offered in delivery.paid) startPaidDeepDive(offered)
+            when {
+                offered == null -> Unit
+                offered in delivery.paid -> startPaidDeepDive(offered)
+                delivery.paysCompanyOf(offered) -> askAgain(offered)
+            }
             sayPaid(delivery.paid - setOfNotNull(offered))
         }
     }
+
+    /**
+     * A payment for the company of [dive] came in just now, maybe for the same period under its other name: the server is
+     * asked again before a price is shown. An entry that is not on screen loses its offer, and asks with its Retry.
+     */
+    private fun askAgain(dive: DeepDiveKey) {
+        val top = navigator.tabTop.destination as? Destination.DeepDiveRunning
+        if (state.isDeepDiveRunning || top?.dive != dive) {
+            if (state.deepDiveOffer?.dive == dive) publish(state.copy(deepDiveOffer = null))
+            return
+        }
+        selectTicker(dive.ticker)
+        runDeepDive(dive, askedAgain = true)
+    }
+
+    /** The name of the newest period of [ticker], when the picker has loaded it. */
+    private fun newestPeriod(ticker: String): String? =
+        state.deepDivePeriods?.takeIf { it.ticker == ticker }?.choices?.newest
 
     /** Builds what was just paid when its entry is on screen; otherwise says so, with Start. */
     private fun startPaidDeepDive(dive: DeepDiveKey) {
@@ -3332,14 +3366,16 @@ class MainViewModel(
     }
 
     override fun onEnsurePeriods(ticker: String) {
-        if (state.deepDivePeriods?.ticker != ticker) loadPeriods(ticker)
+        val held = state.deepDivePeriods?.takeIf { it.ticker == ticker }
+        if (held == null || held.choices?.quartersUnread == true) loadPeriods(ticker)
     }
 
     override fun onRetryPeriods(ticker: String) = loadPeriods(ticker)
 
-    /** The years and quarters to pick from. A list held for this company stays on screen while it loads again. */
+    /** The years and quarters to pick from. A whole list held for this company stays on screen while it loads again. */
     private fun loadPeriods(ticker: String) {
-        val loading = PeriodsState(ticker, state.deepDivePeriods?.takeIf { it.ticker == ticker }?.choices)
+        val held = state.deepDivePeriods?.takeIf { it.ticker == ticker }?.choices
+        val loading = PeriodsState(ticker, held?.takeIf { !it.quartersUnread })
         publish(state.copy(deepDivePeriods = loading))
         periodsJob?.cancel()
         periodsJob = viewModelScope.launch {
@@ -4025,10 +4061,12 @@ class MainViewModel(
 
     /**
      * [symbol]'s yearly and quarterly figures from the SEC (through the server), kept for the session once read. The second value
-     * says why they could not be read. Both are null for a company Thesis does not know: an answer, not a failure.
+     * says why they could not be read. Both are null for a company Thesis does not know: an answer, not a failure. An
+     * answer whose quarters the SEC did not give is asked for again the next time.
      */
     private suspend fun readFigures(symbol: String): Pair<CompanyFactsView?, String?> {
-        companyFacts[symbol]?.takeIf { it.history.isNotEmpty() }?.let { return it to null }
+        val held = companyFacts[symbol]?.takeIf { it.history.isNotEmpty() }
+        if (held?.quartersUnread == false) return held to null
         var facts: CompanyFactsView? = null
         val error = runAuthorizedWithRefresh {
             facts = client.getCompany(state.apiBaseUrl, requireTokens().accessToken, symbol)
@@ -4037,6 +4075,8 @@ class MainViewModel(
         if (read != null) companyFacts[symbol] = read
         return when {
             error is ProductApiException && error.code == 404 -> null to null
+            // The years that were read before still stand.
+            held != null && read?.history.isNullOrEmpty() -> held to null
             error != null -> null to toMessage(error)
             read != null && read.secUnavailable && read.history.isEmpty() -> null to AppMessages.LOAD_FAILED
             else -> read to null
@@ -4135,7 +4175,7 @@ class MainViewModel(
     }
 
     override fun onEnsureComparePeriods(tickers: List<String>) {
-        tickers.filter { state.comparePeriods[it]?.failed != false && comparePeriodsLoading.add(it) }.forEach { symbol ->
+        tickers.filter { state.comparePeriods[it]?.isComplete != true && comparePeriodsLoading.add(it) }.forEach { symbol ->
             publish(state.copy(comparePeriods = state.comparePeriods - symbol))
             viewModelScope.launch {
                 try {

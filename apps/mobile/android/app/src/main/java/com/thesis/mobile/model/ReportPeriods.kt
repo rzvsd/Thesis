@@ -43,6 +43,9 @@ data class PeriodChoices(
     val secUnavailable: Boolean = false,
 ) {
     val isEmpty: Boolean get() = years.isEmpty() && quarters.isEmpty()
+
+    /** No quarters because the SEC did not answer: they are not loaded, which does not say that the company has none. */
+    val quartersUnread: Boolean get() = secUnavailable && quarters.isEmpty()
 }
 
 object PeriodChoicesParser {

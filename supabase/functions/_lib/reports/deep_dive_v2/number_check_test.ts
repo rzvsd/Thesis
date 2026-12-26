@@ -31,7 +31,6 @@ Deno.test("the end of the page says how many numbers were checked, with links to
   assertEquals(problems, []);
   const footer = html.slice(html.indexOf("<footer>"));
   const shown = text(footer);
-  assertStringIncludes(shown, "! = we could not confirm this number in the company's printed report.");
   assertStringIncludes(shown, "41 of 44 numbers checked against the printed report : yearly report to ");
   assertEquals(
     footer.match(/<a href="https:\/\/www\.sec\.gov\/Archives\/[^"]+" rel="noopener">/g)?.length,
@@ -39,9 +38,9 @@ Deno.test("the end of the page says how many numbers were checked, with links to
   );
   assertStringIncludes(shown, "1 of them is worked out from printed amounts");
   assert(!shown.includes("Left out") && !shown.includes("were not checked"));
-  // Nothing at the top, and no mark: pay in shares is not a number of the page.
+  // Nothing at the top. No mark, so no words about it: pay in shares is not a number of the page.
   assertEquals(html.split("41 of 44").length, 2);
-  assertEquals(html.split(MARK).length, 2);
+  assertEquals([html.includes(MARK), shown.includes("could not confirm")], [false, false]);
   assert(!/not checked/i.test(text(html)));
 });
 
@@ -74,6 +73,10 @@ Deno.test("a number we could not confirm has a small mark right after it, at the
   assertEquals(
     html.split(MARK).length,
     html.split('role="img" aria-label="not confirmed" title="We could not').length,
+  );
+  assertStringIncludes(
+    text(html.slice(html.indexOf("<footer>"))),
+    "! = we could not confirm this number in the company's printed report.",
   );
   // None in the drawings, in running text or in the data of the page.
   assert(!html.includes("\uE000"));

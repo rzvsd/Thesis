@@ -27,7 +27,7 @@ import {
 import { financials } from "./chapters_fin.ts";
 import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
-import { CASH_FIELDS, drawMarks, marked, numberCheckLegend, shareField } from "./number_check.ts";
+import { CASH_FIELDS, drawMarks, hasMarks, marked, numberCheckLegend, shareField } from "./number_check.ts";
 import {
   type Card,
   type Chapter,
@@ -506,6 +506,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
       f.sample ? SAMPLE_PILL : ""
     }<span class="spacer"></span><button class="iconbtn" type="button" data-dd-print aria-label="Save as PDF"><span class="l">Save</span>PDF</button><button class="iconbtn" type="button" data-dd-theme aria-label="Switch light or dark"><span class="l">Theme: </span>Auto</button></div></div>`;
   const appLink = opts.embed ? "" : `<p><a href="${esc(opts.downloadUrl)}">Get the Thesis app</a></p>`;
+  const top = hero(c);
   const html = `<!doctype html><html lang="en"${theme}${updown}><head><meta charset="utf-8" />` +
     `<meta name="viewport" content="width=device-width, initial-scale=1" />` +
     `<meta name="robots" content="noindex, nofollow" /><meta name="color-scheme" content="light dark" />` +
@@ -513,10 +514,10 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
       opts.embed ? EMBED_CSS : ""
     }</style></head><body>` +
     appbar +
-    drawMarks(hero(c)) +
+    drawMarks(top) +
     `<nav class="chipnav" aria-label="Report sections"><div class="wrap">${chips}</div></nav>` +
     `<main><div class="wrap">${drawMarks(main)}</div></main>` +
-    `<footer><div class="wrap">${numberCheckLegend(f)}<p><b>${
+    `<footer><div class="wrap">${numberCheckLegend(f, hasMarks(top + main))}<p><b>${
       f.sample ? "Sample report." : `As of ${esc(asOf || "the filing date")}.`
     }</b> Figures from SEC filings, frozen at the filing date. Nothing on this page is updated later.</p><p class="notice">${
       esc(NOT_ADVICE_TEXT)

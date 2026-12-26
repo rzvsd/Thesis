@@ -29,6 +29,8 @@ interface Wording {
   label: RegExp;
   under?: RegExp;
   sure?: boolean;
+  // Instead of the rule's own.
+  not?: RegExp;
 }
 
 interface Rule {
@@ -37,6 +39,7 @@ interface Rule {
   // Best first: the first wording that fits a line with a number wins.
   words: Wording[];
   not?: RegExp;
+  notUnder?: RegExp;
   // Printed as a negative number: money paid.
   paid?: boolean;
 }
@@ -49,6 +52,11 @@ const SALES = "(revenues?|sales|turnover)";
 const COST_OF_SALES =
   "costs? of (net )?((goods|products?|services?|merchandise|equipment)( and |, | )?)*(revenues?|sales|sold)";
 const PER_SHARE = /per |earnings|income|eps|profit|loss/i;
+// "Net loss 100" and "Net cash used 100" are below zero, also without brackets.
+const LOSS = /\bloss(es)?\b/i;
+const NOT_LOSS = /income|earnings|profit|\(loss|loss\)/i;
+const USED = /\bused\b/i;
+const NOT_USED = /provided|generated|\bfrom\b|inflow|\(used|used\)|\(outflow/i;
 
 export const RULES: Record<string, Rule> = {
   revenue: {
@@ -59,6 +67,13 @@ export const RULES: Record<string, Rule> = {
       sure(/^total (net )?revenues?,? (\()?net of interest expense\)?/i),
       sure(/^total (net )?(sales and (operating |other )?revenues?|revenues? and (net )?sales)$/i),
       sure(/^total( net)?$/i, new RegExp(`^(net |operating )*${SALES}\\b`, "i")),
+      // "Net sales" is only a part where "Total net sales and service charges" stands below it.
+      maybe(
+        new RegExp(
+          `^total (consolidated )?(net )?(operating )?${SALES},? and (?!.*(income|gains?|costs))`,
+          "i",
+        ),
+      ),
       sure(new RegExp(`^(consolidated )?(net )?(operating )?${SALES}(, net| ?\\(.*\\))?$`, "i")),
       sure(/^(net )?(sales and (operating |other )?revenues?|revenues? and (net )?sales)$/i),
       maybe(new RegExp(`^(total )?(net )?(operating )?${SALES}\\b(?!.* and other)`, "i")),
@@ -146,7 +161,13 @@ export const RULES: Record<string, Rule> = {
       sure(/^cash flows? from operating activities$/i),
       maybe(/^(net )?(cash|cash flows?).*(operating activities|operations)/i),
       maybe(/^net cash .*(operating|operations)/i),
+      // The only line there is, where the part that was sold is counted apart.
+      {
+        label: /^net cash .*operating activities.*continuing operations$/i,
+        not: /adjust|discontinued|reconcil|changes|before|excluding/i,
+      },
     ],
+    notUnder: /discontinued/i,
     not:
       /adjust|continuing|discontinued|reconcil|changes|other operating|before|excluding|to net income|generated from operations/i,
   },
@@ -276,8 +297,8 @@ export function foundOn(page: Page, row: Row, at: number, unit: Rule["unit"], is
 function lineFor(rows: Row[], at: number, rule: Rule): { row: Row; sure: boolean } | null {
   for (const words of rule.words) {
     const fitting = rows.filter((row) =>
-      words.label.test(plain(row.label)) && !rule.not?.test(plain(row.label)) &&
-      (!words.under || words.under.test(row.under))
+      words.label.test(plain(row.label)) && !(words.not ?? rule.not)?.test(plain(row.label)) &&
+      (!words.under || words.under.test(row.under)) && !rule.notUnder?.test(row.under)
     );
     // A line that could not be read may be the right one.
     if (fitting.some((row) => row.unread)) return null;
@@ -326,8 +347,15 @@ function findOne(pages: Pages, figure: string, period: Period): Found | null {
   const line = lineFor(page.rows.filter((row) => !row.part), at, rule);
   if (!line) return figure === "revenue" ? bankSales(page, at) : null;
   const found = foundOn(page, line.row, at, rule.unit, line.sure);
+  if (figure === "operating_cash_flow") return belowZero(found, USED, NOT_USED);
   return rule.paid ? { ...found, value: Math.abs(found.value) } : found;
 }
+
+// The brackets can be left out where the words say it already. Not sure: the words can be from a worse year.
+const belowZero = (found: Found, words: RegExp, not: RegExp, said = found.label): Found =>
+  found.value > 0 && words.test(said) && !not.test(said)
+    ? { ...found, value: -found.value, sure: false }
+    : found;
 
 function sum(parts: Array<{ found: Found; sign: 1 | -1 }>, isSure = false): Found {
   return {
@@ -374,18 +402,22 @@ export function findProfit(pages: Pages, period: Period): Found[] {
     !OTHERS.test(row.label) && !/preferred|preference/i.test(row.label) && !isTotal(row) &&
     (/(income|earnings|profit|loss|\)).{0,4} ?(attributable|attributed|applicable|available|allocable) (to|for) /i
       .test(row.label) ||
+      /^(of which )?attributable to (the )?(owners|shareholders|equity holders|parent)/i.test(row.label) ||
       (/(attributable|attributed|applicable) to:?$/i.test(row.under) && !/per share/i.test(row.under) &&
         !/comprehensive/i.test(row.under)));
   if (rows.some((row) => row.unread && (isTotal(row) || isOwn(row)))) return [];
   const printed = rows.filter((row) => !row.unread && row.values[at] !== null);
   const one = (lines: Row[], isSure: boolean) =>
     new Set(lines.map((row) => row.values[at])).size === 1
-      ? [foundOn(page, lines[0]!, at, "money", isSure)]
+      ? [belowZero(foundOn(page, lines[0]!, at, "money", isSure), LOSS, NOT_LOSS)]
       : [];
 
   const own = printed.filter(isOwn);
   const whole = own.filter((row) => !ONLY_COMMON.test(row.label));
-  if (whole.length > 0) return one(whole, true);
+  const common = own.filter((row) => ONLY_COMMON.test(row.label));
+  // What is left for the common shares is never more than the company's part: then those are the words for another owner.
+  const isOthers = common.some((row) => whole.some((all) => row.values[at]! > all.values[at]!));
+  if (whole.length > 0) return isOthers ? one(common, false) : one(whole, true);
   // The profit is often printed again further down, on top of the comprehensive income.
   const isBelow = (row: Row) =>
     /comprehensive|per (common |ordinary )?(share|unit|ads)/i.test(`${row.label} ${row.under}`);
@@ -417,7 +449,13 @@ function findPerShare(pages: Pages, period: Period): Found | null {
   const page = pages.income;
   const at = page ? columnFor(page, period) : -1;
   if (!page || at < 0) return null;
-  const rows = page.rows.filter((row) => !row.part && !NOT_EARNED.test(`${row.label} ${row.under}`));
+  // "Earnings per common shares outstanding" is no number of shares.
+  const words = (row: Row) =>
+    `${row.label} ${row.under}`.replace(
+      /(earnings|income|loss\)?|profit) per (common )?shares? outstanding/gi,
+      "",
+    );
+  const rows = page.rows.filter((row) => !row.part && !NOT_EARNED.test(words(row)));
   // The number of shares can stand under the same words: it is far from any profit per share.
   const fits = (row: Row) => row.values[at] !== null && (row.steps[at]! < 1 || row.values[at] === 0);
   const diluted = rows.filter((row) =>
@@ -428,12 +466,14 @@ function findPerShare(pages: Pages, period: Period): Found | null {
   if (diluted.some((row) => row.unread)) return null;
   const printed = diluted.filter(fits);
   const isSame = (lines: Row[]) => new Set(lines.map((row) => row.values[at])).size === 1;
-  if (printed.length > 0) return isSame(printed) ? foundOn(page, printed[0]!, at, "per_share", true) : null;
+  const earned = (row: Row, isSure: boolean) =>
+    belowZero(foundOn(page, row, at, "per_share", isSure), LOSS, NOT_LOSS, `${row.label} ${row.under}`);
+  if (printed.length > 0) return isSame(printed) ? earned(printed[0]!, true) : null;
   // No line of its own: there is nothing that dilutes, and one amount stands for both.
   const any = rows.filter((row) =>
     /(per (common |ordinary )?share|^basic)/i.test(row.label) && !row.unread && fits(row)
   );
-  return any.length > 0 && isSame(any) ? foundOn(page, any[0]!, at, "per_share", false) : null;
+  return any.length > 0 && isSame(any) ? earned(any[0]!, false) : null;
 }
 
 function findEquity(pages: Pages, period: Period): Found[] {

@@ -5,6 +5,7 @@ import com.thesis.mobile.model.PeriodChoices
 import com.thesis.mobile.network.ProductApiException
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +44,13 @@ class DeepDiveKeyTest {
         assertEquals(PeriodsProblem.UnknownCompany, problem(ProductApiException(404, "no", "ticker_not_found")))
         assertEquals("a server without the route", PeriodsProblem.Failed, problem(ProductApiException(404, "no", "not_found")))
         assertEquals(PeriodsProblem.SecUnavailable, loading.after(nothing.copy(secUnavailable = true), null).problem)
+    }
+
+    @Test
+    fun yearsWithoutQuartersFromASecThatDidNotAnswerAreNotTheWholeList() {
+        assertTrue(choices.copy(secUnavailable = true).quartersUnread)
+        assertFalse("a company from outside the US", choices.quartersUnread)
+        assertFalse("an older list", choices.copy(quarters = listOf(PeriodChoice("2026-Q1")), secUnavailable = true).quartersUnread)
     }
 
     @Test

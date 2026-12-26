@@ -78,4 +78,17 @@ class ComparePickTest {
         assertFalse(offered.failed)
         assertTrue(ComparePeriods.of(null).of(quarterly = true).isEmpty())
     }
+
+    @Test
+    fun `quarters the SEC did not give just now are asked for again, years are there`() {
+        val years = listOf(FinancialHistoryRowView("2025-FY", "annual", 2025))
+        fun periods(down: Boolean) =
+            ComparePeriods.of(CompanyFactsView("AAPL", "Apple Inc.", null, emptyList(), secUnavailable = down, history = years))
+        assertTrue(periods(down = true).isMissing(quarterly = true))
+        assertFalse(periods(down = true).isMissing(quarterly = false))
+        assertFalse("asked for again", periods(down = true).isComplete)
+        assertFalse("the company has only years", periods(down = false).isMissing(quarterly = true))
+        assertTrue(periods(down = false).isComplete)
+        assertTrue(ComparePeriods(failed = true).isMissing(quarterly = false))
+    }
 }

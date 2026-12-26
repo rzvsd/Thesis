@@ -261,10 +261,23 @@ object ResearchCopy {
         } + "."
     /** One quarter that is Q4 at one company and Q1 at another. */
     fun sameMonths(months: String): String = "These are the same months, $months. Each company counts its quarters in its own way."
-    /** Under the table: why a [company] has no growth in these [periods], and what else is missing for the same reason. */
-    fun recounted(company: String, periods: List<String>, numbers: List<String>): String =
-        "$company has since changed how it counts its sales, for example without a part it sold or split off. So there is " +
-            "${listed(numbers.map { "no ${inSentence(it)}" })} for ${listed(periods)}: the numbers behind it do not fit together."
+    /**
+     * Under the table: why a [company] has no growth in these [periods], and what else is missing for the same reason; and
+     * which periods beside each other are counted in an [older] and in a [newer] way.
+     */
+    fun recounted(
+        company: String,
+        periods: List<String>,
+        numbers: List<String>,
+        older: List<String> = emptyList(),
+        newer: List<String> = emptyList(),
+    ): String = listOfNotNull(
+        "$company has since changed how it counts its sales, for example without a part it sold or split off.",
+        "So there is ${listed(numbers.map { "no ${inSentence(it)}" })} for ${listed(periods)}: the numbers behind it do not fit together."
+            .takeIf { periods.isNotEmpty() },
+        "${listed(older)} ${if (older.size == 1) "is" else "are"} counted in an older way than ${listed(newer)}, so their sales do not compare."
+            .takeIf { older.isNotEmpty() },
+    ).joinToString(" ")
     /** The same in the source sheet of such a number. */
     const val RECOUNTED_WHY =
         "Left out: the company has since changed how it counts its sales, so the two numbers behind this one do not fit together."
@@ -408,9 +421,9 @@ object ResearchCopy {
     /** Under a chart of companies that number their quarters differently. */
     const val CHART_BY_MONTHS =
         "The quarters stand under each other by their months, because these companies number them differently."
-    /** "NVIDIA’s Aug to Oct 2026 stands under Jul to Sep 2026, where most of it lies." */
-    fun chartShifted(company: String, months: String, under: String): String =
-        "$company’s $months stands under $under, where most of it lies."
+    /** "NVIDIA’s Aug to Oct 2026 stands under Jul to Sep 2026, where most of it lies"; not [most]: another quarter is there. */
+    fun chartShifted(company: String, months: String, under: String, most: Boolean = true): String =
+        "$company’s $months stands under $under, " + if (most) "where most of it lies." else "so that each quarter has its own place."
     fun chartRecounted(names: List<String>, quarterly: Boolean): String =
         "${listed(names)} ${if (names.size == 1) "has" else "have"} since changed how to count sales, for example without a " +
             "part that was sold. The ${if (quarterly) "quarters" else "years"} counted the old way are not in the chart."

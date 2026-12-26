@@ -63,6 +63,8 @@ object PeriodCopy {
     const val FAILED_TITLE = "The years and quarters didn’t load"
     const val SEC_TITLE = "The SEC can’t be reached right now"
     const val SEC_CAUSE = "The years and quarters come from there. Try again in a moment."
+    /** Over a list with years only, whose quarters the SEC did not give just now. */
+    const val QUARTERS_UNREAD = "$SEC_TITLE. $SEC_CAUSE"
 
     const val EMPTY_TITLE = "No Deep Dive on this company yet"
     fun emptyCause(name: String): String =

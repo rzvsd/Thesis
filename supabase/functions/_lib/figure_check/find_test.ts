@@ -31,6 +31,13 @@ Deno.test("find: sales are the total, not the first line with the word", () => {
      Total expenses | 53,186`,
   );
   assertEquals(found(amex, "revenue"), [72_229]);
+  const services = income(
+    "2025-12-31/12",
+    "Net sales | 900\nService charges | 100\nTotal net sales and service charges | 1,000",
+  );
+  assertEquals(found(services, "revenue"), [1_000]);
+  const oil = income("2025-12-31/12", "Sales | 900\nOther income | 9\nTotal sales and other income | 909");
+  assertEquals(found(oil, "revenue"), [900]);
   const products = income("2025-12-31/12", "Net sales | 416,161\n> Products\nNet sales | 307,003");
   assertEquals(found(products, "revenue"), [416_161]);
 });
@@ -73,6 +80,21 @@ Deno.test("find: profit is the company's own part", () => {
      Comprehensive income attributable to common stockholders | 4,569`,
   );
   assertEquals([found(simon, "net_income"), isSure(simon, "net_income")], [[4_627, 4_624], false]);
+  const partner = income(
+    "2025-12-31/12",
+    `Net income | 120
+     Net income attributable to Partner Holdings | 20
+     Net income attributable to common stockholders | 100`,
+  );
+  assertEquals([found(partner, "net_income"), isSure(partner, "net_income")], [[100], false]);
+  // The words say it is a loss, so there are no brackets.
+  const loss = income(
+    "2025-12-31/12",
+    "Net loss | 100\nNet loss per share:\nDiluted (in dollars per share) | 1.20",
+  );
+  assertEquals([found(loss, "net_income"), found(loss, "eps_diluted")], [[-100], [-1.2]]);
+  assertEquals(found(income("2025-12-31/12", "Net loss | (100)"), "net_income"), [-100]);
+  assertEquals(found(income("2025-12-31/12", "Net income (loss) | 100"), "net_income"), [100]);
 });
 
 Deno.test("find: profit per share, under its many headings", () => {
@@ -93,6 +115,12 @@ Deno.test("find: profit per share, under its many headings", () => {
       "Earnings per share from discontinued operations - assuming dilution (in dollars per share) | 0.42\n" +
       "Total earnings per share—assuming dilution (in dollars per share) | 7.36",
       [7.36],
+    ],
+    // Schwab's heading is no number of shares.
+    [
+      "Weighted-Average Common Shares Outstanding:\nDiluted (in shares) | 1,733\n" +
+      "Earnings Per Common Shares Outstanding:\nDiluted (in USD per share) | 1.62",
+      [1.62],
     ],
     // Two amounts under the same words: nothing is said.
     ["Diluted (in dollars per share) | 1.00\nDiluted (in dollars per share) | 2.00", []],
@@ -118,6 +146,22 @@ Deno.test("find: cash from operations holds the parts that were sold, and equipm
     "Adjustments to reconcile net income to net cash from operating activities | 5",
   );
   assertEquals(found(ge, "operating_cash_flow"), []);
+  // The part that was sold stands under a heading of its own (AT&T).
+  const att = cash(
+    "2025-12-31/12",
+    `Net Cash Provided by Operating Activities from Continuing Operations | 35,812
+     Cash flows from Discontinued Operations:
+     Cash (used in) provided by operating activities | (3,789)`,
+  );
+  assertEquals([found(att, "operating_cash_flow"), isSure(att, "operating_cash_flow")], [[35_812], false]);
+  assertEquals(
+    found(cash("2025-12-31/12", "Net cash used in operating activities | 200"), "operating_cash_flow"),
+    [
+      -200,
+    ],
+  );
+  const both = "Net cash (used in) provided by operating activities | 200";
+  assertEquals(found(cash("2025-12-31/12", both), "operating_cash_flow"), [200]);
 });
 
 Deno.test("find: a tax printed as something paid", () => {

@@ -263,12 +263,14 @@ Deno.test("check: per-share values after a split, on the basis of the report the
     statusOf(await checkPack(split, { read: reading(FILES) }), "2025-FY", "eps_diluted"),
     "different",
   );
-  split.quarter_splits = [{ ratio: 10 }];
-  const check = await checkPack(split, { read: reading(FILES) });
-  assertEquals([statusOf(check, "2025-FY", "eps_diluted"), statusOf(check, "2024-FY", "eps_diluted")], [
-    "same",
-    "same",
-  ]);
+  const both = async (filed: string) => {
+    split.quarter_splits = [{ ratio: 10, filed }];
+    const check = await checkPack(split, { read: reading(FILES) });
+    return ["2025-FY", "2024-FY"].map((period) => statusOf(check, period, "eps_diluted"));
+  };
+  assertEquals(await both("2026-04-20"), ["same", "same"]);
+  // The report is from after the split: it prints the new shares, so ours is wrong. The older one was not opened.
+  assertEquals(await both("2026-02-20"), ["different", "not_found"]);
 });
 
 Deno.test("check: without a contact address, or when the SEC says no, nothing counts as checked", async () => {

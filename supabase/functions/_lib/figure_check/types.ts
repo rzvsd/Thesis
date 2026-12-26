@@ -34,7 +34,7 @@ export interface PackCheck {
   checked_at: string;
   // false: no report could be opened, only our own sums were checked.
   done: boolean;
-  // Why not: "no_contact_address", "sec_refused", "no_pages", "out_of_time", "no_report", "failed".
+  // Why not, or why a part of the reports is not there: "no_contact_address", "sec_refused", "no_pages", "out_of_time", "no_report", "failed".
   why?: string;
   reports: CheckedReport[];
   figures: CheckedFigure[];
@@ -59,13 +59,19 @@ export interface PackQuarter extends PackRow {
   recounted_since?: number;
 }
 
+export interface Split {
+  ratio: number;
+  // The day of the first report that counts in the new shares.
+  filed?: string;
+}
+
 export interface CheckablePack {
   cik: string;
   currency: string;
   annual: Array<PackRow & { filing_date?: string }>;
   quarters?: PackQuarter[];
-  splits?: Array<{ ratio: number }>;
-  quarter_splits?: Array<{ ratio: number }>;
+  splits?: Split[];
+  quarter_splits?: Split[];
   latest_filing: {
     accession: string;
     form: string;

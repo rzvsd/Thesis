@@ -49,7 +49,7 @@ internal fun ComparePeriodRow(
     val offered = periods?.of(quarterly).orEmpty()
     val newest = offered.firstOrNull()
     val picked = choice.of(ticker).map { pick -> (pick.period ?: newest)?.let(PeriodCopy::name) ?: ResearchSetupCopy.NEWEST }
-    val none = periods != null && !periods.failed && offered.isEmpty()
+    val none = periods != null && !periods.isMissing(quarterly) && offered.isEmpty()
     Column(Modifier.fillMaxWidth()) {
         val large = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
         val chip: @Composable (Modifier) -> Unit = { place ->
@@ -73,8 +73,9 @@ internal fun ComparePeriodRow(
             none -> Text(ResearchSetupCopy.noPeriods(quarterly), inset, style = ThesisType.bodySmall, color = p.warn)
             !open -> Unit
             periods == null -> Text(ResearchSetupCopy.periodsLoading(quarterly), inset, style = ThesisType.bodySmall, color = p.ink2)
-            periods.failed -> Row(inset, verticalAlignment = Alignment.CenterVertically) {
-                Text(ResearchSetupCopy.periodsFailed(quarterly), Modifier.weight(1f), style = ThesisType.bodySmall, color = p.ink2)
+            periods.isMissing(quarterly) -> Row(inset, verticalAlignment = Alignment.CenterVertically) {
+                val why = if (periods.failed) ResearchSetupCopy.periodsFailed(quarterly) else ResearchSetupCopy.QUARTERS_UNREAD
+                Text(why, Modifier.weight(1f), style = ThesisType.bodySmall, color = p.ink2)
                 TextAction(KitCopy.TRY_AGAIN, onClick = onRetry)
             }
             else -> FlowRow(inset, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {

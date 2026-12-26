@@ -78,6 +78,7 @@ const OPEN = "\uE000";
 const MARK =
   `<span class="open-mark" role="img" aria-label="not confirmed" title="We could not confirm this number in the company's printed report">!</span>`;
 export const drawMarks = (html: string): string => html.replaceAll(OPEN, MARK);
+export const hasMarks = (html: string): boolean => html.includes(OPEN);
 
 /** `shown` with a mark when it rests on a number that the check could not find. When nothing was checked there are no
  *  marks: the legend says so for the whole page. */
@@ -135,13 +136,13 @@ function leftOut(figures: CheckedFigure[]): string {
 }
 
 /** At the end of the page: what the mark means, how many numbers were checked, and against which reports. */
-export function numberCheckLegend(f: ReportFacts): string {
+export function numberCheckLegend(f: ReportFacts, isMarked: boolean): string {
   const { check } = f;
   if (!check) return "";
   const { shown, checked, worked_out: sums } = check.counts;
   const lines: string[] = [];
   if (check.done) {
-    if (check.figures.some((one) => one.status === "not_found")) {
+    if (isMarked) {
       lines.push(`${MARK} = we could not confirm this number in the company's printed report.`);
     }
     const links = check.reports.map((r) =>

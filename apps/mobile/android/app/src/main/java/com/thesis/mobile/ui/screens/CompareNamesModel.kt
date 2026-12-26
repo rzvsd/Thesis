@@ -62,6 +62,8 @@ internal data class PeriodFigures(
     val netMarginPct: Figure = Figure(null),
     val cash: Figure = Figure(null),
     val debt: Figure = Figure(null),
+    /** Which way the sales are counted ([FinancialHistoryRowView.recountedSince]). */
+    val recountedSince: Int = 0,
 )
 
 private fun FinancialHistoryRowView.key(): FilingKey =
@@ -71,8 +73,14 @@ private fun FinancialHistoryRowView.key(): FilingKey =
  * The figures of [key] in [rows] (each report's own history), or of the latest annual row when [key] is null.
  * Growth and share change compare with the same period a year earlier (the same quarter for a 10-Q). A number that Thesis
  * took out ([FinancialHistoryRowView.leftOut]) is a gap on our side; "Not reported" is one the company does not give.
+ * [gapsAreOurs]: every empty number is a gap on our side. A quarter is worked out from reports, and stays empty when they do
+ * not fit together.
  */
-internal fun figuresFor(rows: List<FinancialHistoryRowView>, key: FilingKey? = null): PeriodFigures? {
+internal fun figuresFor(
+    rows: List<FinancialHistoryRowView>,
+    key: FilingKey? = null,
+    gapsAreOurs: Boolean = false,
+): PeriodFigures? {
     if (rows.isEmpty()) return null
     val row = if (key == null) {
         rows.filter { it.key().annual }.maxByOrNull { it.fiscalYear }
@@ -84,7 +92,7 @@ internal fun figuresFor(rows: List<FinancialHistoryRowView>, key: FilingKey? = n
     val scale = marginScale(rows)
     val revenue = row.revenue
     fun given(value: Double?, vararg fields: String): Figure =
-        if (value == null && fields.any { it in row.leftOut }) Figure.NotComputed else Figure(value)
+        if (value == null && (gapsAreOurs || fields.any { it in row.leftOut })) Figure.NotComputed else Figure(value)
     val sales = given(revenue, "revenue")
     val shares = given(row.sharesOutstanding, "shares_outstanding")
     val profit = given(row.netIncome, "net_income")
@@ -101,6 +109,8 @@ internal fun figuresFor(rows: List<FinancialHistoryRowView>, key: FilingKey? = n
         part.value == null -> part
         revenue == null -> sales
         revenue <= 0.0 -> Figure.NotMeaningful
+        // The profit and the cash flow are still those of the whole company.
+        rows.isRecounted(row) -> Figure.Recounted
         else -> Figure(part.value / revenue * 100.0)
     }
     // The company's own margin; on no sales there is none to report.
@@ -113,7 +123,7 @@ internal fun figuresFor(rows: List<FinancialHistoryRowView>, key: FilingKey? = n
         grossMarginPct = margin(row.grossMargin, "gross_profit"),
         operatingMarginPct = margin(row.operatingMargin, "operating_income"),
         freeCashFlow = cashFlow,
-        fcfMarginPct = share(cashFlow).let { if (it.value != null && rows.isRecounted(row)) Figure.Recounted else it },
+        fcfMarginPct = share(cashFlow),
         netCash = if (cash.value != null && debt.value != null) Figure(cash.value - debt.value) else if (cash.value == null) cash else debt,
         shares = shares,
         sharesChangePct = ratio(shares, prior?.sharesOutstanding),
@@ -127,6 +137,7 @@ internal fun figuresFor(rows: List<FinancialHistoryRowView>, key: FilingKey? = n
         netMarginPct = share(profit),
         cash = cash,
         debt = debt,
+        recountedSince = row.recountedSince,
     )
 }
 
@@ -163,7 +174,10 @@ internal data class CompareNameColumn(
     /** The company has a Deep Dive, on this period or another. */
     val hasReport: Boolean,
     val subject: Boolean,
-    /** Its figures could not be loaded ([CompareNamesState.errors]): the header says so and offers "Try again". */
+    /**
+     * Its figures could not be loaded ([CompareNamesState.errors], or [CompanyFactsView.quartersUnread]): the header says so
+     * and offers "Try again".
+     */
     val loadFailed: Boolean = false,
     /** The Deep Dive on exactly this period (its source sheet's "Open the AAPL 2025 Deep Dive"). */
     val reportId: String? = null,
@@ -268,7 +282,8 @@ internal fun compareNameColumns(
     val company = state.companies[t]
     val rows = compareRows(state, t, pick.quarterly)
     val row = if (pick.period == null) rows.maxByOrNull { rankOf(it) } else rows.firstOrNull { it.period == pick.period }
-    val figures = row?.let { figuresFor(rows, FilingKey(it.fiscalYear, it.fiscalQuarter)) }
+    val figures = row?.let { figuresFor(rows, FilingKey(it.fiscalYear, it.fiscalQuarter), gapsAreOurs = pick.quarterly) }
+    val unread = pick.quarterly && company?.quartersUnread == true
     val ownRows = fromReports(state) && figures != null
     val dive = state.dives[pick.key] ?: summary.takeIf { ownRows && it?.filingPeriod == row?.period }
     CompareNameColumn(
@@ -280,10 +295,10 @@ internal fun compareNameColumns(
         reportAt = parseInstant(dive?.generatedAt),
         hasReport = summary != null || dive != null || t in state.withDeepDive,
         subject = i == 0,
-        loadFailed = figures == null && company == null && t in state.errors,
+        loadFailed = figures == null && (unread || company == null && t in state.errors),
         reportId = dive?.reportId,
         filingUrl = row?.let { company?.filingUrlOf(it, newest = it === rows.last()) },
-        filingsRead = company != null,
+        filingsRead = company != null && !unread,
         currency = (if (pick.quarterly) company?.quarterHistoryCurrency else company?.historyCurrency) ?: USD,
         start = row?.periodStart,
         end = row?.periodEnd,
@@ -341,16 +356,20 @@ internal fun monthsNote(columns: List<CompareNameColumn>): String? {
 
 /**
  * Under the table: the columns where a [chosen] number is missing because the company has counted its sales anew since, and
- * which numbers; one line per company. Empty when there are none.
+ * which numbers, and the periods whose sales are counted in different ways; one line per company. Empty when there are none.
  */
 internal fun recountNotes(columns: List<CompareNameColumn>, chosen: List<NameMetric> = NameMetric.Usual): List<String> =
     columns.groupBy { it.ticker }.values.mapNotNull { own ->
         val gone = own.associateWith { c -> chosen.filter { figureOf(c, it)?.recounted == true } }.filterValues { it.isNotEmpty() }
-        if (gone.isEmpty()) return@mapNotNull null
+        val counted = if (chosen.all { it.isBalance }) emptyList() else own.filter { it.figures?.revenue?.value != null }
+        val (newer, older) = counted.partition { c -> counted.none { it.figures!!.recountedSince < c.figures!!.recountedSince } }
+        if (gone.isEmpty() && older.isEmpty()) return@mapNotNull null
         ResearchCopy.recounted(
             company = own.first().name,
             periods = gone.keys.mapNotNull { it.period },
             numbers = gone.values.flatten().distinct().sorted().map(::metricLabel),
+            older = older.mapNotNull { it.period },
+            newer = newer.mapNotNull { it.period },
         )
     }
 
@@ -630,17 +649,19 @@ private fun ranks(columns: List<CompareNameColumn>, metric: NameMetric): Boolean
 /**
  * The screen title as a result: the widest operating margin, else the largest revenue (principle 4). The group
  * ("of the three") counts only the names that have the figure ("of the two with this number"). Revenue in different
- * currencies ranks nobody.
+ * currencies ranks nobody, and neither does revenue that is ahead of a period of its own company counted another way.
  */
 internal fun compareNamesHeadline(columns: List<CompareNameColumn>, chosen: List<NameMetric> = NameMetric.Usual): String? {
     val metric = headlineMetric(columns, chosen) ?: return null
     if (metric.isMoney && commonCurrency(columns) == null) return null
     val ranked = columns.filter { metricValue(it, metric) != null }
-    val first = ranked.maxBy { metricValue(it, metric)!! }.title
+    val first = ranked.maxBy { metricValue(it, metric)!! }
     return if (metric == NameMetric.Operating) {
-        ResearchCopy.widestMarginHeadline(first, ranked.size, columns.size)
+        ResearchCopy.widestMarginHeadline(first.title, ranked.size, columns.size)
     } else {
-        ResearchCopy.largestRevenueHeadline(first, ranked.size, columns.size)
+        val count = first.figures?.recountedSince
+        if (ranked.any { it.ticker == first.ticker && it.figures?.recountedSince != count }) return null
+        ResearchCopy.largestRevenueHeadline(first.title, ranked.size, columns.size)
     }
 }
 

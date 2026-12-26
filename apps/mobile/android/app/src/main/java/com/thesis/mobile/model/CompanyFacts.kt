@@ -26,7 +26,10 @@ data class CompanyFactsView(
     val quarterHistory: List<FinancialHistoryRowView> = emptyList(),
     /** The currency of [quarterHistory]. */
     val quarterHistoryCurrency: String? = null,
-)
+) {
+    /** No quarters because the SEC did not answer: they are not loaded, which does not say that the company has none. */
+    val quartersUnread: Boolean get() = secUnavailable && quarterHistory.isEmpty()
+}
 
 data class CompanyKeyNumbersView(
     /** The reporting currency, "USD". */

@@ -106,6 +106,23 @@ Deno.test("rule: a main figure nobody could find is not sold; one the company ne
   assertEquals(answer(missing, true), "delivered");
 });
 
+Deno.test("rule: a period without numbers is not sold, and may be tried again tomorrow", () => {
+  const one = pack();
+  one.latest_filing!.period_label = "2026-Q1";
+  assertEquals([all(one), answer(one, false)], [["no_numbers", "no_numbers", "no_numbers"], "delivered"]);
+  assertEquals(refusalIn(verdict(one, { strictness: "main", priced: true }).message), "not_yet");
+});
+
+Deno.test("rule: a report that did not open is no proof against a number nobody found", () => {
+  const open = (field: string) =>
+    pack([{ period: "2025-FY", field, status: "not_found" }], { why: "no_pages" });
+  assertEquals([answer(open("revenue"), true), answer(open("cash"), true)], ["not_checked", "delivered"]);
+  assertEquals(
+    refusalIn(verdict(open("revenue"), { strictness: "main", priced: true }).message),
+    "not_opened",
+  );
+});
+
 Deno.test("rule: no report prints the profit per share of a fourth quarter", () => {
   const one = pack([{ period: "2025-Q4", field: "eps_diluted", status: "not_found" }]);
   one.latest_filing!.period_label = "2025-Q4";
@@ -116,8 +133,9 @@ Deno.test("rule: no report prints the profit per share of a fourth quarter", () 
     period_start: "2025-10-01",
     period_end: "2025-12-31",
     filed: "2026-02-20",
-    ...{ eps_diluted: 0.3 },
+    ...{ eps_diluted: 0.3, net_income: 3 },
   }];
+  one.check!.figures.push({ period: "2025-Q4", field: "net_income", status: "worked_out" });
   assertEquals(answer(one, true), "delivered");
 });
 

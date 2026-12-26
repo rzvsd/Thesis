@@ -49,6 +49,9 @@ data class DeepDiveOffer(
 ) {
     val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)
 
+    /** Opened while the payment for [other] ran, so nobody has asked for its price yet. */
+    fun waitedFor(other: DeepDiveKey): Boolean = dive != other && step == OfferStep.Loading
+
     companion object {
         fun of(dive: DeepDiveKey, step: OfferStep = OfferStep.Loading, notice: OfferNotice? = null) =
             DeepDiveOffer(dive.ticker, step, notice = notice, period = dive.period)
@@ -127,6 +130,9 @@ data class Delivery(
 ) {
     /** Something has to be looked at again later. */
     val open: Boolean get() = pending.isNotEmpty() || unconfirmed.isNotEmpty()
+
+    /** A payment for the company of [dive] was handed in: maybe the one for [dive], under its other name. */
+    fun paysCompanyOf(dive: DeepDiveKey): Boolean = paid.any { it.ticker == dive.ticker }
 }
 
 class DeepDiveCheckout(
@@ -166,22 +172,40 @@ class DeepDiveCheckout(
         }
     }
 
-    /** The offer for [dive]: null when it turns out to be paid already, so the build can start. */
-    suspend fun open(dive: DeepDiveKey, userId: String): DeepDiveOffer? {
+    /**
+     * The offer for [dive]: null when it turns out to be paid already, so the build can start. [newest] and [asked] as in
+     * [after].
+     */
+    suspend fun open(dive: DeepDiveKey, userId: String, newest: String? = null, asked: Boolean = true): DeepDiveOffer? {
         val offer = DeepDiveOffer.of(dive)
         return try {
-            after(dive, deliver(userId)) { offer.copy(step = OfferStep.ForSale, price = play.price()) }
+            after(dive, deliver(userId), newest, asked) { offer.copy(step = OfferStep.ForSale, price = play.price()) }
         } catch (error: PlayStoreException) {
             offer.copy(step = OfferStep.Unavailable, notice = error.notice)
         }
     }
 
-    /** What the offer for [dive] becomes after [delivery]; [otherwise] when nothing on this phone is for it. */
-    suspend fun after(dive: DeepDiveKey, delivery: Delivery, otherwise: suspend () -> DeepDiveOffer): DeepDiveOffer? = when (dive) {
-        in delivery.paid -> null
-        in delivery.unconfirmed -> DeepDiveOffer.of(dive, OfferStep.Unconfirmed)
-        in delivery.pending -> DeepDiveOffer.of(dive, OfferStep.Pending)
-        else -> otherwise()
+    /**
+     * What the offer for [dive] becomes after [delivery]; [otherwise] when nothing on this phone is for it. The newest
+     * period is paid for with or without its name ([newest], when known), and only the server knows which period a payment
+     * was used for. So a payment for this company that was handed in just now leaves the offer [OfferStep.Loading]: the build
+     * has to be asked for again before a price is shown. [asked]: that was done, and the answer was "payment required".
+     */
+    suspend fun after(
+        dive: DeepDiveKey,
+        delivery: Delivery,
+        newest: String? = null,
+        asked: Boolean = true,
+        otherwise: suspend () -> DeepDiveOffer
+    ): DeepDiveOffer? {
+        fun Set<DeepDiveKey>.mayPayFor() = any { it.mayBe(dive, newest) }
+        return when {
+            dive in delivery.paid -> null
+            !asked && delivery.paysCompanyOf(dive) -> DeepDiveOffer.of(dive)
+            delivery.unconfirmed.mayPayFor() -> DeepDiveOffer.of(dive, OfferStep.Unconfirmed)
+            delivery.pending.mayPayFor() -> DeepDiveOffer.of(dive, OfferStep.Pending)
+            else -> otherwise()
+        }
     }
 
     private enum class Answer { Paid, Pending, Unconfirmed, OtherCode, Void }

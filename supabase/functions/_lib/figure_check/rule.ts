@@ -22,18 +22,22 @@ const NAMES: Record<string, string> = {
 // How every refusal starts: a failed job keeps only its message, and the next buyer must not be asked for money.
 export const REFUSAL_OPENING = "This Deep Dive was not delivered.";
 const NOT_OPENED = "We could not open the company's report at the SEC to check the numbers";
+const NOT_YET = "The SEC does not have the numbers of this report yet";
 
-// What a failed job's message says of this check. "not_opened" can be over tomorrow; "numbers" stays until the numbers
-// or our rules change. Undefined: it failed for another reason.
-export function refusalIn(message: string | undefined): "numbers" | "not_opened" | undefined {
+export type Refusal = "numbers" | "not_opened" | "not_yet";
+
+// What a failed job's message says of this check. "not_opened" and "not_yet" can be over tomorrow; "numbers" stays until
+// the numbers or our rules change. Undefined: it failed for another reason.
+export function refusalIn(message: string | undefined): Refusal | undefined {
   if (!message?.startsWith(REFUSAL_OPENING)) return undefined;
-  return message.startsWith(`${REFUSAL_OPENING} ${NOT_OPENED}`) ? "not_opened" : "numbers";
+  const says = (reason: string) => message.startsWith(`${REFUSAL_OPENING} ${reason}`);
+  return says(NOT_OPENED) ? "not_opened" : says(NOT_YET) ? "not_yet" : "numbers";
 }
 
 export interface Verdict {
   ok: boolean;
-  // "not_checked", "different" or "not_confirmed", with the figures it is about.
-  why?: "not_checked" | "different" | "not_confirmed";
+  // "different" and "not_confirmed" come with the figures they are about.
+  why?: "not_checked" | "no_numbers" | "different" | "not_confirmed";
   figures: CheckedFigure[];
   // In words the reader may see.
   message: string;
@@ -54,12 +58,15 @@ const isMainField = (field: string) => (MAIN_FIELDS as readonly string[]).includ
 // No report prints the profit per share of a fourth quarter.
 const isNeverPrinted = (period: string, field: string) => field === "eps_diluted" && period.endsWith("-Q4");
 
-// The main figures that the pack shows.
-export function mainFigures(pack: CheckablePack): Array<{ period: string; field: string }> {
-  const rows = new Map<string, object>([
+const rowsOf = (pack: CheckablePack) =>
+  new Map<string, object>([
     ...pack.annual.map((row): [string, object] => [yearLabel(row), row]),
     ...(pack.quarters ?? []).map((row): [string, object] => [row.label, row]),
   ]);
+
+// The main figures that the pack shows.
+export function mainFigures(pack: CheckablePack): Array<{ period: string; field: string }> {
+  const rows = rowsOf(pack);
   return mainPeriods(pack).flatMap((period) =>
     MAIN_FIELDS.filter((field) => valueOf(rows.get(period) ?? {}, field) !== undefined)
       .map((field) => ({ period, field }))
@@ -89,16 +96,20 @@ export function verdict(
     if (stops.length > 0) {
       return no("different", stops, "Our numbers are not the ones in the company's report");
     }
-    const shown = new Map([
-      ...pack.annual.map((row): [string, object] => [yearLabel(row), row]),
-      ...(pack.quarters ?? []).map((row): [string, object] => [row.label, row]),
-    ]);
+    const shown = rowsOf(pack);
     const left = different.filter((one) => valueOf(shown.get(one.period) ?? {}, one.field) !== undefined);
     if (left.length > 0) return no("different", left, "Our numbers are not the ones in the company's report");
   }
   if (!rule.priced) return { ok: true, figures: [], message: "" };
   if (!pack || !check?.done) {
     return no("not_checked", [], NOT_OPENED);
+  }
+  // The SEC takes a day or so to put a new report's numbers in its file.
+  const own = rowsOf(pack).get(pack.latest_filing?.period_label ?? "") ?? {};
+  if (
+    pack.latest_filing && valueOf(own, "revenue") === undefined && valueOf(own, "net_income") === undefined
+  ) {
+    return no("no_numbers", [], NOT_YET);
   }
   if (rule.strictness === "warn") return { ok: true, figures: [], message: "" };
 
@@ -113,6 +124,8 @@ export function verdict(
     one.status === "missing" && isMainField(one.field) && periods.has(one.period)
   );
   const figures = [...open, ...missing];
+  // One of the reports did not open: it can be the one that prints them.
+  if (open.length > 0 && missing.length === 0 && check.why) return no("not_checked", open, NOT_OPENED);
   return figures.length > 0
     ? no("not_confirmed", figures, "We could not find every main number in the company's report")
     : { ok: true, figures: [], message: "" };

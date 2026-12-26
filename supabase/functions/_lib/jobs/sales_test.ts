@@ -223,9 +223,29 @@ Deno.test("a free company: numbers that were not checked are delivered, wrong on
   assertEquals((await t.start("u3", "MSFT")).status, 202);
 });
 
+Deno.test("a free Deep Dive whose main numbers nobody confirmed: once it costs money, it is not offered", async () => {
+  const t = onSale();
+  let priced = false;
+  t.deps.sales = { ...t.deps.sales, priced: () => priced };
+  const free = await t.start("u1", "MSFT");
+  assertEquals((await t.finish(free.body.job_id, {}, { fact_pack: pages("not_found") })).status, 200);
+  priced = true;
+  const res = await t.start("u2", "MSFT");
+  assertEquals([res.status, res.body.error], [403, "deep_dive_not_available"]);
+  assertEquals((await notOffered(t.deps, "MSFT", undefined))?.status, 403);
+});
+
+Deno.test("on sale: a Deep Dive on test data does not use up the payment", async () => {
+  const t = onSale();
+  await t.pay("u1", "MSFT");
+  const job = await t.start("u1", "MSFT");
+  assertEquals((await t.finish(job.body.job_id, { test_data: true })).status, 422);
+  assertEquals((await t.start("u1", "MSFT")).status, 202);
+});
+
 const pages = (status: string) => {
   const good = checkedPack({ form: "10-Q", period_label: "2026-Q2" });
-  const figures = [{ ...good.check.figures[0], status }, good.check.figures[1]];
+  const figures = [{ ...good.check.figures[0], status }, ...good.check.figures.slice(1)];
   return { ...good, check: { ...good.check, figures } };
 };
 

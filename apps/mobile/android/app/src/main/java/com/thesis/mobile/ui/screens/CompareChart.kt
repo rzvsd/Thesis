@@ -41,6 +41,7 @@ import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /*
@@ -72,6 +73,8 @@ internal data class MetricSeries(
     val shifted: List<ShiftedQuarter> = emptyList(),
     /** The companies that have counted their sales anew: what they counted the old way is not in the line. */
     val recounted: List<String> = emptyList(),
+    /** Where each period of a company stands on the axis, by ticker ([placesOf]). */
+    val places: Map<String, Map<FilingKey, Int>> = emptyMap(),
 ) {
     val labels: List<String> get() = periods.map(::label)
     val quarterly: Boolean get() = periods.any { !it.annual }
@@ -106,21 +109,46 @@ internal data class MetricSeries(
         }
 }
 
-/** [company]'s own [months] stand on the axis under [under], where most of them lie. */
+/** [company]'s own [months] stand on the axis under [under], where [most] of them lie, or else because the place is free. */
 @Immutable
-internal data class ShiftedQuarter(val company: String, val months: String, val under: String)
+internal data class ShiftedQuarter(val company: String, val months: String, val under: String, val most: Boolean = true)
 
 /** One period of one company: its number, and where it stands on the axis ([slot], in quarters). */
 private class ChartPoint(val key: FilingKey, val row: FinancialHistoryRowView, val slot: Int, val value: Double)
 
-/** The calendar quarter in which the middle of a quarter lies; its own name while the days are not known. */
-private fun slotOf(key: FilingKey, start: String?, end: String?): Int {
-    if (key.annual) return key.order
-    val last = parseDay(end) ?: return key.order
-    val first = parseDay(start) ?: last.minusMonths(3).plusDays(1)
-    val middle = first.plusDays(ChronoUnit.DAYS.between(first, last) / 2)
-    return middle.year * QUARTERS + (middle.monthValue + 2) / 3
+private val FinancialHistoryRowView.key: FilingKey get() = FilingKey(fiscalYear, fiscalQuarter)
+
+/** The day in the middle of a quarter; null for a year, and while the days are not known. */
+private val FinancialHistoryRowView.middle: LocalDate?
+    get() {
+        val last = parseDay(periodEnd)?.takeIf { fiscalQuarter != null } ?: return null
+        val first = parseDay(periodStart) ?: last.minusMonths(3).plusDays(1)
+        return first.plusDays(ChronoUnit.DAYS.between(first, last) / 2)
+    }
+
+/** The calendar quarter a day lies in, counted as [FilingKey.order] counts. */
+private val LocalDate.slot: Int get() = year * QUARTERS + (monthValue + 2) / 3
+
+/**
+ * Where the periods of one company stand on the axis, each in a place of its own. A quarter stands in the calendar quarter
+ * its middle lies in, and all of them are as far from their own names as most are: with quarters of 12, 12, 12 and 16 weeks
+ * (Costco) the second and the third both have their middle in January to March. Only a quarter that is far from that
+ * place, from before the company moved its fiscal year, goes by its own months.
+ */
+internal fun placesOf(rows: List<FinancialHistoryRowView>): Map<FilingKey, Int> {
+    val apart = rows.mapNotNull { row -> row.middle?.let { row.key.order - it.slot } }
+        .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: 0
+    val places = rows.associate { row ->
+        val usual = row.key.order - apart
+        val middle = row.middle
+        val near = middle == null || usual in middle.minusDays(NEAR_DAYS).slot..middle.plusDays(NEAR_DAYS).slot
+        row.key to if (near) usual else middle!!.slot
+    }
+    return if (places.values.distinct().size == places.size) places else places.mapValues { (key, _) -> key.order - apart }
 }
+
+/** The middle of a quarter of 12 or 16 weeks lies at most two weeks outside its place. */
+private const val NEAR_DAYS = 21L
 
 /** The other way round of [FilingKey.order]. */
 private fun quarterAt(order: Int): FilingKey = FilingKey((order - 1).floorDiv(QUARTERS), (order - 1).mod(QUARTERS) + 1)
@@ -128,7 +156,7 @@ private fun quarterAt(order: Int): FilingKey = FilingKey((order - 1).floorDiv(QU
 private const val QUARTERS = 4
 
 /** What a company has at the end of a period does not depend on how it counts its sales; what it earns in it does. */
-private val NameMetric.isBalance: Boolean
+internal val NameMetric.isBalance: Boolean
     get() = this == NameMetric.Cash || this == NameMetric.Debt || this == NameMetric.NetCash || this == NameMetric.Shares
 
 internal fun metricSeries(
@@ -139,17 +167,18 @@ internal fun metricSeries(
     val quarterly = isQuarterly(state)
     val companies = columns.distinctBy { it.ticker }
     val recounted = mutableSetOf<String>()
+    val places = companies.associate { it.ticker to placesOf(compareRows(state, it.ticker, quarterly)) }
     val byTicker = companies.associate { c ->
         val rows = compareRows(state, c.ticker, quarterly)
         val newest = rows.maxByOrNull { it.fiscalYear * QUARTERS + (it.fiscalQuarter ?: 0) }
         c.ticker to rows.mapNotNull { row ->
-            val key = FilingKey(row.fiscalYear, row.fiscalQuarter)
+            val key = row.key
             val value = figuresFor(rows, key)?.figure(metric)?.value?.takeIf { it.isFinite() } ?: return@mapNotNull null
             if (!metric.isBalance && !row.countsLike(newest!!)) {
                 recounted += c.name
                 return@mapNotNull null
             }
-            ChartPoint(key, row, slotOf(key, row.periodStart, row.periodEnd), value)
+            ChartPoint(key, row, places.getValue(c.ticker).getValue(key), value)
         }.associateBy { it.slot }
     }.filterValues { it.isNotEmpty() }
     // A company with one period on record has no line, and would leave the others only that one.
@@ -168,7 +197,7 @@ internal fun metricSeries(
         val last = lines[c.ticker]?.get(common.max()) ?: return@mapNotNull null
         val under = quarterAt(last.slot).let { PeriodCopy.calendarQuarter(it.fiscalYear, it.quarter ?: 1) }
         PeriodCopy.months(last.row.periodStart, last.row.periodEnd)?.takeIf { last.row.periodStart != null && it != under }
-            ?.let { ShiftedQuarter(c.name, it, under) }
+            ?.let { ShiftedQuarter(c.name, it, under, most = last.row.middle?.slot == last.slot) }
     }
     val order = tablePicks(state).map { it.ticker }.distinct()
     val series = companies.filter { it.ticker in lines }.map { c ->
@@ -188,6 +217,7 @@ internal fun metricSeries(
         byMonths = byMonths,
         shifted = shifted,
         recounted = recounted.toList(),
+        places = places,
     )
 }
 
@@ -213,7 +243,7 @@ internal fun chartOptions(state: CompareNamesState, columns: List<CompareNameCol
 /** The last period of a chart that ends before a period in the table, because not every company has that one yet; else null. */
 internal fun chartEndsEarly(chart: MetricSeries, columns: List<CompareNameColumn>): String? {
     val last = chart.periods.lastOrNull()?.takeIf { chart.drawable && chart.series.size > 1 } ?: return null
-    fun place(c: CompareNameColumn): Int? = c.figures?.key?.let { if (chart.byMonths) slotOf(it, c.start, c.end) else it.order }
+    fun place(c: CompareNameColumn): Int? = c.figures?.key?.let { if (chart.byMonths) chart.places[c.ticker]?.get(it) else it.order }
     return chart.label(last).takeIf { columns.any { c -> (place(c) ?: 0) > last.order } }
 }
 
@@ -313,7 +343,7 @@ internal fun CompareChart(
                     },
                     chartEndsEarly(chart, columns)?.let { ResearchCopy.chartEndsAt(it, quarterly) },
                     ResearchCopy.CHART_BY_MONTHS.takeIf { view != null && chart.byMonths },
-                    *chart.shifted.takeIf { view != null }.orEmpty().map { ResearchCopy.chartShifted(it.company, it.months, it.under) }.toTypedArray(),
+                    *chart.shifted.takeIf { view != null }.orEmpty().map { ResearchCopy.chartShifted(it.company, it.months, it.under, it.most) }.toTypedArray(),
                     chart.recounted.takeIf { it.isNotEmpty() }?.let { ResearchCopy.chartRecounted(it, quarterly) },
                     chart.leftOut.takeIf { it.isNotEmpty() && chart.series.isNotEmpty() }?.let { ResearchCopy.chartLeftOut(it, quarterly) },
                 )

@@ -49,6 +49,7 @@ object ResearchSetupCopy {
         "$company: ${periods.joinToString(", ")}. Choose ${if (quarterly) "quarters" else "years"}"
     fun periodsLoading(quarterly: Boolean): String = if (quarterly) "Loading the quarters" else "Loading the years"
     fun periodsFailed(quarterly: Boolean): String = "The ${if (quarterly) "quarters" else "years"} didn’t load."
+    const val QUARTERS_UNREAD = "${PeriodCopy.SEC_TITLE}."
     fun noPeriods(quarterly: Boolean): String =
         if (quarterly) "It has no quarters to compare, only years." else "It has no full year to compare yet."
     fun use(n: Int): String = "Use ${companies(n)}"

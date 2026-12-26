@@ -6,6 +6,8 @@ import {
 } from "../../supabase/functions/_lib/figure_check/check.ts";
 import { loadReport } from "../../supabase/functions/_lib/figure_check/reports.ts";
 import {
+  MAIN_FIELDS,
+  mainPeriods,
   STRICTNESS,
   type Strictness,
   verdict,
@@ -15,6 +17,7 @@ import {
   type CheckedFigure,
   type PackCheck,
   valueOf,
+  yearLabel,
 } from "../../supabase/functions/_lib/figure_check/types.ts";
 import type { Listed } from "./list.ts";
 import type { Read } from "../../supabase/functions/_lib/figure_check/reports.ts";
@@ -95,9 +98,9 @@ export async function checkCompany(
           amount(one, one.ours)
         }, printed ${amount(one, one.printed)} ${one.label ?? one.why ?? ""}`,
       );
-      if (one.status !== "different") {
+      if (isMain(built.pack, one)) {
         lines.push(
-          ...await pageOf(read, built.pack.cik, check, one, shown),
+          ...await pageOf(read, built.pack, check, one, shown),
         );
       }
     }
@@ -150,6 +153,10 @@ function add(
   ];
 }
 
+const isMain = (pack: CheckablePack, one: CheckedFigure) =>
+  mainPeriods(pack).includes(one.period) &&
+  (MAIN_FIELDS as readonly string[]).includes(one.field);
+
 const figuresOf = (figures: CheckedFigure[]) =>
   figures.map((one) => `${one.field} ${one.period}`).join(", ");
 
@@ -175,21 +182,27 @@ function problems(pack: CheckablePack, check: PackCheck): CheckedFigure[] {
 
 const CASH = new Set(["operating_cash_flow", "capex"]);
 
-// The statement a main figure was not found on, once for each report and at most three for a company.
+// The newest statement that should have the main figure, once for each report and at most three for a company.
 async function pageOf(
   read: Read,
-  cik: string,
+  pack: CheckablePack,
   check: PackCheck,
   one: CheckedFigure,
   shown: Set<string>,
 ): Promise<string[]> {
-  const report = check.reports[0];
+  const end = [...pack.annual, ...pack.quarters ?? []].find((row) =>
+    ("label" in row ? row.label : yearLabel(row)) === one.period
+  )?.period_end;
   const on = CASH.has(one.field) ? "cash" : "income";
-  const page = `${on} ${report?.accession}`;
-  if (!report || shown.has(page) || shown.size >= 3) return [];
-  shown.add(page);
-  const { pages } = await loadReport(read, cik, report);
-  return pageLines(pages[on], 60).map((line) => `    ${line}`);
+  for (const report of check.reports) {
+    const { pages } = await loadReport(read, pack.cik, report);
+    if (!pages[on]?.columns.some((column) => column.end === end)) continue;
+    const page = `${on} ${report.accession}`;
+    if (shown.has(page) || shown.size >= 3) return [];
+    shown.add(page);
+    return pageLines(pages[on], 60).map((line) => `    ${line}`);
+  }
+  return [];
 }
 
 export function summary(tally: Tally): string[] {
