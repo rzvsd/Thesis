@@ -1,7 +1,7 @@
 // Editorial pages: page shell, summary, narrative, risks, valuation, evidence, appendix. Copied unchanged.
 import type { Loose } from "../types.ts";
 import type { AnalysisReport } from "../types.ts";
-import { reportLabelMap, reportSentenceMap } from "../label_map.ts";
+import { reportLabelMap, reportSentenceMap, warningLineLabel } from "../label_map.ts";
 import type { DueDiligenceSectionId } from "./html.ts";
 import {
   buildMarginSvg,
@@ -294,7 +294,7 @@ export function renderRisksPage(report: AnalysisReport): string {
   const section = getDueDiligenceSection(report, "risks_and_challenges");
   const killSwitchCards = (report.kill_switch_conditions ?? []).slice(0, 3).map((condition: Loose) => `
     <div class="risk-card">
-      <div class="risk-card__label">${escapeHtml(reportLabelMap(condition.signal_type))}</div>
+      <div class="risk-card__label">${escapeHtml(warningLineLabel(condition.signal_type))}</div>
       <h3>${escapeHtml(condition.condition_text)}</h3>
       <p>${escapeHtml(condition.rationale)}</p>
     </div>

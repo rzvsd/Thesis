@@ -1,3 +1,6 @@
+import { normalizeKillSwitchSignalType } from "../evaluators/util.ts";
+import { pricesLicensed } from "../store/price_licence.ts";
+
 // Report label maps used by the editorial HTML. Copied unchanged from apps/product-api/src/report-label-map.ts.
 const explicitLabelMap: Record<string, string> = {
   asset_turnover_delta: "Asset turnover trend",
@@ -119,4 +122,13 @@ function titleCaseIdentifier(value: string): string {
       return `${token.charAt(0).toUpperCase()}${token.slice(1).toLowerCase()}`;
     })
     .join(" ");
+}
+
+// Thesis looks at two kinds of warning line, and at prices only with a licence to use them
+// (_lib/evaluators/kill_switch.ts). Every other line is one that the reader checks.
+export function warningLineLabel(signalType: string | undefined): "Thesis watches" | "Check yourself" {
+  const kind = normalizeKillSwitchSignalType(signalType);
+  return kind === "thesis_state" || (kind === "price_move_pct" && pricesLicensed())
+    ? "Thesis watches"
+    : "Check yourself";
 }

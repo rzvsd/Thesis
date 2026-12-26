@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import { buildInstitutionalPdfExport } from "./index.ts";
-import { buildKillSwitchCards, warningLineLabel } from "./view_builders.ts";
+import { warningLineLabel } from "../../reports/label_map.ts";
+import { buildKillSwitchCards } from "./view_builders.ts";
 import { sampleInstitutionalReport } from "../../reports/testdata/editorial_institutional.ts";
 import { sampleLegacyReport, sampleSparseReport } from "../../reports/testdata/editorial_sparse.ts";
 

@@ -92,6 +92,22 @@ export const US_GAAP_COST_OF_REVENUE = ["CostOfRevenue", "CostOfGoodsAndServices
   g,
 );
 
+/** Beside one of these, the cost of goods is only a part of the cost: UnitedHealth's is what its pharmacies sell, not
+ *  the care it pays for, and McDonald's is the food, not the people and the rent. `CostOfRevenue` is the whole cost by
+ *  its name. */
+const BESIDE_COST_OF_GOODS = [
+  "PolicyholderBenefitsAndClaimsIncurredNet",
+  "PremiumsEarnedNet",
+  "CostOfServices",
+  "FranchisorCosts",
+  "NumberOfRestaurants",
+].map(g);
+
+/** The names for the whole cost of what a company sold, given which names it reports around that time. */
+export function wholeCosts(isReported: (concept: string) => boolean): string[] {
+  return BESIDE_COST_OF_GOODS.some(isReported) ? [g("CostOfRevenue")] : US_GAAP_COST_OF_REVENUE;
+}
+
 export const US_GAAP_FIELDS: FieldSpec[] = [
   { field: "revenue", kind: "duration", unit: "money", concepts: US_GAAP_REVENUE, fits: isAllSales },
   { field: "gross_profit", kind: "duration", unit: "money", concepts: [g("GrossProfit")] },

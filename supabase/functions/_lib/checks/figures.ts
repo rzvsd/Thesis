@@ -1,6 +1,6 @@
 // The six check figures of a company, from its SEC company facts file. Only for the newest period it reported on: a
 // number it stopped giving is "not reported", not an older one. A margin needs sales and profit for the same days.
-import { US_GAAP_COST_OF_REVENUE, US_GAAP_FIELDS } from "../sec/fact_pack/companyfacts.ts";
+import { US_GAAP_FIELDS, wholeCosts } from "../sec/fact_pack/companyfacts.ts";
 import type { CompanyHistory, HistoryYear } from "../sec/history.ts";
 import { daysBetween, type Fact, isYear, length, type Reader, readerOf } from "../sec/key_numbers.ts";
 import { type SalesQuarter, salesQuartersFrom } from "../sec/sales_quarters.ts";
@@ -19,18 +19,9 @@ const QUARTERLY = /^10-Q(\/A)?$/;
 const ANY = /^(10-K|10-Q|20-F|40-F)(\/A)?$/;
 
 // The tags of the Deep Dive's fact pack, best first.
-const plain = (tags: string[]) => tags.map((tag) => tag.replace("us-gaap:", ""));
-const tagsOf = (field: string) => plain(US_GAAP_FIELDS.find((spec) => spec.field === field)?.concepts ?? []);
-const COST = plain(US_GAAP_COST_OF_REVENUE);
-// Beside one of these, the cost of goods is only a part of the cost: UnitedHealth's is what its pharmacies sell, not
-// the care it pays for, and McDonald's is the food, not the people and the rent. `CostOfRevenue` is the whole cost by
-// its name.
-const OTHER_COSTS = [
-  "PolicyholderBenefitsAndClaimsIncurredNet",
-  "PremiumsEarnedNet",
-  "CostOfServices",
-  "FranchisorCosts",
-];
+const plain = (tag: string) => tag.replace("us-gaap:", "");
+const tagsOf = (field: string) =>
+  (US_GAAP_FIELDS.find((spec) => spec.field === field)?.concepts ?? []).map(plain);
 
 interface Value {
   value: number;
@@ -82,9 +73,10 @@ function quarterly(companyFacts: unknown, reader: Reader, facts: Fact[]): CheckF
   };
   const salesAt = (day: string) => sales.find((q) => q.end === day);
   const lately = (list: Fact[]) => list.some((f) => daysBetween(f.end, end) < 370);
-  const isPart = OTHER_COSTS.some((tag) => lately(reader.concept(tag, REPORTS))) ||
-    ["Restaurant", "restaurant"].some((unit) => lately(reader.concept("NumberOfRestaurants", REPORTS, unit)));
-  const wholeCost = COST.filter((tag) => tag === "CostOfRevenue" || !isPart);
+  const costs = wholeCosts((name) =>
+    [reader.currency, "Restaurant", "restaurant"]
+      .some((unit) => lately(reader.concept(plain(name), REPORTS, unit)))
+  ).map(plain);
 
   // The first tag that gives a profit for the days of the sales.
   const margin = (tags: string[], day: string, isCost = false): Value | null => {
@@ -112,7 +104,7 @@ function quarterly(companyFacts: unknown, reader: Reader, facts: Fact[]): CheckF
       }
       return null;
     },
-    gross_margin: (day) => margin(tagsOf("gross_profit"), day) ?? margin(wholeCost, day, true),
+    gross_margin: (day) => margin(tagsOf("gross_profit"), day) ?? margin(costs, day, true),
     operating_margin: (day) => margin(tagsOf("operating_income"), day),
     net_margin: (day) => margin(tagsOf("net_income"), day),
     free_cash_flow: (day) => {

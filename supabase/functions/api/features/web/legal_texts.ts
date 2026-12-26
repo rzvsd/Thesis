@@ -40,7 +40,7 @@ The short version: there is no sign-up. We do not ask for your name, email or ph
 
 - The companies you follow.
 - Holdings, if you choose to enter them: company, and optionally quantity, cost, a label and notes.
-- Your notes, your alert rules and your notification settings.
+- Your notes, the checks you set on companies, your alert rules and your notification settings.
 - Feedback you send about a Deep Dive, such as if you would pay for one, and messages you send us with "Report a problem". With such a message we get your app version and Android version, and anything you write in it.
 - The Deep Dives you ask for, and how many per day.
 - Links you make to share a report. Anyone with such a link can read the report until you delete your data.
@@ -123,7 +123,7 @@ Cloudflare, Google, GitHub and Supabase are US companies or have US parent compa
 - In the app: Settings > Your data > Delete my data.
 - Without the app: open /auth/delete-account on this website and enter your recovery code.
 
-This deletes your hidden ID, list, holdings, notes, alerts, settings, notification address, share links and our record of your purchases. Reports about companies can stay, because they are not about you. The log keeps the random number of the deleted ID for up to 90 days as proof of the deletion.
+This deletes your hidden ID, list, holdings, notes, checks, alerts, settings, notification address, share links and our record of your purchases. Reports about companies can stay, because they are not about you. The log keeps the random number of the deleted ID for up to 90 days as proof of the deletion.
 
 Removing the app from your phone does not delete the data on our server.
 

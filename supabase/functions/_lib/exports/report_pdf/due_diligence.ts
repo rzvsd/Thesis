@@ -1,7 +1,7 @@
 // Due diligence view model and page list.
 // Ported from apps/product-api/src/report-pdf.ts (M4). Logic kept as is; only plumbing changed.
 import type { AnalysisReport, Loose } from "../../reports/types.ts";
-import { reportLabelMap, reportSentenceMap } from "../../reports/label_map.ts";
+import { reportLabelMap, reportSentenceMap, warningLineLabel } from "../../reports/label_map.ts";
 import {
   drawAppendixPage,
   drawCompetitivePositioningPage,
@@ -30,7 +30,7 @@ import {
   PdfPageContent,
   ReportViewModel,
 } from "./theme.ts";
-import { mapSignalStatus, mapSignalTone, warningLineLabel } from "./view_builders.ts";
+import { mapSignalStatus, mapSignalTone } from "./view_builders.ts";
 import {
   firstNonEmpty,
   formatFinancialAmount,

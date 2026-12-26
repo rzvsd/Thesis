@@ -87,6 +87,16 @@ test("gross profit: GrossProfit, else revenue minus cost of revenue, else missin
   assert.equal(acmeYear(2022).gross_profit, undefined);
 });
 
+test("gross profit: the cost of goods beside another big cost is not the whole cost", () => {
+  const sales = "RevenueFromContractWithCustomerExcludingAssessedTax";
+  const goods = (more: Record<string, number>) =>
+    real({ [sales]: 400_298, CostOfGoodsAndServicesSold: 46_714, ...more }).gross_profit;
+  // UnitedHealth, 2024: without the care it pays for, its gross margin would be 88%.
+  assert.equal(goods({ PolicyholderBenefitsAndClaimsIncurredNet: 264_185 }), undefined);
+  assert.equal(goods({ PolicyholderBenefitsAndClaimsIncurredNet: 264_185, CostOfRevenue: 310_879 }), 89_419 * M);
+  assert.equal(goods({}), 353_584 * M);
+});
+
 test("capex fallback order, never the accrued capex note, and free cash flow", () => {
   assert.equal(acmeYear(2023).capex, 11 * B);
   assert.equal(acmeYear(2023).concepts?.capex, "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment");
@@ -317,6 +327,17 @@ test("a mis-tagged fy (10-K for 2025 tagged 2024) never gives two rows with one 
     facts: { "us-gaap": { Revenues: money(revenue[3]!, revenue[4]!) } }
   });
   assert.deepEqual(two.annual.map((row) => row.fiscal_year), [2024, 2025]);
+});
+
+test("twelve months that end between two fiscal years are not a fiscal year (JBT)", () => {
+  const facts = acmeFacts();
+  const income = facts.facts!["us-gaap"]!.NetIncomeLoss!.units!.USD!;
+  const original = income.find((fact) => fact.accn === A24)!;
+  income.push({ ...original, start: "2022-04-01", end: "2023-03-31", val: 1 * B });
+  assert.deepEqual(
+    mapAnnualFacts(facts).annual.map((row) => [row.fiscal_year, row.period_end]),
+    [[2021, "2021-09-25"], [2022, "2022-09-24"], [2023, "2023-09-30"], [2024, "2024-09-28"]]
+  );
 });
 
 test("20-F cover share count dated at the period end is used", () => {

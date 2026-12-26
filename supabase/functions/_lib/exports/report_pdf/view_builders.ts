@@ -1,12 +1,10 @@
 // Builds chips, tiles, rows and cards from the report.
 // Ported from apps/product-api/src/report-pdf.ts (M4). Logic kept as is; only plumbing changed.
-import { normalizeKillSwitchSignalType } from "../../evaluators/util.ts";
-import { pricesLicensed } from "../../store/price_licence.ts";
 import type { AnalysisReport, FinancialHistoryRow, Loose } from "../../reports/types.ts";
 
 type InvestmentMemoSection = Loose;
 type ValueDisciplineSignal = Loose;
-import { reportLabelMap, reportSentenceMap } from "../../reports/label_map.ts";
+import { reportLabelMap, reportSentenceMap, warningLineLabel } from "../../reports/label_map.ts";
 import { collectStringList } from "./due_diligence.ts";
 import {
   CanonicalDueDiligenceSectionId,
@@ -130,15 +128,6 @@ export function buildValuationStance(report: AnalysisReport): ReportChip {
     return { label: "Valuation: Premium", tone: "negative" };
   }
   return { label: "Valuation: Near Base", tone: "gold" };
-}
-
-// Thesis looks at two kinds of warning line, and at prices only with a licence to use them
-// (_lib/evaluators/kill_switch.ts). Every other line is one that the reader checks.
-export function warningLineLabel(signalType: string | undefined): "Thesis watches" | "Check yourself" {
-  const kind = normalizeKillSwitchSignalType(signalType);
-  return kind === "thesis_state" || (kind === "price_move_pct" && pricesLicensed())
-    ? "Thesis watches"
-    : "Check yourself";
 }
 
 export function buildKillSwitchCards(report: AnalysisReport): ExecutiveCard[] {

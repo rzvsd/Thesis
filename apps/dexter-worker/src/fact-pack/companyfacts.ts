@@ -45,14 +45,14 @@ import {
   near,
   OTHER_PLANT_FIELD,
   type UnitKind,
-  US_GAAP_COST_OF_REVENUE,
   US_GAAP_FIELDS,
-  US_GAAP_REVENUE
+  US_GAAP_REVENUE,
+  wholeCosts
 } from "./fields";
 import { adjustForSplits, type SplitRow } from "./splits";
 import type { AnnualFacts, StockSplit } from "./types";
 
-export { US_GAAP_COST_OF_REVENUE, US_GAAP_FIELDS, US_GAAP_REVENUE } from "./fields";
+export { US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields";
 
 export interface XbrlFact {
   start?: string;
@@ -170,6 +170,18 @@ export class FactIndex {
         (f) => validFact(f) && f.accn === fact.accn && f.end === fact.end && f.start === fact.start
       )?.val;
     };
+  }
+
+  /** Does a report give this concept, in any unit, for a day less than a year from this one? */
+  isReported(qualified: string, day: string): boolean {
+    return Object.values(this.concept(qualified)?.units ?? {})
+      .flat()
+      .some(
+        (fact) =>
+          validFact(fact) &&
+          this.forms.test(fact.form.trim().toUpperCase()) &&
+          Math.abs(days(fact.end, day)) < 370
+      );
   }
 
   /** fy/fp the filing with this accession carries in its facts (its DocumentFiscalYearFocus/Period). */
@@ -345,7 +357,12 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
   }
 
   const anchored = merged.filter((period) => period.anchorFy !== undefined);
-  const rows: PeriodYear[] = merged.map((period) => {
+  // Twelve months that end between two fiscal year ends are not a fiscal year (JBT once gave the twelve months to each
+  // March). Counted as one, they pushed the label of every later year up.
+  const years = merged.filter((period) =>
+    period.anchorFy !== undefined || !anchored.some((year) => Math.abs(days(year.end, period.end)) < 300)
+  );
+  const rows: PeriodYear[] = years.map((period) => {
     if (period.anchorFy !== undefined) {
       return { end: period.end, fiscalYear: period.anchorFy, original: period.original };
     }
@@ -576,7 +593,12 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
       if (row.gross_profit === undefined && row.revenue !== undefined) {
         const cost = pickValue(
           index,
-          { field: "gross_profit", kind: "duration", unit: "money", concepts: US_GAAP_COST_OF_REVENUE },
+          {
+            field: "gross_profit",
+            kind: "duration",
+            unit: "money",
+            concepts: wholeCosts((name) => index.isReported(name, period.end))
+          },
           period,
           currency
         );
