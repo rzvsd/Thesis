@@ -1,6 +1,10 @@
 // GET /legal/privacy and /legal/terms (trailing slash accepted by the router). Ported from
 // apps/product-api/src/routes/legal-routes.ts; the page markup is unchanged. No rate limit: the old server served
 // these before the rate limiter and the runtime.
+// Three api secrets fill in who runs Thesis: OWNER_NAME, OWNER_ADDRESS and SUPPORT_EMAIL. They are secrets only because
+// the repository is public and keeps everything for ever. An empty one leaves its [PLACEHOLDER] on the page.
+import { env } from "../../../_shared/env.ts";
+import { supportEmail } from "./home.ts";
 import { LEGAL_DOCUMENTS, LEGAL_DRAFT_BANNER, type LegalDocument } from "./legal_texts.ts";
 
 export const LEGAL_CSP =
@@ -9,7 +13,19 @@ export const LEGAL_CSP =
 export const LEGAL_HEADERS = { "cache-control": "public, max-age=300" };
 
 export function legalPage(slug: LegalDocument["slug"]): string {
-  return renderLegalPage(LEGAL_DOCUMENTS[slug]);
+  const document = LEGAL_DOCUMENTS[slug];
+  return renderLegalPage({ ...document, markdown: withOwner(document.markdown) });
+}
+
+function withOwner(markdown: string): string {
+  // One line of plain text: the page has its own headings, lists and bold.
+  const line = (name: string) => env(name)?.replace(/[*\s]+/g, " ").trim().slice(0, 200);
+  const known: Record<string, string | undefined> = {
+    "[OWNER NAME]": line("OWNER_NAME"),
+    "[OWNER ADDRESS]": line("OWNER_ADDRESS"),
+    "[CONTACT EMAIL]": supportEmail(),
+  };
+  return markdown.replace(/\[(OWNER NAME|OWNER ADDRESS|CONTACT EMAIL)\]/g, (blank) => known[blank] || blank);
 }
 
 function renderLegalPage(document: LegalDocument): string {

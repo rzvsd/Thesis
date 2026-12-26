@@ -106,6 +106,25 @@ Deno.test("help page: getting a bought Deep Dive back is explained only while th
   await withEnv({ DEEP_DIVE_SALES: "on" }, async () => assertStringIncludes(await help(), "starts with GPA"));
 });
 
+Deno.test("legal pages: who runs Thesis comes from the secrets, and an empty one stays a visible blank", async () => {
+  const page = async (slug: string) => await (await handle(new Request(`http://x/legal/${slug}`))).text();
+  const filled = {
+    OWNER_NAME: " Ana\n**Pop** <b>",
+    OWNER_ADDRESS: "Main Street 1",
+    SUPPORT_EMAIL: "hello@example.com",
+  };
+  await withEnv(filled, async () => {
+    for (const slug of ["privacy", "terms"]) {
+      const body = await page(slug);
+      assertStringIncludes(body, "Ana Pop &lt;b&gt;, Main Street 1, hello@example.com.");
+      assertEquals(/\[(OWNER|CONTACT)/.test(body), false);
+    }
+  });
+  await withEnv({ OWNER_NAME: "Ana Pop", OWNER_ADDRESS: " ", SUPPORT_EMAIL: "not an address" }, async () => {
+    assertStringIncludes(await page("privacy"), "Ana Pop, [OWNER ADDRESS], [CONTACT EMAIL].");
+  });
+});
+
 Deno.test("home page: the contact address and the store link appear only when they are well formed", async () => {
   await withEnv({
     SUPPORT_EMAIL: " hello@example.com ",

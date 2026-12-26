@@ -1,7 +1,8 @@
 // Single source of the public legal texts, for the app as it is since 2026-12-22: free, no accounts, one-time Deep
 // Dive purchases (DECISIONS D8, D9). Served as HTML by legal.ts. Change them when the app changes what it stores.
 // Format: a small markdown subset (#, ##, ### headings, "- " bullets, paragraphs, **bold**).
-// Square-bracket placeholders such as [OWNER NAME] must be filled in by the owner.
+// Square-bracket placeholders must be filled in by the owner. legal.ts fills [OWNER NAME], [OWNER ADDRESS] and
+// [CONTACT EMAIL] from api secrets: never write them here, the repository is public.
 // Lines starting with "[VERIFY:" are notes for the owner/counsel and must be removed before publication.
 
 export const LEGAL_DRAFT_BANNER = "DRAFT - requires legal review before publication";

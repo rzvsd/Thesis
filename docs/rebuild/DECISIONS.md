@@ -376,7 +376,8 @@ launch check of 2026-12-26 ("Starting improving and solving where the case is").
   message; the screen says so. "Delete my data" removes the messages too.
 - **Home and help page.** `GET /` and `GET /support` say what Thesis is, link the legal pages and the delete page, and
   say how to reach us. Two optional api secrets fill them in: `SUPPORT_EMAIL` and `PLAY_STORE_URL`. Without them the
-  pages point to "Report a problem" and show no store button.
+  pages point to "Report a problem" and show no store button. `SUPPORT_EMAIL`, `OWNER_NAME` and `OWNER_ADDRESS` also
+  fill the legal pages. They stay out of the code because the repository is public.
 - **Not here:** forcing an update for one country or one phone model, and a softer "an update is ready" hint. Google's
   own in-app update screen can be added later if needed.
 
