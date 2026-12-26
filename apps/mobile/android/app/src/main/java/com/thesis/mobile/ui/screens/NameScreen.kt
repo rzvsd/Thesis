@@ -64,6 +64,7 @@ import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.model.isCompanyNoteKey
+import com.thesis.mobile.model.notesNaming
 import com.thesis.mobile.ui.charts.kit.Timeline
 import com.thesis.mobile.ui.charts.kit.TimelineItem
 import com.thesis.mobile.ui.charts.kit.TimelineState
@@ -642,6 +643,8 @@ fun NameScreen(
     onSaveNote: suspend (reportId: String, text: String) -> Boolean = { _, _ -> false },
     onLeaveNote: (reportId: String, text: String) -> Unit = { _, _ -> },
     onShareNote: ((String) -> Unit)? = null,
+    /** Naming other companies in a note, and the notes on others that name this one; null leaves both out. */
+    noteLinks: NoteLinkTools? = null,
     /** Saves a change to one line of "Your checks": null once the server has it, else what went wrong, in words. */
     onSaveCheck: suspend (CheckChange) -> String? = { null },
     onRetryChecks: () -> Unit = {},
@@ -770,6 +773,7 @@ fun NameScreen(
                     onSaveNote = onSaveNote,
                     onLeaveNote = onLeaveNote,
                     onShareNote = onShareNote,
+                    noteLinks = noteLinks,
                     onAddCheck = checksPanel::add,
                     onChangeCheck = checksPanel::change,
                     onRetryChecks = onRetryChecks,
@@ -1062,6 +1066,7 @@ private fun NameBody(
     onSaveNote: suspend (String, String) -> Boolean,
     onLeaveNote: (String, String) -> Unit,
     onShareNote: ((String) -> Unit)?,
+    noteLinks: NoteLinkTools?,
     onAddCheck: () -> Unit,
     onChangeCheck: (CompanyCheckView) -> Unit,
     onRetryChecks: () -> Unit,
@@ -1120,7 +1125,14 @@ private fun NameBody(
         onSaveNote = onSaveNote,
         onLeaveNote = onLeaveNote,
         onShareNote = onShareNote,
+        links = noteLinks,
     )
+
+    // ---- What you wrote about this company in a note on another one.
+    if (noteLinks != null && notesNaming(noteLinks.allNotes, ticker).isNotEmpty()) {
+        Spacer(Modifier.height(ThesisSpace.sectionGapData))
+        NotesFromOthers(ticker, noteLinks)
+    }
 
     // ---- Your checks: the numbers that reason depends on.
     if (showsChecks(detail.checks, detail.checksLoad)) {
@@ -1229,6 +1241,7 @@ private fun NameBody(
             onSaveNote = onSaveNote,
             onLeaveNote = onLeaveNote,
             onShareNote = onShareNote,
+            links = noteLinks,
         )
     }
 

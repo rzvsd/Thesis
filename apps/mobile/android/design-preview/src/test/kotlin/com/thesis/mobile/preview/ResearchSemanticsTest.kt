@@ -36,6 +36,7 @@ import com.thesis.mobile.ui.screens.ResearchScreen
 import com.thesis.mobile.ui.screens.ScenarioStressScreen
 import com.thesis.mobile.ui.screens.SearchScreen
 import com.thesis.mobile.ui.screens.WarRoomScreen
+import com.thesis.mobile.ui.screens.historyYears
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
 import org.junit.Assert.assertEquals
@@ -63,7 +64,7 @@ class ResearchSemanticsTest {
     fun researchRootTargetsAreLargeEnough() {
         set {
             ResearchScreen(
-                ticker = "", recentHistory = F.history, onTickerChange = {}, onRunReport = {}, onOpenReport = {},
+                ticker = "", history = F.history, onTickerChange = {}, onRunReport = {}, onOpenReport = {},
                 onOpenPulse = {}, padding = PaddingValues(), onSeeAllHistory = {}, watchlist = F.watchlist,
                 companyNames = F.companyNames, filingPeriods = F.filingPeriods, notedReportIds = F.noted,
                 continueReading = F.continueReading, onOpenCompareNames = {}, clock = F.clock,
@@ -73,28 +74,43 @@ class ResearchSemanticsTest {
     }
 
     @Test
-    fun clearEmptiesTheRecentListButTheFieldStillOpensWhatYouHave() {
-        var ticker by mutableStateOf("")
-        var cleared by mutableStateOf(false)
+    fun theFieldOpensTheDeepDiveYouHaveAndPutsItsCompanyBack() {
+        var opened: String? = null
+        var asked: String? = null
         set {
             ResearchScreen(
-                ticker = ticker, recentHistory = if (cleared) emptyList() else F.history, allHistory = F.history,
-                onTickerChange = { ticker = it }, onRunReport = {}, onOpenReport = {}, onOpenPulse = {},
-                padding = PaddingValues(), onSeeAllHistory = {}, onClearRecent = { cleared = true }, watchlist = F.watchlist,
-                companyNames = F.companyNames, filingPeriods = F.filingPeriods, clock = F.clock,
+                ticker = "AAPL", history = F.history, onTickerChange = {}, onRunReport = {}, onOpenReport = { opened = it },
+                onOpenPulse = {}, padding = PaddingValues(), onSeeAllHistory = {}, onAskFor = { asked = it },
+                watchlist = F.watchlist, companyNames = F.companyNames, filingPeriods = F.filingPeriods, clock = F.clock,
+            )
+        }
+        // A Deep Dive the person already has is opened, never got again.
+        rule.onAllNodesWithText(ResearchCopy.BUILD_REPORT).assertCountEquals(0)
+        rule.onNodeWithText(ResearchCopy.HISTORY_TITLE).assertExists()
+        rule.onNodeWithText(ResearchCopy.OPEN_REPORT).performClick()
+        rule.runOnIdle {
+            assertEquals("aapl-25", opened)
+            assertEquals("AAPL", asked)
+        }
+    }
+
+    @Test
+    fun deepDivesFilterByYearAndQuarterAndShowAllAgain() {
+        set {
+            HistoryScreen(
+                historyItems = F.history, onBack = {}, onOpenReport = {}, companyNames = F.companyNames,
+                filingPeriods = F.filingPeriods, notedReportIds = F.noted, clock = F.clock,
             )
         }
         rule.assertAllTouchTargetsAtLeast()
-        rule.onNodeWithContentDescription(ResearchCopy.RECENT_CLEAR_ACTION).assertRole(Role.Button).performClick()
+        val years = historyYears(F.history, F.filingPeriods)
+        val chip = rule.onNodeWithText(years.last().toString())
+        chip.performClick()
         rule.waitForIdle()
-        rule.onNodeWithContentDescription(ResearchCopy.RECENT_CLEAR_ACTION).assertDoesNotExist()
-        rule.onNodeWithText(ResearchCopy.RECENT_CLEARED_HOW).assertExists()
-        rule.onNodeWithText(ResearchCopy.HISTORY_TITLE).assertExists()
-        // A Deep Dive the person already has is opened, never got again.
-        ticker = "AAPL"
+        chip.assertIsSelected()
+        chip.performClick()
         rule.waitForIdle()
-        rule.onAllNodesWithText(ResearchCopy.BUILD_REPORT).assertCountEquals(0)
-        rule.onNodeWithText(ResearchCopy.OPEN_REPORT).assertExists()
+        chip.assertIsNotSelected()
     }
 
     @Test
