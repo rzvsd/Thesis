@@ -39,11 +39,16 @@ IMPOSSIBLE_STEP = 4
 RATIO_TOLERANCE = 0.2
 # Two prices further apart than this say nothing about one sudden step, unless the company reported a split.
 MAX_STEP_DAYS = 10
-MAX_NUMBER_GAP_DAYS = 30
+MAX_NUMBER_GAP_DAYS = 45
 # How far the share count may be off the split (companies also buy shares back), and off "nothing happened".
 COUNT_TOLERANCE = 0.04
 SAME_COUNT = 0.2
-CLOSE_FIT = 0.08
+CLOSE_FIT = 0.05
+CLOSE_COUNT = 0.022
+# The same split does not come twice within these days unless the share count shows it.
+REPEAT_DAYS = 370
+# A company that writes 2 or 3 most likely split its shares; it does not mean one share for two or three.
+MIN_INVERSE = 5
 RATIOS = (1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50)
 MIN_SPLIT_PRICE = 20
 MIN_MONTHS = 12
@@ -211,23 +216,51 @@ class SplitEvidence:
         near = [self._counts[cik].get(quarter) for quarter in quarters_around(on)]
         return [(b, a) for i, b in enumerate(near) for a in near[i + 1:i + 4] if a and b]
 
-    def split(self, cik: int, step: "Step") -> float | None:
-        """The split behind a price step, when the company's reports speak of one that fits."""
-        ratios = likely_ratios(step.size)
-        if step.before < MIN_SPLIT_PRICE:
-            # Nobody splits a cheap share. A fall together with many new shares is a company raising money.
-            ratios = [ratio for ratio in ratios if ratio < 1]
+    def _confirms(self, cik: int, step: "Step", ratio: float) -> bool:
+        """The share count changed as the split says."""
+        if not any(abs(after / before / ratio - 1) < COUNT_TOLERANCE for before, after in self._around(cik, step.on)):
+            return False
+        if ratio < 1:
+            return True
+        counts = [self._counts[cik].get(quarter) for quarter in quarters_around(step.on)]
+        first = next(count for count in counts if count)
+        # Still the old count a quarter or more after the day: the new shares came later, from something else.
+        return not any(count and abs(count / first - 1) < SAME_COUNT for count in counts[len(counts) // 2 + 1:])
+
+    def _one_jump(self, cik: int, on: int, ratio: float) -> bool:
+        """The first change of the share count is the split itself, not shares sold bit by bit."""
+        counts = [count for quarter in quarters_around(on) if (count := self._counts[cik].get(quarter))]
+        changed = next((count for count in counts if abs(count / counts[0] - 1) > CLOSE_COUNT), None)
+        return changed is not None and abs(changed / counts[0] / ratio - 1) <= CLOSE_COUNT
+
+    def _names(self, cik: int, step: "Step", ratio: float) -> bool:
+        """The company's reports name this split. They write a 1-for-10 reverse split as 10 or as 0.1."""
         named = [value for quarter in quarters_around(step.on) for value in self._named[cik].get(quarter, ())]
+        if any(abs(value / ratio - 1) < 0.02 for value in named):
+            return True
+        if not any(abs(value * ratio - 1) < 0.02 for value in named):
+            return False
+        return ratio > 1 or 1 / ratio >= MIN_INVERSE or not self.denies(cik, step.on)
+
+    def split(self, cik: int, step: "Step", earlier: Iterable["Split"] = ()) -> float | None:
+        """The split behind a price step, when the company's reports speak of one that fits. `earlier`: the splits
+        found before this step."""
+        ratios = likely_ratios(step.size)
         for ratio in ratios:
-            # Companies write a 1-for-10 reverse split as 10 or as 0.1.
-            if any(abs(value / r - 1) < 0.02 for value in named for r in (ratio, 1 / ratio)):
-                return ratio
-        around = self._around(cik, step.on)
-        for ratio in ratios:
-            # Three shares for two is also what a large sale of new shares looks like: then the price must fit closely.
-            if ratio == 1.5 and abs(step.size / ratio - 1) > CLOSE_FIT:
+            if not self._names(cik, step, ratio):
                 continue
-            if any(abs(after / before / ratio - 1) < COUNT_TOLERANCE for before, after in around):
+            # A report names a split for a year. Another fall of that size, or one of a cheap share, needs the count too.
+            repeated = any(s.ratio == ratio and (_day(step.on) - _day(s.on)).days < REPEAT_DAYS for s in earlier)
+            if ratio < 1 or not (repeated or step.before < MIN_SPLIT_PRICE) or self._confirms(cik, step, ratio):
+                return ratio
+        for ratio in ratios:
+            # Nobody splits a cheap share. A fall together with many new shares is a company raising money.
+            if ratio > 1 and step.before < MIN_SPLIT_PRICE:
+                continue
+            # Three shares for two is also what a large sale of new shares looks like: then all must fit closely.
+            if ratio == 1.5 and (abs(step.size / ratio - 1) > CLOSE_FIT or not self._one_jump(cik, step.on, ratio)):
+                continue
+            if self._confirms(cik, step, ratio):
                 return ratio
         return None
 
@@ -266,7 +299,7 @@ def adjusted(
     start, splits = 0, []
     days = [day for day, _ in prices]
     for step in steps(prices):
-        ratio = evidence.split(cik, step)
+        ratio = evidence.split(cik, step, splits)
         if ratio is not None:
             splits.append(Split(step.on, ratio))
             continue

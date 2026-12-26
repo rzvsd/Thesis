@@ -38,6 +38,8 @@ from source_common import ProviderIntegrationError, fixture_mode
 READ_ROUTE = "/internal/data/month-prices"
 INGEST_ROUTE = "/internal/data/month-prices/ingest"
 BATCH_SIZE = 250
+# Add one when the rules in sec_prices.py change: the next run then loads everything again, without a new SEC file.
+RULES = 2
 FILES = 242  # ten years and a month
 # The newest files tell which security number each symbol has now.
 CURRENT_FILES = 4
@@ -92,6 +94,11 @@ def user_agent(env: Mapping[str, str]) -> str:
     if "@" not in agent:
         raise ConfigError("SEC_USER_AGENT must hold an app name and a contact address.")
     return agent
+
+
+def stored_name(file: str) -> str:
+    """The name the server keeps for a finished load: the newest file and the rules, such as 202611b.02."""
+    return f"{file}.{RULES:02d}"
 
 
 def _read(args: tuple[str, frozenset[str], frozenset[str]]) -> Rows:
@@ -194,7 +201,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     if len(links) < FILES:
         raise outage("The SEC's list of price files could not be read.")
     links = dict(list(links.items())[-FILES:])
-    newest = list(links)[-1]
+    newest = stored_name(list(links)[-1])
     if stored == newest:
         log("INFO", "Share prices are up to date", file=newest)
         return EXIT_OK

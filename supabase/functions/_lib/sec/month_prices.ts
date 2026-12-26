@@ -138,12 +138,15 @@ function pairs(value: unknown, max: number): Array<[string, number]> | undefined
   return value as Array<[string, number]>;
 }
 
+// `file` is the newest SEC file and, after the dot, the number of the job's rules.
 // The body the job sends: { file, last, companies: [{ symbol, points, splits }] }. A string says what is wrong.
 export function parseMonthPrices(
   body: Record<string, unknown>,
 ): { file: string; last: boolean; rows: Array<MonthPrices & { ticker: string }> } | string {
   const { file, last, companies } = body;
-  if (typeof file !== "string" || !/^\d{6}[ab]$/.test(file)) return "file must look like 202611b.";
+  if (typeof file !== "string" || !/^\d{6}[ab](\.\d\d)?$/.test(file)) {
+    return "file must look like 202611b.02.";
+  }
   if (!Array.isArray(companies) || companies.length === 0 || companies.length > MAX_COMPANIES) {
     return `companies must be an array of 1 to ${MAX_COMPANIES} entries.`;
   }
