@@ -9,17 +9,17 @@ import com.thesis.mobile.ui.navigation.Destination
  * research link, a Retry) shows the running build instead of starting another.
  */
 sealed interface DeepDiveStartDecision {
-    /** Nothing is building: start [ticker]'s build and show its running entry. */
-    data class Start(val ticker: String) : DeepDiveStartDecision
+    /** Nothing is building: start [dive] and show its running entry. */
+    data class Start(val dive: DeepDiveKey) : DeepDiveStartDecision
 
     /**
-     * A build is running: show [runningTicker]'s entry. [replaceTop] when the screen already shows a
-     * `DeepDiveRunning` entry for another name (a failed one, or the one a link just pushed), which it replaces;
-     * otherwise its entry is pushed, unless it is already on screen ([alreadyShowing]). [message] is set when the
-     * request was for another name, to say why that name did not start.
+     * A build is running: show the entry of [running]. [replaceTop] when the screen shows the choice of a period, or a
+     * `DeepDiveRunning` entry for another Deep Dive (a failed one), which it replaces; otherwise its entry is pushed,
+     * unless it is already on screen ([alreadyShowing]). [message] is set when the request was for another company or
+     * another period, to say why that one did not start.
      */
     data class ShowRunning(
-        val runningTicker: String,
+        val running: DeepDiveKey,
         val alreadyShowing: Boolean,
         val replaceTop: Boolean,
         val message: String?
@@ -31,23 +31,21 @@ sealed interface DeepDiveStartDecision {
  * tab layer (modals are closed before a build is shown). Pure, so `DeepDiveBuildGateTest` covers it.
  */
 fun decideDeepDiveStart(
-    requested: String,
+    requested: DeepDiveKey,
     isRunning: Boolean,
-    runningTicker: String?,
+    running: DeepDiveKey?,
     top: Destination
 ): DeepDiveStartDecision {
-    val symbol = requested.trim().uppercase()
-    if (!isRunning) return DeepDiveStartDecision.Start(symbol)
-    val running = runningTicker?.trim()?.uppercase()?.ifBlank { null } ?: symbol
-    val topRunning = top as? Destination.DeepDiveRunning
-    val alreadyShowing = topRunning?.ticker.equals(running, ignoreCase = true)
+    if (!isRunning) return DeepDiveStartDecision.Start(requested)
+    val current = running ?: requested
+    val alreadyShowing = (top as? Destination.DeepDiveRunning)?.dive == current
     return DeepDiveStartDecision.ShowRunning(
-        runningTicker = running,
+        running = current,
         alreadyShowing = alreadyShowing,
-        replaceTop = topRunning != null && !alreadyShowing,
-        message = if (running == symbol) null else stillBuildingMessage(running, symbol)
+        replaceTop = !alreadyShowing && (top is Destination.DeepDiveRunning || top is Destination.DeepDivePick),
+        message = if (current == requested) null else stillBuildingMessage(current, requested)
     )
 }
 
-internal fun stillBuildingMessage(running: String, requested: String): String =
-    "The $running Deep Dive is still being written. Start $requested when it is ready."
+internal fun stillBuildingMessage(running: DeepDiveKey, requested: DeepDiveKey): String =
+    "The ${running.name} Deep Dive is still being written. Start ${requested.name} when it is ready."

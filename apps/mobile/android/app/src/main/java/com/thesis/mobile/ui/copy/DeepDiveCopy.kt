@@ -95,12 +95,10 @@ object DeepDiveCopy {
     const val findingsTitle = "What Thesis found"
     const val filingTitle = "What changed in the company’s report"
     fun filingTitleMoved(label: String, change: String, basis: String): String = "$label $change $basis"
-    /** A fiscal year in running text: "fiscal 2025". */
-    fun fiscalYearWords(year: Int): String = "fiscal $year"
     /** A change in words for generated titles: "up 8.2%", "down 3.0 points" ([change] carries no sign). */
     fun movedUp(change: String): String = "up $change"
     fun movedDown(change: String): String = "down $change"
-    /** The basis of a filing headline: "in fiscal 2025", "in a year", "in a quarter". */
+    /** The basis of a filing headline: "in 2025", "in a year", "in a quarter". */
     fun basisInPeriod(period: String): String = "in $period"
     const val basisOnYear = "in a year"
     const val basisOnQuarter = "in a quarter"

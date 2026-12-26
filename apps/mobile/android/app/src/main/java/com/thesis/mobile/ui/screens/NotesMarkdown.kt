@@ -75,10 +75,10 @@ object NotesMarkdown {
     private fun instantOf(note: NoteTrailEntry): Instant? =
         note.updatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
-    /** "FY2025 Deep Dive · 24 Nov 2026"; without a period "Deep Dive · 24 Nov 2026"; without a date the period alone. */
+    /** "2025 Deep Dive · 24 Nov 2026"; without a period "Deep Dive · 24 Nov 2026"; without a date the period alone. */
     private fun headingOf(note: NoteTrailEntry, zone: ZoneId): String {
         val period = note.filingPeriod?.trim()?.takeIf { it.isNotEmpty() }
-        val report = if (isCompanyNoteKey(note.reportId)) Words.WHY_THIS_COMPANY else if (period != null) "$period Deep Dive" else Words.DEEP_DIVE
+        val report = if (isCompanyNoteKey(note.reportId)) Words.WHY_THIS_COMPANY else if (period != null) "${periodDisplay(period)} Deep Dive" else Words.DEEP_DIVE
         val date = instantOf(note)?.atZone(zone)?.toLocalDate()?.format(DateFormat)
         return if (date != null) "$report · $date" else report
     }

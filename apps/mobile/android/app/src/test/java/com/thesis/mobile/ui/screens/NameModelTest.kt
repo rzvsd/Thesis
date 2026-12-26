@@ -53,7 +53,7 @@ class NameModelTest {
         val notes = nameNotes(detail)
         assertEquals(listOf("r2026", "r2025", "r2024"), notes.map { it.reportId })
         assertEquals("", notes[0].text)
-        assertEquals("FY2026", notes[0].filing)
+        assertEquals("2026", notes[0].filing)
         assertEquals("Services carry margins.", notes[0].verdict)
         assertEquals("2025 note", notes[1].text)
     }
@@ -111,8 +111,8 @@ class NameModelTest {
             FinancialHistoryRowView(period = "Q1 FY2027", periodType = "quarterly", fiscalYear = 2027, fiscalQuarter = 1, revenue = 30.0),
         )
         val f = filingsFigures(rows)!!
-        assertEquals("FY2026", f.period)
-        assertEquals("FY2025", f.priorPeriod)
+        assertEquals("2026", f.period)
+        assertEquals("2025", f.priorPeriod)
         assertEquals(0.10, f.growth!!, 1e-9)
         assertEquals(0.20, f.fcfMargin!!, 1e-9)
         assertEquals(20.0, f.netCash!!, 1e-9)
@@ -121,12 +121,12 @@ class NameModelTest {
 
         val kpis = filingsKpis(f)
         assertEquals(6, kpis.size)
-        assertTrue("every figure names its period", kpis.all { it.label.endsWith("FY2026") })
+        assertTrue("every figure names its period", kpis.all { it.label.endsWith("2026") })
         assertEquals("+2.0 points", kpis[2].delta)
         assertEquals(Tone.Favourable, kpis[2].deltaTone)
         assertEquals("−5.0 points", kpis[3].delta)
         assertEquals("+10.0%", kpis[1].value)
-        assertTrue(kpis.drop(1).all { it.reference?.contains("FY2025") == true })
+        assertTrue(kpis.drop(1).all { it.reference?.contains("2025") == true })
     }
 
     @Test
@@ -139,13 +139,13 @@ class NameModelTest {
         val f = filingsFigures(rows)!!
         assertEquals(32.0, f.operatingMargin!!, 1e-9)
         val tile = filingsKpis(f)[2]
-        assertEquals("Operating margin, FY2026", tile.label)
+        assertEquals("Operating margin, 2026", tile.label)
         assertEquals("32.0%", tile.value)
         assertEquals("+0.7 points", tile.delta)
         assertEquals("32.0%", filingsSource(f, 2).inputs.first().second)
         // The sheet's way out to the report the figures came from (#47), only when there is one to open.
         assertTrue(filingsSource(f, 2).evidence.isEmpty())
-        assertEquals("Open the FY2026 Deep Dive", filingsSource(f, 2) {}.evidence.single().label)
+        assertEquals("Open the 2026 Deep Dive", filingsSource(f, 2) {}.evidence.single().label)
         val table = filingsTable(f)
         assertEquals(listOf("47.2%", "46.9%"), table.rows.first { it.label == "Gross margin" }.values)
         assertEquals(listOf("32.0%", "31.3%"), table.rows.first { it.label == "Operating margin" }.values)
@@ -169,7 +169,7 @@ class NameModelTest {
             year(2025, 416.2e9, 31.3, null, 98.7e9, 55.4e9, 14_840_000_000.0, gross = 46.9, net = 112.0e9),
         )
         val lines = filingsTsv(filingsFigures(rows)!!).split("\n").map { it.split("\t") }
-        assertEquals(listOf("Number", "FY2026", "FY2025"), lines[0])
+        assertEquals(listOf("Number", "2026", "2025"), lines[0])
         assertEquals(listOf("Sales (USD bn)", "431.50", "416.20"), lines[1])
         assertEquals(listOf("Operating margin (%)", "32.0", "31.3"), lines[3])
         // A value the filing did not give is an empty cell; a negative is an ASCII minus with no grouping.
@@ -209,10 +209,10 @@ class NameModelTest {
         val rows = (2022..2026).map { year(it, 100.0 + it, 30.0, 20.0, 10.0, 20.0, 100.0) }
         val table = filingsTable(filingsFigures(rows)!!)
         // Newest first: the subject column sits beside the labels, in view at 360 dp without scrolling.
-        assertEquals(listOf("FY2026", "FY2025", "FY2024", "FY2023"), table.columns.map { it.period })
+        assertEquals(listOf("2026", "2025", "2024", "2023"), table.columns.map { it.period })
         assertTrue(table.columns.first().subject)
         assertEquals(1, table.columns.count { it.subject })
-        assertTrue(table.toTsv().startsWith("Number\tFY2026"))
+        assertTrue(table.toTsv().startsWith("Number\t2026"))
     }
 
     @Test
@@ -230,7 +230,7 @@ class NameModelTest {
         val model = sinceLastReportModel(withChange, nameNotes(detail.copy(summary = withChange)), fmt, ZoneOffset.UTC)!!
         assertEquals(3, model.changes.size)
         assertEquals(listOf(true, false, null), model.changes.map { it.up })
-        assertEquals("FY2026 · 2 Nov", model.currentFiling)
+        assertEquals("2026 · 2 Nov", model.currentFiling)
         // FY2025 (5 Nov 2025) is outside the server's 120-day comparison window: the server did not compare with
         // it, so the line names no report of yours.
         assertEquals("Previous Deep Dive", model.previousFiling)
@@ -247,7 +247,7 @@ class NameModelTest {
             reports = reports + q3,
             notesTrail = trail + NoteTrailEntry("rq3", "AAPL", "q3 note", "2026-08-02T00:00:00Z", "Q3 FY26", null),
         )
-        assertEquals("Q3 FY26 · 1 Aug", sinceLastReportModel(withChange, nameNotes(dated), fmt, ZoneOffset.UTC)!!.previousFiling)
+        assertEquals("Q3 2026 · 1 Aug", sinceLastReportModel(withChange, nameNotes(dated), fmt, ZoneOffset.UTC)!!.previousFiling)
         // The same report without a known period: no date alone.
         val undated = dated.copy(notesTrail = trail)
         assertEquals("Previous Deep Dive", sinceLastReportModel(withChange, nameNotes(undated), fmt, ZoneOffset.UTC)!!.previousFiling)
@@ -305,7 +305,7 @@ class NameModelTest {
         assertEquals(listOf("Thesis score", "How recent", "Alerts on this company", "Next results"), tiles.map { it.first.label })
         assertEquals("Not available yet", tiles[3].first.value)
         // The score's Source line names the report it came from, not a bare period.
-        assertEquals("Deep Dive on the FY2026 report", tiles[0].second.form)
+        assertEquals("Deep Dive on the 2026 report", tiles[0].second.form)
     }
 
     @Test

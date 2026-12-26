@@ -32,9 +32,12 @@ class DestinationCodecTest {
         Destination.Report("rep_2", ticker = "MSFT", chapter = "02-business"),
         Destination.ReportClassic("rep_3", "NVDA"),
         Destination.DeepDiveRunning("AMD"),
+        Destination.DeepDiveRunning("AMD", "2025-FY"),
+        Destination.DeepDivePick("BRK.B"),
         Destination.CompareReports("rep_a", "rep_b"),
         Destination.CompareNames(listOf("AAPL", "MSFT", "GOOGL")),
         Destination.CompareNames(emptyList()),
+        Destination.CompareNames(listOf("AAPL@2026-Q2", "BRK.B@Q")),
         Destination.ResearchSetup("compare", listOf("AAPL", "BRK.B")),
         Destination.ResearchSetup("stress"),
         Destination.Dcf(),
@@ -55,6 +58,8 @@ class DestinationCodecTest {
         // A back stack saved by the PR-2 build has one field fewer for Pulse and Name.
         assertEquals(Destination.Pulse("2026-11-24"), Destination.decode("pulse|2026-11-24"))
         assertEquals(Destination.Name("AAPL", "today"), Destination.decode("name|AAPL|today"))
+        // A build saved before Deep Dives had a period.
+        assertEquals(Destination.DeepDiveRunning("AAPL"), Destination.decode("deep_dive_running|AAPL"))
     }
 
     @Test
@@ -95,6 +100,7 @@ class DestinationCodecTest {
         is Destination.Report -> "report"
         is Destination.ReportClassic -> "classic"
         is Destination.DeepDiveRunning -> "running"
+        is Destination.DeepDivePick -> "pick"
         is Destination.CompareReports -> "compare_reports"
         is Destination.CompareNames -> "compare_names"
         is Destination.ResearchSetup -> "research_setup"
@@ -107,7 +113,7 @@ class DestinationCodecTest {
         Destination.Search -> "search"
     }
 
-    private val kindCount = 24
+    private val kindCount = 25
 
     @Test
     fun everyDestinationClassIsCovered() {
@@ -140,7 +146,7 @@ class DestinationCodecTest {
     fun modalAndBottomBarFlags() {
         listOf(Destination.You, Destination.YouPage("legal"), Destination.Search)
             .forEach { assertTrue(it.isModal); assertTrue(it.hidesBottomBar) }
-        listOf(Destination.Report("r"), Destination.ReportClassic("r"), Destination.DeepDiveRunning("AAPL"))
+        listOf(Destination.Report("r"), Destination.ReportClassic("r"), Destination.DeepDivePick("AAPL"), Destination.DeepDiveRunning("AAPL"))
             .forEach { assertTrue(!it.isModal && it.hidesBottomBar) }
         listOf(Destination.Today, Destination.Pulse(), Destination.History(), Destination.WarRoom("w"))
             .forEach { assertTrue(!it.isModal && !it.hidesBottomBar) }

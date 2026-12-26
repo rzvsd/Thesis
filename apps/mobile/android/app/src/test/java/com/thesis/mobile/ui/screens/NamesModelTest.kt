@@ -217,7 +217,7 @@ class NamesModelTest {
         val groups = groupNotes(notes)
         assertEquals(listOf("AAPL", "TSLA", "MSFT"), groups.map { it.ticker })
         assertEquals(
-            listOf("also about Tesla", "Note on Apple", "FY2026"),
+            listOf("also about Tesla", "Note on Apple", "2026"),
             groups.map { groupNoteSource(it, mapOf("AAPL" to "Apple Inc.", "TSLA" to "Tesla, Inc.")) },
         )
     }

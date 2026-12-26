@@ -183,7 +183,7 @@ class AppNavigatorTest {
         )
         assertEquals(Destination.ScenarioStress(scenarioId = "rates"), push(LaunchTarget(tab = "research", scenarioId = "rates")))
         assertEquals(Destination.Report("rep_1", "MSFT"), push(LaunchTarget(tab = "research", reportId = "rep_1", ticker = "msft")))
-        assertEquals(Destination.DeepDiveRunning("NVDA"), push(LaunchTarget(tab = "research", ticker = " nvda ")))
+        assertEquals("a link never starts a build by itself", Destination.DeepDivePick("NVDA"), push(LaunchTarget(tab = "research", ticker = " nvda ")))
         assertNull(push(LaunchTarget(tab = "research")))
 
         val warRoomTyped = DeepLinkRouter.route(
@@ -261,7 +261,7 @@ class AppNavigatorTest {
                 )
             }
         )
-        assertEquals("the briefing's lead route wins", Destination.DeepDiveRunning("AMD"), briefing.push)
+        assertEquals("the briefing's lead route wins", Destination.DeepDivePick("AMD"), briefing.push)
     }
 
     @Test
@@ -523,13 +523,13 @@ class AppNavigatorTest {
         // Back out while AAPL builds, then ask for MSFT from Names.
         nav.back()
         nav.selectTab(ShellTab.Names)
-        val decision = decideDeepDiveStart("msft", isRunning = true, runningTicker = "AAPL", top = nav.tabTop.destination)
+        val decision = decideDeepDiveStart(DeepDiveKey("MSFT"), isRunning = true, running = DeepDiveKey("AAPL"), top = nav.tabTop.destination)
         assertEquals(
             DeepDiveStartDecision.ShowRunning(
-                runningTicker = "AAPL",
+                running = DeepDiveKey("AAPL"),
                 alreadyShowing = false,
                 replaceTop = false,
-                message = stillBuildingMessage("AAPL", "MSFT")
+                message = stillBuildingMessage(DeepDiveKey("AAPL"), DeepDiveKey("MSFT"))
             ),
             decision
         )

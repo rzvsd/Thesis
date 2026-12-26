@@ -22,6 +22,10 @@ data class CompanyFactsView(
     val history: List<FinancialHistoryRowView> = emptyList(),
     /** The currency of [history]. */
     val historyCurrency: String? = null,
+    /** Up to twelve single quarters worked out from the reports, oldest first, in the same shape. */
+    val quarterHistory: List<FinancialHistoryRowView> = emptyList(),
+    /** The currency of [quarterHistory]. */
+    val quarterHistoryCurrency: String? = null,
 )
 
 data class CompanyKeyNumbersView(
@@ -77,15 +81,29 @@ object CompanyFactsParser {
             history = data.optJSONObject("history")?.optJSONArray("years").objects().mapNotNull(::historyRow)
                 .sortedBy { it.fiscalYear },
             historyCurrency = data.optJSONObject("history")?.text("currency"),
+            quarterHistory = data.optJSONObject("quarter_history")?.optJSONArray("quarters").objects().mapNotNull(::quarterRow)
+                .sortedBy { it.fiscalYear * 4 + (it.fiscalQuarter ?: 0) },
+            quarterHistoryCurrency = data.optJSONObject("quarter_history")?.text("currency"),
         )
     }
 
     private fun historyRow(y: JSONObject): FinancialHistoryRowView? {
         val year = y.optInt("fiscal_year", 0).takeIf { it > 0 } ?: return null
-        return FinancialHistoryRowView(
-            period = "$year-FY",
-            periodType = "annual",
+        return figures(y, "$year-FY", "annual", year, quarter = null)
+    }
+
+    private fun quarterRow(q: JSONObject): FinancialHistoryRowView? {
+        val year = q.optInt("fiscal_year", 0).takeIf { it > 0 } ?: return null
+        val quarter = q.optInt("fiscal_quarter", 0).takeIf { it in 1..4 } ?: return null
+        return figures(q, "$year-Q$quarter", "quarterly", year, quarter)
+    }
+
+    private fun figures(y: JSONObject, period: String, type: String, year: Int, quarter: Int?) =
+        FinancialHistoryRowView(
+            period = period,
+            periodType = type,
             fiscalYear = year,
+            fiscalQuarter = quarter,
             revenue = y.number("revenue"),
             // Percent, as in the rows of a live report.
             grossMargin = y.number("gross_margin"),
@@ -95,8 +113,11 @@ object CompanyFactsParser {
             debtTotal = y.number("debt"),
             cashAndEquivalents = y.number("cash"),
             sharesOutstanding = y.number("shares"),
+            periodStart = y.text("period_start"),
+            periodEnd = y.text("period_end"),
+            filed = y.text("filed"),
+            recountedSince = y.optInt("recounted_since", 0),
         )
-    }
 
     /** The notes of `GET /v1/notes`, as trail entries keyed by [companyNoteKey]. Never throws. */
     fun parseNotes(json: JSONObject?): List<NoteTrailEntry> =

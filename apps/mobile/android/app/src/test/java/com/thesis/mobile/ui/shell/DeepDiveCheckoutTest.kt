@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeepDiveCheckoutTest {
-    private val sent = mutableListOf<Pair<String, String>>()
+    private val sent = mutableListOf<Pair<DeepDiveKey, String>>()
     private var owned: List<PlayPurchase> = emptyList()
     private var googleDown: OfferNotice? = null
     private var answer: () -> Boolean = { true }
@@ -20,59 +20,72 @@ class DeepDiveCheckoutTest {
         override suspend fun price(): String = googleDown?.let { throw PlayStoreException(it) } ?: "€9.99"
         override suspend fun owned(): List<PlayPurchase> = googleDown?.let { throw PlayStoreException(it) } ?: owned
     }
-    private val checkout = DeepDiveCheckout(play, { ticker, token -> sent += ticker to token; answer() }, pause = {})
+    private val checkout = DeepDiveCheckout(play, { dive, token -> sent += dive to token; answer() }, pause = {})
 
-    private fun purchase(token: String = "t1", ticker: String? = "MSFT", user: String? = ME, paid: Boolean = true) =
-        PlayPurchase(token, user, ticker, paid)
+    private fun purchase(token: String = "t1", dive: DeepDiveKey? = MSFT, user: String? = ME, paid: Boolean = true) =
+        PlayPurchase(token, user, dive, paid)
 
     @Test
     fun aFoundPurchaseNamesItsReportOnlyWhenThatExists() {
-        fun of(data: String) = restoredReportId(JSONObject("""{"data":{"ticker":"MSFT","status":"paid"$data}}"""))
-        assertEquals("r-1", of(""","report_id":"r-1""""))
-        assertNull(of(""))
-        assertNull(of(""","report_id":null"""))
-        assertNull(of(""","report_id":" """"))
+        fun of(data: String) = restoredPurchase("msft", JSONObject("""{"data":{"ticker":"MSFT","status":"paid"$data}}"""))
+        assertEquals("r-1", of(""","report_id":"r-1"""").reportId)
+        assertNull(of("").reportId)
+        assertNull(of(""","report_id":null""").reportId)
+        assertNull(of(""","report_id":" """").reportId)
+        assertEquals(DeepDiveKey("MSFT", "2025-FY"), of(""","period":"2025-FY"""").dive)
+        assertEquals(MSFT, of(""","period":null""").dive)
     }
 
     private fun refused(code: String): () -> Boolean = { throw ProductApiException(400, "no", errorCode = code) }
 
     @Test
     fun nothingBoughtYetShowsGooglesPrice() = runBlocking {
-        assertEquals(DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"), checkout.open("MSFT", ME))
+        assertEquals(DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"), checkout.open(MSFT, ME))
         assertTrue(sent.isEmpty())
     }
 
     @Test
     fun aPaymentStillOnThePhoneStartsTheBuildInsteadOfAskingAgain() = runBlocking {
         owned = listOf(purchase())
-        assertNull(checkout.open("MSFT", ME))
-        assertEquals(listOf("MSFT" to "t1"), sent)
+        assertNull(checkout.open(MSFT, ME))
+        assertEquals(listOf(MSFT to "t1"), sent)
     }
 
     @Test
     fun aPurchaseInGooglesListAndFreshIsSentOnce() = runBlocking {
         owned = listOf(purchase())
-        assertEquals(setOf("MSFT"), checkout.deliver(ME, listOf(purchase())).paid)
+        assertEquals(setOf(MSFT), checkout.deliver(ME, listOf(purchase())).paid)
         assertEquals(1, sent.size)
     }
 
     @Test
     fun aFreshPurchaseIsSentEvenWhenGoogleDoesNotAnswer() = runBlocking {
         googleDown = OfferNotice.Offline
-        assertEquals(setOf("MSFT"), checkout.deliver(ME, listOf(purchase())).paid)
+        assertEquals(setOf(MSFT), checkout.deliver(ME, listOf(purchase())).paid)
     }
 
     @Test
     fun aPaymentOfAnotherCompanyIsHandedInButThisOneIsStillForSale() = runBlocking {
-        owned = listOf(purchase(ticker = "KO"))
-        assertEquals(OfferStep.ForSale, checkout.open("MSFT", ME)?.step)
-        assertEquals(listOf("KO" to "t1"), sent)
+        owned = listOf(purchase(dive = DeepDiveKey("KO")))
+        assertEquals(OfferStep.ForSale, checkout.open(MSFT, ME)?.step)
+        assertEquals(listOf(DeepDiveKey("KO") to "t1"), sent)
+    }
+
+    @Test
+    fun aPaymentOpensOnlyThePeriodItIsFor() = runBlocking {
+        val paid = DeepDiveKey("MSFT", "2025-FY")
+        owned = listOf(purchase(dive = paid))
+        val other = DeepDiveKey("MSFT", "2024-FY")
+        assertEquals(DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99", period = "2024-FY"), checkout.open(other, ME))
+        assertEquals(OfferStep.ForSale, checkout.open(MSFT, ME)?.step)
+        assertNull(checkout.open(paid, ME))
+        assertEquals(setOf(paid), sent.map { it.first }.toSet())
     }
 
     @Test
     fun moneyNotReceivedYetIsPendingAndNotSent() = runBlocking {
         owned = listOf(purchase(paid = false))
-        assertEquals(OfferStep.Pending, checkout.open("MSFT", ME)?.step)
+        assertEquals(OfferStep.Pending, checkout.open(MSFT, ME)?.step)
         assertTrue(sent.isEmpty())
         assertTrue(checkout.deliver(ME).open)
     }
@@ -81,7 +94,7 @@ class DeepDiveCheckoutTest {
     fun aPaymentTheServerCannotConfirmIsKeptAndNotSoldAgain() = runBlocking {
         owned = listOf(purchase())
         answer = { throw IOException("offline") }
-        assertEquals(OfferStep.Unconfirmed, checkout.open("MSFT", ME)?.step)
+        assertEquals(OfferStep.Unconfirmed, checkout.open(MSFT, ME)?.step)
         assertEquals(3, sent.size)
         answer = refused("purchase_check_unavailable")
         assertTrue(checkout.deliver(ME).open)
@@ -91,7 +104,7 @@ class DeepDiveCheckoutTest {
     fun aRefundedPurchaseIsForSaleAgain() = runBlocking {
         owned = listOf(purchase())
         answer = refused("purchase_not_valid")
-        assertEquals(OfferStep.ForSale, checkout.open("MSFT", ME)?.step)
+        assertEquals(OfferStep.ForSale, checkout.open(MSFT, ME)?.step)
         assertFalse(checkout.deliver(ME).open)
     }
 
@@ -106,10 +119,11 @@ class DeepDiveCheckoutTest {
     @Test
     fun withoutGooglePlayThereIsNoPrice() = runBlocking {
         googleDown = OfferNotice.NoGooglePlay
-        assertEquals(DeepDiveOffer("MSFT", OfferStep.Unavailable, notice = OfferNotice.NoGooglePlay), checkout.open("MSFT", ME))
+        assertEquals(DeepDiveOffer("MSFT", OfferStep.Unavailable, notice = OfferNotice.NoGooglePlay), checkout.open(MSFT, ME))
     }
 
     private companion object {
         const val ME = "user-1"
+        val MSFT = DeepDiveKey("MSFT")
     }
 }

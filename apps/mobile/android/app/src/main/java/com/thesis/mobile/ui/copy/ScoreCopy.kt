@@ -88,7 +88,7 @@ object ScoreCopy {
 
     /**
      * A source sheet's way out to the Deep Dive the figure was read from (#47), until the payload carries figure-level
-     * filing links: "Open the FY2025 Deep Dive", "Open the AAPL FY2025 Deep Dive" (a compare column), "Open the Deep Dive".
+     * filing links: "Open the 2025 Deep Dive", "Open the AAPL 2025 Deep Dive" (a compare column), "Open the Deep Dive".
      */
     fun openSourceReport(ticker: String? = null, period: String? = null): String =
         (listOf("Open the") + listOfNotNull(ticker, period) + Words.DEEP_DIVE).joinToString(" ")

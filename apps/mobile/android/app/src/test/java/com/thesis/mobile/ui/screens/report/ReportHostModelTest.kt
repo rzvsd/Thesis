@@ -113,6 +113,24 @@ class ReportHostModelTest {
     }
 
     @Test
+    fun aYearGoesWithEarlierYearsAndAQuarterWithEarlierQuartersWheneverTheyWereMade() {
+        fun on(period: String, made: String, current: Boolean = true) =
+            item(period, "AAPL", "deep_dive", made).copy(filingPeriod = period, isCurrent = current)
+        val history = listOf(
+            on("2025-FY", "2026-11-01T00:00:00Z"),
+            on("2024-FY", "2026-12-20T00:00:00Z", current = false),
+            on("2023-FY", "2026-12-26T00:00:00Z", current = false),
+            on("2026-Q2", "2026-05-01T00:00:00Z"),
+            on("2026-Q1", "2026-12-26T00:00:00Z", current = false),
+        )
+        fun earlier(id: String) = earlierReportsFor(id, "AAPL", history).map { it.reportId }
+        assertEquals(listOf("2024-FY", "2023-FY"), earlier("2025-FY"))
+        assertEquals(listOf("2023-FY"), earlier("2024-FY"))
+        assertEquals(listOf("2026-Q1"), earlier("2026-Q2"))
+        assertEquals("not in the history yet", listOf("2025-FY", "2024-FY", "2023-FY"), earlierReportsFor("new", "AAPL", history, period = "2026-FY").map { it.reportId })
+    }
+
+    @Test
     fun dockTrackerReportsOnlyTheVisibility() {
         val tracker = DockScrollTracker()
         var y = 400

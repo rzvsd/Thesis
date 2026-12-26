@@ -95,7 +95,7 @@ class DeepDiveOfferTest {
         rule.onNodeWithText("$12 on every $100").assertExists()
         rule.onNodeWithText(DeepDiveOfferCopy.TERMS_TITLE).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(DeepDiveOfferCopy.terms("MSFT").first()).assertExists()
+        rule.onNodeWithText(DeepDiveOfferCopy.terms("Microsoft").first()).assertExists()
     }
 
     @Test

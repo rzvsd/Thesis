@@ -92,16 +92,16 @@ class FmtTest {
 
     @Test
     fun periodsAndFilings() {
-        assertEquals("FY2025", Fmt.period(PeriodKind.FY, 2025))
+        assertEquals("2025", Fmt.period(PeriodKind.FY, 2025))
         assertEquals("FY Sep-25", Fmt.period(PeriodKind.FY, 2025, fyEnd = YearMonth.of(2025, 9), header = true))
-        assertEquals("Q3 FY25", Fmt.period(PeriodKind.Q, 2025, q = 3))
-        assertEquals("Q1 FY05", Fmt.period(PeriodKind.Q, 2005, q = 1))
+        assertEquals("Q3 2025", Fmt.period(PeriodKind.Q, 2025, q = 3))
+        assertEquals("Q1 2005", Fmt.period(PeriodKind.Q, 2005, q = 1))
         assertEquals("LTM Sep-25", Fmt.period(PeriodKind.LTM, 2025, fyEnd = YearMonth.of(2025, 9)))
-        assertEquals("10-K FY2025", fmt.filing("10-K", "FY2025"))
-        assertEquals("10-Q Q3 FY25 · filed 30 Oct", fmt.filing("10-Q", "Q3 FY25", LocalDate.of(2026, 10, 30)))
-        assertEquals("10-K FY2024 · filed 1 Nov 2025", fmt.filing("10-K", "FY2024", LocalDate.of(2025, 11, 1)))
+        assertEquals("10-K 2025", fmt.filing("10-K", "2025"))
+        assertEquals("10-Q Q3 2025 · filed 30 Oct", fmt.filing("10-Q", "Q3 2025", LocalDate.of(2026, 10, 30)))
+        assertEquals("10-K 2024 · filed 1 Nov 2025", fmt.filing("10-K", "2024", LocalDate.of(2025, 11, 1)))
         assertEquals("10-K · 23 days ago", fmt.reportAge("10-K", ago(23L * 24 * 60)))
-        assertEquals("10-K FY2025 · 23 days ago", fmt.reportAge("10-K", ago(23L * 24 * 60), "FY2025"))
+        assertEquals("10-K 2025 · 23 days ago", fmt.reportAge("10-K", ago(23L * 24 * 60), "2025"))
     }
 
     @Test

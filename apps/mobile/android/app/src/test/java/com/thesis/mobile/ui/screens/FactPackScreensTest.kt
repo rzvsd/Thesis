@@ -51,15 +51,15 @@ class FactPackScreensTest {
 
     @Test
     fun theClassicHeroNamesTheReportsFilingAndFigures() {
-        assertEquals("Deep Dive · from the yearly report (10-K) for fiscal 2026", heroEyebrow(report))
+        assertEquals("Deep Dive · from the yearly report (10-K) for 2026", heroEyebrow(report))
         val kpis = heroKpis(report, classicPlan(report, null, withDesk = true).fiveYear)
-        assertTrue(kpis.toString(), kpis.first().label.endsWith("FY2026"))
+        assertTrue(kpis.toString(), kpis.first().label.endsWith("2026"))
         assertEquals("$479B", kpis.first().value)
     }
 
     @Test
     fun aNoteFromTheReportIsTaggedWithItsFiling() {
-        assertEquals("AAPL 10-K FY2026", ReportQuote.sourceLabel(report))
+        assertEquals("AAPL 10-K 2026", ReportQuote.sourceLabel(report))
     }
 
     @Test
@@ -86,7 +86,7 @@ class FactPackScreensTest {
         val rows = buildBoardRows(BoardInputs(watchlist = listOf("AAPL", "MSFT"), snapshots = emptyList(), reports = reports), fmt, now)
         val aapl = rows.first { it.ticker == "AAPL" }
         assertEquals(NamesCopy.NOT_SCORED, aapl.stateWord)
-        assertEquals("Not scored yet · Deep Dive · FY2026", aapl.line2)
+        assertEquals("Not scored yet · Deep Dive · 2026", aapl.line2)
         assertEquals("new", aapl.reportId)
         assertTrue(aapl.figureCaption.toString(), aapl.figureCaption?.startsWith("from ") == true)
         val msft = rows.first { it.ticker == "MSFT" }
@@ -98,11 +98,11 @@ class FactPackScreensTest {
     fun theShareCardOfAFactPackReportLeadsWithItsFigures() {
         val summary = exportSummary(report)
         assertTrue(summary, summary != ReportCopy.EXPORT_NO_SUMMARY)
-        assertEquals("FY2026 · sales \$479B · operating margin 33.0% · free cash flow \$136B", summary)
+        assertEquals("2026 · sales \$479B · operating margin 33.0% · free cash flow \$136B", summary)
         assertEquals(
             listOf(
-                "FY2026 · sales \$479B · operating margin 33.0% · free cash flow \$136B",
-                "FY2025 · sales \$400B · operating margin 30.0% · free cash flow \$100B",
+                "2026 · sales \$479B · operating margin 33.0% · free cash flow \$136B",
+                "2025 · sales \$400B · operating margin 30.0% · free cash flow \$100B",
             ),
             factPackYearLines(report),
         )

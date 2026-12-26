@@ -6,6 +6,7 @@ package com.thesis.mobile.ui
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.CompareNamesState
+import com.thesis.mobile.model.ComparePeriods
 import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.ConvictionInsightCardView
@@ -37,8 +38,10 @@ import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.DeepDiveKey
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferPreview
+import com.thesis.mobile.ui.shell.PeriodsState
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.shell.RestoreTry
 import com.thesis.mobile.ui.shell.WouldPayAsk
@@ -72,10 +75,14 @@ data class UiState(
     val isDeepDiveRunning: Boolean = false,
     /**
      * Upper-case ticker of the Deep Dive build that is running, or that ran last ([deepDiveError] is its failure).
-     * A `DeepDiveRunning(ticker)` entry shows progress and a failure only when this is its own ticker; otherwise
-     * its build is no longer running.
+     * A `DeepDiveRunning` entry shows progress and a failure only when this ticker and [deepDiveBuildPeriod] are its
+     * own ([deepDiveBuild]); otherwise its build is no longer running.
      */
     val deepDiveBuildTicker: String? = null,
+    /** The period of that build ("2025-FY"); null when the newest was asked for. */
+    val deepDiveBuildPeriod: String? = null,
+    /** The years and quarters the page that asks "Which Deep Dive?" last loaded. */
+    val deepDivePeriods: PeriodsState? = null,
     /** A stored report is being fetched for a `Report(id)` entry. */
     val isOpeningReport: Boolean = false,
     val deepDiveReport: DeepDiveReportView? = null,
@@ -84,7 +91,7 @@ data class UiState(
     val deepDiveError: String? = null,
     /** The build asked for has to be bought first: its `DeepDiveRunning` entry shows this offer. Null while sales are off. */
     val deepDiveOffer: DeepDiveOffer? = null,
-    /** What that offer says about the company; kept by ticker, null until the server has answered. */
+    /** What that offer says about the company; kept by ticker and period, null until the server has answered. */
     val deepDiveOfferPreview: OfferPreview? = null,
     /** The last try to get an earlier purchase back; null once it is found. Kept here, so a rotation loses nothing. */
     val deepDiveRestore: RestoreTry? = null,
@@ -203,6 +210,8 @@ data class UiState(
     val allNotes: List<NoteTrailEntry> = emptyList(),
     val compareReports: CompareReportsState? = null,
     val compareNames: CompareNamesState? = null,
+    /** The years and quarters a company can be compared on, by ticker; filled for the companies ticked for Compare. */
+    val comparePeriods: Map<String, ComparePeriods> = emptyMap(),
     /** How the person set up the Research tools (SessionStore). */
     val researchSettings: ResearchSettings = ResearchSettings(),
     /** The company the DCF calculator last loaded. */
@@ -236,6 +245,9 @@ data class UiState(
     val notedReportIds: Set<String>
         get() = allNotes.filter { it.text.isNotBlank() }.map { it.reportId }.toSet()
 
+    /** The build that is running, or that ran last. */
+    val deepDiveBuild: DeepDiveKey? get() = deepDiveBuildTicker?.let { DeepDiveKey.of(it, deepDiveBuildPeriod) }
+
     /** Deep Dive screen spinner: a report is opening or building (replaces the old global `isLoading`). */
     val isReportBusy: Boolean get() = isOpeningReport || isDeepDiveRunning
 
@@ -268,10 +280,11 @@ sealed interface MessageAction {
         override val label: String = "Open"
     ) : MessageAction
 
-    /** A payment came in while its offer was not on screen: Start builds [ticker]'s Deep Dive. */
+    /** A payment came in while its offer was not on screen: Start builds the Deep Dive on that [period]. */
     data class StartDeepDive(
         override val message: String,
         val ticker: String,
+        val period: String? = null,
         override val label: String = "Start"
     ) : MessageAction
 }

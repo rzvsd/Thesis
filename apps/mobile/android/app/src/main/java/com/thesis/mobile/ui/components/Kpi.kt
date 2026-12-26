@@ -52,7 +52,7 @@ import com.thesis.mobile.ui.theme.tnum
  * (2.3): a value that does not fit its cell steps down one style ([FitFigure]); the label wraps.
  */
 
-/** One KPI: [label] carries the period ("Revenue, FY2025"); [delta] has its sign; [reference] says "vs FY2024". */
+/** One KPI: [label] carries the period ("Revenue, 2025"); [delta] has its sign; [reference] says "vs 2024". */
 @Immutable
 data class KpiSpec(
     val label: String,

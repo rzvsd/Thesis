@@ -9,7 +9,7 @@ class ResearchSettingsTest {
     @Test
     fun `comes back as it was stored`() {
         val settings = ResearchSettings(
-            compareTickers = listOf("AAPL", "ORCL"),
+            compareTickers = listOf("AAPL", "AAPL@2024-FY", "ORCL"),
             compareRows = listOf("Revenue", "Eps"),
             macroWeights = mapOf("EIA_WTI_SPOT" to 0.0, "BEA_REAL_GDP" to 2.0),
             shocks = mapOf("usd_up" to 15.0),
@@ -47,7 +47,7 @@ class ResearchSettingsTest {
     @Test
     fun `a removed company leaves every tool and comes back when it is used again`() {
         val s = ResearchSettings(
-            compareTickers = listOf("AAPL", "KO"),
+            compareTickers = listOf("AAPL", "KO", "AAPL@2024-FY"),
             stressTickers = listOf("KO", "AAPL"),
             dcfTicker = "AAPL",
             dcf = mapOf("AAPL" to DcfChoice(growth = 8.0)),

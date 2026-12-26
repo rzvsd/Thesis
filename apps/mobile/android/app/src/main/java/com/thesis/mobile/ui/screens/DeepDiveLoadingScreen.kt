@@ -34,6 +34,7 @@ import com.thesis.mobile.ui.components.HeroBand
 import com.thesis.mobile.ui.components.SectionHeader
 import com.thesis.mobile.ui.components.StageProgress
 import com.thesis.mobile.ui.components.ThesisDivider
+import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.ReportCopy
 import com.thesis.mobile.ui.motion.ShimmerHost
 import com.thesis.mobile.ui.motion.rememberHaptics
@@ -60,7 +61,7 @@ import com.thesis.mobile.ui.theme.ThesisType
  *
  * Building one ([building] true): the generation screen. A HeroBand under the top bar with the [PlasmaGlobe] (it
  * thinks while the build runs, becomes the Thesis seal when it is ready and goes dark when it stopped; the owner's
- * pick of 25 December 2026), then the words ("Deep Dive · AAPL",
+ * pick of 25 December 2026), then the words ("Deep Dive · AAPL 2025": [ticker] comes with its period,
  * "Writing the Deep Dive"; "The Deep Dive is ready" and "The Deep Dive stopped" once it ends, so the heading never
  * contradicts the state), then [StageProgress] driven by [jobStatus] alone (the server's queued, running, complete,
  * failed; see [GenerationStages]), with no timers and no invented sub-steps. Below it the 13 chapters the report
@@ -188,7 +189,7 @@ private fun GenerationContent(
                     textAlign = TextAlign.Center,
                 )
                 if (phase != GenerationPhase.Failed) {
-                    Text(ReportCopy.BUILDING_LEDE, style = ThesisType.lede, color = hero.ink2, textAlign = TextAlign.Center)
+                    Text(PeriodCopy.BUILDING_LEDE, style = ThesisType.lede, color = hero.ink2, textAlign = TextAlign.Center)
                 }
             }
         }

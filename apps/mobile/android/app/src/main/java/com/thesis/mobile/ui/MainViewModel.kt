@@ -24,6 +24,8 @@ import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.CheckChange
 import com.thesis.mobile.model.CompareNamesState
+import com.thesis.mobile.model.ComparePeriods
+import com.thesis.mobile.model.ComparePick
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.DcfCompany
 import com.thesis.mobile.model.DeepDiveReportView
@@ -41,9 +43,11 @@ import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.model.companyNoteTicker
 import com.thesis.mobile.model.NotificationPreferenceView
+import com.thesis.mobile.model.PeriodChoices
 import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.RecoveryCode
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ReportPeriod
 import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportSummaryView
@@ -55,6 +59,8 @@ import com.thesis.mobile.model.SnapshotPoint
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.model.TickerSearchItem
 import com.thesis.mobile.model.compareNamesReportId
+import com.thesis.mobile.model.newestDeepDive
+import com.thesis.mobile.model.ownedPeriods
 import com.thesis.mobile.model.searchLocal
 import com.thesis.mobile.model.snapshotDeltaSince
 import com.thesis.mobile.model.toReportSummary
@@ -84,10 +90,10 @@ import com.thesis.mobile.ui.screens.deepDivesToFollow
 import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
-import com.thesis.mobile.ui.shell.COMPARE_NAMES_MAX
 import com.thesis.mobile.ui.shell.CompanyChecksKeeper
 import com.thesis.mobile.ui.shell.CompanyMarketKeeper
 import com.thesis.mobile.ui.shell.DeepDiveCheckout
+import com.thesis.mobile.ui.shell.DeepDiveKey
 import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.DeepDiveStartDecision
 import com.thesis.mobile.ui.shell.NavEntry
@@ -95,16 +101,20 @@ import com.thesis.mobile.ui.shell.NavigatorStateStore
 import com.thesis.mobile.ui.shell.OfferNotice
 import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.shell.PAYMENT_REQUIRED
+import com.thesis.mobile.ui.shell.PeriodsState
 import com.thesis.mobile.ui.shell.PlayPurchase
 import com.thesis.mobile.ui.shell.PlayStoreException
 import com.thesis.mobile.ui.shell.RestoreTry
+import com.thesis.mobile.ui.shell.RestoredPurchase
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
 import com.thesis.mobile.ui.shell.WouldPay
 import com.thesis.mobile.ui.shell.WouldPayAnswer
 import com.thesis.mobile.ui.shell.WouldPayAsk
+import com.thesis.mobile.ui.shell.after
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
+import com.thesis.mobile.ui.shell.dive
 import com.thesis.mobile.ui.shell.pulseEntryNeedsLoad
 import com.thesis.mobile.ui.theme.GlobeTokens
 import com.thesis.mobile.ui.today.TodayGuess
@@ -193,6 +203,7 @@ class MainViewModel(
 
     /** Key numbers and filings by ticker, read this session; a page opened again shows them while they refresh. */
     private val companyFacts = mutableMapOf<String, CompanyFactsView>()
+    private val comparePeriodsLoading = mutableSetOf<String>()
     private val companyLoads = mutableMapOf<String, CompanyLoad>()
 
     /** The person's own checks on each company. */
@@ -269,15 +280,16 @@ class MainViewModel(
         .getSharedPreferences(PURCHASE_PREFS, Context.MODE_PRIVATE)
     private val playBilling by lazy { PlayBilling(application) { deliverWaitingPurchases() } }
     private val checkout by lazy {
-        DeepDiveCheckout(playBilling, { ticker, token ->
+        DeepDiveCheckout(playBilling, { dive, token ->
             var paid = false
             runAuthorizedWithRefresh {
-                paid = client.recordDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, ticker, token)
+                paid = client.recordDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, dive, token)
             }?.let { throw it }
             paid
         })
     }
     private var offerJob: Job? = null
+    private var periodsJob: Job? = null
     private var isBuying = false
     private var wouldPayJob: Job? = null
 
@@ -1167,23 +1179,18 @@ class MainViewModel(
     }
 
     /** [justPaid]: a payment for it was confirmed a moment ago, so it must not be offered for sale again. */
-    fun runDeepDive(justPaid: Boolean = false) {
-        val ticker = state.selectedTicker
-        if (ticker.isNullOrBlank()) {
-            publish(state.copy(message = AppMessages.ENTER_TICKER))
-            return
-        }
+    private fun runDeepDive(dive: DeepDiveKey, justPaid: Boolean = false) {
         // One build at a time: callers go through startOrShowDeepDive, which shows the running build instead.
         if (state.isDeepDiveRunning) return
 
-        // The entry that shows this build's progress and failure is DeepDiveRunning(buildTicker) (ShellDestinations).
-        val buildTicker = ticker.trim().uppercase()
+        // The entry that shows this build's progress and failure is the DeepDiveRunning of [dive] (ShellDestinations).
         // Marked running before the request goes out, so a second tap in the same frame finds the build running.
         activeDeepDiveJobId = null
         publish(
             state.copy(
                 isDeepDiveRunning = true,
-                deepDiveBuildTicker = buildTicker,
+                deepDiveBuildTicker = dive.ticker,
+                deepDiveBuildPeriod = dive.period,
                 deepDiveReport = null,
                 deepDiveLoadedFromCache = false,
                 reportNote = null,
@@ -1206,91 +1213,91 @@ class MainViewModel(
             // Only this build's failure ends the build state (never a newer job's).
             if (activeDeepDiveJobId == null || activeDeepDiveJobId == createdJobId) {
                 activeDeepDiveJobId = null
-                publish(state.copy(isDeepDiveRunning = false, deepDiveBuildTicker = buildTicker, deepDiveError = state.message))
+                publish(state.copy(isDeepDiveRunning = false, deepDiveError = state.message))
             }
         }) {
             val job = try {
-                client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, ticker)
+                client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, dive)
             } catch (error: ProductApiException) {
                 if (error.errorCode != PAYMENT_REQUIRED) throw error
-                offerDeepDive(buildTicker, justPaid)
+                offerDeepDive(dive, justPaid)
                 return@withAuthorizedCall
             }
             createdJobId = job.jobId
             activeDeepDiveJobId = job.jobId
             publish(state.copy(jobStatus = job.status))
             // A company with a Deep Dive is on Companies, also one removed there before: the person asked for it again.
-            onSetResearch(state.researchSettings.with(buildTicker))
-            followQuietly(listOf(buildTicker))
+            onSetResearch(state.researchSettings.with(dive.ticker))
+            followQuietly(listOf(dive.ticker))
             trackEvent(
                 "deep_dive_requested",
                 mapOf(
-                    "ticker" to ticker.uppercase(),
+                    "ticker" to dive.ticker,
                     "job_id" to job.jobId
                 )
             )
             trackEvent(
                 "deep_dive_started",
                 mapOf(
-                    "ticker" to ticker.uppercase(),
+                    "ticker" to dive.ticker,
                     "job_id" to job.jobId
                 )
             )
-            saveDeepDiveInFlight(job.jobId, ticker)
+            saveDeepDiveInFlight(job.jobId, dive)
             pollDeepDiveJob(job.jobId)
         }
     }
 
     // ---- Buying a Deep Dive (DECISIONS D9)
 
-    /** The server wants [ticker]'s Deep Dive paid first: its entry shows the offer instead of a build. */
-    private fun offerDeepDive(ticker: String, justPaid: Boolean) {
+    /** The server wants [dive] paid first: its entry shows the offer instead of a build. */
+    private fun offerDeepDive(dive: DeepDiveKey, justPaid: Boolean) {
         // Deep Dives cost money now, so whether a person would pay is no question any more.
         endWouldPay()
-        publish(state.copy(isDeepDiveRunning = false, jobStatus = null, deepDiveOffer = DeepDiveOffer(ticker)))
-        trackEvent("deep_dive_offered", mapOf("ticker" to ticker))
-        loadOfferPreview(ticker)
+        publish(state.copy(isDeepDiveRunning = false, jobStatus = null, deepDiveOffer = DeepDiveOffer.of(dive)))
+        trackEvent("deep_dive_offered", mapOf("ticker" to dive.ticker))
+        loadOfferPreview(dive)
         if (justPaid) {
-            showOffer(DeepDiveOffer(ticker, OfferStep.Unconfirmed))
+            showOffer(DeepDiveOffer.of(dive, OfferStep.Unconfirmed))
         } else {
-            onRefreshDeepDiveOffer(ticker)
+            onRefreshDeepDiveOffer(dive)
         }
     }
 
     /** The offer sells without it too, so a failure says nothing. */
-    private fun loadOfferPreview(ticker: String) {
-        if (state.deepDiveOfferPreview?.ticker == ticker) return
+    private fun loadOfferPreview(dive: DeepDiveKey) {
+        if (state.deepDiveOfferPreview?.dive == dive) return
         viewModelScope.launch {
             runAuthorizedWithRefresh {
-                val preview = client.getDeepDiveOfferPreview(state.apiBaseUrl, requireTokens().accessToken, ticker)
-                if (state.deepDiveOffer?.ticker == ticker) publish(state.copy(deepDiveOfferPreview = preview))
+                val preview = client.getDeepDiveOfferPreview(state.apiBaseUrl, requireTokens().accessToken, dive)
+                if (state.deepDiveOffer?.dive == dive) publish(state.copy(deepDiveOfferPreview = preview))
             }
         }
     }
 
-    override fun onRefreshDeepDiveOffer(ticker: String) {
+    override fun onRefreshDeepDiveOffer(dive: DeepDiveKey) {
         if (isBuying) return
         val before = state.deepDiveOffer
-        showOffer(DeepDiveOffer(ticker))
+        showOffer(DeepDiveOffer.of(dive))
         offerJob?.cancel()
         offerJob = viewModelScope.launch {
             val offer = try {
-                checkout.open(ticker, userId())
+                checkout.open(dive, userId())
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                DeepDiveOffer(ticker, OfferStep.Unavailable, notice = OfferNotice.Offline)
+                DeepDiveOffer.of(dive, OfferStep.Unavailable, OfferNotice.Offline)
             }
             // A payment found after a new install is followed from here on too.
             if (offer?.step?.isPaymentOpen == true) keepPurchaseWaiting(true)
             when {
-                offer == null -> startPaidDeepDive(ticker)
+                offer == null -> startPaidDeepDive(dive)
                 // The server may have the payment although its answer never came, and Google then no longer lists it.
                 // So the build is asked for again, and only another "payment required" puts the report up for sale.
-                offer.step == OfferStep.ForSale && before?.ticker == ticker && before.step.isPaymentOpen -> {
+                offer.step == OfferStep.ForSale && before?.dive == dive && before.step.isPaymentOpen -> {
                     showOffer(before)
-                    selectTicker(ticker)
-                    runDeepDive()
+                    selectTicker(dive.ticker)
+                    runDeepDive(dive)
                 }
                 else -> showOffer(offer)
             }
@@ -1307,7 +1314,7 @@ class MainViewModel(
             try {
                 val userId = userId()
                 keepPurchaseWaiting(true)
-                val result = playBilling.buy(activity, userId, ticker)
+                val result = playBilling.buy(activity, userId, offer.dive)
                 trackEvent("deep_dive_payment", mapOf("ticker" to ticker, "result" to result.javaClass.simpleName))
                 when (result) {
                     is PaymentResult.Bought -> confirmPayment(offer, userId, result.purchases, OfferNotice.PaymentFailed)
@@ -1325,7 +1332,7 @@ class MainViewModel(
         }
     }
 
-    override fun onRestorePurchase(ticker: String, order: String) {
+    override fun onRestorePurchase(dive: DeepDiveKey, order: String) {
         if (state.deepDiveRestore?.isBusy == true) return
         if (isBuying) {
             publish(state.copy(deepDiveRestore = RestoreTry(AppMessages.UNEXPECTED)))
@@ -1333,31 +1340,34 @@ class MainViewModel(
         }
         publish(state.copy(deepDiveRestore = RestoreTry()))
         viewModelScope.launch {
-            var reportId: String? = null
+            var found: RestoredPurchase? = null
             val error = runAuthorizedWithRefresh {
-                reportId = client.restoreDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, ticker, order.trim())
+                found = client.restoreDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, dive.ticker, order.trim())
             }
-            if (error != null) {
-                trackApiError(error)
+            val purchase = found
+            if (error != null || purchase == null) {
+                error?.let(::trackApiError)
                 val answer = error as? ProductApiException
                 publish(state.copy(deepDiveRestore = RestoreTry(DeepDiveOfferCopy.restoreFailed(answer?.code, answer?.errorCode))))
                 return@launch
             }
             publish(state.copy(deepDiveRestore = null))
-            // The price that may still be on its way must not put the offer back.
-            offerJob?.cancel()
-            reportId?.let { openRestoredReport(ticker, it) } ?: startPaidDeepDive(ticker)
+            // The price that may still be on its way must not put the offer back. The receipt can also be for another
+            // period, which was never made: then this offer stands, and a message starts the one that was paid.
+            if (purchase.reportId != null || purchase.dive == dive) offerJob?.cancel()
+            purchase.reportId?.let { openRestoredReport(dive, it) } ?: startPaidDeepDive(purchase.dive)
         }
     }
 
     /**
-     * The Deep Dive of a found purchase exists already. It is opened, never asked for again: after newer results
-     * `POST /jobs` would want a new payment.
+     * The Deep Dive of a purchase found on the offer of [offered] exists already. It is opened, never asked for again:
+     * after newer results `POST /jobs` would want a new payment.
      */
-    private fun openRestoredReport(ticker: String, reportId: String) {
-        if (state.deepDiveOffer?.ticker == ticker) publish(state.copy(deepDiveOffer = null))
+    private fun openRestoredReport(offered: DeepDiveKey, reportId: String) {
+        val ticker = offered.ticker
+        if (state.deepDiveOffer?.dive == offered) publish(state.copy(deepDiveOffer = null))
         navigator.replaceWhere(Destination.Report(reportId, ticker)) {
-            it is Destination.DeepDiveRunning && it.ticker.equals(ticker, ignoreCase = true)
+            it is Destination.DeepDiveRunning && it.dive == offered
         }
         if ((navigator.tabTop.destination as? Destination.Report)?.reportId == reportId) {
             openHistoryReport(reportId)
@@ -1435,11 +1445,11 @@ class MainViewModel(
         showOffer(offer.copy(step = OfferStep.Confirming, notice = null))
         val delivery = checkout.deliver(userId, fresh)
         keepPurchaseWaiting(delivery.open)
-        sayPaid(delivery.paid - offer.ticker)
-        val next = checkout.after(offer.ticker, delivery) {
+        sayPaid(delivery.paid - offer.dive)
+        val next = checkout.after(offer.dive, delivery) {
             offer.copy(notice = if (delivery.otherCode) OfferNotice.OtherCode else otherwise)
         }
-        if (next == null) startPaidDeepDive(offer.ticker) else showOffer(next)
+        if (next == null) startPaidDeepDive(offer.dive) else showOffer(next)
     }
 
     /**
@@ -1452,33 +1462,33 @@ class MainViewModel(
             // Google or the server cannot be reached: tried again the next time the app opens.
             val delivery = runCatchingNonCancellation { checkout.deliver(userId()) }.getOrNull() ?: return@launch
             keepPurchaseWaiting(delivery.open || isBuying)
-            val offered = state.deepDiveOffer?.ticker
+            val offered = state.deepDiveOffer?.dive
             if (offered != null && offered in delivery.paid) startPaidDeepDive(offered)
             sayPaid(delivery.paid - setOfNotNull(offered))
         }
     }
 
     /** Builds what was just paid when its entry is on screen; otherwise says so, with Start. */
-    private fun startPaidDeepDive(ticker: String) {
+    private fun startPaidDeepDive(dive: DeepDiveKey) {
         val top = navigator.tabTop.destination as? Destination.DeepDiveRunning
-        if (state.isDeepDiveRunning || top?.ticker?.equals(ticker, ignoreCase = true) != true) {
-            if (state.deepDiveOffer?.ticker == ticker) publish(state.copy(deepDiveOffer = null))
-            sayPaid(setOf(ticker))
+        if (state.isDeepDiveRunning || top?.dive != dive) {
+            if (state.deepDiveOffer?.dive == dive) publish(state.copy(deepDiveOffer = null))
+            sayPaid(setOf(dive))
             return
         }
-        selectTicker(ticker)
-        runDeepDive(justPaid = true)
+        selectTicker(dive.ticker)
+        runDeepDive(dive, justPaid = true)
     }
 
-    private fun sayPaid(tickers: Set<String>) {
-        val ticker = tickers.firstOrNull() ?: return
-        val message = AppMessages.deepDivePaid(ticker)
-        publish(state.copy(message = message, messageAction = MessageAction.StartDeepDive(message, ticker)))
+    private fun sayPaid(dives: Set<DeepDiveKey>) {
+        val dive = dives.firstOrNull() ?: return
+        val message = AppMessages.deepDivePaid(dive.name)
+        publish(state.copy(message = message, messageAction = MessageAction.StartDeepDive(message, dive.ticker, dive.period)))
     }
 
     /** Shows [offer], unless its entry has moved on to something else meanwhile. */
     private fun showOffer(offer: DeepDiveOffer) {
-        if (state.deepDiveOffer?.ticker == offer.ticker) publish(state.copy(deepDiveOffer = offer))
+        if (state.deepDiveOffer?.dive == offer.dive) publish(state.copy(deepDiveOffer = offer))
     }
 
     private fun keepPurchaseWaiting(waiting: Boolean) {
@@ -1515,6 +1525,8 @@ class MainViewModel(
                 selectedTicker = state.selectedTicker ?: ticker,
                 isDeepDiveRunning = true,
                 deepDiveBuildTicker = ticker?.trim()?.uppercase()?.ifBlank { null },
+                // Absent in a job saved by an older version of the app: the newest one.
+                deepDiveBuildPeriod = deepDiveResumePrefs.getString(KEY_RESUME_PERIOD, null),
                 jobStatus = "running",
                 deepDiveError = null
             )
@@ -1541,10 +1553,11 @@ class MainViewModel(
         navigator.removeWhere { it is Destination.DeepDiveRunning }
     }
 
-    private fun saveDeepDiveInFlight(jobId: String, ticker: String) {
+    private fun saveDeepDiveInFlight(jobId: String, dive: DeepDiveKey) {
         deepDiveResumePrefs.edit()
             .putString(KEY_RESUME_JOB_ID, jobId)
-            .putString(KEY_RESUME_TICKER, ticker)
+            .putString(KEY_RESUME_TICKER, dive.ticker)
+            .putString(KEY_RESUME_PERIOD, dive.period)
             .putLong(KEY_RESUME_STARTED_AT, System.currentTimeMillis())
             .apply()
     }
@@ -2636,6 +2649,7 @@ class MainViewModel(
         // One poll at a time: an older poll still running (it should not be; see decideDeepDiveStart) stops here.
         deepDivePoll?.takeIf { it !== current && it.isActive }?.cancel()
         deepDivePoll = current
+        val build = state.deepDiveBuild
         // Up to 6 minutes at a 2 s interval: a cloud runner needs a few minutes to start and finish.
         repeat(DEEP_DIVE_MAX_POLLS) {
             val status = client.getJobStatus(state.apiBaseUrl, requireTokens().accessToken, jobId)
@@ -2663,12 +2677,10 @@ class MainViewModel(
                         }
                         // The running entry becomes the report (4.5), wherever it is on the stacks. When the user
                         // backed out of it (5.14), the snackbar offers Open instead.
-                        val built = report.ticker?.trim()?.uppercase()
                         val replaced = navigator.replaceWhere(
                             Destination.Report(report.reportId, report.ticker)
                         ) { destination ->
-                            destination is Destination.DeepDiveRunning &&
-                                (built == null || destination.ticker.equals(built, ignoreCase = true))
+                            destination is Destination.DeepDiveRunning && (build == null || destination.dive == build)
                         }
                         publish(
                             state.copy(
@@ -2919,6 +2931,8 @@ class MainViewModel(
                 userProfile = null,
                 isDeepDiveRunning = false,
                 deepDiveBuildTicker = null,
+                deepDiveBuildPeriod = null,
+                deepDivePeriods = null,
                 deepDiveOffer = null,
                 deepDiveRestore = null,
                 wouldPay = null,
@@ -2931,6 +2945,7 @@ class MainViewModel(
                 allNotes = emptyList(),
                 compareReports = null,
                 compareNames = null,
+                comparePeriods = emptyMap(),
                 researchSettings = ResearchSettings(),
                 dcfCompany = null,
                 searchResults = null,
@@ -3183,8 +3198,7 @@ class MainViewModel(
                 is RouteAction.SelectScenario -> selectScenarioStressTemplate(action.scenarioId)
                 is RouteAction.OpenReport -> openHistoryReport(action.reportId)
                 is RouteAction.SelectTicker -> selectTicker(action.ticker)
-                // The route already pushed DeepDiveRunning(ticker); while another build runs, that entry shows it instead.
-                is RouteAction.RunDeepDive -> startOrShowDeepDive(action.ticker) {}
+                is RouteAction.LoadPeriods -> loadPeriods(action.ticker)
                 is RouteAction.TrackLanded -> onLanded(action.tab)
             }
         }
@@ -3261,7 +3275,9 @@ class MainViewModel(
         // Phone test D-11: fast taps on "Open report" stacked 2-3 copies. A second tap while that report is already
         // the tab's top entry is ignored (no second push, no second load).
         if (isReportOnTop(reportId)) return
-        navigator.push(Destination.Report(reportId, reportTicker(reportId, ticker)))
+        val report = Destination.Report(reportId, reportTicker(reportId, ticker))
+        // "Open" on a period the person already has: the report takes the place of the question.
+        if (navigator.tabTop.destination is Destination.DeepDivePick) navigator.replaceTop(report) else navigator.push(report)
         openHistoryReport(reportId)
     }
 
@@ -3307,46 +3323,67 @@ class MainViewModel(
             publish(state.copy(message = AppMessages.ENTER_TICKER))
             return
         }
-        startOrShowDeepDive(symbol) { navigator.push(Destination.DeepDiveRunning(it)) }
+        navigator.closeModals()
+        val pick = Destination.DeepDivePick(symbol)
+        // A double tap during the push.
+        if (navigator.tabTop.destination == pick) return
+        navigator.push(pick)
+        loadPeriods(symbol)
     }
 
-    override fun onRetryDeepDive(ticker: String) {
-        val symbol = ticker.trim().uppercase()
-        if (symbol.isBlank()) {
-            publish(state.copy(message = AppMessages.ENTER_TICKER))
-            return
-        }
-        // Retry on a failed running entry rebuilds in place; from anywhere else it pushes a new running entry.
-        startOrShowDeepDive(symbol) {
-            if (navigator.tabTop.destination is Destination.DeepDiveRunning) {
-                navigator.replaceTop(Destination.DeepDiveRunning(it))
-            } else {
-                navigator.push(Destination.DeepDiveRunning(it))
+    override fun onEnsurePeriods(ticker: String) {
+        if (state.deepDivePeriods?.ticker != ticker) loadPeriods(ticker)
+    }
+
+    override fun onRetryPeriods(ticker: String) = loadPeriods(ticker)
+
+    /** The years and quarters to pick from. A list held for this company stays on screen while it loads again. */
+    private fun loadPeriods(ticker: String) {
+        val loading = PeriodsState(ticker, state.deepDivePeriods?.takeIf { it.ticker == ticker }?.choices)
+        publish(state.copy(deepDivePeriods = loading))
+        periodsJob?.cancel()
+        periodsJob = viewModelScope.launch {
+            var choices: PeriodChoices? = null
+            val error = runAuthorizedWithRefresh {
+                choices = client.getDeepDivePeriods(state.apiBaseUrl, requireTokens().accessToken, ticker)
+            }
+            if (state.deepDivePeriods?.ticker == ticker) {
+                publish(state.copy(deepDivePeriods = loading.after(choices, error)))
             }
         }
     }
 
+    override fun onStartDeepDive(dive: DeepDiveKey) = startOrShowDeepDive(dive)
+
+    override fun onRetryDeepDive(dive: DeepDiveKey) = startOrShowDeepDive(dive)
+
     /**
-     * Starts [ticker]'s build, or shows the build already running (one at a time, see [decideDeepDiveStart]):
-     * a double tap during the push, a Run after backing out of a running build, a research link or a Retry never
-     * start a second job. [showEntry] puts the new build's running entry on screen before it starts.
+     * Starts [dive], or shows the build already running (one at a time, see [decideDeepDiveStart]): a double tap, a Run
+     * after backing out of a running build or a Retry never start a second job. Its running entry takes the place of
+     * the picker or of a failed entry; from anywhere else it is pushed.
      */
-    private fun startOrShowDeepDive(ticker: String, showEntry: (String) -> Unit) {
+    private fun startOrShowDeepDive(dive: DeepDiveKey) {
         navigator.closeModals()
         val decision = decideDeepDiveStart(
-            requested = ticker,
+            requested = dive,
             isRunning = state.isDeepDiveRunning,
-            runningTicker = state.deepDiveBuildTicker,
+            running = state.deepDiveBuild,
             top = navigator.tabTop.destination
         )
         when (decision) {
             is DeepDiveStartDecision.Start -> {
-                selectTicker(decision.ticker)
-                showEntry(decision.ticker)
-                runDeepDive()
+                selectTicker(dive.ticker)
+                val running = Destination.DeepDiveRunning(dive.ticker, dive.period)
+                val top = navigator.tabTop.destination
+                if (top is Destination.DeepDiveRunning || top is Destination.DeepDivePick) {
+                    navigator.replaceTop(running)
+                } else {
+                    navigator.push(running)
+                }
+                runDeepDive(dive)
             }
             is DeepDiveStartDecision.ShowRunning -> {
-                val running = Destination.DeepDiveRunning(decision.runningTicker)
+                val running = Destination.DeepDiveRunning(decision.running.ticker, decision.running.period)
                 when {
                     decision.alreadyShowing -> Unit
                     decision.replaceTop -> navigator.replaceTop(running)
@@ -3449,13 +3486,13 @@ class MainViewModel(
     }
 
     override fun onOpenCompareNames(tickers: List<String>) {
-        val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().take(COMPARE_NAMES_MAX)
-        if (symbols.isEmpty()) return
+        val picks = ComparePick.list(tickers).map { it.key }
+        if (picks.isEmpty()) return
         // Research opens Compare on the last comparison.
-        if (symbols.size >= 2) onSetResearch(state.researchSettings.copy(compareTickers = symbols))
+        if (picks.size >= 2) onSetResearch(state.researchSettings.copy(compareTickers = picks))
         navigator.closeModals()
-        navigator.push(Destination.CompareNames(symbols))
-        loadCompareNames(symbols)
+        navigator.push(Destination.CompareNames(picks))
+        loadCompareNames(picks)
     }
 
     override fun onOpenResearchSetup(use: String, tickers: List<String>) {
@@ -3493,10 +3530,10 @@ class MainViewModel(
     }
 
     override fun onEnsureCompareNames(tickers: List<String>) {
-        val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().take(COMPARE_NAMES_MAX)
+        val picks = ComparePick.list(tickers).map { it.key }
         val held = state.compareNames
         val failed = held != null && !held.isLoading && (held.error != null || held.errors.isNotEmpty())
-        if (held == null || held.tickers != symbols || failed) loadCompareNames(symbols)
+        if (held == null || held.tickers != picks || failed) loadCompareNames(picks)
     }
 
     override fun onOpenCompareReports(reportIdA: String, reportIdB: String) {
@@ -3730,7 +3767,7 @@ class MainViewModel(
     override fun onMessageAction(action: MessageAction) {
         when (action) {
             is MessageAction.OpenReport -> onOpenReport(action.reportId, action.ticker)
-            is MessageAction.StartDeepDive -> onRunDeepDive(action.ticker)
+            is MessageAction.StartDeepDive -> onStartDeepDive(DeepDiveKey.of(action.ticker, action.period))
         }
     }
 
@@ -3808,8 +3845,7 @@ class MainViewModel(
     /** The report Name reads for [symbol]: its monitor snapshot's report, else its newest Deep Dive in the history. */
     private fun nameReportId(symbol: String): String? =
         state.monitorSnapshots.firstOrNull { it.ticker.equals(symbol, ignoreCase = true) }?.reportId?.ifBlank { null }
-            ?: state.reportHistory.filter { it.ticker.equals(symbol, true) && it.type == "deep_dive" }
-                .maxByOrNull { it.createdAt }?.reportId
+            ?: state.reportHistory.newestDeepDive(symbol)?.reportId
 
     private fun nameDetailFor(
         symbol: String,
@@ -3988,7 +4024,7 @@ class MainViewModel(
     }
 
     /**
-     * [symbol]'s yearly figures from the SEC (through the server), kept for the session once read. The second value
+     * [symbol]'s yearly and quarterly figures from the SEC (through the server), kept for the session once read. The second value
      * says why they could not be read. Both are null for a company Thesis does not know: an answer, not a failure.
      */
     private suspend fun readFigures(symbol: String): Pair<CompanyFactsView?, String?> {
@@ -4015,7 +4051,8 @@ class MainViewModel(
             if (state.dcfCompany?.ticker != symbol) return@launch
             val rows = facts?.history.orEmpty().ifEmpty {
                 state.reportSummaries.values.filter { it.ticker.equals(symbol, ignoreCase = true) }
-                    .maxByOrNull { it.generatedAt.orEmpty() }?.annualHistory.orEmpty()
+                    .maxWithOrNull(compareBy({ ReportPeriod.parse(it.filingPeriod)?.rank ?: 0 }, { it.generatedAt.orEmpty() }))
+                    ?.annualHistory.orEmpty()
             }
             publish(
                 state.copy(
@@ -4033,47 +4070,82 @@ class MainViewModel(
     }
 
     /**
-     * Compare names: each ticker's latest report (by its monitor snapshot's `reportId`) as a cached summary, and for
-     * a ticker without a report, or with one that has no yearly figures, what the company gave the SEC.
+     * Compare names: the figures each company gave the SEC, for every column (a [ComparePick] key each), and the Deep
+     * Dive on exactly a column's period for what only a Deep Dive has. Without any figures from there (offline), the
+     * yearly rows of each company's newest Deep Dive.
      */
     fun loadCompareNames(tickers: List<String>) {
-        val symbols = tickers.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
-        publish(state.copy(compareNames = CompareNamesState(symbols)))
+        val picks = ComparePick.list(tickers)
+        val keys = picks.map { it.key }
+        val symbols = picks.map { it.ticker }.distinct()
+        publish(state.copy(compareNames = CompareNamesState(keys)))
         viewModelScope.launch {
-            val summaries = LinkedHashMap<String, ReportSummaryView?>()
-            val errors = LinkedHashMap<String, String>()
-            for (symbol in symbols) {
-                // The open report itself when it is this name's (the report dock's "Compare with" puts the report's
-                // own ticker first, followed or not); otherwise the name's latest report (compareNamesReportId).
-                val open = state.deepDiveReport?.takeIf { it.ticker.equals(symbol, ignoreCase = true) }
-                val reportId = compareNamesReportId(symbol, state.monitorSnapshots, state.reportHistory, open?.reportId)
-                summaries[symbol] = when {
-                    reportId == null -> null
-                    open != null && open.reportId == reportId -> open.toSummaryOrNull()
-                    else -> runCatchingNonCancellation { cacheStore.getReportSummary(reportId) }.getOrNull()
-                        ?: fetchReportForCompare(reportId)?.toSummaryOrNull()
-                }
-                // The name has a report that neither the cache nor the server gave back (offline, a failed call):
-                // its column says "Couldn't load" with Try again, never "No report yet" with "Build report".
-                if (reportId != null && summaries[symbol] == null) errors[symbol] = AppMessages.LOAD_FAILED
-            }
-            // Side by side: the server reads a company it has not seen before from the SEC, which takes a moment.
             val companies = LinkedHashMap<String, CompanyFactsView>()
-            symbols.filter { it !in errors && summaries[it]?.annualHistory.isNullOrEmpty() }
-                .map { symbol -> async { symbol to readFigures(symbol) } }
+            val errors = LinkedHashMap<String, String>()
+            // Side by side: the server reads a company it has not seen before from the SEC, which takes a moment.
+            symbols.map { symbol -> async { symbol to readFigures(symbol) } }
                 .awaitAll()
                 .forEach { (symbol, read) ->
                     val (facts, error) = read
                     if (facts != null) companies[symbol] = facts
-                    // With or without a report: no figures because they could not be read is a failed load.
                     if (error != null) errors[symbol] = error
                 }
-            if (state.compareNames?.tickers != symbols) return@launch
+            val newest = symbols.associateWith { newestReportId(it) }
+            val summaries = LinkedHashMap<String, ReportSummaryView?>()
+            if (companies.isEmpty() && picks.none { it.quarterly }) {
+                for (symbol in symbols) {
+                    summaries[symbol] = newest[symbol]?.let { summaryForCompare(it) }
+                    if (summaries[symbol]?.annualHistory?.isNotEmpty() == true) errors.remove(symbol)
+                }
+            }
+            val dives = LinkedHashMap<String, ReportSummaryView>()
+            for (pick in picks) {
+                val period = pick.period ?: ComparePeriods.of(companies[pick.ticker]).of(pick.quarterly).firstOrNull() ?: continue
+                val reportId = state.reportHistory.ownedPeriods(pick.ticker)[period] ?: continue
+                summaryForCompare(reportId)?.let { dives[pick.key] = it }
+            }
+            if (state.compareNames?.tickers != keys) return@launch
             publish(
                 state.copy(
-                    compareNames = CompareNamesState(symbols, summaries, isLoading = false, errors = errors, companies = companies)
+                    compareNames = CompareNamesState(
+                        tickers = keys,
+                        summaries = summaries,
+                        isLoading = false,
+                        errors = errors,
+                        companies = companies,
+                        dives = dives,
+                        withDeepDive = newest.filterValues { it != null }.keys
+                    )
                 )
             )
+        }
+    }
+
+    /** The newest Deep Dive of [symbol]; the open report counts too, before the history lists it. */
+    private fun newestReportId(symbol: String): String? {
+        val open = state.deepDiveReport?.takeIf { it.ticker.equals(symbol, ignoreCase = true) }
+        return compareNamesReportId(symbol, state.monitorSnapshots, state.reportHistory, open?.reportId)
+    }
+
+    private suspend fun summaryForCompare(reportId: String): ReportSummaryView? {
+        val open = state.deepDiveReport?.takeIf { it.reportId == reportId }
+        if (open != null) return open.toSummaryOrNull()
+        return runCatchingNonCancellation { cacheStore.getReportSummary(reportId) }.getOrNull()
+            ?: fetchReportForCompare(reportId)?.toSummaryOrNull()
+    }
+
+    override fun onEnsureComparePeriods(tickers: List<String>) {
+        tickers.filter { state.comparePeriods[it]?.failed != false && comparePeriodsLoading.add(it) }.forEach { symbol ->
+            publish(state.copy(comparePeriods = state.comparePeriods - symbol))
+            viewModelScope.launch {
+                try {
+                    val (facts, error) = readFigures(symbol)
+                    val periods = if (error != null) ComparePeriods(failed = true) else ComparePeriods.of(facts)
+                    publish(state.copy(comparePeriods = state.comparePeriods + (symbol to periods)))
+                } finally {
+                    comparePeriodsLoading.remove(symbol)
+                }
+            }
         }
     }
 
@@ -4120,6 +4192,7 @@ class MainViewModel(
         private const val DEEP_DIVE_RESUME_PREFS = "thesis_deep_dive_resume"
         private const val KEY_RESUME_JOB_ID = "job_id"
         private const val KEY_RESUME_TICKER = "ticker"
+        private const val KEY_RESUME_PERIOD = "period"
         private const val KEY_RESUME_STARTED_AT = "started_at_ms"
         private const val DEEP_DIVE_POLL_INTERVAL_MS = 2_000L
         private const val DEEP_DIVE_READY_MESSAGE = AppMessages.DEEP_DIVE_READY

@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.thesis.mobile.model.CompareNamesState
+import com.thesis.mobile.model.FinancialHistoryRowView
+import com.thesis.mobile.model.countsLike
 import com.thesis.mobile.ui.charts.kit.ChartCard
 import com.thesis.mobile.ui.charts.kit.ChartSeries
 import com.thesis.mobile.ui.charts.kit.LineChart
@@ -32,16 +34,17 @@ import com.thesis.mobile.ui.charts.kit.legendFor
 import com.thesis.mobile.ui.components.SegmentedControl
 import com.thesis.mobile.ui.components.ThesisChip
 import com.thesis.mobile.ui.components.ThesisSheet
+import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.format.Fmt
-import com.thesis.mobile.ui.format.PeriodKind
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
+import java.time.temporal.ChronoUnit
 
 /*
- * The chart of Compare companies: one number the person picks, by fiscal year. The model is pure and unit-tested
+ * The chart of Compare companies: one number the person picks, by fiscal year or by quarter. The model is pure and unit-tested
  * (CompareModelTest).
  */
 
@@ -49,38 +52,49 @@ import com.thesis.mobile.ui.theme.ThesisType
 internal enum class ChartView { Growth, Amounts, Percent }
 
 /**
- * [metric] by fiscal year: one line per company that has it, over the fiscal years every one of those lines has
- * (oldest first), so indexing to the first year (= 100) uses a year each line really has. [leftOut] are the compared
- * companies whose numbers are too few for a line; one that did not load is not among them, the page says that itself.
+ * [metric] by fiscal year, or by quarter when the table holds quarters: one line per company that has it, also when the
+ * company stands in the table twice, from the first to the last period that every one of those lines has, so indexing to
+ * the first one (= 100) uses a period each line really has. A period in between that a company does not have is a gap in
+ * its line. [leftOut] are the compared companies whose numbers are too few for a line; one that did not load is not among
+ * them, the page says that itself.
+ *
+ * Quarters stand under each other by their months, never by their name: Apple's Q4 and Microsoft's Q1 are both July to
+ * September. [byMonths]: the companies name them differently, so [periods] are calendar quarters and the axis says the
+ * months; [shifted] are the companies whose own quarters are not exactly those months, with one of theirs.
  */
 @Immutable
 internal data class MetricSeries(
     val metric: NameMetric,
-    val years: List<Int>,
+    val periods: List<FilingKey>,
     val series: List<ChartSeries>,
     val leftOut: List<String> = emptyList(),
+    val byMonths: Boolean = false,
+    val shifted: List<ShiftedQuarter> = emptyList(),
+    /** The companies that have counted their sales anew: what they counted the old way is not in the line. */
+    val recounted: List<String> = emptyList(),
 ) {
-    val labels: List<String> get() = years.map { Fmt.period(PeriodKind.FY, it) }
+    val labels: List<String> get() = periods.map(::label)
+    val quarterly: Boolean get() = periods.any { !it.annual }
 
-    /** The first common fiscal year, the index base; null when the lines share no year. */
-    val baseYear: Int? get() = years.firstOrNull()
+    fun label(period: FilingKey): String = if (byMonths) PeriodCopy.calendarQuarter(period.fiscalYear, period.quarter ?: 1) else periodName(period)
 
-    /** At least two years to draw. */
-    val drawable: Boolean get() = years.size >= 2 && series.isNotEmpty()
+    /** At least two periods to draw. */
+    val drawable: Boolean get() = periods.size >= 2 && series.isNotEmpty()
 
     /** A line can start at 100 only from an amount above zero, and it reads as growth only while it stays there. */
     val canIndex: Boolean
-        get() = metric.isMoney && metric != NameMetric.NetCash && series.all { s -> s.values.all { it != null && it > 0.0 } }
+        get() = metric.isMoney && metric != NameMetric.NetCash && series.all { s -> s.values.all { it == null || it > 0.0 } }
 
     /**
-     * The company the title names: the one whose amount grew the most from [baseYear] to the last common year, or the
-     * one with the highest percentage in that last year. Null when there is nothing to rank: fewer than two lines or
-     * years, amounts that did not grow or cannot be indexed, a tie, or a number where higher says little (the change
-     * in the share count).
+     * The company the title names: the one whose amount grew the most from the first common period to the last, or the
+     * one with the highest percentage in that last one. Null when there is nothing to rank: fewer than two lines or
+     * periods, amounts that did not grow or cannot be indexed, amounts of two different quarters (Christmas against
+     * summer is no growth), a tie, or a number where higher says little (the change in the share count).
      */
     val leader: String?
         get() {
-            if (series.size < 2 || years.size < 2 || metric == NameMetric.Shares) return null
+            if (series.size < 2 || periods.size < 2 || metric == NameMetric.Shares) return null
+            if (metric.isMoney && periods.first().quarter != periods.last().quarter) return null
             val ranked = series.map { s ->
                 val last = s.values.last() ?: return null
                 s.name to if (metric.isMoney) last / (s.values.first() ?: return null) else last
@@ -92,34 +106,88 @@ internal data class MetricSeries(
         }
 }
 
+/** [company]'s own [months] stand on the axis under [under], where most of them lie. */
+@Immutable
+internal data class ShiftedQuarter(val company: String, val months: String, val under: String)
+
+/** One period of one company: its number, and where it stands on the axis ([slot], in quarters). */
+private class ChartPoint(val key: FilingKey, val row: FinancialHistoryRowView, val slot: Int, val value: Double)
+
+/** The calendar quarter in which the middle of a quarter lies; its own name while the days are not known. */
+private fun slotOf(key: FilingKey, start: String?, end: String?): Int {
+    if (key.annual) return key.order
+    val last = parseDay(end) ?: return key.order
+    val first = parseDay(start) ?: last.minusMonths(3).plusDays(1)
+    val middle = first.plusDays(ChronoUnit.DAYS.between(first, last) / 2)
+    return middle.year * QUARTERS + (middle.monthValue + 2) / 3
+}
+
+/** The other way round of [FilingKey.order]. */
+private fun quarterAt(order: Int): FilingKey = FilingKey((order - 1).floorDiv(QUARTERS), (order - 1).mod(QUARTERS) + 1)
+
+private const val QUARTERS = 4
+
+/** What a company has at the end of a period does not depend on how it counts its sales; what it earns in it does. */
+private val NameMetric.isBalance: Boolean
+    get() = this == NameMetric.Cash || this == NameMetric.Debt || this == NameMetric.NetCash || this == NameMetric.Shares
+
 internal fun metricSeries(
     state: CompareNamesState,
     columns: List<CompareNameColumn>,
     metric: NameMetric = NameMetric.Revenue,
 ): MetricSeries {
-    val byTicker = columns.associate { c ->
-        val rows = annualRows(state, c.ticker)
-        c.ticker to rows.map { it.fiscalYear }.distinct().mapNotNull { year ->
-            figuresFor(rows, FilingKey(year))?.figure(metric)?.value?.takeIf { it.isFinite() }?.let { year to it }
-        }.toMap()
+    val quarterly = isQuarterly(state)
+    val companies = columns.distinctBy { it.ticker }
+    val recounted = mutableSetOf<String>()
+    val byTicker = companies.associate { c ->
+        val rows = compareRows(state, c.ticker, quarterly)
+        val newest = rows.maxByOrNull { it.fiscalYear * QUARTERS + (it.fiscalQuarter ?: 0) }
+        c.ticker to rows.mapNotNull { row ->
+            val key = FilingKey(row.fiscalYear, row.fiscalQuarter)
+            val value = figuresFor(rows, key)?.figure(metric)?.value?.takeIf { it.isFinite() } ?: return@mapNotNull null
+            if (!metric.isBalance && !row.countsLike(newest!!)) {
+                recounted += c.name
+                return@mapNotNull null
+            }
+            ChartPoint(key, row, slotOf(key, row.periodStart, row.periodEnd), value)
+        }.associateBy { it.slot }
     }.filterValues { it.isNotEmpty() }
-    // A company with one year on record has no line, and would leave the others only that year.
+    // A company with one period on record has no line, and would leave the others only that one.
     val lines = byTicker.filterValues { it.size >= 2 }.ifEmpty { byTicker }
-    val years = lines.values.map { it.keys }.reduceOrNull { acc, ys -> acc intersect ys }.orEmpty().sorted()
-    val series = columns.filter { it.ticker in lines }.map { c ->
+    val common = lines.values.map { it.keys }.reduceOrNull { acc, ys -> acc intersect ys }.orEmpty()
+    val slots = if (common.isEmpty()) emptyList() else (common.min()..common.max() step if (quarterly) 1 else QUARTERS).toList()
+    // How far each company's own names are from the calendar: one distance for all of them, and those names fit every line.
+    val apart = lines.values.flatMap { it.values }.map { it.key.order - it.slot }.distinct()
+    val byMonths = quarterly && apart.size > 1
+    fun periodAt(slot: Int): FilingKey = when {
+        !quarterly -> FilingKey(slot / QUARTERS)
+        byMonths -> quarterAt(slot)
+        else -> quarterAt(slot + apart.single())
+    }
+    val shifted = if (!byMonths || slots.isEmpty()) emptyList() else companies.mapNotNull { c ->
+        val last = lines[c.ticker]?.get(common.max()) ?: return@mapNotNull null
+        val under = quarterAt(last.slot).let { PeriodCopy.calendarQuarter(it.fiscalYear, it.quarter ?: 1) }
+        PeriodCopy.months(last.row.periodStart, last.row.periodEnd)?.takeIf { last.row.periodStart != null && it != under }
+            ?.let { ShiftedQuarter(c.name, it, under) }
+    }
+    val order = tablePicks(state).map { it.ticker }.distinct()
+    val series = companies.filter { it.ticker in lines }.map { c ->
         ChartSeries(
-            name = c.ticker,
-            values = years.map { y -> lines.getValue(c.ticker)[y] },
-            subject = c.subject,
+            name = c.name,
+            values = slots.map { lines.getValue(c.ticker)[it]?.value },
+            subject = columns.any { it.ticker == c.ticker && it.subject },
             // By its place in the comparison, so a company keeps its colour in every chart and every sort order.
-            colorIndex = state.tickers.indexOf(c.ticker),
+            colorIndex = order.indexOf(c.ticker),
         )
     }
     return MetricSeries(
         metric = metric,
-        years = years,
-        series = if (years.isEmpty()) emptyList() else series,
-        leftOut = columns.filter { !it.loadFailed && it.ticker !in lines }.map { it.ticker },
+        periods = slots.map(::periodAt),
+        series = if (slots.isEmpty()) emptyList() else series,
+        leftOut = companies.filter { !it.loadFailed && it.ticker !in lines }.map { it.name },
+        byMonths = byMonths,
+        shifted = shifted,
+        recounted = recounted.toList(),
     )
 }
 
@@ -142,16 +210,34 @@ internal fun chartOptions(state: CompareNamesState, columns: List<CompareNameCol
         .filter { it.metric == NameMetric.Revenue || (it.drawable && chartViews(it, currency).isNotEmpty()) }
 }
 
+/** The last period of a chart that ends before a period in the table, because not every company has that one yet; else null. */
+internal fun chartEndsEarly(chart: MetricSeries, columns: List<CompareNameColumn>): String? {
+    val last = chart.periods.lastOrNull()?.takeIf { chart.drawable && chart.series.size > 1 } ?: return null
+    fun place(c: CompareNameColumn): Int? = c.figures?.key?.let { if (chart.byMonths) slotOf(it, c.start, c.end) else it.order }
+    return chart.label(last).takeIf { columns.any { c -> (place(c) ?: 0) > last.order } }
+}
+
 /** The chart's title as a result where there is one ([MetricSeries.leader]), else what it shows. */
 internal fun chartTitle(chart: MetricSeries): String {
     val label = metricLabel(chart.metric)
-    val leader = chart.leader ?: return ResearchCopy.chartNeutral(label)
+    val leader = chart.leader ?: return ResearchCopy.chartNeutral(label, chart.quarterly)
     return if (chart.metric.isMoney) {
-        ResearchCopy.chartGrewMost(leader, label, chart.years.first())
+        ResearchCopy.chartGrewMost(leader, label, chart.labels.first())
     } else {
-        ResearchCopy.chartHighest(leader, label, chart.years.last())
+        ResearchCopy.chartHighest(leader, label, chart.labels.last())
     }
 }
+
+/** Lines that hardly move need a decimal on the scale: without one it would read 101, 101. */
+internal fun scaleDecimals(chart: MetricSeries, view: ChartView): Int {
+    val shown = chart.series.flatMap { s ->
+        val start = s.values.firstNotNullOfOrNull { it }
+        s.values.filterNotNull().map { if (view == ChartView.Growth && start != null) it / start * 100 else it }
+    }
+    return if (shown.isNotEmpty() && shown.max() - shown.min() < SMALL_SPREAD) 1 else 0
+}
+
+private const val SMALL_SPREAD = 3.0
 
 /**
  * "Show chart" (5.26): the number the person picked ([metric]; sales when these companies do not have it), as growth
@@ -172,19 +258,20 @@ internal fun CompareChart(
     val views = chartViews(chart, currency)
     val view = (views.getOrNull(mode) ?: views.firstOrNull()).takeIf { chart.drawable }
     val label = metricLabel(chart.metric)
-    val key = columns.map { it.ticker } + chart.metric.name
+    val quarterly = isQuarterly(state)
+    val key = chart.series.map { it.name } + chart.metric.name + quarterly.toString()
     Column {
         ChartPicker(options.map { it.metric }, chart.metric, onMetric)
         Spacer(Modifier.height(ThesisSpace.s))
         ChartCard(
             title = chartTitle(chart),
             subtitle = when (view) {
-                ChartView.Growth -> ResearchCopy.chartIndexedSub(label)
-                ChartView.Amounts -> ResearchCopy.chartSideSub(label)
-                ChartView.Percent -> ResearchCopy.chartPercentSub(label)
+                ChartView.Growth -> ResearchCopy.chartIndexedSub(label, quarterly, chart.series.size)
+                ChartView.Amounts -> ResearchCopy.chartSideSub(label, quarterly, chart.series.size)
+                ChartView.Percent -> ResearchCopy.chartPercentSub(label, quarterly)
                 null -> null
             },
-            source = ResearchCopy.CHART_SOURCE,
+            source = ResearchCopy.chartSource(quarterly),
             legend = if (view == null || view == ChartView.Amounts) emptyList() else legendFor(chart.series),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
@@ -198,13 +285,13 @@ internal fun CompareChart(
                 when (view) {
                     ChartView.Growth -> LineChart(
                         data = LineChartData(series = chart.series, xLabels = chart.labels, indexed = true),
-                        valueFormat = { Fmt.number(it, 0) },
+                        valueFormat = { Fmt.number(it, scaleDecimals(chart, view)) },
                         dataKey = key,
                     )
                     ChartView.Percent -> LineChart(
                         data = LineChartData(series = chart.series, xLabels = chart.labels),
                         valueFormat = { Fmt.pct(it, dp = 1) },
-                        tickFormat = { Fmt.pct(it, dp = 0) },
+                        tickFormat = { Fmt.pct(it, dp = scaleDecimals(chart, view)) },
                         dataKey = key,
                     )
                     ChartView.Amounts -> SmallMultiples(
@@ -215,7 +302,7 @@ internal fun CompareChart(
                         dataKey = key,
                     )
                     null -> Text(
-                        if (chart.drawable) ResearchCopy.CHART_NOT_FAIR else ResearchCopy.CHART_TOO_FEW_YEARS,
+                        if (chart.drawable) ResearchCopy.CHART_NOT_FAIR else ResearchCopy.chartTooFew(quarterly),
                         style = ThesisType.bodySmall,
                         color = LocalThesisPalette.current.ink2,
                     )
@@ -224,7 +311,11 @@ internal fun CompareChart(
                     ResearchCopy.CHART_NO_GROWTH.takeIf {
                         view == ChartView.Amounts && chart.metric != NameMetric.NetCash && !chart.canIndex
                     },
-                    chart.leftOut.takeIf { it.isNotEmpty() && chart.series.isNotEmpty() }?.let(ResearchCopy::chartLeftOut),
+                    chartEndsEarly(chart, columns)?.let { ResearchCopy.chartEndsAt(it, quarterly) },
+                    ResearchCopy.CHART_BY_MONTHS.takeIf { view != null && chart.byMonths },
+                    *chart.shifted.takeIf { view != null }.orEmpty().map { ResearchCopy.chartShifted(it.company, it.months, it.under) }.toTypedArray(),
+                    chart.recounted.takeIf { it.isNotEmpty() }?.let { ResearchCopy.chartRecounted(it, quarterly) },
+                    chart.leftOut.takeIf { it.isNotEmpty() && chart.series.isNotEmpty() }?.let { ResearchCopy.chartLeftOut(it, quarterly) },
                 )
                 notes.forEach { Text(it, style = ThesisType.caption, color = LocalThesisPalette.current.muted) }
             }

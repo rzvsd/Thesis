@@ -20,7 +20,7 @@ internal fun writtenSummary(report: DeepDiveReportView): String? =
 internal fun exportSummary(report: DeepDiveReportView): String =
     writtenSummary(report) ?: factPackSummaryLine(report) ?: ReportCopy.EXPORT_NO_SUMMARY
 
-/** "FY2026 · revenue $479B · operating margin 33.0% · FCF $136B" from the fact pack's latest annual row. */
+/** "2026 · revenue $479B · operating margin 33.0% · FCF $136B" from the fact pack's latest annual row. */
 internal fun factPackSummaryLine(report: DeepDiveReportView): String? {
     val pack = report.factPack ?: return null
     val filedYear = pack.latestFiling?.fiscalYear
@@ -37,5 +37,5 @@ private fun figuresOf(row: FinancialHistoryRowView): String? {
     val margin = row.operatingMargin?.let { Fmt.pct(it) }
     val fcf = row.freeCashFlow?.let { Fmt.money(it) }
     if (revenue == null && margin == null && fcf == null) return null
-    return ReportCopy.figuresLine("FY${row.fiscalYear}", revenue, margin, fcf)
+    return ReportCopy.figuresLine("${row.fiscalYear}", revenue, margin, fcf)
 }

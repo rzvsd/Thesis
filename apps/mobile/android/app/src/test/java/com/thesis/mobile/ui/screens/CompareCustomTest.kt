@@ -48,6 +48,7 @@ class CompareCustomTest {
         tickers = listOf("AAPL", "LLY", "ORCL"),
         summaries = mapOf("AAPL" to report("AAPL", 400e9), "LLY" to null, "ORCL" to null),
         companies = mapOf(
+            "AAPL" to filings("AAPL", listOf(fy(2024, 400e9 / 1.1), fy(2025, 400e9))),
             "LLY" to filings("LLY", listOf(fy(2024, 45e9), fy(2025, 60e9, fcf = null, debt = null))),
             "ORCL" to filings("ORCL", emptyList()),
         ),
@@ -83,7 +84,6 @@ class CompareCustomTest {
         assertEquals(Fmt.missing(Missing.NotDisclosed), cellText(lly, NameMetric.FcfAmount))
         assertEquals(Fmt.missing(Missing.NotDisclosed), cellText(lly, NameMetric.NetCash))
         assertEquals("the 10-K, not the newer 10-Q", "https://www.sec.gov/k", lly.filingUrl)
-        assertNull("a report's figures open the report", compareNameColumns(state, emptyMap()).first().filingUrl)
     }
 
     @Test
@@ -97,9 +97,16 @@ class CompareCustomTest {
     }
 
     @Test
-    fun aReportsOwnFiguresWinOverTheSecOnes() {
+    fun everyColumnIsCountedFromTheSecAndOnlyWithoutAnyOfThoseFromTheDeepDives() {
         val both = state.copy(companies = state.companies + ("AAPL" to filings("AAPL", listOf(fy(2025, 1e9)))))
-        assertEquals("$400B", cellText(compareNameColumns(both, emptyMap()).first(), NameMetric.Revenue))
+        assertEquals("$1.00B", cellText(compareNameColumns(both, emptyMap()).first(), NameMetric.Revenue))
+        // One company that did not load is never filled from its Deep Dive beside the others' own numbers.
+        val one = state.copy(companies = state.companies - "AAPL", errors = mapOf("AAPL" to "x"))
+        assertTrue(compareNameColumns(one, emptyMap()).first { it.ticker == "AAPL" }.loadFailed)
+        val offline = state.copy(companies = emptyMap(), errors = mapOf("LLY" to "x", "ORCL" to "x"))
+        val aapl = compareNameColumns(offline, emptyMap()).first()
+        assertEquals("$400B", cellText(aapl, NameMetric.Revenue))
+        assertEquals("r-AAPL", aapl.reportId)
     }
 
     @Test
@@ -133,7 +140,7 @@ class CompareCustomTest {
     fun amountsInDifferentCurrenciesHaveNoMedianAndKeepTheirOwnSign() {
         val mixed = state.copy(
             tickers = listOf("AAPL", "SAP"),
-            companies = mapOf("SAP" to filings("SAP", listOf(fy(2024, 34e9), fy(2025, 37e9)), currency = "EUR")),
+            companies = state.companies + ("SAP" to filings("SAP", listOf(fy(2024, 34e9), fy(2025, 37e9)), currency = "EUR")),
         )
         val columns = compareNameColumns(mixed, emptyMap())
         assertNull(commonCurrency(columns))

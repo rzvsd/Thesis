@@ -67,6 +67,7 @@ import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.parseInstantMs
 import com.thesis.mobile.ui.screens.DeepDiveConvictionSection
+import com.thesis.mobile.ui.screens.periodDisplay
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -233,7 +234,7 @@ private fun EarlierReports(ticker: String, reports: List<ReportHistoryItem>, onB
             reports.forEach { item ->
                 // Fmt's own zone and clock ("23 days ago", then "14 Nov 2025"); never a raw timestamp.
                 val label = parseInstantMs(item.createdAt)
-                    ?.let { ReportCopy.earlierReportLabel(fmt.relative(Instant.ofEpochMilli(it))) }
+                    ?.let { ReportCopy.earlierReportLabel(fmt.relative(Instant.ofEpochMilli(it)), item.filingPeriod) }
                     ?: ReportCopy.EARLIER_REPORT
                 SheetActionRow(ThesisIcons.DeepDive, label, { onOpen(item.reportId) })
             }
@@ -248,12 +249,12 @@ private fun EarlierReports(ticker: String, reports: List<ReportHistoryItem>, onB
 /** The earlier note above the field: its report's period and date, and the text. */
 data class EarlierNote(val caption: String, val text: String)
 
-/** [EarlierNote] for a trail entry ("FY2024 · 3 Mar 2025"; parts the entry lacks are left out). */
+/** [EarlierNote] for a trail entry ("2024 · 3 Mar 2025"; parts the entry lacks are left out). */
 @Composable
 fun earlierNoteOf(entry: NoteTrailEntry): EarlierNote {
     val fmt = LocalFmt.current
     val date = parseInstantMs(entry.updatedAt)?.let { fmt.relative(Instant.ofEpochMilli(it)) }
-    val caption = listOfNotNull(entry.filingPeriod?.ifBlank { null }, date).joinToString(" · ")
+    val caption = listOfNotNull(periodDisplay(entry.filingPeriod), date).joinToString(" · ")
     return EarlierNote(caption = caption, text = entry.text.trim())
 }
 

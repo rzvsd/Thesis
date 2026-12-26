@@ -27,7 +27,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.DeepDiveReportView
+import com.thesis.mobile.model.FinancialHistoryRowView
 import com.thesis.mobile.model.NoteTrailEntry
+import com.thesis.mobile.model.countsLike
 import com.thesis.mobile.model.filingForm
 import com.thesis.mobile.model.filingPeriod
 import com.thesis.mobile.model.latestFilingPeriod
@@ -54,6 +56,7 @@ import com.thesis.mobile.ui.components.ThesisCard
 import com.thesis.mobile.ui.components.ThesisDivider
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
+import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.ScoreCopy
@@ -80,12 +83,15 @@ import kotlin.math.abs
 // ---- Filings: what "like for like" means (shared with History)
 
 /**
- * A filing's fiscal period: annual ([quarter] null, a 10-K) or one fiscal quarter (a 10-Q). Two reports compare
- * like for like when both are annual, or both cover the same fiscal quarter (5.17, 5.18).
+ * A filing's fiscal period: annual ([quarter] null) or one fiscal quarter. Two reports compare like for like when both
+ * are on a year, or both on a quarter (docs/rebuild/DECISIONS.md D21).
  */
 @Immutable
 internal data class FilingKey(val fiscalYear: Int, val quarter: Int? = null) {
     val annual: Boolean get() = quarter == null
+
+    /** Puts the periods of one kind in order. */
+    val order: Int get() = fiscalYear * 4 + (quarter ?: 0)
 }
 
 private val QuarterPattern = Regex("""Q([1-4])\s*[-/ ]?\s*(?:FY)?\s*'?(\d{4}|\d{2})\b""")
@@ -111,12 +117,11 @@ internal fun filingKeyOf(period: String?): FilingKey? {
     return null
 }
 
-/** 10-K with 10-K, or the same fiscal quarter (Q3 with Q3). */
-internal fun likeForLike(a: FilingKey, b: FilingKey): Boolean =
-    (a.annual && b.annual) || (a.quarter != null && a.quarter == b.quarter)
+/** A year with a year, or a quarter with a quarter. */
+internal fun likeForLike(a: FilingKey, b: FilingKey): Boolean = a.annual == b.annual
 
-/** A report's period display ("FY2025", "Q3 FY25") from a raw period string, or the raw text when unreadable. */
-internal fun periodDisplay(raw: String?): String? = filingKeyOf(raw)?.let(::periodLabel) ?: raw?.trim()?.ifBlank { null }
+/** A report's period display ("2025", "Q3 2025") from a raw period string, or the raw text when unreadable. */
+internal fun periodDisplay(raw: String?): String? = filingKeyOf(raw)?.let(::periodName) ?: raw?.trim()?.ifBlank { null }
 
 // ---- What changed model
 
@@ -128,10 +133,12 @@ internal data class ReportSide(
     val form: String,
     val at: Instant?,
 ) {
-    /** "FY2025". */
-    val label: String get() = periodLabel(key)
+    /** "2025", "Q3 2025". */
+    val label: String get() = periodName(key)
     /** "Yearly report". */
-    val kind: String get() = ResearchCopy.reportKind(key.annual)
+    val kind: String get() = ResearchCopy.reportKind(yearly)
+    /** Read from a yearly report: a fourth quarter has none of its own. */
+    val yearly: Boolean get() = key.annual || key.quarter == 4
     val verdict: String? get() = report.verdictSentence()
 }
 
@@ -177,6 +184,10 @@ internal data class CompareReportsModel(
     /** What was compared: company, filing kind and when each report was built. */
     val deck: String,
     val since: SinceLastReportModel?,
+    /** Why a change is missing, or the older period does not stand with its own Deep Dive's numbers. */
+    val note: String? = null,
+    /** The figures of the older period that come from the newer Deep Dive. */
+    val olderFromNewer: Set<ReportMetric> = emptySet(),
 )
 
 private fun sideOf(report: DeepDiveReportView): ReportSide? {
@@ -188,6 +199,52 @@ private fun sideOf(report: DeepDiveReportView): ReportSide? {
 
 private fun historyOf(report: DeepDiveReportView, key: FilingKey) =
     report.financialAnalysis?.let { if (key.annual) it.annualHistory else it.quarterlyHistory + it.annualHistory }.orEmpty()
+
+/**
+ * The older period as it can be held against the newer one. Each Deep Dive counts from its own day, so the two can count the
+ * same quarter differently: Honeywell's Q3 2025 has $10.4B of sales in its own Deep Dive and $4.9B in the one a year later.
+ */
+private class OlderPeriod(
+    val figures: PeriodFigures?,
+    val note: String? = null,
+    val fromNewer: Set<ReportMetric> = emptySet(),
+    /** False: the two do not compare, so no change is shown. */
+    val comparable: Boolean = true,
+    /** The sales were counted anew and the cash flow was not: its change would be the part that left, not the business. */
+    val cashFlowStayed: Boolean = false,
+)
+
+/** The same amount but for rounding, or, with [within] the server's own limit, another way of counting. */
+private fun sameAmount(a: Double, b: Double, within: Double = 0.005): Boolean = abs(a - b) <= maxOf(abs(a), abs(b)) * within
+private const val COUNTED_ANEW = 0.05
+
+private fun olderPeriod(older: ReportSide, newer: ReportSide, company: String): OlderPeriod {
+    fun rowOf(rows: List<FinancialHistoryRowView>, key: FilingKey) =
+        rows.firstOrNull { it.fiscalYear == key.fiscalYear && it.fiscalQuarter == key.quarter }
+    val rows = historyOf(newer.report, older.key)
+    val now = rowOf(historyOf(newer.report, newer.key), newer.key)
+    val then = rowOf(rows, older.key)
+    val own = figuresFor(historyOf(older.report, older.key), older.key)
+    val sales = own?.revenue?.value
+    if (now == null || (sales == null && then == null)) return OlderPeriod(own)
+    if (then?.revenue == null) return if (sales == null) OlderPeriod(own) else OlderPeriod(own, ResearchCopy.notInNewer(older.label), comparable = false)
+    if (!then.countsLike(now)) return OlderPeriod(own, ResearchCopy.countedDifferently(company, older.label, newer.label), comparable = false)
+    val anew = figuresFor(rows, older.key)!!
+    if (own == null || sales == null) return OlderPeriod(anew, ResearchCopy.onlyInNewer(older.label), ReportMetric.entries.toSet())
+    if (!sameAmount(sales, then.revenue)) {
+        val note = ResearchCopy.newerNumbers(company, older.label, now = Fmt.money(then.revenue), then = Fmt.money(sales))
+        val cash = anew.freeCashFlow.value
+        val stayed = cash != null && !sameAmount(sales, then.revenue, COUNTED_ANEW) &&
+            (own.freeCashFlow.value?.let { sameAmount(it, cash) } ?: anew.fcfMarginPct.recounted)
+        return OlderPeriod(anew, note, fromNewer = ReportMetric.entries.toSet(), cashFlowStayed = stayed)
+    }
+    val shares = own.shares.value
+    if (shares != null && anew.shares.value != null && !sameAmount(shares, anew.shares.value)) {
+        val moved = own.copy(shares = anew.shares, sharesChangePct = anew.sharesChangePct, eps = anew.eps)
+        return OlderPeriod(moved, ResearchCopy.newerShares(older.label), fromNewer = setOf(ReportMetric.Shares, ReportMetric.Eps))
+    }
+    return OlderPeriod(own)
+}
 
 private fun toneOf(d: Double?): Tone = when {
     d == null || d == 0.0 -> Tone.Neutral
@@ -253,32 +310,37 @@ internal fun compareReportsModel(a: DeepDiveReportView, b: DeepDiveReportView, f
     val sb = sideOf(b) ?: return ReportPair.NotLikeForLike
     if (sa.key == sb.key) return ReportPair.SameFiling
     if (!likeForLike(sa.key, sb.key)) return ReportPair.NotLikeForLike
-    val (older, newer) = if (sa.key.fiscalYear <= sb.key.fiscalYear) sa to sb else sb to sa
-    val fo = figuresFor(historyOf(older.report, older.key), older.key)
+    val (older, newer) = if (sa.key.order <= sb.key.order) sa to sb else sb to sa
+    val ticker = (newer.report.ticker ?: older.report.ticker).orEmpty().trim().uppercase()
+    val company = newer.report.issuer?.name?.trim()?.ifBlank { null } ?: older.report.issuer?.name?.trim()?.ifBlank { null }
+    val before = olderPeriod(older, newer, CompanyCopy.shortName(company, ticker))
+    val fo = before.figures
     val fn = figuresFor(historyOf(newer.report, newer.key), newer.key)
-    val newerLabel = periodLabel(newer.key)
-    val olderLabel = periodLabel(older.key)
-    val sameQuarter = !newer.key.annual
+    val newerLabel = newer.label
+    val olderLabel = older.label
+    val sameQuarter = !newer.key.annual && newer.key.quarter == older.key.quarter
     val basis = ResearchCopy.basis(newerLabel, olderLabel, sameQuarter)
 
     fun v(f: Figure?) = f?.value?.takeIf { it.isFinite() }
     fun word(f: Figure?) = f?.missing ?: Missing.NotComputed
     fun money(f: Figure?) = Fmt.money(v(f), missing = word(f))
-    fun pctDelta(o: Figure?, n: Figure?) = pctChange(v(o), v(n))
+    fun <T> compared(value: T?): T? = value.takeIf { before.comparable }
+    fun pctDelta(o: Figure?, n: Figure?) = compared(pctChange(v(o), v(n)))
 
     /** The change, else why there is none: the word of the side that is missing, or that growth has no meaning here. */
     fun change(o: Figure?, n: Figure?, text: String?): String = text ?: when {
         v(o) == null -> Fmt.missing(word(o))
         v(n) == null -> Fmt.missing(word(n))
+        !before.comparable || (before.cashFlowStayed && o === fo?.freeCashFlow) -> Fmt.NOT_COMPUTED
         else -> Fmt.NA
     }
 
     val revD = pctDelta(fo?.revenue, fn?.revenue)
-    val growthD = shownPointsChange(v(fo?.revenueGrowthPct), v(fn?.revenueGrowthPct))
-    val grossD = shownPointsChange(v(fo?.grossMarginPct), v(fn?.grossMarginPct))
-    val opD = shownPointsChange(v(fo?.operatingMarginPct), v(fn?.operatingMarginPct))
-    val fcfD = pctDelta(fo?.freeCashFlow, fn?.freeCashFlow)
-    val cashD = v(fn?.netCash)?.let { n -> v(fo?.netCash)?.let { n - it } }
+    val growthD = compared(shownPointsChange(v(fo?.revenueGrowthPct), v(fn?.revenueGrowthPct)))
+    val grossD = compared(shownPointsChange(v(fo?.grossMarginPct), v(fn?.grossMarginPct)))
+    val opD = compared(shownPointsChange(v(fo?.operatingMarginPct), v(fn?.operatingMarginPct)))
+    val fcfD = if (before.cashFlowStayed) null else pctDelta(fo?.freeCashFlow, fn?.freeCashFlow)
+    val cashD = compared(v(fn?.netCash)?.let { n -> v(fo?.netCash)?.let { n - it } })
     val sharesD = pctDelta(fo?.shares, fn?.shares)
     val epsD = pctDelta(fo?.eps, fn?.eps)
 
@@ -322,8 +384,6 @@ internal fun compareReportsModel(a: DeepDiveReportView, b: DeepDiveReportView, f
         labelHeader = basis,
         deltaHeader = ResearchCopy.CHANGE,
     )
-    val ticker = (newer.report.ticker ?: older.report.ticker).orEmpty().trim().uppercase()
-    val company = newer.report.issuer?.name?.trim()?.ifBlank { null } ?: older.report.issuer?.name?.trim()?.ifBlank { null }
     val (olderBuilt, newerBuilt) = pairedDates(older.at, newer.at, fmt, zone)
     return ReportPair.Ready(
         CompareReportsModel(
@@ -338,6 +398,11 @@ internal fun compareReportsModel(a: DeepDiveReportView, b: DeepDiveReportView, f
             headline = ResearchCopy.compareReportsHeadline(revD, opD)?.let { ResearchCopy.withBasis(newerLabel, olderLabel, it) },
             deck = ResearchCopy.compareReportsDeck(company ?: ticker, newer.key.annual, olderBuilt, newerBuilt),
             since = if (sinceVerified(older, newer)) sinceLastReportOf(older, newer, fmt, zone) else null,
+            note = listOfNotNull(
+                before.note,
+                ResearchCopy.NO_CASH_CHANGE.takeIf { before.cashFlowStayed && v(fn?.freeCashFlow) != null },
+            ).joinToString(" ").ifEmpty { null },
+            olderFromNewer = before.fromNewer,
         ),
     )
 }
@@ -375,7 +440,7 @@ internal fun rawCell(v: Double?, dp: Int): String =
 internal fun compareReportsTsv(model: CompareReportsModel): String {
     fun cell(s: String) = s.replace('\t', ' ').replace('\n', ' ').trim()
     val lines = mutableListOf<List<String>>()
-    lines += listOf(model.basis, periodLabel(model.older.key), periodLabel(model.newer.key), ResearchCopy.CHANGE, ResearchCopy.CHANGE_UNIT)
+    lines += listOf(model.basis, model.older.label, model.newer.label, ResearchCopy.CHANGE, ResearchCopy.CHANGE_UNIT)
     lines += listOf("", model.older.kind, model.newer.kind, "", "")
     model.raw.forEach { r ->
         lines += listOf(
@@ -410,7 +475,7 @@ internal fun compareReportsSource(
     model: CompareReportsModel,
     row: Int,
     col: Int,
-    /** Opens that side's report; with it the sheet ends on "Open the FY2025 report" (#47). */
+    /** Opens the report the figure stands in; with it the sheet ends on "Open the 2025 Deep Dive" (#47). */
     onOpenReport: ((reportId: String) -> Unit)? = null,
 ): SourceInfo? {
     val r = model.raw.getOrNull(row) ?: return null
@@ -419,6 +484,8 @@ internal fun compareReportsSource(
         1 -> model.newer
         else -> return null
     }
+    // The older period can stand with the newer Deep Dive's numbers: the figure is then checked there.
+    val from = if (col == 0 && r.metric in model.olderFromNewer) model.newer else side
     val annual = side.key.annual
     val (definition, derivation) = when (r.metric) {
         ReportMetric.Revenue -> ResearchCopy.DEF_REVENUE_PERIOD to null
@@ -431,16 +498,16 @@ internal fun compareReportsSource(
         ReportMetric.Shares -> ResearchCopy.DEF_SHARES_OUTSTANDING to null
         ReportMetric.Eps -> ResearchCopy.DEF_EPS to ResearchCopy.DERIVE_EPS
     }
-    val period = periodLabel(side.key)
+    val period = side.label
     return SourceInfo(
         metric = "${model.ticker} ${reportMetricName(r.metric).replaceFirstChar { it.lowercase() }}, $period",
         definition = definition,
-        form = ResearchCopy.reportKind(annual, side.form),
+        form = ResearchCopy.reportKind(from.yearly, from.form),
         period = period,
         derivation = derivation,
         evidence = listOfNotNull(
             onOpenReport?.let { open ->
-                SourceLink(ScoreCopy.openSourceReport(period = period), { open(side.report.reportId) }, external = false)
+                SourceLink(ScoreCopy.openSourceReport(period = from.label), { open(from.report.reportId) }, external = false)
             },
         ),
     )
@@ -459,8 +526,8 @@ internal fun changeDirection(raw: String?): Boolean? {
 /**
  * Whether the newer report's "Since the last report" is a change since [older] (5.17: shown only "when the older
  * one is its comparable report"). The drift metadata names the comparable report: then it must be [older]. Without
- * it, only two consecutive annual reports qualify (FY2024 then FY2025); FY2023 with FY2025 would label a
- * one-year change as a change since FY2023, and a quarterly report may have been compared with the quarter before.
+ * it, only two consecutive annual reports qualify (2024 then 2025); 2023 with 2025 would label a
+ * one-year change as a change since 2023, and a quarterly report may have been compared with the quarter before.
  */
 private val DateWithYear = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 
@@ -514,13 +581,13 @@ private fun sinceLastReportOf(older: ReportSide, newer: ReportSide, fmt: Fmt, zo
 
 /**
  * What changed (DESIGN-DIRECTION 5.17): two Deep Dives of one company, then and now, like for like
- * only (10-K with 10-K, or the same fiscal quarter). "Since the last report" first (from the newer report, when
+ * only (a year with a year, a quarter with a quarter). "Since the last report" first (from the newer report, when
  * the older one is verifiably the report it compared with), then the key figures each report was built on with the
  * change named by its basis (a tap on a figure opens its source), what each report concluded, and your notes on
  * both. Copy as table (the bar's action) puts the figures on the clipboard as numbers. Frozen figures: no motion
  * beyond the push.
  *
- * Draws its own top bar ("What changed" + "AAPL · FY2024 to FY2025"); the shell gives it none (HANDOFF-E).
+ * Draws its own top bar ("What changed" + "AAPL · 2024 to 2025"); the shell gives it none (HANDOFF-E).
  * [notes] is the ticker's notes trail (`state.notesTrails[ticker]`). [onEditNote] opens a report's note in its
  * editor; while it is null the notes show without an action, so no "Edit" that only opens the report.
  */
@@ -668,6 +735,7 @@ private fun ColumnScope.CompareReportsBody(
         deltaName = ResearchCopy.THE_CHANGE,
         onCellClick = { r, c -> compareReportsSource(model, r, c, onOpenReport)?.let(onSource) },
     )
+    model.note?.let { Text(it, style = ThesisType.caption, color = p.muted, modifier = Modifier.padding(top = ThesisSpace.s)) }
 
     Spacer(Modifier.height(ThesisSpace.sectionGapData))
     SectionHeader(kicker = ResearchCopy.VERDICTS_KICKER, headline = ResearchCopy.VERDICTS_HEADLINE)

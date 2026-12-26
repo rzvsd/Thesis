@@ -57,7 +57,6 @@ import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
-import java.time.YearMonth
 import java.time.ZoneId
 
 /** From this font scale the top bar's one-line subtitle can no longer hold all the tickers. */
@@ -66,15 +65,15 @@ internal const val LARGE_FONT_SCALE = 1.3f
 // ---- Screen
 
 /**
- * Compare companies (DESIGN-DIRECTION 5.26), the primary compare: 2 to 5 tickers side by side, from each company's
- * latest Deep Dive, else from the yearly figures it gave the SEC (never builds). One `CompareTable` with tickers as
- * columns, the subject column (the first ticker) in accent; the [rows] the person picked; the median in the last
- * column. [onCustomize] opens the page that picks companies and rows. [CompareSortBar] over the table names the number
+ * Compare companies (DESIGN-DIRECTION 5.26), the primary compare: 2 to 5 columns side by side, each a company in one
+ * year, or each in one quarter, from the figures the companies gave the SEC (never builds). One company can stand in it
+ * with several periods. One `CompareTable`, the subject column (the first pick) in accent; the [rows] the person picked;
+ * the median of different companies in the last column. [onCustomize] opens the page that picks companies and rows. [CompareSortBar] over the table names the number
  * it is sorted by and changes it; a tap on a column header sorts too, by the row last tapped. A tap on a figure opens
  * its source. A company whose figures did not load says so in its header, with "Try again" there. "Show chart" opens
  * [CompareChart] on [chartMetric], which the person picks there. "Copy as table" puts TSV on the clipboard.
  *
- * Draws its own top bar (its name and the tickers); the shell gives it none (HANDOFF-E). Frozen report figures: no
+ * Draws its own top bar (its name and the columns); the shell gives it none (HANDOFF-E). Frozen report figures: no
  * motion beyond the push.
  */
 @Composable
@@ -82,9 +81,8 @@ fun CompareNamesScreen(
     state: CompareNamesState?,
     onBack: () -> Unit,
     padding: PaddingValues = PaddingValues(),
+    /** The value checks by column key, of the Deep Dive on exactly that year. */
     disciplines: Map<String, ValueDisciplineView?> = emptyMap(),
-    /** Ticker to the month its latest fiscal year ended (header "FY Sep-25"); empty until the payload has it. */
-    fiscalYearEnds: Map<String, YearMonth> = emptyMap(),
     onRetry: () -> Unit = {},
     onBuildReport: (ticker: String) -> Unit = {},
     /** Opens Name(ticker); null hides the ticker links under the table (column headers sort, 5.26). */
@@ -117,9 +115,11 @@ fun CompareNamesScreen(
     var source by remember { mutableStateOf<SourceInfo?>(null) }
 
     val tickers = state?.tickers.orEmpty()
-    val subject = tickers.firstOrNull().orEmpty()
-    val others = tickers.drop(1)
-    val base = remember(state, disciplines, fiscalYearEnds) { state?.let { compareNameColumns(it, disciplines, fiscalYearEnds) }.orEmpty() }
+    val quarterly = state?.let(::isQuarterly) == true
+    val base = remember(state, disciplines) { state?.let { compareNameColumns(it, disciplines) }.orEmpty() }
+    val titles = state?.let { compareTitles(it, base) }.orEmpty()
+    val subject = titles.firstOrNull().orEmpty()
+    val others = titles.drop(1)
     val sortable = remember(base, rows) { sortOptions(base, rows) }
     // A number the person has since left out of the table no longer orders it.
     val sorted = sortMetric?.takeIf { it in sortable }
@@ -169,10 +169,10 @@ fun CompareNamesScreen(
                 ScreenHeader(
                     eyebrow = ResearchCopy.COMPARE_THESE,
                     title = headline ?: ResearchCopy.compareNamesTitle(subject, others),
-                    deck = if (base.any { it.figures != null } && base.filter { it.figures != null }.all { it.fyEnd != null }) {
-                        ResearchCopy.COMPARE_NAMES_DECK_YEAR_ENDS
-                    } else {
-                        ResearchCopy.COMPARE_NAMES_DECK
+                    deck = when {
+                        quarterly -> ResearchCopy.COMPARE_QUARTERS_DECK
+                        base.any { it.pick.period != null } -> ResearchCopy.COMPARE_YEARS_DECK
+                        else -> ResearchCopy.COMPARE_NAMES_DECK
                     },
                     // At a large font scale the bar's one-line subtitle ellipsizes ("AAPL with MSFT, COST, N…"):
                     // the header then names every compared ticker, since the title is the result, not the names.
@@ -214,7 +214,7 @@ fun CompareNamesScreen(
                     Spacer(Modifier.height(ThesisSpace.s))
                     FittedCompareTable(
                         model = model,
-                        columnNames = columns.map { it.ticker },
+                        columnNames = columns.map { it.title },
                         deltaName = ResearchCopy.THE_MEDIAN,
                         onHeaderClick = { c ->
                             if (columns[c].loadFailed) onRetry() else sortMetric = nextSort
@@ -225,12 +225,14 @@ fun CompareNamesScreen(
                             val col = columns[c]
                             // A name without figures has nothing to source.
                             if (col.hasReport || col.figures != null) {
-                                source = compareNamesSource(col, metric, disciplines[col.ticker], { runCatching { uri.openUri(it) } }, onOpenReport)
+                                source = compareNamesSource(col, metric, disciplines[col.key], { runCatching { uri.openUri(it) } }, onOpenReport)
                             }
                         },
                     )
                     Spacer(Modifier.height(ThesisSpace.s))
-                    Text(ResearchCopy.MEDIAN_MEANS, style = ThesisType.caption, color = p.muted)
+                    recountNotes(columns, shownMetrics(columns, rows)).forEach { Text(it, style = ThesisType.caption, color = p.muted) }
+                    monthsNote(columns)?.let { Text(it, style = ThesisType.caption, color = p.muted) }
+                    if (hasMedian(columns)) Text(ResearchCopy.MEDIAN_MEANS, style = ThesisType.caption, color = p.muted)
                     if (model.rows.any { Fmt.NOT_DISCLOSED in it.values }) {
                         Text(ResearchCopy.NOT_REPORTED_MEANS, style = ThesisType.caption, color = p.muted)
                     }
@@ -262,15 +264,15 @@ fun CompareNamesScreen(
                     if (failed.isNotEmpty()) {
                         Spacer(Modifier.height(if (showChart) ThesisSpace.sectionGapData else ThesisSpace.m))
                         InlineBanner(
-                            text = ResearchCopy.columnsLoadFailed(failed.map { it.ticker }),
+                            text = ResearchCopy.columnsLoadFailed(failed.map { it.name }.distinct()),
                             tone = BannerTone.Attention,
                             actionLabel = KitCopy.TRY_AGAIN,
                             onAction = onRetry,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
-                    // A Deep Dive is offered only for a company that has none (compareNamesReportId found no report).
-                    val missing = columns.filter { !it.hasReport && !it.loadFailed }
+                    // A Deep Dive is offered only for a company that has none.
+                    val missing = columns.filter { !it.hasReport && !it.loadFailed }.distinctBy { it.ticker }
                     if (missing.isNotEmpty()) {
                         Spacer(Modifier.height(if (showChart) ThesisSpace.sectionGapData else ThesisSpace.m))
                         RowGroup {
@@ -296,7 +298,7 @@ fun CompareNamesScreen(
 /** "Open a company" and one link per compared ticker, in the table's column order. */
 @Composable
 private fun NameLinks(columns: List<CompareNameColumn>, onOpenName: (String) -> Unit) =
-    TickerLinkLine(columns.map { it.ticker to (it.company ?: it.ticker) }, onOpenName)
+    TickerLinkLine(columns.distinctBy { it.ticker }.map { it.ticker to (it.company ?: it.ticker) }, onOpenName)
 
 /**
  * "Open a company" and one ticker link per name ([tickers]: ticker to the name TalkBack hears, "Open Apple"): the one

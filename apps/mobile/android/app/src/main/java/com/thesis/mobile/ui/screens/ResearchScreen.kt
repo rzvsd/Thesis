@@ -46,8 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ReportPeriod
 import com.thesis.mobile.model.ReportOpens
 import com.thesis.mobile.model.TickerSearchItem
+import com.thesis.mobile.model.newestDeepDiveLast
 import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.EmptyState
@@ -147,7 +149,7 @@ fun ResearchScreen(
     watchlist: List<String> = emptyList(),
     /** Upper-case ticker to company name. */
     companyNames: Map<String, String> = emptyMap(),
-    /** Report id to its filing period ("FY2025"). */
+    /** Report id to its filing period ("2025"). */
     filingPeriods: Map<String, String> = emptyMap(),
     notedReportIds: Set<String> = emptySet(),
     continueReading: LastViewedReport? = null,
@@ -445,16 +447,10 @@ internal fun storedReportFor(ticker: String, history: List<ReportHistoryItem>, p
         .maxWithOrNull(newestPeriodLast(periods))
 }
 
-/** By the period a Deep Dive reads (a full year ends with its fourth quarter), then by when it was made. */
-internal fun newestPeriodLast(periods: Map<String, String>): Comparator<ReportHistoryItem> =
-    compareBy<ReportHistoryItem>(
-        { filingKeyOf(periods[it.reportId])?.fiscalYear ?: 0 },
-        { filingKeyOf(periods[it.reportId])?.let { key -> key.quarter ?: FULL_YEAR_ORDER } ?: 0 },
-        { it.createdAt },
-    )
-
-/** A full year sorts after its own fourth quarter: it says more. */
-private const val FULL_YEAR_ORDER = 5
+/** [newestDeepDiveLast], with what the phone read in a Deep Dive ([periods]) where the server names no period. */
+internal fun newestPeriodLast(periods: Map<String, String>): Comparator<ReportHistoryItem> = newestDeepDiveLast { item ->
+    filingKeyOf(item.filingPeriod ?: periods[item.reportId])?.let { ReportPeriod(it.fiscalYear, it.quarter) }
+}
 
 /**
  * Suggestions under the ticker field (#44): your names first, then the server's matches, up to six, by prefix of
@@ -490,7 +486,7 @@ internal fun parseInstant(raw: String?): Instant? {
 /**
  * A History item as a row (Research root, History, Search): `menu_book` for a Deep Dive, `article` for a Pulse;
  * ticker (or "Pulse") with the company muted and the note mark; the filing line; the time on the right. [period]
- * is the raw period as stored ("2025-FY", "2025-Q3"); it is shown through [periodDisplay] ("FY2025", "Q3 FY25").
+ * is the raw period as stored ("2025-FY", "2025-Q3"); it is shown through [periodDisplay] ("2025", "Q3 2025").
  */
 @Composable
 internal fun HistoryItemRow(

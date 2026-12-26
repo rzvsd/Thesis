@@ -391,7 +391,7 @@ class NamesSemanticsTest {
     @Test
     fun companyWithoutReportShowsFiguresFilingsAndItsNote() {
         name(NamesFixtures.detailCompany)
-        rule.onNodeWithText("Sales grew 2.7% to $182B in FY2025").performScrollTo().assertExists()
+        rule.onNodeWithText("Sales grew 2.7% to $182B in 2025").performScrollTo().assertExists()
         rule.onNodeWithText("Watch deposits and the card book.").performScrollTo().assertExists()
         rule.onNodeWithText(CompanyCopy.showAll(8)).performScrollTo().performClick()
         rule.onNodeWithText(CompanyCopy.SHOW_FEWER).performScrollTo().assertExists()

@@ -16,7 +16,7 @@ import org.json.JSONObject
 /** The server's answer to a build that has to be paid for first. */
 const val PAYMENT_REQUIRED = "payment_required"
 
-/** Where the offer on a `DeepDiveRunning(ticker)` entry stands. */
+/** Where the offer on a `DeepDiveRunning` entry stands. */
 enum class OfferStep {
     /** Asking Google Play for the price, or whether an earlier payment is waiting. */
     Loading,
@@ -39,13 +39,21 @@ enum class OfferStep {
     val canRestore: Boolean get() = this == Loading || this == ForSale || this == Unavailable
 }
 
-/** The offer to buy [ticker]'s Deep Dive. [price] is Google's own text ("€9.99"), never made in the app. */
+/** The offer to buy the Deep Dive on one [period] of [ticker] (null: the newest). [price] is Google's own text ("€9.99"), never made in the app. */
 data class DeepDiveOffer(
     val ticker: String,
     val step: OfferStep = OfferStep.Loading,
     val price: String? = null,
-    val notice: OfferNotice? = null
-)
+    val notice: OfferNotice? = null,
+    val period: String? = null
+) {
+    val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)
+
+    companion object {
+        fun of(dive: DeepDiveKey, step: OfferStep = OfferStep.Loading, notice: OfferNotice? = null) =
+            DeepDiveOffer(dive.ticker, step, notice = notice, period = dive.period)
+    }
+}
 
 /**
  * What the offer says about the company (`GET /v1/purchases/deep-dive/:ticker`), counted by the report's own rules:
@@ -61,16 +69,27 @@ data class OfferPreview(
     /** Net profit out of every 100 of sales; below zero for a loss. */
     val profitPer100: Int?,
     val salesBefore: Double?,
-    val salesBeforeYears: Int?
+    val salesBeforeYears: Int?,
+    /** The period that was asked about; null for the newest. */
+    val period: String? = null,
+    /** The full year the numbers are of: for a quarter the last one before it. */
+    val fiscalYear: Int? = null
 ) {
+    val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)
+
     companion object {
         const val TESTS = 4
     }
 }
 
-/** The report a found purchase already paid for; null when its Deep Dive was never made, so it can still be started. */
-fun restoredReportId(answer: JSONObject): String? =
-    answer.optJSONObject("data")?.takeUnless { it.isNull("report_id") }?.optString("report_id")?.trim()?.ifBlank { null }
+/** What a found purchase paid for. [reportId] is null when its Deep Dive was never made, so it can still be started. */
+data class RestoredPurchase(val dive: DeepDiveKey, val reportId: String?)
+
+fun restoredPurchase(ticker: String, answer: JSONObject): RestoredPurchase {
+    val data = answer.optJSONObject("data")
+    fun text(key: String) = data?.takeUnless { it.isNull(key) }?.optString(key)?.trim()?.ifBlank { null }
+    return RestoredPurchase(DeepDiveKey.of(ticker, text("period")), text("report_id"))
+}
 
 /** Looking up an earlier purchase by its order number: [error] is null while it runs, else what went wrong, in words. */
 data class RestoreTry(val error: String? = null) {
@@ -80,8 +99,8 @@ data class RestoreTry(val error: String? = null) {
 /** Why the last try did not end in a Deep Dive. */
 enum class OfferNotice { Offline, NoGooglePlay, PaymentFailed, EarlierPaymentOpen, OtherCode }
 
-/** A purchase Google Play lists on this phone: not yet handed out by the server. */
-data class PlayPurchase(val token: String, val userId: String?, val ticker: String?, val paid: Boolean)
+/** A purchase Google Play lists on this phone: not yet handed out by the server. [dive]: what it pays for. */
+data class PlayPurchase(val token: String, val userId: String?, val dive: DeepDiveKey?, val paid: Boolean)
 
 /** Google Play could not answer. */
 class PlayStoreException(val notice: OfferNotice) : Exception(notice.name)
@@ -94,15 +113,15 @@ interface PlayPurchases {
 
 /** `POST /v1/purchases/deep-dive`: true when paid, false while Google waits for the money. */
 fun interface PurchaseRecorder {
-    suspend fun record(ticker: String, token: String): Boolean
+    suspend fun record(dive: DeepDiveKey, token: String): Boolean
 }
 
 /** What handing the phone's purchases to the server gave. */
 data class Delivery(
-    val paid: Set<String> = emptySet(),
-    val pending: Set<String> = emptySet(),
+    val paid: Set<DeepDiveKey> = emptySet(),
+    val pending: Set<DeepDiveKey> = emptySet(),
     /** Paid on this phone, but the server could not confirm it now. */
-    val unconfirmed: Set<String> = emptySet(),
+    val unconfirmed: Set<DeepDiveKey> = emptySet(),
     /** A purchase made with another recovery code. */
     val otherCode: Boolean = false
 ) {
@@ -131,14 +150,14 @@ class DeepDiveCheckout(
         }
         // Google's list is the newer word on a purchase that is in both.
         (listed + fresh).distinctBy { it.token }.fold(Delivery()) { sum, purchase ->
-            val ticker = purchase.ticker
+            val dive = purchase.dive
             when {
-                ticker == null || purchase.userId != userId -> sum.copy(otherCode = true)
-                !purchase.paid -> sum.copy(pending = sum.pending + ticker)
-                else -> when (record(ticker, purchase.token)) {
-                    Answer.Paid -> sum.copy(paid = sum.paid + ticker)
-                    Answer.Pending -> sum.copy(pending = sum.pending + ticker)
-                    Answer.Unconfirmed -> sum.copy(unconfirmed = sum.unconfirmed + ticker)
+                dive == null || purchase.userId != userId -> sum.copy(otherCode = true)
+                !purchase.paid -> sum.copy(pending = sum.pending + dive)
+                else -> when (record(dive, purchase.token)) {
+                    Answer.Paid -> sum.copy(paid = sum.paid + dive)
+                    Answer.Pending -> sum.copy(pending = sum.pending + dive)
+                    Answer.Unconfirmed -> sum.copy(unconfirmed = sum.unconfirmed + dive)
                     Answer.OtherCode -> sum.copy(otherCode = true)
                     // Google took it back (refunded or canceled).
                     Answer.Void -> sum
@@ -147,31 +166,31 @@ class DeepDiveCheckout(
         }
     }
 
-    /** The offer for [ticker]: null when it turns out to be paid already, so the build can start. */
-    suspend fun open(ticker: String, userId: String): DeepDiveOffer? {
-        val offer = DeepDiveOffer(ticker)
+    /** The offer for [dive]: null when it turns out to be paid already, so the build can start. */
+    suspend fun open(dive: DeepDiveKey, userId: String): DeepDiveOffer? {
+        val offer = DeepDiveOffer.of(dive)
         return try {
-            after(ticker, deliver(userId)) { offer.copy(step = OfferStep.ForSale, price = play.price()) }
+            after(dive, deliver(userId)) { offer.copy(step = OfferStep.ForSale, price = play.price()) }
         } catch (error: PlayStoreException) {
             offer.copy(step = OfferStep.Unavailable, notice = error.notice)
         }
     }
 
-    /** What [ticker]'s offer becomes after [delivery]; [otherwise] when nothing on this phone is for it. */
-    suspend fun after(ticker: String, delivery: Delivery, otherwise: suspend () -> DeepDiveOffer): DeepDiveOffer? = when (ticker) {
+    /** What the offer for [dive] becomes after [delivery]; [otherwise] when nothing on this phone is for it. */
+    suspend fun after(dive: DeepDiveKey, delivery: Delivery, otherwise: suspend () -> DeepDiveOffer): DeepDiveOffer? = when (dive) {
         in delivery.paid -> null
-        in delivery.unconfirmed -> DeepDiveOffer(ticker, OfferStep.Unconfirmed)
-        in delivery.pending -> DeepDiveOffer(ticker, OfferStep.Pending)
+        in delivery.unconfirmed -> DeepDiveOffer.of(dive, OfferStep.Unconfirmed)
+        in delivery.pending -> DeepDiveOffer.of(dive, OfferStep.Pending)
         else -> otherwise()
     }
 
     private enum class Answer { Paid, Pending, Unconfirmed, OtherCode, Void }
 
-    private suspend fun record(ticker: String, token: String): Answer {
+    private suspend fun record(dive: DeepDiveKey, token: String): Answer {
         var tries = 0
         while (true) {
             try {
-                return if (server.record(ticker, token)) Answer.Paid else Answer.Pending
+                return if (server.record(dive, token)) Answer.Paid else Answer.Pending
             } catch (error: ProductApiException) {
                 when (error.errorCode) {
                     "purchase_not_valid" -> return Answer.Void

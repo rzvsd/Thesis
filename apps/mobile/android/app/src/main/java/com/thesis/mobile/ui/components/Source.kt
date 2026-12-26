@@ -61,7 +61,7 @@ data class SourceInfo(
     val inputs: List<Pair<String, String>> = emptyList(),
     val evidence: List<SourceLink> = emptyList(),
 ) {
-    /** "10-K · FY2025 · published 14 Nov 2025", or null when nothing is known. */
+    /** "10-K · 2025 · published 14 Nov 2025", or null when nothing is known. */
     val sourceLine: String?
         get() = listOfNotNull(form, period, filed?.let { "published $it" }).joinToString(" · ").ifEmpty { null }
 }
