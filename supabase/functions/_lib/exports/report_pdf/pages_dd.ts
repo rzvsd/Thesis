@@ -510,7 +510,7 @@ export function drawRiskMonitoringPage(
     430,
     columnWidth,
     200,
-    "Kill-switch triggers",
+    "Warning lines",
     model.risksAndChallenges.detailPairs,
     "warning",
   );
@@ -520,7 +520,7 @@ export function drawRiskMonitoringPage(
     430,
     columnWidth,
     200,
-    "Monitoring notes",
+    "Worth checking yourself",
     model.risksAndChallenges.bullets,
     "neutral",
   );

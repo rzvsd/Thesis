@@ -1,5 +1,7 @@
 // Builds chips, tiles, rows and cards from the report.
 // Ported from apps/product-api/src/report-pdf.ts (M4). Logic kept as is; only plumbing changed.
+import { normalizeKillSwitchSignalType } from "../../evaluators/util.ts";
+import { pricesLicensed } from "../../store/price_licence.ts";
 import type { AnalysisReport, FinancialHistoryRow, Loose } from "../../reports/types.ts";
 
 type InvestmentMemoSection = Loose;
@@ -130,21 +132,29 @@ export function buildValuationStance(report: AnalysisReport): ReportChip {
   return { label: "Valuation: Near Base", tone: "gold" };
 }
 
+// Thesis looks at two kinds of warning line, and at prices only with a licence to use them
+// (_lib/evaluators/kill_switch.ts). Every other line is one that the reader checks.
+export function warningLineLabel(signalType: string | undefined): "Thesis watches" | "Check yourself" {
+  const kind = normalizeKillSwitchSignalType(signalType);
+  return kind === "thesis_state" || (kind === "price_move_pct" && pricesLicensed())
+    ? "Thesis watches"
+    : "Check yourself";
+}
+
 export function buildKillSwitchCards(report: AnalysisReport): ExecutiveCard[] {
   const conditions = report.kill_switch_conditions ?? [];
   if (conditions.length === 0) {
     return [
       {
         title: "Coverage note",
-        body:
-          "No explicit kill-switch rules were attached to this report, so the risk framing remains qualitative.",
+        body: "This Deep Dive has no warning lines.",
         tone: "warning",
       },
     ];
   }
 
   return conditions.slice(0, 3).map((condition: Loose, index: Loose) => ({
-    title: reportLabelMap(condition.signal_type),
+    title: warningLineLabel(condition.signal_type),
     body: shortenText(condition.condition_text, 100),
     tone: index === 0 ? "warning" : index === 1 ? "gold" : "neutral",
   }));
@@ -533,7 +543,7 @@ export function buildRiskItems(
     ...collectStringList(dueDiligenceSection, ["key_points", "bullets", "findings"]),
     ...(risksSection?.key_points ?? []),
     ...(report.kill_switch_conditions ?? []).map((condition: Loose) =>
-      `${reportLabelMap(condition.signal_type)}: ${sanitizeInline(condition.condition_text)}`
+      `${warningLineLabel(condition.signal_type)}: ${sanitizeInline(condition.condition_text)}`
     ),
   ]
     .map((item) => shortenText(item, 100))

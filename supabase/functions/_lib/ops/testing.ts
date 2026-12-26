@@ -7,6 +7,8 @@ export function quietNumbers(overrides: Partial<Numbers> = {}): Numbers {
     zone: "Europe/Bucharest",
     ids: { total: 40, today: 2, days7: 9, days30: 31 },
     active: { today: 12, days7: 25, days30: 33 },
+    cameBack: { back: 4, of: 12 },
+    wouldPay: { yes: 3, maybe: 2, no: 5, comments: [] },
     pushDevices: 18,
     days: [
       { day: "2026-12-28", newIds: 2, active: 12, deepDives: 3, deepDivesFailed: 0, messages: 1 },

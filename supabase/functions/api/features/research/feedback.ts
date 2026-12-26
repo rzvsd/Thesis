@@ -1,5 +1,6 @@
 // POST /v1/feedback/report, POST /v1/feedback/subscription and POST /v1/feedback/app (Settings > Report a problem,
 // DECISIONS D15). All answer 202 queued_for_review.
+import { saveWouldPay, wouldPayId } from "../../../_lib/billing/would_pay.ts";
 import { json } from "../../../_shared/http.ts";
 import { appendAudit, requestId } from "../../../_lib/research/audit.ts";
 import { readJsonBody, requireUserId, type ResearchDeps } from "../../../_lib/research/deps.ts";
@@ -11,6 +12,7 @@ import {
   type SubscriptionFeedbackCode,
   subscriptionFeedbackCodes,
   type UserFeedbackQueueRecord,
+  wouldPayCodes,
 } from "../../../_lib/research/types.ts";
 import { createId, normalizeFeedbackMessage } from "../../../_lib/research/util.ts";
 import type { RouteContext } from "../../router.ts";
@@ -57,7 +59,10 @@ function accepted(queued: UserFeedbackQueueRecord): Response {
   }, 202);
 }
 
-export function reportFeedbackHandler({ store }: ResearchDeps) {
+export function reportFeedbackHandler(
+  { store }: ResearchDeps,
+  saveAnswer: (answer: UserFeedbackQueueRecord) => Promise<void> = saveWouldPay,
+) {
   return async ({ req, path, auth }: RouteContext): Promise<Response> => {
     const userId = requireUserId(auth.userId);
     const body = await readJsonBody<FeedbackBody>(req);
@@ -65,7 +70,7 @@ export function reportFeedbackHandler({ store }: ResearchDeps) {
     if (!reportId) return invalid("report_id is required.");
     const code = body.code?.trim();
     if (!code || !(reportFeedbackCodes as readonly string[]).includes(code)) {
-      return invalid("code must be one of: useful, confusing, generic, stale, bug_report.");
+      return invalid(`code must be one of: ${reportFeedbackCodes.join(", ")}.`);
     }
     const common = validateCommon(body);
     if (!common.ok) return common.response;
@@ -80,8 +85,10 @@ export function reportFeedbackHandler({ store }: ResearchDeps) {
     const ticker = body.ticker?.trim().toUpperCase() || report.ticker?.trim().toUpperCase() || undefined;
     const nowIso = new Date().toISOString();
     const rid = requestId(req);
-    const queued = await store.enqueueUserFeedback({
-      id: createId(),
+    // An answer to "would you pay" is counted, not worked on: one per person and report, and nothing to look at.
+    const isAnswer = (wouldPayCodes as readonly string[]).includes(code);
+    const entry: UserFeedbackQueueRecord = {
+      id: isAnswer ? await wouldPayId(userId, reportId) : createId(),
       userId,
       feedbackType: "report",
       code: code as ReportFeedbackCode,
@@ -92,11 +99,13 @@ export function reportFeedbackHandler({ store }: ResearchDeps) {
       ticker,
       message: common.message,
       metadata: { request_id: rid, report_type: report.type, report_schema_version: report.schemaVersion },
-      triageStatus: "new",
-      routeStatus: "pending",
+      triageStatus: isAnswer ? "resolved" : "new",
+      routeStatus: isAnswer ? "not_applicable" : "pending",
       createdAt: nowIso,
       updatedAt: nowIso,
-    });
+    };
+    if (isAnswer) await saveAnswer(entry);
+    const queued = isAnswer ? entry : await store.enqueueUserFeedback(entry);
     await appendAudit(store, "feedback.report_submitted", {
       request_id: rid,
       route: path,

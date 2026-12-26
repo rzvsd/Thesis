@@ -3,6 +3,7 @@
 import type { Sql } from "../../_shared/db.ts";
 import { env } from "../../_shared/env.ts";
 import { type JobRecord } from "../jobs/types.ts";
+import { registrySymbol } from "../store/tickers.ts";
 import { isOpenJobClash, type JobsStore, mapJob, postgresJobsStore } from "../jobs/store.ts";
 
 // The one product in Google Play. It can be bought again for another company.
@@ -14,7 +15,7 @@ export function salesOpen(): boolean {
 
 // Companies whose Deep Dive stays free, as an example of what people pay for.
 export function freeTickers(raw = env("DEEP_DIVE_FREE_TICKERS")): readonly string[] {
-  const list = (raw ?? "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+  const list = (raw ?? "").split(",").map(registrySymbol).filter(Boolean);
   return list.length ? list : ["AAPL"];
 }
 
@@ -35,6 +36,15 @@ export interface PaidDeepDive {
   fingerprint?: string;
 }
 
+// "mine": it already belongs to this ID. "not_found" never says why.
+export type RestoreResult = "moved" | "mine" | "not_found" | "too_often";
+export const MOVES_PER_YEAR = 3;
+
+export async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export interface PurchaseStore {
   // Stores a purchase once. "other_user" when the token already belongs to somebody else.
   save(purchase: Purchase): Promise<"saved" | "known" | "other_user">;
@@ -44,6 +54,44 @@ export interface PurchaseStore {
   createPaidJob(purchaseId: string, job: NewJob): Promise<JobRecord | undefined>;
   // The newest finished Deep Dive the user paid for, and the fingerprint (company, format, filing) of its report.
   findPaidJob(userId: string, ticker: string): Promise<PaidDeepDive | undefined>;
+  // Moves a payment, with the Deep Dive it gave, to the ID that knows Google's order number.
+  restore(orderId: string, ticker: string, userId: string): Promise<RestoreResult>;
+}
+
+async function moveOnce(sql: Sql, orderId: string, ticker: string, userId: string): Promise<RestoreResult> {
+  return await sql.begin(async (tx) => {
+    // The lock makes two IDs that ask at once, or a Deep Dive that is just being started, wait for each other.
+    // A test purchase, or one that Google gave no order number, cannot be found this way: the number of a test
+    // purchase is no proof of a payment, and without a number there is nothing to show.
+    const rows = await tx`
+      select id, user_id, job_id,
+             (select count(*) from unnest(moved_at) m where m > now() - interval '12 months')::int as moves
+        from deep_dive_purchases
+       where order_id = ${orderId} and ticker = ${ticker} and state = 'paid' and not is_test
+       order by purchased_at limit 1 for update`;
+    const row = rows[0];
+    if (!row) return "not_found";
+    if (String(row.user_id) === userId) return "mine";
+    if (Number(row.moves) >= MOVES_PER_YEAR) return "too_often";
+    // Reports are opened through the owner of the job, so a finished or running Deep Dive moves along. Only when the
+    // new ID has its own open one for this company does the running one stay behind: one ID can have one open Deep
+    // Dive per company. The payment is then unused again.
+    const job = row.job_id ? String(row.job_id) : null;
+    const moved = job
+      ? await tx`
+        update jobs set user_id = ${userId}
+         where id = ${job} and (status = 'complete' or (status in ('queued', 'running') and not exists (
+           select 1 from jobs o where o.user_id = ${userId} and o.ticker = ${ticker} and o.type = 'deep_dive'
+             and o.status in ('queued', 'running'))))
+        returning id`
+      : [];
+    await tx`
+      update deep_dive_purchases
+         set user_id = ${userId}, job_id = ${moved.length ? job : null},
+             moved_at = array(select m from unnest(moved_at) m where m > now() - interval '12 months') || now()
+       where id = ${String(row.id)}`;
+    return "moved";
+  }) as RestoreResult;
 }
 
 export function postgresPurchaseStore(sql: Sql): PurchaseStore {
@@ -69,11 +117,13 @@ export function postgresPurchaseStore(sql: Sql): PurchaseStore {
     async createPaidJob(purchaseId, job) {
       try {
         return await sql.begin(async (tx) => {
-          // Lock first, look second: an overlapping request waits here and then sees that the payment is used.
+          // Lock first, look second: an overlapping request waits here and then sees that the payment is used, or that
+          // it moved to another ID (restore).
           await tx`select 1 from deep_dive_purchases where id = ${purchaseId} for update`;
           const free = await tx`
             select 1 from deep_dive_purchases p left join jobs j on j.id = p.job_id
-             where p.id = ${purchaseId} and p.state = 'paid' and (j.id is null or j.status = 'failed')`;
+             where p.id = ${purchaseId} and p.user_id = ${job.userId ?? null} and p.state = 'paid'
+               and (j.id is null or j.status = 'failed')`;
           if (!free.length) return undefined;
           const created = await postgresJobsStore(tx as unknown as Sql).createJob(job);
           if (created) {
@@ -96,6 +146,15 @@ export function postgresPurchaseStore(sql: Sql): PurchaseStore {
       if (!rows[0]) return undefined;
       const fingerprint = rows[0].report_fingerprint;
       return { job: mapJob(rows[0]), fingerprint: fingerprint ? String(fingerprint) : undefined };
+    },
+    async restore(orderId, ticker, userId) {
+      try {
+        return await moveOnce(sql, orderId, ticker, userId);
+      } catch (err) {
+        // The new ID started a Deep Dive for this company in the same moment. The second look sees it.
+        if (!isOpenJobClash(err)) throw err;
+        return await moveOnce(sql, orderId, ticker, userId);
+      }
     },
   };
 }

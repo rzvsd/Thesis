@@ -89,6 +89,12 @@ function seconds(value: number | null): string {
   return value < 120 ? `${value} seconds` : `${Math.round(value / 60)} minutes`;
 }
 
+const CODE: Record<string, string> = {
+  would_pay_yes: "would pay",
+  would_pay_maybe: "would maybe pay",
+  would_pay_no: "would not pay",
+};
+
 const KIND: Record<string, string> = {
   app: "Report a problem",
   report: "About a Deep Dive",
@@ -98,7 +104,7 @@ const KIND: Record<string, string> = {
 function messageBox(m: Numbers["messages"][number], zone: string): string {
   const about = [
     KIND[m.kind] ?? m.kind,
-    m.kind === "app" ? "" : m.code,
+    m.kind === "app" ? "" : CODE[m.code] ?? m.code,
     m.ticker ?? "",
     m.appVersion ? `app ${m.appVersion}` : "",
     m.osVersion ?? "",
@@ -155,10 +161,12 @@ export function numbersPage(n: Numbers, problems: Problem[], alarmsOn: boolean):
     tile(n.active.days7, "active in 7 days"),
     tile(n.active.days30, "active in 30 days"),
     tile(n.pushDevices, "phones that can get alerts"),
+    tile(`${n.cameBack.back} of ${n.cameBack.of}`, "came back after a week"),
     "</div>",
     '<p class="note">One hidden ID is one install of the app. A phone counts as active on a day when it asked the ' +
     "server for something. The app also refreshes by itself, so this is a little more than people who opened it. " +
-    "Your own test phones count too.</p>",
+    "Your own test phones count too. Came back after a week: of the IDs that were new 7 to 35 days ago, those active " +
+    "again 7 days or more after their first day.</p>",
 
     `<h2>The last ${n.days.length} days</h2>`,
     '<div class="scroll"><table>',
@@ -177,6 +185,15 @@ export function numbersPage(n: Numbers, problems: Problem[], alarmsOn: boolean):
     tile(n.deepDives.failed7, "failed in 7 days"),
     tile(seconds(n.deepDives.medianSeconds7), "usual wait"),
     "</div>",
+
+    "<h2>Would pay EUR 9.99</h2>",
+    '<div class="tiles">',
+    tile(n.wouldPay.yes, "yes"),
+    tile(n.wouldPay.maybe, "maybe"),
+    tile(n.wouldPay.no, "no"),
+    "</div>",
+    '<p class="note">Asked at the end of a Deep Dive. The last 30 days, one answer per person, the newest.</p>',
+    ...n.wouldPay.comments.map((m) => messageBox(m, n.zone)),
 
     "<h2>Data that must arrive by itself</h2>",
     '<div class="box">',

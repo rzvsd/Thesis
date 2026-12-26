@@ -31,6 +31,10 @@ import {
 import { unclearStory, weakerStory } from "../words.ts";
 
 const defaultThresholdPct = 5;
+// Thesis has nothing that looks at the other kinds (custom, sec_filing, guidance_revision ...).
+const watchedSignals: readonly KillSwitchSignalType[] = ["price_move_pct", "thesis_state"];
+// Such a rule gets one row, once, instead of one a day.
+const notWatchedKey = "not_watched";
 const stillMetCode = "kill_switch_still_met";
 const dayMs = 24 * 60 * 60 * 1000;
 export const killSwitchPageSize = 200;
@@ -162,13 +166,33 @@ export async function evaluateKillSwitch(
   let matched = 0;
   let skipped = 0;
   let stillMet = 0;
+  let notWatched = 0;
   const tally = emptyTally();
   for (const rule of rules) {
+    const fixture = fixtureMap.get(`${rule.ticker}:${rule.signalType}`);
+    if (!fixture && !watchedSignals.includes(rule.signalType)) {
+      skipped += 1;
+      notWatched += 1;
+      const once = { ruleId: rule.id, signalSource, triggerKey: notWatchedKey };
+      if (await deps.store.getKillSwitchEvaluation(once)) continue;
+      const at = deps.now().toISOString();
+      await deps.store.createKillSwitchEvaluation({
+        ...once,
+        id: createId(),
+        userId: rule.userId,
+        ticker: rule.ticker,
+        outcome: "skipped",
+        reasonCode: "not_watched",
+        reasonText: "Thesis does not watch this warning line. Check it yourself.",
+        createdAt: at,
+        updatedAt: at,
+      });
+      continue;
+    }
     if (await deps.store.getKillSwitchEvaluation({ ruleId: rule.id, signalSource, triggerKey })) {
       skipped += 1;
       continue;
     }
-    const fixture = fixtureMap.get(`${rule.ticker}:${rule.signalType}`);
     const evaluationId = createId();
     let outcome: "matched" | "not_matched" | "skipped" = "not_matched";
     let reasonCode = "kill_switch_no_match";
@@ -285,7 +309,7 @@ export async function evaluateKillSwitch(
   }
 
   if (tally.failed > 0) logError("Kill-switch notification delivery partially failed", { ...tally, matched });
-  const counts = { evaluated, matched, skipped, still_met: stillMet, ...tally };
+  const counts = { evaluated, matched, skipped, still_met: stillMet, not_watched: notWatched, ...tally };
   await appendAudit(deps.store, "kill_switch.rules_evaluated", {
     request_id: meta.requestId,
     route: meta.route,

@@ -450,7 +450,7 @@ export function drawEvidenceAndRiskPage(
     stroke: divider,
     lineWidth: 0.8,
   });
-  drawText(commands, pageMargin + 18, 118, "Active kill-switch coverage", {
+  drawText(commands, pageMargin + 18, 118, "Warning lines", {
     font: "display",
     size: 18,
     color: charcoal,
@@ -459,7 +459,7 @@ export function drawEvidenceAndRiskPage(
     commands,
     pageMargin + 18,
     144,
-    "Three conditions that would weaken the thesis fast enough to warrant a fresh read.",
+    "Thesis does not watch a line marked Check yourself. Look at it when the company publishes a new report.",
     {
       font: "body",
       size: 9,

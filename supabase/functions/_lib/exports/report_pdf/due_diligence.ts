@@ -30,7 +30,7 @@ import {
   PdfPageContent,
   ReportViewModel,
 } from "./theme.ts";
-import { mapSignalStatus, mapSignalTone } from "./view_builders.ts";
+import { mapSignalStatus, mapSignalTone, warningLineLabel } from "./view_builders.ts";
 import {
   firstNonEmpty,
   formatFinancialAmount,
@@ -252,7 +252,7 @@ export function buildDueDiligenceViewModel(
         narrative: firstNonEmpty(base.riskItems[0], base.coverageNote),
         bullets: [...base.riskItems, ...base.mindChangeItems],
         detailPairs: (report.kill_switch_conditions ?? []).slice(0, 3).map((condition: Loose) => ({
-          label: reportLabelMap(condition.signal_type),
+          label: warningLineLabel(condition.signal_type),
           value: shortenText(condition.condition_text, 88),
         })),
         omissions: base.missingInputs,

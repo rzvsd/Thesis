@@ -1,6 +1,7 @@
 // GET / and GET /support (DECISIONS D15): what Thesis is, and how to reach the person who runs it. The store page and
 // the app link here. Two optional api secrets fill the open spots: SUPPORT_EMAIL (a contact address) and
 // PLAY_STORE_URL (the app's page on Google Play). Without them the pages point to "Report a problem" in the app.
+import { salesOpen } from "../../../_lib/billing/deep_dive_sales.ts";
 import { env } from "../../../_shared/env.ts";
 import { escapeHtml } from "./html.ts";
 
@@ -98,9 +99,15 @@ export function supportPage(): string {
       "If your phone's backup is on, a new phone finds it by itself. To be safe, write the code down: " +
       "Settings &gt; Your data on a new phone &gt; Show my recovery code. " +
       "We do not keep the code and cannot send it to you.</p>",
+      // Only while Deep Dives are for sale.
+      salesOpen()
+        ? "<h2>A Deep Dive you bought is gone</h2>\n<p>This happens on a new phone without your recovery code. Google's " +
+          "receipt has an order number that starts with GPA. Open the same company in Thesis, go to its Deep Dive, and " +
+          "enter the number on the screen that asks you to pay. Keep the number private.</p>"
+        : "",
       "<h2>Delete your data</h2>",
       "<p>In the app: Settings &gt; Your data &gt; Delete my data. Without the app: " +
       '<a href="/auth/delete-account">delete your data here</a> with your recovery code.</p>',
-    ].join("\n"),
+    ].filter((line) => line !== "").join("\n"),
   );
 }

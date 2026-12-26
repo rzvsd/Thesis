@@ -1,0 +1,262 @@
+// Getting a bought Deep Dive back, and refunds, against a real Postgres with the migrations applied. Only when
+// TEST_DB_URL is set (like deep_dive_sales_test.ts).
+import { assertEquals } from "jsr:@std/assert@1.0.13";
+import postgres from "npm:postgres@3.4.5";
+import type { Sql } from "../../_shared/db.ts";
+import { completeJob, createDeepDiveJob, getDeepDiveJob } from "../jobs/service.ts";
+import { postgresJobsStore } from "../jobs/store.ts";
+import { fakeDeps } from "../jobs/testdata/fakes.ts";
+import type { AnalysisReport } from "../jobs/types.ts";
+import fullReport from "../jobs/testdata/report-valid.json" with { type: "json" };
+import type { UserFeedbackQueueRecord } from "../research/types.ts";
+import { postgresPurchaseStore, sha256 } from "./deep_dive_sales.ts";
+import { markRefunded } from "./refunds.ts";
+import { saveWouldPay, wouldPayId } from "./would_pay.ts";
+
+const url = Deno.env.get("TEST_DB_URL");
+
+async function withDb(work: (t: Awaited<ReturnType<typeof setup>>) => Promise<void>) {
+  const t = await setup();
+  try {
+    await work(t);
+  } finally {
+    await t.clean();
+  }
+}
+
+async function setup() {
+  const sql = postgres(url!, {
+    prepare: false,
+    max: 6,
+    connection: { search_path: "app, extensions, public" },
+  }) as unknown as Sql;
+  const tag = `test-restore-${crypto.randomUUID()}`;
+  // Tickers may hold letters only, and each test needs its own company.
+  const ticker = "Z" +
+    Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => String.fromCharCode(65 + n % 26)).join("");
+  const [old, fresh, third] = [`${tag}-old`, `${tag}-new`, `${tag}-third`];
+  for (const id of [old, fresh, third]) {
+    await sql`insert into users (id, email, created_at) values (${id}, ${id + "@example.invalid"}, now())`;
+  }
+  await sql`insert into ticker_registry (symbol, company_name, exchange, listing_status, source_feed,
+              source_updated_at, last_synced_at)
+            values (${ticker}, 'Test', 'NYSE', 'active', 'test', now(), now())`;
+  const purchases = postgresPurchaseStore(sql);
+  const { deps } = fakeDeps({
+    store: postgresJobsStore(sql),
+    sales: { priced: () => true, purchases },
+    dailyCap: 1_000_000,
+    now: () => new Date(),
+  });
+  const digits = Array.from(crypto.getRandomValues(new Uint8Array(17)), (n) => n % 10).join("");
+  const order = `GPA.${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8, 12)}-${digits.slice(12)}`;
+  const pay = async (extra: Record<string, unknown> = {}) => {
+    const id = crypto.randomUUID();
+    await purchases.save({
+      id,
+      userId: old,
+      ticker,
+      tokenHash: await sha256(id),
+      orderId: order,
+      isTest: false,
+      purchasedAt: new Date().toISOString(),
+      ...extra,
+    });
+    return id;
+  };
+  const start = async (userId: string) => {
+    const res = await createDeepDiveJob(deps, { userId, ticker, requestId: "r" });
+    return { status: res.status, body: await res.json() };
+  };
+  const finish = async (jobId: string) => {
+    const report = {
+      ...structuredClone(fullReport as unknown as AnalysisReport),
+      report_id: crypto.randomUUID(),
+      job_id: jobId,
+      ticker,
+      schema_version: "2.1",
+    };
+    assertEquals((await completeJob(deps, { jobId, body: { report }, requestId: "r" })).status, 200);
+    return report.report_id;
+  };
+  // The question GET /reports/:id asks (hasReportAccessForUser in _lib/store/reports.ts).
+  const canOpen = async (userId: string, reportId: string) =>
+    (await sql`select 1 from jobs where user_id = ${userId} and status = 'complete' and report_id = ${reportId}`)
+      .length > 0;
+  const clean = async () => {
+    await sql`delete from deep_dive_purchases where ticker = ${ticker}`;
+    await sql`update jobs set report_id = null, follows_job_id = null where ticker = ${ticker}`;
+    await sql`delete from reports where ticker = ${ticker}`;
+    await sql`delete from jobs where ticker = ${ticker}`;
+    await sql`delete from ticker_registry where symbol = ${ticker}`;
+    await sql`delete from users where id in (${old}, ${fresh}, ${third})`;
+    await sql.end();
+  };
+  return { sql, deps, purchases, ticker, order, old, fresh, third, pay, start, finish, canOpen, clean };
+}
+
+const options = { ignore: !url, sanitizeResources: false, sanitizeOps: false };
+
+Deno.test({
+  name: "postgres restore: the finished Deep Dive of the old ID opens for the new one, and only there",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      await t.pay();
+      const job = await t.start(t.old);
+      assertEquals(job.status, 202);
+      const reportId = await t.finish(job.body.job_id);
+      assertEquals((await t.start(t.fresh)).status, 402);
+
+      assertEquals(await t.purchases.restore(t.order, "MSFT", t.fresh), "not_found");
+      assertEquals(await t.purchases.restore("GPA.0000-0000-0000-00000", t.ticker, t.fresh), "not_found");
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "mine");
+
+      const again = await t.start(t.fresh);
+      assertEquals([again.status, again.body.job_id, again.body.report_id], [200, job.body.job_id, reportId]);
+      assertEquals(
+        (await getDeepDiveJob(t.deps, { userId: t.fresh, jobId: job.body.job_id })).status,
+        200,
+      );
+      assertEquals([await t.canOpen(t.fresh, reportId), await t.canOpen(t.old, reportId)], [true, false]);
+      // Moved, not copied: the old ID has to pay again.
+      assertEquals((await t.start(t.old)).status, 402);
+    }),
+});
+
+Deno.test({
+  name: "postgres restore: an unused payment moves too, and a start of the old ID that is late gets nothing",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      const id = await t.pay();
+      assertEquals(await t.purchases.findUnused(t.old, t.ticker), id);
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
+      // The old ID had looked before the move and starts after it.
+      const late = { id: crypto.randomUUID(), type: "deep_dive" as const, userId: t.old, ticker: t.ticker };
+      const createdAt = new Date().toISOString();
+      assertEquals(await t.purchases.createPaidJob(id, { ...late, createdAt }), undefined);
+      assertEquals((await t.start(t.fresh)).status, 202);
+    }),
+});
+
+Deno.test({
+  name: "postgres restore: a running Deep Dive moves along and finishes for the new ID",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      const id = await t.pay();
+      const job = await t.start(t.old);
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
+      // The new ID gets the running one back instead of a second run.
+      assertEquals((await t.start(t.fresh)).body.job_id, job.body.job_id);
+      const reportId = await t.finish(job.body.job_id);
+      assertEquals([await t.canOpen(t.fresh, reportId), await t.canOpen(t.old, reportId)], [true, false]);
+
+      // Back to the old ID, whose own Deep Dive is open and in the way of a running one: the payment is unused again.
+      await t.sql`update jobs set status = 'running' where id = ${job.body.job_id}`;
+      await t.sql`insert into jobs (id, type, user_id, ticker, status, created_at)
+                  values (${crypto.randomUUID()}, 'deep_dive', ${t.old}, ${t.ticker}, 'queued', now())`;
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.old), "moved");
+      assertEquals(await t.purchases.findUnused(t.old, t.ticker), id);
+    }),
+});
+
+Deno.test({
+  name: "postgres restore: two IDs at once leave one owner; three moves in 12 months and no more",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      const id = await t.pay();
+      const job = await t.start(t.old);
+      await t.finish(job.body.job_id);
+      const both = await Promise.all(
+        [t.fresh, t.third].map((u) => t.purchases.restore(t.order, t.ticker, u)),
+      );
+      assertEquals(both, ["moved", "moved"]);
+      const [row] = await t.sql`
+        select p.user_id, j.user_id as job_user, cardinality(p.moved_at) as moves
+          from deep_dive_purchases p join jobs j on j.id = p.job_id where p.id = ${id}`;
+      assertEquals([row.user_id === row.job_user, Number(row.moves)], [true, 2]);
+
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.old), "moved");
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "too_often");
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.old), "mine");
+      // Moves of more than a year ago no longer count.
+      await t.sql`update deep_dive_purchases
+                     set moved_at = array(select m - interval '13 months' from unnest(moved_at) m) where id = ${id}`;
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
+    }),
+});
+
+Deno.test({
+  name: "postgres restore: a test purchase and one without an order number cannot be moved",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      await t.pay({ isTest: true });
+      await t.pay({ orderId: undefined });
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "not_found");
+    }),
+});
+
+Deno.test({
+  name: "postgres refunds: a refunded payment starts, opens and restores nothing",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      const id = await t.pay();
+      const job = await t.start(t.old);
+      const reportId = await t.finish(job.body.job_id);
+      assertEquals((await t.start(t.old)).status, 200);
+      // Google sends the purchase token; only its hash is stored.
+      assertEquals(await markRefunded(t.sql, [{ token: "somebody else" }, {}]), 0);
+      assertEquals(await markRefunded(t.sql, [{ token: id }]), 1);
+      assertEquals(await markRefunded(t.sql, [{ token: id, orderId: t.order }]), 0);
+      assertEquals((await t.start(t.old)).status, 402);
+      assertEquals(await t.canOpen(t.old, reportId), false);
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "not_found");
+
+      // Refunded before it was used, found by its order number.
+      const other = await t.pay({ orderId: `${t.order}0` });
+      assertEquals(await t.purchases.findUnused(t.old, t.ticker), other);
+      assertEquals(await markRefunded(t.sql, [{ orderId: `${t.order}0` }]), 1);
+      assertEquals((await t.start(t.old)).status, 402);
+      assertEquals(await markRefunded(t.sql, []), 0);
+    }),
+});
+
+Deno.test({
+  name: "postgres would you pay: one row per person and report, the later answer wins",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      const at = new Date().toISOString();
+      const answer = async (code: string, message: string): Promise<void> =>
+        await saveWouldPay({
+          id: await wouldPayId(t.old, `${t.old}-report`),
+          userId: t.old,
+          feedbackType: "report",
+          code: code as UserFeedbackQueueRecord["code"],
+          severity: "normal",
+          sourceSurface: "deep_dive_end",
+          userTier: "PRO",
+          ticker: t.ticker,
+          message,
+          metadata: { request_id: "r" },
+          triageStatus: "resolved",
+          routeStatus: "not_applicable",
+          createdAt: at,
+          updatedAt: at,
+        }, t.sql);
+      const rows = async () =>
+        (await t.sql`select code, message, metadata->>'request_id' as rid from user_feedback_queue
+                      where user_id = ${t.old}`).map((r) => [r.code, r.message, r.rid]);
+      await answer("would_pay_no", "Too much.");
+      await answer("would_pay_no", "");
+      assertEquals(await rows(), [["would_pay_no", "Too much.", "r"]]);
+      await answer("would_pay_yes", "");
+      assertEquals(await rows(), [["would_pay_yes", "", "r"]]);
+    }),
+});

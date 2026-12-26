@@ -117,6 +117,17 @@ Deno.test("the right key shows the numbers, and a message cannot inject markup",
       ticker: "KO",
       text: "",
     }],
+    wouldPay: {
+      ...base.wouldPay,
+      comments: [{
+        id: "w-1",
+        at: "2026-12-26T09:00:00.000Z",
+        kind: "report",
+        code: "would_pay_no",
+        ticker: "KO",
+        text: "<b>Too much</b>",
+      }],
+    },
     alarms24h: [{ at: "2026-12-28T12:45:00.000Z", key: "deep_dive_failed:2026-12-28" }],
   });
   const { d, reads } = deps({ numbers: () => Promise.resolve(numbers), alarmsOn: () => false });
@@ -130,6 +141,13 @@ Deno.test("the right key shows the numbers, and a message cannot inject markup",
   // People.
   assertStringIncludes(body, "<b>40</b>hidden IDs in total");
   assertStringIncludes(body, "<b>12</b>phones active today");
+  assertStringIncludes(body, "<b>4 of 12</b>came back after a week");
+  assertStringIncludes(
+    body,
+    '<b>3</b>yes</div>\n<div class="tile"><b>2</b>maybe</div>\n<div class="tile"><b>5</b>no</div>',
+  );
+  assertStringIncludes(body, "About a Deep Dive · would not pay · KO");
+  assertStringIncludes(body, "&lt;b&gt;Too much&lt;/b&gt;");
   // Times are shown in the owner's zone: 13:00 UTC is 15:00 in Bucharest in winter.
   assertStringIncludes(body, "As of 28 Dec, 15:00 (Europe/Bucharest)");
   assertStringIncludes(body, "<td>Mon, 28 Dec</td><td>2</td><td>12</td><td>3</td><td>0</td><td>1</td>");

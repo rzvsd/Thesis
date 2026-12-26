@@ -10,6 +10,7 @@ import type { JobsStore } from "./store.ts";
 import { attachReportCopy, pollJob, settleFollowers } from "./follow.ts";
 import { dispatchJob, type SweepDeps } from "./sweeper.ts";
 import type { AnalysisReport, AnalysisRequest, JobRecord, JobStatusResponse, ReportRecord } from "./types.ts";
+import { normalizeTicker, registrySymbol } from "../store/tickers.ts";
 import { unknownTicker } from "../words.ts";
 
 // The side effects of a stored report. Implemented in effects/ (see wiring.ts); faked in tests.
@@ -98,7 +99,7 @@ export function analysedPeriod(report: AnalysisReport): string | undefined {
 
 export function deepDiveFingerprint(input: { ticker: string; schemaVersion: string; latestPeriod?: string }) {
   const latestPeriod = input.latestPeriod?.trim().toUpperCase() || UNKNOWN_PERIOD;
-  return `${input.ticker.trim().toUpperCase()}|${input.schemaVersion.trim()}|${latestPeriod}`;
+  return `${registrySymbol(input.ticker)}|${input.schemaVersion.trim()}|${latestPeriod}`;
 }
 
 // The report a new request can reuse. With a known filing period it is the fresh report for that period. With
@@ -159,12 +160,12 @@ export const DEFAULT_BUILD_TICKERS: readonly string[] = ["*"];
 
 // DEEP_DIVE_BUILD_TICKERS: comma-separated symbols, or "*". Unset or blank means the default (every company).
 export function parseBuildTickers(raw: string | undefined): readonly string[] {
-  const list = (raw ?? "").split(",").map((t) => t.trim().toUpperCase()).filter(Boolean);
+  const list = (raw ?? "").split(",").map(registrySymbol).filter(Boolean);
   return list.length ? list : DEFAULT_BUILD_TICKERS;
 }
 
 export function isBuildAllowed(buildTickers: readonly string[], ticker: string): boolean {
-  const symbol = ticker.trim().toUpperCase();
+  const symbol = registrySymbol(ticker);
   return buildTickers.includes("*") || buildTickers.includes(symbol);
 }
 
@@ -188,9 +189,10 @@ export async function createDeepDiveJob(
   input: { userId: string; ticker: unknown; requestId: string },
 ): Promise<Response> {
   const route = "/jobs";
-  const ticker = typeof input.ticker === "string" ? input.ticker.trim().toUpperCase() : "";
+  // One company, one spelling: BRK-B is BRK.B from here on.
+  const ticker = normalizeTicker(input.ticker);
   const userId = input.userId;
-  if (!ticker || !TICKER_RE.test(ticker)) {
+  if (!ticker) {
     return apiError(422, "validation_failed", "ticker must be a valid US symbol.");
   }
   if (!(await deps.store.isSupportedTicker(ticker))) {
