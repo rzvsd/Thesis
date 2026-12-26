@@ -66,25 +66,11 @@ object ResearchCopy {
 
     /** The full list of Deep Dives, named by the texts below too. */
     const val HISTORY_TITLE = "All Deep Dives"
-    const val RECENT_KICKER = "Opened recently"
-    const val RECENT_EMPTY = "The Deep Dives you open will appear here."
+    const val YOURS_KICKER = "Your Deep Dives"
+    /** Under the kicker: how many there are, and that they stay. */
+    fun yoursLine(n: Int): String = if (n == 1) "You have 1. It always stays here." else "You have ${Fmt.number(n.toLong())}. They always stay here."
+    const val RECENT_EMPTY = "The Deep Dives you get will appear here."
     const val RECENT_EMPTY_HOW = "Type a company above to get your first one."
-    /** Under the empty list of someone who cleared it, or removed the companies in it. */
-    const val RECENT_CLEARED_HOW = "The ones you already have are in $HISTORY_TITLE, just below."
-    const val RECENT_CLEAR = "Clear"
-    /** What "Clear" does, for a screen reader. */
-    const val RECENT_CLEAR_ACTION = "Clear this list, and the companies you picked in the tools. Your Deep Dives stay in $HISTORY_TITLE."
-
-    /**
-     * The headline over the recent list: a result, not a label. [openedThisWeek] counts Deep Dives only (Morning
-     * markets is not one). Null when there is nothing to say: the section then shows its kicker and empty state only.
-     */
-    fun recentHeadline(openedThisWeek: Int, lastTicker: String?, lastAgo: String?): String? = when {
-        openedThisWeek >= 2 -> "You opened ${Fmt.count(openedThisWeek, "Deep Dive", "Deep Dives")} this week"
-        lastTicker != null && lastAgo != null -> "$lastTicker was the last Deep Dive you opened, ${keepTogether(lastAgo)}"
-        lastTicker != null -> "$lastTicker was the last Deep Dive you opened"
-        else -> null
-    }
 
     fun continueReading(ticker: String): String = "Continue reading $ticker"
     /** A past issue of Morning markets left mid-way: "Continue Morning markets of 24 Nov". */
@@ -113,7 +99,7 @@ object ResearchCopy {
 
     // ---- All Deep Dives (5.18; "History" in the code). Morning markets is not in this list (owner decision B1).
 
-    const val HISTORY_CAPTION = "Every one you have, even for companies you removed"
+    const val HISTORY_CAPTION = "Find one by company, year or quarter"
     const val HISTORY_DECK = "Every Deep Dive you have, even for companies you removed. The last one you opened comes first."
     /** "9 Deep Dives · latest 2 h ago". An issue of Morning markets is not a Deep Dive, so it is counted on its own. */
     fun historyMeta(reports: Int, briefs: Int, latestAgo: String?): String =
@@ -127,6 +113,13 @@ object ResearchCopy {
     const val FILTER_DEEP_DIVES = "Deep Dives"
     const val FILTER_NOTES = "With notes"
     const val FILTER_FIELD = "Find a company"
+    const val FILTER_YEAR = "Year"
+    const val FILTER_PERIOD = "Part of the year"
+    /** The chip for Deep Dives on a whole year; the quarters are "Q1" to "Q4". */
+    const val FULL_YEAR = "Full year"
+    fun quarter(n: Int): String = "Q$n"
+    const val CLEAR_FILTERS = "Show all"
+    const val HISTORY_NO_PERIOD = "You have no Deep Dive for this choice."
     const val HISTORY_EMPTY = "The Deep Dives you open will appear here."
     const val HISTORY_EMPTY_HOW = "Get one in Research, or on the page of a company."
     const val HISTORY_NO_NOTES = "You have not written a note on a Deep Dive yet."

@@ -340,6 +340,8 @@ fun NotesTrail(
     focusKey: String? = null,
     onFocusPlaced: ((top: Int) -> Unit)? = null,
     onCarryForward: ((NoteEntry) -> Unit)? = null,
+    /** Under an older note that has text: the other companies it names. */
+    underOlder: @Composable (NoteEntry) -> Unit = {},
     editor: @Composable (NoteEntry) -> Unit,
 ) {
     // Keys the trail has shown: an entry whose key is new after the first paint joins with the 4.4 item motion.
@@ -372,6 +374,7 @@ fun NotesTrail(
                         entry,
                         carry = if (entry == carryFrom) onCarryForward else null,
                         focused = entry.key == focus,
+                        under = underOlder,
                     )
                 }
             }
@@ -454,7 +457,7 @@ private fun EntryHeader(entry: NoteEntry) {
 }
 
 @Composable
-private fun OlderNote(entry: NoteEntry, carry: ((NoteEntry) -> Unit)?, focused: Boolean, modifier: Modifier = Modifier) {
+private fun OlderNote(entry: NoteEntry, carry: ((NoteEntry) -> Unit)?, focused: Boolean, modifier: Modifier = Modifier, under: @Composable (NoteEntry) -> Unit = {}) {
     val p = LocalThesisPalette.current
     val reduced = LocalReducedMotion.current
     // A note search hit's entry opens whole, so the matched words are in view.
@@ -483,6 +486,7 @@ private fun OlderNote(entry: NoteEntry, carry: ((NoteEntry) -> Unit)?, focused: 
                 if (clipped) TextAction(if (expanded) "Show less" else "Show all", { expanded = !expanded })
                 if (carry != null) TextAction("Copy to this note", { carry(entry) })
             }
+            under(entry)
         }
     }
 }
