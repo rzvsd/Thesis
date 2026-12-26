@@ -41,6 +41,7 @@ const row = (years = [year(2022, 400e9, 100e9), year(2023, 390e9, 97e9), year(20
   filingsFetchedAt: NOW.toISOString(),
   keyNumbers: { currency: "USD", years: [], quarter: null },
   history: { currency: "USD", years },
+  quarterHistory: null,
   numbersAccession: null,
   numbersFetchedAt: null,
   resultsDates: [],
