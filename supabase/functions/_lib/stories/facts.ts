@@ -173,6 +173,9 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
           `Sales in ${now.fiscal_year}: ${money.long(now.revenue)}. ${
             now.net_income < 0 ? "Loss" : "Profit"
           }: ${money.long(Math.abs(now.net_income))}.`,
+          ...(share(now) > 0
+            ? [`So on a sale of $100, about $${share(now)} is profit. The rest goes to costs and taxes.`]
+            : []),
         ],
         figure: `${share(now)}¢`,
         bars: bars(shown, share, (n) => `${n}¢`),
@@ -282,15 +285,18 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
     const now = shown[shown.length - 1];
     add("cash_left", {
       angle: "The cash left over after running the business and paying for buildings and equipment.",
-      facts: shown.map((y) =>
-        y.free_cash_flow < 0
-          ? `In ${y.fiscal_year}, ${
-            money.long(-y.free_cash_flow)
-          } more cash went out than came in, after buildings and equipment.`
-          : `In ${y.fiscal_year}, ${
-            money.long(y.free_cash_flow)
-          } of cash was left after running the business and paying for buildings and equipment.`
-      ),
+      facts: [
+        ...shown.map((y) =>
+          y.free_cash_flow < 0
+            ? `In ${y.fiscal_year}, ${
+              money.long(-y.free_cash_flow)
+            } more cash went out than came in, after buildings and equipment.`
+            : `In ${y.fiscal_year}, ${
+              money.long(y.free_cash_flow)
+            } of cash was left after running the business and paying for buildings and equipment.`
+        ),
+        "A company can use cash that is left to pay back debt, buy other companies or pay its owners.",
+      ],
       figure: money.short(now.free_cash_flow),
       bars: bars(shown, (y) => y.free_cash_flow, (n) => money.short(n)),
       // Five years with ups and downs have no one way.
@@ -384,6 +390,9 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
             money.long(home)
           } at home, both before taxes.`,
           `So ${share}% of its profit came from abroad.`,
+          ...(money.cents && share >= 5 && share <= 95
+            ? [`Out of every $100 of profit, about $${share} came from abroad and $${100 - share} from home.`]
+            : []),
         ],
         figure: `${share}%`,
         bars: [
@@ -418,6 +427,8 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
   ) {
     const report = filingFor(row.filings, quarter.end, /^10-[KQ]$/);
     const change = Math.round((quarter.sales / quarter.year_ago - 1) * 100);
+    const days = daysBetween(quarter.start, quarter.end) + 1;
+    const perDay = Number((quarter.sales / days).toPrecision(2));
     out.push({
       key: `sales_quarter:${quarter.end}`,
       topic: "sales_quarter",
@@ -429,6 +440,7 @@ export function storyFacts(name: string, row: CompanySecRow, bosses: InsiderSumm
         change === 0
           ? "That is about the same."
           : `That is ${Math.abs(change)}% ${change > 0 ? "more" : "less"}.`,
+        ...(perDay >= 100_000 ? [`That is about ${money.long(perDay)} of sales every day.`] : []),
       ].join("\n"),
       figure: money.short(quarter.sales),
       bars: [

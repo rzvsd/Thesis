@@ -61,7 +61,7 @@ async function ask(prompt: string): Promise<Answer> {
         body: JSON.stringify({
           model,
           messages: [{ role: "user", content: prompt }],
-          temperature: 0.4,
+          temperature: 0.8,
           max_tokens: MAX_TOKENS,
           reasoning: { effort: "low" },
           usage: { include: true },
