@@ -137,6 +137,28 @@ test("quarters: two recounts in a row are not taken for one (DuPont, 2025)", () 
   assert.deepEqual(cash(), [564 * M, 87 * M]);
 });
 
+test("quarters: the whole year under the dates of its last quarter is not the quarter (L3Harris)", () => {
+  const facts = sampleFacts(8);
+  const sales = () => quartersOf(facts).quarters.map((quarter) => quarter.revenue);
+  const before = sales();
+  const all = facts.facts["us-gaap"]![SALES]!.units.USD!;
+  const isYear = (year: number) => (fact: { start?: string; end: string }) =>
+    fact.start === `${year}-01-01` && fact.end === `${year}-12-31`;
+  // 2024: beside the year.
+  all.push({ ...all.find(isYear(2024))!, start: "2024-10-01" });
+  assert.deepEqual(sales(), before);
+  // 2025: only there.
+  all.find(isYear(2025))!.start = "2025-10-01";
+  assert.deepEqual(sales(), [...before.slice(0, 7), undefined]);
+});
+
+test("quarters: a year that a quarterly report gives is not the year (Comfort Systems, 2026)", () => {
+  const facts = sampleFacts(8);
+  const before = quartersOf(facts).quarters.map((quarter) => quarter.revenue);
+  more(facts, SALES, "2026-04-23", "2025-01-01", "2025-12-31", 70);
+  assert.deepEqual(quartersOf(facts).quarters.map((quarter) => quarter.revenue), before);
+});
+
 test("quarters: a name that changed with the year is one figure (Freeport, 2026)", () => {
   const facts = sampleFacts(8);
   const cash = () => quartersOf(facts).quarters.map((quarter) => quarter.operating_cash_flow);

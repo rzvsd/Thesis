@@ -652,6 +652,9 @@ test("net income is the company's own part, also when only the name for common s
   // PG&E: the difference is dividends on preferred shares, or not explained.
   assert.equal(profit({ ProfitLoss: 2703, [common]: 2593 }), 2703 * M);
   assert.equal(profit({ ProfitLoss: 2703, [others]: 14, [common]: 2593 }), 2689 * M);
+  // Estée Lauder, 2024: a zero under the usual name for the part of the others.
+  const redeemable = "NetIncomeLossAttributableToRedeemableNoncontrollingInterest";
+  assert.equal(profit({ ProfitLoss: 409, [others]: 0, [redeemable]: 19, [common]: 390 }), 390 * M);
   // PNC, 2024: the part of the others is taken off. Mastercard, 2020: its profit is already without it, as 6.37 a share
   // for 1,006 million shares tells.
   const perShare = (eps: number, shares: number) => ({

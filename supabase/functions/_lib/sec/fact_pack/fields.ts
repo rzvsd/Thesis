@@ -108,6 +108,11 @@ function aboveBankSales(value: number, name: string, beside: Beside): number {
 
 const OTHERS_PROFIT = "NetIncomeLossAttributableToNoncontrollingInterest";
 const COMMON_PROFIT = "NetIncomeLossAvailableToCommonStockholdersBasic";
+/** Estée Lauder gives a zero under the first name, and the part under the second. */
+export const othersIn = (beside: Beside): number | undefined =>
+  beside(OTHERS_PROFIT) ||
+  (beside("NetIncomeLossAttributableToRedeemableNoncontrollingInterest") ?? beside(OTHERS_PROFIT));
+
 /** Some companies name only the profit with the part of other owners in it (Tenet: 2,367 where 1,407 is its own), and
  *  their own profit under the name for common shares. That name also takes off preferred dividends, so it counts only
  *  when the part of the others explains the difference. */
@@ -117,8 +122,7 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
   // Booking gives its net income only under this name: the profit before tax less the tax is all of it.
   const taxed = (beside(PRETAX) ?? NaN) - (beside("IncomeTaxExpenseBenefit") ?? NaN);
   if (all === undefined && near(taxed, value)) return true;
-  const others = beside(OTHERS_PROFIT) ??
-    beside("NetIncomeLossAttributableToRedeemableNoncontrollingInterest");
+  const others = othersIn(beside);
   return all !== undefined && others !== undefined && near(all - others, value);
 }
 
@@ -127,7 +131,7 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
  *  own part, or below both where preferred dividends are paid. */
 export function partOfOthers(all: number, name: string, beside: Beside): number {
   if (name !== "ProfitLoss") return 0;
-  const others = beside(OTHERS_PROFIT) ?? 0;
+  const others = othersIn(beside) ?? 0;
   const shares = sharesOf(beside) ?? NaN;
   const earned = (beside("EarningsPerShareDiluted") ?? NaN) * shares;
   const own = all - others;

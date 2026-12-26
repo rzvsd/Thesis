@@ -33,6 +33,7 @@ import {
   g,
   near,
   OTHER_PLANT_FIELD,
+  othersIn,
   sharesOf,
   US_GAAP_FIELDS,
   wholeCosts,
@@ -232,10 +233,13 @@ class QuarterReader {
         out.push({ value, accn: fact.accn, filed: fact.filed });
       }
     };
+    // L3Harris gives the whole year under the dates of its last quarter.
+    const isYear = (fact: XbrlFact) =>
+      quarter.fiscal_quarter === 4 && fact.val !== 0 &&
+      this.longer(concept, quarter).some((year) => year.accn === fact.accn && year.val === fact.val);
     for (const fact of [...this.facts(concept)].reverse()) {
-      if (fact.end === quarter.period_end && isQuarterFact(fact) && isStart(quarter, fact.start!)) {
-        add(fact, fact.val);
-      }
+      if (fact.end !== quarter.period_end || !isQuarterFact(fact) || !isStart(quarter, fact.start!)) continue;
+      if (!isYear(fact)) add(fact, fact.val);
     }
     const direct = out.length;
     for (const whole of this.longer(concept, quarter)) {
@@ -260,11 +264,26 @@ class QuarterReader {
     );
   }
 
+  /** L3Harris gives its sales of 2025 only under the dates of the last quarter: they are the nine months before it and
+   *  one more quarter like them. */
+  isWholeYear(concept: string, quarter: FiscalQuarter, value: number): boolean {
+    const isNine = (fact: XbrlFact) =>
+      Math.abs(days(fact.end, quarter.period_start) - 1) <= 3 &&
+      Math.abs(days(fact.start!, fact.end) - 273) <= 10;
+    const nine = this.facts(concept).filter(isNine).pop()?.val;
+    const hasYear = this.longer(concept, quarter).some((fact) => days(fact.start!, fact.end) > 340);
+    if (quarter.fiscal_quarter !== 4 || hasYear || !nine || nine <= 0) return false;
+    const more = (value - nine) / (nine / 3);
+    return more > 0.6 && more < 1.6;
+  }
+
   /** Amounts over the months up to the quarter's last day, the longest first. */
   longer(concept: string, { period_end }: FiscalQuarter): XbrlFact[] {
     return this.facts(concept)
       .filter((fact) => fact.end === period_end && days(fact.start!, fact.end) > 122)
       .filter((fact) => days(fact.start!, fact.end) <= 380)
+      // A year is the yearly report's to give: Comfort Systems' next one has a quarter under its dates.
+      .filter((fact) => days(fact.start!, fact.end) < 340 || fact.form.startsWith("10-K"))
       .sort((a, b) => days(b.start!, b.end) - days(a.start!, a.end) || byFiled(b, a));
   }
 
@@ -356,7 +375,9 @@ function readerOf(
   const takesOff = (concept: string, name: string) => {
     if (spec.field !== "net_income") return true;
     const year = reader.facts(concept).filter((fact) => days(fact.start!, fact.end) > 340).pop();
-    return !year || !!spec.less?.(year.val, name, reader.index.beside(year, reader.currency));
+    const beside = year && reader.index.beside(year, reader.currency);
+    // No part of others in that year: they can have come since (Medline, listed in 2025).
+    return !beside || othersIn(beside) === undefined || !!spec.less?.(year.val, name, beside);
   };
   const values = (concept: string, quarter: FiscalQuarter): Value[] => {
     const found = reader.views(concept, quarter);
@@ -368,6 +389,7 @@ function readerOf(
         return (others.find((other) => other.accn === view.accn) ?? others[0])?.value;
       };
       const name = concept.slice(concept.indexOf(":") + 1);
+      if (spec.field === "revenue" && reader.isWholeYear(concept, quarter, view.value)) return [];
       if (spec.fits && !spec.fits(view.value, name, beside)) return [];
       const less = takesOff(concept, name) ? (spec.less?.(view.value, name, beside) ?? 0) : 0;
       if (less) return [{ ...view, value: view.value - less }];
