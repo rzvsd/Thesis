@@ -1,7 +1,8 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { freeTickers } from "../billing/deep_dive_sales.ts";
 import { completeJob, createDeepDiveJob, failJob, isBuildAllowed, parseBuildTickers } from "./service.ts";
-import { fakeDeps, FakePurchases } from "./testdata/fakes.ts";
+import { notOffered } from "./number_check.ts";
+import { checkedPack, fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
 
@@ -22,7 +23,7 @@ function onSale() {
     const res = await createDeepDiveJob(t.deps, { userId, ticker, requestId: "r" });
     return { status: res.status, body: await res.json() };
   };
-  const finish = (jobId: string, extra: Record<string, unknown> = {}) =>
+  const finish = (jobId: string, extra: Record<string, unknown> = {}, change: Record<string, unknown> = {}) =>
     completeJob(t.deps, {
       jobId,
       body: {
@@ -32,6 +33,8 @@ function onSale() {
           job_id: jobId,
           ticker: "MSFT",
           schema_version: "2.1",
+          fact_pack: checkedPack(),
+          ...change,
         },
         ...extra,
       },
@@ -165,4 +168,125 @@ Deno.test("BRK-B and BRK.B are one company: one payment, one Deep Dive, one buil
     assertEquals((await createDeepDiveJob(free.deps, { userId, ticker, requestId: "r" })).status, 202);
   }
   assertEquals(free.runner.dispatched.length, 1);
+});
+
+Deno.test("on sale: numbers that were not checked or differ are not delivered, and the payment stays good", async () => {
+  const t = onSale();
+  await t.pay("u1", "MSFT");
+  const good = checkedPack();
+  const wrong = {
+    ...good,
+    annual: [{ fiscal_year: 2025, period_end: "2025-12-31", net_income: 10 }],
+    check: {
+      ...good.check,
+      figures: [
+        { period: "2025-FY", field: "revenue", status: "different", ours: 100, printed: 90 },
+        good.check.figures[1],
+      ],
+    },
+  };
+  for (
+    const [fact_pack, words] of [
+      [{ ...good, check: undefined }, "could not open the company's report"],
+      [
+        { ...good, check: { ...good.check, done: false, why: "sec_refused" } },
+        "could not open the company's report",
+      ],
+      [{ ...good, check: { version: 9 } }, "could not open the company's report"],
+      [wrong, "not the ones in the company's report (sales 2025-FY)"],
+      [undefined, "could not open the company's report"],
+    ] as const
+  ) {
+    const job = await t.start("u1", "MSFT");
+    // The same payment starts the next try.
+    assertEquals(job.status, 202);
+    assertEquals((await t.finish(job.body.job_id, {}, { fact_pack })).status, 422);
+    const failed = await t.store.getJob(job.body.job_id);
+    assertEquals([failed?.status, failed?.errorMessage?.includes(words)], ["failed", true]);
+  }
+  assertEquals(t.store.reports.size, 0);
+  const job = await t.start("u1", "MSFT");
+  assertEquals((await t.finish(job.body.job_id)).status, 200);
+});
+
+Deno.test("a free company: numbers that were not checked are delivered, wrong ones are not; neither is sold later", async () => {
+  const t = onSale();
+  let priced = false;
+  t.deps.sales = { ...t.deps.sales, priced: () => priced };
+  const { check: _check, ...unchecked } = checkedPack();
+  const first = await t.start("u1", "MSFT");
+  assertEquals((await t.finish(first.body.job_id, {}, { fact_pack: unchecked })).status, 200);
+  assertEquals((await t.start("u2", "MSFT")).status, 200);
+  // Now it costs money: the stored one is not handed to somebody who pays.
+  priced = true;
+  await t.pay("u3", "MSFT");
+  assertEquals((await t.start("u3", "MSFT")).status, 202);
+});
+
+const pages = (status: string) => {
+  const good = checkedPack({ form: "10-Q", period_label: "2026-Q2" });
+  const figures = [{ ...good.check.figures[0], status }, good.check.figures[1]];
+  return { ...good, check: { ...good.check, figures } };
+};
+
+Deno.test("on sale: nobody is asked to pay for what the check refused, until something changed", async () => {
+  const t = onSale();
+  t.deps.periods = () =>
+    Promise.resolve({ newest: "2026-Q2", has: (period) => /^2026-Q[12]$/.test(period), stale: false });
+  const ask = async (userId: string, period?: string) => {
+    const res = await createDeepDiveJob(t.deps, { userId, ticker: "MSFT", period, requestId: "r" });
+    const { error, error_message } = await res.json();
+    const offer = await notOffered(t.deps, "MSFT", period);
+    // The screen that sells and POST /jobs say the same.
+    assertEquals(offer && await offer.json(), res.status === 402 ? undefined : { error, error_message });
+    return [res.status, error, error_message];
+  };
+  const forSale = async (period?: string) => (await ask("u2", period))[0] === 402;
+  await t.pay("u1", "MSFT");
+  const refuse = async (fact_pack: unknown) => {
+    const job = await t.start("u1", "MSFT");
+    assertEquals([job.status, (await t.finish(job.body.job_id, {}, { fact_pack })).status], [202, 422]);
+  };
+  await refuse(pages("not_found"));
+  const no = [
+    403,
+    "deep_dive_not_available",
+    "This Deep Dive is not for sale now: we could not confirm its main numbers in the company's report.",
+  ];
+  // Under both names of the newest one; another period is another Deep Dive.
+  assertEquals([await ask("u2"), await ask("u2", "2026-Q2")], [no, no]);
+  assertEquals(await forSale("2026-Q1"), true);
+  assertEquals((await ask("u2", "2019-FY")).slice(0, 2), [422, "period_not_available"]);
+
+  // A run that broke down says nothing about the numbers. Weeks go by: still not for sale.
+  const broken = await t.start("u1", "MSFT");
+  await failJob(t.deps, { jobId: broken.body.job_id, errorMessage: "stopped", requestId: "r" });
+  t.clock.now = new Date("2026-12-20T12:00:00Z");
+  assertEquals(await forSale(), false);
+  // Our rules changed after it.
+  t.deps.config = { ...t.deps.config, figuresFixedAt: "2026-12-01T00:00:00Z" };
+  assertEquals(await forSale(), true);
+  t.deps.config = { ...t.deps.config, figuresFixedAt: undefined };
+  // The company published a newer report.
+  t.deps.newestReportFiledAt = () => Promise.resolve("2026-12-10T21:00:00Z");
+  assertEquals(await forSale(), true);
+  t.deps.newestReportFiledAt = () => Promise.resolve(undefined);
+  assertEquals(await forSale(), false);
+
+  // A report that could not be opened: the day after it may be tried again.
+  await refuse(undefined);
+  assertEquals(
+    (await ask("u2"))[2],
+    "This Deep Dive is not for sale now: the company's report can't be opened at the SEC. Try again tomorrow.",
+  );
+  t.clock.now = new Date("2026-12-21T12:00:00Z");
+  assertEquals(await forSale(), true);
+
+  // Who paid can always try again, and once it works it is for sale again.
+  await refuse(pages("not_found"));
+  assertEquals(await forSale(), false);
+  t.clock.now = new Date("2026-12-21T13:00:00Z");
+  const job = await t.start("u1", "MSFT");
+  assertEquals((await t.finish(job.body.job_id, {}, { fact_pack: pages("same") })).status, 200);
+  assertEquals(await forSale(), true);
 });

@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { apiError } from "../../../_shared/http.ts";
 import type { Purchase } from "../../../_lib/billing/deep_dive_sales.ts";
 import type { OfferPreview } from "../../../_lib/billing/offer_preview.ts";
 import { SecError } from "../../../_lib/sec/client.ts";
@@ -67,6 +68,10 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
       if (ticker === "DOWN") return Promise.reject(new SecError(0));
       return Promise.resolve(ticker === "MSFT" ? { ...preview, period: period ?? null } : undefined);
     },
+    notOffered: (ticker, period) =>
+      Promise.resolve(
+        ticker === "NOPE" || period === "2009-FY" ? apiError(403, "deep_dive_not_available", "x") : undefined,
+      ),
   };
   const send = async (body: unknown = { ticker: "msft", purchase_token: "tok" }, userId = "u1") => {
     const path = "/v1/purchases/deep-dive";
@@ -182,6 +187,8 @@ Deno.test("offer: what the buying screen says, only while Deep Dives are for sal
   assertEquals(await t.look("msft"), [200, preview]);
   assertEquals(await t.look("ZZZZ"), [404, "no_numbers"]);
   assertEquals(await t.look("DOWN"), [503, "sec_unavailable"]);
+  assertEquals(await t.look("NOPE"), [403, "deep_dive_not_available"]);
+  assertEquals(await t.look("MSFT", "period=2009-FY"), [403, "deep_dive_not_available"]);
   assertEquals((await t.look("not a ticker"))[0], 422);
   t.state.open = false;
   assertEquals(await t.look("MSFT"), [503, "sales_closed"]);

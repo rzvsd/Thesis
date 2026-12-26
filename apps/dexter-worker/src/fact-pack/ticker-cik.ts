@@ -3,7 +3,7 @@
 //   { "0": { "cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc." }, "1": { ... }, ... }
 // Share classes use a dash in that file ("BRK-B", "BF-B"); exchanges and apps also write "BRK.B" or "BRK/B".
 // Every class of a company has the same CIK, so each class ticker leads to the same company (SPEC rule 1).
-import { SEC_URLS, type SecClient } from "./sec-client";
+import { SEC_URLS, type SecClient } from "./sec-client.ts";
 
 export interface TickerMapEntry {
   cik_str: number;

@@ -25,8 +25,8 @@
 // boundary in the split's direction (the adjusted step is closer to flat than the raw step), so a restated
 // value that the year's own reports never stepped on changes nothing. Values already on the new basis are
 // never rescaled, so nothing is adjusted twice.
-import type { FactIndex, XbrlFact } from "./companyfacts";
-import type { AnnualFacts, AsReported, StockSplit } from "./types";
+import type { FactIndex, XbrlFact } from "./companyfacts.ts";
+import type { AnnualFacts, AsReported, StockSplit } from "./types.ts";
 
 export const SPLIT_TAG = "us-gaap:StockholdersEquityNoteStockSplitConversionRatio1";
 

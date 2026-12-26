@@ -1,5 +1,6 @@
-import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
+import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import { business, owners, summary } from "./chapters_a.ts";
+import { financials } from "./chapters_fin.ts";
 import { buildContext } from "./render.ts";
 import { type Chapter, localRefProblems } from "./story.ts";
 import { sampleApplePack, sampleBankPack, sampleLossmakerPack, sampleReport } from "./testdata_pack.ts";
@@ -64,4 +65,16 @@ Deno.test("owners: buybacks against dilution", () => {
   assertEquals(nobb.story.some((p) => p.body.includes("Buybacks were $0")), false);
   assertStringIncludes(nobb.story[1].body, "Buybacks are not disclosed for every year");
   assertRefsLocal(nobb);
+});
+
+Deno.test("sales counted anew: the growth starts where the count does, and the page says why", () => {
+  const pack = sampleApplePack();
+  pack.annual = pack.annual.map((row) => row.fiscal_year < 2023 ? { ...row, recounted_since: 1 } : row);
+  const c = buildContext(sampleReport(pack));
+  const text = JSON.stringify([summary(c), business(c), financials(c)]);
+  assert(!/Sales (grew|shrank|rose|fell|up|down)[^."]*(since|in) fiscal 20(1\d|2[012])/.test(text));
+  assert(text.includes("since fiscal 2023"));
+  assert(text.includes("The company now counts its sales in another way"));
+  // The chart still shows every year.
+  assert(JSON.stringify(business(c).cards[0].table).includes("FY2016"));
 });

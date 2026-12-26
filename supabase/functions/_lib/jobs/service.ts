@@ -8,6 +8,7 @@ import type { DeepDiveSales, PaidDeepDive } from "../billing/deep_dive_sales.ts"
 import { assertIncomingAnalysisReport } from "../reports/validation.ts";
 import type { JobsStore } from "./store.ts";
 import { attachReportCopy, pollJob, settleFollowers } from "./follow.ts";
+import { maySell, reasonToRefuse, refusedBefore } from "./number_check.ts";
 import { dispatchJob, type SweepDeps } from "./sweeper.ts";
 import type { AnalysisReport, AnalysisRequest, JobRecord, JobStatusResponse, ReportRecord } from "./types.ts";
 import { normalizeTicker, registrySymbol } from "../store/tickers.ts";
@@ -151,6 +152,29 @@ async function newestPeriod(deps: JobsDeps, ticker: string, known: KnownPeriods)
   return (comparePeriods(covered, known.newest) ?? -1) > 0 ? covered : known.newest;
 }
 
+// The names one Deep Dive can be asked and paid for by: "the newest one" (undefined) and the newest period by its name are
+// the same.
+export async function namesOf(
+  deps: JobsDeps,
+  ticker: string,
+  period: string | undefined,
+  known: KnownPeriods,
+) {
+  const newest = await newestPeriod(deps, ticker, known);
+  const named = parsePeriod(newest);
+  const isNewest = named !== undefined && (!period || period === named);
+  const otherName = period ? undefined : named;
+  return { newest, isNewest, otherName, names: isNewest ? [period, otherName] : [period] };
+}
+
+export function periodNotAvailable(ticker: string, period: string): Response {
+  return apiError(
+    422,
+    "period_not_available",
+    `${ticker} has no report for ${periodName(period)} that a Deep Dive can be made from.`,
+  );
+}
+
 // The report for a period that was asked for. Its age and what the company published later do not matter: such a Deep
 // Dive says what was known at that time.
 async function findReusableForPeriod(deps: JobsDeps, ticker: string, period: string, now: Date) {
@@ -177,7 +201,7 @@ function generatedAt(deps: JobsDeps, report: ReportRecord): string {
   return report.freshnessExpiresAt ? addHours(report.freshnessExpiresAt, -hours) : report.createdAt;
 }
 
-function isBefore(a: string, b: string | undefined): boolean {
+export function isBefore(a: string, b: string | undefined): boolean {
   return b !== undefined && Date.parse(a) < Date.parse(b);
 }
 
@@ -253,13 +277,8 @@ export async function createDeepDiveJob(
   const open = await openJobResponse(deps, userId, ticker, [period]);
   if (open) return open;
 
-  // "The newest one" and the newest period by its name are the same Deep Dive, whichever way it was asked or paid for.
   const known = await deps.periods(ticker);
-  const newest = await newestPeriod(deps, ticker, known);
-  const named = parsePeriod(newest);
-  const isNewest = named !== undefined && (!period || period === named);
-  const otherName = period ? undefined : named;
-  const names = isNewest ? [period, otherName] : [period];
+  const { newest, isNewest, otherName, names } = await namesOf(deps, ticker, period, known);
   const same = isNewest && await openJobResponse(deps, userId, ticker, [otherName]);
   if (same) return same;
 
@@ -281,7 +300,7 @@ export async function createDeepDiveJob(
   const outdated = reusable !== undefined && isBefore(generatedAt(deps, reusable), filedAt);
   const stale = !period && reusable &&
     [filedAt, deps.config.figuresFixedAt].some((since) => isBefore(generatedAt(deps, reusable!), since));
-  if (stale && (canBuild || priced)) {
+  if ((stale && (canBuild || priced)) || (priced && reusable && !await maySell(deps.artifacts, reusable))) {
     reusable = undefined;
   }
 
@@ -289,11 +308,7 @@ export async function createDeepDiveJob(
   if (period && !reusable) {
     const exists = known.has(period);
     if (!exists && !known.stale) {
-      return apiError(
-        422,
-        "period_not_available",
-        `${ticker} has no report for ${periodName(period)} that a Deep Dive can be made from.`,
-      );
+      return periodNotAvailable(ticker, period);
     }
     // Nobody pays for a period that may not exist.
     if (!exists && priced) {
@@ -322,9 +337,9 @@ export async function createDeepDiveJob(
     if (!purchaseId) {
       // Never ask for money for a Deep Dive that cannot be made. Another customer's open run does not count: it can
       // still fail, and then nothing could be made for this payment.
-      return reusable || canBuild
-        ? paymentRequired(ticker, period)
-        : apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
+      if (!reusable && !canBuild) return apiError(403, "deep_dive_not_available", MSG_BUILD_NOT_AVAILABLE);
+      const refused = reusable ? undefined : await refusedBefore(deps, ticker, names);
+      return refused ?? paymentRequired(ticker, period);
     }
   }
 
@@ -677,10 +692,10 @@ export async function completeJob(
   }
   // Made-up test data belongs to no period.
   const testData = input.body.test_data === true;
-  if (job.period && !testData && parsePeriod(analysedPeriod(report)) !== job.period) {
-    const message = `The Deep Dive is not on ${periodName(job.period)}. Please try again.`;
-    await failJob(deps, { jobId, errorMessage: message, requestId: input.requestId });
-    return apiError(422, "validation_failed", message);
+  const refusal = testData ? undefined : reasonToRefuse(job, report, deps.sales.priced(job.ticker ?? ""));
+  if (refusal) {
+    await failJob(deps, { jobId, errorMessage: refusal, requestId: input.requestId });
+    return apiError(422, "validation_failed", refusal);
   }
   // On a period the company has reported past: it changes nothing around it (DECISIONS D21).
   const isCurrent = !(reportIsOlder(report) || (testData && job.period));

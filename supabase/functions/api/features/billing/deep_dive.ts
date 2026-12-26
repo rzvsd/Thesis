@@ -14,6 +14,8 @@ import {
   sha256,
 } from "../../../_lib/billing/deep_dive_sales.ts";
 import { type OfferPreview, offerPreview } from "../../../_lib/billing/offer_preview.ts";
+import { notOffered } from "../../../_lib/jobs/number_check.ts";
+import { jobsDeps } from "../../../_lib/jobs/wiring.ts";
 import { type PlayStore, playStoreFromEnv } from "../../../_lib/billing/play.ts";
 import { clientIp, type LimitRule, underKeyedLimit } from "../../../_lib/store/rate_limit.ts";
 import { parsePeriod } from "../../../_lib/reports/period.ts";
@@ -30,6 +32,8 @@ export interface DeepDivePurchaseDeps {
   play(): PlayStore | undefined;
   purchases(): PurchaseStore;
   preview(ticker: string, period?: string): Promise<OfferPreview | undefined>;
+  // The answer to give instead when this Deep Dive must not be offered.
+  notOffered(ticker: string, period?: string): Promise<Response | undefined>;
 }
 
 // An order number opens a payment, so it is guarded like a password: a person needs one or two tries. Phones on one
@@ -49,6 +53,7 @@ export const pgDeepDivePurchaseDeps: DeepDivePurchaseDeps = {
   purchases: () => postgresPurchaseStore(db()),
   preview: (ticker, period) =>
     offerPreview({ company: pgCompanySecStore.company, sec: secClient() }, ticker, period),
+  notOffered: (ticker, period) => notOffered(jobsDeps(), ticker, period),
 };
 
 const PERIOD_INVALID = "period must look like 2025-FY or 2026-Q2.";
@@ -193,6 +198,8 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     const period = periodOf(url.searchParams.get("period"));
     if (period === null) return validationFailed(PERIOD_INVALID);
     if (!deps.open()) return apiError(503, "sales_closed", "Deep Dives are not on sale yet.");
+    const refused = await deps.notOffered(ticker, period);
+    if (refused) return refused;
     try {
       const data = await deps.preview(ticker, period);
       return data

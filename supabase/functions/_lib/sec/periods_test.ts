@@ -46,6 +46,14 @@ Deno.test("periods: after a yearly report the newest one is the year; no quarter
   assertEquals(periodsFrom(null, undefined), { newest: null, years: [], quarters: [] });
 });
 
+Deno.test("periods: none whose report is from before the SEC showed the pages of a report", () => {
+  const list = listOf(factsFile({ [CONTRACTS]: reportsOf(calendarQuarters(2008, sales(14))) }));
+  assertEquals(list.years.map((p) => [p.period, p.filed]), [["2010-FY", "2011-02-19"]]);
+  assertEquals(list.quarters.map((p) => p.period), ["2011-Q2", "2011-Q1", "2010-Q4"]);
+  const old = listOf(factsFile({ [CONTRACTS]: reportsOf(calendarQuarters(2007, sales(8))) }));
+  assertEquals(old, { newest: null, years: [], quarters: [] });
+});
+
 Deno.test("periods: a fourth quarter of 16 and 17 weeks keeps its place in the year", () => {
   const year: Array<[number, number]> = [[12, 100], [12, 110], [12, 120], [16, 200]];
   const long: Array<[number, number]> = [[12, 105], [12, 115], [12, 125], [17, 230]];

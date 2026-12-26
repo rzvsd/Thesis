@@ -4,6 +4,35 @@ The figures of 73 companies were held against the pages of their newest yearly a
 SEC prints them. The check ran three times that day (workflow `rebuild-accuracy`), with corrections in
 between.
 
+The number check of the Deep Dive (DECISIONS D22) came after this. It has not run against the SEC yet: its result
+goes here after the first runs of the workflow.
+
+Found while it was made: the cash of single quarters in a Deep Dive held money that is locked away, for about one in
+four companies (Plug Power 2025-Q3: 849 instead of 166; Amazon 2025-Q3: 70,464 instead of 66,922). Corrected.
+
+## Corrected after the last run (old code against new code)
+
+An independent review of the number check found these. The old and the new code read the SEC's files of the 647 largest
+companies. The changes in years, debt and bank sales were looked at company by company; the quarters were held against
+the quarters that other reports give directly. The printed pages were not opened, so the next run of the workflow has
+to confirm all of it. Millions of dollars.
+
+| Mistake                                                        | Before                                   | Now           | Changed                                      |
+| -------------------------------------------------------------- | ---------------------------------------- | ------------- | -------------------------------------------- |
+| A quarter was worked out from months counted in two ways       | DuPont 2025-Q4 cash from operations -700 | 87            | 143 quarterly figures                        |
+| Sales held an amount that is not the company's total           | Hasbro 2025 5,366; 2024 4,746            | 4,701; 4,136  | Hasbro, 8 yearly figures                     |
+| A bank's sales counted tax-free interest as if it were taxed   | U.S. Bancorp 2025 28,656; KeyCorp 7,513  | 28,540; 7,478 | 3 banks, 24 yearly and 31 quarterly figures  |
+| A bank's sales were what is left after loan losses             | HDFC Bank                                | before losses | 9 yearly figures                             |
+| Debt left out notes that are due within a year                 | Oracle, newest quarter 124,927           | 134,851       | 7 companies, 6 yearly and 42 quarterly       |
+
+- All together: 47 of 116,561 yearly and 216 of 81,643 quarterly figures. Of the quarters 55 gaps are filled, 40 figures
+  are now a gap, and 121 have another amount. A gap means that the reports do not give the quarter in one way of counting.
+- As the numbers stood on the day of each yearly report (79,043 figures): 97 that were wrong or missing are now right, 13
+  wrong ones are now a gap, and 39 right ones are now a gap.
+- 117 of the 647 companies have a year that was counted anew later, 44 of them in the last five years, for example
+  Becton Dickinson (2024 against 2023) and DuPont (2023 against 2022). The page no longer calls the step between them
+  growth.
+
 ## Counts of the last run
 
 | Answer                                                              | Figures |

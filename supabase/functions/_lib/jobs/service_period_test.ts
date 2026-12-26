@@ -1,7 +1,7 @@
 // A Deep Dive on one quarter or one year (DECISIONS D21).
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { claimJob, completeJob, createDeepDiveJob } from "./service.ts";
-import { fakeDeps, FakePurchases } from "./testdata/fakes.ts";
+import { checkedPack, fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
 
@@ -41,10 +41,8 @@ function setup(priced = false) {
       ticker: "MSFT",
       schema_version: "2.1",
       fact_pack: {
-        version: 1,
-        latest_filing: { form: "10-K", period_label: period },
+        ...checkedPack({ form: "10-K", period_label: period }),
         as_of: { period, filed: "2024-11-01", older },
-        annual: [],
       },
     };
     const res = await completeJob(t.deps, { jobId, body: { report, ...extra }, requestId: "r" });

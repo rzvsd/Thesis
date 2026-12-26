@@ -60,6 +60,15 @@ export class FakeStore implements JobsStore {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return Promise.resolve(open[0] ? { ...open[0] } : undefined);
   }
+  findLastJudgedRun(ticker: string, periods: Array<string | undefined>, refusalOpening: string) {
+    const found = [...this.jobs.values()]
+      .filter((j) =>
+        j.type === "deep_dive" && j.ticker === ticker && !j.followsJobId && periods.includes(j.period) &&
+        (j.status === "complete" || (j.status === "failed" && j.errorMessage?.startsWith(refusalOpening)))
+      )
+      .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))[0];
+    return Promise.resolve(found ? { ...found } : undefined);
+  }
   listOpenFollowers(jobId: string) {
     return Promise.resolve(
       [...this.jobs.values()].filter((j) => j.followsJobId === jobId && j.status === "queued").map((j) => ({
@@ -325,4 +334,23 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
     ...overrides,
   };
   return { deps, store, runner, artifacts, effects, clock, pending };
+}
+
+// A pack that passed the number check (DECISIONS D22), as a Deep Dive that somebody pays for must have.
+export function checkedPack(latest_filing: { form: string; period_label: string } | null = null) {
+  const row = { fiscal_year: 2025, period_end: "2025-12-31", revenue: 100, net_income: 10 };
+  const figures = ["revenue", "net_income"].map((field) => ({ period: "2025-FY", field, status: "same" }));
+  return {
+    version: 1,
+    annual: [row],
+    latest_filing,
+    check: {
+      version: 1,
+      checked_at: "2026-11-25T12:00:00Z",
+      done: true,
+      reports: [],
+      figures,
+      counts: { shown: 2, checked: 2, worked_out: 0, left_out: 0 },
+    },
+  };
 }

@@ -2,36 +2,66 @@
 //   https://data.sec.gov/...             company facts and the list of filings
 //   https://www.sec.gov/Archives/...     the filed reports; opens only for callers that name themselves with a contact
 //                                        address (SEC_USER_AGENT). Never put a made-up address there.
-import { type Page, parsePage, statementOf } from "./statements.ts";
+import type { Pages } from "../../supabase/functions/_lib/figure_check/find.ts";
+import {
+  type Page,
+  pageList,
+  parsePage,
+  statementsIn,
+} from "../../supabase/functions/_lib/figure_check/page.ts";
+import { loadReport } from "../../supabase/functions/_lib/figure_check/reports.ts";
 
 const CACHE = Deno.env.get("ACCURACY_CACHE") ?? "/tmp/thesis-accuracy";
-const AGENT = Deno.env.get("SEC_USER_AGENT")?.trim() ||
+export const AGENT = Deno.env.get("SEC_USER_AGENT")?.trim() ||
   "financial-statement-check/1.0";
-const WAIT_MS = 300;
+// The SEC allows ten requests a second.
+const GAP_MS = 130;
+let next = 0;
+
+class SecError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
 
 export async function read(url: string): Promise<string> {
-  const path = `${CACHE}/${new URL(url).pathname.slice(1).replaceAll("/", "_")}`;
+  const path = `${CACHE}/${
+    new URL(url).pathname.slice(1).replaceAll("/", "_")
+  }`;
   try {
     return await Deno.readTextFile(path);
   } catch {
     // Not kept yet.
   }
-  await new Promise((done) => setTimeout(done, WAIT_MS));
-  const res = await fetch(url, {
-    headers: { "user-agent": AGENT },
-    signal: AbortSignal.timeout(90_000),
-  });
-  if (!res.ok) {
-    await res.body?.cancel();
-    const why = res.status === 403 && url.includes("www.sec.gov")
-      ? " (set SEC_USER_AGENT: name and contact address)"
-      : "";
-    throw new Error(`SEC answered ${res.status}${why}: ${url}`);
+  for (let left = 3;; left--) {
+    const start = Math.max(Date.now(), next);
+    next = start + GAP_MS;
+    await new Promise((done) => setTimeout(done, start - Date.now()));
+    const res = await fetch(url, {
+      headers: { "user-agent": AGENT },
+      signal: AbortSignal.timeout(90_000),
+    }).catch((err) => {
+      if (left === 0) throw err;
+      return null;
+    });
+    if (res?.ok) {
+      const body = await res.text();
+      await Deno.mkdir(CACHE, { recursive: true });
+      await Deno.writeTextFile(path, body);
+      return body;
+    }
+    await res?.body?.cancel();
+    if (res && ((res.status !== 429 && res.status < 500) || left === 0)) {
+      const why = res.status === 403 && url.includes("www.sec.gov")
+        ? " (set SEC_USER_AGENT: name and contact address)"
+        : "";
+      throw new SecError(
+        res.status,
+        `SEC answered ${res.status}${why}: ${url}`,
+      );
+    }
+    await new Promise((done) => setTimeout(done, 5_000));
   }
-  const body = await res.text();
-  await Deno.mkdir(CACHE, { recursive: true });
-  await Deno.writeTextFile(path, body);
-  return body;
 }
 
 export interface Filing {
@@ -65,52 +95,68 @@ export async function newestReports(
   const quarter = all.find((f) => f.form === "10-Q");
   return {
     year,
-    quarter: quarter && (!year || quarter.reportDate > year.reportDate) ? quarter : undefined,
+    quarter: quarter && (!year || quarter.reportDate > year.reportDate)
+      ? quarter
+      : undefined,
   };
 }
 
-interface Listed {
-  name: string;
-  number: number;
-  read: () => Promise<string>;
-}
-
-// FilingSummary.xml names every page of the filing.
-async function pagesOf(cik: number, accession: string): Promise<Listed[]> {
-  const base = `https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll("-", "")}`;
-  const summary = await read(`${base}/FilingSummary.xml`);
-  return [...summary.matchAll(/<Report[ >]([\s\S]*?)<\/Report>/g)].flatMap(([, report]) => {
-    const name = /<ShortName>([\s\S]*?)<\/ShortName>/.exec(report)?.[1] ?? "";
-    const file = /<HtmlFileName>(R\d+\.htm)<\/HtmlFileName>/.exec(report)?.[1];
-    return file ? [{ name, number: Number(file.slice(1, -4)), read: () => read(`${base}/${file}`) }] : [];
+export async function statementPages(
+  cik: number,
+  report: Filing,
+): Promise<Pages> {
+  const { pages } = await loadReport(read, String(cik), {
+    accession: report.accession,
+    form: report.form,
+    filed: "",
+    period_end: report.reportDate,
   });
-}
-
-// The pages with the three statements.
-export async function statementPages(cik: number, accession: string): Promise<Page[]> {
-  const pages: Page[] = [];
-  for (const { name, number, read } of await pagesOf(cik, accession)) {
-    if (!statementOf(name) || number > 15) continue;
-    const page = parsePage(await read());
-    if (page) pages.push(page);
-  }
   return pages;
 }
 
-// What the tool makes of the first pages of a report, to see why it does not find a line.
-export async function pagesAsRead(cik: number, accession: string): Promise<string[]> {
+export function pageLines(page: Page | undefined, most = 200): string[] {
+  if (!page) return ["  no such page"];
+  const lines = [
+    `  "${page.title}" ${
+      page.columns.map((c) =>
+        `${c.end}/${c.months ?? "day"}${c.currency ?? ""}`
+      ).join(" ")
+    }`,
+  ];
+  for (const row of page.rows.slice(0, most)) {
+    lines.push(
+      `  ${row.part ? "(part) " : ""}${row.label.slice(0, 160)}: ${
+        row.unread ? "not read" : row.values.join(" ")
+      }`,
+    );
+  }
+  if (page.skipped) {
+    lines.push(`  lines not read: ${page.skipped}, such as ${page.example}`);
+  }
+  return lines;
+}
+
+// What the tool makes of a report, to see why it does not find a line.
+export async function pagesAsRead(
+  cik: number,
+  accession: string,
+): Promise<string[]> {
+  const base = `https://www.sec.gov/Archives/edgar/data/${cik}/${
+    accession.replaceAll("-", "")
+  }`;
+  const list = pageList(await read(`${base}/FilingSummary.xml`));
+  const used = new Map(statementsIn(list).map((page) => [page.file, page.on]));
   const lines: string[] = [];
-  for (const { name, number, read } of await pagesOf(cik, accession)) {
+  for (const { name, number, file } of list) {
     if (number > 15) continue;
-    const statement = statementOf(name);
-    lines.push(`R${number} "${name}": ${statement ?? "not a statement"}`);
-    if (!statement) continue;
-    const page = parsePage(await read());
-    lines.push(`  "${page?.title}" ${page?.columns.map((c) => `${c.end}/${c.months ?? "day"}`).join(" ")}`);
-    for (const row of page?.rows ?? []) {
-      lines.push(`  ${row.part ? "(part) " : ""}${row.label}: ${row.values.join(" ")}`);
+    lines.push(`R${number} "${name}": ${used.get(file) ?? "not used"}`);
+    if (used.has(file)) {
+      lines.push(
+        ...pageLines(
+          parsePage(await read(`${base}/${file}`), name) ?? undefined,
+        ),
+      );
     }
-    if (page?.skipped) lines.push(`  lines not read: ${page.skipped}, such as ${page.example}`);
   }
   return lines;
 }

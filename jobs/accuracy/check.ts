@@ -1,94 +1,66 @@
-// Checks the figures of Thesis against the statements the companies filed. See README.md.
-import { compare, type Line, tableRow } from "./compare.ts";
-import { COMPANIES } from "./companies.ts";
-import { oursFrom } from "./ours.ts";
-import { facts, newestReports, pagesAsRead, statementPages } from "./sec.ts";
+// Checks the numbers of Thesis against the statements the companies filed. See README.md.
+import { hasContactAddress } from "../../supabase/functions/_lib/figure_check/reports.ts";
+import { checkCompany, newTally, summary } from "./deep_dives.ts";
+import { checkFigures } from "./figures.ts";
+import { companiesFor } from "./list.ts";
+import { buildPack } from "./packs.ts";
+import { AGENT, read } from "./sec.ts";
 
-const flag = (name: string) => Deno.args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const factsOnly = Deno.args.includes("--facts-only");
-const showPages = Deno.args.includes("--pages");
-const asked = Deno.args.filter((a) => !a.startsWith("--"));
-const save = flag("save");
-const before = flag("before");
-
-const old = before
-  ? JSON.parse(await Deno.readTextFile(before)) as Record<
-    string,
-    Record<string, number | null>
-  >
-  : null;
-const kept: Record<string, Record<string, number | null>> = {};
-const counts = new Map<string, number>();
-let failed = false;
-
-console.log(
-  "| Company | Figure | Period end | Ours | Printed | Answer | Printed line |",
+const flag = (name: string) =>
+  Deno.args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const has = (name: string) => Deno.args.includes(`--${name}`);
+const companies = await companiesFor(
+  Deno.args.filter((a) => !a.startsWith("--")),
+  async () =>
+    JSON.parse(await read("https://www.sec.gov/files/company_tickers.json")),
 );
-console.log("| --- | --- | --- | --- | --- | --- | --- |");
-for (const ticker of asked.length > 0 ? asked : Object.keys(COMPANIES)) {
-  const cik = COMPANIES[ticker];
-  if (!cik) {
-    console.error(`${ticker}: not in companies.ts`);
-    failed = true;
-    continue;
-  }
-  try {
-    const ours = oursFrom(await facts(cik));
-    kept[ticker] = ours.all;
-    for (const one of ours.disagree) {
-      console.error(`${ticker}: company page and Deep Dive disagree on ${one}`);
-    }
-    const { year, quarter } = await newestReports(cik);
-    const newest = ours.years.at(-1)?.end;
-    if (
-      year &&
-      (!newest ||
-        Date.parse(year.reportDate) - Date.parse(newest) > 20 * 86_400_000)
-    ) {
-      console.error(
-        `${ticker}: the numbers file ends ${newest ?? "never"}, the newest report is on ${year.reportDate}`,
+
+if (["figures", "pages", "facts-only"].some(has)) {
+  const isWhole = await checkFigures(companies, {
+    factsOnly: has("facts-only"),
+    showPages: has("pages"),
+    save: flag("save"),
+    before: flag("before"),
+  });
+  Deno.exit(isWhole ? 0 : 1);
+}
+
+if (!hasContactAddress(AGENT)) {
+  console.error(
+    "The SEC opens filed reports only to callers with a contact address. Set SEC_USER_AGENT.",
+  );
+  Deno.exit(1);
+}
+// The workflow stops after 45 minutes: what is not reached by then is named at the end.
+const until = Date.now() + Number(flag("minutes") ?? 38) * 60_000;
+const tally = newTally();
+const waiting = [...companies];
+const failed: string[] = [];
+const work = async () => {
+  for (
+    let one = waiting.shift();
+    one;
+    one = Date.now() < until ? waiting.shift() : undefined
+  ) {
+    try {
+      const lines = await checkCompany(one, buildPack, tally);
+      console.log(lines.join("\n"));
+    } catch (err) {
+      failed.push(
+        `${one.ticker} (${err instanceof Error ? err.message : err})`,
       );
     }
-    if (old) {
-      for (
-        const key of new Set([
-          ...Object.keys(old[ticker] ?? {}),
-          ...Object.keys(ours.all),
-        ])
-      ) {
-        const [was, is] = [old[ticker]?.[key] ?? null, ours.all[key] ?? null];
-        if (was !== is) console.error(`${ticker} ${key}: ${was} -> ${is}`);
-      }
-    }
-    if (factsOnly) continue;
-    if (showPages) {
-      for (const report of [year, quarter]) {
-        for (const line of report ? await pagesAsRead(cik, report.accession) : []) {
-          console.log(`${ticker} ${line}`);
-        }
-      }
-      continue;
-    }
-    const lines: Line[] = [];
-    if (year) {
-      const pages = await statementPages(cik, year.accession);
-      lines.push(...ours.years.map((figure) => compare(figure, pages)));
-    }
-    if (quarter) {
-      const pages = await statementPages(cik, quarter.accession);
-      lines.push(...ours.quarter.map((figure) => compare(figure, pages)));
-    }
-    for (const line of lines) {
-      counts.set(line.answer, (counts.get(line.answer) ?? 0) + 1);
-      if (line.answer !== "nothing to compare") {
-        console.log(tableRow(ticker, line));
-      }
-    }
-  } catch (err) {
-    failed = true;
-    console.error(`${ticker}: ${err instanceof Error ? err.message : err}`);
   }
+};
+// The runner's own log lines, one for each pack, say nothing here.
+const log = console.log;
+console.log = (...words: unknown[]) =>
+  String(words[0]).startsWith('{"level"') ? undefined : log(...words);
+await Promise.all([work(), work(), work()]);
+log(`\n${summary(tally).join("\n")}`);
+if (failed.length > 0) log(`Could not be read: ${failed.join(", ")}.`);
+if (waiting.length > 0) {
+  log(
+    `Out of time, not reached: ${waiting.map((one) => one.ticker).join(" ")}`,
+  );
 }
-if (save) await Deno.writeTextFile(save, JSON.stringify(kept));
-for (const [answer, count] of counts) console.error(`${answer}: ${count}`);
-if (failed) Deno.exit(1);

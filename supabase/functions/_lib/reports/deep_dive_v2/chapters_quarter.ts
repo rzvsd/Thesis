@@ -25,6 +25,7 @@ import {
   tbl,
   usd,
 } from "./story.ts";
+import { CASH_FIELDS, marked } from "./number_check.ts";
 
 type Num = number | null;
 
@@ -113,50 +114,53 @@ export function quarterThesis(c: Ctx, q: QuarterView): string {
   return bits.join(" ") || `The report on ${name} gives few figures for the quarter alone.`;
 }
 
-function changes(q: QuarterView): Change[] {
+const PROFIT_OF = { "Gross margin": "gross_profit", "Operating margin": "operating_income" } as const;
+
+function changes(f: ReportFacts, q: QuarterView): Change[] {
   if (!q.before) return [];
   const now = quarterFigures(q.now), before = quarterFigures(q.before);
   const out: Change[] = [];
-  const money = (title: string, a: Num, b: Num) => {
+  const mark = (shown: string, ...fields: string[]) => marked(f, q.now.label, shown, ...fields);
+  const money = (title: string, field: string, a: Num, b: Num) => {
     if (!isNum(a) || !isNum(b)) return;
     const percent = chg(b, a);
     out.push({
       dir: isNum(percent) ? dirOf(percent) : dirOf(a - b),
       title: isNum(percent) && a >= 0
-        ? `${title} ${upDown(percent)} to ${m(a)}`
-        : `${title}: ${profitText(a)}`,
+        ? `${title} ${upDown(percent)} to ${mark(m(a), field)}`
+        : `${title}: ${mark(profitText(a), field)}`,
       text: `It was ${profitText(b)} in ${quarterName(q.before!)}.`,
     });
   };
-  const margin = (title: string, a: Num, b: Num) => {
+  const margin = (title: keyof typeof PROFIT_OF, a: Num, b: Num) => {
     const change = less(a, b);
     if (change === null) return;
     out.push({
       dir: dirOf(change),
-      title: `${title} ${p(a)}${
+      title: `${title} ${mark(p(a), "revenue", PROFIT_OF[title])}${
         Math.abs(change) < 0.05 ? ", unchanged" : `, ${pts(change)} ${change > 0 ? "higher" : "lower"}`
       }`,
       text: `It was ${p(b)} in ${quarterName(q.before!)}.`,
     });
   };
-  money("Sales", now.sales, before.sales);
+  money("Sales", "revenue", now.sales, before.sales);
   margin("Gross margin", now.grossMargin, before.grossMargin);
   margin("Operating margin", now.opMargin, before.opMargin);
-  money("Profit", now.profit, before.profit);
+  money("Profit", "net_income", now.profit, before.profit);
   if (isNum(now.fcf) && isNum(before.fcf)) {
     const percent = now.fcf > 0 ? chg(before.fcf, now.fcf) : null;
     out.push({
       dir: isNum(percent) ? dirOf(percent) : dirOf(now.fcf - before.fcf),
       title: isNum(percent)
-        ? `Free cash flow ${upDown(percent)} to ${m(now.fcf)}`
-        : `Free cash flow ${m(now.fcf)}`,
+        ? `Free cash flow ${upDown(percent)} to ${mark(m(now.fcf), "free_cash_flow")}`
+        : `Free cash flow ${mark(m(now.fcf), "free_cash_flow")}`,
       text: `It was ${m(before.fcf)} in ${quarterName(q.before)}.`,
     });
   }
   return out;
 }
 
-function figuresTable(q: QuarterView): string {
+function figuresTable(f: ReportFacts, q: QuarterView): string {
   const now = quarterFigures(q.now), before = quarterFigures(q.before);
   const percent = (a: Num, b: Num) => {
     const v = a !== null && a > 0 ? chg(b, a) : null;
@@ -164,25 +168,32 @@ function figuresTable(q: QuarterView): string {
   };
   const points = (a: Num, b: Num) => (less(a, b) === null ? NOT_DISCLOSED : fmt(less(a, b), "pp"));
   const shares = (v: Num) => (isNum(v) ? shareText(v) : NOT_DISCLOSED);
-  const row = (name: string, a: Num, b: Num, show: (v: Num) => string, change = percent) => [
+  const row = (
+    name: string,
+    fields: string[],
+    a: Num,
+    b: Num,
+    show: (v: Num) => string,
+    change = percent,
+  ) => [
     name,
-    show(a),
-    q.before ? show(b) : NOT_DISCLOSED,
+    marked(f, q.now.label, show(a), ...fields),
+    q.before ? marked(f, q.before.label, show(b), ...fields) : NOT_DISCLOSED,
     isNum(a) && isNum(b) ? change(a, b) : NOT_DISCLOSED,
   ];
   return tbl(
     `${quarterName(q.now)} and the same quarter a year before`,
     ["Figure", quarterName(q.now), "A year before", "Change"],
     [
-      row("Sales", now.sales, before.sales, m),
-      row("Gross margin", now.grossMargin, before.grossMargin, p, points),
-      row("Operating margin", now.opMargin, before.opMargin, p, points),
-      row("Profit", now.profit, before.profit, m),
-      row("Profit per share", now.eps, before.eps, usd),
-      row("Free cash flow", now.fcf, before.fcf, m),
-      row("Cash and short-term investments", now.cash, before.cash, m),
-      row("Debt", now.debt, before.debt, m),
-      row("Shares", now.shares, before.shares, shares),
+      row("Sales", ["revenue"], now.sales, before.sales, m),
+      row("Gross margin", ["revenue", "gross_profit"], now.grossMargin, before.grossMargin, p, points),
+      row("Operating margin", ["revenue", "operating_income"], now.opMargin, before.opMargin, p, points),
+      row("Profit", ["net_income"], now.profit, before.profit, m),
+      row("Profit per share", ["eps_diluted"], now.eps, before.eps, usd),
+      row("Free cash flow", ["free_cash_flow"], now.fcf, before.fcf, m),
+      row("Cash and short-term investments", CASH_FIELDS, now.cash, before.cash, m),
+      row("Debt", ["debt_total"], now.debt, before.debt, m),
+      row("Shares", ["shares_outstanding"], now.shares, before.shares, shares),
     ],
   );
 }
@@ -226,7 +237,11 @@ function quarterChart(
     table: tbl(
       `${name} by quarter`,
       ["Quarter", "Ended", name],
-      q.all.map((x, i) => [quarterName(x), dateText(x.period_end), m(values[i])]).reverse(),
+      q.all.map((x, i) => [
+        quarterName(x),
+        dateText(x.period_end),
+        marked(c.f, x.label, m(values[i]), pick === "sales" ? "revenue" : "net_income"),
+      ]).reverse(),
     ),
   };
 }
@@ -236,7 +251,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
   const now = quarterFigures(q.now), before = quarterFigures(q.before);
   const name = quarterName(q.now), then = q.before ? quarterName(q.before) : null;
   const grown = chg(before.sales, now.sales);
-  const list = changes(q);
+  const list = changes(f, q);
 
   const verdict: Para = {
     lead: isNum(grown)
@@ -329,7 +344,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
     sub: then ? `${name} against the same quarter a year before` : undefined,
     html: list.length ? changesHtml(list) : `<div class="nodata">${NOT_DISCLOSED}</div>`,
     src: `${f.latestFiling?.form ?? "Report"} filed ${dateText(q.now.filed)}`,
-    table: figuresTable(q),
+    table: figuresTable(f, q),
   }];
   const charts = [
     quarterChart(c, q, "q-sales", "Sales", "sales"),

@@ -15,10 +15,12 @@ import {
   runClaimedDetailed,
   runLogMarkdown,
   type RunOutcome,
+  wrongNumbers,
 } from "./runner.mts";
 
 const require = createRequire(import.meta.url);
 const dist = "../../apps/dexter-worker/dist/apps/dexter-worker/src";
+const shared = "../../apps/dexter-worker/dist/supabase/functions/_lib";
 
 const request = JSON.parse(
   readFileSync(process.argv[2], "utf-8"),
@@ -38,6 +40,7 @@ try {
   const { runAnalysisPipeline } = require(`${dist}/pipeline.js`);
   const { trackDeepDiveLlmUsage, runUsageFromError } = require(`${dist}/llm-usage.js`);
   const { executableSectionDefinitions } = require(`${dist}/sections.js`);
+  const { STRICTNESS, verdict } = require(`${shared}/figure_check/rule.js`);
   const aiSections: string[] = executableSectionDefinitions.map((section: { id: string }) => section.id);
   // Owner, 2026-12-24: Deep Dives cost nothing until the app is live, so the runner makes no AI calls. The page does not
   // show the AI texts. DEXTER_AI_CALLS=true (an env line in rebuild-deep-dive.yml) brings them back.
@@ -70,12 +73,14 @@ try {
       );
       usage = tracked.usage;
       // Fixture text is not written by an AI engine, so there is nothing to check there.
+      const { result: made } = tracked;
+      const differs = () => wrongNumbers(made, (pack) => verdict(pack, { strictness: STRICTNESS, priced: false }));
       const problem = config.fixtureMode
         ? undefined
         : config.aiCallsEnabled
-        ? (req.period ? missingNumbers(tracked.result, req.period) : undefined) ??
-          missingAiTexts(tracked.result, aiSections)
-        : missingNumbers(tracked.result, req.period);
+        ? (req.period ? missingNumbers(made, req.period) : undefined) ?? differs() ??
+          missingAiTexts(made, aiSections)
+        : missingNumbers(made, req.period) ?? differs();
       return { report: tracked.result, usage: tracked.usage, problem, testData: config.fixtureMode };
     } catch (err) {
       usage = runUsageFromError(err);

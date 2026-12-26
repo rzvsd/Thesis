@@ -103,6 +103,86 @@ test("quarters: nine months counted anew still go with a year that was counted t
   assert.deepEqual([quarters[3]!.net_income, quarters[7]!.net_income], [280 * M, 310 * M]);
 });
 
+const CASH = "NetCashProvidedByUsedInOperatingActivities";
+
+/** One more amount in the facts: a report of the sample by its number, or a later one by its day. */
+const more = (facts: CompanyFactsJson, name: string, report: number | string, start: string, end: string, value: number) => {
+  const all = facts.facts["us-gaap"]!;
+  const own =
+    typeof report === "number"
+      ? all[SALES]!.units.USD!.find((fact) => fact.accn === accession(report))!
+      : { accn: "0000999001-26-000900", fy: 2026, fp: "Q3", form: "10-Q", filed: report };
+  (all[name] ??= { units: { USD: [] } }).units.USD!.push({ ...own, start, end, val: value * M });
+};
+
+test("quarters: two recounts in a row are not taken for one (DuPont, 2025)", () => {
+  const facts = sampleFacts(8);
+  // One part was sold before the third quarter's report, a second one before the yearly report.
+  for (const [report, start, end, value] of [
+    [2, "2024-01-01", "2024-09-30", 1757],
+    [3, "2024-01-01", "2024-12-31", 2321],
+    [6, "2025-01-01", "2025-09-30", 1260],
+    [6, "2024-01-01", "2024-09-30", 1517],
+    [7, "2025-01-01", "2025-12-31", 560],
+    [7, "2024-01-01", "2024-12-31", 765]
+  ] as const) {
+    change(facts, CASH, report, start, end, value);
+  }
+  const cash = () => quartersOf(facts).quarters.filter((quarter) => quarter.fiscal_quarter === 4).map((quarter) => quarter.operating_cash_flow);
+  // Never 560 - 1260. 2024 is as its own reports counted it.
+  assert.deepEqual(cash(), [564 * M, undefined]);
+  // A year later the nine months are given as the yearly report counted them.
+  more(facts, CASH, "2026-11-03", "2026-01-01", "2026-09-30", 1042);
+  more(facts, CASH, "2026-11-03", "2025-01-01", "2025-09-30", 473);
+  assert.deepEqual(cash(), [564 * M, 87 * M]);
+});
+
+test("quarters: a recount that hardly touches one quarter is still seen (CVS, 2023)", () => {
+  const facts = sampleFacts(8);
+  change(facts, "NetIncomeLoss", 6, "2024-01-01", "2024-09-30", 400);
+  change(facts, "NetIncomeLoss", 7, "2024-01-01", "2024-12-31", 650);
+  assert.equal(quartersOf(facts).quarters[7]!.net_income, 310 * M);
+});
+
+test("quarters: an amount rounded to whole millions is no recount (Workday, 2024)", () => {
+  const facts = sampleFacts(8);
+  for (const fact of facts.facts["us-gaap"]!.NetIncomeLoss!.units.USD!) fact.val /= 10;
+  change(facts, "NetIncomeLoss", 3, "2024-01-01", "2024-12-31", 74.4);
+  assert.equal(quartersOf(facts).quarters[7]!.net_income, 31 * M);
+});
+
+test("quarters: an amount that another report gives with the other sign is not subtracted (Starbucks, 2024)", () => {
+  const facts = sampleFacts(8);
+  more(facts, CASH, 6, "2025-01-01", "2025-06-30", -410);
+  const { quarters } = quartersOf(facts);
+  assert.deepEqual([quarters[6]!.operating_cash_flow, quarters[7]!.operating_cash_flow], [undefined, 350 * M]);
+});
+
+test("quarters: where the main name leaves a gap, another name helps only with three months of its own", () => {
+  const facts = sampleFacts(8);
+  change(facts, SALES, 7, "2024-01-01", "2024-12-31", 4300);
+  change(facts, CASH, 7, "2024-01-01", "2024-12-31", 700);
+  more(facts, `${CASH}ContinuingOperations`, 6, "2025-01-01", "2025-09-30", 500);
+  more(facts, `${CASH}ContinuingOperations`, 7, "2025-01-01", "2025-12-31", 900);
+  assert.equal(quartersOf(facts).quarters[7]!.operating_cash_flow, undefined);
+  more(facts, "Revenues", 7, "2025-10-01", "2025-12-31", 1450);
+  assert.equal(quartersOf(facts).quarters[7]!.revenue, 1450 * M);
+});
+
+test("quarters: cash with a sold part in it does not stand beside sales without it (DuPont, 2024)", () => {
+  const facts = sampleFacts(7);
+  for (const [start, sales] of [["2024-07-01", 600], ["2024-01-01", 1650]] as const) {
+    change(facts, SALES, 6, start, "2024-09-30", sales);
+  }
+  const before = quartersOf(facts).quarters[2]!;
+  assert.deepEqual([before.revenue, before.operating_cash_flow], [600 * M, 200 * M]);
+  change(facts, CASH, 6, "2024-01-01", "2024-09-30", 300);
+  const { quarters } = quartersOf(facts);
+  assert.deepEqual([quarters[2]!.revenue, quarters[2]!.operating_cash_flow], [600 * M, undefined]);
+  // The quarter before has both the old way.
+  assert.deepEqual([quarters[1]!.revenue, quarters[1]!.operating_cash_flow], [1100 * M, 190 * M]);
+});
+
 test("quarters: after a move of the fiscal year the name follows the day the report counts from", () => {
   const facts = sampleFacts(7);
   for (const concept of Object.values(facts.facts["us-gaap"]!)) {

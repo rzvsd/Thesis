@@ -1,0 +1,509 @@
+// Finds a figure on a printed statement the way a person does: by the words beside it and by the statement it stands
+// on. It never sees our value or our tag. When the words fit two lines with two amounts, it says nothing.
+import type { Page, Row, Statement } from "./page.ts";
+
+export type Pages = Partial<Record<Statement, Page>>;
+
+export interface Found {
+  value: number;
+  label: string;
+  tag: string;
+  // Half of this is what rounding can hide: the last printed digit, of every line that was added up.
+  digit: number;
+  // The words name the figure without doubt. Otherwise another amount only means that this line was not the right one.
+  sure: boolean;
+  // More than one printed line, added up or taken off.
+  workedOut: boolean;
+  // Lines that belong to the figure, maybe not all of them: a smaller amount than this is surely wrong.
+  atLeast?: boolean;
+}
+
+export interface Period {
+  end: string;
+  // null: a day.
+  months: number | null;
+  currency: string;
+}
+
+interface Wording {
+  label: RegExp;
+  under?: RegExp;
+  sure?: boolean;
+}
+
+interface Rule {
+  on: Statement;
+  unit: "money" | "per_share" | "shares";
+  // Best first: the first wording that fits a line with a number wins.
+  words: Wording[];
+  not?: RegExp;
+  // Printed as a negative number: money paid.
+  paid?: boolean;
+}
+
+const sure = (label: RegExp, under?: RegExp): Wording => ({ label, under, sure: true });
+const maybe = (label: RegExp, under?: RegExp): Wording => ({ label, under });
+
+export const OTHERS = /non-?\s?controlling|minority|\bNCI\b/i;
+const SALES = "(revenues?|sales|turnover)";
+const COST_OF_SALES =
+  "costs? of (net )?((goods|products?|services?|merchandise|equipment)( and |, | )?)*(revenues?|sales|sold)";
+const PER_SHARE = /per |earnings|income|eps|profit|loss/i;
+
+export const RULES: Record<string, Rule> = {
+  revenue: {
+    on: "income",
+    unit: "money",
+    words: [
+      sure(new RegExp(`^total (consolidated )?(net )?(operating )?${SALES}(, net| ?\\(.*\\))?$`, "i")),
+      sure(/^total (net )?revenues?,? (\()?net of interest expense\)?/i),
+      sure(/^total (net )?(sales and (operating |other )?revenues?|revenues? and (net )?sales)$/i),
+      sure(/^total( net)?$/i, new RegExp(`^(net |operating )*${SALES}\\b`, "i")),
+      sure(new RegExp(`^(consolidated )?(net )?(operating )?${SALES}(, net| ?\\(.*\\))?$`, "i")),
+      sure(/^(net )?(sales and (operating |other )?revenues?|revenues? and (net )?sales)$/i),
+      maybe(new RegExp(`^(total )?(net )?(operating )?${SALES}\\b(?!.* and other)`, "i")),
+      maybe(/^(total )?revenues? and other income/i),
+    ],
+    not:
+      /cost|marketing|other revenue|before|expenses?(?! ?(, )?net\b|\)|$)|excess|%|percent|from (affil|related)/i,
+  },
+  gross_profit: {
+    on: "income",
+    unit: "money",
+    words: [
+      sure(/^(total )?(consolidated )?gross (profit|margin|income)( ?\(loss\)| on sales)?$/i),
+      maybe(/^(total )?gross (profit|margin|loss)/i),
+    ],
+    not: /%|percent/i,
+  },
+  cost_of_sales: {
+    on: "income",
+    unit: "money",
+    words: [
+      maybe(new RegExp(`^total ${COST_OF_SALES}`, "i")),
+      maybe(new RegExp(`^(${COST_OF_SALES}|merchandise costs)( ?\\(.*\\))?$`, "i")),
+    ],
+    paid: true,
+  },
+  operating_income: {
+    on: "income",
+    unit: "money",
+    words: [
+      sure(
+        /^(total )?(consolidated )?operating (income|profit|earnings|loss|\(loss\))( ?\/? ?\((loss|losses|income)\))?$/i,
+      ),
+      sure(
+        /^(income|profit|earnings|loss|\(loss\))( ?\/? ?\((loss|losses|income)\)| ?\/ ?loss)? from operations$/i,
+      ),
+      maybe(/^(total )?(consolidated )?operating (income|profit|earnings|loss|\(loss\))/i),
+      maybe(/^(income|profit|earnings|loss|\(loss\)).{0,12} from operations/i),
+    ],
+    not: /before(?! other items)|per share|%|percent|margin|other(?! items)|continuing|adjusted/i,
+  },
+  pretax_income: {
+    on: "income",
+    unit: "money",
+    words: [
+      maybe(
+        /(before|excluding) (the )?(provision |benefit |\(benefit\) |for |from |\(.*?\) ?|and )*(income )?tax/i,
+      ),
+      maybe(/^pre-?tax (income|earnings|profit)/i),
+    ],
+  },
+  income_tax: {
+    on: "income",
+    unit: "money",
+    words: [
+      maybe(/^(total )?(provision|benefit|\(?provision\)?|\(?benefit\)?).*(income )?tax/i),
+      maybe(/^(total )?(income )?tax(es)?\b(?!.*(before|payable))/i),
+      maybe(/income tax (expense|provision|benefit)|^applicable income tax/i),
+    ],
+    not: /before|other than|exempt|excise|payroll|related to/i,
+  },
+  shares_diluted: {
+    on: "income",
+    unit: "shares",
+    words: [
+      maybe(
+        /dilut/i,
+        /(weighted|average|shares?|units).*(outstanding|shares|number)|shares (used|outstanding)/i,
+      ),
+      maybe(
+        /(weighted|average|outstanding|shares).*dilut|dilut.*(weighted|average|outstanding|shares\)|\(shares|in shares)/i,
+      ),
+    ],
+    not: /per (common |ordinary )?share|effect|dilutive (securities|shares|potential)|plus|add:/i,
+  },
+  operating_cash_flow: {
+    on: "cash",
+    unit: "money",
+    words: [
+      sure(
+        /^(total )?(net )?(cash|cash flows?)( ?and cash equivalents)?( flows?)? ?\(?(provided|used|generated|from|inflows?|outflows?|flows?|for|\(used|\(outflow).*(operating activities|operations)( ?[-–—,]? ?total)?$/i,
+      ),
+      sure(/^total (cash )?(from |provided by |used in |\(used in\) )*operating activities$/i),
+      sure(/^(net )?operating cash flows?$|^net cash flows?,? operating activities$/i),
+      sure(/^cash flows? from operating activities$/i),
+      maybe(/^(net )?(cash|cash flows?).*(operating activities|operations)/i),
+      maybe(/^net cash .*(operating|operations)/i),
+    ],
+    not:
+      /adjust|continuing|discontinued|reconcil|changes|other operating|before|excluding|to net income|generated from operations/i,
+  },
+  capex: {
+    on: "cash",
+    unit: "money",
+    words: [
+      sure(/^(total )?capital expenditures?( ?\(.*\))?$/i),
+      sure(
+        /^(payments? (for|to acquire)|purchases? of|additions to|acquisitions? of|expenditures for|investments? in) (the )?(property|properties|premises)(,? (and |plant,? (and )?)?(plant|equipment))*$/i,
+      ),
+      sure(/^property, plant and equipment$/i, /(acquisitions?|purchases?|payments?)( of| for)?:?$/i),
+      maybe(/^capital expenditures/i),
+      maybe(
+        /^(cash )?(payments?|purchases?|additions?|acquisitions?|expenditures?|investments?|capital expenditures)\b.*(property|plant|equipment|fixed assets|productive assets|premises)/i,
+      ),
+      maybe(/capital (expenditures?|spending|investment)/i),
+      maybe(/^(property,? plant,? and equipment|property and equipment)/i),
+    ],
+    not:
+      /accru|liabilit|non-?\s?cash|unpaid|included in|proceeds|sales? of|disposal|not yet paid|accounts payable|payables|acquired|insurance|reimburse|depreciation|loss|gain/i,
+    paid: true,
+  },
+  buybacks: {
+    on: "cash",
+    unit: "money",
+    words: [
+      maybe(
+        /(repurchases?|purchases?|payments? to purchase|buybacks?|reacquired|acquisitions? of|acquired).*(common stock|ordinary shares|common shares|treasury|company stock|shares|stock)/i,
+      ),
+      maybe(/(common stock|treasury (stock|shares)|shares).*(repurchased|purchases?|purchased|acquired)/i),
+    ],
+    not:
+      /tax|withh|proceeds|issu|preferred|preference|excise|accru|plan\b|treasury bills|trust|noncontrolling|unsettled|corporation common|investment|business/i,
+    paid: true,
+  },
+  dividends: {
+    on: "cash",
+    unit: "money",
+    words: [maybe(/dividends?/i)],
+    not:
+      /received|non-?controlling|accru|declared|not yet|equity (method|\(income)|net of dividends|reinvest|income|from (affil|subsid)|^(?!.*common).*preferred|unpaid|payable/i,
+    paid: true,
+  },
+  stock_comp: {
+    on: "cash",
+    unit: "money",
+    words: [
+      maybe(/(stock|share|equity).{0,3}based (compensation|payments?|awards?)/i),
+      maybe(/(stock|share|equity) compensation/i),
+      maybe(/compensation.*(stock|share|equity)/i),
+    ],
+    not: /tax|excess|treasury|issued|included in|capitali[sz]ed as|withh|settle|dividend/i,
+  },
+  cash: {
+    on: "balance",
+    unit: "money",
+    words: [
+      sure(/^total cash( and (cash )?equivalents)?( ?\(.*\))?$/i),
+      sure(/^cash and (cash )?equivalents( ?\((?!.*restricted).*\))?$/i),
+      maybe(/^(total )?cash,? (and |cash )/i),
+      maybe(/^cash( ?\(.*\))?$/i),
+    ],
+    not: /restricted(?! invest)|segregated|collateral|short-term|securities|investments(?! of)/i,
+  },
+  short_term_investments: {
+    on: "balance",
+    unit: "money",
+    words: [
+      maybe(/^(short-term|current|temporary) (and other )?(investments?|marketable|financial)/i),
+      maybe(/^marketable (debt |equity )?securities/i),
+      maybe(/^short-term(, at fair value)?$/i, /^investments/i),
+    ],
+    not: /non-?current|long-term|restricted/i,
+  },
+  total_assets: {
+    on: "balance",
+    unit: "money",
+    words: [sure(/^total (consolidated )?assets$/i), maybe(/^total assets/i), maybe(/^assets$/i)],
+    not: /liabilities/i,
+  },
+};
+
+// The words without remarks such as "(including resale agreements of $3,400)".
+const plain = (label: string) =>
+  label.replace(/ ?\((includ|net of|note|unaudited|at |cost|amorti[sz]ed|see |notes )[^)]*\)/gi, "").trim();
+
+const DAY = 86_400_000;
+
+// The column of a period. A report dates a 52-week year to the end of the month now and then, so a few days may differ.
+export function columnFor(page: Page, period: Period): number {
+  let best = -1;
+  let distance = Infinity;
+  page.columns.forEach((column, at) => {
+    if (column.part) return;
+    const currency = column.currency ?? page.currency;
+    if (currency && currency !== period.currency) return;
+    const off = Math.abs(Date.parse(column.end) - Date.parse(period.end)) / DAY;
+    const longer = column.months === null || period.months === null
+      ? 0
+      : Math.abs(column.months - period.months);
+    if (off > 6 || longer > 1) return;
+    if (off + longer * 10 < distance) {
+      best = at;
+      distance = off + longer * 10;
+    }
+  });
+  return best;
+}
+
+export const unitOf = (page: Page, unit: Rule["unit"]) =>
+  unit === "money" ? page.unit : unit === "shares" ? page.shareUnit : 1;
+
+export function foundOn(page: Page, row: Row, at: number, unit: Rule["unit"], isSure: boolean): Found {
+  const scale = unitOf(page, unit);
+  return {
+    value: row.values[at]! * scale,
+    label: row.label,
+    tag: row.tag,
+    digit: row.steps[at]! * scale,
+    sure: isSure,
+    workedOut: false,
+  };
+}
+
+// The lines a wording fits, all with one amount. null: none, or more than one amount.
+function lineFor(rows: Row[], at: number, rule: Rule): { row: Row; sure: boolean } | null {
+  for (const words of rule.words) {
+    const fitting = rows.filter((row) =>
+      words.label.test(plain(row.label)) && !rule.not?.test(plain(row.label)) &&
+      (!words.under || words.under.test(row.under))
+    );
+    // A line that could not be read may be the right one.
+    if (fitting.some((row) => row.unread)) return null;
+    const printed = fitting.filter((row) => row.values[at] !== null);
+    if (printed.length === 0) continue;
+    const amounts = new Set(printed.map((row) => row.values[at]));
+    return amounts.size === 1 ? { row: printed[0]!, sure: !!words.sure } : null;
+  }
+  return null;
+}
+
+// What the report prints for the figure. More than one reading: the words leave open which of them is meant.
+export function findFigure(pages: Pages, figure: string, period: Period): Found[] {
+  if (figure === "net_income") return findProfit(pages, period);
+  if (figure === "equity") return findEquity(pages, period);
+  const found = findOne(pages, figure, period) ??
+    (figure === "gross_profit" ? withoutCosts(pages, period) : null);
+  if (found && figure === "income_tax") return [withSign(found, pages, period)];
+  return found ? [found] : [];
+}
+
+function withoutCosts(pages: Pages, period: Period): Found | null {
+  const sales = findOne(pages, "revenue", period);
+  const costs = findOne(pages, "cost_of_sales", period);
+  return sales && costs && sum([{ found: sales, sign: 1 }, { found: costs, sign: -1 }]);
+}
+
+// Some reports print the tax as something paid, below zero. What the page adds up to shows which one it is.
+function withSign(tax: Found, pages: Pages, period: Period): Found {
+  const before = findOne(pages, "pretax_income", period)?.value;
+  const after = findProfit(pages, period)[0]?.value;
+  if (before === undefined || after === undefined) return tax;
+  const isPaid = Math.abs(before + tax.value - after) < Math.abs(before - tax.value - after);
+  return isPaid ? { ...tax, value: -tax.value } : tax;
+}
+
+function findOne(pages: Pages, figure: string, period: Period): Found | null {
+  if (figure === "eps_diluted") return findPerShare(pages, period);
+  if (figure === "shares_outstanding") return findShares(pages);
+  if (figure === "debt_total") return findDebt(pages, period);
+  const rule = RULES[figure];
+  const page = rule && pages[rule.on];
+  if (!page || unitOf(page, rule.unit) === 0) return null;
+  const at = columnFor(page, rule.on === "balance" ? { ...period, months: null } : period);
+  if (at < 0) return null;
+  const line = lineFor(page.rows.filter((row) => !row.part), at, rule);
+  if (!line) return figure === "revenue" ? bankSales(page, at) : null;
+  const found = foundOn(page, line.row, at, rule.unit, line.sure);
+  return rule.paid ? { ...found, value: Math.abs(found.value) } : found;
+}
+
+function sum(parts: Array<{ found: Found; sign: 1 | -1 }>, isSure = false): Found {
+  return {
+    value: parts.reduce((total, part) => total + part.found.value * part.sign, 0),
+    label: parts.map((part, k) => `${part.sign < 0 ? "less " : k > 0 ? "plus " : ""}${part.found.label}`)
+      .join(", "),
+    tag: parts.map((part) => part.found.tag).join(" + "),
+    digit: parts.reduce((total, part) => total + part.found.digit, 0),
+    sure: isSure,
+    workedOut: true,
+  };
+}
+
+// A bank that prints no total: what it keeps of its interest, and its other income.
+function bankSales(page: Page, at: number): Found | null {
+  const rows = page.rows.filter((row) => !row.part && !row.unread && row.values[at] !== null);
+  const interest = rows.find((row) => /^(total )?net interest income( ?\(.*\))?$/i.test(row.label));
+  const other = rows.find((row) =>
+    /^total (other |non-?\s?interest )(operating )?(income|revenues?)/i.test(row.label)
+  );
+  if (!interest || !other) return null;
+  return sum([interest, other].map((row) => ({ found: foundOn(page, row, at, "money", false), sign: 1 })));
+}
+
+const PROFIT = "(net )?(\\(?(income|earnings|profit|loss|losses)\\)?[ /,]*(and )?)+";
+const NOT_ALL =
+  /continuing|discontinued|per (common |ordinary )?(share|unit|ads)|before|basic|dilut|comprehensive|participating|unvested|percent|%|equity method|undistributed|limited partners/i;
+const ONLY_COMMON = /common|ordinary|class a/i;
+
+// The company's own part of the profit. Where others own a part of a subsidiary, a report prints the total, their part
+// and the company's; we show the company's.
+export function findProfit(pages: Pages, period: Period): Found[] {
+  const page = pages.income;
+  const at = page ? columnFor(page, period) : -1;
+  if (!page || at < 0 || page.unit === 0) return [];
+  const rows = page.rows.filter((row) => !row.part && !NOT_ALL.test(row.label));
+  const isTotal = (row: Row) =>
+    new RegExp(
+      `^((consolidated|total) )*${PROFIT}( ?for the (year|period|quarter)| after tax(es)?| including.*interests?)*$`,
+      "i",
+    )
+      .test(row.label.trim()) && /net|profit|earnings/i.test(row.label);
+  const isOwn = (row: Row) =>
+    !OTHERS.test(row.label) && !/preferred|preference/i.test(row.label) && !isTotal(row) &&
+    (/(income|earnings|profit|loss|\)).{0,4} ?(attributable|attributed|applicable|available|allocable) (to|for) /i
+      .test(row.label) ||
+      (/(attributable|attributed|applicable) to:?$/i.test(row.under) && !/per share/i.test(row.under) &&
+        !/comprehensive/i.test(row.under)));
+  if (rows.some((row) => row.unread && (isTotal(row) || isOwn(row)))) return [];
+  const printed = rows.filter((row) => !row.unread && row.values[at] !== null);
+  const one = (lines: Row[], isSure: boolean) =>
+    new Set(lines.map((row) => row.values[at])).size === 1
+      ? [foundOn(page, lines[0]!, at, "money", isSure)]
+      : [];
+
+  const own = printed.filter(isOwn);
+  const whole = own.filter((row) => !ONLY_COMMON.test(row.label));
+  if (whole.length > 0) return one(whole, true);
+  // The profit is often printed again further down, on top of the comprehensive income.
+  const isBelow = (row: Row) =>
+    /comprehensive|per (common |ordinary )?(share|unit|ads)/i.test(`${row.label} ${row.under}`);
+  const first = printed.findIndex(isTotal);
+  const end = printed.findIndex((row, k) => first >= 0 && k > first && isBelow(row));
+  const totals = printed.filter((row, k) => isTotal(row) && (end < 0 || k < end));
+  const others = printed.findIndex((row) => OTHERS.test(row.label) || OTHERS.test(row.under));
+  if (others >= 0 && totals.length > 0) {
+    const after = totals.filter((row) => printed.indexOf(row) > others);
+    if (after.length > 0) return one(after, true);
+    const theirs = foundOn(page, printed[others]!, at, "money", false);
+    const total = foundOn(page, totals[totals.length - 1]!, at, "money", false);
+    // "Less: ..." can be printed as a negative number, and a loss of theirs too.
+    const less = /less|deduct/i.test(theirs.label) ? { ...theirs, value: Math.abs(theirs.value) } : theirs;
+    // Without a line for the company's part before preferred dividends, the one after them can stand for it.
+    return [sum([{ found: total, sign: 1 }, { found: less, sign: -1 }]), ...one(own, false)];
+  }
+  if (totals.length > 0) return one(totals, true);
+  // Only "Wells Fargo net income", or what is left for the common shares after preferred dividends.
+  const named = printed.filter((row) => /^\S.{0,40} net (income|earnings)( ?\(loss\))?$/i.test(row.label));
+  if (named.length > 0) return one(named, false);
+  return one(own, false);
+}
+
+const NOT_EARNED =
+  /weighted|average|number of|shares\)|shares outstanding|dividend|continuing|discontinued|book value|effect|pro forma|adjusted|undistributed/i;
+
+function findPerShare(pages: Pages, period: Period): Found | null {
+  const page = pages.income;
+  const at = page ? columnFor(page, period) : -1;
+  if (!page || at < 0) return null;
+  const rows = page.rows.filter((row) => !row.part && !NOT_EARNED.test(`${row.label} ${row.under}`));
+  // The number of shares can stand under the same words: it is far from any profit per share.
+  const fits = (row: Row) => row.values[at] !== null && (row.steps[at]! < 1 || row.values[at] === 0);
+  const diluted = rows.filter((row) =>
+    (/dilut/i.test(row.label) &&
+      (PER_SHARE.test(row.label) || PER_SHARE.test(row.under) || /^.{0,3}diluted/i.test(row.label))) ||
+    (/dilut/i.test(row.under) && /per |^total|net/i.test(row.label))
+  );
+  if (diluted.some((row) => row.unread)) return null;
+  const printed = diluted.filter(fits);
+  const isSame = (lines: Row[]) => new Set(lines.map((row) => row.values[at])).size === 1;
+  if (printed.length > 0) return isSame(printed) ? foundOn(page, printed[0]!, at, "per_share", true) : null;
+  // No line of its own: there is nothing that dilutes, and one amount stands for both.
+  const any = rows.filter((row) =>
+    /(per (common |ordinary )?share|^basic)/i.test(row.label) && !row.unread && fits(row)
+  );
+  return any.length > 0 && isSame(any) ? foundOn(page, any[0]!, at, "per_share", false) : null;
+}
+
+function findEquity(pages: Pages, period: Period): Found[] {
+  const page = pages.balance;
+  const at = page ? columnFor(page, { ...period, months: null }) : -1;
+  if (!page || at < 0 || page.unit === 0) return [];
+  const rows = page.rows.filter((row) => !row.part && !row.unread && row.values[at] !== null);
+  const isTotal = (row: Row) =>
+    !/liabilities|before|non-?controlling interests? and|attributable to non|temporary|redeemable/i.test(
+      row.label,
+    ) &&
+    /(total .*\b(equity|deficit|deficiency|investment)\b|share of equity|^equity attributable|^(stock|share)holders.{0,3} (equity|deficit)|^(equity|deficit)$)/i
+      .test(row.label) &&
+    !OTHERS.test(row.label);
+  const totals = rows.filter(isTotal);
+  if (totals.length === 0) return [];
+  const others = rows.findIndex((row) =>
+    /non-?\s?controlling|minority/i.test(row.label) && !/redeemable(?<!nonredeemable)|total/i.test(row.label)
+  );
+  if (others < 0) {
+    const amounts = new Set(totals.map((row) => row.values[at]));
+    return amounts.size === 1 ? [foundOn(page, totals[0]!, at, "money", true)] : [];
+  }
+  const before = totals.filter((row) => rows.indexOf(row) < others);
+  if (before.length > 0) {
+    return [foundOn(page, before[before.length - 1]!, at, "money", !/common/i.test(before[0]!.label))];
+  }
+  const total = foundOn(page, totals[totals.length - 1]!, at, "money", false);
+  // The part of others stands above the total: "stockholders' equity" can mean the company's own or all of it.
+  return [
+    sum([{ found: total, sign: 1 }, { found: foundOn(page, rows[others]!, at, "money", false), sign: -1 }]),
+    ...(OTHERS.test(total.label) || /^total equity/i.test(total.label) ? [] : [total]),
+  ];
+}
+
+// The count on the cover. It is dated some weeks after the period, so any column will do.
+function findShares(pages: Pages): Found | null {
+  const page = pages.cover;
+  if (!page) return null;
+  const rows = page.rows.filter((row) => /shares,? (issued and )?outstanding/i.test(row.label));
+  if (rows.length === 0 || rows.some((row) => row.unread)) return null;
+  const whole = rows.filter((row) => !row.part);
+  const counts = (whole.length > 0 ? whole : rows).flatMap((row) =>
+    row.values.flatMap((value, at) => value === null ? [] : [foundOn(page, row, at, "shares", false)])
+  );
+  if (counts.length === 0 || (whole.length > 0 && counts.length > 1)) return null;
+  return counts.length === 1 ? counts[0]! : sum(counts.map((found) => ({ found, sign: 1 })));
+}
+
+const DEBT =
+  /\b(debt|borrowings?|commercial paper|loans payable|loans and notes payable|notes and loans payable|notes payable|(senior|subordinated) notes|convertible (senior )?notes|term loans?|bonds|mortgages|indebtedness)\b/i;
+const NOT_DEBT =
+  /accounts|receivable|securities|deferred|total (current |long-term )?liabilities|issuance|allowance|held|parenthetical|reserve|cash/i;
+
+// All debt lines of the balance sheet together. A printed total of them is used by itself. Never sure: a balance sheet
+// can keep a part of the debt in "other liabilities".
+function findDebt(pages: Pages, period: Period): Found | null {
+  const page = pages.balance;
+  const at = page ? columnFor(page, { ...period, months: null }) : -1;
+  if (!page || at < 0 || page.unit === 0) return null;
+  const below = page.rows.findIndex((row) => /^total assets/i.test(row.label));
+  const lines = page.rows.slice(below + 1).filter((row) =>
+    !row.part && (row.unread || row.values[at] !== null) && DEBT.test(row.label) && !NOT_DEBT.test(row.label)
+  );
+  if (lines.length === 0 || lines.some((row) => row.unread)) return null;
+  const totals = lines.filter((row) => /^total/i.test(row.label));
+  const used = (totals.length > 0 ? totals : lines).map((row) => foundOn(page, row, at, "money", false));
+  const isAllDebt = !used.some((found) => /lease|obligation/i.test(found.label));
+  const found = used.length === 1
+    ? used[0]!
+    : { ...sum(used.map((one) => ({ found: one, sign: 1 }))), workedOut: false };
+  return { ...found, atLeast: isAllDebt };
+}
