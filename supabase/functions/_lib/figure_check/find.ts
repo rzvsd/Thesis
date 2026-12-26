@@ -65,7 +65,7 @@ export const RULES: Record<string, Rule> = {
     words: [
       sure(new RegExp(`^total (consolidated )?(net )?(operating )?${SALES}(, net| ?\\(.*\\))?$`, "i")),
       sure(/^total (net )?revenues?,? (\()?net of interest expense\)?/i),
-      sure(/^total (net )?(sales and (operating |other )?revenues?|revenues? and (net )?sales)$/i),
+      sure(/^total (net )?(sales and (other )?(operating |other )?revenues?|revenues? and (net )?sales)$/i),
       sure(/^total( net)?$/i, new RegExp(`^(net |operating )*${SALES}\\b`, "i")),
       // "Net sales" is only a part where "Total net sales and service charges" stands below it.
       maybe(
@@ -75,9 +75,17 @@ export const RULES: Record<string, Rule> = {
         ),
       ),
       sure(new RegExp(`^(consolidated )?(net )?(operating )?${SALES}(, net| ?\\(.*\\))?$`, "i")),
-      sure(/^(net )?(sales and (operating |other )?revenues?|revenues? and (net )?sales)$/i),
+      sure(/^(net )?(sales and (other )?(operating |other )?revenues?|revenues? and (net )?sales)$/i),
+      sure(/^(total |consolidated |group |net )*sales revenues?$/i),
       maybe(new RegExp(`^(total )?(net )?(operating )?${SALES}\\b(?!.* and other)`, "i")),
       maybe(/^(total )?revenues? and other income/i),
+      maybe(/^products? (revenues?|sales)(, net)?$/i),
+      // HSBC's sales, before what it expects to lose on loans.
+      {
+        label:
+          /^(net |total )?operating income before (changes? in )?(expected )?credit (losses|impairment)/i,
+        not: /per share|%/i,
+      },
     ],
     not:
       /cost|marketing|other revenue|before|expenses?(?! ?(, )?net\b|\)|$)|excess|%|percent|from (affil|related)/i,
@@ -153,18 +161,29 @@ export const RULES: Record<string, Rule> = {
     on: "cash",
     unit: "money",
     words: [
+      // "Cash flow from operating activities" can stand above it, before interest and tax (Unilever, BAT, Rio Tinto).
+      sure(
+        /^(total )?net (cash|cash flows?)( flows?)? ?\(?(provided|used|generated|from|inflows?|outflows?|for|\(used|\(outflow).*operating activities$/i,
+      ),
       sure(
         /^(total )?(net )?(cash|cash flows?)( ?and cash equivalents)?( flows?)? ?\(?(provided|used|generated|from|inflows?|outflows?|flows?|for|\(used|\(outflow).*(operating activities|operations)( ?[-–—,]? ?total)?$/i,
       ),
       sure(/^total (cash )?(from |provided by |used in |\(used in\) )*operating activities$/i),
       sure(/^(net )?operating cash flows?$|^net cash flows?,? operating activities$/i),
       sure(/^cash flows? from operating activities$/i),
-      sure(/^cash provided by \(used in\) operating activity, including discontinued operation(, total)?$/i),
+      // AMD's and Starbucks' total.
+      {
+        label:
+          /^(net )?cash provided by \(used in\) operating activity, including discontinued operations?(, total)?$/i,
+        sure: true,
+        not: /adjust/i,
+      },
+      sure(/^change in cash from operating activities$/i),
       maybe(/^(net )?(cash|cash flows?).*(operating activities|operations)/i),
       maybe(/^net cash .*(operating|operations)/i),
       // The only line there is, where the part that was sold is counted apart.
       {
-        label: /^net cash .*operating activities.*continuing operations$/i,
+        label: /^(net )?cash .*(operating activities|by operations).*continuing operations$/i,
         not: /adjust|discontinued|reconcil|changes|before|excluding/i,
       },
     ],
@@ -373,10 +392,12 @@ function sum(parts: Array<{ found: Found; sign: 1 | -1 }>, isSure = false): Foun
 // A bank that prints no total: what it keeps of its interest, and its other income.
 function bankSales(page: Page, at: number): Found | null {
   const rows = page.rows.filter((row) => !row.part && !row.unread && row.values[at] !== null);
+  // Mitsubishi UFJ calls them only "Total", and counts its interest before what it pays on.
+  const under = (words: RegExp) => rows.find((row) => /^total$/i.test(row.label) && words.test(row.under));
   const interest = rows.find((row) => /^(total )?net interest income( ?\(.*\))?$/i.test(row.label));
-  const other = rows.find((row) =>
-    /^total (other |non-?\s?interest )(operating )?(income|revenues?)/i.test(row.label)
-  );
+  const other =
+    rows.find((row) => /^total (other |non-?\s?interest )(operating )?(income|revenues?)/i.test(row.label)) ??
+      under(/^non-?\s?interest income/i);
   if (!interest || !other) return null;
   return sum([interest, other].map((row) => ({ found: foundOn(page, row, at, "money", false), sign: 1 })));
 }
@@ -395,19 +416,27 @@ export function findProfit(pages: Pages, period: Period): Found[] {
   // "Net loss and comprehensive loss" is one line where there is nothing else to add.
   const alone = (label: string) =>
     label.replace(/ and (total )?comprehensive (income|loss|earnings)( ?\(loss\))?$/i, "");
-  const rows = page.rows.map((row) => ({ ...row, label: alone(row.label) }))
-    .filter((row) => !row.part && !NOT_ALL.test(row.label));
+  const all = page.rows.map((row) => ({ ...row, label: alone(row.label) })).filter((row) => !row.part);
+  const isPerShare = (row: Row) => /per (common |ordinary )?(share|unit|ads)/i.test(row.under);
+  const rows = all.filter((row) => !NOT_ALL.test(row.label) && !isPerShare(row));
+  // Under "Amounts attributable to Howmet's common shareholders" the same words mean their part.
   const isTotal = (row: Row) =>
+    !/attributable to .*(share|stock|equity |unit)holders/i.test(row.under) &&
     new RegExp(
       `^((consolidated|total) )*${PROFIT}( ?for the (year|period|quarter)| after tax(es)?| including.*interests?)*$`,
       "i",
     )
-      .test(row.label.trim()) && /net|profit|earnings/i.test(row.label);
+      .test(row.label.trim()) &&
+    /net|profit|earnings/i.test(row.label);
   const isOwn = (row: Row) =>
     !OTHERS.test(row.label) && !/preferred|preference/i.test(row.label) && !isTotal(row) &&
     (/(income|earnings|profit|loss|\)).{0,4} ?(attributable|attributed|applicable|available|allocable) (to|for) /i
       .test(row.label) ||
-      /^(of which )?attributable to (the )?(owners|shareholders|equity holders|parent)/i.test(row.label) ||
+      /^(of which )?attributable to (the )?(\S+ ){0,6}(owners|(share|stock|equity )holders|parent)/i.test(
+        row.label,
+      ) ||
+      // "Net income - Linde plc".
+      /^net (income|earnings|profit)( ?\(loss\))? ?[-–—] ?[a-z]/i.test(row.label) ||
       (/(attributable|attributed|applicable) to:?$/i.test(row.under) && !/per share/i.test(row.under) &&
         !/comprehensive/i.test(row.under)));
   if (rows.some((row) => row.unread && (isTotal(row) || isOwn(row)))) return [];
@@ -422,52 +451,76 @@ export function findProfit(pages: Pages, period: Period): Found[] {
   const common = own.filter((row) => ONLY_COMMON.test(row.label));
   // What is left for the common shares is never more than the company's part: then those are the words for another owner.
   const isOthers = common.some((row) => whole.some((all) => row.values[at]! > all.values[at]!));
-  if (whole.length > 0 && !isOthers && one(whole, true).length === 0) {
-    // Printed for what goes on and then for all of it: the last total is all of it (SAP, 2023).
-    const last = printed.map(isTotal).lastIndexOf(true);
-    return one(whole.filter((row) => last >= 0 && printed.indexOf(row) > last), false);
-  }
-  if (whole.length > 0) return isOthers ? one(common, false) : one(whole, true);
   // The profit is often printed again further down, on top of the comprehensive income.
   const isBelow = (row: Row) =>
     /comprehensive|per (common |ordinary )?(share|unit|ads)/i.test(`${row.label} ${row.under}`);
-  const first = printed.findIndex(isTotal);
-  const end = printed.findIndex((row, k) => first >= 0 && k > first && isBelow(row));
-  const totals = printed.filter((row, k) => isTotal(row) && (end < 0 || k < end));
+  const first = all.findIndex((row) => printed.includes(row) && isTotal(row));
+  const end = all.findIndex((row, k) => first >= 0 && k > first && isBelow(row));
+  const totals = printed.filter((row) => isTotal(row) && (end < 0 || all.indexOf(row) < end));
   const others = printed.findIndex((row) => OTHERS.test(row.label) || OTHERS.test(row.under));
+  // "Less: ..." can be printed as a negative number, and a loss of theirs too.
+  const lessOthers = (total: Row): Found => {
+    const theirs = foundOn(page, printed[others]!, at, "money", false);
+    const less = /less|deduct/i.test(theirs.label) ? { ...theirs, value: Math.abs(theirs.value) } : theirs;
+    return sum([{ found: foundOn(page, total, at, "money", false), sign: 1 }, { found: less, sign: -1 }]);
+  };
+  // Banks print the part of the shareholders and of those who hold their other capital apart (HSBC, Sumitomo Mitsui).
+  const both = others >= 0 && totals.length > 0 ? [lessOthers(totals[0]!)] : [];
+  if (whole.length > 0 && !isOthers && one(whole, true).length === 0) {
+    // Printed for what goes on and then for all of it: the last total is all of it (SAP, 2023).
+    const last = printed.map(isTotal).lastIndexOf(true);
+    const rest = one(whole.filter((row) => last >= 0 && printed.indexOf(row) > last), false);
+    return rest.length > 0 ? rest : both;
+  }
+  if (whole.length > 0) {
+    if (!isOthers) return one(whole, true);
+    // Alibaba's shareholders have more than its own part. Where the two add up to all of it, the first is somebody else.
+    const parts = (one(common, false)[0]?.value ?? 0) + (one(whole, false)[0]?.value ?? 0);
+    const isSplit = totals.some((row) => Math.abs(row.values[at]! * page.unit - parts) <= page.unit);
+    return [...one(common, false), ...(isSplit ? [] : one(whole, false)), ...both];
+  }
   if (others >= 0 && totals.length > 0) {
     const after = totals.filter((row) => printed.indexOf(row) > others);
     if (after.length > 0) return one(after, true);
-    const theirs = foundOn(page, printed[others]!, at, "money", false);
-    const total = foundOn(page, totals[totals.length - 1]!, at, "money", false);
-    // "Less: ..." can be printed as a negative number, and a loss of theirs too.
-    const less = /less|deduct/i.test(theirs.label) ? { ...theirs, value: Math.abs(theirs.value) } : theirs;
     // Without a line for the company's part before preferred dividends, the one after them can stand for it.
-    return [sum([{ found: total, sign: 1 }, { found: less, sign: -1 }]), ...one(own, false)];
+    return [lessOthers(totals.at(-1)!), ...one(own, false)];
   }
   if (totals.length > 0) return one(totals, true);
   // Only "Wells Fargo net income", or what is left for the common shares after preferred dividends.
   const named = printed.filter((row) => /^\S.{0,40} net (income|earnings)( ?\(loss\))?$/i.test(row.label));
   if (named.length > 0) return one(named, false);
-  return one(own, false);
+  if (own.length > 0) return one(own, false);
+  // The words of the line are wrong or missing on the SEC's page: "income (loss)" (Vertex), and Western Digital's total,
+  // with the words of what goes on, below what it sold off.
+  const sold = all.findIndex((row) => /^(net )?(income|loss|profit).*from discontinued/i.test(row.label));
+  const last = all.filter((row, k) =>
+    row.values[at] !== null && !row.unread && !isPerShare(row) &&
+    (/^(income|profit|loss)( ?\(loss\))?$/i.test(row.label) ||
+      (sold >= 0 && k > sold && /^net income( ?\(loss\))? from continuing operations$/i.test(row.label)))
+  );
+  return one(last, false);
 }
 
 const NOT_EARNED =
-  /weighted|average|number of|shares\)|shares outstanding|dividend|continuing|discontinued|book value|effect|pro forma|adjusted|undistributed/i;
+  /allocated|participating|weighted|average|number of|shares\)|shares outstanding|dividend|continuing|discontinued|book value|effect|pro forma|adjusted|undistributed/i;
 
 function findPerShare(pages: Pages, period: Period): Found | null {
   const page = pages.income;
   const at = page ? columnFor(page, period) : -1;
   if (!page || at < 0) return null;
-  // "Earnings per common shares outstanding" is no number of shares.
+  // "Earnings per common shares outstanding" and "per average common share" are no number of shares.
   const words = (row: Row) =>
     `${row.label} ${row.under}`.replace(
-      /(earnings|income|loss\)?|profit) per (common )?shares? outstanding/gi,
+      /(earnings|income|loss\)?|profit) per (weighted |average )*(common |ordinary )?shares?( outstanding)?/gi,
       "",
     );
   const rows = page.rows.filter((row) => !row.part && !NOT_EARNED.test(words(row)));
-  // The number of shares can stand under the same words: it is far from any profit per share.
-  const fits = (row: Row) => row.values[at] !== null && (row.steps[at]! < 1 || row.values[at] === 0);
+  // The number of shares can stand under the same words: it is far from any profit per share. "22" is one where another
+  // year has cents.
+  const fits = (row: Row) =>
+    row.values[at] !== null &&
+    (row.values[at] === 0 || row.steps[at]! < 1 ||
+      row.steps.some((step, k) => row.values[k] !== null && step < 1));
   const diluted = rows.filter((row) =>
     (/dilut/i.test(row.label) &&
       (PER_SHARE.test(row.label) || PER_SHARE.test(row.under) || /^.{0,3}diluted/i.test(row.label))) ||
@@ -478,7 +531,12 @@ function findPerShare(pages: Pages, period: Period): Found | null {
   const isSame = (lines: Row[]) => new Set(lines.map((row) => row.values[at])).size === 1;
   const earned = (row: Row, isSure: boolean) =>
     belowZero(foundOn(page, row, at, "per_share", isSure), LOSS, NOT_LOSS, `${row.label} ${row.under}`);
-  if (printed.length > 0) return isSame(printed) ? earned(printed[0]!, true) : null;
+  if (printed.length > 0) {
+    // Sanofi prints it without a business it is selling, then that business and then the whole. Two amounts under the
+    // same words are two kinds of shares.
+    const isTold = new Set(printed.map((row) => `${row.label} ${row.under}`)).size === printed.length;
+    return isSame(printed) || isTold ? earned(printed.at(-1)!, isSame(printed)) : null;
+  }
   // No line of its own: there is nothing that dilutes, and one amount stands for both.
   const any = rows.filter((row) =>
     /(per (common |ordinary )?share|^basic)/i.test(row.label) && !row.unread && fits(row)

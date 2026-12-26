@@ -123,3 +123,13 @@ Deno.test("page: the first statement of each kind, notes and subsidiaries left a
   );
   assertEquals([note!.isStatement, statementsIn([note!])], [false, []]);
 });
+
+Deno.test("page: the footnotes below the lines are not lines", () => {
+  const lines = "Profit of the period attributable to:\nEquity holders of AB InBev | 6,837";
+  const html = pageHtml("Income Statement - USD ($) $ in Millions", "2025-12-31/12", lines).replace(
+    "</table>",
+    '<tr><td colspan="6"></td></tr><tr><td class="fn">[1]</td><td colspan="5">Restated.</td></tr></table>',
+  );
+  const read = parsePage(html)!;
+  assertEquals([read.rows.length, read.skipped], [2, 0]);
+});

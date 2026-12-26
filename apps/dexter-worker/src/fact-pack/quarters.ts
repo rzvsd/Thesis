@@ -425,8 +425,20 @@ function recounts(
 }
 
 /** A per-share value or share count of the quarter's own report, or of a correction to it. */
-function ownFact(reader: QuarterReader, field: FieldName, unit: string, quarter: FiscalQuarter): XbrlFact | undefined {
-  for (const concept of specOf(field).concepts) {
+function ownFact(
+  reader: QuarterReader,
+  field: FieldName,
+  unit: string,
+  quarter: FiscalQuarter,
+  accession = quarter.accession
+): XbrlFact | undefined {
+  const { concepts, fits } = specOf(field);
+  // The size of a share count is judged beside the row's own figures.
+  const isIt = (fact: XbrlFact, concept: string) =>
+    field === "shares_diluted" ||
+    !fits ||
+    fits(fact.val, concept.slice(concept.indexOf(":") + 1), reader.index.beside(fact, reader.currency));
+  for (const concept of concepts) {
     const found = reader
       .facts(concept, unit)
       .filter(
@@ -434,7 +446,11 @@ function ownFact(reader: QuarterReader, field: FieldName, unit: string, quarter:
           fact.end === quarter.period_end &&
           isQuarterFact(fact) &&
           Math.abs(days(fact.start!, quarter.period_start)) <= 3 &&
-          (fact.accn === quarter.accession || (fact.form.endsWith("/A") && days(quarter.filed, fact.filed) < 300))
+          (fact.accn === accession ||
+            (accession === quarter.accession &&
+              fact.form.endsWith("/A") &&
+              days(quarter.filed, fact.filed) < 300)) &&
+          isIt(fact, concept)
       )
       .pop();
     if (found) return found;
@@ -529,7 +545,8 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     });
     const given = gross(quarter);
     const profits = [...given, ...less.filter((view) => !given.some((one) => one.accn === view.accn))];
-    const flows = oneCount([sales, net(quarter), operating(quarter), profits]);
+    const profitViews = net(quarter);
+    const flows = oneCount([sales, profitViews, operating(quarter), profits]);
     const row: AnnualFacts = { fiscal_year: quarter.fiscal_year, period_end: end };
     const [, , , profit] = flows.values;
     [row.revenue, row.net_income, row.operating_income] = flows.values;
@@ -555,7 +572,12 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     row.debt_total = year ? year.debt_total : debtAt(index, end, currency);
 
     const filed: SplitRow["filed"] = {};
-    const eps = ownFact(reader, "eps_diluted", `${currency}/shares`, quarter);
+    // A later report that counts the profit anew also gives the profit per share that goes with it.
+    const first = profitViews.find((view) => view.accn === quarter.accession)?.value;
+    const isAnew = first !== undefined && row.net_income !== undefined && !near(row.net_income, first);
+    const eps =
+      (isAnew ? ownFact(reader, "eps_diluted", `${currency}/shares`, quarter, flows.report!.accn) : undefined) ??
+      ownFact(reader, "eps_diluted", `${currency}/shares`, quarter);
     if (eps) {
       row.eps_diluted = eps.val;
       filed.eps_diluted = eps.filed;

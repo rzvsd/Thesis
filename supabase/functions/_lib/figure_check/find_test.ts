@@ -38,6 +38,27 @@ Deno.test("find: sales are the total, not the first line with the word", () => {
   assertEquals(found(services, "revenue"), [1_000]);
   const oil = income("2025-12-31/12", "Sales | 900\nOther income | 9\nTotal sales and other income | 909");
   assertEquals(found(oil, "revenue"), [900]);
+  const conoco = income(
+    "2025-12-31/12",
+    "Sales and other operating revenues | 58,944\nOther income | 2,604\nTotal revenues and other income | 61,548",
+  );
+  assertEquals([found(conoco, "revenue"), isSure(conoco, "revenue")], [[58_944], true]);
+  assertEquals(found(income("2025-12-31/12", "Consolidated sales revenue | 57,638"), "revenue"), [57_638]);
+  const vertex = (lines: string) => found(income("2025-12-31/12", lines), "revenue");
+  assertEquals(vertex("Product revenues, net | 12,001\nCost of sales | 1,651"), [12_001]);
+  assertEquals(vertex("Product revenues, net | 90\nOther revenues | 10\nTotal revenues | 100"), [100]);
+  // Lowe's prints everything again in parts of a hundred.
+  const lowes = income(
+    "2025-12-31/12",
+    `Current Earnings:
+     Net sales | 86,286
+     Net earnings | 6,654
+     Current Earnings (Percentages):
+     Net sales | 100.00
+     Expenses:
+     Net earnings | 7.71`,
+  );
+  assertEquals([found(lowes, "revenue"), found(lowes, "net_income")], [[86_286], [6_654]]);
   const products = income("2025-12-31/12", "Net sales | 416,161\n> Products\nNet sales | 307,003");
   assertEquals(found(products, "revenue"), [416_161]);
 });
@@ -104,6 +125,70 @@ Deno.test("find: profit is the company's own part", () => {
     "Net loss and comprehensive loss | (1,167)\nNet loss attributable to common stockholders, basic | (1,196)",
   );
   assertEquals(found(both, "net_income"), [-1_167]);
+  const linde = income(
+    "2025-12-31/12",
+    `Net Income (Including Noncontrolling Interests) | 7,058
+     Add: Noncontrolling interests | 160
+     Net Income – Linde plc | 6,898`,
+  );
+  assertEquals([found(linde, "net_income"), isSure(linde, "net_income")], [[6_898], true]);
+  const howmet = income(
+    "2025-12-31/12",
+    `Net income | 1,508
+     Amounts Attributable to Howmet Aerospace Inc. Common Shareholders (J):
+     Net income | 1,506`,
+  );
+  assertEquals(found(howmet, "net_income"), [1_508]);
+  const bhp = income(
+    "2025-12-31/12",
+    "Profit after taxation | 11,143\nAttributable to non-controlling interests | 2,124\n" +
+      "Attributable to BHP shareholders | 9,019",
+  );
+  assertEquals(found(bhp, "net_income"), [9_019]);
+  // A trust, after which the profit is printed again below the profit per share: that is not what is left.
+  const welltower = income(
+    "2025-12-31/12",
+    `Net income (loss) | 1,000
+     Less: Net income (loss) attributable to noncontrolling interests | 60
+     Net income (loss) attributable to common stockholders | 940
+     Net income (loss) attributable to common stockholders (in dollars per share) | 1.40
+     Net income (loss) | 1,000
+     Total comprehensive income (loss) | 1,010`,
+  );
+  assertEquals(found(welltower, "net_income"), [940, 940]);
+  // Per-share lines with the words of the profit.
+  const rtx = income(
+    "2025-12-31/12",
+    `Net income from continuing operations attributable to common shareowners | 5,216
+     Net Income - Retained Earnings | 5,197
+     Earnings (loss) per share attributable to common shareowners - diluted:
+     Net income attributable to common shareowners | 3.50`,
+  );
+  assertEquals(found(rtx, "net_income"), [5_197]);
+  const hsbc = income(
+    "2025-12-31/12",
+    `Profit for the year | 23,131
+     Attributable to:
+     – ordinary shareholders of the parent company | 21,102
+     – other equity holders | 1,183
+     – non-controlling interests | 846
+     – profit for the year | 23,131`,
+  );
+  assertEquals([found(hsbc, "net_income").includes(22_285), isSure(hsbc, "net_income")], [true, false]);
+  // The words on the SEC's page are not the ones the company printed.
+  const western = income(
+    "2025-12-31/12",
+    `Net income (loss) from continuing operations | 1,643
+     Net income (loss) from discontinued operations, net of taxes | 246
+     Net income (loss) from continuing operations | 1,889`,
+  );
+  assertEquals([found(western, "net_income"), isSure(western, "net_income")], [[1_889], false]);
+  assertEquals(
+    found(income("2025-12-31/12", "Provision for income taxes | 690\nincome (loss) | 3,953"), "net_income"),
+    [
+      3_953,
+    ],
+  );
   // The words say it is a loss, so there are no brackets.
   const loss = income(
     "2025-12-31/12",
@@ -139,10 +224,27 @@ Deno.test("find: profit per share, under its many headings", () => {
       "Earnings Per Common Shares Outstanding:\nDiluted (in USD per share) | 1.62",
       [1.62],
     ],
+    // Constellation's average, and a whole number beside a year with cents (HCA).
+    ["Earnings per average common share:\nDiluted (in dollars per share) | 7.40", [7.4]],
+    ["Diluted earnings per share | 22\nDiluted earnings per share | 22", []],
+    [
+      "Less: Earning allocated to participating securities, diluted | 0\n" +
+      "Earnings per share applicable to common shareholders:\nDiluted (usd per share) | 7.40",
+      [7.4],
+    ],
+    // Sanofi, without and with the business it sold.
+    [
+      "Diluted earnings per share (in euros per share) | 4.03\n" +
+      "Diluted earnings (loss) per share from discontinued operations | 2.34\n" +
+      "Diluted earnings (loss) per share | 6.37",
+      [6.37],
+    ],
     // Two amounts under the same words: nothing is said.
     ["Diluted (in dollars per share) | 1.00\nDiluted (in dollars per share) | 2.00", []],
   ];
   for (const [lines, eps] of cases) assertEquals(found(income("2025-12-31/12", lines), "eps_diluted"), eps);
+  const hca = income("2024-12-31/12 2025-12-31/12", "Diluted earnings per share | 22 | 28.33");
+  assertEquals(found(hca, "eps_diluted", { ...YEAR, end: "2024-12-31" }), [22]);
 });
 
 Deno.test("find: cash from operations holds the parts that were sold, and equipment is what was paid", () => {
@@ -163,6 +265,34 @@ Deno.test("find: cash from operations holds the parts that were sold, and equipm
     "Adjustments to reconcile net income to net cash from operating activities | 5",
   );
   assertEquals(found(ge, "operating_cash_flow"), []);
+  // The lines of others that go into it, and what is left after interest and tax.
+  const unilever = cash(
+    "2025-12-31/12",
+    "Cash flow from operating activities | 11,561\nIncome tax paid | (2,135)\n" +
+      "Net cash flow from operating activities | 9,426",
+  );
+  assertEquals([found(unilever, "operating_cash_flow"), isSure(unilever, "operating_cash_flow")], [
+    [9_426],
+    true,
+  ]);
+  const amd = cash(
+    "2025-12-31/12",
+    `Cash Provided by (Used in) Operating Activity, Continuing Operation | 6,493
+     Cash Provided by (Used in) Operating Activity, Discontinued Operation | 1,216
+     Cash Provided by (Used in) Operating Activity, Including Discontinued Operation, Total | 7,709`,
+  );
+  assertEquals([found(amd, "operating_cash_flow"), isSure(amd, "operating_cash_flow")], [[7_709], true]);
+  assertEquals(
+    found(cash("2025-12-31/12", "Change in cash from operating activities | 11,185"), "operating_cash_flow"),
+    [11_185],
+  );
+  assertEquals(
+    found(
+      cash("2025-12-31/12", "Cash provided by operations - continuing operations | 13,971"),
+      "operating_cash_flow",
+    ),
+    [13_971],
+  );
   // The part that was sold stands under a heading of its own (AT&T).
   const att = cash(
     "2025-12-31/12",

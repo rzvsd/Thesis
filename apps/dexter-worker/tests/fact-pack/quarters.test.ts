@@ -237,6 +237,31 @@ test("a report whose numbers the SEC never took up: the Deep Dive is about the n
   assert.deepEqual([await on("2025-08-03"), await on("2025-08-20")], ["2025-Q2", "2025-Q1"]);
 });
 
+test("a yearly report of which the SEC took up only the share count: the Deep Dive is about the quarter before", async () => {
+  const sec = sampleSec(8);
+  const without = async (url: string, init?: RequestInit) => {
+    const response = await sec(url, init);
+    if (!url.includes("companyfacts")) return response;
+    const facts = (await response.json()) as CompanyFactsJson;
+    const own = { accn: accession(7), fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-13" };
+    for (const concept of Object.values(facts.facts["us-gaap"]!)) {
+      for (const [unit, list] of Object.entries(concept.units)) {
+        concept.units[unit] = list.filter((fact) => fact.accn !== own.accn);
+      }
+    }
+    facts.facts.dei = {
+      EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-02-01", val: 300 * M, ...own }] } }
+    };
+    return new Response(JSON.stringify(facts));
+  };
+  const on = async (day: string) => {
+    const now = () => new Date(`${day}T12:00:00Z`);
+    const pack = await buildFactPack("BOLT", { now, clientOptions: { ...FAST, fetchImpl: without } });
+    return pack?.latest_filing?.period_label;
+  };
+  assert.deepEqual([await on("2026-02-15"), await on("2026-03-20")], ["2025-FY", "2025-Q3"]);
+});
+
 test("quarters: a split since the yearly report moves the older quarters to the new shares", () => {
   const facts = sampleFacts(6);
   const eps = facts.facts["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]!;
@@ -244,6 +269,38 @@ test("quarters: a split since the yearly report moves the older quarters to the 
   const { quarters, splitsSinceYear } = quartersOf(facts);
   assert.deepEqual(splitsSinceYear.map((split) => split.ratio), [10]);
   assert.deepEqual([quarters[1]!.eps_diluted, quarters[5]!.eps_diluted], [0.053, 0.063]);
+});
+
+test("quarters: a report filed just after a split was announced still counts the old shares (CrowdStrike, 2026)", () => {
+  const facts = sampleFacts(6);
+  const gaap = facts.facts["us-gaap"]!;
+  const eps = gaap.EarningsPerShareDiluted!.units["USD/shares"]!;
+  for (const fact of eps) if (fact.accn === accession(5)) fact.val /= 10;
+  const before = eps.find((fact) => fact.accn === accession(4))!;
+  const last = eps.find((fact) => fact.accn === accession(5))!;
+  const day = new Date(Date.parse(before.filed) - 86_400_000).toISOString().slice(0, 10);
+  gaap.StockholdersEquityNoteStockSplitConversionRatio1 = {
+    units: { pure: [{ end: day, val: 10, accn: last.accn, fy: 2025, fp: "Q2", form: "10-Q", filed: last.filed }] }
+  };
+  const { quarters, splitsSinceYear } = quartersOf(facts);
+  assert.deepEqual(splitsSinceYear.map((split) => split.ratio), [10]);
+  assert.deepEqual([quarters[1]!.eps_diluted, quarters[5]!.eps_diluted], [0.053, 0.063]);
+});
+
+test("quarters: a profit that a later report counts anew takes its profit per share with it", () => {
+  const facts = sampleFacts(6);
+  const gaap = facts.facts["us-gaap"]!;
+  // The second quarter of 2024, as the report of a year later gives it.
+  const set = (name: string, unit: string, change: (value: number) => number) => {
+    for (const fact of gaap[name]!.units[unit]!) {
+      if (fact.accn === accession(5) && fact.end === "2024-06-30") fact.val = change(fact.val);
+    }
+  };
+  set("EarningsPerShareDiluted", "USD/shares", (value) => value - 0.13);
+  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, 0.53, "the profit is the same");
+  set("NetIncomeLoss", "USD", (value) => value - 40 * M);
+  const row = quartersOf(facts).quarters[1]!;
+  assert.deepEqual([row.net_income, row.eps_diluted], [120 * M, 0.4]);
 });
 
 test("a period: the pack stands on the day its report was filed", async () => {

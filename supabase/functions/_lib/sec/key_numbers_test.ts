@@ -52,6 +52,19 @@ Deno.test("earnings per share: only years in the newest report, so a split is no
   assertEquals(n.years.map((y) => y.eps_diluted), [null, 2, 2.5]);
 });
 
+Deno.test("earnings per share of what the company goes on with count only when nothing was sold off", () => {
+  const perShare = (sold: number) =>
+    keyNumbersFrom(file({
+      NetIncomeLoss: usd({ ...Y25, ...R25, val: 30 }),
+      IncomeLossFromDiscontinuedOperationsNetOfTax: usd({ ...Y25, ...R25, val: sold }),
+      IncomeLossFromContinuingOperationsPerDilutedShare: {
+        units: { "USD/shares": [{ ...Y25, ...R25, val: 3 }] },
+      },
+      WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [{ ...Y25, ...R25, val: 10 }] } },
+    }))!.years[0].eps_diluted;
+  assertEquals([perShare(0), perShare(6)], [3, null]);
+});
+
 Deno.test("newest quarter comes with the same quarter a year ago, never a nine-month figure", () => {
   const n = keyNumbersFrom(file({
     Revenues: usd(

@@ -12,6 +12,7 @@ import {
   IFRS_FIELDS,
   isAllSales,
   isOwnProfit,
+  isWholePerShare,
   OTHER_PLANT_FIELD,
   US_GAAP_FIELDS,
 } from "./fact_pack/fields.ts";
@@ -114,7 +115,9 @@ export class Reader {
       for (const fact of this.concept(name, forms, unit).filter(fits)) {
         if (best && fact.filed <= best.filed) continue;
         const beside = (other: string) =>
-          this.concept(other, forms)
+          [this.currency, `${this.currency}/shares`, "shares"].flatMap((one) =>
+            this.concept(other, forms, one)
+          )
             .find((f) => f.accn === fact.accn && f.start === fact.start && f.end === fact.end)?.val;
         if (means(fact.val, name, beside)) best = fact;
       }
@@ -164,6 +167,7 @@ export function keyNumbersFrom(companyFacts: unknown): KeyNumbers | null {
       "eps_diluted",
       ANNUAL,
       (f) => f.end === row.period_end && isYear(f) && newestReports.has(f.accn),
+      isWholePerShare,
     ),
   }));
   return { currency: reader.currency, years, quarter: newestQuarter(reader, newestEnd) };

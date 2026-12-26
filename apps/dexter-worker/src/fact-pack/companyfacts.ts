@@ -164,8 +164,8 @@ export class FactIndex {
    *  other report that gives it counts when this one does not. */
   beside(fact: XbrlFact, currency: string, anyReport = false): (name: string) => number | undefined {
     return (name) => {
-      const units = this.concept(g(name))?.units;
-      const facts = units?.[currency] ?? units?.[`${currency}/shares`];
+      const units = this.concept(name.includes(":") ? name : g(name))?.units;
+      const facts = units?.[currency] ?? units?.[`${currency}/shares`] ?? units?.shares;
       if (!Array.isArray(facts)) return undefined;
       const same = facts.filter((f) => validFact(f) && f.end === fact.end && f.start === fact.start);
       const own = same.find((f) => f.accn === fact.accn);
@@ -439,6 +439,11 @@ function perReport(
   return perFiling;
 }
 
+/** NatWest and Barclays gave some profits per share in pence under the name for pounds: another report says it right. */
+function inPounds<T extends { fact: XbrlFact }>(pick: T, picks: T[]): T {
+  return picks.find((other) => other.fact.val !== 0 && near(other.fact.val * 100, pick.fact.val)) ?? pick;
+}
+
 /** One value for one period. The latest filing wins for money, and the annual report of the year (or its amendment)
  *  for per-share values and share counts. A change from the first filed value is returned as a restatement. */
 function pickValue(
@@ -469,7 +474,7 @@ function pickValue(
           pick.fact.filed >= original.filed &&
           (period.nextFiled === undefined || pick.fact.filed < period.nextFiled))
     );
-    chosen = sameReport[sameReport.length - 1] ?? first;
+    chosen = inPounds(sameReport[sameReport.length - 1] ?? first, picks);
   }
   const sign = (value: number) => (spec.positive ? Math.abs(value) : value);
   const picked: Picked = {
@@ -490,6 +495,22 @@ function pickValue(
     };
   }
   return picked;
+}
+
+/** Per-share values come from the year's own report. But a later report that counts the year's profit anew also gives the
+ *  profit per share that goes with it: General Electric's -0.05 for 2022 became 0.05. */
+function perShareAnew(
+  index: FactIndex,
+  spec: FieldSpec,
+  period: PickPeriod,
+  currency: string,
+  profit: Picked | undefined
+): { fact: XbrlFact; concept: string } | undefined {
+  const change = profit?.restatement;
+  if (!change || change.first_concept || near(change.first_value, change.value)) return undefined;
+  const picks = perReport(index, spec, period, currency);
+  const pick = picks.get(change.accession);
+  return pick && inPounds(pick, [...picks.values()]);
 }
 
 function pickInstant(index: FactIndex, concepts: string[], period: PickPeriod, currency: string) {
@@ -585,6 +606,7 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     };
     const concepts: Record<string, string> = {};
     const filed: SplitRow["filed"] = {};
+    let profit: Picked | undefined;
     for (const spec of specs) {
       const picked = pickValue(index, spec, period, currency) ??
         (spec.field === "short_term_investments"
@@ -596,10 +618,27 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
       row[spec.field] = picked.value;
       concepts[spec.field] = picked.concept;
       if (spec.field === "revenue") salesFrom.set(row, picked.accession);
+      if (spec.field === "net_income") profit = picked;
       if (spec.field === "eps_diluted" || spec.field === "shares_diluted") filed[spec.field] = picked.filed;
       if (picked.restatement) {
         restatements.push({ fiscal_year: period.fiscalYear, field: spec.field, ...picked.restatement });
       }
+    }
+    const anew = perShareAnew(index, specs.find((spec) => spec.field === "eps_diluted")!, period, currency, profit);
+    if (anew && row.eps_diluted !== undefined && anew.fact.val !== row.eps_diluted) {
+      restatements.push({
+        fiscal_year: period.fiscalYear,
+        field: "eps_diluted",
+        concept: anew.concept,
+        first_value: row.eps_diluted,
+        value: anew.fact.val,
+        accession: anew.fact.accn,
+        form: anew.fact.form,
+        filed: anew.fact.filed
+      });
+      row.eps_diluted = anew.fact.val;
+      concepts.eps_diluted = anew.concept;
+      filed.eps_diluted = anew.fact.filed;
     }
 
     if (taxonomy === "us-gaap") {

@@ -25,7 +25,7 @@ export interface FieldSpec {
   lastResort?: { concept: string; less?: (value: number, beside: Beside) => number };
 }
 
-/** What the same report gives for the same period under another us-gaap name. */
+/** What the same report gives for the same period under another name: a us-gaap one, or one with its list in front. */
 type Beside = (name: string) => number | undefined;
 
 export const g = (name: string) => `us-gaap:${name}`;
@@ -91,6 +91,8 @@ function aboveBankSales(value: number, name: string, beside: Beside): number {
   const other = beside("NoninterestIncome") ?? NaN;
   const above = value - (beside("InterestIncomeExpenseNet") ?? NaN) - other;
   const afterLosses = beside("InterestIncomeExpenseAfterProvisionForLoanLoss") ?? NaN;
+  // HDFC Bank prints its total after what it expects to lose on loans.
+  if (near(afterLosses + other, value)) return 0;
   const rest = afterLosses + other - (beside("NoninterestExpense") ?? NaN) - (beside(PRETAX) ?? NaN);
   return Math.abs(above) > value * 0.0005 && Math.abs(rest) < Math.abs(above) * 0.1 ? above : 0;
 }
@@ -101,8 +103,28 @@ const COMMON_PROFIT = "NetIncomeLossAvailableToCommonStockholdersBasic";
  *  when the part of the others explains the difference. */
 export function isOwnProfit(value: number, name: string, beside: Beside): boolean {
   if (name !== COMMON_PROFIT) return true;
-  const [all, others] = [beside("ProfitLoss"), beside("NetIncomeLossAttributableToNoncontrollingInterest")];
+  const all = beside("ProfitLoss");
+  // Booking gives its net income only under this name: the profit before tax less the tax is all of it.
+  const taxed = (beside(PRETAX) ?? NaN) - (beside("IncomeTaxExpenseBenefit") ?? NaN);
+  if (all === undefined && near(taxed, value)) return true;
+  const others = beside("NetIncomeLossAttributableToNoncontrollingInterest") ??
+    beside("NetIncomeLossAttributableToRedeemableNoncontrollingInterest");
   return all !== undefined && others !== undefined && near(all - others, value);
+}
+
+const CONTINUING_PER_SHARE = "IncomeLossFromContinuingOperationsPerDilutedShare";
+/** Airbnb and General Dynamics give their profit per share only under the name for what the company goes on with. That is
+ *  all of it when nothing was sold off. */
+export function isWholePerShare(value: number, name: string, beside: Beside): boolean {
+  if (name !== CONTINUING_PER_SHARE) return true;
+  const sold = [
+    "IncomeLossFromDiscontinuedOperationsNetOfTax",
+    "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",
+    "IncomeLossFromDiscontinuedOperationsNetOfTaxPerDilutedShare"
+  ];
+  if (sold.some((part) => (beside(part) ?? 0) !== 0)) return false;
+  const worked = (beside("NetIncomeLoss") ?? NaN) / (beside("WeightedAverageNumberOfDilutedSharesOutstanding") ?? NaN);
+  return !Number.isFinite(worked) || Math.abs(worked - value) <= Math.max(0.02, Math.abs(value) * 0.02);
 }
 
 const ALL_CASH = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
@@ -229,7 +251,13 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
   },
   { field: "income_tax", kind: "duration", unit: "money", concepts: [g("IncomeTaxExpenseBenefit")] },
   { field: "net_income", kind: "duration", unit: "money", concepts: [g("NetIncomeLoss"), g(COMMON_PROFIT), g("ProfitLoss")], fits: isOwnProfit },
-  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [g("EarningsPerShareDiluted")] },
+  {
+    field: "eps_diluted",
+    kind: "duration",
+    unit: "per_share",
+    concepts: [g("EarningsPerShareDiluted"), g("EarningsPerShareBasicAndDiluted"), g(CONTINUING_PER_SHARE)],
+    fits: isWholePerShare
+  },
   {
     field: "operating_cash_flow",
     kind: "duration",
@@ -335,11 +363,44 @@ export const OTHER_PLANT_FIELD: FieldSpec = {
   fits: (_value, name, beside) => ![OTHER_PLANT, ...PLANT_PARTS].some((part) => part !== name && beside(part))
 };
 
+const IFRS_COMMON_PROFIT = "ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity";
+const IFRS_OTHERS = "ProfitLossAttributableToNoncontrollingInterests";
+
+/** Sales under a name for one kind of sales are all of them when the same report shows no other kind next to them. */
+function isAllIfrsSales(value: number, name: string, beside: Beside): boolean {
+  if (name === "Revenue") return true;
+  // A small line of a bank (BBVA, Santander Brasil): it keeps more of its interest, or earns more, than that.
+  const more = ["InterestRevenueExpense", "ProfitLossBeforeTax", "ProfitLoss"];
+  if (more.some((one) => (beside(i(one)) ?? 0) > value)) return false;
+  if (name === "RevenueAndOperatingIncome") return true;
+  const others = [
+    "Revenue",
+    "RevenueAndOperatingIncome",
+    "RevenueFromRenderingOfServices",
+    "RevenueFromInterest",
+    "InterestRevenueCalculatedUsingEffectiveInterestMethod",
+    "InsuranceRevenue"
+  ];
+  return !others.some((other) => (beside(i(other)) ?? 0) > value * 0.1);
+}
+
 // IFRS filers (20-F with the ifrs-full taxonomy). Only the plain equivalents are mapped. Debt, short-term
 // investments and the gross-profit fallback are left out on purpose (IFRS names and scopes differ too much to
 // add up safely), so a pack from these facts lists "ifrs_mapping" in missing.
 export const IFRS_FIELDS: FieldSpec[] = [
-  { field: "revenue", kind: "duration", unit: "money", concepts: [i("Revenue")] },
+  {
+    field: "revenue",
+    kind: "duration",
+    unit: "money",
+    concepts: [
+      i("Revenue"),
+      // TotalEnergies' "Sales", UBS's "Total revenues" and Sanofi's "Net sales".
+      i("RevenueFromContractsWithCustomers"),
+      i("RevenueAndOperatingIncome"),
+      i("RevenueFromSaleOfGoods")
+    ],
+    fits: isAllIfrsSales
+  },
   { field: "gross_profit", kind: "duration", unit: "money", concepts: [i("GrossProfit")] },
   {
     field: "operating_income",
@@ -358,9 +419,30 @@ export const IFRS_FIELDS: FieldSpec[] = [
     field: "net_income",
     kind: "duration",
     unit: "money",
-    concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss")]
+    concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss"), i(IFRS_COMMON_PROFIT)],
+    fits: (value, name, beside) => {
+      // Without the part of the other owners, the profit for the shareholders is closer to the company's own.
+      const common = beside(i(IFRS_COMMON_PROFIT));
+      return name !== "ProfitLoss" || beside(i(IFRS_OTHERS)) !== undefined || common === undefined || near(common, value);
+    },
+    less: (_, name, beside) => (name === "ProfitLoss" ? beside(i(IFRS_OTHERS)) ?? 0 : 0)
   },
-  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [i("DilutedEarningsLossPerShare")] },
+  {
+    field: "eps_diluted",
+    kind: "duration",
+    unit: "per_share",
+    concepts: [
+      i("DilutedEarningsLossPerShare"),
+      i("BasicAndDilutedEarningsLossPerShare"),
+      i("DilutedEarningsLossPerShareFromContinuingOperations")
+    ],
+    // Shell gives only the last name, and has sold off nothing it counts apart.
+    fits: (_, name, beside) =>
+      !name.endsWith("FromContinuingOperations") ||
+      ["DilutedEarningsLossPerShareFromDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"].every(
+        (part) => (beside(i(part)) ?? 0) === 0
+      )
+  },
   {
     field: "operating_cash_flow",
     kind: "duration",

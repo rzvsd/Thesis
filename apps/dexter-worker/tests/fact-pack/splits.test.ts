@@ -300,6 +300,22 @@ test("a split ratio tag is dated by its own context: an old split mentioned late
   assert.deepEqual(mapAnnualFacts(wide(years, (year) => (year >= 2020 ? 150 : 100), { extra: { tag: [sameYear] } })).splits, []);
 });
 
+test("a split that its report also dates years before is applied once (DexCom, 2022)", () => {
+  // The report on 2024 is the first on the new shares. It gives the split with a day in 2022 too, and only it has the
+  // average share count of that year.
+  const facts = company((_, filingFy) => (filingFy >= 2024 ? 400 : 100));
+  const gaap = facts.facts["us-gaap"]!;
+  const counts = gaap.WeightedAverageNumberOfDilutedSharesOutstanding!.units;
+  counts.shares = counts.shares!.filter((one) => !one.end.startsWith("2022") || one.accn === "K2024");
+  const tag = { val: 4, accn: "K2024", fy: 2024, fp: "FY", form: "10-K", filed: filedFor(2024) };
+  gaap.StockholdersEquityNoteStockSplitConversionRatio1 = {
+    units: { pure: [{ ...tag, end: "2022-06-30" }, { ...tag, end: "2024-06-10" }] }
+  };
+  const mapping = mapAnnualFacts(facts);
+  assert.deepEqual(mapping.splits.map((split) => [split.ratio, split.evidence]), [[4, "restatement"]]);
+  assert.ok(mapping.annual.every((row) => row.shares_outstanding === 400 && row.eps_diluted === 0.25));
+});
+
 test("two splits of one ratio, known only from the tag, are both applied", () => {
   const years = span(2016, 2024);
   const tag = (fy: number) => ({ end: `${fy}-06-30`, val: 2, accn: `K${fy}`, fy, fp: "FY", form: "10-K", filed: filedFor(fy) });

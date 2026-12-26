@@ -115,6 +115,7 @@ export function parsePage(html: string, name = ""): Page | null {
 
   const rows: Row[] = [];
   let part = false;
+  let isPercent = false;
   let under = "";
   let skipped = 0;
   let example = "";
@@ -122,6 +123,8 @@ export function parsePage(html: string, name = ""): Page | null {
     const cells = [...tr!.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)];
     if (cells.length === 0) continue;
     const label = text(cells[0]![2]!);
+    // An empty line over the whole width: the footnotes stand below it.
+    if (!label && /colspan/.test(cells[0]![1]!)) break;
     if (/class="rh"/.test(attributes!) || /\[Member\]$/.test(label)) {
       part = true;
       continue;
@@ -141,10 +144,14 @@ export function parsePage(html: string, name = ""): Page | null {
       tag: (/defref_([\w-]+?)_(\w+)/.exec(cells[0]![2]!)?.slice(1, 3) ?? []).join(":"),
       values,
       steps: printed.map((words) => 10 ** -((/\.(\d+)/.exec(words)?.[1] ?? "").length)),
-      part,
+      part: part || isPercent,
       unread,
     });
-    if (!unread && values.every((value) => value === null)) under = label;
+    if (!unread && values.every((value) => value === null)) {
+      under = label;
+      // Lowe's prints its whole statement a second time, as parts of a hundred.
+      if (/\(percentages?\)|^percent(age)? of/i.test(label)) isPercent = true;
+    }
   }
   return {
     name: name || title,

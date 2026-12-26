@@ -579,6 +579,12 @@ test("sales of a bank: the interest it keeps and its other income, as its income
     NoninterestIncome: 11_891, NoninterestExpense: 16_837, [pretax]: 9517
   };
   assert.equal(real(bank).revenue, 28_540 * M);
+  // HDFC Bank prints its total after what it expects to lose on loans (in billions of rupees).
+  const hdfc = {
+    Revenues: 1131.2, InterestIncomeExpenseNet: 914, InterestIncomeExpenseAfterProvisionForLoanLoss: 839.8,
+    NoninterestIncome: 291.4, NoninterestExpense: 468.8, [pretax]: 662.4
+  };
+  assert.equal(real(hdfc).revenue, 1131.2 * M);
   // State Street has income beside the two, so the costs do not add up: its total stands.
   assert.equal(real({ ...bank, [pretax]: 9633 }).revenue, 28_656 * M);
   // Raymond James prints two totals.
@@ -646,6 +652,74 @@ test("net income is the company's own part, also when only the name for common s
   // PG&E: the difference is dividends on preferred shares, or not explained.
   assert.equal(profit({ ProfitLoss: 2703, [common]: 2593 }), 2703 * M);
   assert.equal(profit({ ProfitLoss: 2703, [others]: 14, [common]: 2593 }), 2703 * M);
+  // Booking has no other name for it. The profit before tax less the tax shows that it is all of it.
+  const pretax = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
+  const booking = { [pretax]: 6832, IncomeTaxExpenseBenefit: 1428 };
+  assert.equal(profit({ ...booking, [common]: 5404 }), 5404 * M);
+  assert.equal(profit({ ...booking, [common]: 5100 }), undefined);
+});
+
+test("profit per share under the name for what goes on is all of it when nothing was sold", () => {
+  const going = "IncomeLossFromContinuingOperationsPerDilutedShare";
+  const airbnb = { NetIncomeLoss: 2511, WeightedAverageNumberOfDilutedSharesOutstanding: 623_000_000, [going]: 4.03 };
+  assert.equal(real(airbnb).eps_diluted, 4.03);
+  assert.equal(real({ ...airbnb, IncomeLossFromDiscontinuedOperationsNetOfTax: 200 }).eps_diluted, undefined);
+  assert.equal(real({ ...airbnb, [going]: 3.5 }).eps_diluted, undefined, "the profit and the shares give another amount");
+  assert.equal(real({ ...airbnb, EarningsPerShareDiluted: 4.4 }).eps_diluted, 4.4);
+  assert.equal(real({ EarningsPerShareBasicAndDiluted: -1.2 }).eps_diluted, -1.2);
+});
+
+test("a foreign company's sales, profit and profit per share under the names it uses", () => {
+  const own = (values: Record<string, number>) => real(values, "ifrs-full");
+  // TotalEnergies, Sanofi and UBS.
+  assert.equal(own({ RevenueFromContractsWithCustomers: 201_196 }).revenue, 201_196 * M);
+  assert.equal(own({ RevenueFromSaleOfGoods: 43_626 }).revenue, 43_626 * M);
+  assert.equal(own({ RevenueAndOperatingIncome: 48_611, InterestRevenueExpense: 7108 }).revenue, 48_611 * M);
+  // The printed total comes first, and a part is not all of it: a bank's fees, or goods next to services.
+  assert.equal(own({ Revenue: 900, RevenueFromSaleOfGoods: 700 }).revenue, 900 * M);
+  assert.equal(own({ RevenueAndOperatingIncome: 269, InterestRevenueExpense: 25_267 }).revenue, undefined);
+  assert.equal(own({ RevenueFromSaleOfGoods: 5000, RevenueFromRenderingOfServices: 3000 }).revenue, undefined);
+
+  const others = "ProfitLossAttributableToNoncontrollingInterests";
+  const common = "ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity";
+  assert.equal(own({ ProfitLoss: 24_999, [others]: 1020, [common]: 22_917 }).net_income, 23_979 * M, "HSBC");
+  assert.equal(own({ ProfitLoss: 24_999, [common]: 22_917 }).net_income, 22_917 * M);
+  assert.equal(own({ ProfitLoss: 24_999 }).net_income, 24_999 * M);
+
+  const going = "DilutedEarningsLossPerShareFromContinuingOperations";
+  assert.equal(own({ [going]: 2.53 }).eps_diluted, 2.53, "Shell");
+  assert.equal(own({ [going]: 2.53, ProfitLossFromDiscontinuedOperations: 40 }).eps_diluted, undefined);
+});
+
+/** Two yearly reports on 2024: the year's own, and the next one that gives it again. */
+function twoReports(then: Record<string, number>, later: Record<string, number>, taxonomy = "us-gaap") {
+  const facts = realReport(then, taxonomy);
+  const next = realReport(later, taxonomy);
+  for (const [name, concept] of Object.entries(next.facts[taxonomy]!)) {
+    for (const [unit, [again]] of Object.entries(concept.units)) {
+      const list = (facts.facts[taxonomy]![name] ??= { units: { [unit]: [] } }).units[unit]!;
+      const report = { accn: "0000000001-27-000001", fy: 2026, filed: "2027-02-20" };
+      list.push({ ...again!, ...report }, { ...again!, ...report, start: "2026-01-01", end: "2026-12-31" });
+    }
+  }
+  return mapAnnualFacts(facts);
+}
+
+test("a profit that a later report counts anew takes its profit per share with it", () => {
+  const eps = "EarningsPerShareDiluted";
+  // General Electric's 2022: a loss for each share in its own report, a profit in the next.
+  const ge = twoReports({ NetIncomeLoss: 225, [eps]: -0.05 }, { NetIncomeLoss: 339, [eps]: 0.05 });
+  assert.deepEqual([ge.annual[0]!.net_income, ge.annual[0]!.eps_diluted], [339 * M, 0.05]);
+  assert.ok(ge.restatements.some((change) => change.field === "eps_diluted" && change.first_value === -0.05));
+  // The same profit: the later amount per share is on other shares.
+  const same = twoReports({ NetIncomeLoss: 225, [eps]: 4 }, { NetIncomeLoss: 225, [eps]: 1.3 });
+  assert.equal(same.annual[0]!.eps_diluted, 4);
+});
+
+test("profit per share given in pence under the name for pounds: another report says it right", () => {
+  const eps = "DilutedEarningsLossPerShare";
+  const barclays = twoReports({ [eps]: 9.2 }, { [eps]: 0.092 }, "ifrs-full");
+  assert.equal(barclays.annual[0]!.eps_diluted, 0.092);
 });
 
 test("cash and short-term investments are the printed lines, not a part of them", () => {

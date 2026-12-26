@@ -98,6 +98,8 @@ interface Evidence {
   evidence: StockSplit["evidence"];
   concept: string;
   accession?: string;
+  /** For a tag: when the first report that carries it was filed. */
+  tagged?: string;
 }
 
 function isAnnualDuration(fact: XbrlFact): boolean {
@@ -176,7 +178,7 @@ function restatementEvidence(
 function tagEvidence(index: FactIndex, rows: SplitRow[]): Evidence[] {
   const units = index.concept(SPLIT_TAG)?.units ?? {};
   const reports = rows.map((entry) => entry.originalFiled).sort();
-  const seen = new Set<string>();
+  const seen = new Map<string, Evidence>();
   const out: Evidence[] = [];
   for (const facts of Object.values(units)) {
     if (!Array.isArray(facts)) continue;
@@ -194,17 +196,23 @@ function tagEvidence(index: FactIndex, rows: SplitRow[]): Evidence[] {
       if (fact.filed > lo && fact.filed >= fact.end && (hi === undefined || fact.filed < hi)) hi = fact.filed;
       if (hi === undefined || hi <= lo) continue;
       const key = `${value}|${lo}|${hi}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
+      const known = seen.get(key);
+      if (known) {
+        if (fact.filed < known.tagged!) known.tagged = fact.filed;
+        continue;
+      }
+      const item: Evidence = {
         ratio: value < 1 ? value : null,
         tagValue: value,
         lo,
         hi,
         evidence: "tag",
         concept: SPLIT_TAG,
-        accession: fact.accn
-      });
+        accession: fact.accn,
+        tagged: fact.filed
+      };
+      seen.set(key, item);
+      out.push(item);
     }
   }
   return out;
@@ -220,7 +228,11 @@ const ratioOf = (item: Evidence) => item.ratio ?? item.tagValue!;
 /** Evidence of one split from several periods or concepts becomes one candidate with the narrowest window. */
 function cluster(list: Evidence[]): Evidence[] {
   const out: Evidence[] = [];
-  for (const item of list) {
+  // Restated figures are the stronger evidence and fix the direction, so they go first. A tag then says only which
+  // reports are too old: it can carry the day the split was announced, and CrowdStrike's report of the next day still
+  // counts the old shares.
+  const rank = (item: Evidence) => (item.evidence === "restatement" ? 0 : 1);
+  for (const item of [...list].sort((a, b) => rank(a) - rank(b))) {
     const match = out.find((seen) => {
       if (!overlaps(seen, item)) return false;
       if (seen.ratio !== null && item.ratio !== null) return same(seen.ratio, item.ratio);
@@ -233,22 +245,27 @@ function cluster(list: Evidence[]): Evidence[] {
       continue;
     }
     if (match.lo < item.lo) match.lo = item.lo;
-    if (match.hi > item.hi) {
+    if (match.hi > item.hi && match.evidence === item.evidence) {
       match.hi = item.hi;
       match.accession = item.accession;
     }
-    // A restatement fixes the direction and is the stronger evidence.
-    if (match.evidence === "tag" && item.evidence === "restatement") {
-      match.ratio = item.ratio;
-      match.evidence = item.evidence;
-      match.concept = item.concept;
-    }
   }
+  // DexCom's report for 2022 also gave its split of that year with a day in 2019. A tag on its own that no report had
+  // before the split with the same ratio is that split again.
+  const isAgain = (item: Evidence) =>
+    item.evidence === "tag" &&
+    out.some(
+      (split) =>
+        split.evidence === "restatement" &&
+        split.lo >= item.hi &&
+        item.tagged! >= split.lo &&
+        (same(split.ratio!, item.tagValue!) || same(split.ratio!, 1 / item.tagValue!))
+    );
   // A wide window whose ratio is the product of narrower splits inside it (a period skipped by the filings in
   // between) is not a split of its own.
   out.sort((a, b) => width(a) - width(b));
   const kept: Evidence[] = [];
-  for (const item of out) {
+  for (const item of out.filter((one) => !isAgain(one))) {
     const inner = kept.filter((seen) => seen.lo >= item.lo && seen.hi <= item.hi && seen.ratio !== null);
     if (inner.length > 0) {
       const product = inner.reduce((total, seen) => total * seen.ratio!, 1);

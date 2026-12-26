@@ -106,13 +106,19 @@ const LATE_MS = 7 * 86_400_000;
 
 /** Whether the newest report gives a Deep Dive nothing to lead with. FedEx moved its fiscal year, and its first report
  *  after that is on four months. And the SEC takes up a report's numbers within days, but for some companies never
- *  (Duke, the second and third quarter of 2026). */
-function hasNoNumbers(latest: LatestFiling, facts: CompanyFactsJson, quarters: QuarterFacts[], now: Date): boolean {
-  if (!new FactIndex(facts).fiscalInfoForAccession(latest.accession)) {
-    return now.getTime() - Date.parse(latest.filing_date) > LATE_MS;
-  }
-  const quarter = quarters.find((entry) => entry.period_end === latest.period_end);
-  return latest.form === "10-Q" && quarter?.revenue === undefined && quarter?.net_income === undefined;
+ *  (Duke, the second and third quarter of 2026) or only its count of shares (Toyota's yearly report of 2026). */
+function hasNoNumbers(
+  latest: LatestFiling,
+  facts: CompanyFactsJson,
+  years: AnnualFacts[],
+  quarters: QuarterFacts[],
+  now: Date
+): boolean {
+  const isQuarter = latest.form.startsWith("10-Q");
+  const row = (isQuarter ? quarters : years).find((entry) => entry.period_end === latest.period_end);
+  if (row && (row.revenue !== undefined || row.net_income !== undefined)) return false;
+  const isTakenUp = isQuarter && new FactIndex(facts).fiscalInfoForAccession(latest.accession) !== null;
+  return isTakenUp || now.getTime() - Date.parse(latest.filing_date) > LATE_MS;
 }
 
 /** The newest period with numbers: a quarter after the last full year, or that year. */
@@ -194,7 +200,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     newest = latest = latest && namedLike(latest, quarters.quarters);
     const lastYear = mapping.annual[mapping.annual.length - 1];
     const now = (deps.now ?? (() => new Date()))();
-    if (latest && facts && lastYear && hasNoNumbers(latest, facts, quarters.quarters, now)) {
+    if (latest && facts && lastYear && hasNoNumbers(latest, facts, mapping.annual, quarters.quarters, now)) {
       const lead = findPeriod(facts, mapping, newestWithNumbers(lastYear, quarters.quarters));
       if (lead) latest = filingOf(lead, filings, match.cik);
     }
