@@ -68,6 +68,13 @@ class ChecksRenders {
     @Test fun limitLarge() {
         page("checks-add-2-limit-2x", ChecksFixtures.none, panel = ChecksSeed(metric = CheckMetric.OperatingMargin), fontScale = 2f)
     }
+    /** The room a number keyboard leaves. */
+    @Test fun limitAboveKeyboard() {
+        page(
+            "checks-add-2-keyboard", ChecksFixtures.none,
+            panel = ChecksSeed(metric = CheckMetric.OperatingMargin, typed = "60"), heightDp = 470,
+        )
+    }
     @Test fun limitMoney() { page("checks-add-2-money", ChecksFixtures.none, panel = ChecksSeed(metric = CheckMetric.FreeCashFlow)) }
     @Test fun limitUnclear() {
         page("checks-add-2-unclear", ChecksFixtures.none, panel = ChecksSeed(metric = CheckMetric.FreeCashFlow, typed = "1.500"))
