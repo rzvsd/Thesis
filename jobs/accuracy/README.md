@@ -13,6 +13,8 @@ SEC_USER_AGENT="<your company> <your contact address>" deno run \
   --allow-net=www.sec.gov,data.sec.gov --allow-env --allow-read --allow-write jobs/accuracy/check.ts AAPL JPM
 ```
 
+- On GitHub: start the workflow `rebuild-accuracy` by hand. It uses the owner's secret `SEC_USER_AGENT`, and the
+  table is in its log.
 - Without tickers it checks every company in `companies.ts`.
 - The SEC opens the statement pages only for callers with a real contact address (else: answer 403). Never
   make one up.
