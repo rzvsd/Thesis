@@ -482,8 +482,14 @@ export function balanceAt(
   concepts: string[],
   end: string,
   currency: string,
+  fits?: FieldSpec["fits"],
 ): number | undefined {
-  return pickValue(index, { field: "cash", kind: "instant", unit: "money", concepts }, { end }, currency)
+  return pickValue(
+    index,
+    { field: "cash", kind: "instant", unit: "money", concepts, fits },
+    { end },
+    currency,
+  )
     ?.value;
 }
 

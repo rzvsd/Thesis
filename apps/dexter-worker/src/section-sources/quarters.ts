@@ -260,7 +260,8 @@ const BALANCE_CONCEPTS: Array<[Exclude<keyof Balance, "end" | "debt_total">, str
 export function readBalance(index: FactIndex, end: string, currency: string): Balance {
   const out: Balance = { end };
   for (const [field, concepts] of BALANCE_CONCEPTS) {
-    const value = balanceAt(index, concepts, end, currency);
+    const fits = US_GAAP_FIELDS.find((spec) => spec.field === field)?.fits;
+    const value = balanceAt(index, concepts, end, currency, fits);
     if (value !== undefined) out[field] = value;
   }
   const debt = debtAt(index, end, currency);

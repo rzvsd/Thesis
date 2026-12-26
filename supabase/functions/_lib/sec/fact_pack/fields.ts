@@ -75,13 +75,46 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   });
 }
 
+const COMMON_PROFIT = "NetIncomeLossAvailableToCommonStockholdersBasic";
+/** Some companies name only the profit with the part of other owners in it (Tenet: 2,367 where 1,407 is its own), and
+ *  their own profit under the name for common shares. That name also takes off preferred dividends, so it counts only
+ *  when the part of the others explains the difference. */
+export function isOwnProfit(value: number, name: string, beside: Beside): boolean {
+  if (name !== COMMON_PROFIT) return true;
+  const [all, others] = [beside("ProfitLoss"), beside("NetIncomeLossAttributableToNoncontrollingInterest")];
+  return all !== undefined && others !== undefined && near(all - others, value);
+}
+
+const ALL_CASH = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
+const LOCKED_CASH = ["RestrictedCash", "RestrictedCashCurrent", "RestrictedCashNoncurrent"];
+/** `Cash` is the printed line for American Airlines, and only a part of the cash for MKS. It is the line when the cash
+ *  that is locked away explains the rest of the total. */
+function isCashLine(value: number, name: string, beside: Beside): boolean {
+  const all = beside(ALL_CASH);
+  if (name !== "Cash" || all === undefined) return true;
+  return near(value + LOCKED_CASH.reduce((sum, locked) => sum + (beside(locked) ?? 0), 0), all);
+}
+
+/** Coca-Cola's printed line has the name for "other" short-term investments, which is a part for most. There the
+ *  report also gives it together with the cash. */
+function isInvestmentLine(value: number, name: string, beside: Beside): boolean {
+  if (name !== "OtherShortTermInvestments") return true;
+  const [cash, both] = [
+    beside("CashAndCashEquivalentsAtCarryingValue"),
+    beside("CashCashEquivalentsAndShortTermInvestments"),
+  ];
+  return cash !== undefined && both !== undefined && near(cash + value, both);
+}
+
 export const US_GAAP_REVENUE = [...REVENUE_TOTALS, ...REVENUE_CONTRACTS].map(g);
 
 const OTHER_PLANT = "PaymentsToAcquireOtherPropertyPlantAndEquipment";
-/** Eli Lilly gives all it spends on plants under the name for "other" plants. Next to one of these it is only a part. */
+const OTHER_PRODUCTIVE = "PaymentsToAcquireOtherProductiveAssets";
+/** Eli Lilly gives all it spends on plants under the name for "other" plants, and Verizon under the one for "other
+ *  productive assets". Next to one of these it is only a part. */
 const PLANT_PARTS = [
   "PaymentsToAcquireMachineryAndEquipment",
-  "PaymentsToAcquireOtherProductiveAssets",
+  OTHER_PRODUCTIVE,
   "PaymentsForFlightEquipment",
   "PaymentsForProceedsFromProductiveAssets",
   "PaymentsToAcquireOtherRealEstate",
@@ -163,7 +196,13 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     ],
   },
   { field: "income_tax", kind: "duration", unit: "money", concepts: [g("IncomeTaxExpenseBenefit")] },
-  { field: "net_income", kind: "duration", unit: "money", concepts: [g("NetIncomeLoss"), g("ProfitLoss")] },
+  {
+    field: "net_income",
+    kind: "duration",
+    unit: "money",
+    concepts: [g("NetIncomeLoss"), g(COMMON_PROFIT), g("ProfitLoss")],
+    fits: isOwnProfit,
+  },
   { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [g("EarningsPerShareDiluted")] },
   {
     field: "operating_cash_flow",
@@ -212,8 +251,10 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     unit: "money",
     concepts: [
       g("CashAndCashEquivalentsAtCarryingValue"),
-      g("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
+      g("Cash"),
+      g(ALL_CASH),
     ],
+    fits: isCashLine,
   },
   {
     field: "short_term_investments",
@@ -223,9 +264,12 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
       g("MarketableSecuritiesCurrent"),
       g("ShortTermInvestments"),
       g("AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
-      // Last: it leaves out shares of other companies, which NVIDIA now shows on a line of their own.
+      g("DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent"),
+      // It leaves out shares of other companies, which NVIDIA now shows on a line of their own.
       g("DebtSecuritiesCurrent"),
+      g("OtherShortTermInvestments"),
     ],
+    fits: isInvestmentLine,
   },
   {
     field: "shares_diluted",
@@ -258,9 +302,10 @@ export const OTHER_PLANT_FIELD: FieldSpec = {
   field: "capex",
   kind: "duration",
   unit: "money",
-  concepts: [g(OTHER_PLANT)],
+  concepts: [g(OTHER_PLANT), g(OTHER_PRODUCTIVE)],
   positive: true,
-  fits: (_value, _name, beside) => !PLANT_PARTS.some((part) => beside(part)),
+  fits: (_value, name, beside) =>
+    ![OTHER_PLANT, ...PLANT_PARTS].some((part) => part !== name && beside(part)),
 };
 
 // IFRS filers (20-F with the ifrs-full taxonomy). Only the plain equivalents are mapped. Debt, short-term
@@ -313,7 +358,12 @@ export const IFRS_FIELDS: FieldSpec[] = [
     field: "dividends",
     kind: "duration",
     unit: "money",
-    concepts: [i("DividendsPaidClassifiedAsFinancingActivities"), i("DividendsPaid")],
+    concepts: [
+      // Toyota: without what its subsidiaries pay to their other owners.
+      i("DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities"),
+      i("DividendsPaidClassifiedAsFinancingActivities"),
+      i("DividendsPaid"),
+    ],
     positive: true,
   },
   { field: "cash", kind: "instant", unit: "money", concepts: [i("CashAndCashEquivalents")] },

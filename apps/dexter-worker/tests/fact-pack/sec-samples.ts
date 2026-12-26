@@ -264,7 +264,7 @@ export const FAST = { minIntervalMs: 0, backoffMs: 0, sleep: () => Promise.resol
 export function realReport(values: Record<string, number>, taxonomy = "us-gaap"): CompanyFactsJson {
   const own = { accn: A24, fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" };
   const year = { start: "2025-01-01", end: "2025-12-31" };
-  const isBalance = (name: string) => /Debt|Borrow|CommercialPaper|Notes|HomeLoan/.test(name);
+  const isBalance = (name: string) => /Debt|Debenture|Borrow|CommercialPaper|Notes|HomeLoan|^Cash|^RestrictedCash|ShortTermInvestments$/.test(name);
   const profit = taxonomy === "us-gaap" ? "NetIncomeLoss" : "ProfitLoss";
   const concepts: CompanyFactsJson["facts"][string] = {};
   for (const [name, val] of Object.entries({ [profit]: 1000, ...values })) {

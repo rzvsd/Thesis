@@ -69,22 +69,48 @@ export async function newestReports(
   };
 }
 
-// The pages with the three statements. FilingSummary.xml names every page of the filing.
-export async function statementPages(
-  cik: number,
-  accession: string,
-): Promise<Page[]> {
+interface Listed {
+  name: string;
+  number: number;
+  read: () => Promise<string>;
+}
+
+// FilingSummary.xml names every page of the filing.
+async function pagesOf(cik: number, accession: string): Promise<Listed[]> {
   const base = `https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll("-", "")}`;
   const summary = await read(`${base}/FilingSummary.xml`);
-  const pages: Page[] = [];
-  for (
-    const [, report] of summary.matchAll(/<Report[ >]([\s\S]*?)<\/Report>/g)
-  ) {
+  return [...summary.matchAll(/<Report[ >]([\s\S]*?)<\/Report>/g)].flatMap(([, report]) => {
     const name = /<ShortName>([\s\S]*?)<\/ShortName>/.exec(report)?.[1] ?? "";
     const file = /<HtmlFileName>(R\d+\.htm)<\/HtmlFileName>/.exec(report)?.[1];
-    if (!file || !statementOf(name) || Number(file.slice(1, -4)) > 15) continue;
-    const page = parsePage(await read(`${base}/${file}`));
+    return file ? [{ name, number: Number(file.slice(1, -4)), read: () => read(`${base}/${file}`) }] : [];
+  });
+}
+
+// The pages with the three statements.
+export async function statementPages(cik: number, accession: string): Promise<Page[]> {
+  const pages: Page[] = [];
+  for (const { name, number, read } of await pagesOf(cik, accession)) {
+    if (!statementOf(name) || number > 15) continue;
+    const page = parsePage(await read());
     if (page) pages.push(page);
   }
   return pages;
+}
+
+// What the tool makes of the first pages of a report, to see why it does not find a line.
+export async function pagesAsRead(cik: number, accession: string): Promise<string[]> {
+  const lines: string[] = [];
+  for (const { name, number, read } of await pagesOf(cik, accession)) {
+    if (number > 15) continue;
+    const statement = statementOf(name);
+    lines.push(`R${number} "${name}": ${statement ?? "not a statement"}`);
+    if (!statement) continue;
+    const page = parsePage(await read());
+    lines.push(`  "${page?.title}" ${page?.columns.map((c) => `${c.end}/${c.months ?? "day"}`).join(" ")}`);
+    for (const row of page?.rows ?? []) {
+      lines.push(`  ${row.part ? "(part) " : ""}${row.label}: ${row.values.join(" ")}`);
+    }
+    if (page?.skipped) lines.push(`  lines not read: ${page.skipped}, such as ${page.example}`);
+  }
+  return lines;
 }

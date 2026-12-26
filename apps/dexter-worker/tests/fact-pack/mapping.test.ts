@@ -484,6 +484,18 @@ test("debt as the balance sheet prints it: real reports for 2025, in millions", 
     ["PG&E", 60_883, {
       LongTermDebt: 57_387, LongTermDebtNoncurrent: 57_387, LongTermDebtCurrent: 821, ShortTermBorrowings: 2675
     }],
+    // Short-term debt is the part due this year plus a little paper (their reports for 2024 and 2023).
+    ["IBM", 54_973, {
+      LongTermDebtNoncurrent: 49_884, LongTermDebtAndCapitalLeaseObligationsCurrent: 5059, ShortTermBorrowings: 5089
+    }],
+    ["GE HealthCare", 9442, {
+      LongTermDebt: 9442, LongTermDebtNoncurrent: 8436, LongTermDebtCurrent: 1002, ShortTermBorrowings: 1006
+    }],
+    // A bank that prints 5,240 of other borrowings, and 1,076 of subordinated debt on a line of its own.
+    ["Western Alliance", 6316, {
+      LongTermDebt: 1392, ShortTermBorrowings: 3848, OtherBorrowings: 5240, SubordinatedLongTermDebt: 990,
+      JuniorSubordinatedDebentureOwedToUnconsolidatedSubsidiaryTrust: 86
+    }],
     // A stray zero (its report for 2022).
     ["Oracle", 75_859, { LongTermDebt: 0, LongTermNotesPayable: 72_110, DebtCurrent: 3749 }]
   ];
@@ -557,6 +569,10 @@ test("money spent on plants: the name for 'other' plants counts only when it is 
     NetCashProvidedByUsedInOperatingActivities: 11_000, [other]: 479, PaymentsToAcquireOilAndGasPropertyAndEquipment: 6115
   });
   assert.deepEqual([eog.capex, eog.free_cash_flow], [undefined, undefined]);
+  // Verizon's whole amount stands under "other productive assets"; for a chain of restaurants that is a part.
+  const productive = { NetCashProvidedByUsedInOperatingActivities: 37_137, PaymentsToAcquireOtherProductiveAssets: 17_011 };
+  assert.equal(real(productive).free_cash_flow, 20_126 * M);
+  assert.equal(real({ ...productive, PaymentsToAcquireMachineryAndEquipment: 734 }).capex, undefined);
   // SAP: plants and software on one line.
   const sap =
     "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets";
@@ -589,4 +605,42 @@ test("a share count given in millions without saying so is left out", () => {
       .shares_diluted;
   assert.equal(shares(716.4), undefined);
   assert.equal(shares(716_400_000), 716_400_000);
+});
+
+test("net income is the company's own part, also when only the name for common shares gives it", () => {
+  const common = "NetIncomeLossAvailableToCommonStockholdersBasic";
+  const others = "NetIncomeLossAttributableToNoncontrollingInterest";
+  const profit = (values: Record<string, number>) => {
+    const facts = realReport({ Revenues: 1, ...values });
+    delete facts.facts["us-gaap"]!.NetIncomeLoss;
+    return mapAnnualFacts(facts).annual.at(-1)!.net_income;
+  };
+  // Tenet and Simon Property, 2025.
+  assert.equal(profit({ ProfitLoss: 2367, [others]: 960, [common]: 1407 }), 1407 * M);
+  assert.equal(profit({ ProfitLoss: 5364.1, [others]: 736.5, [common]: 4624.3 }), 4624.3 * M);
+  // PG&E: the difference is dividends on preferred shares, or not explained.
+  assert.equal(profit({ ProfitLoss: 2703, [common]: 2593 }), 2703 * M);
+  assert.equal(profit({ ProfitLoss: 2703, [others]: 14, [common]: 2593 }), 2703 * M);
+});
+
+test("cash and short-term investments are the printed lines, not a part of them", () => {
+  const total = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
+  // American Airlines, 2025: 102 of the total is locked away. MKS, 2022: `Cash` leaves out its cash equivalents.
+  assert.equal(real({ Cash: 954, [total]: 1056, RestrictedCashCurrent: 102 }).cash, 954 * M);
+  assert.equal(real({ Cash: 849, [total]: 909 }).cash, 909 * M);
+  assert.equal(real({ Cash: 12.4 }).cash, 12.4 * M);
+
+  assert.equal(
+    real({ DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent: 1464 }).short_term_investments, 1464 * M, "Nike"
+  );
+  const cola = { CashAndCashEquivalentsAtCarryingValue: 10_270, OtherShortTermInvestments: 3602 };
+  assert.equal(real({ ...cola, CashCashEquivalentsAndShortTermInvestments: 13_872 }).short_term_investments, 3602 * M);
+  assert.equal(real(cola).short_term_investments, undefined);
+});
+
+test("dividends of a foreign company leave out what its subsidiaries pay to others", () => {
+  const all = "DividendsPaidClassifiedAsFinancingActivities";
+  const own = "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities";
+  assert.equal(real({ [all]: 1_259_560, [own]: 1_132_329 }, "ifrs-full").dividends, 1_132_329 * M, "Toyota");
+  assert.equal(real({ [all]: 900 }, "ifrs-full").dividends, 900 * M);
 });

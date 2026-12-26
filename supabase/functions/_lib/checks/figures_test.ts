@@ -136,6 +136,13 @@ Deno.test("figures: the rules of the yearly figures hold for a quarter too", () 
     file({ Revenues: 1792, CostsAndExpenses: 2448, OperatingIncomeLoss: 1466 }).operating_margin,
     none,
   );
+  // Tenet: 960 of the profit belongs to other owners of its hospitals.
+  const tenet = { Revenues: 5000, ProfitLoss: 2367, NetIncomeLossAttributableToNoncontrollingInterest: 960 };
+  assertEquals(
+    file({ ...tenet, NetIncomeLossAvailableToCommonStockholdersBasic: 1407 }).net_margin[0],
+    28.1,
+  );
+  assertEquals(file(tenet).net_margin[0], 47.3);
   // More gross profit than sales.
   assertEquals(file({ Revenues: 29, GrossProfit: 46 }).gross_margin, none);
   // Eli Lilly names all it spends on plants "other"; EOG only a part.

@@ -37,6 +37,8 @@ const income = page(
     "6,835",
     "6,946",
   ),
+  row("Sales and marketing", "us-gaap_SellingAndMarketingExpense", "900", "800"),
+  row("Provision for income taxes", "us-gaap_IncomeTaxExpenseBenefit", "(1,741)", "(1,254)"),
   row("Diluted", "us-gaap_EarningsPerShareDiluted", "$ 3.30", "$ 3.37"),
   row(
     "Diluted",
@@ -132,6 +134,8 @@ Deno.test("accuracy: the answers", () => {
     "wrong tag",
   );
   assertEquals(answer("revenue", null), "we show nothing");
+  assertEquals(answer("income_tax", 1_741_200_000), "same, printed with the other sign");
+  assertEquals(answer("income_tax", 1_700e6), "different");
   assertEquals(answer("capex", 5e6), "not found by the tool");
   assertEquals(answer("capex", null), "nothing to compare");
 });

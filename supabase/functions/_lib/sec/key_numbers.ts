@@ -11,6 +11,7 @@ import {
   type FieldSpec,
   IFRS_FIELDS,
   isAllSales,
+  isOwnProfit,
   OTHER_PLANT_FIELD,
   US_GAAP_FIELDS,
 } from "./fact_pack/fields.ts";
@@ -99,25 +100,23 @@ export class Reader {
     return this.names[field].flatMap((name) => this.concept(name, forms, unit)).filter(fits);
   }
 
-  value(field: Field, forms: RegExp, fits: (f: Fact) => boolean): number | null {
+  // `means`: does the amount stand for the whole figure? A bank's fees or one part of a utility are not its sales.
+  value(
+    field: Field,
+    forms: RegExp,
+    fits: (f: Fact) => boolean,
+    means: NonNullable<FieldSpec["fits"]> = () => true,
+  ): number | null {
+    const unit = field === "eps_diluted" ? `${this.currency}/shares` : this.currency;
     let best: Fact | undefined;
     // Best concept first, and only a later filing replaces it: so inside one filing the better concept wins.
-    for (const fact of this.all(field, forms, fits)) {
-      if (!best || fact.filed > best.filed) best = fact;
-    }
-    return best ? best.val : null;
-  }
-
-  // Sales of one period. A bank's fees or one part of a utility are not its sales: then the next name, or a gap.
-  sales(forms: RegExp, fits: (f: Fact) => boolean): number | null {
-    let best: Fact | undefined;
-    for (const name of this.names.revenue) {
-      for (const fact of this.concept(name, forms).filter(fits)) {
+    for (const name of this.names[field]) {
+      for (const fact of this.concept(name, forms, unit).filter(fits)) {
         if (best && fact.filed <= best.filed) continue;
         const beside = (other: string) =>
           this.concept(other, forms)
             .find((f) => f.accn === fact.accn && f.start === fact.start && f.end === fact.end)?.val;
-        if (isAllSales(fact.val, name, beside)) best = fact;
+        if (means(fact.val, name, beside)) best = fact;
       }
     }
     return best ? best.val : null;
@@ -185,9 +184,9 @@ function newestQuarter(reader: Reader, newestYearEnd: string): QuarterNumbers | 
   const yearAgo = (f: Fact) => isQuarter(f) && Math.abs(daysBetween(f.end, end) - 365) <= 15;
   return {
     period_end: end,
-    revenue: reader.sales(QUARTERLY, now),
-    revenue_year_ago: reader.sales(QUARTERLY, yearAgo),
-    net_income: reader.value("net_income", QUARTERLY, now),
-    net_income_year_ago: reader.value("net_income", QUARTERLY, yearAgo),
+    revenue: reader.value("revenue", QUARTERLY, now, isAllSales),
+    revenue_year_ago: reader.value("revenue", QUARTERLY, yearAgo, isAllSales),
+    net_income: reader.value("net_income", QUARTERLY, now, isOwnProfit),
+    net_income_year_ago: reader.value("net_income", QUARTERLY, yearAgo, isOwnProfit),
   };
 }

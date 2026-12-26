@@ -28,6 +28,9 @@ export interface Page {
   shareUnit: number;
   columns: Column[];
   rows: Row[];
+  // Lines with another number of cells than the page has columns, and the first of them.
+  skipped: number;
+  example: string;
 }
 
 const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
@@ -99,6 +102,8 @@ export function parsePage(html: string): Page | null {
 
   const rows: Row[] = [];
   let part = false;
+  let skipped = 0;
+  let example = "";
   for (const [, attributes, tr] of trs) {
     const cells = [...tr.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)];
     if (cells.length === 0) continue;
@@ -114,7 +119,10 @@ export function parsePage(html: string): Page | null {
         !/^(\[[\w, ]+\],?\s*)+$|^[^\d\s\w]$/.test(text(c[2]))
       );
     // Another number of cells than columns: we cannot say which is which, so the line counts as not read.
-    if (values.length !== columns.length) continue;
+    if (values.length !== columns.length) {
+      if (!skipped++) example = tr.replace(/\s+/g, " ").slice(0, 900);
+      continue;
+    }
     rows.push({
       label,
       tag: (/defref_([\w-]+?)_(\w+)/.exec(cells[0][2])?.slice(1, 3) ?? []).join(
@@ -131,6 +139,8 @@ export function parsePage(html: string): Page | null {
     shareUnit: unitIn(/shares in \w+/i.exec(title)?.[0] ?? ""),
     columns,
     rows,
+    skipped,
+    example,
   };
 }
 
@@ -177,7 +187,7 @@ export const RULES: Record<string, Rule> = {
       /^(consolidated )?(net )?(operating )?(revenues?|sales|turnover)( \(.*\))?(, net.*)?$/i,
       /^(net )?(operating )?(revenues?|sales)\b/i,
     ],
-    not: /cost|other revenue|expense(?! net| \)|\))/i,
+    not: /cost|marketing|other revenue|expense(?! net| \)|\))/i,
   },
   gross_profit: {
     on: ["income"],
@@ -205,7 +215,7 @@ export const RULES: Record<string, Rule> = {
       /^(total )?(income )?tax(es)?\b(?!.*(before|payable))/i,
       /income tax (expense|provision|benefit)/i,
     ],
-    not: /before|other than/i,
+    not: /before|other than|exempt/i,
   },
   net_income: {
     on: ["income"],
@@ -214,7 +224,7 @@ export const RULES: Record<string, Rule> = {
       /^(consolidated )?net (income|earnings|profit|loss|\(loss\))/i,
       /^profit (for the (year|period)|after tax)/i,
     ],
-    not: /per (common |ordinary )?share|before|per ads|basic|diluted/i,
+    not: /per (common |ordinary )?share|before|per ads|basic|diluted|equity method|percent|%/i,
   },
   eps_diluted: {
     on: ["income"],
@@ -256,14 +266,14 @@ export const RULES: Record<string, Rule> = {
       /(repurchases?|purchases?|buybacks?|reacquired).*(common stock|ordinary shares|treasury|shares|stock)/i,
       /treasury stock/i,
     ],
-    not: /tax|withh|proceeds|issu|preferred|excise|accru|plan\b/i,
+    not: /tax|withh|proceeds|issu|preferred|excise|accru|plan\b|treasury bills|trust/i,
     paid: true,
   },
   dividends: {
     on: ["cash"],
     labels: [/dividends?/i],
     not:
-      /received|noncontrolling|non-controlling|accru|declared|not yet|equity method|from (affil|subsid)|preferred/i,
+      /received|noncontrolling|non-controlling|accru|declared|not yet|equity (method|\(income)|net of dividends|reinvest|income|from (affil|subsid)|preferred/i,
     paid: true,
   },
   stock_comp: {
@@ -272,7 +282,7 @@ export const RULES: Record<string, Rule> = {
       /(stock|share|equity).{0,3}based (compensation|payment|award)/i,
       /(stock|share) compensation/i,
     ],
-    not: /tax|excess/i,
+    not: /tax|excess|treasury|issued/i,
   },
   cash: {
     on: ["balance"],
@@ -298,7 +308,7 @@ export const RULES: Record<string, Rule> = {
       /^equity attributable/i,
       /^total (common )?(equity|deficit)/i,
     ],
-    not: /liabilities|before|and (noncontrolling|equity)/i,
+    not: /liabilities|before|and (noncontrolling|equity)|attributable to non/i,
   },
   total_assets: { on: ["balance"], labels: [/^total assets/i, /^assets$/i] },
 };
