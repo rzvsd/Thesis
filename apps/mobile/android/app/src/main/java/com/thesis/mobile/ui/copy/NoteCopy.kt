@@ -6,7 +6,7 @@ object NoteCopy {
     const val ADD_COMPANY = "Add a company to this note"
     const val CHANGE_COMPANIES = "Change the companies"
     const val ADD = "Add"
-    const val ADD_HOW = "The note then shows on that company’s page too. You can also type $ and its ticker in the note, like \$TSLA."
+    const val ADD_HOW = "The note then shows on that company’s page too. You can also type $ and its ticker in capitals in the note, like \$TSLA."
     fun open(company: String): String = "Open $company"
     fun takeOut(company: String): String = "Take $company out of this note"
     fun fromNoteOn(company: String): String = "From your note on $company"

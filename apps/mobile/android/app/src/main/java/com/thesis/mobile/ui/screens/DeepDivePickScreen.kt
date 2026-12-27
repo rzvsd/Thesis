@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import com.thesis.mobile.model.PeriodChoice
 import com.thesis.mobile.model.PeriodChoices
@@ -205,6 +208,7 @@ private fun PeriodRows(
 }
 
 /** One period to pick: the whole row is the target (Role.RadioButton). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PeriodRow(
     title: String,
@@ -216,6 +220,8 @@ private fun PeriodRow(
 ) {
     val p = LocalThesisPalette.current
     val source = remember { MutableInteractionSource() }
+    // In large text a mark at the end leaves the name and its months no room.
+    val large = LocalDensity.current.fontScale > ThesisType.MAX_DISPLAY_SCALE
     Row(
         Modifier
             .fillMaxWidth()
@@ -230,13 +236,15 @@ private fun PeriodRow(
             ThesisRadio(selected = selected, onClick = null)
         }
         Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
+            // The mark goes under the name when there is no room beside it, never apart into letters.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
                 Text(title, Modifier.alignByBaseline(), style = ThesisType.rowTitle, color = p.ink)
                 if (newest) Text(PeriodCopy.NEWEST, Modifier.alignByBaseline(), style = ThesisType.label, color = p.accent)
             }
             if (caption != null) Text(caption, style = ThesisType.bodySmall, color = p.ink2)
+            if (mark != null && large) Text(mark, style = ThesisType.label, color = p.ink2)
         }
-        if (mark != null) Text(mark, style = ThesisType.label, color = p.ink2)
+        if (mark != null && !large) Text(mark, style = ThesisType.label, color = p.ink2)
     }
 }
 
