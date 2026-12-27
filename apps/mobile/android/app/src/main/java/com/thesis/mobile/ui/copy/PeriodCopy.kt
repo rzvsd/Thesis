@@ -10,6 +10,9 @@ import java.util.Locale
 object PeriodCopy {
     const val TITLE = "Which Deep Dive?"
     const val DECK = "Pick the year or the quarter it is about. An older one shows the company as it was known then."
+    /** The way to this page for a company that has a Deep Dive already, and what it does. */
+    const val ANOTHER = "Pick another year or quarter"
+    const val ANOTHER_HOW = "Get a Deep Dive on an earlier year or quarter."
     const val YEAR = "Year"
     const val QUARTER = "Quarter"
     const val NEWEST = "Newest"

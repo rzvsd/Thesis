@@ -13,6 +13,7 @@ import com.thesis.mobile.ui.components.LeadingRowDividerInset
 import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.copy.AutopsyCopy
 import com.thesis.mobile.ui.copy.CompanyCopy
+import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -21,8 +22,8 @@ private class DoMore(val icon: ImageVector, val title: String, val how: String, 
 
 /**
  * "Do more with Apple": what else the app can do with this company, one row each with a plain line on what it does. The
- * Deep Dive row opens the stored one, or gets one when there is none; its card comes only after the long sections. A
- * null callback leaves its row out.
+ * Deep Dive row opens the stored one, with a row under it for one on another year or quarter, or gets one when there is
+ * none; its card comes only after the long sections. A null callback leaves its row out.
  */
 @Composable
 internal fun DoMoreSection(
@@ -43,6 +44,8 @@ internal fun DoMoreSection(
     }
     val rows = listOfNotNull(
         deepDive,
+        DoMore(ThesisIcons.DeepDive, PeriodCopy.ANOTHER, PeriodCopy.ANOTHER_HOW, onBuildReport)
+            .takeIf { action is NameReportAction.Open },
         onCompare?.let { DoMore(ThesisIcons.Compare, CompanyCopy.DO_COMPARE, CompanyCopy.DO_COMPARE_HOW, it) },
         onStressTest?.let { DoMore(ThesisIcons.ScenarioStress, Words.STRESS_TEST, CompanyCopy.DO_STRESS_HOW, it) },
         onWorth?.let { DoMore(ThesisIcons.Dcf, Words.WORTH, CompanyCopy.DO_WORTH_HOW, it) },

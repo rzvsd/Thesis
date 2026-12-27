@@ -633,7 +633,7 @@ fun nameNeighbours(order: List<String>, ticker: String): Pair<String?, String?> 
 /**
  * Name (5.11). [detail] null while the first load runs. Everything after [following] has a default, so WP-INT
  * wires it to `Destination.Name` without changing this signature (HANDOFF-B). The Report card never builds when a
- * report is stored: [onBuildReport] runs only from the no-report state. [now] is for renders and tests (the app
+ * report is stored: there [onBuildReport], which asks for the year or quarter, runs only from "Pick another year or quarter". [now] is for renders and tests (the app
  * leaves it null; the screen reads the clock when the detail changes). [warRoomLive] marks the Earnings row with the LiveDot while the
  * War Room is in its Live phase (5.11 item 7; WP-INT wires it from the War Room state). [focusNote] opens the screen
  * with the newest note focused (Write a note on the board, a Notes-view row): the editor takes focus once the notes
