@@ -25,7 +25,7 @@ export interface CompanyDeps {
 // live: copies of a company's numbers and Deep Dives from before it can hold wrong or missing figures (cash, equity,
 // debt, profit with the part of other owners in it, money spent on plants), so they are made again and not handed out.
 // Deep Dives from before then have no numbers by quarter (D21) and no check against the printed reports (D22) either.
-export const FIGURES_FIXED_AT = "2026-12-27T01:20:00Z";
+export const FIGURES_FIXED_AT = "2026-12-27T02:10:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;

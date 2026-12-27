@@ -6,17 +6,21 @@ between.
 
 ## The number check of the Deep Dive (DECISIONS D22): the 500 largest companies
 
-Run on 26 December 2026 with the workflow, five Deep Dives for each company. 42 of the 500 have no numbers in the SEC's file:
-foreign companies, and Exxon and Sysco, which have a new number at the SEC since this year.
+Run on 26 and 27 December 2026 with the workflow, five Deep Dives for each company. 40 of the 500 have no numbers in the
+SEC's file: foreign companies, and a few that are new on the stock exchange (Cerebras, Honeywell Aerospace).
+
+Exxon and Sysco have had a new number at the SEC since 2026, and their older reports stand under the old one. Both are
+read as one company now (`apps/dexter-worker/src/fact-pack/successors.ts`), and all ten of their Deep Dives pass. A new case
+shows as a large company without yearly numbers and with an 8-K12B in its list of filings.
 
 | Run                       | Deep Dives | Would be sold | Refused |
 | ------------------------- | ---------- | ------------- | ------- |
 | Before the corrections    | 1,943      | 1,529 (79%)   | 414     |
-| After the corrections     | 1,936      | 1,796 (93%)   | 140     |
+| After the corrections     | 1,946      | 1,802 (93%)   | 144     |
 
-- The second line puts several runs together: the 180 largest and all companies that had a refusal were read again.
-- Refused means that a main number differs from the printed one, or that no printed line is surely the right one. Of the 140
-  that are left, 88 were not found for sure, 43 differ, and 9 had no pages or no numbers.
+- The second line puts several runs together: every company was read again after the corrections.
+- Refused means that a main number differs from the printed one, or that no printed line is surely the right one. Of the 144
+  that are left, 93 were not found for sure, 44 differ, and 7 had no pages or no numbers.
 - Most of the first refusals were right numbers behind words that the reader did not know. Some were our own mistakes, now
   corrected. Millions of dollars, and dollars for each share:
 
@@ -26,7 +30,10 @@ foreign companies, and Exxon and Sysco, which have a new number at the SEC since
 | Sales of a last quarter were those of the whole year                     | L3Harris 2024-Q4 21,325                       | 5,523        |
 | Sales of a last quarter were worked out from a year with the wrong dates | Comfort Systems 2025-Q4 -4,624                | 2,646        |
 | Sales were only what customers pay, not the whole line above it          | NiSource 2025 6,523                           | 6,642        |
-| Sales of a quarter were a thousand times too small (a slip in reports)   | Plexus 2026-Q3 1.3                            | empty        |
+| Sales of a last quarter were the whole year (a slip in thousands)        | Plexus 2026-Q4 4,961.4                        | 1,426.6      |
+| Sales counted what one part of the company sells to another              | Plexus 2022 3,927.6                           | 3,811.4      |
+| Sales held the tax on beer                                               | Molson Coors 2025 13,040.3                    | 11,140.8     |
+| Sales of a quarter were a single payment (company page only)             | Teva 2025-Q4 1,500                            | 4,711        |
 | Profit per share left out the part of the company that was sold          | Dell, year to January 2022, 6.26              | empty        |
 
 - Known and refused: the sales of Republic Services, Equinor, Imperial Oil, Ares, Alcon and HDFC Bank, the profit per share of

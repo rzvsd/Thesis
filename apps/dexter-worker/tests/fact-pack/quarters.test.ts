@@ -152,6 +152,23 @@ test("quarters: the whole year under the dates of its last quarter is not the qu
   assert.deepEqual(sales(), [...before.slice(0, 7), undefined]);
 });
 
+test("quarters: sales under a name that is in thousands or counts too much (Plexus, Molson Coors)", () => {
+  const facts = sampleFacts(8);
+  const sales = () => quartersOf(facts).quarters.map((quarter) => quarter.revenue);
+  const before = sales();
+  const names = facts.facts["us-gaap"]!;
+  const right = structuredClone(names[SALES]!);
+  names.RevenueFromContractWithCustomerIncludingAssessedTax = right;
+  // The months of the quarterly reports in thousands: the year minus them would be the year.
+  for (const fact of names[SALES]!.units.USD!) if (fact.form === "10-Q") fact.val /= 1000;
+  assert.deepEqual(sales(), before);
+  // With the beer tax. The gross profit and the costs add up to the other name.
+  const costs = names.CostOfRevenue!.units.USD!;
+  names.GrossProfit = { units: { USD: right.units.USD!.map((fact, k) => ({ ...fact, val: fact.val - costs[k]!.val })) } };
+  names[SALES] = { units: { USD: right.units.USD!.map((fact) => ({ ...fact, val: fact.val * 1.2 })) } };
+  assert.deepEqual(sales(), before);
+});
+
 test("quarters: a year that a quarterly report gives is not the year (Comfort Systems, 2026)", () => {
   const facts = sampleFacts(8);
   const before = quartersOf(facts).quarters.map((quarter) => quarter.revenue);

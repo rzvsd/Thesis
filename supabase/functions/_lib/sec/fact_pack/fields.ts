@@ -65,6 +65,10 @@ const NOT_FROM_CONTRACTS = ["InterestAndDividendIncomeOperating", "NoninterestIn
 
 const COSTS = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"];
 
+/** Plexus gives its quarters under two names, under one of them a thousand times too small. */
+export const isThousandth = (value: number, beside: Beside) =>
+  value !== 0 && REVENUE_CONTRACTS.some((part) => beside(part) === value * 1000);
+
 /** Is this amount all the sales, as far as the same report shows? A bank's fees are not (its interest alone is more),
  *  and a total far below the sales from contracts is the total of something else, also when its name is `Revenues`
  *  (Autohome, Zions). A little below is real: NextEra takes its losses on power contracts off its sales. */
@@ -72,18 +76,21 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   const costs = COSTS.flatMap((cost) => beside(cost) ?? []);
   // CleanSpark gave its sales of 2026 as zero, beside a cost of 342 million.
   if (value === 0 && costs.some((cost) => cost > 0)) return false;
-  // Plexus gives its quarters twice, once a thousand times too small.
-  if (REVENUE_CONTRACTS.some((part) => value !== 0 && beside(part) === value * 1000)) return false;
+  if (isThousandth(value, beside)) return false;
+  // Below zero can be real (Plug Power, 2020).
+  if (value < 0) return true;
+  const gross = beside("GrossProfit") ?? NaN;
+  const isGrossAndCosts = (sales: number) => costs.some((cost) => near(gross + cost, sales));
   if (REVENUE_CONTRACTS.includes(name)) {
-    return !NOT_FROM_CONTRACTS.some((other) => (beside(other) ?? 0) > value);
+    if (NOT_FROM_CONTRACTS.some((other) => (beside(other) ?? 0) > value)) return false;
+    // Plexus again: under one of the names it also counts the sales between its own parts.
+    return isGrossAndCosts(value) || !REVENUE_CONTRACTS.some((part) => isGrossAndCosts(beside(part) ?? NaN));
   }
   // The total of a company that is a utility and nothing else (NiSource). Of another it is a part (DTE).
   if (name === REGULATED_SALES) {
     return beside("UnregulatedOperatingRevenue") === undefined &&
       ![...REVENUE_TOTALS, ...REVENUE_CONTRACTS].some((other) => (beside(other) ?? 0) > value);
   }
-  // Below zero can be real (Plug Power, 2020).
-  if (value < 0) return true;
   if (REVENUE_CONTRACTS.some((part) => (beside(part) ?? 0) > value * 2)) return false;
   // A lender's total can be small beside its interest, because it pays much of that on. Then the sum shows it.
   const interest = name === "Revenues" ? beside("InterestAndDividendIncomeOperating") ?? 0 : 0;
@@ -91,14 +98,11 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   if (interest > value * 2 && !near(kept, value)) return false;
   // NetApp: its gross profit and its costs add up to the larger sales from contracts, not to this total. Hasbro: its
   // profit and all its costs add up to the smaller ones, because this total also counts sales between its own parts.
-  const gross = beside("GrossProfit") ?? NaN;
   const whole = (beside("OperatingIncomeLoss") ?? NaN) + (beside("CostsAndExpenses") ?? NaN);
   return !REVENUE_CONTRACTS.some((part) => {
     const sales = beside(part) ?? 0;
     if (near(sales, value)) return false;
-    return sales > value
-      ? costs.some((cost) => near(gross + cost, sales))
-      : near(whole, sales) && !near(whole, value);
+    return sales > value ? isGrossAndCosts(sales) : near(whole, sales) && !near(whole, value);
   });
 }
 

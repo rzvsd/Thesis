@@ -59,6 +59,27 @@ Deno.test("quarters: slips in the reports do not become sales", () => {
   );
 });
 
+Deno.test("quarters: a single amount under the name for all sales does not stand for the quarter", () => {
+  const all = reportsOf(calendarQuarters(2024, Array(8).fill(100)));
+  const lone = (end: string, val: number) => ({
+    ...all.find((f) => f.end === end && f.form === "10-K")!,
+    val,
+  });
+  // One payment, in the yearly report under `Revenues` (Teva, 2025).
+  const payment = { ...lone("2025-12-31", 30), start: "2025-10-01" };
+  const sales = (tags: Parameters<typeof factsFile>[0]) =>
+    salesQuartersFrom(factsFile(tags)).map((q) => q.sales);
+  assertEquals(sales({ Revenues: [payment], [CONTRACTS]: all }), Array(8).fill(100));
+  // Molson Coors: with the beer tax under one name. The gross profit and the costs add up to the other.
+  const times = (by: number) => all.map((f) => ({ ...f, val: f.val * by }));
+  const beer = { GrossProfit: times(0.4), CostOfGoodsAndServicesSold: times(0.6) };
+  const net = { RevenueFromContractWithCustomerIncludingAssessedTax: all };
+  assertEquals(sales({ [CONTRACTS]: times(1.2), ...net, ...beer }), Array(8).fill(100));
+  // Galaxy Digital, 2025: nothing in its first report, the sales in the one of a year later.
+  const empty = all.map((f) => f.accn === "r-2024-03-31" ? { ...f, val: 0 } : f);
+  assertEquals(sales({ Revenues: empty }), Array(7).fill(100));
+});
+
 Deno.test("quarters: years of 52 and 53 weeks, and a fourth quarter of 16 weeks", () => {
   // Apple's own days: the first quarter of fiscal 2023 had 14 weeks.
   const apple = weekQuarters("2021-09-26", [
