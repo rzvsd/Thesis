@@ -157,7 +157,10 @@ internal fun AutopsyChart(path: AutopsyPath, boughtOn: LocalDate, signs: List<Lo
                 } + last.y
                 val over = near.min() - gap - end.size.height
                 val under = near.max() + gap
-                val labelY = if (path.change < 0 && over > buy.y || under + end.size.height > bottom + laneH) over.coerceAtLeast(0f) else under
+                val words = label.size.height.toFloat()
+                val isOver = path.change < 0 && over > buy.y || under + end.size.height > bottom + laneH
+                // Never on the words of the purchase at the top.
+                val labelY = if (isOver) over.coerceAtLeast(words) else under
                 drawHaloText(end, Offset(size.width - end.size.width, labelY), p.ink, p.bg, AutopsyTokens.dotRing.toPx() * 2)
             }
             val tickY = size.height - from.size.height
