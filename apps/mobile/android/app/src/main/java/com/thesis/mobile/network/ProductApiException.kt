@@ -5,4 +5,7 @@ class ProductApiException(
     override val message: String,
     val errorCode: String? = null,
     val feature: String? = null
-) : RuntimeException(message)
+) : RuntimeException(message) {
+    /** The answer was not from Thesis, or came only in part ([ApiAnswer]). */
+    val isUnreadable: Boolean get() = errorCode == ApiAnswer.UNREADABLE
+}

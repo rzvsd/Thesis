@@ -62,6 +62,7 @@ import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.ThesisTextField
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.components.rowGroupSegment
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
@@ -244,8 +245,8 @@ fun SearchScreen(
                 }
                 groups.isEmpty && !searching -> item(key = "none") {
                     EmptyState(
-                        sentence = ResearchCopy.searchNoMatch(trimmed),
-                        how = ResearchCopy.SEARCH_NO_MATCH_HOW,
+                        sentence = if (current?.serverError == null) ResearchCopy.searchNoMatch(trimmed) else OfflineCopy.SEARCH_NOT_DONE,
+                        how = current?.serverError ?: ResearchCopy.SEARCH_NO_MATCH_HOW,
                         icon = ThesisIcons.Search,
                         modifier = Modifier.padding(horizontal = ThesisSpace.gutter, vertical = ThesisSpace.l),
                     )

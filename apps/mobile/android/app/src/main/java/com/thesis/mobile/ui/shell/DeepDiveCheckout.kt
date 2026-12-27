@@ -100,7 +100,22 @@ data class RestoreTry(val error: String? = null) {
 }
 
 /** Why the last try did not end in a Deep Dive. */
-enum class OfferNotice { Offline, NoGooglePlay, PaymentFailed, EarlierPaymentOpen, OtherCode }
+enum class OfferNotice { Offline, NoGooglePlay, PaymentFailed, EarlierPaymentOpen, OtherCode, SecondPayment }
+
+/** Google Play does not answer: with a working connection it is missing or switched off, and checking the connection is no help. */
+fun silentStore(online: Boolean): OfferNotice = if (online) OfferNotice.NoGooglePlay else OfferNotice.Offline
+
+/**
+ * Whether the server still wants a payment, asked with [order] (`POST /jobs`) when Buy is tapped: the same Deep Dive may
+ * have been paid for on another phone since the price was shown. False when it needs none. Any other failure is thrown.
+ */
+suspend fun stillForSale(order: suspend () -> Unit): Boolean = try {
+    order()
+    false
+} catch (error: ProductApiException) {
+    if (error.errorCode != PAYMENT_REQUIRED) throw error
+    true
+}
 
 /** A purchase Google Play lists on this phone: not yet handed out by the server. [dive]: what it pays for. */
 data class PlayPurchase(val token: String, val userId: String?, val dive: DeepDiveKey?, val paid: Boolean)
@@ -126,13 +141,23 @@ data class Delivery(
     /** Paid on this phone, but the server could not confirm it now. */
     val unconfirmed: Set<DeepDiveKey> = emptySet(),
     /** A purchase made with another recovery code. */
-    val otherCode: Boolean = false
+    val otherCode: Boolean = false,
+    /** Not taken by the server (paid a second time, or it cannot be made), so Google gives the money back. */
+    val alreadyPaid: Set<DeepDiveKey> = emptySet()
 ) {
     /** Something has to be looked at again later. */
     val open: Boolean get() = pending.isNotEmpty() || unconfirmed.isNotEmpty()
 
     /** A payment for the company of [dive] was handed in: maybe the one for [dive], under its other name. */
     fun paysCompanyOf(dive: DeepDiveKey): Boolean = paid.any { it.ticker == dive.ticker }
+
+    /** What the person has to know about a payment on this phone that opens nothing. */
+    val notice: OfferNotice?
+        get() = when {
+            alreadyPaid.isNotEmpty() -> OfferNotice.SecondPayment
+            otherCode -> OfferNotice.OtherCode
+            else -> null
+        }
 }
 
 class DeepDiveCheckout(
@@ -165,6 +190,7 @@ class DeepDiveCheckout(
                     Answer.Pending -> sum.copy(pending = sum.pending + dive)
                     Answer.Unconfirmed -> sum.copy(unconfirmed = sum.unconfirmed + dive)
                     Answer.OtherCode -> sum.copy(otherCode = true)
+                    Answer.AlreadyPaid -> sum.copy(alreadyPaid = sum.alreadyPaid + dive)
                     // Google took it back (refunded or canceled).
                     Answer.Void -> sum
                 }
@@ -179,7 +205,10 @@ class DeepDiveCheckout(
     suspend fun open(dive: DeepDiveKey, userId: String, newest: String? = null, asked: Boolean = true): DeepDiveOffer? {
         val offer = DeepDiveOffer.of(dive)
         return try {
-            after(dive, deliver(userId), newest, asked) { offer.copy(step = OfferStep.ForSale, price = play.price()) }
+            val delivery = deliver(userId)
+            after(dive, delivery, newest, asked) {
+                offer.copy(step = OfferStep.ForSale, price = play.price(), notice = delivery.notice)
+            }
         } catch (error: PlayStoreException) {
             offer.copy(step = OfferStep.Unavailable, notice = error.notice)
         }
@@ -201,6 +230,8 @@ class DeepDiveCheckout(
         fun Set<DeepDiveKey>.mayPayFor() = any { it.mayBe(dive, newest) }
         return when {
             dive in delivery.paid -> null
+            // Bought before, mostly: asking for the build opens it, or says why not.
+            !asked && dive in delivery.alreadyPaid -> DeepDiveOffer.of(dive)
             !asked && delivery.paysCompanyOf(dive) -> DeepDiveOffer.of(dive)
             delivery.unconfirmed.mayPayFor() -> DeepDiveOffer.of(dive, OfferStep.Unconfirmed)
             delivery.pending.mayPayFor() -> DeepDiveOffer.of(dive, OfferStep.Pending)
@@ -208,7 +239,7 @@ class DeepDiveCheckout(
         }
     }
 
-    private enum class Answer { Paid, Pending, Unconfirmed, OtherCode, Void }
+    private enum class Answer { Paid, Pending, Unconfirmed, OtherCode, AlreadyPaid, Void }
 
     private suspend fun record(dive: DeepDiveKey, token: String): Answer {
         var tries = 0
@@ -219,6 +250,7 @@ class DeepDiveCheckout(
                 when (error.errorCode) {
                     "purchase_not_valid" -> return Answer.Void
                     "purchase_mismatch" -> return Answer.OtherCode
+                    "already_paid" -> return Answer.AlreadyPaid
                 }
             } catch (_: IOException) {
                 // No connection: the purchase stays on the phone and is sent again.

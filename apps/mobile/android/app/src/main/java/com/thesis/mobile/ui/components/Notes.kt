@@ -33,12 +33,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -61,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
@@ -88,21 +92,56 @@ const val NotePlaceholder = "What I believe\n\nWhat would prove me wrong\n\nWhat
 /** Autosave wait after typing stops. */
 const val NOTE_AUTOSAVE_MS = 800L
 
+/** Longest wait while somebody types without a pause: a long note must reach the phone's own copy too. */
+private const val NOTE_TYPING_MS = 3_000L
+
+/**
+ * The texts of notes that wait on this phone because the server does not have them yet (`NoteKeeper`), or null where
+ * nobody keeps count (previews). An editor that opens with one of them says "Not saved", and "Saved" once it has left.
+ */
+val LocalUnsentNotes = compositionLocalOf<Set<String>?> { null }
+
 /**
  * Autosave for a note (#31): saves [text] [NOTE_AUTOSAVE_MS] after the last change, and hands any unsaved text to
  * [onLeave] when the note leaves composition (the ViewModel saves it in its own scope). Text is never dropped on
  * error: [NoteAutosave.state] turns [NoteSaveState.Failed] and [NoteAutosave.retry] saves again.
  */
 @Stable
-class NoteAutosave internal constructor() {
+class NoteAutosave internal constructor(lastSaved: String?) {
     var state by mutableStateOf(NoteSaveState.Idle)
         internal set
     internal var attempt by mutableIntStateOf(0)
-    internal var lastSaved: String? = null
+
+    /** The text the server has; null while that is not known. It outlives the app with the draft it is compared with. */
+    internal var lastSaved: String? = lastSaved
+
+    /** The text that could not be saved. The phone keeps it and sends it by itself, so only a tap tries it from here. */
+    internal var kept by mutableStateOf<String?>(null)
+
+    /** When the first change since the last save was seen. */
+    internal var typingSince: Long? = null
 
     /** Tries the save again (the footer's "try again"). */
     fun retry() {
+        kept = null
         attempt++
+    }
+
+    internal fun fail(text: String) {
+        lastSaved = null
+        kept = text
+        state = NoteSaveState.Failed
+    }
+
+    internal fun saved(text: String) {
+        lastSaved = text
+        kept = null
+        state = NoteSaveState.Saved
+    }
+
+    internal companion object {
+        /** False stands for "not known", as a null is not kept at all. */
+        val Saver: Saver<NoteAutosave, Any> = Saver(save = { it.lastSaved ?: false }, restore = { NoteAutosave(it as? String) })
     }
 }
 
@@ -112,13 +151,28 @@ fun rememberNoteAutosave(
     save: suspend (String) -> Boolean,
     onLeave: (String) -> Unit = {},
 ): NoteAutosave {
-    val autosave = remember { NoteAutosave().also { it.lastSaved = text } }
+    val unsent = LocalUnsentNotes.current
+    val autosave = rememberSaveable(saver = NoteAutosave.Saver) { NoteAutosave(text) }
+    remember(autosave) { if (unsent != null && text in unsent) autosave.fail(text) }
     val currentSave by rememberUpdatedState(save)
     val currentText by rememberUpdatedState(text)
+    val currentUnsent by rememberUpdatedState(unsent)
     val leave by rememberUpdatedState(onLeave)
     LaunchedEffect(text, autosave.attempt) {
-        if (text == autosave.lastSaved) return@LaunchedEffect
-        delay(NOTE_AUTOSAVE_MS)
+        if (text == autosave.lastSaved || text == autosave.kept) {
+            autosave.typingSince = null
+            // The note was replaced from outside (another phone's words came in) and may wait here itself.
+            val waiting = currentUnsent?.contains(text) ?: (text == autosave.kept)
+            if (waiting) autosave.fail(text) else if (autosave.state == NoteSaveState.Failed) autosave.saved(text)
+            return@LaunchedEffect
+        }
+        val now = System.nanoTime() / NANOS_PER_MS
+        val since = autosave.typingSince ?: now.also { autosave.typingSince = it }
+        delay((since + NOTE_TYPING_MS - now).coerceIn(0L, NOTE_AUTOSAVE_MS))
+        autosave.typingSince = null
+        // From here on the server may hold this text, also when no answer comes: going back to the old words is a change.
+        autosave.lastSaved = null
+        autosave.kept = null
         autosave.state = NoteSaveState.Saving
         // A restart (the user typed during a slow save) cancels this save: rethrow, so a cancelled save is never
         // reported as "Not saved, try again" (principle 11).
@@ -129,14 +183,19 @@ fun rememberNoteAutosave(
         } catch (e: Exception) {
             false
         }
-        if (ok) autosave.lastSaved = text
-        autosave.state = if (ok) NoteSaveState.Saved else NoteSaveState.Failed
+        // Not asked of [currentUnsent], which is as old as the last frame: a save that fails at once would look saved.
+        if (ok) autosave.saved(text) else autosave.fail(text)
     }
+    // Sent later by the phone itself (a connection came back): the footer follows.
+    val waits = unsent == null || text in unsent
+    LaunchedEffect(waits, autosave.kept) { if (!waits && text == autosave.kept) autosave.saved(text) }
     DisposableEffect(autosave) {
-        onDispose { if (currentText != autosave.lastSaved) leave(currentText) }
+        onDispose { if (currentText != autosave.lastSaved && currentText != autosave.kept) leave(currentText) }
     }
     return autosave
 }
+
+private const val NANOS_PER_MS = 1_000_000L
 
 /**
  * The note editor (#31): eyebrow "Your note" and the [filing] caption; `story` text on `surface` with the
@@ -161,6 +220,7 @@ fun NoteBlock(
     val p = LocalThesisPalette.current
     val haptics = rememberHaptics()
     var confirmed by rememberSaveable { mutableStateOf(false) }
+    var noRoom by remember { mutableStateOf(false) }
     LaunchedEffect(saveState) {
         if (saveState == NoteSaveState.Saved && !confirmed) {
             confirmed = true
@@ -179,7 +239,11 @@ fun NoteBlock(
         NoteHeader(eyebrow, filing)
         BasicTextField(
             value = value,
-            onValueChange = onValueChange,
+            // Over the limit nothing is cut off, as that would eat words: the change is refused, and the footer says why.
+            onValueChange = { typed ->
+                noRoom = typed.length > OfflineCopy.NOTE_MAX && typed.length > value.length
+                if (!noRoom) onValueChange(typed)
+            },
             enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,9 +260,25 @@ fun NoteBlock(
             },
         )
         ThesisDivider()
+        if (value.length > OfflineCopy.NOTE_MAX || noRoom) {
+            Text(
+                if (noRoom) OfflineCopy.NOTE_NO_ROOM else OfflineCopy.NOTE_TOO_LONG,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = ThesisType.caption,
+                color = p.neg,
+            )
+        }
+        // In large text one row has no room for all of it, so whether it is saved gets a line of its own.
+        val large = LocalDensity.current.fontScale > ThesisType.MAX_DISPLAY_SCALE
+        if (large) SaveStatus(saveState, savedAgo, onRetry, Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SaveStatus(saveState, savedAgo, onRetry, Modifier.weight(1f))
-            Text(Fmt.count(value.length, "character", "characters"), style = ThesisType.caption, color = p.muted)
+            if (!large) SaveStatus(saveState, savedAgo, onRetry, Modifier.weight(1f))
+            Text(
+                if (value.length >= OfflineCopy.NOTE_NEAR_MAX) OfflineCopy.noteCount(value.length) else Fmt.count(value.length, "character", "characters"),
+                style = ThesisType.caption,
+                modifier = if (large) Modifier.weight(1f) else Modifier,
+                color = p.muted,
+            )
             if (onCopy != null) ThesisIconButton(ThesisIcons.Small.Copy, "Copy note", onCopy)
             if (onShare != null) ThesisIconButton(ThesisIcons.Small.Share, "Share note", onShare)
         }
@@ -241,10 +321,10 @@ private fun SaveStatus(state: NoteSaveState, savedAgo: String?, onRetry: (() -> 
                     )
                 }
                 NoteSaveState.Failed -> {
-                    Text("Not saved", style = ThesisType.caption, color = p.neg)
+                    Text(OfflineCopy.NOTE_NOT_SAVED, style = ThesisType.caption, color = p.neg)
                     if (onRetry != null) {
                         Spacer(Modifier.width(ThesisSpace.s))
-                        TextAction("Try again", onRetry, style = ThesisType.caption)
+                        TextAction(OfflineCopy.NOTE_TRY_AGAIN, onRetry, style = ThesisType.caption)
                     }
                 }
             }

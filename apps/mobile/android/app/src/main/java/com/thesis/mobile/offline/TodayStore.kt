@@ -1,6 +1,7 @@
 package com.thesis.mobile.offline
 
 import android.content.Context
+import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.StoriesParser
 import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayParser
@@ -13,7 +14,7 @@ import org.json.JSONObject
 
 /**
  * What this phone keeps for the Today page: the last answer of the server, the weekly stories,
- * the dates to remind of, your visits and guesses, and the stories you have seen.
+ * the dates to remind of, your visits and guesses, the stories you have seen, and the lists every page starts from.
  */
 class TodayStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("thesis_today", Context.MODE_PRIVATE)
@@ -54,6 +55,12 @@ class TodayStore(context: Context) {
     /** A copy: the set that the preferences give may not be changed or kept. */
     fun loadStoriesSeen(): Set<String> = prefs.getStringSet(KEY_STORIES_SEEN, null).orEmpty().toSet()
 
+    /** The last lists of companies and Deep Dives the server gave. */
+    fun saveCompanies(tickers: List<String>) = prefs.edit().putString(KEY_COMPANIES, SavedLists.encodeCompanies(tickers)).apply()
+    fun loadCompanies(): List<String> = SavedLists.decodeCompanies(prefs.getString(KEY_COMPANIES, null))
+    fun saveReports(reports: List<ReportHistoryItem>) = prefs.edit().putString(KEY_REPORTS, SavedLists.encodeReports(reports)).apply()
+    fun loadReports(): List<ReportHistoryItem> = SavedLists.decodeReports(prefs.getString(KEY_REPORTS, null))
+
     fun clear() = prefs.edit().clear().apply()
 
     private companion object {
@@ -62,5 +69,7 @@ class TodayStore(context: Context) {
         const val KEY_RECORD = "record"
         const val KEY_STORIES = "stories"
         const val KEY_STORIES_SEEN = "stories_seen"
+        const val KEY_COMPANIES = "companies"
+        const val KEY_REPORTS = "reports"
     }
 }

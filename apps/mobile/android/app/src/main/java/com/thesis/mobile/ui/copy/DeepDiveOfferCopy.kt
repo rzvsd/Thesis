@@ -91,7 +91,8 @@ object DeepDiveOfferCopy {
     const val RESTORE_SEND = "Use this order"
     const val RESTORE_BUSY = "Checking"
     private const val RESTORE_NOT_FOUND =
-        "There is no Deep Dive on this company with that order number. Compare it with the receipt, and try again."
+        "There is no Deep Dive on this company with that order number. Compare it with the receipt, and try again. " +
+            "If the number is right, the payment never reached Thesis, and ${OfflineCopy.MONEY_BACK}"
 
     /** The server's answer to a restore, in words; [status] is null when it could not be reached. */
     fun restoreFailed(status: Int?, code: String?): String = when {
@@ -118,6 +119,8 @@ object DeepDiveOfferCopy {
         OfferNotice.PaymentFailed -> "The payment didn’t go through."
         OfferNotice.EarlierPaymentOpen -> "Google Play is still finishing an earlier payment. Try again in a few minutes."
         OfferNotice.OtherCode ->
-            "This phone has a payment made with another recovery code. Restore that code in Settings to use it."
+            "This phone has a payment made with another recovery code. Restore that code in Settings to use it. " +
+                "If you don’t have that code, ${OfflineCopy.MONEY_BACK}"
+        OfferNotice.SecondPayment -> OfflineCopy.SECOND_PAYMENT
     }
 }

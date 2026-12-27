@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui
 
 import com.thesis.mobile.network.ProductApiException
+import com.thesis.mobile.ui.copy.AppMessages
 import java.io.IOException
 
 /**
@@ -23,6 +24,13 @@ enum class RefreshFailureKind {
 }
 
 object RefreshFailure {
+    /** What to tell the person: the server's own sentence, or ours. The text of any other error is written for programmers. */
+    fun messageFor(error: Throwable): String = when (error) {
+        is ProductApiException -> error.message
+        is IOException -> AppMessages.NO_CONNECTION
+        else -> AppMessages.UNEXPECTED
+    }
+
     private const val MAX_LOG_MESSAGE = 160
 
     fun classify(error: Throwable, deviceOnline: Boolean): RefreshFailureKind = when {

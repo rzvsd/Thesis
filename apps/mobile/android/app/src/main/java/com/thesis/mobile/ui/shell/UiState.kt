@@ -35,6 +35,7 @@ import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.model.WarRoomView
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
@@ -208,6 +209,8 @@ data class UiState(
     val notesTrails: Map<String, List<NoteTrailEntry>> = emptyMap(),
     /** Every non-empty note, newest first, filled by `allNotes()`. */
     val allNotes: List<NoteTrailEntry> = emptyList(),
+    /** The texts of notes that wait on this phone ([NoteKeeper]); [allNotes] and [notesTrails] show them too. */
+    val unsentNotes: Set<String> = emptySet(),
     val compareReports: CompareReportsState? = null,
     val compareNames: CompareNamesState? = null,
     /** The years and quarters a company can be compared on, by ticker; filled for the companies ticked for Compare. */
@@ -286,6 +289,12 @@ sealed interface MessageAction {
         val ticker: String,
         val period: String? = null,
         override val label: String = "Start"
+    ) : MessageAction
+
+    /** The phone's backup holds the code of what was here before a reinstall, and this phone started empty. */
+    data class UseEarlierCode(
+        override val message: String = OfflineCopy.EARLIER_CODE_FOUND,
+        override val label: String = OfflineCopy.EARLIER_CODE_USE
     ) : MessageAction
 }
 
