@@ -42,6 +42,7 @@ The short version: there is no sign-up. We do not ask for your name, email or ph
 - The companies you follow.
 - Holdings, if you choose to enter them: company, and optionally quantity, cost, a label and notes.
 - Your notes, the checks you set on companies, your alert rules and your notification settings.
+- For "What happened since I bought?", if you use it: the day you bought, and optionally the price, your reason and today's price.
 - Feedback you send about a Deep Dive, such as if you would pay for one, and messages you send us with "Report a problem". With such a message we get your app version and Android version, and anything you write in it.
 - The Deep Dives you ask for, and how many per day.
 - Links you make to share a report. Anyone with such a link can read the report until you delete your data.
@@ -90,7 +91,9 @@ We make no automated decisions about you. Signals and scores in the app are abou
 
 ## 4. Reports and AI
 
-Reports are made by software from public company filings and market data. Your holdings, notes and feedback are not used to write them. If a text is written by an AI model, the model receives public information about the company, not your data. [VERIFY: AI texts are off today. Before turning them on, name the provider here and in section 5.]
+Reports are made by software from public company filings and market data. Your holdings, notes and feedback are not used to write them. If a text is written by an AI model, the model receives public information about the company, not your data.
+
+One text is made for you alone: the short story in "What happened since I bought?". For it, the AI service OpenRouter receives the company's public numbers from around the time you bought and from today, and how far the share price moved in between. It does not receive your ID, the exact day, the price you typed or your reason. [VERIFY: Deep Dive texts by AI are off today. Before turning them on, say so here.]
 
 ## 5. Who receives data
 
@@ -100,6 +103,7 @@ These companies work for us or are needed to run the Service:
 - Cloudflare: passes the app's requests to our server.
 - Google: Firebase Cloud Messaging for notifications, Google Play for the app and payments, and Block Store for the recovery code if your phone's backup is on.
 - GitHub: runs our daily jobs, which prepare reports and notifications and make an encrypted backup of the database.
+- OpenRouter: AI texts, only with the information named in section 4.
 
 [VERIFY: data processing agreements accepted with each of them.]
 
@@ -109,7 +113,7 @@ Sources of public data, such as the US Securities and Exchange Commission, do no
 
 ## 6. Transfers outside the EU
 
-Cloudflare, Google, GitHub and Supabase are US companies or have US parent companies, so some data may be handled outside the European Economic Area. We rely on the EU-US Data Privacy Framework where the company is certified, and otherwise on the European Commission's Standard Contractual Clauses. [VERIFY: per provider.]
+Cloudflare, Google, GitHub, OpenRouter and Supabase are US companies or have US parent companies, so some data may be handled outside the European Economic Area. We rely on the EU-US Data Privacy Framework where the company is certified, and otherwise on the European Commission's Standard Contractual Clauses. [VERIFY: per provider.]
 
 ## 7. How long we keep it
 
