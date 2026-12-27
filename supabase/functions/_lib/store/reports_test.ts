@@ -80,10 +80,13 @@ dbTest("reports: notes upsert and read back", async () => {
       updatedAt: "2026-04-01T10:00:00.000Z",
     });
     assertEquals(first, {
-      reportId: s.reportA,
-      userId: s.owner,
-      content: "first",
-      updatedAt: "2026-04-01T10:00:00.000Z",
+      saved: true,
+      note: {
+        reportId: s.reportA,
+        userId: s.owner,
+        content: "first",
+        updatedAt: "2026-04-01T10:00:00.000000Z",
+      },
     });
     await upsertReportNote({
       reportId: s.reportA,
@@ -93,8 +96,32 @@ dbTest("reports: notes upsert and read back", async () => {
     });
     const note = await getReportNote(s.reportA, s.owner);
     assertEquals(note?.content, "second");
-    assertEquals(note?.updatedAt, "2026-04-02T10:00:00.000Z");
+    assertEquals(note?.updatedAt, "2026-04-02T10:00:00.000000Z");
     assertEquals(await getReportNote(s.reportA, s.other), undefined);
+  } finally {
+    await s.cleanup();
+  }
+});
+
+dbTest("reports: a note that changed on another phone is not overwritten", async () => {
+  const s = await seed();
+  const save = (content: string, base?: string | null) =>
+    upsertReportNote({
+      reportId: s.reportA,
+      userId: s.owner,
+      content,
+      updatedAt: "2026-04-01T10:00:00.000Z",
+      base,
+    });
+  try {
+    const first = (await save("first", null)).note;
+    const second = await save("second", first.updatedAt);
+    // Same clock, still a later time, so the first phone's base no longer fits.
+    assertEquals([second.saved, second.note.updatedAt], [true, "2026-04-01T10:00:00.000001Z"]);
+    assertEquals(await save("mine", first.updatedAt), { saved: false, note: second.note });
+    assertEquals((await save("mine", null)).saved, false);
+    assertEquals((await save("second", first.updatedAt)).saved, true);
+    assertEquals((await save("old app")).note.content, "old app");
   } finally {
     await s.cleanup();
   }

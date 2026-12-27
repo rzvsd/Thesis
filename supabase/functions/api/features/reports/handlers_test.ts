@@ -73,6 +73,28 @@ Deno.test("PUT note validates content and trims it", async () => {
   assertEquals((await missing.json()).error, "report_not_found");
 });
 
+Deno.test("PUT note answers 409 with the stored note when it changed since the phone last saw it", async () => {
+  const h = reportsHandlers(fakeReportsDeps(seededState()));
+  const put = (body: unknown) =>
+    h.putNote(
+      ctx(jsonRequest("PUT", `/v1/reports/${REPORT_ID}/note`, body), {
+        userId: OWNER,
+        params: { id: REPORT_ID },
+      }),
+    );
+  const first = (await (await put({ content: "phone A", base_updated_at: null })).json()).data;
+  const res = await put({ content: "phone B", base_updated_at: null });
+  assertEquals(res.status, 409);
+  assertEquals(await res.json(), {
+    error: "note_changed",
+    error_message: "This note was changed on another phone.",
+    data: first,
+  });
+  assertEquals((await put({ content: "both", base_updated_at: first.updated_at })).status, 200);
+  assertEquals((await put({ content: "old app" })).status, 200);
+  assertEquals((await put({ content: "x", base_updated_at: "today" })).status, 422);
+});
+
 Deno.test("GET /reports returns a bare array of the user's reports", async () => {
   const s = seededState();
   const h = reportsHandlers(fakeReportsDeps(s));
