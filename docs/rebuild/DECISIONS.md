@@ -71,6 +71,8 @@ repo secret. We limit what a leak can do:
   role, which can write only its own tables.
 - The dispatch token is fine-grained: this repo only, Actions write only, with an expiry date, kept in Supabase
   secrets. Once it has expired, no Deep Dive and no timed job can start, so renew it before that day.
+  The exact day is not known here (about December 2027; GitHub shows it under Settings > Developer settings). The server
+  cannot see it either. Write it here at the next renewal.
 - Workflows take only a job id as input and never paste inputs into shell lines. Jobs are claimed atomically.
 - LLM keys get spend caps at the provider.
 - Workflow file changes get the owner's review (AGENTS rule 7).
@@ -607,3 +609,23 @@ opens the same report the way the company printed it and finds the line by its w
   largest on 27 December: 1,802 of 1,946 Deep Dives would be sold, the others are refused (`jobs/accuracy/RESULTS.md`). Run it
   again before sales go on.
 - After a change of what a figure is, move `FIGURES_FIXED_AT` (`_lib/sec/company.ts`) to a moment after it is live.
+
+## D23 What the customer stress test changed on the server (2026-12-27)
+
+- **Search** compares names without punctuation, "&" is "and", a leading "$" is dropped. The order: exact symbol, nickname,
+  exact name, name starts with it, a later word starts with it, the rest. Plain shares come before funds; preferred shares,
+  notes, units and warrants come last. Example: "Visa" gives Visa, then Grupo Televisa. Nicknames ("Google", "Coke") are a
+  list in `_lib/store/ticker_nicknames.ts`.
+- **Two phones, one note.** The app may send `base_updated_at`, the time of the note it last saw. If the note changed since,
+  the server answers 409 `note_changed` with the stored note and writes nothing. An app that does not send it works as
+  before: the last one wins. `updated_at` of notes now has six decimals.
+- **Limits** (replaces the numbers of D8): 120 calls a minute for each address on `/auth/device` and on `/auth/refresh`, 600
+  new IDs an hour for each address, 20,000 new IDs a day for the whole app (as in the code since D8). An IPv6 home counts as
+  one address (its first four groups). Password and owner key tries stay at 10 a minute.
+- **Two more alarms** (D16): half of the new IDs of a day are used, and 60 days before the calendar of Today ends
+  (`CALENDAR_UNTIL`).
+- **The log of what the app reads** gets one line a day for each person and kind (`_lib/store/audit.ts`), not one for each
+  call. The numbers on `/owner` stay the same: they ask who was there on a day. "Came back" now counts in whole days.
+- **Holdings files** may use semicolons or tabs between the cells and a comma in the numbers. A file that can be read in two
+  ways is refused with the reason.
+- Broken JSON and an address that is no text answer 400, not 500. Zero characters are left out of texts.
