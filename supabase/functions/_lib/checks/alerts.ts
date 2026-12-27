@@ -1,7 +1,7 @@
 // After new results: tells each person with checks on the company, once per company and period. Called by the filing
 // sweep with the figures as they are now, so the alert waits until the numbers are really there. Safe to repeat: the
 // alert id is fixed per user, company and period.
-import { deliverAlert } from "../evaluators/alerts.ts";
+import { deliverAlert, tellAll } from "../evaluators/alerts.ts";
 import type { EvaluatorDeps } from "../evaluators/deps.ts";
 import { stableId } from "../evaluators/util.ts";
 import type { CompanySecRow } from "../sec/store.ts";
@@ -30,10 +30,12 @@ export function seenPeriod({ row }: { row?: CompanySecRow }): string | null {
   return row?.checks?.period_end ?? null;
 }
 
+// How many were told. `isFull` stops it before everybody was: the others are still due the next time.
 export async function alertChecks(
   d: CheckAlertDeps,
   ticker: string,
   figures: CheckFigures | null | undefined,
+  isFull: (told: number) => boolean = () => false,
 ): Promise<number> {
   if (!figures) return 0;
   const due = (await d.checks.onCompany(ticker)).filter((s) => !s.seen || s.seen < figures.period_end);
@@ -49,9 +51,10 @@ export async function alertChecks(
     userIds: news.map((s) => s.userId),
   });
   const isOld = d.now().getTime() - Date.parse(figures.filed) > WAIT_MS;
+  const members = new Map(audience.map((a) => [a.userId, a]));
   let sent = 0;
-  for (const { userId, checks } of news) {
-    const member = audience.find((a) => a.userId === userId);
+  await tellAll(news, async ({ userId, checks }) => {
+    const member = members.get(userId);
     if (member) {
       const data = { ticker, reason_code: "checks_result" };
       const result = await deliverAlert(d.alerts, {
@@ -69,6 +72,6 @@ export async function alertChecks(
       if (!result.duplicate) sent += 1;
     }
     if (member || isOld) await d.checks.markSeen(userId, ticker, figures.period_end);
-  }
+  }, () => isFull(sent));
   return sent;
 }

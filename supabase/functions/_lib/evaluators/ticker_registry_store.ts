@@ -30,7 +30,16 @@ export function postgresTickerRegistryStore(sql: Sql): TickerRegistryStore {
              then excluded.source_updated_at else ticker_registry.source_updated_at end,
            last_synced_at = excluded.last_synced_at,
            raw_payload = case when ticker_registry.source_feed = $2
-             then excluded.raw_payload
+             -- The SEC number this symbol had before, and since when it has the new one: the company has a new
+             -- number (sec/fact_pack/successors.ts needs it then), or the symbol went to another company.
+             then excluded.raw_payload || case
+               when (ticker_registry.raw_payload->>'cik') <> (excluded.raw_payload->>'cik')
+               then jsonb_build_object('cik_before', ticker_registry.raw_payload->'cik',
+                                       'cik_changed_at', excluded.last_synced_at)
+               when ticker_registry.raw_payload ? 'cik_before'
+               then jsonb_build_object('cik_before', ticker_registry.raw_payload->'cik_before',
+                                       'cik_changed_at', ticker_registry.raw_payload->'cik_changed_at')
+               else '{}'::jsonb end
              -- The company page and filing alerts need the SEC number, also for a row seeded by hand.
              when jsonb_typeof(ticker_registry.raw_payload) = 'object' and not ticker_registry.raw_payload ? 'cik'
              then ticker_registry.raw_payload || jsonb_build_object('cik', excluded.raw_payload->'cik')

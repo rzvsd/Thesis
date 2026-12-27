@@ -2,7 +2,7 @@
 // Public arrays let tests seed rows directly.
 import type { FearGreedSnapshot } from "../research/macro_stress.ts";
 import type { EmailTarget } from "./push_port.ts";
-import type { AuditEventRecord, EvaluatorStore, UserPage } from "./store.ts";
+import type { AuditEventRecord, CompanyDates, EvaluatorStore, UserPage } from "./store.ts";
 import type {
   AlertLedgerRecord,
   AudienceMember,
@@ -85,6 +85,7 @@ export class MemoryEvaluatorStore implements EvaluatorStore {
   snapshots: ThesisMonitorSnapshotRecord[] = [];
   rules: KillSwitchRuleRecord[] = [];
   evaluations: KillSwitchEvaluationRecord[] = [];
+  companyDates = new Map<string, CompanyDates>();
   anchors: ContrarianAnchorRecord[] = [];
   warRooms: WarRoomRow[] = [];
   timeline: WarRoomTimelineEventRecord[] = [];
@@ -312,6 +313,16 @@ export class MemoryEvaluatorStore implements EvaluatorStore {
     return Promise.resolve(this.alerts.some((a) => a.id === id));
   }
 
+  existingAlerts(ids: string[]) {
+    return Promise.resolve(new Set(ids.filter((id) => this.alerts.some((a) => a.id === id))));
+  }
+
+  setAlertDeliveryState(id: string, state: AlertLedgerRecord["deliveryState"]) {
+    const alert = this.alerts.find((a) => a.id === id);
+    if (alert) alert.deliveryState = state;
+    return Promise.resolve();
+  }
+
   listAlertLedgerItemsByUser(input: { userId: string; limit: number }) {
     return Promise.resolve(clone(
       this.alerts.filter((a) => a.userId === input.userId)
@@ -488,6 +499,10 @@ export class MemoryEvaluatorStore implements EvaluatorStore {
     const r = this.reports.filter((x) => x.type === "market_pulse" && x.createdAt.slice(0, 10) === date)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return Promise.resolve(r ? clone(r) : undefined);
+  }
+
+  listCompanyDates(tickers: string[]) {
+    return Promise.resolve(new Map([...this.companyDates].filter(([ticker]) => tickers.includes(ticker))));
   }
 
   // ---- Research state ----

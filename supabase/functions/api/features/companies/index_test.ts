@@ -53,6 +53,19 @@ function setup() {
       companies: () => Promise.resolve([]),
     },
     now: () => new Date("2026-12-26T12:00:00Z"),
+    unlisted: (ticker) =>
+      Promise.resolve(
+        ticker === "GONE"
+          ? {
+            kind: "found",
+            name: "Gone Inc",
+            exchange: "NYSE",
+            row,
+            stale: false,
+            unlistedSince: "2026-12-21",
+          }
+          : undefined,
+      ),
     isSupported: (ticker) => Promise.resolve(ticker === "AAPL"),
     notes: {
       list: (user) => Promise.resolve([...notes].filter(([k]) => k.startsWith(`${user}:`)).map(([, n]) => n)),
@@ -122,6 +135,22 @@ Deno.test("company page: says so when the SEC cannot be read; unknown company is
     ],
   );
   assertEquals((await call("GET", "/v1/companies/:ticker", "ZZZZ")).status, 404);
+});
+
+Deno.test("a company that left the list: its page and the person's own note stay open (F-12)", async () => {
+  const call = setup();
+  const { status, json } = await call("GET", "/v1/companies/:ticker", "GONE");
+  assertEquals([status, json.data.company_name, json.data.filings.length], [200, "Gone Inc", 1]);
+  assertEquals([json.data.listed, json.data.unlisted_since, json.data.sec_unavailable], [
+    false,
+    "2026-12-21",
+    false,
+  ]);
+  const listed = (await call("GET", "/v1/companies/:ticker", "AAPL")).json.data;
+  assertEquals([listed.listed, listed.unlisted_since], [true, null]);
+  assertEquals((await call("PUT", NOTE, "GONE", { content: "sold it" })).status, 200);
+  // Nothing new can be made or bought for it.
+  assertEquals((await call("GET", "/v1/companies/:ticker/periods", "GONE")).status, 404);
 });
 
 Deno.test("periods: empty when nothing is known, 404 for an unknown company", async () => {

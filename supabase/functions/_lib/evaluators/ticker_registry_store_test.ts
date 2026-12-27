@@ -2,6 +2,7 @@
 // Rows use unique symbols and are removed. Stamps lie in 1999, so delistMissing touches only these rows.
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { db } from "../store/common.ts";
+import { symbolMovedAt } from "../sec/store.ts";
 import { cleanup, dbTest, testSymbol } from "../store/profile_testdb.ts";
 import { isSupportedTicker, searchTickers } from "../store/tickers.ts";
 import { SEC_REGISTRY_FEED } from "./ticker_registry.ts";
@@ -37,6 +38,16 @@ dbTest("registry store upserts active rows, counts a run and delists rows missin
     assertEquals(bySymbol.get(kept)?.company_name, "Kept Corp");
     assertEquals(bySymbol.get(kept)?.exchange, "NASDAQ");
     assertEquals(bySymbol.get(kept)?.source_feed, SEC_REGISTRY_FEED);
+    // Its number changed in this run. That is remembered, also after the next runs.
+    const changed = {
+      cik: 42,
+      source_symbol: kept,
+      cik_before: 1,
+      cik_changed_at: "1999-12-31T00:00:00+00:00",
+    };
+    assertEquals(bySymbol.get(kept)?.raw_payload, changed);
+    assertEquals(await symbolMovedAt(kept), run);
+    assertEquals(await symbolMovedAt(cls), undefined);
     assertEquals(bySymbol.get(cls)?.raw_payload, { cik: 42, source_symbol: `${kept.slice(0, 6)}-B` });
 
     assertEquals(await store.delistMissing(run, new Date().toISOString()), 1);
@@ -57,6 +68,8 @@ dbTest("registry store upserts active rows, counts a run and delists rows missin
     const blocked = await db()`
       select symbol, is_supported, listing_status from ticker_registry
        where symbol = any(${[kept, cls]}::text[]) order by symbol`;
+    const [again] = await db()`select raw_payload from ticker_registry where symbol = ${kept}`;
+    assertEquals(again.raw_payload, changed);
     const blockedBy = new Map(blocked.map((r) => [String(r.symbol), r]));
     assertEquals(blockedBy.get(kept)?.is_supported, false);
     assertEquals(blockedBy.get(cls)?.listing_status, "suspended");

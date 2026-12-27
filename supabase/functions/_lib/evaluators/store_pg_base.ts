@@ -518,6 +518,16 @@ export class PgStoreBase {
     return rows.length > 0;
   }
 
+  async existingAlerts(ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.q(`select id from alert_ledger where ${inList("id", "$1")}`, [list(ids)]);
+    return new Set(rows.map((row) => String(row.id)));
+  }
+
+  async setAlertDeliveryState(id: string, state: AlertLedgerRecord["deliveryState"]): Promise<void> {
+    await this.run(`update alert_ledger set delivery_state = $2 where id = $1`, [id, state]);
+  }
+
   async listAlertLedgerItemsByUser(input: { userId: string; limit: number }): Promise<AlertLedgerRecord[]> {
     const rows = await this.q(
       `select * from alert_ledger where user_id = $1 order by created_at desc limit $2`,

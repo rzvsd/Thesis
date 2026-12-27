@@ -1,13 +1,14 @@
 import { check, memoryChecks } from "../checks/testing.ts";
 import { assertNewWords } from "../testing/old_words.ts";
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { cik10, type SecClient, secClient, SecError } from "./client.ts";
+import { cik10, sameCompany, type SecClient, secClient, SecError } from "./client.ts";
 import {
   type CompanyDeps,
   FIGURES_FIXED_AT,
   newestReportFiledAt,
   numbersBehind,
   readCompany,
+  readUnlisted,
 } from "./company.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { filingsFrom, filingTitle, isAlertWorthy } from "./filings.ts";
@@ -422,6 +423,7 @@ function sweepSetup() {
       checked.push(ticker);
       return Promise.resolve();
     },
+    checkedCompanies: (after) => Promise.resolve(["AAPL"].filter((ticker) => ticker > after)),
     followers: () =>
       Promise.resolve([
         { userId: "early", since: "2026-12-01T00:00:00.000Z" },
@@ -437,7 +439,15 @@ function sweepSetup() {
     alerts: makeDeps(store, { push, now: t.deps.now }),
     pause: () => Promise.resolve(),
   };
-  return { ...t, sweep: () => sweepFilings(deps), store, pushed, follows, checked, checks };
+  return {
+    ...t,
+    sweep: (after?: string) => sweepFilings(deps, after),
+    store,
+    pushed,
+    follows,
+    checked,
+    checks,
+  };
 }
 
 Deno.test("company: numbers that reach the SEC's file weeks late are looked for once a day, not for ever", async () => {
@@ -501,7 +511,8 @@ Deno.test("sweep: stops early when the SEC refuses every call", async () => {
   t.state.down = true;
   t.follows.dueTickers = () => Promise.resolve(Array.from({ length: 41 }, () => "MSFT"));
   assertEquals(await t.sweep(), { companies: 0, unavailable: 5, alerts: 0, more: false });
-  assertEquals(t.checked, []);
+  // Behind the others the next time, so five companies that never answer do not hold up the rest for ever (F-16).
+  assertEquals(t.checked, Array.from({ length: 5 }, () => "MSFT"));
 });
 
 Deno.test("sweep: a filing somebody already opened in the app is still told to the followers", async () => {
@@ -511,15 +522,150 @@ Deno.test("sweep: a filing somebody already opened in the app is still told to t
   assertEquals(t.checked, ["AAPL"]);
 });
 
-Deno.test("sweep: reads the numbers of a few companies a call and leaves the rest for the next", async () => {
+Deno.test("sweep: the news of every company first, then the numbers of those with checks, a few a call", async () => {
   const t = sweepSetup();
   t.deps.store.company = (ticker) => Promise.resolve({ name: ticker, exchange: "NYSE", cik: "1" });
-  const all = Array.from({ length: 12 }, (_, i) => `C${i}`);
+  const all = Array.from({ length: 60 }, (_, i) => `C${100 + i}`);
+  t.follows.dueTickers = (_, limit) =>
+    Promise.resolve(all.filter((ticker) => !t.checked.includes(ticker)).slice(0, limit));
+  t.follows.checkedCompanies = (after, limit) =>
+    Promise.resolve(all.slice(0, 12).filter((ticker) => ticker > after).slice(0, limit));
+  assertEquals(await t.sweep(), { companies: 40, unavailable: 0, alerts: 40, more: true });
+  assertEquals(t.calls.includes("facts"), false);
+  // The new report is listed, but its numbers are not read: the copy is due for whoever opens the company.
+  const row = t.rows.get("C100")!;
+  assertEquals([row.filings.length, t.deps.now().getTime() - Date.parse(row.filingsFetchedAt)], [
+    2,
+    24 * HOUR,
+  ]);
+  assertEquals(await t.sweep(), { companies: 20, unavailable: 0, alerts: 20, more: true, checks_after: "" });
+  const second = await t.sweep("");
+  assertEquals([second.companies, second.more, second.checks_after], [0, true, "C107"]);
+  assertEquals(t.calls.filter((c) => c === "facts").length, 8);
+  const third = await t.sweep(second.checks_after);
+  assertEquals([third.companies, third.more, third.checks_after], [0, false, undefined]);
+  assertEquals([t.calls.filter((c) => c === "facts").length, t.checked], [12, all]);
+});
+
+Deno.test("sweep: more people than fit in one call are told in the next ones, each once", async () => {
+  const t = sweepSetup();
+  const crowd = Array.from({ length: 950 }, (_, i) => `p${1000 + i}`);
+  for (const id of crowd) {
+    t.store.users.push({ id, email: `${id}@device.thesis.invalid`, verified: true });
+    t.store.devices.push({ userId: id, installationId: `i-${id}`, deviceToken: `t-${id}` });
+  }
+  t.deps.store.company = (ticker) => Promise.resolve({ name: ticker, exchange: "NYSE", cik: "1" });
+  t.follows.dueTickers = () => Promise.resolve(["BIG", "SMALL"].filter((c) => !t.checked.includes(c)));
+  t.follows.followers = (ticker) =>
+    Promise.resolve(
+      (ticker === "BIG" ? crowd : crowd.slice(0, 20)).map((userId) => ({
+        userId,
+        since: "2026-12-01T00:00:00.000Z",
+      })),
+    );
+  let result = await t.sweep();
+  let calls = 1;
+  assertEquals([result.more, t.checked], [true, []]);
+  // About 20 are told at the same time, so a call can go a little over its 400.
+  assertEquals(result.alerts >= 400 && result.alerts < 420, true);
+  for (; result.more && calls < 10; calls++) result = await t.sweep();
+  assertEquals([calls, t.pushed.length, new Set(t.pushed).size, t.checked], [3, 970, 970, ["BIG", "SMALL"]]);
+});
+
+Deno.test("sweep: companies the SEC has no file for do not stop the others", async () => {
+  const t = sweepSetup();
+  const { submissions } = t.deps.sec;
+  t.deps.sec.submissions = (cik) =>
+    cik === "0000000404" ? Promise.reject(new SecError(404)) : submissions(cik);
+  t.deps.store.company = (ticker) =>
+    Promise.resolve({ name: ticker, exchange: "NYSE", cik: ticker.startsWith("GONE") ? "404" : "1" });
+  const all = [...Array.from({ length: 7 }, (_, i) => `GONE${i}`), "GOOD"];
   t.follows.dueTickers = () => Promise.resolve(all.filter((ticker) => !t.checked.includes(ticker)));
-  const first = await t.sweep();
-  assertEquals([first.companies, first.more], [8, true]);
-  const second = await t.sweep();
-  assertEquals([second.companies, second.more, t.checked], [4, false, all]);
+  assertEquals(await t.sweep(), { companies: 1, unavailable: 7, alerts: 1, more: false });
+  assertEquals(t.checked.toSorted(), all);
+});
+
+Deno.test("sweep: the alert says the company's name as people do", async () => {
+  const t = sweepSetup();
+  t.state.submissions = { ...t.state.submissions as object, name: "PROGRESSIVE CORP/OH/" };
+  await t.sweep();
+  assertEquals(
+    t.store.alerts[0].body,
+    "Progressive has published something new. Open the company to read it.",
+  );
+});
+
+// The rule of the database (store.ts): one reader at a time, and nobody reads again what somebody has just read.
+function claims(rows: Map<string, CompanySecRow>) {
+  const reading = new Set<string>();
+  return {
+    claim: ({ ticker }: { ticker: string }, seen: string | undefined) => {
+      if (reading.has(ticker) || rows.get(ticker)?.filingsFetchedAt !== seen) return Promise.resolve(false);
+      reading.add(ticker);
+      return Promise.resolve(true);
+    },
+    release: (ticker: string) => Promise.resolve(void reading.delete(ticker)),
+    reading,
+  };
+}
+
+Deno.test("company: 60 people at the same moment are one question to the SEC", async () => {
+  const t = setup();
+  const lock = claims(t.rows);
+  const { save } = t.deps.store;
+  Object.assign(t.deps.store, lock, { save: (row: CompanySecRow) => (lock.reading.clear(), save(row)) });
+  t.deps.pause = () => new Promise((resolve) => setTimeout(resolve, 1));
+  const everybody = () =>
+    Promise.all(
+      Array.from({ length: 60 }, () => readCompany(t.deps, "AAPL", 6 * HOUR, { withChecks: true })),
+    );
+  const revenue = (all: Awaited<ReturnType<typeof everybody>>) =>
+    new Set(all.map((r) => r.kind === "found" && !r.stale && r.row?.keyNumbers?.years[0].revenue));
+  // Nobody has a copy yet: the others wait for the first one.
+  assertEquals([revenue(await everybody()), t.calls], [new Set([100]), ["submissions", "facts"]]);
+  // An older copy: shown at once to the others.
+  t.advance(7 * HOUR);
+  t.deps.pause = () => Promise.reject(new Error("nobody waits"));
+  assertEquals([revenue(await everybody()), t.calls.length], [new Set([100]), 3]);
+
+  // The first reader never comes back: after a while the others say that it could not be read.
+  t.advance(48 * HOUR);
+  lock.reading.add("AAPL");
+  t.deps.pause = () => Promise.resolve();
+  const older = await readCompany(t.deps, "AAPL", 6 * HOUR);
+  assertEquals([older.kind === "found" && older.stale, t.calls.length], [true, 3]);
+  // The SEC fails: the next one may try.
+  lock.reading.clear();
+  t.state.down = true;
+  await readCompany(t.deps, "AAPL", 6 * HOUR);
+  assertEquals(lock.reading.size, 0);
+});
+
+Deno.test("company: one that left the list is shown from the kept copy, without asking the SEC", async () => {
+  const t = setup();
+  await readCompany(t.deps, "AAPL", HOUR);
+  t.deps.store.company = () => Promise.resolve(undefined);
+  assertEquals(await readUnlisted(t.deps, "AAPL"), undefined);
+  t.deps.store.unlisted = () => Promise.resolve({ name: "Apple", exchange: "NASDAQ", since: "2026-12-21" });
+  t.calls.length = 0;
+  const found = await readUnlisted(t.deps, "AAPL");
+  assertEquals([found?.unlistedSince, found?.stale, found?.row?.keyNumbers?.years.length, t.calls], [
+    "2026-12-21",
+    false,
+    1,
+    [],
+  ]);
+  // Figures from before they were corrected are left out.
+  t.advance(Date.parse(FIGURES_FIXED_AT) + HOUR - t.deps.now().getTime());
+  const old = await readUnlisted(t.deps, "AAPL");
+  assertEquals([old?.row?.filings.length, old?.row?.keyNumbers, old?.row?.checks], [2, null, undefined]);
+});
+
+Deno.test("SEC numbers: a symbol's new number is the same company only when the list of successors says so", () => {
+  assertEquals(sameCompany(320193, "0000320193"), true);
+  assertEquals([sameCompany("2134688", "0000096021"), sameCompany("0000096021", "2134688")], [true, true]);
+  assertEquals(sameCompany("9999900077", "0000021344"), false);
+  assertEquals([sameCompany(null, "21344"), sameCompany("21344", undefined)], [true, true]);
 });
 
 Deno.test("sweep: a person with checks hears of new results when the numbers are there, without following", async () => {

@@ -2,6 +2,8 @@
 // Body: { as_of?, user_ids?, dry_run?, limit?, cursor? }. A user_ids list limits the run to those users
 // (empty means nobody), as before. Paged by user.
 // Retry safe: one row per (user, as_of) is upserted; a rerun keeps the row's state_id.
+// A day on which nothing changed gets no row: readers take the newest row up to their day, and that one still says it all.
+// Older days must stay readable, because every issue of Morning markets shows the state of its own day.
 // Report bodies come through the report reader; while it is disabled each name with a Deep Dive gets the
 // old "deep_dive_artifact_unavailable" omission and the summary falls back to the monitor snapshot.
 import { appendAudit } from "./audit.ts";
@@ -228,6 +230,23 @@ async function latestPulse(
   }
 }
 
+// Whether two states say the same to a person. Ids, times and the issue of the day do not count.
+function saysTheSame(a: UserResearchState, b: UserResearchState): boolean {
+  const said = ({ watchlist_tickers, holdings, names, omissions }: UserResearchState) =>
+    JSON.stringify(
+      sorted({ watchlist_tickers, holdings, names, omissions }),
+      (key, value) => key === "captured_at" || key === "latest_pulse_id" ? undefined : value,
+    );
+  return said(a) === said(b);
+}
+
+// jsonb gives the keys back in an order of its own.
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (!isPlainRecord(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
+}
+
 export async function refreshResearchState(
   deps: EvaluatorDeps,
   body: Record<string, unknown>,
@@ -249,6 +268,7 @@ export async function refreshResearchState(
   let omissions = 0;
   let created = 0;
   let updated = 0;
+  let unchanged = 0;
 
   for (const user of page) {
     if (filter && !filter.has(user.userId)) continue;
@@ -372,7 +392,8 @@ export async function refreshResearchState(
     };
     names += nameStates.length;
     omissions += stateOmissions.length;
-    if (!dryRun) {
+    if (!dryRun && !sameDay && prior && saysTheSame(prior.state, state)) unchanged += 1;
+    else if (!dryRun) {
       await deps.store.upsertUserResearchState({
         stateId: state.state_id,
         userId: user.userId,
@@ -386,7 +407,7 @@ export async function refreshResearchState(
     states.push(state);
   }
 
-  const counts = { users: states.length, names, created, updated, omissions, dry_run: dryRun };
+  const counts = { users: states.length, names, created, updated, unchanged, omissions, dry_run: dryRun };
   await appendAudit(deps.store, "research_state.refreshed", {
     request_id: meta.requestId,
     route: meta.route,
