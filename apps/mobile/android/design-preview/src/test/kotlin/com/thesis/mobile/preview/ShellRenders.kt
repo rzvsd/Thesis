@@ -14,6 +14,7 @@ import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ScenarioStressTemplateView
 import com.thesis.mobile.model.SectionView
 import com.thesis.mobile.model.WarRoomView
+import com.thesis.mobile.preview.fixtures.AutopsyFixtures
 import com.thesis.mobile.preview.fixtures.ShellFixtures
 import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.components.showThesisSnackbar
@@ -88,6 +89,16 @@ class ShellRenders {
     @Test fun inbox() = shell("shell-inbox", ShellTab.Inbox)
     @Test fun pulsePushed() = shell("shell-today-pulse", ShellTab.Today, push = Destination.Pulse())
     @Test fun historyPushed() = shell("shell-today-history", ShellTab.Today, push = Destination.History())
+
+    /** The Autopsy draws its own bar: one back arrow, under the clock, with a purchase and without. */
+    @Test fun autopsy() = shell(
+        "shell-autopsy", ShellTab.Names, push = Destination.Autopsy("NKE"),
+        state = ShellFixtures.state.copy(autopsy = AutopsyFixtures.page(AutopsyFixtures.nike))
+    )
+    @Test fun autopsyForm() = shell(
+        "shell-autopsy-form", ShellTab.Names, push = Destination.Autopsy("NKE"),
+        state = ShellFixtures.state.copy(autopsy = AutopsyFixtures.page(AutopsyFixtures.empty))
+    )
 
     /** A build in flight: loading screen under a back bar (5.14), no bottom bar. */
     @Test fun deepDiveRunning() = shell(
