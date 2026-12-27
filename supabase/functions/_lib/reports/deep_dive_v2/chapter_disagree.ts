@@ -11,6 +11,7 @@ import {
   type Weakens,
 } from "../../before_buy/argument.ts";
 import type { Check } from "./derive.ts";
+import { isLeftOut } from "./fact_pack.ts";
 import { esc } from "./format.ts";
 import { markedYear } from "./number_check.ts";
 import {
@@ -299,17 +300,31 @@ function stockCard(c: Ctx, goods: Stock | null, bills: Stock | null, salesGrowth
   };
 }
 
-/** The free page asks about them: when the number check took one out, that is the answer. */
+const LEFT_OUT: Record<string, string> = {
+  revenue: "sales",
+  net_income: "net profit",
+  operating_income: "operating profit",
+  gross_profit: "gross profit",
+  operating_cash_flow: "cash from the business",
+  capex: "spending on equipment and buildings",
+  free_cash_flow: "free cash flow",
+  shares_diluted: "the number of shares",
+  stock_comp: "shares paid to the people of the company",
+};
+/** The free page counts and asks before the number check: when the check took a number out, that is the answer. */
 function takenOut(c: Ctx, goods: Stock | null, bills: Stock | null): Para[] {
-  const isOut = (field: string) => [c.d.latest, c.d.prior].some((row) => row?.left_out?.includes(field));
-  const names = [
-    ...(!goods && isOut("inventory") ? ["unsold goods"] : []),
-    ...(!bills && isOut("receivables") ? ["unpaid bills"] : []),
-  ];
-  if (names.length === 0) return [];
+  const names = {
+    ...LEFT_OUT,
+    ...(goods ? {} : { inventory: "unsold goods" }),
+    ...(bills ? {} : { receivables: "unpaid bills" }),
+  };
+  const isOut = (field: string) => c.f.annual.some((row) => isLeftOut(row, field));
+  const out = Object.entries(names).flatMap(([field, name]) => isOut(field) ? [name] : []);
+  if (out.length === 0) return [];
   return [{
-    lead: `We do not compare ${names.join(" and ")} with sales here.`,
-    body: "Our number differs from the one in the printed report, so we left it out.",
+    lead: `Some numbers are missing here: ${out.join(", ")}.`,
+    body:
+      "In at least one year ours differed from the printed report, so we left it out. A warning light that rests on it can be missing too.",
   }];
 }
 

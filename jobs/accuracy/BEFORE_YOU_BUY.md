@@ -32,3 +32,8 @@ Not read: SKHY and CYATY (no yearly report), DTEGY and RTNTF (the SEC has no num
 - The growth of goods and bills here uses a wide list of names, only to see for how many companies numbers exist. What the
   app shows follows the rules of the fact pack and can cover fewer.
 - To see what the reader finds in one report: add `--marks`, for example `AVGO --before-buy --marks`.
+
+## Unsold goods and unpaid bills against the printed reports (27 December 2026)
+Run 52152577893, `top:1-100`, 412 Deep Dives. The new figures caused no refusal. Unsold goods never differed. Unpaid bills
+differed for one company, Qualcomm: its data file holds a smaller amount than the balance sheet, we do not know why
+(2,671 against 4,199 million in fiscal 2026). They are left out there, and nothing is argued from them.

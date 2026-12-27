@@ -28,7 +28,11 @@ async function ask(ticker: string) {
     FUND: found(null),
     LATE: found(undefined, true),
     // The list of reports came, the numbers did not, and the copy is from before this was kept.
-    HALF: found(undefined),
+    HALF: { ...found(undefined), row: { keyNumbers: {}, numbersFetchedAt: "2026-12-26" } } as CompanyResult,
+    NEW: { ...found(undefined), row: { keyNumbers: null, numbersFetchedAt: null } } as CompanyResult,
+    // A fund as the store gives it back, and a symbol without a number at the SEC.
+    KEPT: { ...found(undefined), row: { keyNumbers: null, numbersFetchedAt: "2026-12-26" } } as CompanyResult,
+    NOCIK: { ...found(undefined), row: undefined } as CompanyResult,
     GONE: { ...found(undefined), unlistedSince: "2026-12-01" } as CompanyResult,
   };
   const deps: BeforeBuyDeps = {
@@ -69,6 +73,9 @@ Deno.test("before you buy: no company, no numbers, no connection to the SEC and 
   assertEquals(await code("FUND"), [404, "no_numbers"]);
   assertEquals(await code("LATE"), [503, "sec_unavailable"]);
   assertEquals(await code("HALF"), [503, "sec_unavailable"]);
+  assertEquals(await code("NEW"), [503, "sec_unavailable"]);
+  assertEquals(await code("KEPT"), [404, "no_numbers"]);
+  assertEquals(await code("NOCIK"), [404, "no_numbers"]);
   assertEquals(await code("GONE"), [404, "no_numbers"]);
   assertEquals((await ask("not a symbol")).status, 422);
 });

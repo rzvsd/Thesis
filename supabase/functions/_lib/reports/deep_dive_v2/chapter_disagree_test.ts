@@ -125,7 +125,10 @@ Deno.test("Let us disagree: a number the check took out is said, and argues noth
   annual.at(-1)!.left_out = ["inventory"];
   const text = words(chapter(page({}, { status: "none" }, { annual })));
   assertStringIncludes(text, "found none");
-  assertStringIncludes(text, "We do not compare unsold goods with sales here. Our number differs");
+  assertStringIncludes(
+    text,
+    "Some numbers are missing here: unsold goods. In at least one year ours differed",
+  );
 });
 
 Deno.test("Let us disagree: a Deep Dive from before it has no such chapter", () => {

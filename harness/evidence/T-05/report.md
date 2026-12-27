@@ -21,3 +21,40 @@ Notes
   that question (`../T-07/try-1-break-cases.log`, INVENTORY LEFT OUT).
 - `try-1-real-database.log` stopped on a mistake of my script, not of the code; `-2` is the good run. Two migrations (pg_cron) could
   not run here and have nothing to do with this.
+
+## Try 2
+harness:verifier · 2026-12-27 18:49 UTC · branch claude/project-thread-tw0neg · HEAD 8c49eb0 · changed: deno.lock (not mine, hash the same before and after)
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| T-05: a company with all answers, with some, and with none | real route, stores and ingest on a throwaway local Postgres | pass | `try-2-real-database.log`: AALL 4 questions, SOME 1, NONE `"questions":[]` |
+| T-05, A-03: a question without a stored answer is never in the reply | same; 3000 random companies | pass | `../T-07/try-2-break-fuzz.log`, first part: no `UNANSWERED` line |
+| T-05, A-04: each count equals the stored check | `tests.on` against the lights the chapter names | pass | same file, first part |
+| Owner: neither free reply says which light is on | keys and values of both replies | pass | `try-2-real-database.log`, `try-2-buying-screen-reply.log`: `"tests":{"on":2,"unknown":0}`, `"which_light"`, no name |
+| break: the SEC gives the list of reports, not the numbers | same case as try 1 | pass | `try-2-sec-numbers-down.log`: expected 503 / saw 503 sec_unavailable |
+| break: a fund without yearly numbers, asked again | real route on Postgres; and with the SEC faked and up | fail | `try-2-fund-asked-twice.log`: expected 404 no_numbers / saw 503 sec_unavailable "The SEC can't be reached right now. Try again in a minute." |
+| break: a listed symbol without an SEC number | real route, fake store | fail | same file: expected 404 no_numbers / saw 503 sec_unavailable |
+| break: customer of another year, a moved symbol, an unknown and a bad symbol | same Postgres | pass | `try-2-real-database.log`: OLDY and MOVD `"fact":null`; 404; 422 |
+
+Notes
+- The fund worked in try 1 (404), so this is new. `numbersToJson` (`_lib/sec/store.ts`) stores nothing when there are no key numbers, so
+  `beforeBuy: null` comes back as missing, and `before_buy.ts` now reads missing as "the SEC did not answer". Only the first reader gets 404.
+- The route test has `FUND: found(null)`, which never comes out of the real store after the first read. That is why it stays green.
+
+## Try 3
+harness:verifier · 2026-12-27 18:53 UTC · branch claude/project-thread-tw0neg · HEAD 8c49eb0 · changed (not committed): deno.lock (hash the same before and after), docs/deep-dive/SPEC.md, jobs/accuracy/BEFORE_YOU_BUY.md, _lib/before_buy/argument(_test).ts, _lib/reports/deep_dive_v2/chapter_disagree(_test).ts, api/features/companies/before_buy(_test).ts, harness/evidence/
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| Open fail 1: a fund without yearly numbers, asked again | real route and `readCompany`, copy kept through `numbersToJson`/`numbersFromJson`, SEC faked and up | pass | `try-3-fund-asked-twice.log`: 5 times `saw 404 no_numbers`, up to 7 hours later |
+| Open fail 1: a listed symbol without an SEC number | same | pass | same file: `saw 404 no_numbers` |
+| T-05, A-03, A-04: tests; only answered questions; counts | server suite; 3000 random companies | pass | `../T-04/try-3-server-suite.log`: `984 passed, 0 failed`; `../T-07/try-3-break-fuzz.log`, first part: no `UNANSWERED` |
+| Owner: the free reply does not say which light is on | 12000 random companies | pass | same file: no `LIGHT NAMED IN FREE REPLY` |
+| break: never read before, the numbers of the SEC are down | same as row 1 | pass | `try-3-numbers-down.log`: `expected 503 / saw 503 sec_unavailable`, twice; then 404 when up |
+| break: a company without numbers so far files its first yearly report, the numbers are down at that moment | same | fail | same file: `expected 503 sec_unavailable / saw 404 no_numbers` |
+
+Notes
+- The last row is minor, not a blocker: rare, new since try 2, and right again at the next read (at most 6 hours later). The route takes "read once, had none"
+  for an answer, also when a newer report is out (`numbersAccession` is not looked at).
+- A known fund gets 503 while the whole SEC is down and the copy is over 6 hours old. That passes by itself.
+- The real database was not used again; the kept form went through the real store functions.

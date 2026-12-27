@@ -51,6 +51,8 @@ Deno.test("argument: a light that is on, and a loss before everything else", () 
     Object.assign(loss.at(-1)!, { cash, debt_total: 0, st_investments: 0 });
     assertEquals(look(loss).one.weakens.some((x) => x.kind === "net_cash"), isSaid);
   }
+  loss.at(-1)!.free_cash_flow = -900;
+  assertEquals(look(loss).one.weakens.some((x) => x.kind === "net_cash"), false);
 });
 
 Deno.test("argument: a customer counts only for the same year, and from a fifth of sales on as an argument", () => {

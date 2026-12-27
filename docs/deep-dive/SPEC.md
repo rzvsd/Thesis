@@ -117,10 +117,12 @@ they were. No AI. Its parts, in order:
    other warning light that is on follows with its reason, when the numbers tell it.
 3. **Why this argument could be wrong:** up to three facts of the same pack that speak against it. None: the text says so.
 4. **What would settle it:** the line of the next report to look at.
-5. **What if the largest customer orders a fifth less?** Only when the report gives a customer's share. A sum, not a forecast.
+5. **Unsold goods and unpaid bills beside sales,** when the report has them. One too small to matter gets a sentence that says so.
+6. **What if the largest customer orders a fifth less?** Only when the report gives a customer's share. A sum, not a forecast.
 
 With no strong argument the chapter says that the numbers gave none, and names the closest test. It never says a company is
-safe. A figure the number check took out is never used. A quarter's Deep Dive argues with the newest full year, and says so.
+safe. A figure the number check took out is never used; the chapter
+names it. A quarter's Deep Dive argues with the newest full year, and says so.
 
 **3.1 Industry variants.** Each swap keeps the same card slot, chart type and title pattern, so no company gets a
 thinner chapter.

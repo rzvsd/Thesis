@@ -152,8 +152,10 @@ function against(one: Argument, d: Derived, { goods, bills, salesGrowth, custome
     out.push({ kind: "sales_grew", salesGrowth });
   }
   const cash = last(d.netCash);
-  // It has to carry more than one more year like the last.
-  if (cash !== null && cash > 0 && (!isLoss || cash >= 2 * -profit)) {
+  // It has to carry two more years like the last one, by the loss and by the cash that went out.
+  const free = last(d.fcf);
+  const yearlyNeed = Math.max(0, -(profit ?? 0), -(free ?? 0));
+  if (cash !== null && free !== null && cash > 0 && cash >= 2 * yearlyNeed) {
     out.push({ kind: "net_cash", amount: cash });
   }
   if (!isLight("share_count") && d.sharesChange1y !== null && d.sharesChange1y <= -0.5) {
