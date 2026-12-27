@@ -78,3 +78,11 @@ export function cik10(cik: unknown): string | undefined {
   const digits = String(cik ?? "").replace(/^0+/, "");
   return /^\d{1,10}$/.test(digits) ? digits.padStart(10, "0") : undefined;
 }
+
+// Whether two SEC numbers belong to one company: they are the same, or one took the place of the other
+// (fact_pack/successors.ts). A symbol can move to another company, and then nothing kept for the old one may be shown.
+// A number that is not known says nothing, so it counts as the same.
+export function sameCompany(a: unknown, b: unknown): boolean {
+  const [one, other] = [cik10(a), cik10(b)];
+  return !one || !other || one === other || numberBefore(one) === other || numberBefore(other) === one;
+}
