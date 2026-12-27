@@ -514,6 +514,9 @@ export function sources(c: Ctx): Chapter {
   const empty = FIELD_NAMES.filter(([k]) => !isNum(latest[k]));
   const gaps = empty.filter(([k]) => !isLeftOut(d.latest, k)).map(([, n]) => n);
   const out = empty.filter(([k]) => isLeftOut(d.latest, k)).map(([, n]) => n);
+  // The company's own page of a general source, so a reader can trace the figures.
+  const urlOf = (name: string, otherwise: string) =>
+    f.sources.find((x) => x.name.startsWith(name))?.url || otherwise;
   const rows: string[][] = [
     // The two general files have their own lines below. Field names such as net_income are written as words.
     ...f.sources.filter((x) => !x.name.startsWith("SEC EDGAR ")).map((x) => [
@@ -523,19 +526,21 @@ export function sources(c: Ctx): Chapter {
     ]),
     [
       "The company's figures at the SEC",
-      "https://data.sec.gov/api/xbrl/companyfacts/",
+      urlOf("SEC EDGAR company facts", "https://data.sec.gov/api/xbrl/companyfacts/"),
       d.years.length === 1 ? "One fiscal year" : `${d.years.length} fiscal years`,
     ],
     [
       "The SEC's list of filings",
-      "https://www.sec.gov/cgi-bin/browse-edgar",
+      urlOf("SEC EDGAR submissions", "https://www.sec.gov/cgi-bin/browse-edgar"),
       f.filings.length === 1 ? "The latest filing" : `${f.filings.length} filings`,
     ],
-    ...(f.monthPrices.length
+    ...(f.monthPrices.length || f.reportPrices.length
       ? [[
         "Share prices in the SEC's files",
         "https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data",
-        "One price a month",
+        f.monthPrices.length
+          ? f.reportPrices.length ? "One price a month, and those at the reports" : "One price a month"
+          : "The price at the report",
       ]]
       : []),
   ];

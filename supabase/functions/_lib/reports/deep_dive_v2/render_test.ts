@@ -58,7 +58,13 @@ const CHECKED = (["same", "worked_out", "not_found", "different"] as const).map(
 function reports(): Array<[string, unknown]> {
   return [
     ["aapl", sampleReport(sampleApplePack())],
-    ["prices", sampleReport(sampleApplePack(), { month_prices: { points: MONTH_PRICES } })],
+    [
+      "prices",
+      sampleReport(sampleApplePack(), {
+        month_prices: { points: MONTH_PRICES },
+        report_prices: REPORT_PRICES,
+      }),
+    ],
     ["checked", sampleReport({ ...sampleApplePack(), check: sampleCheck(CHECKED) })],
     ["not checked", sampleReport({ ...sampleApplePack(), check: sampleCheck([], { done: false }) })],
     ["lossmaker", sampleReport(sampleLossmakerPack())],
@@ -80,6 +86,14 @@ function visibleText(html: string): string {
 
 const BANNED =
   /\b((buy|sell|hold|stop|target|exit)(s|ing|ers?)?|entr(y|ies)|accumulate|overweight|underweight|outperform|undervalued|overvalued|cheap|expensive|upside|downside|opportunity|attractive|bullish|bearish|recommend\w*|should)\b/i;
+
+const REPORT_PRICES = {
+  source: "SEC",
+  days: [
+    { filed: "2025-10-31", on: "2025-10-30", price: 271.4 },
+    { filed: "2025-08-01", on: "2025-08-01", price: 202.38 },
+  ],
+};
 
 Deno.test("every sample renders its chapters in SPEC order with resolved chart references", () => {
   for (const [name, report] of reports()) {
@@ -679,4 +693,9 @@ Deno.test("no placeholder for the city and no code names in the text", () => {
   const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
   assert(!html.includes("City not disclosed"));
   assert(!html.includes("operating_cash_flow"));
+});
+
+Deno.test("the sources lead to the company's own figures at the SEC", () => {
+  const html = buildDeepDiveV2Html(sampleReport(sampleApplePack()), OPTS);
+  assertStringIncludes(html, "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json");
 });

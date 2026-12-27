@@ -1,4 +1,5 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
+import { priceAtReport } from "./adapter.ts";
 import { sharePrice, yearEnds } from "./chapters_price.ts";
 import { buildChapters, buildContext, buildDeepDiveV2Html } from "./render.ts";
 import { localRefProblems } from "./story.ts";
@@ -67,4 +68,55 @@ Deno.test("share price: in dollars, also when the company reports in euros", () 
   const part = html.slice(from, html.indexOf('id="forecasts"', from));
   assertStringIncludes(part, "$9.00");
   assertEquals(part.includes("€"), false);
+});
+
+const REPORTS = [
+  { filed: "2025-10-31", on: "2025-10-30", price: 271.4 },
+  { filed: "2025-08-01", on: "2025-08-01", price: 200 },
+];
+const withReports = (days: unknown, more: object = {}, pack: object = {}) =>
+  sampleReport({ ...sampleApplePack(), ...pack } as never, {
+    month_prices: (report(24, () => 9) as unknown as { month_prices: unknown }).month_prices,
+    report_prices: { source: "SEC", days, ...more },
+  });
+
+Deno.test("share price: the price at the report leads, with its own day, and the reports before it", () => {
+  const c = buildContext(withReports(REPORTS));
+  const ch = sharePrice(c, c.f.monthPrices);
+  assertEquals(localRefProblems(ch), []);
+  assertEquals(
+    ch.verdict.lead,
+    "Apple's share price was $271.40 on 30 Oct 2025; the report came out on 31 Oct 2025.",
+  );
+  const card = ch.cards.find((x) => x.id === "pa-reports")!;
+  assertEquals(card.title, "The price rose 36% from the report of 1 Aug 2025 to the one of 31 Oct 2025");
+  assertStringIncludes(card.html, "1 Aug 2025, the same day");
+  assertStringIncludes(card.html, "31 Oct 2025, price of 30 Oct 2025");
+});
+
+Deno.test("share price: price against profit only when both belong to the same share", () => {
+  const paid = (r: ReturnType<typeof withReports>) => {
+    const c = buildContext(r);
+    return sharePrice(c, c.f.monthPrices).story.some((x) => x.lead.startsWith("People paid"));
+  };
+  assertEquals(paid(withReports(REPORTS)), true);
+  assertEquals(paid(withReports(REPORTS, { split_since_year: true })), false);
+  assertEquals(paid(withReports([{ ...REPORTS[0], price: 5 }])), false);
+  assertEquals(paid(withReports(REPORTS.slice(1))), false);
+  const foreign = sampleApplePack().filings.map((x) => ({ ...x, form: "20-F" }));
+  assertEquals(paid(withReports(REPORTS, {}, { filings: foreign })), false);
+});
+
+Deno.test("share price: the box at the top names the price of the report and never compares it by itself", () => {
+  const r = withReports(REPORTS);
+  const html = buildDeepDiveV2Html(r, { downloadUrl: "https://example.com/" });
+  assertStringIncludes(
+    html,
+    "The share cost $271.40 on 30 Oct 2025, one trading day from this report (31 Oct 2025). Type that price",
+  );
+  assertStringIncludes(html, 'placeholder="Price" value=""');
+  assertEquals(buildContext(r).price, null);
+  for (const broken of [undefined, 5, "x", [{ filed: "x" }], [{ ...REPORTS[0], price: -1 }]]) {
+    assertEquals(priceAtReport(buildContext(withReports(broken)).f), undefined);
+  }
 });

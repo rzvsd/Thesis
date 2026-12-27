@@ -9,7 +9,7 @@ import pytest
 import run_sec_prices
 from api_client import ConfigError
 from sec_prices import (
-    Rows, SplitEvidence, adjusted, company_prices, file_links, file_symbols, likely_ratios, monthly, quarters_around,
+    Rows, SplitEvidence, adjusted, company_prices, day_text, file_links, file_symbols, likely_ratios, monthly, quarters_around,
     read_rows, without_spikes,
 )
 
@@ -168,6 +168,15 @@ def test_a_new_number_joins_when_the_price_goes_on_and_not_when_it_jumps() -> No
     assert company_prices(rows, "ZED", "NONE", CIK, evidence()) is None
 
 
+def test_a_split_counts_from_the_day_of_its_first_price_not_of_the_row() -> None:
+    before = [row for row in year_of("N", "ZED", 2020, 500.0) if row[0] < 20200901]
+    after = [(20200901, "N", "ZED", 129.0), *[row for row in year_of("N", "ZED", 2020, 129.0) if row[0] > 20200901]]
+    rows = read_rows(lines(*before, *after), frozenset({"ZED"}))
+    found = company_prices(rows, "ZED", "ZED", CIK, evidence(named={"2020Q3": 4}))
+    assert found and found.splits == [("2020-08-31", 4)]
+    assert ("2020-08-31", 129.0) in found.points
+
+
 class FakeSec:
     def __init__(self, files: dict[str, bytes]) -> None:
         self.files = files
@@ -199,6 +208,20 @@ def test_from_the_files_to_the_prices(tmp_path) -> None:
 def test_a_missing_newest_file_stops_the_job(tmp_path) -> None:
     with pytest.raises(Exception, match="missing"):
         run_sec_prices.download(FakeSec({}), {"202212b": "https://www.sec.gov/b.zip"}, tmp_path)  # type: ignore[arg-type]
+
+
+def test_every_day_with_a_price_in_one_short_text() -> None:
+    # A row holds the price of the trading day before: Monday's row is Friday's price.
+    text = day_text([(20261102, 270.37), (20261103, 269.0), (20261105, 1.23456)])
+    assert text == "2026-10-30 270.37;3 269;2 1.2346"
+    assert day_text([(20181102, 5.0), (20261103, 700000.0)]) == "2026-11-02 700000"
+    assert day_text([]) == ""
+
+
+def test_the_server_gets_parts_that_it_takes() -> None:
+    rows = [{"symbol": "A", "days": "x" * 300_000} for _ in range(5)]
+    assert [len(part) for part in run_sec_prices.batches(rows)] == [2, 2, 1]
+    assert [len(part) for part in run_sec_prices.batches([{"symbol": "A"}] * 501)] == [250, 250, 1]
 
 
 def test_the_sec_wants_a_contact_address() -> None:

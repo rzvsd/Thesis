@@ -4,12 +4,14 @@
 import { logError } from "../../_shared/log.ts";
 import type { ArtifactReader } from "./artifacts.ts";
 import { isPeriodic } from "../sec/filings.ts";
+import { pgMonthPriceStore } from "../sec/month_prices_pg.ts";
 import { type CompanySecRow, pgCompanySecStore } from "../sec/store.ts";
 import { asOfDate, readReportFacts } from "./deep_dive_v2/adapter.ts";
 import { buildDeepDiveV2Html, type RenderOptions } from "./deep_dive_v2/render.ts";
 import { buildEditorialReportHtml } from "./editorial/html.ts";
 import { enrichAnalysisReportIssuer, type IssuerDeps } from "./issuer.ts";
 import { READER_CSP, READER_V2_CSP, readerHtml } from "./share_reader.ts";
+import { sharePricesAdder } from "./share_prices.ts";
 import type { AnalysisReport, ReportRecord } from "./types.ts";
 import { assertIncomingAnalysisReport } from "./validation.ts";
 
@@ -20,11 +22,13 @@ export interface DeepDivePageDeps {
   renderV2?: typeof buildDeepDiveV2Html;
   /** What Thesis keeps of the company's filings. Default: the stored row, never a request to the SEC. */
   filings?: (ticker: string) => Promise<Pick<CompanySecRow, "filings" | "filingsFetchedAt"> | undefined>;
+  /** Adds the share prices that the stored Deep Dive lacks. Default: from the stored rows. */
+  withPrices?: (report: AnalysisReport) => Promise<AnalysisReport>;
   now?: () => Date;
 }
 
 const DAY_MS = 86_400_000;
-const FILINGS_WAIT_MS = 1_500;
+const EXTRA_WAIT_MS = 1_500;
 // The stored list of filings still says that nothing newer is out.
 const FRESH_MS = 7 * DAY_MS;
 // An American company publishes four times a year, the last time up to four months after the time before. A foreign one
@@ -32,20 +36,27 @@ const FRESH_MS = 7 * DAY_MS;
 const QUARTERLY_MS = 120 * DAY_MS;
 const YEARLY_MS = 400 * DAY_MS;
 
+const storedPrices = sharePricesAdder(pgMonthPriceStore.withDays);
+
+/** What is only an extra on the page never keeps the reader waiting, and never fails the page. */
+async function inTime<T>(work: () => Promise<T>, otherwise: T): Promise<T> {
+  let timer: number | undefined;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(otherwise), EXTRA_WAIT_MS);
+  });
+  const out = await Promise.race([Promise.resolve().then(work), late]).catch(() => otherwise);
+  clearTimeout(timer);
+  return out;
+}
+
 /** Whether the company has published since. Looked up when the page is served, because the page itself is never made anew.
  *  Never throws, and never keeps the reader waiting. */
 async function newerReport(deps: DeepDivePageDeps, report: AnalysisReport): Promise<RenderOptions["newer"]> {
   const facts = readReportFacts(report);
   const known = facts.newerReport ?? asOfDate(facts);
   if (!facts.ticker || !known || facts.sample) return undefined;
-  let timer: number | undefined;
-  const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(resolve, FILINGS_WAIT_MS);
-  });
   const read = deps.filings ?? ((ticker: string) => pgCompanySecStore.get(ticker));
-  const row = await Promise.race([Promise.resolve().then(() => read(facts.ticker)), late])
-    .catch(() => undefined);
-  clearTimeout(timer);
+  const row = await inTime(() => read(facts.ticker), undefined);
   const newest = row?.filings.find((f) => isPeriodic(f.form))?.accepted_at.slice(0, 10);
   // A report can reach the SEC in the evening and count for the next day.
   if (newest && Date.parse(newest) - Date.parse(known) > 2 * DAY_MS) return newest;
@@ -88,7 +99,12 @@ export async function renderDeepDivePage(
   report: AnalysisReport,
   opts: RenderOptions,
 ): Promise<DeepDivePage> {
-  const enriched = await enrichAnalysisReportIssuer(deps.issuer, report).catch(() => report);
+  const [issued, priced] = await Promise.all([
+    enrichAnalysisReportIssuer(deps.issuer, report).catch(() => report),
+    inTime(() => (deps.withPrices ?? storedPrices)(report), report),
+  ]);
+  const { month_prices, report_prices } = priced as Record<string, unknown>;
+  const enriched = { ...issued, month_prices, report_prices } as AnalysisReport;
   try {
     const newer = await newerReport(deps, enriched);
     const body = (deps.renderV2 ?? buildDeepDiveV2Html)(enriched, { ...opts, newer });

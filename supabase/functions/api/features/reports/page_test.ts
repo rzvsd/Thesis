@@ -5,6 +5,7 @@ import { ctx, jsonRequest } from "../../../_lib/store/testing.ts";
 import { READER_CSP, READER_V2_CSP } from "../../../_lib/reports/share_reader.ts";
 import { CLIENT_JS } from "../../../_lib/reports/deep_dive_v2/client.ts";
 import { sampleInstitutionalReport } from "../../../_lib/reports/testdata/editorial_institutional.ts";
+import { sampleApplePack, sampleReport } from "../../../_lib/reports/deep_dive_v2/testdata_pack.ts";
 import { fakeReportsDeps, type FakeState, OTHER, OWNER, REPORT_ID, seededState } from "./fakes.ts";
 import { type ReportsDeps, reportsHandlers } from "./handlers.ts";
 import { pageOptions } from "./page.ts";
@@ -194,4 +195,24 @@ Deno.test("GET /v1/reports/:id/page passes the rate limit answer through", async
   const { get } = setup({ rateLimit: () => Promise.resolve(new Response("{}", { status: 429 })) });
   const res = await get(OWNER);
   assert(res.status === 429);
+});
+
+Deno.test("GET /v1/reports/:id/page adds the price of the report's day, and opens without it when that fails", async () => {
+  const days = [{ filed: "2025-10-31", on: "2025-10-31", price: 270.37 }];
+  const pageWith = async (withPrices: ReportsDeps["withPrices"]) => {
+    const { s, get } = setup({ withPrices });
+    s.artifacts[s.reports[0].artifactKey] = {
+      ...sampleInstitutionalReport("job-1", REPORT_ID),
+      ...sampleReport(sampleApplePack()),
+      report_id: REPORT_ID,
+    };
+    const res = await withDownloadUrl(() => get(OWNER));
+    assertEquals(res.status, 200);
+    return await res.text();
+  };
+  const priced = await pageWith((r) => Promise.resolve({ ...r, report_prices: { days } } as typeof r));
+  assertStringIncludes(priced, "The share cost $270.37 on 31 Oct 2025, the day this report came out.");
+  const failed = await pageWith(() => Promise.reject(new Error("no table")));
+  assertEquals(failed.includes("The share cost"), false);
+  assertStringIncludes(failed, "Type the price you see at your broker");
 });

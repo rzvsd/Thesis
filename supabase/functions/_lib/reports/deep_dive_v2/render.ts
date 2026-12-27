@@ -6,7 +6,7 @@
 // Pure TS (no Deno APIs). Every string from the report is escaped; charts are static SVG.
 
 import type { AnalysisReport } from "../types.ts";
-import { asOfDate, madeOn, readReportFacts, type ReportFacts } from "./adapter.ts";
+import { asOfDate, madeOn, priceAtReport, readReportFacts, type ReportFacts } from "./adapter.ts";
 import { derive } from "./derive.ts";
 import { CLIENT_JS, type ClientData, NA_TEXT, priceTexts } from "./client.ts";
 import { PAGE_CSS } from "./css.ts";
@@ -445,11 +445,22 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
     `<span class="pill">Evidence: ${evidenceCount(f)} figures from ${f.annual.length} annual reports</span>`,
   ].filter(Boolean).join("");
   const has = c.price !== null;
+  const at = priceAtReport(f);
   const hid = (when: "price" | "noprice") => ((when === "price") === has ? "" : " hidden");
   const note = has
     ? `Opens at the ${
       usd(c.price)
     } close on ${c.priceDate}. Type another price and the range, the ratios and the growth the price assumes update. Nothing you type is stored.`
+    : at
+    ? `The share cost ${usd(at.price)} on ${dateText(at.on)}, ${
+      at.on === at.filed
+        ? "the day this report came out"
+        : `one trading day from this report (${dateText(at.filed)})`
+    }. ${
+      f.asOf?.older
+        ? "Type that price, or another one of that time"
+        : "Type that price, or the one you see at your broker"
+    }. The range, the ratios and the growth the price assumes then update. Nothing you type is stored.`
     : f.asOf?.older
     ? `The figures are from ${
       longDateText(f.asOf.filed)
@@ -546,7 +557,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
     `<main><div class="wrap">${drawMarks(main)}</div></main>` +
     `<footer><div class="wrap">${numberCheckLegend(f, hasMarks(top + main))}<p><b>${
       f.sample ? "Sample report." : `As of ${esc(asOf || "the filing date")}.`
-    }</b> Figures from SEC filings, frozen at the filing date. Nothing on this page is updated later.</p><p class="notice">${
+    }</b> Figures from SEC filings, frozen at the filing date. Only the share price of that time can be added later, because the SEC publishes it some weeks after.</p><p class="notice">${
       esc(NOT_ADVICE_TEXT)
     }</p>${appLink}</div></footer>` +
     `<script type="application/json" id="dd-data">${data}</script>` +

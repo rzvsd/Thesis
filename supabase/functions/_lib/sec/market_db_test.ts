@@ -46,6 +46,10 @@ Deno.test({
       assertEquals(await pgMonthPriceStore.get("ZZPRI"), undefined);
       assertEquals(await pgMonthPriceStore.save("209911a", [{ ticker: "ZZPRI", ...prices }]), 1);
       assertEquals(await pgMonthPriceStore.get("ZZPRI"), prices);
+      assertEquals((await pgMonthPriceStore.withDays("ZZPRI"))?.days, "");
+      const days = "2026-10-30 1.5;3 1.6";
+      await pgMonthPriceStore.save("209911a", [{ ticker: "ZZPRI", ...prices, days }]);
+      assertEquals(await pgMonthPriceStore.withDays("ZZPRI"), { ...prices, days });
       await pgMonthPriceStore.save("209911b", [{
         ticker: "ZZPRI",
         points: prices.points.slice(1),

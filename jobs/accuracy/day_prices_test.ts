@@ -8,4 +8,6 @@ Deno.test("the nearest price to a report, and how many of its 21 days have one",
   assertEquals(nearReport(days[30], days, new Set([days[31]])), { away: 1, days: 0 });
   assertEquals(nearReport(days[30], days, new Set([days[20]])), { away: undefined, days: 1 });
   assertEquals(nearReport(days[5], days, new Set(days)), undefined);
+  // Fewer than five trading days after the report: nobody knows yet.
+  assertEquals(nearReport(days[35], days, new Set()), undefined);
 });

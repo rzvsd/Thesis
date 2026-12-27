@@ -52,6 +52,8 @@ MIN_INVERSE = 5
 RATIOS = (1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50)
 MIN_SPLIT_PRICE = 20
 MIN_MONTHS = 12
+# Six yearly reports and the month before the oldest: what a Deep Dive can be about.
+DAY_PRICES = 2400
 
 # (row day as YYYYMMDD, price)
 Row = tuple[int, float]
@@ -330,11 +332,32 @@ def monthly(prices: list[Row], months: int = 121) -> list[tuple[str, float]]:
     return [by_month[key] for key in sorted(by_month)][-months:]
 
 
+def day_text(prices: list[Row], days: int = DAY_PRICES) -> str:
+    """Every price of the last years in one short text: "2026-10-30 270.37;3 269.05" is the first day and its price, then
+    the days since the one before and the price."""
+    by_day: dict[date, float] = {}
+    for day, price in prices:
+        by_day[_priced_on(day)] = price
+    if not by_day:
+        return ""
+    newest = max(by_day)
+    kept = [day for day in sorted(by_day) if (newest - day).days <= days]
+    before = None
+    out = []
+    for day in kept:
+        price = f"{by_day[day]:.{2 if by_day[day] >= 10 else 4}f}".rstrip("0").rstrip(".")
+        if float(price) > 0:
+            out.append(f"{(day - before).days if before else day.isoformat()} {price}")
+            before = day
+    return ";".join(out)
+
+
 @dataclass(frozen=True)
 class CompanyPrices:
     symbol: str
     points: list[tuple[str, float]]
     splits: list[tuple[str, float]]
+    days: str = ""
 
 
 def company_prices(rows: Rows, symbol: str, name: str, cik: int, evidence: SplitEvidence) -> CompanyPrices | None:
@@ -344,4 +367,6 @@ def company_prices(rows: Rows, symbol: str, name: str, cik: int, evidence: Split
     points = monthly(prices)
     if len(points) < MIN_MONTHS:
         return None
-    return CompanyPrices(symbol, points, [(_day(s.on).isoformat(), round(s.ratio, 6)) for s in splits])
+    # The day of the first price on the new share count, not the day of its row: the server compares it with days of prices.
+    named = [(_priced_on(s.on).isoformat(), round(s.ratio, 6)) for s in splits]
+    return CompanyPrices(symbol, points, named, day_text(prices))
