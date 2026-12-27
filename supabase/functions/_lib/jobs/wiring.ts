@@ -11,9 +11,11 @@ import { pricesLicensed } from "../store/price_licence.ts";
 import { secClient } from "../sec/client.ts";
 import { type MonthPrices, monthPricesOn, monthPriceView } from "../sec/month_prices.ts";
 import { pgMonthPriceStore } from "../sec/month_prices_pg.ts";
-import { FIGURES_FIXED_AT, newestReportFiledAt } from "../sec/company.ts";
+import type { CheckFigures } from "../checks/metrics.ts";
+import { FIGURES_FIXED_AT, newestReportFiledAt, numbersBehind } from "../sec/company.ts";
+import { isPeriodic } from "../sec/filings.ts";
 import { type CompanyPeriods, companyPeriods } from "../sec/periods.ts";
-import { pgCompanySecStore } from "../sec/store.ts";
+import { type CompanySecRow, pgCompanySecStore } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
   applyCompletionEffects,
@@ -137,12 +139,36 @@ export async function knownPeriods(
     const names = new Set([...found?.years ?? [], ...found?.quarters ?? []].map((entry) => entry.period));
     return {
       newest: found?.newest ?? undefined,
+      newestEnd: [...found?.years ?? [], ...found?.quarters ?? []]
+        .find((entry) => entry.period === found?.newest)?.period_end,
       has: (period) => names.has(period),
       stale: found?.stale ?? false,
     };
   } catch {
     logError("Period lookup failed", { ticker });
     return { has: () => false, stale: true };
+  }
+}
+
+// Whether the newest report is out before its numbers. What counts is the last day it is about: a report whose numbers are
+// there but make no period of their own (FedEx, after it moved its fiscal year) is not waited for.
+export async function newestNumbersMissing(
+  stored: (ticker: string) => Promise<Pick<CompanySecRow, "filings" | "checks"> | undefined>,
+  ticker: string,
+  known: KnownPeriods,
+  filedAt: string | undefined,
+): Promise<boolean> {
+  try {
+    const row = await stored(ticker);
+    if (!row || !known.newestEnd) return false;
+    // Published since the copy was read.
+    const read = row.filings.find((filing) => isPeriodic(filing.form))?.accepted_at;
+    if (filedAt && (!read || Date.parse(read) < Date.parse(filedAt))) return true;
+    const period_end = [known.newestEnd, row.checks?.period_end ?? ""].sort().at(-1)!;
+    return numbersBehind({ filings: row.filings, checks: { ...row.checks, period_end } as CheckFigures });
+  } catch {
+    logError("Numbers lookup failed", { ticker });
+    return false;
   }
 }
 
@@ -169,6 +195,8 @@ export function jobsDeps(): JobsDeps {
           return undefined;
         }),
     periods: (ticker) => knownPeriods(companyPeriods, ticker),
+    numbersBehind: (ticker, known, filedAt) =>
+      newestNumbersMissing(pgCompanySecStore.get, ticker, known, filedAt),
     dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),
     config: {
       dailyCap: intEnv("DEEP_DIVE_DAILY_CAP", 15),

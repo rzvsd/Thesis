@@ -1,25 +1,29 @@
 // SQL for jobs, reports and Deep Dive limits. Queries copied from apps/product-api/src/store.ts
 // (PostgresStore), plus the dispatch columns from migration 20261125080500_m2_jobs.sql.
 import type { Sql } from "../../_shared/db.ts";
+import { MSG_NOT_STARTED } from "./sweeper.ts";
 import type { JobRecord, JobType, ReportRecord } from "./types.ts";
+
+export interface NewJob {
+  id: string;
+  type: JobType;
+  userId?: string;
+  ticker?: string;
+  createdAt: string;
+  followsJobId?: string;
+  period?: string;
+  // The names this Deep Dive can be asked for by (undefined: the newest one). With them the job follows an open run of
+  // somebody else when there is one, and people who ask at the same moment wait for each other: one run, not eight.
+  names?: Array<string | undefined>;
+}
 
 export interface JobsStore {
   getJob(id: string): Promise<JobRecord | undefined>;
   // The open job on exactly this period; period undefined = the job that asked for the newest one.
   findOpenJob(userId: string, ticker: string, period?: string): Promise<JobRecord | undefined>;
   // Returns undefined when the user already has an open Deep Dive for the ticker and period (unique index
-  // jobs_one_open_deep_dive_period), so two overlapping requests cannot both create a job.
-  createJob(
-    input: {
-      id: string;
-      type: JobType;
-      userId?: string;
-      ticker?: string;
-      createdAt: string;
-      followsJobId?: string;
-      period?: string;
-    },
-  ): Promise<JobRecord | undefined>;
+  // jobs_one_open_deep_dive_period, or one of `names`), so two overlapping requests cannot both create a job.
+  createJob(input: NewJob): Promise<JobRecord | undefined>;
   // The oldest open Deep Dive run for the ticker and period that a new request can follow: not a follower itself and
   // not the given user's own job.
   findOpenRunForTicker(
@@ -34,6 +38,13 @@ export interface JobsStore {
     periods: Array<string | undefined>,
     refusalOpening: string,
   ): Promise<JobRecord | undefined>;
+  // How many of the user's Deep Dives on the ticker and one of these periods failed since then.
+  countFailed(
+    userId: string,
+    ticker: string,
+    periods: Array<string | undefined>,
+    sinceIso: string,
+  ): Promise<number>;
   // Followers of a job that are still waiting.
   listOpenFollowers(jobId: string): Promise<JobRecord[]>;
   // Counts one more runner start for a still-queued job. When previousDispatchedAt is given, the update only
@@ -57,6 +68,7 @@ export interface JobsStore {
   markJobComplete(id: string, completedAt: string, reportId: string): Promise<JobRecord | undefined>;
   markChecked(id: string, atIso: string): Promise<void>;
 
+  // Counts one start. The starts of that day that no runner picked up do not count, up to GIVEN_BACK times the cap.
   reserveDispatch(usageDate: string, cap: number): Promise<boolean>;
   releaseDispatch(usageDate: string): Promise<void>;
   reserveDailyUsage(userId: string, usageDate: string, limit: number): Promise<boolean>;
@@ -92,6 +104,10 @@ export interface ReusableQuery {
 export function likePrefix(prefix: string): string {
   return prefix.replace(/[\\%_]/g, (c) => `\\${c}`) + "%";
 }
+
+// A runner that is down must not use up the day for everybody (F-5). But a start costs a minute when the runner was only
+// late, so there is an end to it: with the cap at 15, never more than 60 starts a day.
+export const GIVEN_BACK = 3;
 
 type Row = Record<string, unknown>;
 
@@ -152,6 +168,31 @@ export function isOpenJobClash(err: unknown): boolean {
   return e.code === "23505" && OPEN_JOB_CONSTRAINTS.includes(e.constraint_name ?? "");
 }
 
+async function insertJob(sql: Sql, input: NewJob, followsJobId = input.followsJobId): Promise<JobRecord> {
+  const row = one(
+    await sql`insert into jobs (id, type, status, user_id, ticker, created_at, follows_job_id, period)
+      values (${input.id}, ${input.type}, 'queued', ${input.userId ?? null}, ${input.ticker ?? null},
+              ${input.createdAt}, ${followsJobId ?? null}, ${input.period ?? null})
+      returning *`,
+  );
+  return mapJob(row);
+}
+
+// Inside a transaction: look for an open run and create the job, while nobody else does the same for this company. The lock
+// ends with the transaction, so it works through the transaction pooler too. Undefined: the user has an open one already.
+export async function createJobIn(tx: Sql, input: NewJob): Promise<JobRecord | undefined> {
+  if (!input.names) return await insertJob(tx, input);
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`deep_dive:${input.ticker}`}, 0))`;
+  const named = input.names.filter((name) => name !== undefined);
+  const open = await tx`select id, user_id, follows_job_id from jobs
+      where type = 'deep_dive' and ticker = ${input.ticker ?? null} and status in ('queued', 'running')
+        and (period = any(${named}::text[]) or (${named.length < input.names.length} and period is null))
+      order by created_at asc`;
+  if (open.some((job) => job.user_id !== null && String(job.user_id) === input.userId)) return undefined;
+  const run = open.find((job) => job.follows_job_id === null);
+  return await insertJob(tx, input, run && String(run.id));
+}
+
 export function postgresJobsStore(sql: Sql): JobsStore {
   return {
     async getJob(id) {
@@ -172,13 +213,8 @@ export function postgresJobsStore(sql: Sql): JobsStore {
 
     async createJob(input) {
       try {
-        const row = one(
-          await sql`insert into jobs (id, type, status, user_id, ticker, created_at, follows_job_id, period)
-            values (${input.id}, ${input.type}, 'queued', ${input.userId ?? null}, ${input.ticker ?? null},
-                    ${input.createdAt}, ${input.followsJobId ?? null}, ${input.period ?? null})
-            returning *`,
-        );
-        return mapJob(row);
+        if (!input.names) return await insertJob(sql, input);
+        return await sql.begin((tx) => createJobIn(tx as unknown as Sql, input)) as JobRecord | undefined;
       } catch (err) {
         if (isOpenJobClash(err)) return undefined;
         throw err;
@@ -207,6 +243,15 @@ export function postgresJobsStore(sql: Sql): JobsStore {
           order by completed_at desc nulls last limit 1`,
       );
       return row ? mapJob(row) : undefined;
+    },
+
+    async countFailed(userId, ticker, periods, sinceIso) {
+      const names = periods.filter((period) => period !== undefined);
+      const [row] = await sql`select count(*)::int as n from jobs
+          where user_id = ${userId} and type = 'deep_dive' and ticker = ${ticker} and status = 'failed'
+            and (period = any(${names}::text[]) or (${names.length < periods.length} and period is null))
+            and completed_at >= ${sinceIso}`;
+      return Number(row.n);
     },
 
     async listOpenFollowers(jobId) {
@@ -275,11 +320,17 @@ export function postgresJobsStore(sql: Sql): JobsStore {
     },
 
     async reserveDispatch(usageDate, cap) {
+      // Paid ones took no place (dispatchJob), so they give none back.
+      const [{ unused }] = await sql`select coalesce(sum(j.attempts), 0)::int as unused from jobs j
+          where j.status = 'failed' and j.type = 'deep_dive' and j.error_message = ${MSG_NOT_STARTED}
+            and j.dispatched_at >= ${usageDate}::date::timestamp at time zone 'utc'
+            and j.dispatched_at < (${usageDate}::date + 1)::timestamp at time zone 'utc'
+            and not exists (select 1 from deep_dive_purchases p where p.job_id = j.id)`;
       const rows = await sql`insert into deep_dive_dispatch_daily (usage_date, dispatch_count, updated_at)
           values (${usageDate}::date, 1, now())
           on conflict (usage_date) do update set
             dispatch_count = deep_dive_dispatch_daily.dispatch_count + 1, updated_at = now()
-          where deep_dive_dispatch_daily.dispatch_count < ${cap}
+          where deep_dive_dispatch_daily.dispatch_count < ${cap + Math.min(Number(unused), cap * GIVEN_BACK)}
           returning dispatch_count`;
       return rows.length > 0;
     },

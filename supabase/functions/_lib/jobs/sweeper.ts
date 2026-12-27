@@ -22,6 +22,8 @@ export interface SweepDeps {
   runner: Runner;
   dailyCap: number;
   now?: () => Date;
+  // Whether somebody paid for this job. Missing: nobody.
+  sales?: { purchases: { isPaidJob(jobId: string): Promise<boolean> } };
 }
 
 export function utcDate(d: Date): string {
@@ -30,21 +32,26 @@ export function utcDate(d: Date): string {
 
 export type DispatchResult = "started" | "cap_reached" | "lost_race" | "error";
 
-// Starts a runner for a queued job, inside the global daily cap (C2). Every start counts, re-dispatches too.
+// Starts a runner for a queued job, inside the global daily cap (C2). Every start counts, re-dispatches too. The cap is
+// for the free ones: a paid Deep Dive neither waits for it nor uses it up (ownPlace).
 export async function dispatchJob(
   deps: SweepDeps,
   job: JobRecord,
   previousDispatchedAt?: string | null,
+  ownPlace = false,
 ): Promise<DispatchResult> {
   const now = (deps.now ?? (() => new Date()))();
   const day = utcDate(now);
-  if (!(await deps.store.reserveDispatch(day, deps.dailyCap))) {
+  const release = async () => {
+    if (!ownPlace) await deps.store.releaseDispatch(day);
+  };
+  if (!ownPlace && !(await deps.store.reserveDispatch(day, deps.dailyCap))) {
     logInfo("Daily dispatch cap reached", { job_id: job.id });
     return "cap_reached";
   }
   const marked = await deps.store.markDispatched(job.id, now.toISOString(), previousDispatchedAt);
   if (!marked) {
-    await deps.store.releaseDispatch(day);
+    await release();
     return "lost_race";
   }
   try {
@@ -52,7 +59,7 @@ export async function dispatchJob(
     logInfo("Runner dispatched", { job_id: job.id, attempt: marked.attempts });
     return "started";
   } catch (err) {
-    await deps.store.releaseDispatch(day);
+    await release();
     logInfo("Runner dispatch failed", {
       job_id: job.id,
       error: err instanceof Error ? err.message : "unknown",
@@ -71,7 +78,8 @@ export async function sweepOnPoll(deps: SweepDeps, job: JobRecord): Promise<JobR
     const last = Date.parse(job.dispatchedAt ?? job.createdAt);
     if (nowMs - last < QUEUED_REDISPATCH_MS) return job;
     if (job.attempts < MAX_DISPATCH_ATTEMPTS) {
-      const result = await dispatchJob(deps, job, job.dispatchedAt ?? null);
+      const paid = await deps.sales?.purchases.isPaidJob(job.id) ?? false;
+      const result = await dispatchJob(deps, job, job.dispatchedAt ?? null, paid);
       // Started, or another poll started it: show the fresh row.
       if (result === "started" || result === "lost_race") return (await deps.store.getJob(job.id)) ?? job;
       // A runner already got its chance and the cap or the host blocks a new one: keep waiting for it;

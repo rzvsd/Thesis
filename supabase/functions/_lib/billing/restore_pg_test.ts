@@ -64,18 +64,19 @@ async function setup() {
     });
     return id;
   };
-  const start = async (userId: string) => {
+  const start = async (userId: string, priced = true) => {
+    deps.sales = { priced: () => priced, purchases };
     const res = await createDeepDiveJob(deps, { userId, ticker, requestId: "r" });
     return { status: res.status, body: await res.json() };
   };
-  const finish = async (jobId: string) => {
+  const finish = async (jobId: string, pack = checkedPack()) => {
     const report = {
       ...structuredClone(fullReport as unknown as AnalysisReport),
       report_id: crypto.randomUUID(),
       job_id: jobId,
       ticker,
       schema_version: "2.1",
-      fact_pack: checkedPack(),
+      fact_pack: pack,
     };
     assertEquals((await completeJob(deps, { jobId, body: { report }, requestId: "r" })).status, 200);
     return report.report_id;
@@ -293,5 +294,91 @@ Deno.test({
       assertEquals(await rows(), [["would_pay_no", "Too much.", "r"]]);
       await answer("would_pay_yes", "");
       assertEquals(await rows(), [["would_pay_yes", "", "r"]]);
+    }),
+});
+
+Deno.test({
+  name: "postgres shares: links stop working after a move and after a refund, those of others stay",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      const share = async (userId: string, reportId: string) => {
+        await t.sql`insert into report_shares (token, report_id, created_by)
+                    values (${crypto.randomUUID()}, ${reportId}, ${userId})`;
+      };
+      const links = async () =>
+        (await t.sql`select s.created_by from report_shares s join reports r on r.id = s.report_id
+                      where r.ticker = ${t.ticker}`).map((row) => row.created_by);
+      await t.pay();
+      const reportId = await t.finish((await t.start(t.old)).body.job_id);
+      await share(t.old, reportId);
+      await t.pay({ userId: t.third, orderId: undefined });
+      await share(t.third, (await t.start(t.third)).body.report_id);
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
+      assertEquals(await links(), [t.third]);
+      await share(t.fresh, reportId);
+      assertEquals(await markRefunded(t.sql, [{ orderId: t.order }]), 1);
+      assertEquals(await links(), [t.third]);
+    }),
+});
+
+Deno.test({
+  name: "postgres made again after a correction: it stands for the paid one, moves and is refunded with it",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      // One the person got before paying is not part of it.
+      const pack = checkedPack({ form: "10-K", period_label: "2025-FY" });
+      const free = await t.finish((await t.start(t.old, false)).body.job_id, pack);
+      await t.pay();
+      const paid = await t.start(t.old);
+      assertEquals(paid.status, 200);
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000);
+      t.deps.now = () => day(2);
+      t.deps.config = { ...t.deps.config, figuresFixedAt: day(1).toISOString() };
+      const made = await t.start(t.old);
+      assertEquals([made.status, made.body.period], [202, "2025-FY"]);
+      const corrected = await t.finish(made.body.job_id, pack);
+      const again = await t.start(t.old);
+      assertEquals([again.status, again.body.report_id], [200, corrected]);
+      assertEquals(await t.purchases.restore(t.order, t.ticker, t.fresh), "moved");
+      assertEquals((await t.purchases.paidBy(t.order, t.ticker, t.fresh)).reportId, corrected);
+      assertEquals((await t.start(t.fresh)).body.report_id, corrected);
+      const opens = (userId: string) =>
+        Promise.all([free, paid.body.report_id, corrected].map((id) => t.canOpen(userId, id)));
+      assertEquals([await opens(t.old), await opens(t.fresh)], [[true, false, false], [false, true, true]]);
+      assertEquals(await markRefunded(t.sql, [{ orderId: t.order }]), 1);
+      assertEquals([await opens(t.old), await opens(t.fresh)], [[true, false, false], [false, false, false]]);
+    }),
+});
+
+Deno.test({
+  name: "postgres payments: two phones that pay at the same moment keep one payment",
+  ...options,
+  fn: () =>
+    withDb(async (t) => {
+      const save = (tokenHash: string, period?: string, sinceIso = new Date().toISOString()) =>
+        t.purchases.save({
+          id: crypto.randomUUID(),
+          userId: t.old,
+          ticker: t.ticker,
+          period,
+          tokenHash,
+          isTest: false,
+          purchasedAt: new Date().toISOString(),
+        }, { names: period === "2024-FY" ? [period] : [undefined, "2025-FY"], sinceIso });
+      const token = () => crypto.randomUUID();
+      const [a, b] = [token(), token()];
+      const both = await Promise.all([save(a), save(b, "2025-FY")]);
+      assertEquals(both.toSorted(), ["already_paid", "saved"]);
+      const kept = await t.purchases.holder(a) ? a : b;
+      assertEquals([await save(kept), await save(token())], ["known", "already_paid"]);
+      assertEquals(await save(token(), "2024-FY"), "saved");
+      // Finished since we looked: it stands in the way. Finished before that: the caller has judged it.
+      const looked = new Date().toISOString();
+      await t.sql`update deep_dive_purchases set period = null where token_hash = ${kept}`;
+      await t.finish((await t.start(t.old)).body.job_id);
+      assertEquals(await save(token(), undefined, looked), "already_paid");
+      assertEquals(await save(token(), undefined, new Date(Date.now() + 1000).toISOString()), "saved");
     }),
 });

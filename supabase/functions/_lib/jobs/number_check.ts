@@ -7,7 +7,18 @@ import { parsePeriod, periodName } from "../reports/period.ts";
 import { readFactPack } from "../reports/deep_dive_v2/fact_pack.ts";
 import type { ArtifactStore } from "./artifacts.ts";
 import type { AnalysisReport, JobRecord, ReportRecord } from "./types.ts";
-import { analysedPeriod, isBefore, type JobsDeps, namesOf, periodNotAvailable } from "./service.ts";
+import type { SameDeepDive } from "../billing/deep_dive_sales.ts";
+import {
+  analysedPeriod,
+  findPaidDeepDive,
+  findStored,
+  isBefore,
+  isBuildAllowed,
+  type JobsDeps,
+  type KnownPeriods,
+  namesOf,
+  periodNotAvailable,
+} from "./service.ts";
 
 // Why this Deep Dive may not be delivered, in words the reader may see. Undefined: it may.
 export function reasonToRefuse(job: JobRecord, report: AnalysisReport, priced: boolean): string | undefined {
@@ -60,7 +71,7 @@ export async function refusedBefore(
   deps: Judge,
   ticker: string,
   names: Array<string | undefined>,
-): Promise<Response | undefined> {
+): Promise<Refusal | undefined> {
   const last = await deps.store.findLastJudgedRun(ticker, names, REFUSAL_OPENING);
   const refusal = last && await lastRefusal(deps, last);
   if (!last || !refusal) return undefined;
@@ -70,11 +81,31 @@ export async function refusedBefore(
   if (kind !== "numbers" && now - Date.parse(at) >= TRY_AGAIN_MS) return undefined;
   // It was about the newest report of that day.
   if (!last.period && isBefore(at, await deps.newestReportFiledAt(ticker))) return undefined;
-  return apiError(
-    403,
-    "deep_dive_not_available",
-    `This Deep Dive is not for sale now: ${WHY_NOT_SOLD[kind]}`,
-  );
+  return kind;
+}
+
+// Why nobody is asked to pay for this one now, as an answer. The newest one is not sold while a newer report is out whose
+// numbers the SEC does not have yet; the report before it can still be bought by its name.
+export async function refusedNow(
+  deps: JobsDeps,
+  input: {
+    ticker: string;
+    period?: string;
+    names: Array<string | undefined>;
+    known: KnownPeriods;
+    filedAt: () => Promise<string | undefined>;
+    // There is a stored one that passed the check, so what the check said before does not matter.
+    isStored?: boolean;
+  },
+): Promise<Response | undefined> {
+  const { ticker, period, names, known } = input;
+  const kind = !period && await deps.numbersBehind(ticker, known, await input.filedAt())
+    ? "not_yet"
+    : input.isStored
+    ? undefined
+    : await refusedBefore(deps, ticker, names);
+  return kind &&
+    apiError(403, "deep_dive_not_available", `This Deep Dive is not for sale now: ${WHY_NOT_SOLD[kind]}`);
 }
 
 // The same questions as POST /jobs asks before a payment, for the screen that sells. Undefined: it may be offered.
@@ -86,8 +117,52 @@ export async function notOffered(
   const known = await deps.periods(ticker);
   if (period && !known.stale && !known.has(period)) return periodNotAvailable(ticker, period);
   if (!deps.sales.priced(ticker)) return undefined;
-  return await refusedBefore(deps, ticker, (await namesOf(deps, ticker, period, known)).names);
+  const { names } = await namesOf(deps, ticker, period, known);
+  return await refusedNow(deps, {
+    ticker,
+    period,
+    names,
+    known,
+    filedAt: () => deps.newestReportFiledAt(ticker),
+  });
 }
+
+// A new payment that has just been made at Google, before it is kept. `refused`: this person has the Deep Dive already, or
+// it is free or cannot be made. Such a payment is not kept, so Google gives it back. An SEC that does not answer is no
+// reason: then the payment is kept. Else what PurchaseStore.save looks at in the same moment.
+export async function judgePayment(
+  deps: JobsDeps,
+  userId: string,
+  ticker: string,
+  period: string | undefined,
+): Promise<{ refused: Response } | { same: SameDeepDive }> {
+  const refused = (why: string) => ({ refused: notKept(why) });
+  const now = (deps.now ?? (() => new Date()))();
+  if (!deps.sales.priced(ticker)) return refused("Deep Dives on this company are free.");
+  if (!(await deps.store.isSupportedTicker(ticker))) return refused("Thesis does not know this ticker.");
+  const known = await deps.periods(ticker);
+  const { newest, otherName, names } = await namesOf(deps, ticker, period, known);
+  let newestFiled: Promise<string | undefined> | undefined;
+  const filedAt = () => newestFiled ??= deps.newestReportFiledAt(ticker);
+  const { report } = await findStored(deps, { ticker, period, newest, priced: true, filedAt, now });
+  const reading = { userId, ticker, period, known, newest, otherName, reusable: report, filedAt, now };
+  if (await findPaidDeepDive(deps, reading)) return { refused: alreadyPaid() };
+  if (!report) {
+    const exists = !period || known.stale || known.has(period);
+    if (!exists || !isBuildAllowed(deps.config.buildTickers, ticker)) {
+      return refused("This Deep Dive can't be made.");
+    }
+    if (await refusedBefore(deps, ticker, names) === "numbers") {
+      return refused("This Deep Dive can't be made now: we could not confirm its main numbers.");
+    }
+  }
+  return { same: { names, sinceIso: now.toISOString() } };
+}
+
+const notKept = (why: string) =>
+  apiError(409, "already_paid", `${why} Google gives this payment back in about three days.`);
+
+export const alreadyPaid = () => notKept("You already have this Deep Dive.");
 
 // A pack whose check has another shape than ours counts as not checked.
 function packOf(report: AnalysisReport): CheckablePack | null {

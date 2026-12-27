@@ -1,7 +1,14 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { freeTickers } from "../billing/deep_dive_sales.ts";
-import { completeJob, createDeepDiveJob, failJob, isBuildAllowed, parseBuildTickers } from "./service.ts";
-import { notOffered } from "./number_check.ts";
+import {
+  completeJob,
+  createDeepDiveJob,
+  failJob,
+  getDeepDiveJob,
+  isBuildAllowed,
+  parseBuildTickers,
+} from "./service.ts";
+import { judgePayment, notOffered } from "./number_check.ts";
 import { checkedPack, fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
@@ -309,4 +316,197 @@ Deno.test("on sale: nobody is asked to pay for what the check refused, until som
   const job = await t.start("u1", "MSFT");
   assertEquals((await t.finish(job.body.job_id, {}, { fact_pack: pages("same") })).status, 200);
   assertEquals(await forSale(), true);
+});
+
+const NEWEST = { newest: "2026-Q2", has: (p: string) => /^2026-Q[12]$/.test(p), stale: false };
+
+Deno.test("on sale: a request in the moment the payment is tied to its job gets that job, not a 402", async () => {
+  const t = onSale();
+  await t.pay("u1", "MSFT");
+  // The first request ties the payment right after the second one has looked for an open job.
+  let first: Awaited<ReturnType<typeof t.start>> | undefined;
+  const look = t.purchases.findUnused.bind(t.purchases);
+  let looks = 0;
+  t.purchases.findUnused = async (...asked) => {
+    if (looks++ === 0) first = await t.start("u1", "MSFT");
+    return await look(...asked);
+  };
+  const second = await t.start("u1", "MSFT");
+  assertEquals([first?.status, second.status, second.body.job_id], [202, 202, first?.body.job_id]);
+
+  // The same when the first one was ready at once (a stored report).
+  assertEquals((await t.finish(second.body.job_id)).status, 200);
+  await t.pay("u2", "MSFT");
+  looks = 0;
+  t.purchases.findUnused = async (...asked) => {
+    if (looks++ === 0) first = await t.start("u2", "MSFT");
+    return await look(...asked);
+  };
+  const again = await t.start("u2", "MSFT");
+  assertEquals([first?.status, again.status, again.body.job_id], [200, 200, first?.body.job_id]);
+  assertEquals(t.runner.dispatched.length, 1);
+});
+
+Deno.test("on sale: the newest one is not sold while a newer report has no numbers yet; by its name it is", async () => {
+  const t = onSale();
+  t.deps.periods = () => Promise.resolve(NEWEST);
+  t.deps.numbersBehind = () => Promise.resolve(true);
+  const words = "This Deep Dive is not for sale now: " +
+    "the SEC does not have the numbers of this report yet. Try again tomorrow.";
+  const asked = await t.start("u1", "MSFT");
+  assertEquals([asked.status, asked.body.error_message], [403, words]);
+  assertEquals((await (await notOffered(t.deps, "MSFT", undefined))!.json()).error_message, words);
+  assertEquals(await notOffered(t.deps, "MSFT", "2026-Q2"), undefined);
+  // Who has paid is not held up.
+  await t.pay("u2", "MSFT");
+  const job = await t.start("u2", "MSFT");
+  assertEquals([job.status, (await t.finish(job.body.job_id, {}, { fact_pack: pages("same") })).status], [
+    202,
+    200,
+  ]);
+  // That one is stored now, and it is still not the newest report.
+  assertEquals((await t.start("u1", "MSFT")).status, 403);
+});
+
+Deno.test("on sale: after a correction of our figures the buyer gets a new one for free, or keeps the old one", async () => {
+  const t = onSale();
+  t.deps.periods = () => Promise.resolve(NEWEST);
+  await t.pay("u1", "MSFT");
+  const pack = { fact_pack: pages("same") };
+  const old = (await t.start("u1", "MSFT")).body.job_id;
+  await t.finish(old, {}, pack);
+  t.deps.config = { ...t.deps.config, figuresFixedAt: "2026-11-26T00:00:00Z" };
+  // Before that moment nothing is made again: it would be from before it too.
+  assertEquals((await t.start("u1", "MSFT")).body.job_id, old);
+
+  t.clock.now = new Date("2026-11-27T12:00:00Z");
+  t.runner.fail = true;
+  const kept = await t.start("u1", "MSFT");
+  assertEquals([kept.status, kept.body.job_id], [200, old]);
+  t.runner.fail = false;
+  // Not tried again on the same day.
+  assertEquals((await t.start("u1", "MSFT")).body.job_id, old);
+  t.clock.now = new Date("2026-11-28T12:00:01Z");
+  const made = await t.start("u1", "MSFT");
+  assertEquals([made.status, made.body.period], [202, "2026-Q2"]);
+  assertEquals((await t.finish(made.body.job_id, {}, pack)).status, 200);
+  for (let i = 0; i < 2; i++) {
+    const res = await t.start("u1", "MSFT");
+    assertEquals([res.status, res.body.job_id], [200, made.body.job_id]);
+  }
+  assertEquals([t.purchases.rows.length, t.runner.dispatched.length], [1, 2]);
+});
+
+Deno.test("on sale: a paid Deep Dive is not held back by the shared daily limit, and leaves the free places alone", async () => {
+  const t = onSale();
+  t.deps.dailyCap = 1;
+  assertEquals((await t.start("u1", "AAPL")).status, 202);
+  assertEquals((await t.start("u2", "AAPL")).status, 202); // waits on the first one
+  await t.pay("u3", "MSFT");
+  const job = await t.start("u3", "MSFT");
+  assertEquals([job.status, t.store.dispatches.get("2026-11-25")], [202, 1]);
+
+  // A paid one that keeps failing has three tries a day of its own, then it needs a shared place like all others.
+  let last = job;
+  await failJob(t.deps, { jobId: job.body.job_id, errorMessage: "Stopped.", requestId: "r" });
+  const seen = await (await getDeepDiveJob(t.deps, { userId: "u3", jobId: job.body.job_id })).json();
+  assertEquals(
+    seen.error_message,
+    "Stopped. Your payment stays valid: you can start it again without paying.",
+  );
+  for (let i = 0; i < 3; i++) {
+    await failJob(t.deps, { jobId: last.body.job_id, errorMessage: "stopped", requestId: "r" });
+    last = await t.start("u3", "MSFT");
+  }
+  assertEquals([last.status, last.body.error_message], [
+    503,
+    "Deep Dives are busy today. Please try again tomorrow. " +
+    "Your payment stays valid: you can start it again without paying.",
+  ]);
+});
+
+Deno.test("sales switched off again: a waiting payment keeps its owner out of the free limit and stays unused", async () => {
+  const t = onSale();
+  t.store.tiers.set("u1", "FREE");
+  const limited = Deno.env.get("DEEP_DIVE_FREE_DAILY_LIMIT");
+  Deno.env.set("DEEP_DIVE_FREE_DAILY_LIMIT", "1");
+  try {
+    await t.pay("u1", "MSFT");
+    t.deps.sales = { ...t.deps.sales, priced: () => false };
+    assertEquals((await t.start("u1", "AAPL")).status, 202);
+    const other = await t.start("u1", "FAIL");
+    assertEquals([other.status, other.body.error_message], [
+      403,
+      "You can get one new Deep Dive a day. Please try again tomorrow.",
+    ]);
+    assertEquals((await t.start("u1", "MSFT")).status, 202);
+    assertEquals(t.purchases.rows[0].jobId, undefined);
+  } finally {
+    if (limited === undefined) Deno.env.delete("DEEP_DIVE_FREE_DAILY_LIMIT");
+    else Deno.env.set("DEEP_DIVE_FREE_DAILY_LIMIT", limited);
+  }
+});
+
+Deno.test("a company that left the exchange: what was paid for opens and starts, nothing new is sold", async () => {
+  const t = onSale();
+  await t.pay("u1", "MSFT");
+  const job = await t.start("u1", "MSFT");
+  await t.finish(job.body.job_id, {}, { fact_pack: pages("same") });
+  await t.pay("u2", "MSFT");
+  t.purchases.rows.push({
+    ...t.purchases.rows[0],
+    jobId: undefined,
+    id: "old",
+    tokenHash: "old",
+    userId: "u4",
+    period: "2024-FY",
+  });
+  t.store.tickers.delete("MSFT");
+  t.deps.periods = () => Promise.resolve({ has: () => false, stale: false });
+  for (const priced of [true, false]) {
+    t.deps.sales = { ...t.deps.sales, priced: () => priced };
+    assertEquals((await t.start("u1", "MSFT")).body.job_id, job.body.job_id);
+    assertEquals((await t.start("u3", "MSFT")).status, 404);
+  }
+  assertEquals((await t.start("u2", "MSFT")).status, 200);
+  const ask = async (period: string) =>
+    (await createDeepDiveJob(t.deps, { userId: "u4", ticker: "MSFT", period, requestId: "r" })).status;
+  assertEquals([await ask("2023-FY"), await ask("2024-FY")], [404, 202]);
+});
+
+Deno.test("a new payment: kept only for what is sold and what the person does not have", async () => {
+  const t = onSale();
+  t.deps.periods = () => Promise.resolve(NEWEST);
+  const judge = async (user: string, ticker: string, period?: string) => {
+    const answer = await judgePayment(t.deps, user, ticker, period);
+    return "refused" in answer
+      ? [answer.refused.status, ...Object.values(await answer.refused.json())]
+      : answer.same.names;
+  };
+  const back = "Google gives this payment back in about three days.";
+  assertEquals(await judge("u1", "MSFT"), [undefined, "2026-Q2"]);
+  assertEquals(await judge("u1", "MSFT", "2026-Q1"), ["2026-Q1"]);
+  assertEquals(await judge("u1", "AAPL"), [
+    409,
+    "already_paid",
+    `Deep Dives on this company are free. ${back}`,
+  ]);
+  assertEquals((await judge("u1", "ZZZZ"))[0], 409);
+  assertEquals((await judge("u1", "MSFT", "1999-FY"))[0], 409);
+  // The SEC does not answer: no reason to send the money back.
+  t.deps.periods = () => Promise.resolve({ has: () => false, stale: true });
+  assertEquals(await judge("u1", "MSFT", "1999-FY"), ["1999-FY"]);
+  t.deps.periods = () => Promise.resolve(NEWEST);
+
+  await t.pay("u1", "MSFT");
+  const job = await t.start("u1", "MSFT");
+  await t.finish(job.body.job_id, {}, { fact_pack: pages("same") });
+  // Under both names of the newest one, and only for this person.
+  const mine = [409, "already_paid", `You already have this Deep Dive. ${back}`];
+  assertEquals([await judge("u1", "MSFT"), await judge("u1", "MSFT", "2026-Q2")], [mine, mine]);
+  assertEquals(await judge("u1", "MSFT", "2026-Q1"), ["2026-Q1"]);
+  assertEquals(await judge("u2", "MSFT"), [undefined, "2026-Q2"]);
+  // Newer results are out: that is another Deep Dive.
+  t.deps.periods = () => Promise.resolve({ newest: "2026-Q3", has: () => true, stale: false });
+  assertEquals(await judge("u1", "MSFT"), [undefined, "2026-Q3"]);
 });
