@@ -8,6 +8,7 @@ import java.util.Locale
 object TodayPageCopy {
     // ---- Headlines
     const val NO_COMPANIES_HEADLINE = "The next dates that move markets."
+    const val NO_DATES_HEADLINE = "No dates to show right now."
     const val NO_COMPANIES_BODY = "Add a company you care about, and this page tells you when something happens to it."
     const val QUIET_DAY = "A quiet day for your companies."
     const val QUIET_WEEKEND = "A quiet weekend for your companies."
@@ -60,6 +61,9 @@ object TodayPageCopy {
     fun yesterdayAt(time: String) = "yesterday at $time"
     fun stillToday(title: String, time: String) = "Later today: $title, $time."
     const val THAT_IS_ALL = "That is all for today."
+    /** After the last economy and world date we have: something may well happen today. */
+    const val ALL_WE_KNOW = "That is all we know for today."
+    fun noDatesAfter(day: String) = "We have no economy or world dates after $day."
 
     // ---- The US market
     fun marketOpens(time: String) = "US market opens at $time"
@@ -97,6 +101,7 @@ object TodayPageCopy {
     const val RESULTS_PUBLISHED = "Published"
     const val ALSO = "Also on this day"
     fun nothingOn(day: String) = "$day, nothing planned"
+    fun noDatesOn(day: String) = "$day, we have no dates"
     fun dayWith(day: String, titles: List<String>) = "$day: ${titles.joinToString(", ")}"
     fun calendarNote(until: String?) =
         "Times are in your phone’s time. A dashed box is a day we expect, but the company has not confirmed it." +

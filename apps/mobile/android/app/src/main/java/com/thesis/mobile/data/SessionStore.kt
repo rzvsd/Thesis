@@ -9,11 +9,12 @@ import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.ReportOpens
 import com.thesis.mobile.model.ResearchSettings
+import com.thesis.mobile.security.AppLockMemory
+import com.thesis.mobile.security.LeftAt
 import com.thesis.mobile.ui.shell.AppearancePrefs
-import java.time.Instant
 import java.util.UUID
 
-class SessionStore(context: Context) : CodeStore {
+class SessionStore(context: Context) : CodeStore, AppLockMemory {
     private val prefs = buildPrefs(context)
 
     private fun buildPrefs(context: Context): SharedPreferences {
@@ -42,16 +43,15 @@ class SessionStore(context: Context) : CodeStore {
             .apply()
     }
 
+    /**
+     * Also a session past its date: only the server decides that it ended (`DeviceIdentity.renew`). Dropped here, a phone
+     * that was away for a month, or whose clock runs ahead, could not open its own saved pages without a connection.
+     */
     fun loadTokens(): AuthTokens? {
         val access = prefs.getString(KEY_ACCESS_TOKEN, null) ?: return null
         val refresh = prefs.getString(KEY_REFRESH_TOKEN, null) ?: return null
         val accessExpires = prefs.getString(KEY_ACCESS_EXPIRES_AT, null) ?: return null
         val refreshExpires = prefs.getString(KEY_REFRESH_EXPIRES_AT, null) ?: return null
-        val refreshExpiry = runCatching { Instant.parse(refreshExpires) }.getOrNull()
-        if (refreshExpiry == null || !refreshExpiry.isAfter(Instant.now())) {
-            clearTokens()
-            return null
-        }
         return AuthTokens(
             accessToken = access,
             refreshToken = refresh,
@@ -81,6 +81,11 @@ class SessionStore(context: Context) : CodeStore {
     override fun clearCode() {
         prefs.edit().remove(KEY_RECOVERY_CODE).remove(KEY_RECOVERY_CODE_LINKED).commit()
     }
+
+    /** How often this phone was asked whether to use the earlier code its backup holds; a new code starts again. */
+    var earlierCodeOffers: Int
+        get() = prefs.getInt(KEY_EARLIER_CODE_OFFERS, 0)
+        set(value) = prefs.edit().putInt(KEY_EARLIER_CODE_OFFERS, value).apply()
 
     fun saveApiBaseUrl(url: String) {
         prefs.edit().putString(KEY_API_BASE_URL, url).apply()
@@ -191,16 +196,24 @@ class SessionStore(context: Context) : CodeStore {
     }
 
     fun saveBiometricLockEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK_ENABLED, enabled).apply()
+        // A lock that was left waiting belongs to the time before the switch.
+        prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK_ENABLED, enabled).remove(KEY_APP_LOCKED).apply()
     }
 
     fun isBiometricLockEnabled(): Boolean = prefs.getBoolean(KEY_BIOMETRIC_LOCK_ENABLED, false)
 
-    fun saveAppBackgroundedAtMs(value: Long) {
-        prefs.edit().putLong(KEY_APP_BACKGROUNDED_AT_MS, value).apply()
-    }
+    override var isAppLocked: Boolean
+        get() = prefs.getBoolean(KEY_APP_LOCKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_LOCKED, value).apply()
 
-    fun getAppBackgroundedAtMs(): Long = prefs.getLong(KEY_APP_BACKGROUNDED_AT_MS, 0L)
+    /** An older version of the app stored the clock only: that counts as away for long, so it asks once. */
+    override var appLeftAt: LeftAt?
+        get() = prefs.getLong(KEY_APP_BACKGROUNDED_AT_MS, 0L).takeIf { it > 0L }
+            ?.let { LeftAt(it, prefs.getLong(KEY_APP_BACKGROUNDED_SINCE_BOOT_MS, Long.MAX_VALUE)) }
+        set(value) = prefs.edit()
+            .putLong(KEY_APP_BACKGROUNDED_AT_MS, value?.clockMs ?: 0L)
+            .putLong(KEY_APP_BACKGROUNDED_SINCE_BOOT_MS, value?.sinceBootMs ?: 0L)
+            .apply()
 
     // ---- Appearance (You > Appearance), per device
 
@@ -271,6 +284,9 @@ class SessionStore(context: Context) : CodeStore {
         private const val KEY_RESEARCH_SETTINGS = "research_settings"
         private const val KEY_BIOMETRIC_LOCK_ENABLED = "biometric_lock_enabled"
         private const val KEY_APP_BACKGROUNDED_AT_MS = "app_backgrounded_at_ms"
+        private const val KEY_APP_BACKGROUNDED_SINCE_BOOT_MS = "app_backgrounded_since_boot_ms"
+        private const val KEY_APP_LOCKED = "app_locked"
+        private const val KEY_EARLIER_CODE_OFFERS = "earlier_code_offers"
         private const val KEY_THEME_MODE = "appearance_theme_mode"
         private const val KEY_UP_DOWN = "appearance_up_down"
         private const val KEY_REDUCE_MOTION = "appearance_reduce_motion"

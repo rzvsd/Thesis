@@ -141,7 +141,11 @@ class TodayLand(private val page: TodayPage, private val fmt: Fmt) {
     fun spoken(day: Int): String {
         val name = TodayPageCopy.longDay(scene.date(day))
         val events = events(day)
-        return if (events.isEmpty()) TodayPageCopy.nothingOn(name) else TodayPageCopy.dayWith(name, events.map { it.title })
+        return when {
+            events.isNotEmpty() -> TodayPageCopy.dayWith(name, events.map { it.title })
+            page.lastKnownBefore(scene.date(day)) != null -> TodayPageCopy.noDatesOn(name)
+            else -> TodayPageCopy.nothingOn(name)
+        }
     }
 
     /** The words about [day]; [pick] counts through its dates when there is more than one. */
@@ -166,12 +170,17 @@ class TodayLand(private val page: TodayPage, private val fmt: Fmt) {
 
     private fun nothing(day: Int): LandText {
         val next = stops.firstOrNull { it > day }
+        val ended = page.lastKnownBefore(scene.date(day))?.let(TodayPageCopy::noDatesAfter)
         return LandText(
             lane = null,
             kind = TodayPageCopy.longDay(scene.date(day)),
             times = listOf(TodayLandCopy.inDays(day)),
-            titles = listOf(TodayLandCopy.NOTHING_TODAY),
-            text = if (next == null) TodayLandCopy.NOTHING_AHEAD else TodayLandCopy.nextUp(events(next).first().title, next),
+            titles = listOf(if (ended == null) TodayLandCopy.NOTHING_TODAY else TodayLandCopy.NO_DATES_TODAY),
+            text = when {
+                next != null -> listOfNotNull(TodayLandCopy.nextUp(events(next).first().title, next), ended).joinToString(" ")
+                ended != null -> ended
+                else -> page.lastKnownBefore(scene.date(AHEAD))?.let(TodayLandCopy::nothingUntil) ?: TodayLandCopy.NOTHING_AHEAD
+            },
             event = null,
             hasMore = false,
             reminder = null,

@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.LayoutDirection
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.animateIndicatorPosition
 import com.thesis.mobile.ui.motion.rememberHaptics
@@ -227,10 +228,12 @@ fun SegmentedControl(
                     style = Stroke(stroke),
                 )
                 val segW = size.width / count
+                // The segments themselves run from the right on a right-to-left phone.
+                val place = if (layoutDirection == LayoutDirection.Rtl) count - 1 - position else position
                 val indH = outerH - inset * 2f
                 drawRoundRect(
                     p.selectedFill,
-                    topLeft = Offset(segW * position + inset, inset * 2f),
+                    topLeft = Offset(segW * place + inset, inset * 2f),
                     size = Size(segW - inset * 2f, indH),
                     cornerRadius = CornerRadius(indH / 2f),
                 )

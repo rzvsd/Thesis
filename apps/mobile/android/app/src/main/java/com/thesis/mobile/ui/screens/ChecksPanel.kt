@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -176,13 +177,21 @@ internal fun ChecksPanel(
         // Under the part that scrolls, so the keyboard never covers it.
         footer = limit?.let {
             {
-                PrimaryButton(
-                    text = if (state.error == null) ChecksCopy.SAVE else CompanyCopy.TRY_AGAIN,
-                    onClick = save,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = it.canSave,
-                    loading = saving,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
+                    // Why it did not save, or cannot: beside the button, as in large text the form reaches out of sight.
+                    state.error?.let { error -> InlineBanner(error, tone = BannerTone.Error) }
+                    val large = LocalDensity.current.fontScale > ThesisType.MAX_DISPLAY_SCALE
+                    if (large && it.problem != null) {
+                        Text(it.problem, style = ThesisType.caption, color = LocalThesisPalette.current.neg)
+                    }
+                    PrimaryButton(
+                        text = if (state.error == null) ChecksCopy.SAVE else CompanyCopy.TRY_AGAIN,
+                        onClick = save,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = it.canSave,
+                        loading = saving,
+                    )
+                }
             }
         },
     ) {
@@ -313,7 +322,6 @@ private fun LimitForm(
     val minus = CheckLimits.isMinus(limit.typed)
     TextAction(if (minus) ChecksCopy.MINUS_OFF else ChecksCopy.MINUS_ON, { state.typed = CheckLimits.flip(limit.typed) }, enabled = !saving)
     if (!checks.alerts) Callout(ChecksCopy.ALERTS_OFF)
-    state.error?.let { InlineBanner(it, tone = BannerTone.Error) }
     if (changing == null) {
         TextAction(ChecksCopy.OTHER_METRIC, { state.pick(null) }, enabled = !saving)
     } else {

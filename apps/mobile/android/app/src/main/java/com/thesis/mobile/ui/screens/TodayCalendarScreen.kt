@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,15 +29,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.ui.components.ErrorState
 import com.thesis.mobile.ui.components.SegmentedControl
+import com.thesis.mobile.ui.components.ThesisChip
 import com.thesis.mobile.ui.components.ThesisDivider
 import com.thesis.mobile.ui.components.dashedBorder
 import com.thesis.mobile.ui.copy.TodayPageCopy
@@ -89,7 +98,7 @@ fun TodayCalendarScreen(
 private fun CalendarBody(page: TodayPage, until: LocalDate?, picked: Int, onPick: (Int) -> Unit, onOpen: (OpenDate) -> Unit) {
     val ranges = page.ranges()
     val range = ranges[picked.coerceIn(ranges.indices)]
-    SegmentedControl(ranges.map { it.label }, picked, onPick)
+    WeekPicker(ranges, picked, onPick)
     Column {
         LaneNames()
         CalendarGrid(page, range) { box -> onOpen(OpenDate(box.event.id, maxOf(range.days[box.row], page.today))) }
@@ -102,17 +111,41 @@ private fun CalendarBody(page: TodayPage, until: LocalDate?, picked: Int, onPick
     )
 }
 
+/** Whole labels ("21 Dec to 1 Jan") in the switch; where larger text cuts them their first days, and when those are cut too, chips. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LaneNames() {
+private fun WeekPicker(ranges: List<CalendarRange>, picked: Int, onPick: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val whole = ranges.map { it.label }
+    val short = ranges.map { it.shortLabel }
+    when {
+        LocalDensity.current.fontScale <= 1f || segmentLabelsFit(whole, maxWidth) -> SegmentedControl(whole, picked, onPick)
+        segmentLabelsFit(short, maxWidth) -> SegmentedControl(short, picked, onPick)
+        else -> FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
+            whole.forEachIndexed { i, label -> ThesisChip(label, selected = i == picked, onClick = { onPick(i) }) }
+        }
+    }
+}
+
+@Composable
+private fun LaneNames() = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val p = LocalThesisPalette.current
-    Row(Modifier.fillMaxWidth().padding(bottom = ThesisSpace.xs), horizontalArrangement = Arrangement.spacedBy(TodaySize.laneGap)) {
-        Box(Modifier.width(TodaySize.dayColumn))
-        listOf(
-            TodayPageCopy.LANE_COMPANIES to TodayColors.companies,
-            TodayPageCopy.LANE_ECONOMY to TodayColors.economy,
-            TodayPageCopy.LANE_WORLD to TodayColors.world,
-        ).forEach { (name, lane) ->
-            Text(name, Modifier.weight(1f), style = ThesisType.capped(ThesisType.label), color = lane.text(p), maxLines = 1)
+    val style = ThesisType.capped(ThesisType.label)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val room = with(density) { ((maxWidth - TodaySize.dayColumn) / LANES - TodaySize.laneGap).toPx() }
+    // On a narrow phone with large text the longest name is a little wider than its column: all three get smaller together.
+    val fit = room / measurer.measure(TodayPageCopy.LANE_COMPANIES, style, maxLines = 1, softWrap = false).size.width
+    val scale = minOf(density.fontScale, ThesisType.MAX_DISPLAY_SCALE) * if (fit < 1f) fit * 0.98f else 1f
+    CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = ThesisSpace.xs), horizontalArrangement = Arrangement.spacedBy(TodaySize.laneGap)) {
+            Box(Modifier.width(TodaySize.dayColumn))
+            listOf(
+                TodayPageCopy.LANE_COMPANIES to TodayColors.companies,
+                TodayPageCopy.LANE_ECONOMY to TodayColors.economy,
+                TodayPageCopy.LANE_WORLD to TodayColors.world,
+            ).forEach { (name, lane) ->
+                Text(name, Modifier.weight(1f), style = ThesisType.capped(ThesisType.label), color = lane.text(p), maxLines = 1)
+            }
         }
     }
 }

@@ -82,7 +82,7 @@ class ResearchSetupModelTest {
     fun theFieldFindsACompanyByTickerOrName() {
         val results = listOf(TickerSearchItem("KO", "Coca-Cola Co", "NYSE"), TickerSearchItem("COKE", "Coca-Cola Consolidated", "NASDAQ"))
         assertEquals("KO" to "Coca-Cola Co", companyFor("ko", results, emptyList(), emptyMap()))
-        assertEquals("KO", companyFor("coca", results, emptyList(), emptyMap())?.first)
+        assertEquals("the exact name", "KO", companyFor("coca-cola co", results, emptyList(), emptyMap())?.first)
         assertEquals("LLY" to "Eli Lilly", companyFor("LLY", emptyList(), listOf("LLY"), mapOf("LLY" to "Eli Lilly")))
         assertNull(companyFor("ZZZZ", results, emptyList(), emptyMap()))
         assertNull(companyFor("  ", results, emptyList(), emptyMap()))
@@ -94,5 +94,17 @@ class ResearchSetupModelTest {
         assertEquals(ResearchSetupCopy.PICK_LIMIT, NamesCopy.COMPARE_PICK)
         assertEquals("the table holds what a person may pick", CompareTableModel.MAX_COLUMNS, ResearchSettings.COMPARE_MAX)
         assertEquals(COMPARE_MAX, ResearchSettings.COMPARE_MAX)
+    }
+
+    /** Search on the keyboard once took the first of the list: Grupo Televisa for "Visa". */
+    @Test
+    fun aNameThatFitsSeveralCompaniesPicksNone() {
+        val visa = listOf(TickerSearchItem("TV", "Grupo Televisa, S.A.B.", "NYSE"), TickerSearchItem("V", "VISA INC.", "NYSE"))
+        assertNull(companyFor("Visa", visa, emptyList(), emptyMap()))
+        assertEquals("V", companyFor("visa inc.", visa, emptyList(), emptyMap())?.first)
+        // Followed or not, one company is not preferred over the others.
+        assertNull(companyFor("Visa", visa, listOf("TV"), mapOf("TV" to "Grupo Televisa, S.A.B.")))
+        val alphabet = listOf(TickerSearchItem("GOOG", "Alphabet Inc.", "NASDAQ"), TickerSearchItem("GOOGL", "Alphabet Inc.", "NASDAQ"))
+        assertNull("two shares with one name", companyFor("Alphabet Inc.", alphabet, emptyList(), emptyMap()))
     }
 }

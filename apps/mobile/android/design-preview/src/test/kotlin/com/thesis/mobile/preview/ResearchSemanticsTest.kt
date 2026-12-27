@@ -26,6 +26,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import com.thesis.mobile.model.ScenarioStressSetup
 import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.preview.fixtures.ResearchFixtures as F
+import com.thesis.mobile.model.SearchResultsView
+import com.thesis.mobile.ui.copy.AppMessages
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.StressTuneCopy
 import com.thesis.mobile.ui.screens.CompareNamesScreen
@@ -370,5 +373,30 @@ class ResearchSemanticsTest {
         rule.onNodeWithText(ResearchCopy.GROUP_COMPANIES.uppercase(), ignoreCase = true).assertIsHeading()
         rule.onNodeWithText(ResearchCopy.showAll(F.searchResults.tickers.size - 1)).assertExists()
         rule.assertAllTouchTargetsAtLeast()
+    }
+
+    @Test
+    fun aListThatCouldNotLoadDoesNotSayThatThereIsNothing() {
+        set {
+            ResearchScreen(
+                ticker = "", history = emptyList(), onTickerChange = {}, onRunReport = {}, onOpenReport = {},
+                onOpenPulse = {}, padding = PaddingValues(), onSeeAllHistory = {}, clock = F.clock, loadFailed = true,
+            )
+        }
+        rule.onNodeWithText(OfflineCopy.DIVES_NOT_LOADED).assertExists()
+        rule.onAllNodesWithText(ResearchCopy.RECENT_EMPTY).assertCountEquals(0)
+    }
+
+    @Test
+    fun aSearchThatCouldNotAskTheServerDoesNotSayNothingMatches() {
+        set {
+            SearchScreen(
+                query = "ap", onQueryChange = {}, results = SearchResultsView("ap", serverError = AppMessages.NO_CONNECTION),
+                onBack = {}, autoFocus = false,
+            )
+        }
+        rule.onNodeWithText(OfflineCopy.SEARCH_NOT_DONE).assertExists()
+        rule.onNodeWithText(AppMessages.NO_CONNECTION).assertExists()
+        rule.onAllNodesWithText(ResearchCopy.searchNoMatch("ap")).assertCountEquals(0)
     }
 }

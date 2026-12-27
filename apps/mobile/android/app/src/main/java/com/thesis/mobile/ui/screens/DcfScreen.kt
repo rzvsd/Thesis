@@ -57,6 +57,7 @@ import com.thesis.mobile.ui.components.ThesisCard
 import com.thesis.mobile.ui.components.ThesisChip
 import com.thesis.mobile.ui.components.ValueSlider
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
+import com.thesis.mobile.ui.copy.ChecksCopy
 import com.thesis.mobile.ui.copy.DcfCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.format.Fmt
@@ -304,6 +305,7 @@ private fun PriceSection(ticker: String, case: DcfCase, currency: String, onChoi
             unit = currency,
             helper = if (byCompany) DcfCopy.CAP_HOW else null,
             digits = PRICE_DIGITS,
+            asksMeaning = true,
             onAmount = ::set,
         )
         val amount = if (byCompany) choice.marketCap else choice.price
@@ -527,6 +529,8 @@ private fun AmountField(
     helper: String? = null,
     zeroAllowed: Boolean = false,
     digits: Int = 4,
+    /** "1.250" is a price of 1250 to one person and of 1.25 to another: the field asks, as a check does. */
+    asksMeaning: Boolean = false,
 ) {
     var text by rememberSaveable(key) { mutableStateOf(plainAmount(chosen ?: own, scale, digits)) }
     var sent by rememberSaveable(key) { mutableStateOf(chosen) }
@@ -536,13 +540,16 @@ private fun AmountField(
             text = plainAmount(chosen ?: own, scale, digits)
         }
     }
+    // Not a number the page itself put there.
+    fun meanings(next: String) = if (asksMeaning && next != plainAmount(chosen ?: own, scale, digits)) twoMeanings(next) else null
+    val unclear = meanings(text)
     val typed = parseAmount(text)
     fun fits(value: Double) = value > 0 || (zeroAllowed && value == 0.0)
     NumberField(
         value = text,
         onValueChange = { next ->
             text = next
-            sent = parseAmount(next)?.takeIf(::fits)?.let { it * scale }
+            sent = parseAmount(next)?.takeIf { meanings(next) == null && fits(it) }?.let { it * scale }
             onAmount(sent)
         },
         label = label,
@@ -551,6 +558,7 @@ private fun AmountField(
         helper = helper,
         error = when {
             text.isBlank() -> null
+            unclear != null -> ChecksCopy.unclear(unclear.first, unclear.second)
             typed == null -> DcfCopy.NOT_A_NUMBER
             !fits(typed) -> if (zeroAllowed) DcfCopy.ZERO_OR_MORE else DcfCopy.ABOVE_ZERO
             else -> null

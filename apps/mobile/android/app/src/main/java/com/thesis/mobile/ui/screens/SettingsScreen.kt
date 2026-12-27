@@ -62,6 +62,7 @@ import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.RefusedNote
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -129,6 +130,9 @@ fun SettingsScreen(
     onImportHoldings: (() -> Unit)? = null,
     /** Sends a message from "Report a problem" (D15); the row is hidden while null. */
     onSendMessage: ((text: String, onResult: (error: String?) -> Unit) -> Unit)? = null,
+    /** The notes another recovery code would leave behind for good, and the way to use that code all the same. */
+    codeLeavesNotes: List<RefusedNote> = emptyList(),
+    onUseRecoveryCodeAnyway: (typed: String, onResult: (error: String?) -> Unit) -> Unit = onUseRecoveryCode,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     val p = LocalThesisPalette.current
@@ -273,7 +277,13 @@ fun SettingsScreen(
         }
 
         section("code", AccountCopy.SECTION_CODE) {
-            RecoveryCodeSection(code = recoveryCode, backedUp = recoveryCodeBackedUp, onUse = onUseRecoveryCode)
+            RecoveryCodeSection(
+                code = recoveryCode,
+                backedUp = recoveryCodeBackedUp,
+                onUse = onUseRecoveryCode,
+                leavesNotes = codeLeavesNotes,
+                onUseAnyway = onUseRecoveryCodeAnyway,
+            )
         }
 
         section("review", AccountCopy.SECTION_REVIEW) {

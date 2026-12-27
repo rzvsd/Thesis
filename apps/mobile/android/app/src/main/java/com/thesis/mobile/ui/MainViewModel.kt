@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Base64
@@ -71,12 +72,14 @@ import com.thesis.mobile.observability.MobileTelemetry
 import com.thesis.mobile.offline.OfflineCacheStore
 import com.thesis.mobile.offline.PrefetchScheduler
 import com.thesis.mobile.offline.TodayStore
+import com.thesis.mobile.offline.UnsentNotesStore
 import com.thesis.mobile.push.DateReminders
 import com.thesis.mobile.ui.copy.AccountCopy
 import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.copy.ChecksCopy
 import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import com.thesis.mobile.ui.navigation.DeepLinkRouter
 import com.thesis.mobile.ui.navigation.Destination
@@ -87,6 +90,7 @@ import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.screens.deepDivesToFollow
+import com.thesis.mobile.ui.screens.openNoteKeys
 import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
@@ -98,14 +102,17 @@ import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.DeepDiveStartDecision
 import com.thesis.mobile.ui.shell.NavEntry
 import com.thesis.mobile.ui.shell.NavigatorStateStore
+import com.thesis.mobile.ui.shell.NoteKeeper
+import com.thesis.mobile.ui.shell.NoteTooLong
 import com.thesis.mobile.ui.shell.OfferNotice
 import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.shell.PAYMENT_REQUIRED
 import com.thesis.mobile.ui.shell.PeriodsState
 import com.thesis.mobile.ui.shell.PlayPurchase
-import com.thesis.mobile.ui.shell.PlayStoreException
+import com.thesis.mobile.ui.shell.RefusedNote
 import com.thesis.mobile.ui.shell.RestoreTry
 import com.thesis.mobile.ui.shell.RestoredPurchase
+import com.thesis.mobile.ui.shell.ServerNote
 import com.thesis.mobile.ui.shell.SetupState
 import com.thesis.mobile.ui.shell.ShellActions
 import com.thesis.mobile.ui.shell.TabFreshness
@@ -113,9 +120,15 @@ import com.thesis.mobile.ui.shell.WouldPay
 import com.thesis.mobile.ui.shell.WouldPayAnswer
 import com.thesis.mobile.ui.shell.WouldPayAsk
 import com.thesis.mobile.ui.shell.after
+import com.thesis.mobile.ui.shell.codeStop
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
 import com.thesis.mobile.ui.shell.dive
+import com.thesis.mobile.ui.shell.isPassing
 import com.thesis.mobile.ui.shell.pulseEntryNeedsLoad
+import com.thesis.mobile.ui.shell.setupRetryWait
+import com.thesis.mobile.ui.shell.stillForSale
+import com.thesis.mobile.ui.shell.untilAnswered
+import com.thesis.mobile.ui.shell.withUnsent
 import com.thesis.mobile.ui.theme.GlobeTokens
 import com.thesis.mobile.ui.today.TodayGuess
 import com.thesis.mobile.ui.today.TodayMemory
@@ -240,6 +253,41 @@ class MainViewModel(
     private val companyNotesUnread = mutableSetOf<String>()
     private var tickerSuggestJob: Job? = null
 
+    /** The notes as saved, by company and all together; what still waits in [noteKeeper] is shown over them ([publishNotes]). */
+    private val savedTrails = mutableMapOf<String, List<NoteTrailEntry>>()
+    private var savedNotes: List<NoteTrailEntry> = emptyList()
+    /** The person was told that a note waits on this phone; said again only after one was saved. */
+    private var toldNoteWaits = false
+
+    /** Every note goes through here: it keeps the words on this phone until the server has them. */
+    private val noteKeeper = NoteKeeper(
+        scope = viewModelScope,
+        shelf = UnsentNotesStore(application),
+        read = ::readServerNote,
+        write = { key, text, base ->
+            val company = companyNoteTicker(key)
+            authorized {
+                val token = requireTokens().accessToken
+                if (company != null) {
+                    client.saveCompanyNote(state.apiBaseUrl, token, company, text, base).let { ServerNote(it.text, it.updatedAt) }
+                } else {
+                    client.saveReportNote(state.apiBaseUrl, token, key, text, base).let { ServerNote(it.content, it.updatedAt) }
+                }
+            }
+        },
+        onChange = ::publishNotes,
+        onSaved = ::onNoteSaved,
+        onReplaced = { key, text, joined ->
+            if (state.deepDiveReport?.reportId == key) publish(state.copy(reportNoteDraft = text))
+            publish(state.copy(message = if (joined) OfflineCopy.NOTE_BOTH_KEPT else OfflineCopy.NOTE_NEWER))
+        },
+        onRead = { key, note ->
+            // First: once something is typed here, the box is ahead of this note.
+            if (state.deepDiveReport?.reportId == key) publish(state.copy(reportNoteDraft = note.text))
+            showNote(key, noteTicker(key), note)
+        }
+    )
+
     private var observer: ((UiState) -> Unit)? = null
 
     // No accounts (DECISIONS D8): this phone's hidden ID and its recovery code. Declared before init, which signs in.
@@ -255,6 +303,8 @@ class MainViewModel(
         }
     )
     private var identityJob: Job? = null
+    private var setupRetryJob: Job? = null
+    private var setupTries = 0
     private val sessionTokens = SessionTokens(
         identity = identity,
         held = { state.tokens },
@@ -278,7 +328,7 @@ class MainViewModel(
     // payment this phone started may still be waiting (kept in its own preferences: it outlives the app and the ID).
     private val purchasePrefs = application.applicationContext
         .getSharedPreferences(PURCHASE_PREFS, Context.MODE_PRIVATE)
-    private val playBilling by lazy { PlayBilling(application) { deliverWaitingPurchases() } }
+    private val playBilling by lazy { PlayBilling(application, ::isDeviceOnline) { deliverWaitingPurchases() } }
     private val checkout by lazy {
         DeepDiveCheckout(playBilling, { dive, token ->
             var paid = false
@@ -308,7 +358,18 @@ class MainViewModel(
     private val todayStore by lazy { TodayStore(getApplication<Application>()) }
     private var todayRecord = TodayRecord()
 
+    /** A connection came back: what waited for it goes on by itself. */
+    private val connection = object : ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: Network) = client.forgetConnections()
+
+        override fun onAvailable(network: Network) {
+            client.forgetConnections()
+            viewModelScope.launch { onConnected() }
+        }
+    }
+
     init {
+        runCatching { application.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(connection) }
         val tokens = state.tokens
         when {
             tokens != null && identity.needsLink -> viewModelScope.launch {
@@ -322,20 +383,40 @@ class MainViewModel(
         }
     }
 
+    override fun onCleared() {
+        runCatching { getApplication<Application>().getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(connection) }
+        super.onCleared()
+    }
+
+    private fun onConnected() {
+        if (state.tokens != null) noteKeeper.sendAll() else if (state.setup is SetupState.Failed) ensureIdentity()
+    }
+
     /**
      * Gets this phone its session when it has none: at start, after the welcome pages, from Setup's button. Setup
-     * shows meanwhile, and says so when it did not work.
+     * shows meanwhile, and says so when it did not work. When too many phones start at once it tries again by itself.
      */
     fun ensureIdentity() {
         if (state.tokens != null || identityJob?.isActive == true) return
+        setupRetryJob?.cancel()
         publish(state.copy(setup = SetupState.Working))
         identityJob = viewModelScope.launch {
-            runCatchingNonCancellation { identity.signIn() }
+            runCatchingNonCancellation { identity.signIn(onGone = { clearLocalSession(AppMessages.SESSION_EXPIRED) }) }
                 .onSuccess { tokens ->
+                    setupTries = 0
                     startSession(tokens)
                     trackEvent("device_session_started")
                 }
-                .onFailure { error -> publish(state.copy(setup = SetupState.Failed(toMessage(error)))) }
+                .onFailure { error ->
+                    val why = toMessage(error)
+                    val wait = setupRetryWait(error, setupTries++)
+                    publish(state.copy(setup = SetupState.Failed(if (wait != null) OfflineCopy.setupTriesAgain(why) else why)))
+                    if (wait != null) setupRetryJob = viewModelScope.launch {
+                        delay(wait)
+                        setupRetryJob = null
+                        if (state.setup is SetupState.Failed) ensureIdentity()
+                    }
+                }
         }
     }
 
@@ -358,10 +439,16 @@ class MainViewModel(
                 todayMemory = todayRecord.memory,
                 stories = todayStore.loadStories(),
                 storiesSeen = todayStore.loadStoriesSeen(),
+                // The phone's own copies until the server answers: without a connection they are the way to what is saved.
+                watchlist = state.watchlist.ifEmpty { todayStore.loadCompanies() },
+                reportHistory = state.reportHistory.ifEmpty { todayStore.loadReports() },
                 pulseError = null,
                 deepDiveError = null
             )
         )
+        allNotes()
+        viewModelScope.launch { publishSavedSummaries() }
+        noteKeeper.sendAll()
         PrefetchScheduler.schedule(getApplication<Application>().applicationContext)
         // Marked before the loads start, so a load that fails at once still clears its tab's mark.
         markAllTabsFetched()
@@ -382,9 +469,23 @@ class MainViewModel(
         viewModelScope.launch {
             val backedUp = identity.backUp(replaceBackup)
             publish(state.copy(recoveryCodeBackedUp = backedUp))
+            if (identity.earlierCode != null) offerEarlierCode()
         }
         resumeDeepDiveIfRunning()
         deliverWaitingPurchases()
+    }
+
+    /**
+     * The backup answered too late at the first open, so this phone made a new ID although it had one before. Offered
+     * only while nothing is here yet, as the notes of this ID would be left behind, and [EARLIER_CODE_OFFERS] times.
+     */
+    private suspend fun offerEarlierCode() {
+        if (sessionStore.earlierCodeOffers >= EARLIER_CODE_OFFERS) return
+        repeat(EARLIER_CODE_WAIT_S) { if (!state.watchlistLoaded || !state.reportHistoryLoaded) delay(1_000L) }
+        if (!state.isEmptyPhone) return
+        sessionStore.earlierCodeOffers += 1
+        val offer = MessageAction.UseEarlierCode()
+        publish(state.copy(message = offer.message, messageAction = offer))
     }
 
     override fun onSendMessage(text: String, onResult: (error: String?) -> Unit) {
@@ -406,7 +507,13 @@ class MainViewModel(
         }
     }
 
-    override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) {
+    override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) = useCode(typed, emptyList(), onResult)
+
+    override fun onUseRecoveryCodeAnyway(typed: String, onResult: (error: String?) -> Unit) =
+        useCode(typed, state.codeLeavesNotes, onResult)
+
+    /** [shown]: notes that can't be saved, whose text the person has seen and leaves behind. */
+    private fun useCode(typed: String, shown: List<RefusedNote>, onResult: (error: String?) -> Unit) {
         val code = RecoveryCode.normalize(typed)
         if (code == null) {
             onResult(AccountCopy.CODE_INCOMPLETE)
@@ -417,6 +524,14 @@ class MainViewModel(
             return
         }
         viewModelScope.launch {
+            // Notes that wait here belong to the ID this phone leaves: they are sent first, or the person is told.
+            noteKeeper.unsent.keys.toList().forEach { noteKeeper.send(it) }
+            val stop = codeStop(noteKeeper.unsent.values, noteKeeper.refused, shown)
+            publish(state.copy(codeLeavesNotes = stop?.notes.orEmpty()))
+            if (stop != null) {
+                onResult(stop.message)
+                return@launch
+            }
             val old = state.tokens
             val self = currentCoroutineContext()[Job]
             runCatchingNonCancellation {
@@ -659,6 +774,10 @@ class MainViewModel(
 
     fun updateReportNoteDraft(content: String) {
         publish(state.copy(reportNoteDraft = content))
+        val report = state.deepDiveReport ?: return
+        val kept = noteKeeper.keep(report.reportId, content, report.ticker)
+        // Another phone's words that this text does not have yet were put back.
+        if (kept != content) publish(state.copy(reportNoteDraft = kept))
     }
 
     fun saveReportNote() {
@@ -672,27 +791,13 @@ class MainViewModel(
             // The message stays: autosave runs on every pause in typing, and clearing it would cancel a snackbar on
             // screen (a Deep Dive ready with its Open, an error) while the reader writes.
             publish(state.copy(isSavingNote = true))
-            val error = runAuthorizedWithRefresh {
-                val saved = client.saveReportNote(
-                    state.apiBaseUrl,
-                    requireTokens().accessToken,
-                    report.reportId,
-                    state.reportNoteDraft
-                )
-                // No snackbar: the report host's NoteBlock footer says Saving / Saved / Try again (5.13 item 4).
-                publish(state.copy(reportNote = saved, reportNoteDraft = saved.content))
-                cacheStore.setDeepDiveNotePinned(report.reportId, saved.content.isNotBlank())
-                runCatchingNonCancellation { cacheStore.cacheReportNote(report.reportId, saved, report) }
+            // No snackbar: the report host's NoteBlock footer says Saving / Saved / Try again (5.13 item 4).
+            val text = state.reportNoteDraft
+            if (saveNoteFor(report.reportId, text)) {
                 trackEvent(
                     "deep_dive_note_saved",
-                    mapOf(
-                        "report_id" to report.reportId,
-                        "content_length" to saved.content.length
-                    )
+                    mapOf("report_id" to report.reportId, "content_length" to text.trim().length)
                 )
-            }
-            if (error != null) {
-                publish(state.copy(message = toMessage(error)))
             }
             publish(state.copy(isSavingNote = false))
         }
@@ -1313,13 +1418,22 @@ class MainViewModel(
 
     /** The Buy button: Google's payment window over [activity], then the server's confirmation, then the build. */
     fun buyDeepDive(activity: Activity, ticker: String) {
-        val offer = state.deepDiveOffer?.takeIf { it.ticker == ticker && it.step == OfferStep.ForSale } ?: return
+        val offer = state.deepDiveOffer?.takeIf { it.ticker == ticker && it.step == OfferStep.ForSale }?.copy(refusal = null) ?: return
         if (isBuying) return
         isBuying = true
         showOffer(offer.copy(step = OfferStep.Paying, notice = null))
         viewModelScope.launch {
             try {
                 val userId = userId()
+                var forSale = false
+                runAuthorizedWithRefresh {
+                    forSale = stillForSale { client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, offer.dive) }
+                }?.let { throw it }
+                if (!forSale) {
+                    // Paid for on another phone since the price was shown: it opens, and nobody pays twice.
+                    startPaidDeepDive(offer.dive)
+                    return@launch
+                }
                 keepPurchaseWaiting(true)
                 val result = playBilling.buy(activity, userId, offer.dive)
                 trackEvent("deep_dive_payment", mapOf("ticker" to ticker, "result" to result.javaClass.simpleName))
@@ -1332,7 +1446,7 @@ class MainViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                showOffer(offer.copy(notice = (error as? PlayStoreException)?.notice ?: OfferNotice.Offline))
+                showOffer(offer.failedWith(error))
             } finally {
                 isBuying = false
             }
@@ -1455,7 +1569,7 @@ class MainViewModel(
         keepPurchaseWaiting(delivery.open)
         sayPaid(delivery.paid - offer.dive)
         val next = checkout.after(offer.dive, delivery, newestPeriod(offer.ticker), asked = false) {
-            offer.copy(notice = if (delivery.otherCode) OfferNotice.OtherCode else otherwise)
+            offer.copy(notice = delivery.notice ?: otherwise)
         }
         when {
             next == null -> startPaidDeepDive(offer.dive)
@@ -1481,6 +1595,7 @@ class MainViewModel(
                 delivery.paysCompanyOf(offered) -> askAgain(offered)
             }
             sayPaid(delivery.paid - setOfNotNull(offered))
+            if (delivery.alreadyPaid.isNotEmpty()) publish(state.copy(message = OfflineCopy.SECOND_PAYMENT))
         }
     }
 
@@ -1533,7 +1648,9 @@ class MainViewModel(
     private suspend fun userId(): String {
         state.userProfile?.let { return it.userId }
         runAuthorizedWithRefresh {
-            publish(state.copy(userProfile = client.getUserProfile(state.apiBaseUrl, requireTokens().accessToken)))
+            // Read first: `state` taken before the call would put back what changed meanwhile.
+            val profile = client.getUserProfile(state.apiBaseUrl, requireTokens().accessToken)
+            publish(state.copy(userProfile = profile))
         }?.let { throw it }
         return checkNotNull(state.userProfile).userId
     }
@@ -1636,14 +1753,18 @@ class MainViewModel(
 
     /** Fills [UiState.reportSummaries] from the cache for every report in the history (company, filing period). */
     private suspend fun loadReportSummaries() {
-        val summaries = state.reportHistory.mapNotNull { item ->
-            runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
-        }.toMap()
-        publish(state.copy(reportSummaries = state.reportSummaries + summaries))
+        publishSavedSummaries()
         // In the background, so the history spinner and the notes trail don't wait for these reads.
         if (summaryRefetchJob?.isActive != true) {
             summaryRefetchJob = viewModelScope.launch { refetchMissingSummaries() }
         }
+    }
+
+    private suspend fun publishSavedSummaries() {
+        val summaries = state.reportHistory.mapNotNull { item ->
+            runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
+        }.toMap()
+        if (summaries.isNotEmpty()) publish(state.copy(reportSummaries = state.reportSummaries + summaries))
     }
 
     /**
@@ -1681,9 +1802,8 @@ class MainViewModel(
             publish(state.copy(isOpeningReport = true, message = null, deepDiveError = null))
             val error = runAuthorizedWithRefresh {
                 val report = client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, reportId)
-                val note = runCatchingNonCancellation {
-                    client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, report.reportId)
-                }.getOrNull()
+                val opened = openNote(report.reportId)
+                val note = opened.note
                 cacheStore.cacheDeepDive(report, notePinned = !note?.content.isNullOrBlank())
                 cacheReportExtras(report, note)
                 // A newer open (another report tapped meanwhile) wins; this result is only cached.
@@ -1693,7 +1813,7 @@ class MainViewModel(
                         deepDiveReport = report,
                         deepDiveLoadedFromCache = false,
                         reportNote = note,
-                        reportNoteDraft = note?.content ?: "",
+                        reportNoteDraft = draftOf(report.reportId, note),
                         isSavingNote = false,
                         convictionTimeline = emptyList(),
                         convictionTimelineError = null,
@@ -1702,9 +1822,11 @@ class MainViewModel(
                         isGeneratingOppositeCase = false,
                         scenarioResult = null,
                         isRunningScenario = false,
+                        message = if (opened.isUnread) OfflineCopy.NOTE_UNREAD else state.message,
                         deepDiveError = null
                     )
                 )
+                if (report.reportId in noteKeeper.unsent) viewModelScope.launch { noteKeeper.send(report.reportId) }
                 val tickerSafe = report.ticker ?: "unknown"
                 openedByPerson.remove(reportId)?.let { openedAt ->
                     sessionStore.saveLastViewedReport(report.reportId, tickerSafe, "DEEP_DIVE", atMs = openedAt)
@@ -1733,6 +1855,7 @@ class MainViewModel(
             }
             if (error != null) {
                 val cached = cacheStore.getCachedDeepDive(reportId)
+                val opened = openNote(reportId, onPhone = true)
                 if (generation != reportOpenGeneration) return@launch
                 if (cached != null) {
                     publish(
@@ -1740,8 +1863,8 @@ class MainViewModel(
                             isOpeningReport = false,
                             deepDiveReport = cached,
                             deepDiveLoadedFromCache = true,
-                            reportNote = null,
-                            reportNoteDraft = "",
+                            reportNote = opened.note,
+                            reportNoteDraft = draftOf(reportId, opened.note),
                             isSavingNote = false,
                             convictionTimeline = emptyList(),
                             convictionTimelineError = AppMessages.CONVICTION_OFFLINE,
@@ -1750,7 +1873,7 @@ class MainViewModel(
                             isGeneratingOppositeCase = false,
                             scenarioResult = null,
                             isRunningScenario = false,
-                            message = AppMessages.REPORT_OFFLINE,
+                            message = AppMessages.REPORT_OFFLINE + if (opened.isUnread) " ${OfflineCopy.NOTE_UNREAD}" else "",
                             deepDiveError = null
                         )
                     )
@@ -1788,6 +1911,32 @@ class MainViewModel(
             }
         }
     }
+
+    /** The note of a Deep Dive that opens. [isUnread]: whether there is one is not known now. */
+    private class OpenNote(val note: ReportNoteView?, val isUnread: Boolean)
+
+    /** Reads the note of [reportId] from the server, else from this phone ([onPhone]: only there). */
+    private suspend fun openNote(reportId: String, onPhone: Boolean = false): OpenNote {
+        if (!onPhone) {
+            val answer = runCatchingNonCancellation {
+                noteKeeper.fresh(reportId) {
+                    client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, reportId)
+                        ?.let { ServerNote(it.content, it.updatedAt) }
+                }
+            }
+            if (answer.isSuccess) {
+                return OpenNote(answer.getOrNull()?.let { ReportNoteView(it.text, it.updatedAt.orEmpty()) }, isUnread = false)
+            }
+        }
+        val saved = runCatchingNonCancellation { cacheStore.getCachedReportNote(reportId) }.getOrNull()
+            ?: return OpenNote(null, isUnread = reportId !in noteKeeper.unsent)
+        noteKeeper.saw(reportId, ServerNote(saved.text, saved.updatedAt), fresh = false)
+        return OpenNote(ReportNoteView(saved.text, saved.updatedAt.orEmpty()), isUnread = false)
+    }
+
+    /** What the note box opens with: words that still wait on this phone, else the saved note. */
+    private fun draftOf(reportId: String, note: ReportNoteView?): String =
+        noteKeeper.unsent[reportId]?.text ?: note?.content.orEmpty()
 
     fun dismissResumeCard() {
         sessionStore.clearLastViewedReport()
@@ -2322,7 +2471,23 @@ class MainViewModel(
             viewModelScope.launch { client.checkAppVersion(state.apiBaseUrl) }
         }
         deliverWaitingPurchases()
+        if (state.tokens != null) {
+            noteKeeper.sendAll()
+            readOpenNotesAgain()
+        }
         if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.come(Instant.now()) }
+    }
+
+    /** The notes of the open company page and the open Deep Dive: another phone may have changed them meanwhile. */
+    private fun readOpenNotesAgain() {
+        // A page that is still loading reads its notes itself.
+        val name = state.nameDetail?.takeIf { held ->
+            !held.isLoading && navigator.isOnAnyStack { it is Destination.Name && it.ticker.equals(held.ticker, ignoreCase = true) }
+        }
+        val reportId = state.deepDiveReport?.reportId?.takeIf { id ->
+            !state.isOpeningReport && navigator.isOnAnyStack { it is Destination.Report && it.reportId == id }
+        }
+        noteKeeper.readAgain(openNoteKeys(name, reportId))
     }
 
     fun onAppHidden() {
@@ -2407,7 +2572,7 @@ class MainViewModel(
         }
         val imported = result
         if (error != null || imported == null) {
-            return Result.failure(IllegalStateException(toMessage(error ?: IllegalStateException(AppMessages.IMPORT_FAILED))))
+            return Result.failure(IllegalStateException(error?.let(::toMessage) ?: AppMessages.IMPORT_FAILED))
         }
         publish(
             state.copy(
@@ -2547,7 +2712,7 @@ class MainViewModel(
                     val result = items
                     if (error != null || result == null) {
                         followWanted.remove(normalized)
-                        publish(state.copy(message = toMessage(error ?: IllegalStateException(AppMessages.LOAD_FAILED))))
+                        publish(state.copy(message = error?.let(::toMessage) ?: AppMessages.LOAD_FAILED))
                         // The bookmark showed a state the server never took: read back what it holds (signed in only).
                         if (state.tokens != null) refreshWatchlist(thenSnapshots = false)
                         break
@@ -2648,7 +2813,8 @@ class MainViewModel(
                 publish(state.copy(monitorSnapshots = snapshots))
                 // 5.5: every board refresh appends to the 90-day history; deltas compare to the last Names visit.
                 runCatchingNonCancellation { cacheStore.appendSnapshotHistory(snapshots) }
-                publish(state.copy(snapshotDeltas = computeSnapshotDeltas(snapshots, state.lastNamesVisitAtMs)))
+                val deltas = computeSnapshotDeltas(snapshots, state.lastNamesVisitAtMs)
+                publish(state.copy(snapshotDeltas = deltas))
                 // The weekly digest's state changes: each reading against the one at or before a week ago, else against
                 // this phone's first reading when it is from an earlier day (the digest then says "since" its day).
                 val startOfToday = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -2686,7 +2852,8 @@ class MainViewModel(
         val build = state.deepDiveBuild
         // Up to 6 minutes at a 2 s interval: a cloud runner needs a few minutes to start and finish.
         repeat(DEEP_DIVE_MAX_POLLS) {
-            val status = client.getJobStatus(state.apiBaseUrl, requireTokens().accessToken, jobId)
+            // A moment without a connection says nothing about the job, which goes on on the server.
+            val status = untilAnswered { client.getJobStatus(state.apiBaseUrl, requireTokens().accessToken, jobId) }
             if (activeDeepDiveJobId != jobId) return
             publish(state.copy(jobStatus = status.status))
             when (status.status) {
@@ -2695,14 +2862,10 @@ class MainViewModel(
                     if (!reportId.isNullOrBlank()) {
                         val readyAt = SystemClock.elapsedRealtime()
                         if (!endDeepDiveJob(jobId)) return
-                        val report = client.getDeepDiveReport(
-                            state.apiBaseUrl,
-                            requireTokens().accessToken,
-                            reportId
-                        )
-                        val note = runCatchingNonCancellation {
-                            client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, report.reportId)
-                        }.getOrNull()
+                        val report = untilAnswered {
+                            client.getDeepDiveReport(state.apiBaseUrl, requireTokens().accessToken, reportId)
+                        }
+                        val note = openNote(report.reportId).note
                         cacheStore.cacheDeepDive(report, notePinned = !note?.content.isNullOrBlank())
                         cacheReportExtras(report, note)
                         // Someone who watches the build sees the globe become the seal before the report opens.
@@ -2722,7 +2885,7 @@ class MainViewModel(
                                 deepDiveReport = report,
                                 deepDiveLoadedFromCache = false,
                                 reportNote = note,
-                                reportNoteDraft = note?.content ?: "",
+                                reportNoteDraft = draftOf(report.reportId, note),
                                 isSavingNote = false,
                                 convictionTimeline = emptyList(),
                                 convictionTimelineError = null,
@@ -2874,6 +3037,10 @@ class MainViewModel(
         reportNotesJob = null
         reportNotesAsked.clear()
         checks.clear()
+        noteKeeper.clear()
+        savedTrails.clear()
+        savedNotes = emptyList()
+        toldNoteWaits = false
         cacheStore.clearAll()
         todayJob?.cancel()
         storiesJob?.cancel()
@@ -3120,11 +3287,7 @@ class MainViewModel(
 
     private fun toMessage(error: Throwable): String {
         trackApiError(error)
-        return when (error) {
-            is ProductApiException -> error.message
-            is IOException -> AppMessages.NO_CONNECTION
-            else -> error.message ?: AppMessages.UNEXPECTED
-        }
+        return RefreshFailure.messageFor(error)
     }
 
     private fun rememberPulse(pulse: PulseReportView, fallbackDate: String? = null) {
@@ -3139,7 +3302,11 @@ class MainViewModel(
     }
 
     private fun publish(newState: UiState) {
+        val before = state
         state = newState
+        // The lists of the server, for a start without a connection.
+        if (newState.watchlistLoaded && newState.watchlist != before.watchlist) todayStore.saveCompanies(newState.watchlist)
+        if (newState.reportHistoryLoaded && newState.reportHistory != before.reportHistory) todayStore.saveReports(newState.reportHistory)
         observer?.invoke(state)
     }
 
@@ -3621,6 +3788,9 @@ class MainViewModel(
     override fun onLoadNotesTrail(ticker: String) = notesTrail(ticker)
     override suspend fun onSaveNoteFor(reportId: String, text: String): Boolean = saveNoteFor(reportId, text)
     override fun onSaveNoteOnLeave(reportId: String, text: String) {
+        // The page also closes when the data was deleted: nothing may come back then.
+        if (state.tokens == null) return
+        noteKeeper.keep(reportId, text, noteTicker(reportId))
         viewModelScope.launch { saveNoteFor(reportId, text) }
     }
     override fun onRefreshHistory() = refreshReportHistory()
@@ -3641,61 +3811,96 @@ class MainViewModel(
     override fun onDisableAlertType(type: String) = setNotificationPreference(type, enabled = false, announce = false)
 
     /**
-     * Saves [text] as the note of [reportId] (any report, Name's NoteBlock), updating the notes cache, the trail and
-     * [UiState.allNotes]. True once the server has it; no snackbar (the block's footer says Saved).
+     * Saves [text] as the note of [reportId] (any report, or a company by its `companyNoteKey`). True once the server has
+     * it; until then it stays on this phone and is sent by itself ([noteKeeper]), which the person is told once.
      */
     suspend fun saveNoteFor(reportId: String, text: String): Boolean {
-        companyNoteTicker(reportId)?.let { return saveCompanyNote(it, text) }
-        var saved: ReportNoteView? = null
-        val error = runAuthorizedWithRefresh {
-            saved = client.saveReportNote(state.apiBaseUrl, requireTokens().accessToken, reportId, text)
-        }
-        val note = saved
-        if (error != null || note == null) return false
-        val open = state.deepDiveReport?.takeIf { it.reportId == reportId }
-        if (open != null) publish(state.copy(reportNote = note, reportNoteDraft = note.content))
-        val ticker = state.reportHistory.firstOrNull { it.reportId == reportId }?.ticker?.trim()?.uppercase()
-            ?: open?.ticker?.trim()?.uppercase()
-            ?: state.nameDetail?.ticker
-        runCatchingNonCancellation {
-            cacheStore.cacheReportNote(reportId, note, report = open, ticker = ticker)
-        }
-        // As saveReportNote: a report with a note is kept for offline reading.
-        runCatchingNonCancellation { cacheStore.setDeepDiveNotePinned(reportId, note.content.isNotBlank()) }
-        publishCachedNotes(ticker)
-        return true
-    }
-
-    /** [saveNoteFor] for the user's note on the company itself; an empty [text] removes it. */
-    private suspend fun saveCompanyNote(ticker: String, text: String): Boolean {
-        var saved: NoteTrailEntry? = null
-        val error = runAuthorizedWithRefresh {
-            saved = client.saveCompanyNote(state.apiBaseUrl, requireTokens().accessToken, ticker, text)
-        }
-        val note = saved
-        if (error != null || note == null) return false
-        runCatchingNonCancellation { cacheStore.cacheCompanyNote(note) }
-        publishCachedNotes(ticker)
-        return true
-    }
-
-    /** After a note was saved: the trail of [ticker] (on its Name page too) and [UiState.allNotes], from the cache. */
-    private suspend fun publishCachedNotes(ticker: String?) {
-        if (ticker != null) {
-            val trail = runCatchingNonCancellation { cacheStore.getNotesTrail(ticker) }.getOrNull()
-            if (trail != null) {
-                val detail = state.nameDetail?.takeIf { it.ticker == ticker }?.copy(notesTrail = trail)
-                publish(state.copy(notesTrails = state.notesTrails + (ticker to trail), nameDetail = detail ?: state.nameDetail))
+        if (state.tokens == null) return false
+        val error = noteKeeper.save(reportId, text, noteTicker(reportId)) ?: return true
+        if (!toldNoteWaits) {
+            toldNoteWaits = true
+            val message = when {
+                error is NoteTooLong -> OfflineCopy.NOTE_TOO_LONG
+                isPassing(error) -> OfflineCopy.NOTE_KEPT
+                else -> toMessage(error)
             }
+            publish(state.copy(message = message))
         }
-        val notes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrNull()
-        if (notes != null) publish(state.copy(allNotes = notes))
+        return false
+    }
+
+    private fun noteTicker(key: String): String? = companyNoteTicker(key)
+        ?: (state.reportHistory.firstOrNull { it.reportId == key }?.ticker
+            ?: state.deepDiveReport?.takeIf { it.reportId == key }?.ticker
+            ?: state.nameDetail?.ticker)?.trim()?.uppercase()?.ifBlank { null }
+
+    /** The note on the server now; null when there is none. */
+    private suspend fun readServerNote(key: String): ServerNote? {
+        var note: ServerNote? = null
+        runAuthorizedWithRefresh {
+            val token = requireTokens().accessToken
+            val company = companyNoteTicker(key)
+            note = if (company != null) {
+                client.getCompanyNote(state.apiBaseUrl, token, company).let { ServerNote(it.text, it.updatedAt) }
+            } else {
+                client.getReportNote(state.apiBaseUrl, token, key)?.let { ServerNote(it.content, it.updatedAt) }
+            }
+        }?.let { throw it }
+        return note
+    }
+
+    /** The server has a note: the notes cache, the trail and [UiState.allNotes] follow. What is being typed is left alone. */
+    private suspend fun onNoteSaved(key: String, ticker: String?, note: ServerNote) {
+        toldNoteWaits = false
+        showNote(key, ticker, note)
+    }
+
+    /** [note] is the server's: it goes to the cache, and on every page that shows it. */
+    private suspend fun showNote(key: String, ticker: String?, note: ServerNote) {
+        val company = companyNoteTicker(key)
+        if (company != null) {
+            val entry = NoteTrailEntry(key, company, note.text, note.updatedAt, filingPeriod = null, verdict = null)
+            runCatchingNonCancellation { cacheStore.cacheCompanyNote(entry) }
+            publishCachedNotes(company)
+            return
+        }
+        val saved = ReportNoteView(note.text, note.updatedAt.orEmpty())
+        val open = state.deepDiveReport?.takeIf { it.reportId == key }
+        if (open != null) publish(state.copy(reportNote = saved))
+        runCatchingNonCancellation { cacheStore.cacheReportNote(key, saved, report = open, ticker = ticker) }
+        // A report with a note is kept for offline reading.
+        runCatchingNonCancellation { cacheStore.setDeepDiveNotePinned(key, note.text.isNotBlank()) }
+        publishCachedNotes(ticker)
+    }
+
+    /** After a note was saved: the trail of [ticker] and all notes, from the cache. */
+    private suspend fun publishCachedNotes(ticker: String?) {
+        if (ticker != null) runCatchingNonCancellation { cacheStore.getNotesTrail(ticker) }.onSuccess { savedTrails[ticker] = it }
+        runCatchingNonCancellation { cacheStore.getAllNotes() }.onSuccess { savedNotes = it }
+        publishNotes()
+    }
+
+    /** Shows the saved notes with what waits on this phone in their place, on every page that has them. */
+    private fun publishNotes() {
+        val unsent = noteKeeper.unsent.values
+        val trails = savedTrails.mapValues { (ticker, trail) -> withUnsent(trail, unsent.filter { it.ticker == ticker }) }
+        publish(
+            state.copy(
+                unsentNotes = unsent.associate { it.key to it.text },
+                allNotes = withUnsent(savedNotes, unsent).filter { it.text.isNotBlank() },
+                notesTrails = trails,
+                nameDetail = state.nameDetail?.let { held -> held.copy(notesTrail = trails[held.ticker] ?: held.notesTrail) }
+            )
+        )
     }
 
     /** The user's company notes from the server into the cache (a new phone starts without any). */
     private suspend fun syncCompanyNotes() {
         runCatchingNonCancellation {
-            cacheStore.replaceCompanyNotes(client.getCompanyNotes(state.apiBaseUrl, requireTokens().accessToken))
+            val saves = noteKeeper.saves
+            val notes = client.getCompanyNotes(state.apiBaseUrl, requireTokens().accessToken)
+            // One was saved while the list was on its way: it may hold the words from before.
+            if (saves == noteKeeper.saves) cacheStore.replaceCompanyNotes(notes)
         }
     }
 
@@ -3803,6 +4008,15 @@ class MainViewModel(
     override fun onMessageAction(action: MessageAction) {
         when (action) {
             is MessageAction.OpenReport -> onOpenReport(action.reportId, action.ticker)
+            is MessageAction.UseEarlierCode -> identity.earlierCode?.let { code ->
+                // The message stood a while: a company may have been added since, which would stay behind unseen.
+                val warning = action.warningFor(state)
+                if (warning != null) {
+                    publish(state.copy(message = warning.message, messageAction = warning))
+                } else {
+                    onUseRecoveryCode(code) { error -> if (error != null) publish(state.copy(message = error)) }
+                }
+            }
             is MessageAction.StartDeepDive -> onStartDeepDive(DeepDiveKey.of(action.ticker, action.period))
         }
     }
@@ -3999,31 +4213,47 @@ class MainViewModel(
         runAuthorizedWithRefresh {
             val reports = client.listReports(state.apiBaseUrl, requireTokens().accessToken)
                 .filter { it.type == "deep_dive" && it.ticker.equals(symbol, ignoreCase = true) }
-            for (item in reports) {
-                if (cacheStore.getCachedReportNote(item.reportId) != null) continue
-                val note = runCatchingNonCancellation {
-                    client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
-                }.getOrNull() ?: continue
+            // Read again each time, side by side: another phone may have changed them.
+            val saves = noteKeeper.saves
+            val answers = reports.map { item ->
+                viewModelScope.async {
+                    item.reportId to runCatchingNonCancellation {
+                        client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, item.reportId)
+                    }
+                }
+            }.awaitAll()
+            if (saves != noteKeeper.saves) return@runAuthorizedWithRefresh
+            for ((reportId, answer) in answers) {
+                if (answer.isFailure) continue
+                val note = answer.getOrNull()
+                noteKeeper.saw(reportId, note?.let { ServerNote(it.content, it.updatedAt) }, fresh = true)
                 // The ticker comes from the history row: the report itself may not be cached.
-                cacheStore.cacheReportNote(item.reportId, note, ticker = symbol)
+                if (note != null) cacheStore.cacheReportNote(reportId, note, ticker = symbol)
             }
         }
         val noteError = runAuthorizedWithRefresh {
-            cacheStore.cacheCompanyNote(client.getCompanyNote(state.apiBaseUrl, requireTokens().accessToken, symbol))
+            val saves = noteKeeper.saves
+            val note = client.getCompanyNote(state.apiBaseUrl, requireTokens().accessToken, symbol)
+            if (saves != noteKeeper.saves) return@runAuthorizedWithRefresh
+            noteKeeper.saw(note.reportId, ServerNote(note.text, note.updatedAt), fresh = true)
+            cacheStore.cacheCompanyNote(note)
         }
-        val unread = noteError != null &&
+        val unread = noteError != null && companyNoteKey(symbol) !in noteKeeper.unsent &&
             runCatchingNonCancellation { cacheStore.getCachedReportNote(companyNoteKey(symbol)) }.getOrNull() == null
         if (unread) companyNotesUnread += symbol else companyNotesUnread -= symbol
         val trail = runCatchingNonCancellation { cacheStore.getNotesTrail(symbol) }.getOrDefault(emptyList())
-        publish(state.copy(notesTrails = state.notesTrails + (symbol to trail)))
-        return trail
+        // What the person sees now is what their next words are written over.
+        trail.forEach { noteKeeper.saw(it.reportId, ServerNote(it.text, it.updatedAt), fresh = false) }
+        savedTrails[symbol] = trail
+        publishNotes()
+        return state.notesTrails[symbol].orEmpty()
     }
 
     /** Fills [UiState.allNotes] from the cache (every non-empty note, newest first). */
     fun allNotes() {
         viewModelScope.launch {
-            val notes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrDefault(emptyList())
-            publish(state.copy(allNotes = notes))
+            savedNotes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrDefault(emptyList())
+            publishNotes()
         }
     }
 
@@ -4201,7 +4431,7 @@ class MainViewModel(
             return
         }
         searchJob = viewModelScope.launch {
-            val notes = runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrDefault(emptyList())
+            val notes = withUnsent(runCatchingNonCancellation { cacheStore.getAllNotes() }.getOrDefault(emptyList()), noteKeeper.unsent.values)
             val summaries = state.reportHistory.mapNotNull { item ->
                 runCatchingNonCancellation { cacheStore.getReportSummary(item.reportId) }.getOrNull()?.let { item.reportId to it }
             }.toMap()
@@ -4209,11 +4439,13 @@ class MainViewModel(
                 .copy(isSearchingServer = true)
             publish(state.copy(searchResults = local))
             var tickers = emptyList<TickerSearchItem>()
-            runAuthorizedWithRefresh {
+            val error = runAuthorizedWithRefresh {
                 tickers = client.searchTickers(state.apiBaseUrl, requireTokens().accessToken, q)
             }
+            // "No company has that name" is an answer; anything else is not, and says so.
+            val failure = error?.takeUnless { it is ProductApiException && it.errorCode == "ticker_not_found" }?.let(::toMessage)
             if (state.searchResults?.query == local.query) {
-                publish(state.copy(searchResults = local.copy(tickers = tickers, isSearchingServer = false)))
+                publish(state.copy(searchResults = local.copy(tickers = tickers, isSearchingServer = false, serverError = failure)))
             }
         }
     }
@@ -4227,6 +4459,8 @@ class MainViewModel(
         private const val RECENT_SEARCHES_MAX = 8
         /** Reports whose missing summary [refetchMissingSummaries] reads again per history refresh. */
         private const val SUMMARY_REFETCH_LIMIT = 10
+        private const val EARLIER_CODE_OFFERS = 3
+        private const val EARLIER_CODE_WAIT_S = 30
         private const val PURCHASE_PREFS = "thesis_deep_dive_purchase"
         private const val KEY_PURCHASE_WAITING = "waiting"
         private const val DEEP_DIVE_RESUME_PREFS = "thesis_deep_dive_resume"

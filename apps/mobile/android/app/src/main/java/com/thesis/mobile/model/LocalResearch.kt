@@ -185,7 +185,9 @@ data class SearchResultsView(
     val names: List<String> = emptyList(),
     val reports: List<ReportSearchHit> = emptyList(),
     val notes: List<NoteTrailEntry> = emptyList(),
-    val isSearchingServer: Boolean = false
+    val isSearchingServer: Boolean = false,
+    /** Why the server's companies are missing, in words (no connection, a busy server); null when it answered. */
+    val serverError: String? = null
 ) {
     val isEmpty: Boolean get() = tickers.isEmpty() && names.isEmpty() && reports.isEmpty() && notes.isEmpty()
 }

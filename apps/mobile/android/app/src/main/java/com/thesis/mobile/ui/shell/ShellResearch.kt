@@ -38,6 +38,7 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
     ResearchScreen(
         ticker = state.selectedTicker.orEmpty(),
         history = state.reportHistory,
+        loadFailed = state.historyLoadError != null,
         onTickerChange = { typed ->
             actions.onTickerChange(typed)
             actions.onSearchTickers(typed)

@@ -86,4 +86,12 @@ class DcfScreenModelTest {
         assertEquals(2.75, DcfRanges.terminal.snap(2.7), 0.0)
         assertEquals("the return always stays above the growth after year ten", true, DcfRanges.discount.min > DcfRanges.terminal.max)
     }
+
+    @Test
+    fun digitsOfOtherScriptsAreRead() {
+        assertEquals(40.0, parseAmount("٤٠")!!, 0.0)
+        assertEquals("Persian, with their own decimal mark", 12.5, parseAmount("۱۲٫۵")!!, 0.0)
+        assertEquals("with their own mark for thousands", 1234567.0, parseAmount("١٬٢٣٤٬٥٦٧")!!, 0.0)
+        assertEquals("Hindi", 12.5, parseAmount("१२.५")!!, 0.0)
+    }
 }

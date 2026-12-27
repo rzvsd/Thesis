@@ -34,4 +34,12 @@ class RecoveryCodeTest {
         assertNull(RecoveryCode.normalize("7K2M9QXA0123456789ABCDEFGHJ"))
         assertNull(RecoveryCode.normalize("7K2M9QXA0123456789ABCDEFGU"))
     }
+
+    @Test
+    fun `every kind of dash is ignored`() {
+        val code = "7K2M9QXA0123456789ABCDEFGH"
+        "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFF0D\u00AD\u200B\u2060".forEach { dash ->
+            assertEquals("U+%04X".format(dash.code), code, RecoveryCode.normalize(RecoveryCode.display(code).replace('-', dash)))
+        }
+    }
 }

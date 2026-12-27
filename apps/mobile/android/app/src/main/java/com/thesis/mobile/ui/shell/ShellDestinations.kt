@@ -173,7 +173,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
                 onReportBounds = { _, bounds -> rowBounds.capture(bounds) },
                 padding = padding,
                 // A failed first load is an answer too: the skeleton ends on the failed state with Try again.
-                loaded = state.reportHistoryLoaded || state.historyLoadError != null,
+                // The phone's own copy of the list shows at once.
+                loaded = state.reportHistoryLoaded || state.historyLoadError != null || state.reportHistory.isNotEmpty(),
                 refreshing = state.isHistoryLoading && state.reportHistoryLoaded,
                 error = state.historyLoadError,
                 onRefresh = actions::onRefreshHistory,
@@ -278,6 +279,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             onSaveApiBaseUrl = actions::onSaveApiBaseUrl,
             onRefreshConvictionInsights = actions::onRefreshConvictionInsights,
             onUseRecoveryCode = actions::onUseRecoveryCode,
+            codeLeavesNotes = state.codeLeavesNotes,
+            onUseRecoveryCodeAnyway = actions::onUseRecoveryCodeAnyway,
             onOpenSystemNotificationSettings = platform.openSystemNotificationSettings,
             showDeveloperOptions = platform.showDeveloperOptions,
             deleteAccountSection = platform.deleteAccountSection,

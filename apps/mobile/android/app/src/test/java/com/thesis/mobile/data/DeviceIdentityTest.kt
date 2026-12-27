@@ -139,6 +139,45 @@ class DeviceIdentityTest {
         assertEquals("OTHER", backup.held)
     }
 
+    @Test
+    fun `a backup that is slow once is asked again before a new code is made`() = runBlocking {
+        backup.held = "KEPT"
+        backup.failures = 1
+        assertEquals(tokens("KEPT"), identity.signIn())
+    }
+
+    @Test
+    fun `an earlier code found later in the backup is known, and gone once the person chose`() = runBlocking {
+        backup.held = "KEPT"
+        backup.failures = 2
+        identity.signIn()
+        assertFalse(identity.backUp())
+        assertEquals("KEPT", identity.earlierCode)
+        server.known += "KEPT"
+        identity.use("KEPT")
+        assertTrue(identity.backUp(replace = true))
+        assertNull(identity.earlierCode)
+    }
+
+    @Test
+    fun `after a delete on another phone the old code is not used again`() = runBlocking {
+        store.saveCode("MINE", linked = true)
+        backup.held = "MINE"
+        server.refreshAnswer = { throw ProductApiException(401, "Invalid token") }
+        assertNull(identity.renew(old))
+        assertEquals(tokens("NEW"), identity.signIn())
+        assertFalse("MINE" in server.known)
+    }
+
+    @Test
+    fun `a phone without a session does not revive a deleted code either`() = runBlocking {
+        store.saveCode("MINE", linked = true)
+        var gone = 0
+        assertEquals(tokens("NEW"), identity.signIn { gone++ })
+        assertEquals(1, gone)
+        assertFalse("MINE" in server.known)
+    }
+
     private inline fun <reified E : Throwable> expect(block: () -> Unit) {
         try {
             block()
@@ -167,7 +206,10 @@ class DeviceIdentityTest {
     private class FakeBackup : CodeBackup {
         var held: String? = null
         var readable = true
-        override suspend fun load(): String? = if (readable) held else throw IOException("no Play services")
+        /** So many reads still fail. */
+        var failures = 0
+        override suspend fun load(): String? =
+            if (readable && failures-- <= 0) held else throw IOException("no Play services")
         override suspend fun save(code: String) {
             held = code
         }

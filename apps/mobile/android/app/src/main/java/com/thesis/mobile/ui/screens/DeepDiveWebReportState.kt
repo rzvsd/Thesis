@@ -35,6 +35,7 @@ import com.thesis.mobile.model.ScenarioResultView
 import com.thesis.mobile.model.latestFilingPeriod
 import com.thesis.mobile.ui.components.DockDetent
 import com.thesis.mobile.ui.components.DockItem
+import com.thesis.mobile.ui.components.LocalUnsentNotes
 import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisSheet
 import com.thesis.mobile.ui.components.rememberNoteAutosave
@@ -277,8 +278,9 @@ private fun ReportWebHost(
     // report opened with is never saved back as if it were an edit.
     val autosave = key(report.reportId) {
         rememberNoteAutosave(
+            noteKey = report.reportId,
             text = tools.reportNoteDraft,
-            save = rememberNoteSave { currentTools },
+            save = rememberNoteSave(report.reportId) { currentTools },
             onLeave = { currentTools.onSaveReportNote() },
         )
     }
@@ -518,10 +520,13 @@ private fun ReportWebHost(
  * open) counts as failed after [NOTE_SAVE_START_MS], so the footer offers "Try again" instead of spinning.
  */
 @Composable
-private fun rememberNoteSave(tools: () -> DeepDiveNativeTools): suspend (String) -> Boolean {
+private fun rememberNoteSave(reportId: String, tools: () -> DeepDiveNativeTools): suspend (String) -> Boolean {
     val latest by rememberUpdatedState(tools)
-    return remember<suspend (String) -> Boolean> {
-        { _ ->
+    val unsent by rememberUpdatedState(LocalUnsentNotes.current)
+    return remember<suspend (String) -> Boolean>(reportId) {
+        save@{ _ ->
+            // What is typed waits on this phone at once, so a text that does not wait came from the server.
+            if (unsent?.containsKey(reportId) == false) return@save true
             val before = latest().noteUpdatedAt
             latest().onSaveReportNote()
             val started = withTimeoutOrNull(NOTE_SAVE_START_MS) {
