@@ -168,6 +168,15 @@ def test_a_new_number_joins_when_the_price_goes_on_and_not_when_it_jumps() -> No
     assert company_prices(rows, "ZED", "NONE", CIK, evidence()) is None
 
 
+def test_a_split_counts_from_the_day_of_its_first_price_not_of_the_row() -> None:
+    before = [row for row in year_of("N", "ZED", 2020, 500.0) if row[0] < 20200901]
+    after = [(20200901, "N", "ZED", 129.0), *[row for row in year_of("N", "ZED", 2020, 129.0) if row[0] > 20200901]]
+    rows = read_rows(lines(*before, *after), frozenset({"ZED"}))
+    found = company_prices(rows, "ZED", "ZED", CIK, evidence(named={"2020Q3": 4}))
+    assert found and found.splits == [("2020-08-31", 4)]
+    assert ("2020-08-31", 129.0) in found.points
+
+
 class FakeSec:
     def __init__(self, files: dict[str, bytes]) -> None:
         self.files = files

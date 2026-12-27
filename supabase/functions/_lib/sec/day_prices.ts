@@ -65,12 +65,14 @@ export interface ReportDayPrice {
   price: number;
 }
 
-// The price at each of these reports, on the share count of the newest of them, which is `day`.
+// The price at each of these reports, `day` being the newest. That one is the price people paid then; the others are on the
+// same share count.
 export function reportDayPrices(prices: DayPrices, filed: string[], day: string): ReportDayPrice[] {
   const days = readDays(prices.days);
-  const later = splitsAfter(prices, day);
+  const near = (one: string) => priceNear(days, one, one === day ? MAX_AWAY : MAX_AWAY_BEFORE);
+  const later = splitsAfter(prices, near(day)?.[0] ?? day);
   return filed.flatMap((one) => {
-    const found = priceNear(days, one, one === day ? MAX_AWAY : MAX_AWAY_BEFORE);
+    const found = near(one);
     return found ? [{ filed: one, on: found[0], price: Number((found[1] * later).toFixed(2)) }] : [];
   });
 }

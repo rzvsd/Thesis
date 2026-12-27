@@ -17,7 +17,7 @@ export interface Near {
 // `days`: every trading day, oldest first. `priced`: the days with a price.
 export function nearReport(filed: string, days: string[], priced: Set<string>): Near | undefined {
   const at = days.findLastIndex((day) => day <= filed);
-  if (at < WINDOW || at > days.length - 3) return undefined;
+  if (at < WINDOW || at > days.length - 6) return undefined;
   const has = (i: number) => priced.has(days[i]);
   let away: number | undefined;
   for (let n = 0; n <= 5 && away === undefined; n++) if (has(at - n) || has(at + n)) away = n;

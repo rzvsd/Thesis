@@ -68,7 +68,7 @@ export function sharePricesAdder(
       if (found.length > 0) {
         const year = pack?.annual?.at?.(-1);
         const known = dayOf(year?.filing_date) ?? dayOf(year?.period_end) ?? "";
-        const split = stored.splits.some(([on]) => on > known && on <= days[0]);
+        const split = stored.splits.some(([on]) => on > known && on <= found[0].on);
         out.report_prices = { source: "SEC", days: found, ...(split ? { split_since_year: true } : {}) };
       }
       return out;

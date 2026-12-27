@@ -367,5 +367,6 @@ def company_prices(rows: Rows, symbol: str, name: str, cik: int, evidence: Split
     points = monthly(prices)
     if len(points) < MIN_MONTHS:
         return None
-    named = [(_day(s.on).isoformat(), round(s.ratio, 6)) for s in splits]
+    # The day of the first price on the new share count, not the day of its row: the server compares it with days of prices.
+    named = [(_priced_on(s.on).isoformat(), round(s.ratio, 6)) for s in splits]
     return CompanyPrices(symbol, points, named, day_text(prices))

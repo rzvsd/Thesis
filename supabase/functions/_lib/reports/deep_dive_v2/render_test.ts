@@ -694,3 +694,8 @@ Deno.test("no placeholder for the city and no code names in the text", () => {
   assert(!html.includes("City not disclosed"));
   assert(!html.includes("operating_cash_flow"));
 });
+
+Deno.test("the sources lead to the company's own figures at the SEC", () => {
+  const html = buildDeepDiveV2Html(sampleReport(sampleApplePack()), OPTS);
+  assertStringIncludes(html, "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json");
+});

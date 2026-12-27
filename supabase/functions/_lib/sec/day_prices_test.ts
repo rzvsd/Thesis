@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { priceNear, readDays, weekdaysBetween } from "./day_prices.ts";
+import { priceNear, readDays, reportDayPrices, weekdaysBetween } from "./day_prices.ts";
 
 Deno.test("day prices: the text of the job becomes days and prices", () => {
   assertEquals(readDays("2026-10-30 270.37;3 269.05"), [["2026-10-30", 270.37], ["2026-11-02", 269.05]]);
@@ -19,4 +19,16 @@ Deno.test("day prices: the nearest one, the earlier of two, none beyond the limi
   assertEquals(priceNear(days, "2026-10-30"), ["2026-10-29", 2]);
   assertEquals(priceNear(days, "2026-11-04"), undefined);
   assertEquals(priceNear(days, "2026-11-04", 5), ["2026-11-02", 3]);
+});
+
+Deno.test("day prices: a report around a share split shows the price people paid on that day", () => {
+  // Four new shares for one from Mon 31 Aug 2020: 500 became 125.
+  const prices = { points: [], splits: [["2020-08-31", 4]] as Array<[string, number]> };
+  const at = (days: string, filed: string) =>
+    reportDayPrices({ ...prices, days }, [filed], filed).map((x) => [x.on, x.price]);
+  assertEquals(at("2020-08-28 125;3 129", "2020-08-31"), [["2020-08-31", 129]]);
+  assertEquals(at("2020-08-28 125;3 129", "2020-08-28"), [["2020-08-28", 500]]);
+  // The nearest price lies on the other side of the split.
+  assertEquals(at("2020-08-31 129", "2020-08-28"), [["2020-08-31", 129]]);
+  assertEquals(at("2020-08-28 125", "2020-08-31"), [["2020-08-28", 500]]);
 });
