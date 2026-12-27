@@ -4,9 +4,11 @@ import {
   isSupportedTicker,
   listCoveredTickers,
   normalizeTicker,
+  searchText,
   searchTickers,
   supportedTickers,
 } from "./tickers.ts";
+import { NICKNAMES } from "./ticker_nicknames.ts";
 import { cleanup, dbTest, insertCoverage, insertTicker, testSymbol } from "./profile_testdb.ts";
 
 Deno.test("normalizeTicker trims, upper-cases and checks the pattern", () => {
@@ -85,5 +87,65 @@ dbTest("coverage counts success and partial only", async () => {
     assertEquals(await isCoveredTicker(testSymbol()), false);
   } finally {
     await cleanup([], [ok, partial, failed]);
+  }
+});
+
+Deno.test("searchText compares without punctuation, accents and the kind of company", () => {
+  const text = (q: string) => searchText(q)?.joined;
+  assertEquals(searchText("$brk b"), { symbol: "BRK.B", words: "brk b", joined: "brkb" });
+  assertEquals(searchText(" The Coca-Cola Company "), {
+    symbol: "THE.COCA.COLA.COMPANY",
+    words: "coca cola",
+    joined: "cocacola",
+  });
+  assertEquals(["McDonald\u2019s", "AT&T", "S&P", "Est\u00e9e Lauder", "Inc"].map(text), [
+    "mcdonalds",
+    "atandt",
+    "sandp",
+    "esteelauder",
+    "inc",
+  ]);
+  assertEquals(["", "  ", "$", "%", "_", "\u82f9\u679c"].map(text), Array(6).fill(undefined));
+  // A key that nobody could type by accident, and none that every object has.
+  for (const name of Object.keys(NICKNAMES)) assertEquals(text(name), name);
+});
+
+dbTest(
+  "names: exact, then starts with, then a later word, then the rest; preferred shares last",
+  async () => {
+    // Zqxabcde stands for "Visa".
+    const w = testSymbol().toLowerCase();
+    const s = (tail: string) => `ZQY${w.slice(3, 6).toUpperCase()}${tail}`;
+    const rows: Array<[string, string]> = [
+      [s("A"), `Grupo Tele${w}, S.A.B.`],
+      [s("B"), `Bank of ${w}land`],
+      [s("C"), `${w}land Inc`],
+      [s("D"), `${w} China Fund, Inc.`],
+      [s("E"), `${w.toUpperCase()} Motor CORP/DE/`],
+      [s("F"), `The ${w} Company, Inc. /NEW/`],
+      [s("F.PA"), `The ${w} Company, Inc. /NEW/`],
+    ];
+    const order = ["F", "E", "D", "C", "B", "A", "F.PA"].map(s);
+    try {
+      for (const [symbol, company] of rows) await insertTicker(symbol, { company });
+      const found = async (q: string) => (await searchTickers(q, 25)).map((r) => r.symbol);
+      assertEquals(await found(w), order);
+      assertEquals(await found(`$${s("a")}`), [s("A")]);
+      assertEquals(await found(`${w.slice(0, 4)}-${w.slice(4)} motor`), [s("E")]);
+    } finally {
+      await cleanup([], rows.map(([symbol]) => symbol));
+    }
+  },
+);
+
+dbTest("nicknames find the company, also while the person is still typing", async () => {
+  const name = `Alphabet Test ${testSymbol()}`;
+  const known = (await searchTickers("GOOGL", 1)).some((r) => r.symbol === "GOOGL");
+  if (!known) await insertTicker("GOOGL", { company: name });
+  try {
+    assertEquals((await searchTickers("Google", 5))[0].symbol, "GOOGL");
+    assertEquals((await searchTickers("youtu", 5))[0].symbol, "GOOGL");
+  } finally {
+    if (!known) await cleanup([], ["GOOGL"]);
   }
 });

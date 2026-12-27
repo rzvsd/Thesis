@@ -1,6 +1,7 @@
 // Ticker registry and coverage reads. Owner of this module: M1. Tables ticker_registry and
 // ticker_coverage belong to M3; this module only reads them. SQL from PostgresStore in apps/product-api.
 import { db } from "./common.ts";
+import { NICKNAMES } from "./ticker_nicknames.ts";
 
 export const TICKER_PATTERN = /^[A-Z.-]{1,12}$/;
 
@@ -62,40 +63,94 @@ export interface TickerSearchResult {
   exchange: "NASDAQ" | "NYSE";
 }
 
+// Endings that say what kind of company it is, not which one. "Coca Cola Co" and "Coca-Cola" are the same name.
+const NAME_ENDINGS =
+  "( (inc|incorporated|corp|corporation|co|company|companies|ltd|limited|plc|llc|lp|sa|nv|ag|se|and|the|group|" +
+  "holding|holdings|s a|n v|l p))+$";
+const LAST_ENDINGS = new RegExp(NAME_ENDINGS);
+
+export interface SearchText {
+  symbol: string; // as the registry writes it: "BRK.B" for "$brk b"
+  words: string; // "coca cola"
+  joined: string; // "cocacola"
+}
+
+// What a person typed, in the form it is compared in: no punctuation or accents, "&" is "and", "McDonald's" is one
+// word. Undefined when no letter or digit is left.
+export function searchText(query: string): SearchText | undefined {
+  const typed = query.trim().replace(/^\$+/, "").trim();
+  const symbol = typed.toUpperCase().replace(/[-\s]+/g, ".").replace(/[^A-Z0-9.]/g, "").replace(/^\.+/, "");
+  const words = typed.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/['’‘`]/g, "").replaceAll("&", " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  if (!symbol || !words) return undefined;
+  const core = words.replace(/^the /, "").replace(LAST_ENDINGS, "");
+  return { symbol, words: core, joined: core.replaceAll(" ", "") };
+}
+
+// The order (audit E-2): the exact symbol, a nickname, the exact name, a name that starts with the text (whole words
+// first) or a symbol that does, a later word that starts with it, the rest. Inside each step plain shares come before
+// funds, and a shorter symbol first, which is mostly the older and larger company. Preferred shares, notes, units and
+// warrants come last.
 export async function searchTickers(query: string, limit: number): Promise<TickerSearchResult[]> {
-  const normalized = query.trim().toUpperCase();
-  if (!normalized) return [];
-  // Names match the text as typed ("Coca-Cola"); symbols match the registry spelling ("BRK-B" finds BRK.B).
-  // LIKE wildcards in the text are matched literally.
-  const symbol = escapeLike(registrySymbol(normalized));
-  const name = escapeLike(normalized);
-  const symbolLike = `%${symbol}%`;
-  const symbolPrefix = `${symbol}%`;
-  const nameLike = `%${name}%`;
+  const text = searchText(query);
+  if (!text) return [];
+  const { symbol, words, joined } = text;
+  const same = Object.hasOwn(NICKNAMES, joined) ? NICKNAMES[joined] : [];
+  // "faceb" finds Meta while the person is still typing.
+  const starts = joined.length < 4
+    ? []
+    : Object.entries(NICKNAMES).filter(([name]) => name.startsWith(joined)).flatMap(([, symbols]) => symbols);
+  // `near` is a cheap first cut over the whole list; the patterns run only on what it leaves.
   const rows = await db()`
+    with near as materialized (
+      select symbol, company_name, exchange
+        from ticker_registry
+       where is_supported = true
+         and listing_status = 'active'
+         and (symbol like ${`%${symbol}%`}
+              or symbol = any(${same.concat(starts)}::text[])
+              or translate(replace(lower(company_name), '&', 'and'), ' .,-/()\\''', '') like ${`%${joined}%`})
+    ), named as materialized (
+      select near.*,
+             -- The state the SEC writes at the end ("CORP /DE/") is not part of the name.
+             rtrim(regexp_replace(
+               replace(replace(case when company_name ~ '[/\\\\]'
+                                    then regexp_replace(lower(company_name), '\\s*[/\\\\][a-z ]{0,8}[/\\\\]?\\s*$', '')
+                                    else lower(company_name) end, '''', ''), '&', ' and '),
+               '^(the )?|[^a-z0-9]+', ' ', 'g')) as words
+        from near
+    ), ranked as materialized (
+      select symbol, company_name, exchange,
+             case
+               when symbol = ${symbol} then 0
+               when symbol = any(${same}::text[]) then 1
+               when starts_with(joined, ${joined})
+                 and replace(regexp_replace(words, ${NAME_ENDINGS}, ''), ' ', '') = ${joined} then 2
+               when words || ' ' like any(array[${` ${words} %`}, ${` ${joined} %`}]) then 3
+               when symbol like ${`${symbol}%`} or symbol = any(${starts}::text[])
+                 or starts_with(joined, ${joined}) then 4
+               when words like ${`% ${words}%`} then 5
+               when words like ${`%${words}%`} or symbol like ${`%${symbol}%`} then 6
+             end as step,
+             symbol ~ '\\.[A-Z]{2,}$' or (length(symbol) = 5 and symbol !~ '([ABKV]|GOOGL)$' and exists (
+               select 1 from ticker_registry plain
+                where plain.symbol = left(named.symbol, 4) and plain.company_name = named.company_name
+             )) as not_plain,
+             words ~ '\\m(funds?|etf|etn|municipal|strats)\\M| trust$' as is_fund
+        from (select *, replace(words, ' ', '') as joined from named) as named
+    )
     select symbol, company_name, exchange
-      from ticker_registry
-     where is_supported = true
-       and listing_status = 'active'
-       and (upper(symbol) like ${symbolLike} or upper(company_name) like ${nameLike})
-     order by
-       case
-         when upper(symbol) = ${registrySymbol(normalized)} then 0
-         when upper(symbol) like ${symbolPrefix} then 1
-         else 2
-       end,
-       symbol asc
+      from ranked
+     where step is not null
+     order by step > 0 and not_plain, step, array_position(${
+    same.concat(starts)
+  }::text[], symbol), is_fund, length(symbol), symbol
      limit ${limit}`;
   return rows.map((row) => ({
     symbol: String(row.symbol),
     company_name: String(row.company_name),
     exchange: String(row.exchange) as TickerSearchResult["exchange"],
   }));
-}
-
-// Escapes LIKE wildcards; Postgres uses backslash as the default LIKE escape character.
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 export async function isSupportedTicker(symbol: string): Promise<boolean> {
