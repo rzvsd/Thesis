@@ -35,7 +35,10 @@ import {
   tightest,
 } from "./story.ts";
 
-const STATEMENT = { goods: "Inventories", bills: "Accounts receivable" } as const;
+const STATEMENT = {
+  goods: "unsold goods (inventories)",
+  bills: "unpaid bills (accounts or trade receivables)",
+} as const;
 const FIELD = { goods: "inventory", bills: "receivables" } as const;
 
 const checkOf = (c: Ctx, key: Check["key"]) => c.d.checks.find((check) => check.key === key)!;
@@ -155,13 +158,14 @@ function also(others: Argument[]): string {
   return rest.length > 0 ? ` Also: ${rest.join("; ")}.` : "";
 }
 /** Every other warning light that is on, with its reason: the free page asks about one of them. */
-function otherLights(c: Ctx, others: Argument[]): Para[] {
+function otherLights(c: Ctx, strongest: Argument, others: Argument[]): Para[] {
   const lights = others.flatMap((one) => one.kind === "light" ? [one.light] : []);
   if (lights.length === 0) return [];
+  const more = strongest.kind === "light" ? "more " : "";
   return [{
     lead: lights.length === 1
-      ? "One more warning light is on."
-      : `${lights.length} more warning lights are on.`,
+      ? `One ${more}warning light is on.`
+      : `${lights.length} ${more}warning lights are on.`,
     body: lights.map((key) => `${lightText(c, key)} ${why(c, key)}`.trim()).join(" "),
   }];
 }
@@ -216,11 +220,11 @@ function settle(c: Ctx, one: Argument): string {
   switch (one.kind) {
     case "loss":
       return `${
-        lines("“Net income (loss)”")
+        lines("net profit or loss")
       } A smaller loss with growing sales weakens this argument, a larger one makes it stronger.`;
     case "goods":
     case "bills":
-      return `${lines(`two lines: “${STATEMENT[one.kind]}” and “Revenue”`)} If ${
+      return `${lines(`two lines: ${STATEMENT[one.kind]} and sales`)} If ${
         one.kind === "goods" ? "unsold goods" : "unpaid bills"
       } grow more slowly than sales again, this argument gets weaker.`;
     case "customer":
@@ -295,6 +299,20 @@ function stockCard(c: Ctx, goods: Stock | null, bills: Stock | null, salesGrowth
   };
 }
 
+/** The free page asks about them: when the number check took one out, that is the answer. */
+function takenOut(c: Ctx, goods: Stock | null, bills: Stock | null): Para[] {
+  const isOut = (field: string) => [c.d.latest, c.d.prior].some((row) => row?.left_out?.includes(field));
+  const names = [
+    ...(!goods && isOut("inventory") ? ["unsold goods"] : []),
+    ...(!bills && isOut("receivables") ? ["unpaid bills"] : []),
+  ];
+  if (names.length === 0) return [];
+  return [{
+    lead: `We do not compare ${names.join(" and ")} with sales here.`,
+    body: "Our number differs from the one in the printed report, so we left it out.",
+  }];
+}
+
 function customerCard(c: Ctx, percent: number, before: number | null): Card | null {
   const sales = last(c.d.revenue);
   if (!isNum(sales) || sales <= 0) return null;
@@ -326,7 +344,7 @@ export function disagree(c: Ctx): Chapter | null {
   if (strongest) {
     story.push(argue(c, strongest));
     story[0].body += also(others);
-    story.push(...otherLights(c, others));
+    story.push(...otherLights(c, strongest, others));
     story.push({
       lead: "Why this argument could be wrong.",
       body: weakens.length > 0
@@ -335,6 +353,7 @@ export function disagree(c: Ctx): Chapter | null {
     });
     story.push({ lead: "What would settle it.", body: settle(c, strongest) });
   }
+  story.push(...takenOut(c, goods, bills));
   const close = tightest(d);
   const cards = [
     ...((goods || bills) && salesGrowth !== null ? [stockCard(c, goods, bills, salesGrowth)] : []),

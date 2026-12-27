@@ -169,6 +169,23 @@ Deno.test("check: a figure that differs leaves the pack, and what is made of it 
   assertEquals([clean.annual[0], clean.check], [wrong.annual[0], check]);
 });
 
+Deno.test("check: two figures that lead to the same older report open it once", async () => {
+  const older = filing(
+    "1",
+    "0000000001-25-000010",
+    statements(
+      ["2024-12-31/12", "Total revenues | 900\nNet income | 90"],
+      ["2024-12-31", "Cash and cash equivalents | 40\nInventories | 12\nAccounts receivable, net | 15"],
+      ["2024-12-31/12", "Net cash provided by operating activities | 180"],
+    ),
+  );
+  const check = await checkPack(pack({ y2024: { revenue: 700 * M, net_income: 70 * M } }), {
+    read: reading({ ...FILES, ...older }),
+  });
+  const opened = check.reports.map((one) => one.accession);
+  assertEquals([opened.includes("0000000001-25-000010"), opened.length], [true, new Set(opened).size]);
+});
+
 Deno.test("check: a main figure the report prints and we do not have is missing", async () => {
   const less = pack();
   delete (less.annual[1] as unknown as Record<string, unknown>).net_income;

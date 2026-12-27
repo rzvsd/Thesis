@@ -28,9 +28,11 @@ export function beforeBuyRoutes(deps: () => BeforeBuyDeps): Route[] {
     if (!result) return apiError(404, "ticker_not_found", "Thesis does not know this company.");
     const free = result.row?.beforeBuy;
     if (!free) {
-      return result.stale
-        ? apiError(503, "sec_unavailable", "The SEC can't be reached right now. Try again in a minute.")
-        : apiError(404, "no_numbers", "This company has no yearly numbers at the SEC.");
+      // null: read, and there are none. A company that left the list, or that the SEC has no file for, is not read again.
+      const isRead = free === null || result.unlistedSince !== undefined || result.noFile;
+      return isRead
+        ? apiError(404, "no_numbers", "Thesis has no yearly numbers for this company.")
+        : apiError(503, "sec_unavailable", "The SEC can't be reached right now. Try again in a minute.");
     }
     const { fact, questions } = withCustomer(
       free,

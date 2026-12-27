@@ -258,7 +258,7 @@ Deno.test("company: a copy from before the free part of the sceptic is read agai
   const t = setup();
   await readCompany(t.deps, "AAPL", 6 * HOUR);
   const { beforeBuy, ...old } = t.rows.get("AAPL")!;
-  assertEquals([beforeBuy?.period_end, beforeBuy?.lights.length], ["2026-09-26", 4]);
+  assertEquals([beforeBuy?.period_end, typeof beforeBuy?.tests.on], ["2026-09-26", "number"]);
   t.rows.set("AAPL", old);
   t.advance(HOUR);
   t.calls.length = 0;

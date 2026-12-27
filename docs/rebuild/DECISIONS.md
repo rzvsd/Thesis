@@ -643,11 +643,10 @@ opens the same report the way the company printed it and finds the line by its w
 
 Razvan: "facem doar cu scepticul de dinainte de cumpărare", "să arătăm doar munca reală, fără numere inventate". No AI in it.
 
-- **Free, on the company page** (`GET /v1/companies/:ticker/before-you-buy`): the four tests of a Deep Dive by name, each with
-  its number; one fact when we have it (the share of the largest customer); and the questions the Deep Dive answers.
-- **All four lights are named, also the one that is on.** What is sold is the reason, not the name: the free numbers of the
-  company page give the name away anyway. This replaces "never which test" of D9. Built this way on Claude's advice while the
-  owner's answer is open; `lights` in the reply can be left out again without a change of the app's data.
+- **Free, on the company page** (`GET /v1/companies/:ticker/before-you-buy`): how many of the
+  four warning lights are on; one fact when we have it (the share of the largest customer); and the questions the Deep Dive answers.
+- **Which light is on stays in the paid report** (Razvan, on a card: "No, only how many are on"), as D9 says. The reply does not
+  hold the name either, so nobody can read it from there.
 - **A question is shown only when the stored numbers answer it.** A bank has no unsold goods, so nobody asks about them there.
   The largest customer is known for 35 of 100 large companies (`jobs/accuracy/BEFORE_YOU_BUY.md`). We never say that a company
   has no large customer unless its report says so.

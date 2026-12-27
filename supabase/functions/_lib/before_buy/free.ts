@@ -2,15 +2,17 @@
 // numbers at the SEC and kept with them. The customer's share comes from a Deep Dive that was made, so it is added later.
 import { derive } from "../reports/deep_dive_v2/derive.ts";
 import type { PackCustomers } from "../reports/deep_dive_v2/fact_pack.ts";
+import { checkCounts } from "../reports/deep_dive_v2/story.ts";
 import { type CompanyFactsJson, mapAnnualFacts } from "../sec/fact_pack/companyfacts.ts";
-import { caseAgainst, LARGE_CUSTOMER, type Light, lightsOf, type Question, questionsOf } from "./argument.ts";
+import { caseAgainst, LARGE_CUSTOMER, type QuestionKey, questionsOf } from "./argument.ts";
 
 export interface FreePart {
   currency: string;
   fiscal_year: number;
   period_end: string;
-  lights: Light[];
-  questions: Question[];
+  /** Of the four tests: how many warning lights are on, and how many have no numbers. Never which (D9, D24). */
+  tests: { on: number; unknown: number };
+  questions: QuestionKey[];
 }
 
 export interface CustomerFact {
@@ -25,11 +27,12 @@ export function freePartFrom(companyFacts: unknown): FreePart | null {
   const { annual, currency, splits } = mapAnnualFacts(companyFacts as CompanyFactsJson);
   const d = derive(annual, splits);
   if (d.years.length === 0) return null;
+  const counts = checkCounts(d);
   return {
     currency,
     fiscal_year: d.latest.fiscal_year,
     period_end: d.latest.period_end,
-    lights: lightsOf(d),
+    tests: { on: counts.bad, unknown: counts.none },
     questions: questionsOf(d, caseAgainst(d, null)),
   };
 }
@@ -37,7 +40,7 @@ export function freePartFrom(companyFacts: unknown): FreePart | null {
 /** With the largest customer, when it is known for the same year. */
 export function withCustomer(free: FreePart, customers: PackCustomers | null): {
   fact: CustomerFact | null;
-  questions: Question[];
+  questions: QuestionKey[];
 } {
   const percent = customers?.status === "found" ? customers.shares?.[0] : undefined;
   if (!percent || percent < 10 || customers?.period_end !== free.period_end) {
@@ -51,11 +54,11 @@ export function withCustomer(free: FreePart, customers: PackCustomers | null): {
       period_end: free.period_end,
     },
     questions: [
-      ...(percent >= LARGE_CUSTOMER && !free.questions.some(({ key }) => key === "strongest_argument")
-        ? [{ key: "strongest_argument", light: null } as const]
+      ...(percent >= LARGE_CUSTOMER && !free.questions.includes("strongest_argument")
+        ? ["strongest_argument" as const]
         : []),
       ...free.questions,
-      { key: "largest_customer", light: null },
+      "largest_customer",
     ],
   };
 }

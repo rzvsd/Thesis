@@ -93,6 +93,17 @@ Deno.test("on sale: one payment gives one Deep Dive, which opens again without p
   assertEquals((await t.start("u1", "MSFT")).status, 402);
 });
 
+Deno.test("on sale: a new buyer gets a Deep Dive with the chapter the screen promises, who paid keeps the old one", async () => {
+  const t = onSale();
+  await t.pay("u1", "MSFT");
+  const job = await t.start("u1", "MSFT");
+  await t.finish(job.body.job_id, {}, { fact_pack: { ...checkedPack(), customers: undefined } });
+  assertEquals((await t.start("u1", "MSFT")).body.job_id, job.body.job_id);
+  await t.pay("u2", "MSFT");
+  assertEquals((await t.start("u2", "MSFT")).status, 202);
+  assertEquals(t.runner.dispatched.length, 2);
+});
+
 Deno.test("a symbol that moved to another company: the old company's Deep Dive is not handed out", async () => {
   const t = onSale();
   await t.pay("u1", "MSFT");

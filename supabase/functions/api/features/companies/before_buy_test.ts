@@ -9,8 +9,8 @@ const free: FreePart = {
   currency: "USD",
   fiscal_year: 2026,
   period_end: "2026-01-25",
-  lights: [{ key: "fcf_conversion", status: "on", value: 66, limit: 80 }],
-  questions: [{ key: "strongest_argument", light: null }],
+  tests: { on: 1, unknown: 0 },
+  questions: ["strongest_argument", "which_light"],
 };
 
 const found = (beforeBuy: FreePart | null | undefined, stale = false) =>
@@ -27,6 +27,9 @@ async function ask(ticker: string) {
     SMPL: found(free),
     FUND: found(null),
     LATE: found(undefined, true),
+    // The list of reports came, the numbers did not, and the copy is from before this was kept.
+    HALF: found(undefined),
+    GONE: { ...found(undefined), unlistedSince: "2026-12-01" } as CompanyResult,
   };
   const deps: BeforeBuyDeps = {
     limit: noLimit,
@@ -41,7 +44,7 @@ async function ask(ticker: string) {
   return { status: res.status, body: await res.json() };
 }
 
-Deno.test("before you buy: lights, the fact and only the questions that have an answer", async () => {
+Deno.test("before you buy: how many lights, the fact and only the questions that have an answer", async () => {
   assertEquals(await ask("SMPL"), {
     status: 200,
     body: {
@@ -50,7 +53,7 @@ Deno.test("before you buy: lights, the fact and only the questions that have an 
         company: "Sample",
         ...free,
         fact: { kind: "largest_customer", percent: 22, percent_before: 12, period_end: "2026-01-25" },
-        questions: [{ key: "strongest_argument", light: null }, { key: "largest_customer", light: null }],
+        questions: ["strongest_argument", "which_light", "largest_customer"],
         sec_unavailable: false,
       },
     },
@@ -65,5 +68,7 @@ Deno.test("before you buy: no company, no numbers, no connection to the SEC and 
   assertEquals(await code("NOPE"), [404, "ticker_not_found"]);
   assertEquals(await code("FUND"), [404, "no_numbers"]);
   assertEquals(await code("LATE"), [503, "sec_unavailable"]);
+  assertEquals(await code("HALF"), [503, "sec_unavailable"]);
+  assertEquals(await code("GONE"), [404, "no_numbers"]);
   assertEquals((await ask("not a symbol")).status, 422);
 });

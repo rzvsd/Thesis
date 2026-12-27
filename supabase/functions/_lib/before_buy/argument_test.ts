@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import { derive } from "../reports/deep_dive_v2/derive.ts";
 import type { AnnualFacts, PackCustomers } from "../reports/deep_dive_v2/fact_pack.ts";
-import { caseAgainst, lightsOf, questionsOf } from "./argument.ts";
+import { caseAgainst, questionsOf } from "./argument.ts";
 import { withCustomer } from "./free.ts";
 import { yearsLike } from "./testdata.ts";
 
@@ -14,7 +14,7 @@ const found = (percent: number, before?: number): PackCustomers => ({
 const look = (rows: AnnualFacts[], customers: PackCustomers | null = null) => {
   const d = derive(rows);
   const one = caseAgainst(d, customers);
-  return { d, one, keys: questionsOf(d, one).map(({ key, light }) => light ?? key) };
+  return { d, one, keys: questionsOf(d, one) };
 };
 
 Deno.test("argument: goods that grow much faster than sales, with what speaks against it", () => {
@@ -39,13 +39,18 @@ Deno.test("argument: a light that is on, and a loss before everything else", () 
   const cash = yearsLike({}).map((row) => ({ ...row, free_cash_flow: row.net_income! * 0.5 }));
   const light = look(cash);
   assertEquals(light.one.strongest, { kind: "light", strength: 2, light: "fcf_conversion" });
-  // The light is the strongest argument: it is not asked about twice.
-  assertEquals(light.keys, ["strongest_argument"]);
-  assertEquals(lightsOf(light.d).map((x) => x.status), ["ok", "ok", "on", "ok"]);
+  // That a light is on is said, never which one.
+  assertEquals(light.keys, ["strongest_argument", "which_light"]);
   assert(!light.one.weakens.some((x) => x.kind === "cash_arrives"));
   const loss = yearsLike({ inventory: [100, 210] });
   loss.at(-1)!.net_income = -50;
   assertEquals([look(loss).one.strongest?.kind, look(loss).one.others[0]?.kind], ["loss", "goods"]);
+  // A loss is not called real money, and a little cash does not carry a big one.
+  assertEquals(look(loss).one.weakens.map((x) => x.kind).includes("cash_arrives"), false);
+  for (const [cash, isSaid] of [[60, false], [150, true]] as const) {
+    Object.assign(loss.at(-1)!, { cash, debt_total: 0, st_investments: 0 });
+    assertEquals(look(loss).one.weakens.some((x) => x.kind === "net_cash"), isSaid);
+  }
 });
 
 Deno.test("argument: a customer counts only for the same year, and from a fifth of sales on as an argument", () => {
@@ -62,7 +67,13 @@ Deno.test("argument: no years, no argument and no question", () => {
 });
 
 Deno.test("free part: the customer adds a fact and its question, for the same year only", () => {
-  const free = { currency: "USD", fiscal_year: 2026, period_end: "2026-12-31", lights: [], questions: [] };
+  const free = {
+    currency: "USD",
+    fiscal_year: 2026,
+    period_end: "2026-12-31",
+    tests: { on: 0, unknown: 0 },
+    questions: [],
+  };
   const got = withCustomer(free, found(22, 12));
   assertEquals(got.fact, {
     kind: "largest_customer",
@@ -70,8 +81,8 @@ Deno.test("free part: the customer adds a fact and its question, for the same ye
     percent_before: 12,
     period_end: "2026-12-31",
   });
-  assertEquals(got.questions.map((x) => x.key), ["strongest_argument", "largest_customer"]);
-  assertEquals(withCustomer(free, found(12)).questions.map((x) => x.key), ["largest_customer"]);
+  assertEquals(got.questions, ["strongest_argument", "largest_customer"]);
+  assertEquals(withCustomer(free, found(12)).questions, ["largest_customer"]);
   assertEquals(withCustomer({ ...free, period_end: "2027-12-31" }, found(22)), { fact: null, questions: [] });
   assertEquals(withCustomer(free, null).fact, null);
 });

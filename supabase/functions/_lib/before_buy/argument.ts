@@ -3,7 +3,7 @@
 // No AI, no words for the reader: the chapter writes those.
 import type { AnnualFacts, PackCustomers } from "../reports/deep_dive_v2/fact_pack.ts";
 import type { Check, Derived } from "../reports/deep_dive_v2/derive.ts";
-import { checkStatus } from "../reports/deep_dive_v2/story.ts";
+import { checkCounts, checkStatus } from "../reports/deep_dive_v2/story.ts";
 
 type Num = number | null;
 
@@ -47,12 +47,7 @@ export interface Case {
   customer: { percent: number; before: Num; periodEnd: string } | null;
 }
 
-export type QuestionKey = "strongest_argument" | "why_light" | "goods_and_bills" | "largest_customer";
-export interface Question {
-  key: QuestionKey;
-  light: Check["key"] | null;
-}
-
+export type QuestionKey = "strongest_argument" | "which_light" | "goods_and_bills" | "largest_customer";
 /** Growing faster than sales by more than this many points is worth an argument. */
 const FASTER = 10;
 export const isAhead = (stock: Stock, salesGrowth: number) =>
@@ -141,8 +136,10 @@ function against(one: Argument, d: Derived, { goods, bills, salesGrowth, custome
   if (one.kind === "customer" && customer?.before && customer.before > customer.percent) {
     out.push({ kind: "share_fell", percent: customer.percent, before: customer.before });
   }
+  const profit = last(d.netIncome);
+  const isLoss = profit !== null && profit < 0;
   const conversion = d.checks.find((check) => check.key === "fcf_conversion")?.current ?? null;
-  if (!isLight("fcf_conversion") && conversion !== null && conversion >= 80) {
+  if (!isLoss && !isLight("fcf_conversion") && conversion !== null && conversion >= 80) {
     out.push({ kind: "cash_arrives", conversion });
   }
   const margin = last(d.opMargin);
@@ -155,7 +152,10 @@ function against(one: Argument, d: Derived, { goods, bills, salesGrowth, custome
     out.push({ kind: "sales_grew", salesGrowth });
   }
   const cash = last(d.netCash);
-  if (cash !== null && cash > 0) out.push({ kind: "net_cash", amount: cash });
+  // It has to carry more than one more year like the last.
+  if (cash !== null && cash > 0 && (!isLoss || cash >= 2 * -profit)) {
+    out.push({ kind: "net_cash", amount: cash });
+  }
   if (!isLight("share_count") && d.sharesChange1y !== null && d.sharesChange1y <= -0.5) {
     out.push({ kind: "fewer_shares", change: d.sharesChange1y });
   }
@@ -179,35 +179,13 @@ export function hasReason(d: Derived, key: Check["key"]): boolean {
   }
 }
 
-/** Only questions these numbers answer, best first. */
-export function questionsOf(d: Derived, found: Case): Question[] {
+/** Only questions these numbers answer, best first. They never say which light is on: that is sold (D9, D24). */
+export function questionsOf(d: Derived, found: Case): QuestionKey[] {
   const { strongest, goods, bills, customer, salesGrowth } = found;
-  const out: Question[] = [];
-  if (strongest) out.push({ key: "strongest_argument", light: null });
-  // The light that is the strongest argument is already asked about.
-  const light = d.checks.find((check) =>
-    checkStatus(check) === "bad" && hasReason(d, check.key) &&
-    !(strongest?.kind === "light" && strongest.light === check.key)
-  );
-  if (light) out.push({ key: "why_light", light: light.key });
-  if ((goods || bills) && salesGrowth !== null) out.push({ key: "goods_and_bills", light: null });
-  if (customer) out.push({ key: "largest_customer", light: null });
-  return out;
+  return [
+    ...(strongest ? ["strongest_argument" as const] : []),
+    ...(checkCounts(d).bad > 0 ? ["which_light" as const] : []),
+    ...((goods || bills) && salesGrowth !== null ? ["goods_and_bills" as const] : []),
+    ...(customer ? ["largest_customer" as const] : []),
+  ];
 }
-
-export type LightStatus = "ok" | "watch" | "on" | "unknown";
-export interface Light {
-  key: Check["key"];
-  status: LightStatus;
-  value: Num;
-  limit: number;
-}
-
-const STATUS = { ok: "ok", watch: "watch", bad: "on", none: "unknown" } as const;
-export const lightsOf = (d: Derived): Light[] =>
-  d.checks.map((check) => ({
-    key: check.key,
-    status: STATUS[checkStatus(check)],
-    value: check.current === null ? null : Math.round(check.current * 10) / 10 + 0,
-    limit: check.threshold,
-  }));

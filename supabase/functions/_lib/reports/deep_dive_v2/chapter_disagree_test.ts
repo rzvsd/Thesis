@@ -47,7 +47,7 @@ Deno.test("Let us disagree: the argument, what weakens it, what settles it, and 
   assertStringIncludes(text, "from $100M to $210M in fiscal 2026, 110% more, while sales rose 60%");
   assertStringIncludes(text, "Also: one customer is 22% of sales.");
   assertStringIncludes(text, "Why this argument could be wrong. Sales grew 60%");
-  assertStringIncludes(text, "look at two lines: “Inventories” and “Revenue”");
+  assertStringIncludes(text, "look at two lines: unsold goods (inventories) and sales");
   // A fifth of 22% is 4.4%, and 4.4% of 1.6 billion is 70.4 million.
   assertStringIncludes(text, "A fifth of 22% is 4.4%, so about $70.4M of $1.6B in sales would be gone.");
   // It is the first chapter, and the others follow in their order.
@@ -116,8 +116,16 @@ Deno.test("Let us disagree: every light that is on gets its reason, not only the
   });
   const text = words(chapter(page({}, { status: "none" }, { annual })));
   assertStringIncludes(text, "Sample loses money.");
-  assertStringIncludes(text, "2 more warning lights are on. The operating margin was");
+  assertStringIncludes(text, "2 warning lights are on. The operating margin was");
   assertStringIncludes(text, "in shares and spent");
+});
+
+Deno.test("Let us disagree: a number the check took out is said, and argues nothing", () => {
+  const annual = yearsLike({ inventory: [100, undefined] }).map((row) => ({ ...row }));
+  annual.at(-1)!.left_out = ["inventory"];
+  const text = words(chapter(page({}, { status: "none" }, { annual })));
+  assertStringIncludes(text, "found none");
+  assertStringIncludes(text, "We do not compare unsold goods with sales here. Our number differs");
 });
 
 Deno.test("Let us disagree: a Deep Dive from before it has no such chapter", () => {

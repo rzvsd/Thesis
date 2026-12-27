@@ -80,6 +80,8 @@ export interface CheckablePack {
     period_label: string;
   } | null;
   check?: PackCheck;
+  // Only there in packs from D24 on.
+  customers?: unknown;
 }
 
 export const YEAR_FIELDS = [
