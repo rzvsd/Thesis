@@ -90,15 +90,16 @@ object ReportCopy {
     const val CAN_LEAVE =
         "You can leave this screen. Thesis keeps writing, and the Deep Dive appears in Research when it’s ready."
     const val CONTENTS_KICKER = "What you will get"
-    const val CONTENTS_HEADLINE = "Thirteen chapters, in the same order for every company"
+    const val CONTENTS_HEADLINE = "Fourteen chapters, in the same order for every company"
     /**
      * The failed build's card under the stages. The hero's [STOPPED_TITLE] is the one sentence that says it
      * failed (rubric V3); the card says what trying again does.
      */
     const val BUILD_RETRY_TITLE = "Trying again starts a new Deep Dive"
 
-    /** The 13 chapters of every Deep Dive (docs/deep-dive/SPEC.md section 3, the chip names). */
+    /** The chapters of every Deep Dive (docs/deep-dive/SPEC.md section 3, the chip names). */
     val chapters: List<String> = listOf(
+        "Let us disagree",
         "Summary",
         "Business",
         "Countries",

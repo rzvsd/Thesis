@@ -55,8 +55,8 @@ Tasks with no shared `owns` files can run in parallel.
   the reply; each count equals the stored check.
 
 ## T-06 App: the block on the company page and the new buying screen
-- status: todo
-- depends: T-02 (the owner's verdict), T-05 (the reply of the server)
+- status: doing (built before the verdict; merged only after it, the verdict is given on real app pictures)
+- depends: T-05 (the reply of the server)
 - risk: wide (the company page)
 - owns: apps/mobile/android/app/src/main/java/com/thesis/mobile/, apps/mobile/android/app/src/test/, apps/mobile/android/design-preview/src/
 - proves: A-03, A-05, A-07

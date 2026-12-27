@@ -12,6 +12,9 @@ import com.thesis.mobile.model.CompanyChecksParser
 import com.thesis.mobile.model.CompanyChecksView
 import com.thesis.mobile.model.CompanyFactsParser
 import com.thesis.mobile.model.CompanyFactsView
+import com.thesis.mobile.model.BeforeYouBuyParser
+import com.thesis.mobile.model.BeforeYouBuyView
+import com.thesis.mobile.model.DeepDiveQuestion
 import com.thesis.mobile.model.CompanyInsidersParser
 import com.thesis.mobile.model.CompanyInsidersView
 import com.thesis.mobile.model.CompanyPricesParser
@@ -303,7 +306,8 @@ class ProductApiClient {
                 salesBefore = before?.getDouble("value"),
                 salesBeforeYears = before?.getInt("years"),
                 period = dive.period,
-                fiscalYear = data.optInt("fiscal_year").takeIf { it > 0 }
+                fiscalYear = data.optInt("fiscal_year").takeIf { it > 0 },
+                questions = DeepDiveQuestion.listFrom(data)
             )
         }
 
@@ -391,6 +395,17 @@ class ProductApiClient {
     suspend fun getCompanyPrices(baseUrl: String, accessToken: String, ticker: String): CompanyPricesView? =
         withContext(Dispatchers.IO) {
             CompanyPricesParser.parse(requestJson(baseUrl, "GET", "/v1/companies/$ticker/prices", accessToken = accessToken))
+        }
+
+    /** The free part of "Before you buy"; null for a company without yearly numbers (404). */
+    suspend fun getBeforeYouBuy(baseUrl: String, accessToken: String, ticker: String): BeforeYouBuyView? =
+        withContext(Dispatchers.IO) {
+            val json = try {
+                requestJson(baseUrl, "GET", "/v1/companies/$ticker/before-you-buy", accessToken = accessToken)
+            } catch (error: ProductApiException) {
+                if (error.code == 404) return@withContext null else throw error
+            }
+            BeforeYouBuyParser.parse(json) ?: throw ProductApiException(500, "Before you buy response was missing expected fields.")
         }
 
     /** What the company's bosses bought and sold; ask again while it says that it is still reading. */

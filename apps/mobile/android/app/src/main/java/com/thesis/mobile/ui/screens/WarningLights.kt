@@ -46,13 +46,13 @@ internal fun lightsOf(failed: Int, unknown: Int): List<Light> {
 
 /**
  * The report's four tests as four round lamps: gold when a test is passed, red when it fails, dark when the company
- * gives no numbers for it or nothing is known yet ([preview] null). They come on one after another, the red ones last,
+ * gives no numbers for it or nothing is known yet ([failed] null). They come on one after another, the red ones last,
  * and a red one then breathes slowly. With reduced motion they are simply on.
  */
 @Composable
-internal fun WarningLights(preview: OfferPreview?, modifier: Modifier = Modifier) {
+internal fun WarningLights(failed: Int?, unknown: Int, modifier: Modifier = Modifier) {
     val reduced = LocalReducedMotion.current
-    val lights = remember(preview) { preview?.let { lightsOf(it.failed, it.unknown) } }
+    val lights = remember(failed, unknown) { failed?.let { lightsOf(it, unknown) } }
     val power = remember { Animatable(0f) }
     LaunchedEffect(lights, reduced) {
         when {
@@ -74,7 +74,7 @@ internal fun WarningLights(preview: OfferPreview?, modifier: Modifier = Modifier
     }
     // The order in which they come on: the passed ones from the left, then the failed ones.
     val order = remember(lights) { lights?.indices?.sortedBy { lights[it] == Light.Failed }.orEmpty() }
-    val says = DeepDiveOfferCopy.lamps(preview)
+    val says = DeepDiveOfferCopy.lamps(failed, unknown)
     Canvas(modifier.fillMaxWidth().height(OfferTokens.lampRow).semantics { contentDescription = says }) {
         val space = min(size.width / OfferPreview.TESTS, OfferTokens.lampLargest.toPx())
         val first = center.x - space * (OfferPreview.TESTS - 1) / 2f

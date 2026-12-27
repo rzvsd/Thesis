@@ -39,6 +39,8 @@ object OfferTokens {
     val buttonGlow: Color = Color(0x40E0B05A)
     /** The ground, in both themes. */
     val scene: Color = Color(0xFF0A0807)
+    /** The card of the one free fact, on [scene]. */
+    val fact: Color = Color(0xFF1C1710)
     val question: Color = Color(0xFFFFDF9F)
 
     val lampRow: Dp = 132.dp

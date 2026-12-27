@@ -1,15 +1,17 @@
 package com.thesis.mobile.ui.shell
 
+import com.thesis.mobile.model.BeforeYouBuyView
 import com.thesis.mobile.model.CompanyInsidersView
 import com.thesis.mobile.model.CompanyPricesView
 import com.thesis.mobile.model.isFresh
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Share prices and boss trades by ticker, read this session. Both are public figures, an extra on the page: when one
+ * Share prices, boss trades and "Before you buy" by ticker, read this session. All are public figures, an extra on the page: when one
  * does not load, its section stays as it was, or away. Everything runs on [scope]'s one thread (the ViewModel's).
  */
 class CompanyMarketKeeper(
@@ -17,18 +19,22 @@ class CompanyMarketKeeper(
     /** Null: the server has no prices to show for the company. */
     private val readPrices: suspend (symbol: String) -> CompanyPricesView?,
     private val readInsiders: suspend (symbol: String) -> CompanyInsidersView,
+    private val readBeforeBuy: suspend (symbol: String) -> BeforeYouBuyView?,
     /** Something of [symbol] changed. */
     private val onChange: (symbol: String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val prices = mutableMapOf<String, CompanyPricesView>()
     private val insiders = mutableMapOf<String, CompanyInsidersView>()
+    private val beforeBuy = mutableMapOf<String, BeforeYouBuyView>()
     private val readAtMs = mutableMapOf<String, Long>()
     private val loading = mutableSetOf<String>()
 
     fun prices(symbol: String): CompanyPricesView? = prices[symbol]
 
     fun insiders(symbol: String): CompanyInsidersView? = insiders[symbol]
+
+    fun beforeBuy(symbol: String): BeforeYouBuyView? = beforeBuy[symbol]
 
     /** Reads [symbol] unless the last answer is younger than about five minutes. One read at a time per company. */
     fun load(symbol: String) {
@@ -41,6 +47,13 @@ class CompanyMarketKeeper(
                     onChange(symbol)
                 }
             }
+            val beforeBuyRead = scope.async {
+                attempt {
+                    val answer = readBeforeBuy(symbol)
+                    if (answer != null) beforeBuy[symbol] = answer else beforeBuy.remove(symbol)
+                    onChange(symbol)
+                }
+            }
             val done = attempt { readAllInsiders(symbol) }
             // Not done: a part of the count is not shown as if it were all.
             if (insiders[symbol]?.reading == true) {
@@ -48,7 +61,7 @@ class CompanyMarketKeeper(
                 onChange(symbol)
             }
             pricesRead.join()
-            if (done) readAtMs[symbol] = now()
+            if (beforeBuyRead.await() && done) readAtMs[symbol] = now()
             loading.remove(symbol)
         }
     }

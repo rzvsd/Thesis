@@ -142,7 +142,9 @@ data class NameDetailView(
     /** One share price a month; null until they load, or when there are none to show. */
     val prices: CompanyPricesView? = null,
     /** What its bosses bought and sold; null until it loads. */
-    val insiders: CompanyInsidersView? = null
+    val insiders: CompanyInsidersView? = null,
+    /** The warning lights and questions before a Deep Dive; null until they load, or without yearly numbers. */
+    val beforeBuy: BeforeYouBuyView? = null
 )
 
 /** The load of [NameDetailView.company]: Idle also when it is done, or when Thesis does not know the company. */

@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.shell
 
+import com.thesis.mobile.model.BeforeYouBuyView
 import com.thesis.mobile.model.CompanyInsidersView
 import com.thesis.mobile.model.CompanyPricesView
 import com.thesis.mobile.model.MonthPriceView
@@ -16,6 +17,7 @@ class CompanyMarketKeeperTest {
     private var clock = 1_000_000L
     private val answers = ArrayDeque<() -> CompanyInsidersView>()
     private var priceAnswer: () -> CompanyPricesView? = { null }
+    private var beforeBuyAnswer: () -> BeforeYouBuyView? = { null }
     private val shown = mutableListOf<Pair<Int, Boolean>?>()
     private var calls = 0
 
@@ -31,6 +33,7 @@ class CompanyMarketKeeperTest {
         keeper = CompanyMarketKeeper(
             scope,
             readPrices = { priceAnswer() },
+            readBeforeBuy = { beforeBuyAnswer() },
             readInsiders = { calls++; answers.removeFirst()() },
             onChange = { s -> shown += keeper.insiders(s)?.let { it.soldTimes to it.reading } },
             now = { clock },
@@ -56,6 +59,18 @@ class CompanyMarketKeeperTest {
         priceAnswer = { throw IOException() }
         run({ insiders(1) })
         assertNull(keeper.prices("ZED"))
+        assertEquals(1, keeper.insiders("ZED")?.soldTimes)
+    }
+
+    @Test fun beforeYouBuyThatFailsIsAskedAgainAtTheNextOpening() = runBlocking {
+        beforeBuyAnswer = { throw IOException() }
+        loadIn(this, { insiders(1) }, { insiders(1) })
+        coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.join() }
+        assertNull(keeper.beforeBuy("ZED"))
+        beforeBuyAnswer = { BeforeYouBuyView("ZED", "Zed", 2026, null, 1, 0, null, null, emptyList()) }
+        keeper.load("ZED")
+        coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.join() }
+        assertEquals(1, keeper.beforeBuy("ZED")?.failed)
         assertEquals(1, keeper.insiders("ZED")?.soldTimes)
     }
 

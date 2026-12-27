@@ -21,6 +21,7 @@ import com.thesis.mobile.data.PaymentResult
 import com.thesis.mobile.data.PlayBilling
 import com.thesis.mobile.data.SessionStore
 import com.thesis.mobile.data.SessionTokens
+import com.thesis.mobile.model.BeforeYouBuyView
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.CheckChange
@@ -247,6 +248,13 @@ class MainViewModel(
         },
         readInsiders = { symbol ->
             authorized { client.getCompanyInsiders(state.apiBaseUrl, requireTokens().accessToken, symbol) }
+        },
+        readBeforeBuy = { symbol ->
+            var answer: BeforeYouBuyView? = null
+            runAuthorizedWithRefresh {
+                answer = client.getBeforeYouBuy(state.apiBaseUrl, requireTokens().accessToken, symbol)
+            }?.let { throw it }
+            answer
         },
         onChange = ::publishMarket
     )
@@ -4154,8 +4162,12 @@ class MainViewModel(
         checks = checks.checks(symbol),
         checksLoad = checks.loadOf(symbol),
         prices = market.prices(symbol),
-        insiders = market.insiders(symbol)
+        insiders = market.insiders(symbol),
+        beforeBuy = beforeBuy(symbol)
     )
+
+    /** Only once the Deep Dives of this person are known: who has one is not asked to get it. */
+    private fun beforeBuy(symbol: String): BeforeYouBuyView? = market.beforeBuy(symbol)?.takeIf { state.reportHistoryLoaded }
 
     /** Loads [symbol]'s key numbers and filings and puts them on its Name page. One load at a time per company. */
     private fun loadCompany(symbol: String) {
@@ -4193,7 +4205,15 @@ class MainViewModel(
 
     private fun publishMarket(symbol: String) {
         val held = state.nameDetail?.takeIf { it.ticker == symbol } ?: return
-        publish(state.copy(nameDetail = held.copy(prices = market.prices(symbol), insiders = market.insiders(symbol))))
+        publish(
+            state.copy(
+                nameDetail = held.copy(
+                    prices = market.prices(symbol),
+                    insiders = market.insiders(symbol),
+                    beforeBuy = beforeBuy(symbol)
+                )
+            )
+        )
     }
 
     override fun onRetryChecks(ticker: String) {

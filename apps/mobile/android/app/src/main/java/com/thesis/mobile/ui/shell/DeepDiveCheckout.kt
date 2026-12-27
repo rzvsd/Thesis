@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.shell
 
+import com.thesis.mobile.model.DeepDiveQuestion
 import com.thesis.mobile.network.ProductApiException
 import com.thesis.mobile.ui.RefreshFailure
 import java.io.IOException
@@ -86,7 +87,9 @@ data class OfferPreview(
     /** The period that was asked about; null for the newest. */
     val period: String? = null,
     /** The full year the numbers are of: for a quarter the last one before it. */
-    val fiscalYear: Int? = null
+    val fiscalYear: Int? = null,
+    /** What the report answers from these numbers. */
+    val questions: List<DeepDiveQuestion> = emptyList()
 ) {
     val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)
 
