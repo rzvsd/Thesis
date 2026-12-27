@@ -61,7 +61,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import com.thesis.mobile.ui.copy.OfflineCopy
@@ -69,6 +71,7 @@ import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.rememberHaptics
+import com.thesis.mobile.ui.shell.cursorAfter
 import com.thesis.mobile.ui.theme.Kit
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
@@ -223,6 +226,13 @@ fun NoteBlock(
     val haptics = rememberHaptics()
     var confirmed by rememberSaveable { mutableStateOf(false) }
     var noRoom by remember { mutableStateOf(false) }
+    // What the person last did here. When another phone's words change the note, the cursor moves along with the words
+    // around it: at its old number, the next letters would land inside another word.
+    var typed by remember { mutableStateOf(TextFieldValue(value)) }
+    val field = if (typed.text == value) typed else TextFieldValue(
+        value,
+        TextRange(cursorAfter(typed.text, value, typed.selection.start), cursorAfter(typed.text, value, typed.selection.end)),
+    )
     LaunchedEffect(saveState) {
         if (saveState == NoteSaveState.Saved && !confirmed) {
             confirmed = true
@@ -240,11 +250,17 @@ fun NoteBlock(
     ) {
         NoteHeader(eyebrow, filing)
         BasicTextField(
-            value = value,
+            value = field,
             // Over the limit nothing is cut off, as that would eat words: the change is refused, and the footer says why.
-            onValueChange = { typed ->
-                noRoom = typed.length > OfflineCopy.NOTE_MAX && typed.length > value.length
-                if (!noRoom) onValueChange(typed)
+            onValueChange = { next ->
+                val text = next.text
+                val isRefused = text.length > OfflineCopy.NOTE_MAX && text.length > value.length
+                // A moved cursor is no change of the note, and the refusal stays readable.
+                if (text != value) noRoom = isRefused
+                if (!isRefused) {
+                    typed = next
+                    if (text != value) onValueChange(text)
+                }
             },
             enabled = enabled,
             modifier = Modifier

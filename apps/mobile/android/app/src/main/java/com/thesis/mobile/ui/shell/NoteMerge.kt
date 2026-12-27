@@ -36,6 +36,28 @@ fun noteDraftAfter(draft: String, stored: String, incoming: String, sent: Collec
     return combineNotes(base, draft, incoming).takeIf { it.trim() != draft.trim() }
 }
 
+/**
+ * Where a cursor that stood at [at] in [old] stands in [new]: after the same words, and never inside a word it was not
+ * in before.
+ */
+fun cursorAfter(old: String, new: String, at: Int): Int {
+    if (at <= old.commonPrefixWith(new).length) return at
+    val behind = old.length - at
+    if (behind <= old.commonSuffixWith(new).length) return new.length - behind
+    val whole = new.indexOf(old)
+    if (whole >= 0) return whole + at
+    // Both sides of it changed: after the longest words in front of it that are still there.
+    val before = old.substring(0, at)
+    for (length in minOf(at, CURSOR_WORDS) downTo CURSOR_LETTERS) {
+        val found = new.indexOf(before.takeLast(length))
+        if (found >= 0) return found + length
+    }
+    return new.length
+}
+
+private const val CURSOR_WORDS = 60
+private const val CURSOR_LETTERS = 4
+
 /** The two changes to [base] put together; null when that is in doubt. */
 private fun mergeNotes(base: String?, own: String, theirs: String): String? {
     val from = base?.trim().orEmpty()

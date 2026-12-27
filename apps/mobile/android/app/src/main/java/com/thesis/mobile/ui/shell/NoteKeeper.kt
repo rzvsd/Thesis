@@ -179,6 +179,8 @@ class NoteKeeper(
     fun keep(key: String, typed: String, ticker: String?): String {
         val merged = held.merged[key]?.takeIf { it.until - now() in 0..MERGED_MS }
         val text = if (merged == null) typed else combineNotes(merged.own, typed, merged.text)
+        // The editor has the other phone's words now: whoever deletes them from here on means it.
+        if (merged != null && text == typed) held.merged -= key
         val before = held.unsent[key]
         val seen = held.seen[key]
         val isServers = seen != null && text.trim() == seen.text.trim()

@@ -33,6 +33,18 @@ class ReminderTimeTest {
         assertEquals("the list does not grow for ever", 200, disk.size)
     }
 
+    /** Several of one morning ring at the same moment, each on its own thread. */
+    @Test
+    fun `reminders of one moment are all remembered`() {
+        var disk = emptySet<String>()
+        val threads = List(8) { n ->
+            Thread { ShownReminders(load = { disk.also { Thread.sleep(2) } }, save = { disk = it }).claim("X$n", day) }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(8, disk.size)
+    }
+
     @Test
     fun `the day after it is dropped`() = assertNull(ReminderTime.waitFor(day, bucharestMorning.plusDays(1)))
 }

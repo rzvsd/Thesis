@@ -20,14 +20,17 @@ object ReminderTime {
  */
 class ShownReminders(private val load: () -> Set<String>, private val save: (Set<String>) -> Unit) {
     /** True the first time the reminder [id] for [day] asks: it may ring. */
-    fun claim(id: String, day: LocalDate): Boolean {
+    fun claim(id: String, day: LocalDate): Boolean = synchronized(Lock) {
         val shown = load()
         val entry = "$day $id"
-        if (entry in shown) return false
+        if (entry in shown) return@synchronized false
         // By number, not by date: the clock may be set back. A day sorts as text, so the oldest go.
         save((shown + entry).sorted().takeLast(KEPT).toSet())
-        return true
+        true
     }
+
+    /** One for all: several reminders of one morning ring at the same moment, each with its own copy of this class. */
+    private object Lock
 
     private companion object {
         const val KEPT = 200

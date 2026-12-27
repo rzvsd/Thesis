@@ -120,6 +120,9 @@ private fun rememberNoteDraft(
                 if (next == note.text) autosave.lastSaved = next
                 draft.value = next
             }
+            // Known once: when these words come back again later, another phone brought them back.
+            val back = sent.indexOfFirst { it.trim() == note.text.trim() }
+            if (back >= 0) repeat(back + 1) { sent.removeFirst() }
             stored = note.text
         }
     }

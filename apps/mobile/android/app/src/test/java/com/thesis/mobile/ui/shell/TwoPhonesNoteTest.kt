@@ -247,6 +247,43 @@ class TwoPhonesNoteTest {
         assertEquals("Old words and new ones, too", server.note.text)
     }
 
+    // ---- Second review: N-1, N-2
+
+    @Test
+    fun `the cursor moves with the words around it`() {
+        fun moved(old: String, new: String): String {
+            val at = old.indexOf('|')
+            val text = new.replace("|", "")
+            val now = cursorAfter(old.replace("|", ""), text, at)
+            return text.substring(0, now) + "|" + text.substring(now)
+        }
+        for ((old, new) in listOf(
+            "Good company.|" to "First. Good company.|",
+            "Good company.|" to "Good company.| Cheap.",
+            "Good| company." to "First. Good| company.",
+            "Good| company." to "First. Good| company. Cheap.",
+            "Buy at ten.| Sell later." to "Top. Buy at ten.| Sell never.",
+            "Old words|" to "Something else|",
+            "|Good" to "|First. Good",
+            "Good|" to "|",
+        )) assertEquals(new, moved(old, new))
+    }
+
+    /** Put back once for a keyboard that writes its old copy; deleted by the person, they stay away. */
+    @Test
+    fun `another phone's words can be deleted right after they came`() = runTest {
+        val server = Server("Good company.")
+        val phone = Phone(this, server)
+        server.write("Good company. Cheap.", server.note.updatedAt)
+        phone.keeper.saw(KEY, server.note, fresh = true)
+        val shown = phone.keeper.keep(KEY, "Good company. Mine.", "AAPL")
+        assertTrue(shown, "Cheap." in shown && "Mine." in shown)
+        assertEquals(shown + "!", phone.keeper.keep(KEY, "$shown!", "AAPL"))
+        for (text in listOf("Good company. Chea", "Good company. Ch", "Good company.x")) {
+            assertEquals(text, phone.keeper.keep(KEY, text, "AAPL"))
+        }
+    }
+
     // ---- R-2
 
     @Test

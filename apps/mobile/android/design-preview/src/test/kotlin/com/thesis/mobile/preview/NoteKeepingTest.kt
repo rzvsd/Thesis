@@ -251,6 +251,34 @@ class NoteKeepingTest {
         box(text)
     }
 
+    /** The other phone wrote in front of the cursor: the next letters still follow the own words (N-1). */
+    @Test
+    fun theCursorStaysBehindItsWords() {
+        start()
+        show()
+        type("Good company.")
+        pass(3_000)
+        fun fromOtherPhone(text: String) {
+            server = ServerNote(text, "2026-12-27T11:00:%02dZ".format(stamps++))
+            rule.runOnIdle {
+                app!!.keeper.saw(KEY, server, fresh = true)
+                app!!.stored = text
+            }
+            rule.waitForIdle()
+        }
+        fromOtherPhone("First. Good company.")
+        type(" Solid.")
+        pass(3_000)
+        assertEquals("First. Good company. Solid.", server?.text)
+        // Taking them away again is a change like any other, also when the note then reads as it once did here (N-3).
+        pass(3_000)
+        fromOtherPhone("First. Good company.")
+        box("First. Good company.")
+        type(" Cheap.")
+        pass(3_000)
+        assertEquals("First. Good company. Cheap.", server?.text)
+    }
+
     /** The empty note of one company waits; the empty box of another one has nothing to save (R-4). */
     @Test
     fun anEmptyNoteOfAnotherCompanyIsNotUnsaved() {
