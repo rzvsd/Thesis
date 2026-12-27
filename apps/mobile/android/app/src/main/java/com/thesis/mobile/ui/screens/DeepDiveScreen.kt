@@ -70,10 +70,12 @@ import com.thesis.mobile.ui.components.SkeletonCard
 import com.thesis.mobile.ui.components.SkeletonHero
 import com.thesis.mobile.ui.components.StateCrossfade
 import com.thesis.mobile.ui.components.ThesisChip
+import com.thesis.mobile.ui.components.ThesisLink
 import com.thesis.mobile.ui.components.ThesisSheet
 import com.thesis.mobile.ui.components.ThesisTextField
 import com.thesis.mobile.ui.components.rememberNoteAutosave
 import com.thesis.mobile.ui.copy.DeepDiveCopy
+import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.StateCopy
 import com.thesis.mobile.ui.format.Fmt
@@ -85,6 +87,7 @@ import com.thesis.mobile.ui.motion.rememberScrollSpy
 import com.thesis.mobile.ui.screens.report.ReportHostExtras
 import com.thesis.mobile.ui.screens.report.ReportOpeningBar
 import com.thesis.mobile.ui.shell.HeroUnderBars
+import com.thesis.mobile.ui.shell.RestoreTry
 import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -155,6 +158,9 @@ fun DeepDiveScreen(
     reportBar: ReportOpeningBar? = null,
     /** Follow state, report history, notes trail and compare actions for the report host (HANDOFF-C, WP-INT 1). */
     host: ReportHostExtras = ReportHostExtras(),
+    /** Looks an earlier purchase up from the error page, where no offer shows; null leaves the way in out. */
+    onRestore: ((order: String) -> Unit)? = null,
+    restore: RestoreTry? = null,
 ) {
     // Loading → report (or → failed) crossfades instead of swapping in one frame (#27, 4.4); a newer report for
     // the same entry updates in place.
@@ -179,7 +185,7 @@ fun DeepDiveScreen(
                 )
             }
         },
-        failed = { DeepDiveFailedState(errorMessage = errorMessage, onRetry = onRetry, retryLabel = retryLabel, padding = padding) },
+        failed = { DeepDiveFailedState(errorMessage, onRetry, retryLabel, padding, onRestore, restore) },
     ) { shown ->
         val tools = DeepDiveNativeTools(
             reportNoteDraft = reportNoteDraft,
@@ -245,7 +251,15 @@ private fun ReportOpeningSkeleton(padding: PaddingValues) {
  * job (MainViewModel normally drops those). The button retries this entry; it never shows the ticker search.
  */
 @Composable
-private fun DeepDiveFailedState(errorMessage: String?, onRetry: () -> Unit, retryLabel: String?, padding: PaddingValues) {
+private fun DeepDiveFailedState(
+    errorMessage: String?,
+    onRetry: () -> Unit,
+    retryLabel: String?,
+    padding: PaddingValues,
+    onRestore: ((order: String) -> Unit)?,
+    restore: RestoreTry?,
+) {
+    var restores by rememberSaveable { mutableStateOf(false) }
     Box(
         Modifier
             .fillMaxSize()
@@ -256,14 +270,18 @@ private fun DeepDiveFailedState(errorMessage: String?, onRetry: () -> Unit, retr
         if (errorMessage?.contains("No internet connection", ignoreCase = true) == true) {
             ErrorState(title = StateCopy.OFFLINE_TITLE, cause = StateCopy.OFFLINE_CAUSE, onRetry = onRetry)
         } else {
-            ErrorState(
-                title = StateCopy.deepDiveUnavailable,
-                cause = errorMessage?.ifBlank { null } ?: DeepDiveCopy.noLongerRunning,
-                retryLabel = retryLabel ?: KitCopy.TRY_AGAIN,
-                onRetry = onRetry,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                ErrorState(
+                    title = StateCopy.deepDiveUnavailable,
+                    cause = errorMessage?.ifBlank { null } ?: DeepDiveCopy.noLongerRunning,
+                    retryLabel = retryLabel ?: KitCopy.TRY_AGAIN,
+                    onRetry = onRetry,
+                )
+                if (onRestore != null) ThesisLink(DeepDiveOfferCopy.RESTORE, onClick = { restores = true })
+            }
         }
     }
+    if (restores && onRestore != null) RestorePurchaseDialog(restore, onRestore, onDismiss = { restores = false })
 }
 
 // -------------------------------------------------------------------------------------------------------------
