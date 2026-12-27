@@ -68,6 +68,7 @@ export interface Derived {
   netIncome: Num[];
   fcf: Num[];
   ocf: Num[];
+  /** As the company reports it, never profit over shares: that is another number at two classes of shares. */
   eps: Num[];
   /** Shares outstanding, else weighted diluted shares. */
   shares: Num[];
@@ -279,17 +280,7 @@ function series(rows: AnnualFacts[]) {
     const c = val(r.capex);
     return o !== null && c !== null ? o - c : null;
   });
-  const dilutedOrOut = rows.map((r) => {
-    const s = val(r.shares_diluted) ?? val(r.shares_outstanding);
-    return s !== null && s > 0 ? s : null;
-  });
-  const eps = rows.map((r, i) => {
-    const e = val(r.eps_diluted);
-    if (e !== null || isLeftOut(r, "eps_diluted")) return e;
-    const ni = netIncome[i];
-    const s = dilutedOrOut[i];
-    return ni !== null && s !== null ? round(ni / s, 2) : null;
-  });
+  const eps = rows.map((r) => val(r.eps_diluted));
   const shares = rows.map((r) => {
     const s = val(r.shares_outstanding) ?? val(r.shares_diluted);
     return s !== null && s > 0 ? s : null;
@@ -310,7 +301,6 @@ function series(rows: AnnualFacts[]) {
     fcf,
     eps,
     shares,
-    dilutedOrOut,
     grossMargin: margin((r) => r.gross_profit),
     opMargin: margin((r) => r.operating_income),
     netMargin: margin((r) => r.net_income),

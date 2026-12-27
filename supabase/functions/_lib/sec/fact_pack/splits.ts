@@ -451,6 +451,14 @@ function onBasis(
   return out;
 }
 
+const YEAR_BASIS = { eps_diluted: "pre", shares_diluted: "pre", shares_outstanding: "pre" } as const;
+
+/** The yearly rows on the share basis of the newest quarter. `splits` are those since the newest yearly report. */
+export function onNewestBasis(annual: AnnualFacts[], splits: StockSplit[]): AnnualFacts[] {
+  const ratio = splits.reduce((all, split) => all * split.ratio, 1);
+  return ratio === 1 ? annual : annual.map((row) => onBasis(row, YEAR_BASIS, "post", ratio));
+}
+
 const round = (value: number, digits: number) => {
   const f = 10 ** digits;
   return Math.round(value * f) / f;

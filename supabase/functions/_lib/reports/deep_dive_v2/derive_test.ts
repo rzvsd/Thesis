@@ -66,6 +66,7 @@ function appleLike(): AnnualFacts[] {
     period_end: `${2015 + i}-09-30`,
     revenue: r * B,
     net_income: NI[i] * B,
+    eps_diluted: Number((NI[i] / DIL[i]).toFixed(2)),
     shares_diluted: DIL[i] * B,
   }));
 }
@@ -85,7 +86,6 @@ Deno.test("Apple-like 11-year series: growth, shares and fallbacks", () => {
   assertEquals(d.shares[0], 23.17 * B);
   assertAlmostEquals(d.sharesChangeAll as number, (15.0 / 23.17 - 1) * 100, 1e-9);
   assertAlmostEquals(d.sharesChange1y as number, (15.0 / 15.41 - 1) * 100, 1e-9);
-  // EPS falls back to net income / diluted shares, rounded to cents.
   assertEquals(d.eps[0], 2.30);
   assertEquals(d.eps[10], 7.47);
   assertEquals(d.eps[9], 6.08);
@@ -299,13 +299,9 @@ Deno.test("loss-maker with negative free cash flow has no DCF", () => {
   assertEquals(d.scorecard.find((s) => s.key === "health")?.score, 0); // net debt, negative FCF
   assertEquals(d.checks[2].passes, null);
   assertEquals(d.checks[3].passes, false); // shares rose 9%
-  // eps fallback from net income / shares.
-  assertEquals(d.eps[0], round2(-42 / 50));
+  // Not reported, so not shown: never profit over shares (Berkshire Hathaway, Clearway).
+  assertEquals(d.eps[0], null);
 });
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
 
 Deno.test("health band scales net debt in years of free cash flow", () => {
   const facts: AnnualFacts[] = [{
@@ -620,6 +616,7 @@ Deno.test("the EPS bridge names the share step for what the count did, also at a
     pretax_income: 100,
     income_tax: 20,
     net_income: ni,
+    eps_diluted: ni / shares,
     shares_diluted: shares,
   });
   const loss = derive([row(2024, 100, -50), row(2025, 110, -55)]);

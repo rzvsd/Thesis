@@ -14,6 +14,7 @@ import {
   readSplits,
   type StockSplit,
 } from "./fact_pack.ts";
+import { onNewestBasis } from "../../sec/fact_pack/splits.ts";
 import type { PackCheck } from "../../figure_check/types.ts";
 import { readCheck } from "./number_check.ts";
 
@@ -229,20 +230,6 @@ function readAsOf(raw: unknown): AsOf | null {
   return period && /^\d{4}-(FY|Q[1-4])$/.test(period) && filed
     ? { period, filed, older: raw.older === true }
     : null;
-}
-
-/** The yearly rows on the share basis of the newest quarter, so one page never counts shares in two ways. */
-function onNewestBasis(annual: AnnualFacts[], splits: StockSplit[]): AnnualFacts[] {
-  const ratio = splits.reduce((all, x) => all * x.ratio, 1);
-  if (ratio === 1) return annual;
-  return annual.map((row) => ({
-    ...row,
-    ...(num(row.eps_diluted) !== undefined ? { eps_diluted: row.eps_diluted! / ratio } : {}),
-    ...(num(row.shares_diluted) !== undefined ? { shares_diluted: row.shares_diluted! * ratio } : {}),
-    ...(num(row.shares_outstanding) !== undefined
-      ? { shares_outstanding: row.shares_outstanding! * ratio }
-      : {}),
-  }));
 }
 
 /** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. A Deep Dive on an older

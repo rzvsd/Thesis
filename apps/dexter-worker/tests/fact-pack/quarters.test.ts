@@ -351,6 +351,16 @@ test("quarters: a split since the yearly report moves the older quarters to the 
   assert.deepEqual([quarters[1]!.eps_diluted, quarters[5]!.eps_diluted], [0.053, 0.063]);
 });
 
+test("a split since the yearly report: the years sent to the server are on the new shares too (Booking, 2026)", async () => {
+  const pack = (await build())!;
+  const [row] = pack.annual.slice(-1);
+  Object.assign(row!, { eps_diluted: 165.57, shares_outstanding: 31 * M });
+  const last = () => ingestBodyFromPack(pack).snapshots.at(-1)!.data;
+  assert.deepEqual([last().eps_diluted, last().shares_outstanding], [165.57, 31 * M]);
+  pack.quarter_splits = [{ ratio: 25, effective_fiscal_year: 2026, evidence: "restatement", concept: "us-gaap:EarningsPerShareDiluted" }];
+  assert.deepEqual([last().eps_diluted, last().shares_outstanding], [165.57 / 25, 775 * M]);
+});
+
 test("quarters: a report filed just after a split was announced still counts the old shares (CrowdStrike, 2026)", () => {
   const facts = sampleFacts(6);
   const gaap = facts.facts["us-gaap"]!;
