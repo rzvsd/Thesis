@@ -677,6 +677,7 @@ fun NameScreen(
     /** "Do more with Apple": the stress test and What is it worth? for this company; null hides the row. */
     onStressTest: (() -> Unit)? = null,
     onWorth: (() -> Unit)? = null,
+    onAutopsy: (() -> Unit)? = null,
     onCompareReports: (String, String) -> Unit = { _, _ -> },
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
@@ -807,6 +808,7 @@ fun NameScreen(
                     onCompareWith = onCompareWith,
                     onStressTest = onStressTest,
                     onWorth = onWorth,
+                    onAutopsy = onAutopsy,
                 )
             }
         }
@@ -1100,6 +1102,7 @@ private fun NameBody(
     onCompareWith: (() -> Unit)?,
     onStressTest: (() -> Unit)?,
     onWorth: (() -> Unit)?,
+    onAutopsy: (() -> Unit)?,
 ) {
     val fmt = LocalFmt.current
     val zone = ZoneId.systemDefault()
@@ -1172,6 +1175,7 @@ private fun NameBody(
         onCompare = onCompareWith,
         onStressTest = onStressTest,
         onWorth = onWorth,
+        onAutopsy = onAutopsy,
         onOpenReport = onOpenReport,
         onBuildReport = onBuildReport,
     )

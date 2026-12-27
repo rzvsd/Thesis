@@ -5,6 +5,7 @@ import com.thesis.mobile.model.CheckChange
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
+import com.thesis.mobile.model.PurchaseDraft
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.TodayReminder
@@ -174,6 +175,16 @@ interface ShellActions {
 
     /** The DCF calculator is open on [ticker] but `UiState.dcfCompany` holds another company, or a failed load. */
     fun onEnsureDcf(ticker: String) {}
+
+    /** Pushes "What happened since I bought?" for [ticker]. */
+    fun onOpenAutopsy(ticker: String) {}
+
+    /** The page is open on [ticker] but `UiState.autopsy` holds another company, or a failed load; [again]: read it anew. */
+    fun onEnsureAutopsy(ticker: String, again: Boolean = false) {}
+
+    /** Null once the server has it, else what went wrong, in words. */
+    suspend fun onSavePurchase(ticker: String, draft: PurchaseDraft): String? = null
+    suspend fun onDeletePurchase(ticker: String): String? = null
 
     /** Pushes `CompareReports(older, newer)` and loads both reports. */
     fun onOpenCompareReports(reportIdA: String, reportIdB: String) {}

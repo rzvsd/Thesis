@@ -5,6 +5,9 @@ import com.thesis.mobile.BuildConfig
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.CheckDraft
+import com.thesis.mobile.model.AutopsyStory
+import com.thesis.mobile.model.CompanyAutopsyParser
+import com.thesis.mobile.model.CompanyAutopsyView
 import com.thesis.mobile.model.CompanyChecksParser
 import com.thesis.mobile.model.CompanyChecksView
 import com.thesis.mobile.model.CompanyFactsParser
@@ -34,6 +37,7 @@ import com.thesis.mobile.model.NamePriceParser
 import com.thesis.mobile.model.PeriodChoices
 import com.thesis.mobile.model.PeriodChoicesParser
 import com.thesis.mobile.model.PulseReportView
+import com.thesis.mobile.model.PurchaseDraft
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ScenarioOverridesView
@@ -408,6 +412,32 @@ class ProductApiClient {
             val body = CompanyChecksParser.body(checks)
             companyChecks(requestJson(baseUrl, "PUT", "/v1/companies/$ticker/checks", accessToken = accessToken, body = body))
         }
+
+    /** What happened to the person's purchase of [ticker]; without one yet, its `purchase` is null. */
+    suspend fun getCompanyAutopsy(baseUrl: String, accessToken: String, ticker: String): CompanyAutopsyView =
+        withContext(Dispatchers.IO) {
+            companyAutopsy(requestJson(baseUrl, "GET", "/v1/companies/$ticker/autopsy", accessToken = accessToken))
+        }
+
+    /** Saves the person's purchase of [ticker], in place of the one before. */
+    suspend fun savePurchase(baseUrl: String, accessToken: String, ticker: String, draft: PurchaseDraft): CompanyAutopsyView =
+        withContext(Dispatchers.IO) {
+            val body = CompanyAutopsyParser.body(draft)
+            companyAutopsy(requestJson(baseUrl, "PUT", "/v1/companies/$ticker/autopsy", accessToken = accessToken, body = body))
+        }
+
+    suspend fun deletePurchase(baseUrl: String, accessToken: String, ticker: String) {
+        withContext(Dispatchers.IO) { requestJson(baseUrl, "DELETE", "/v1/companies/$ticker/autopsy", accessToken = accessToken) }
+    }
+
+    /** Has the AI tell the page in a few sentences; the second value: it is still being written. */
+    suspend fun askAutopsyStory(baseUrl: String, accessToken: String, ticker: String): Pair<AutopsyStory?, Boolean> =
+        withContext(Dispatchers.IO) {
+            CompanyAutopsyParser.parseStory(requestJson(baseUrl, "POST", "/v1/companies/$ticker/autopsy/story", accessToken = accessToken))
+        }
+
+    private fun companyAutopsy(json: JSONObject): CompanyAutopsyView =
+        CompanyAutopsyParser.parse(json) ?: throw ProductApiException(500, "Purchase response was missing expected fields.")
 
     private fun companyChecks(json: JSONObject): CompanyChecksView =
         CompanyChecksParser.parse(json) ?: throw ProductApiException(500, "Checks response was missing expected fields.")

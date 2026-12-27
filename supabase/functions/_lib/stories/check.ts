@@ -35,11 +35,17 @@ export function plainProblem({ headline, text, figure }: StoryDraft): string | n
   }
   if (figure !== null && !/\d/.test(figure)) return "The figure must be a number.";
   const all = `${headline}\n${text}${figure === null ? "" : `\n${figure}`}`;
+  const problem = wordsProblem(all);
+  if (problem) return problem;
+  return /[.?]$/.test(headline) && /[.?]$/.test(text)
+    ? null
+    : "The headline and the text must end like a sentence.";
+}
+
+// What no text by an AI may have in it, however long it is.
+export function wordsProblem(all: string): string | null {
   if (/[<>{}[\]*#_`|\u2013\u2014!]|https?:/.test(all)) {
     return "Plain sentences only: no markup, no links, no dashes and no exclamation marks.";
-  }
-  if (!/[.?]$/.test(headline) || !/[.?]$/.test(text)) {
-    return "The headline and the text must end like a sentence.";
   }
   const advice = ADVICE.exec(all)?.[0];
   if (advice) return `No advice about shares: "${advice}".`;

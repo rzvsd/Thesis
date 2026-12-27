@@ -42,6 +42,7 @@ class DestinationCodecTest {
         Destination.ResearchSetup("stress"),
         Destination.Dcf(),
         Destination.Dcf("AAPL"),
+        Destination.Autopsy("BRK.B"),
         Destination.History(),
         Destination.History("with notes ~ 100% | 10-K"),
         Destination.WarRoom("wr_1"),
@@ -105,6 +106,7 @@ class DestinationCodecTest {
         is Destination.CompareNames -> "compare_names"
         is Destination.ResearchSetup -> "research_setup"
         is Destination.Dcf -> "dcf"
+        is Destination.Autopsy -> "autopsy"
         is Destination.History -> "history"
         is Destination.WarRoom -> "war_room"
         is Destination.ScenarioStress -> "scenario"
@@ -113,7 +115,7 @@ class DestinationCodecTest {
         Destination.Search -> "search"
     }
 
-    private val kindCount = 25
+    private val kindCount = 26
 
     @Test
     fun everyDestinationClassIsCovered() {

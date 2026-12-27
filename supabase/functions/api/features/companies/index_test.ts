@@ -87,6 +87,8 @@ function setup() {
         return Promise.resolve(undefined);
       },
     },
+    // Tested in autopsy_test.ts.
+    autopsy: {} as CompaniesDeps["autopsy"],
     sweep: () => Promise.resolve({ companies: 1, unavailable: 0, alerts: 0, more: false }),
   };
   const routes = companiesRoutes(deps);

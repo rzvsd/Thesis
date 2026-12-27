@@ -1,0 +1,120 @@
+package com.thesis.mobile.ui.shell
+
+import com.thesis.mobile.model.AutopsyPage
+import com.thesis.mobile.model.AutopsyStory
+import com.thesis.mobile.model.CompanyAutopsyView
+import com.thesis.mobile.model.CompanyLoad
+import com.thesis.mobile.model.PurchaseDraft
+import com.thesis.mobile.model.SharePurchase
+import java.io.IOException
+import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CompanyAutopsyKeeperTest {
+    private val day = LocalDate.of(2025, 1, 2)
+    private val told = AutopsyStory("A headline.", "A text.", "A question?")
+    private val draft = PurchaseDraft(day, null, "", null)
+    private fun view(ticker: String = "NKE", story: AutopsyStory? = null, waiting: Boolean = false) =
+        CompanyAutopsyView(ticker, ticker, SharePurchase(day), autopsy = null, story = story, storyWaiting = waiting)
+
+    private var reads: suspend (String) -> CompanyAutopsyView = { view(it) }
+    private var writes: suspend () -> CompanyAutopsyView = { view() }
+    private var stories: suspend () -> Pair<AutopsyStory?, Boolean> = { told to false }
+    private var asked = 0
+    private val shown = mutableListOf<AutopsyPage?>()
+
+    private fun keeper(scope: CoroutineScope) = CompanyAutopsyKeeper(
+        scope,
+        read = { reads(it) },
+        write = { _, _ -> writes() },
+        delete = {},
+        askStory = { asked++; stories() },
+        words = { "words" },
+        onChange = { shown += it },
+    )
+
+    @Test fun thePageStandsBeforeItsText() = runTest {
+        reads = { view(waiting = true) }
+        val keeper = keeper(this)
+        keeper.load("NKE")
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false), shown.map { it!!.isWriting })
+        assertEquals(told, keeper.page?.view?.story)
+        assertEquals(1, asked)
+    }
+
+    @Test fun aSlowTextIsLookedForAgainAndThenLeftOut() = runTest {
+        var looked = 0
+        reads = { looked++; view(waiting = true) }
+        stories = { null to true }
+        val keeper = keeper(this)
+        keeper.load("NKE")
+        advanceUntilIdle()
+        assertEquals(5, looked)
+        assertEquals(1, asked)
+        assertNull(keeper.page?.view?.story)
+        assertEquals(false, keeper.page?.isWriting)
+        assertTrue(currentTime < 60_000)
+    }
+
+    @Test fun aLostAnswerIsFoundOnTheNextLook() = runTest {
+        reads = { if (asked == 0) view(waiting = true) else view(story = told) }
+        stories = { throw IOException() }
+        val keeper = keeper(this)
+        keeper.load("NKE")
+        advanceUntilIdle()
+        assertEquals(told, keeper.page?.view?.story)
+    }
+
+    @Test fun aFailedLoadKeepsWhatWasThere() = runTest {
+        val keeper = keeper(this)
+        keeper.load("NKE")
+        advanceUntilIdle()
+        reads = { throw IOException() }
+        keeper.load("NKE")
+        advanceUntilIdle()
+        assertNotNull(keeper.page?.view)
+        assertEquals(CompanyLoad.Failed to "words", keeper.page?.load to keeper.page?.error)
+        keeper.load("AAPL")
+        advanceUntilIdle()
+        assertNull(keeper.page?.view)
+    }
+
+    @Test fun anAnswerForTheCompanyBeforeLandsNowhere() = runTest {
+        reads = { symbol -> if (symbol == "NKE") delay(5_000); view(symbol) }
+        val keeper = keeper(this)
+        keeper.load("NKE")
+        keeper.load("AAPL")
+        advanceUntilIdle()
+        assertEquals("AAPL", keeper.page?.view?.ticker)
+        assertTrue(shown.none { it?.view?.ticker == "NKE" })
+        keeper.load("NKE")
+        keeper.clear()
+        advanceUntilIdle()
+        assertNull(keeper.page)
+    }
+
+    @Test fun savingAndDeleting() = runTest {
+        val keeper = keeper(this)
+        keeper.load("NKE")
+        advanceUntilIdle()
+        assertNull(keeper.save("NKE", draft))
+        assertEquals(day, keeper.page?.view?.purchase?.boughtOn)
+        writes = { throw IOException() }
+        assertEquals("words", keeper.save("NKE", draft))
+        assertNotNull(keeper.page?.view?.purchase)
+        assertNull(keeper.remove("NKE"))
+        assertNull(keeper.page?.view?.purchase)
+    }
+}

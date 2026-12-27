@@ -11,6 +11,7 @@ import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.Kicker
 import com.thesis.mobile.ui.components.LeadingRowDividerInset
 import com.thesis.mobile.ui.components.RowGroup
+import com.thesis.mobile.ui.copy.AutopsyCopy
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -30,6 +31,7 @@ internal fun DoMoreSection(
     onCompare: (() -> Unit)?,
     onStressTest: (() -> Unit)?,
     onWorth: (() -> Unit)?,
+    onAutopsy: (() -> Unit)?,
     onOpenReport: (String) -> Unit,
     onBuildReport: () -> Unit,
 ) {
@@ -44,6 +46,7 @@ internal fun DoMoreSection(
         onCompare?.let { DoMore(ThesisIcons.Compare, CompanyCopy.DO_COMPARE, CompanyCopy.DO_COMPARE_HOW, it) },
         onStressTest?.let { DoMore(ThesisIcons.ScenarioStress, Words.STRESS_TEST, CompanyCopy.DO_STRESS_HOW, it) },
         onWorth?.let { DoMore(ThesisIcons.Dcf, Words.WORTH, CompanyCopy.DO_WORTH_HOW, it) },
+        onAutopsy?.let { DoMore(ThesisIcons.History, AutopsyCopy.TITLE, AutopsyCopy.DO_HOW, it) },
     )
     Kicker(CompanyCopy.doMoreWith(company), Modifier.semantics { heading() })
     Spacer(Modifier.height(ThesisSpace.m))

@@ -1,5 +1,7 @@
 // Feature "companies": what the free app shows for any US company without a Deep Dive (DECISIONS D8).
 // Key numbers and filings come straight from the SEC (_lib/sec), the note and the checks (checks.ts) are the user's own.
+import { pgBudget } from "../../../_lib/autopsy/ai.ts";
+import { pgPurchaseStore } from "../../../_lib/autopsy/store.ts";
 import { pgCheckStore } from "../../../_lib/checks/store_pg.ts";
 import { env } from "../../../_shared/env.ts";
 import { apiError, json } from "../../../_shared/http.ts";
@@ -39,6 +41,7 @@ import { getNotificationPreferences } from "../../../_lib/store/profile.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { generalLimit, readJsonBody, validationFailed } from "../user/http.ts";
+import { autopsyAi, type AutopsyDeps, autopsyRoutes } from "./autopsy.ts";
 import { type ChecksDeps, checksRoutes } from "./checks.ts";
 import { type InsidersDeps, insidersRoutes } from "./insiders.ts";
 import { type PricesDeps, pricesRoutes } from "./prices.ts";
@@ -60,6 +63,7 @@ export interface CompaniesDeps extends ChecksDeps, InsidersDeps, PricesDeps {
     remove(userId: string, ticker: string, base?: NoteBase): Promise<CompanyNote | undefined>;
   };
   sweep: (checksAfter?: string) => ReturnType<typeof sweepFilings>;
+  autopsy: Omit<AutopsyDeps, "limit" | "company" | "unlisted" | "now">;
 }
 
 export const MAX_NOTE_LENGTH = 10_000;
@@ -117,6 +121,12 @@ function pgDeps(): CompaniesDeps {
       remove: deleteCompanyNote,
     },
     sweep: (checksAfter) => sweepFilings(sweepDeps(), checksAfter),
+    autopsy: {
+      purchases: pgPurchaseStore,
+      sec: sec.sec,
+      prices: (ticker) => monthPricesOn() ? pgMonthPriceStore.get(ticker) : Promise.resolve(undefined),
+      ai: autopsyAi(pgBudget),
+    },
   };
 }
 
@@ -234,6 +244,10 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     ...checksRoutes(deps),
     ...insidersRoutes(deps),
     ...pricesRoutes(deps),
+    ...autopsyRoutes(() => {
+      const { limit, company, unlisted, now, autopsy } = deps();
+      return { limit, company, unlisted, now, ...autopsy };
+    }),
     { method: "GET", path: "/v1/notes", auth: "user", handler: listNotes },
     {
       method: "POST",
