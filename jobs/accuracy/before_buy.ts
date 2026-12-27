@@ -1,0 +1,122 @@
+// For how many companies can we answer the questions of "Before you buy" (harness task T-01)? Reads the newest two
+// yearly reports of each and says what was found. Started with the flag --before-buy, see README.md.
+import { filingHtmlToText } from "../../apps/dexter-worker/src/section-sources/filing-html.ts";
+import { type Customers, customersIn } from "../../supabase/functions/_lib/before_buy/customers.ts";
+import { newParagraphs, riskPages } from "../../supabase/functions/_lib/before_buy/risk_pages.ts";
+import type { CompanyFactsJson } from "../../supabase/functions/_lib/sec/fact_pack/companyfacts.ts";
+import { filerOf } from "../../supabase/functions/_lib/sec/fact_pack/successors.ts";
+import type { Listed } from "./list.ts";
+import { facts, read, yearlyReports } from "./sec.ts";
+
+export interface Found {
+  ticker: string;
+  form: string;
+  customers: Customers;
+  /** Characters of the risk pages, this year and last. null: not found. */
+  risks: [number | null, number | null];
+  newRisks: number;
+  goods: number | null;
+  bills: number | null;
+  sales: number | null;
+}
+
+// Wide lists of names, only to see for how many companies the numbers exist. What is shown gets its own rules.
+const NAMES = {
+  sales: [
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "Revenues",
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "Revenue",
+  ],
+  goods: ["InventoryNet", "InventoryNetOfAllowancesCustomerAdvancesAndProgressBillings", "Inventories"],
+  bills: [
+    "AccountsReceivableNetCurrent",
+    "ReceivablesNetCurrent",
+    "AccountsAndOtherReceivablesNetCurrent",
+    "TradeAndOtherCurrentReceivables",
+    "CurrentTradeReceivables",
+  ],
+};
+const DAY = 86_400_000;
+const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
+
+/** Growth in percent of the first name that has both `end` and the year before it. */
+export function growth(json: CompanyFactsJson, names: string[], end: string): number | null {
+  const books = json.facts as Record<string, Record<string, { units: Record<string, unknown[]> }>> | undefined;
+  for (const name of names) {
+    for (const book of Object.values(books ?? {})) {
+      for (const points of Object.values(book[name]?.units ?? {})) {
+        const values = new Map<string, number>();
+        for (const one of points as Array<{ start?: string; end: string; val: number }>) {
+          if (one.start && !(days(one.start, one.end) > 340 && days(one.start, one.end) < 380)) continue;
+          values.set(one.end, one.val);
+        }
+        const now = values.get(end);
+        const before = [...values].find(([day]) => days(day, end) > 350 && days(day, end) < 380)?.[1];
+        if (now !== undefined && before) return Math.round((now / before - 1) * 1000) / 10;
+      }
+    }
+  }
+  return null;
+}
+
+export async function look({ ticker, cik }: Listed): Promise<Found | null> {
+  const [year, before] = await yearlyReports(cik);
+  if (!year) return null;
+  const cik10 = String(cik).padStart(10, "0");
+  const open = (one: typeof year) =>
+    read(
+      `https://www.sec.gov/Archives/edgar/data/${Number(filerOf(cik10, one.accession))}/${
+        one.accession.replaceAll("-", "")
+      }/${one.document}`,
+    );
+  const html = await open(year);
+  const text = filingHtmlToText(html);
+  const risks = riskPages(text, year.form);
+  const old = before ? riskPages(filingHtmlToText(await open(before)), before.form) : null;
+  const json = await facts(cik);
+  return {
+    ticker,
+    form: year.form,
+    customers: customersIn(html, text),
+    risks: [risks?.length ?? null, old?.length ?? null],
+    newRisks: risks && old ? newParagraphs(risks, old).length : 0,
+    sales: growth(json, NAMES.sales, year.reportDate),
+    goods: growth(json, NAMES.goods, year.reportDate),
+    bills: growth(json, NAMES.bills, year.reportDate),
+  };
+}
+
+const percents = (list: Customers["shares"]) => list.map((one) => `${one.percent}% ${one.who}`).join(", ");
+
+export function lineOf(one: Found): string {
+  const { customers: c } = one;
+  const who = c.shares.length > 0
+    ? `${c.from} ${percents(c.shares)}${c.before.length > 0 ? ` (before: ${percents(c.before)})` : ""}`
+    : c.none
+    ? "none above 10%"
+    : "not found";
+  const pages = one.risks.map((n) => n === null ? "no" : `${Math.round(n / 1000)}k`).join("/");
+  return `${one.ticker} ${one.form}: customers ${who}; risk pages ${pages}, ${one.newRisks} new; ` +
+    `sales ${one.sales}, goods ${one.goods}, bills ${one.bills}${c.quote ? `\n    "${c.quote}"` : ""}`;
+}
+
+export function totals(all: Found[]): string[] {
+  const count = (is: (one: Found) => boolean) => all.filter(is).length;
+  const both = (one: Found) => one.risks[0] !== null && one.risks[1] !== null;
+  const known = (one: Found) => one.sales !== null && (one.goods !== null || one.bills !== null);
+  const large = (one: Found) => (one.customers.shares[0]?.percent ?? 0) >= 10;
+  return [
+    `Companies read: ${all.length}`,
+    `A customer of 10% or more: ${count(large)}`,
+    `  with the year before: ${count((one) => large(one) && one.customers.before.length > 0)}`,
+    `The report says none is that large: ${count((one) => one.customers.none)}`,
+    `Only smaller shares: ${count((one) => one.customers.shares.length > 0 && !large(one))}`,
+    `Nothing found about customers: ${count((one) => one.customers.from === null)}`,
+    `Risk pages of both years: ${count(both)}`,
+    `  with at least one new paragraph: ${count((one) => one.newRisks > 0)}`,
+    `Unsold goods or unpaid bills next to sales: ${count(known)}`,
+    `  unsold goods: ${count((one) => one.goods !== null && one.sales !== null)}`,
+    `  unpaid bills: ${count((one) => one.bills !== null && one.sales !== null)}`,
+  ];
+}

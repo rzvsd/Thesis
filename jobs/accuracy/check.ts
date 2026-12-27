@@ -1,5 +1,6 @@
 // Checks the numbers of Thesis against the statements the companies filed. See README.md.
 import { hasContactAddress } from "../../supabase/functions/_lib/figure_check/reports.ts";
+import { type Found, lineOf, look, totals } from "./before_buy.ts";
 import { checkCompany, newTally, summary } from "./deep_dives.ts";
 import { checkFigures } from "./figures.ts";
 import { companiesFor } from "./list.ts";
@@ -34,6 +35,8 @@ const until = Date.now() + Number(flag("minutes") ?? 38) * 60_000;
 const tally = newTally();
 const waiting = [...companies];
 const failed: string[] = [];
+const asksBeforeBuy = has("before-buy");
+const found: Found[] = [];
 const work = async () => {
   for (
     let one = waiting.shift();
@@ -41,6 +44,13 @@ const work = async () => {
     one = Date.now() < until ? waiting.shift() : undefined
   ) {
     try {
+      if (asksBeforeBuy) {
+        const answer = await look(one);
+        if (!answer) throw new Error("no yearly report");
+        found.push(answer);
+        console.log(lineOf(answer));
+        continue;
+      }
       const lines = await checkCompany(one, buildPack, tally);
       console.log(lines.join("\n"));
     } catch (err) {
@@ -54,7 +64,7 @@ const work = async () => {
 const log = console.log;
 console.log = (...words: unknown[]) => String(words[0]).startsWith('{"level"') ? undefined : log(...words);
 await Promise.all([work(), work(), work()]);
-log(`\n${summary(tally).join("\n")}`);
+log(`\n${(asksBeforeBuy ? totals(found) : summary(tally)).join("\n")}`);
 if (failed.length > 0) log(`Could not be read: ${failed.join(", ")}.`);
 if (waiting.length > 0) {
   log(
