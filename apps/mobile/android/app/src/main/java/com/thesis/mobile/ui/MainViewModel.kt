@@ -1429,20 +1429,8 @@ class MainViewModel(
                 runAuthorizedWithRefresh {
                     forSale = stillForSale { client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, offer.dive) }
                 }?.let { throw it }
-                if (!forSale) {
-                    // Paid for on another phone since the price was shown: it opens, and nobody pays twice.
-                    startPaidDeepDive(offer.dive)
-                    return@launch
-                }
-                keepPurchaseWaiting(true)
-                val result = playBilling.buy(activity, userId, offer.dive)
-                trackEvent("deep_dive_payment", mapOf("ticker" to ticker, "result" to result.javaClass.simpleName))
-                when (result) {
-                    is PaymentResult.Bought -> confirmPayment(offer, userId, result.purchases, OfferNotice.PaymentFailed)
-                    PaymentResult.AlreadyOwned -> confirmPayment(offer, userId, emptyList(), OfferNotice.EarlierPaymentOpen)
-                    PaymentResult.Cancelled -> showOffer(offer.copy(notice = null))
-                    is PaymentResult.Failed -> showOffer(offer.copy(notice = result.notice))
-                }
+                // Not for sale: paid for on another phone since the price was shown. It opens, and nobody pays twice.
+                if (forSale) payFor(offer, userId, activity) else startPaidDeepDive(offer.dive)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1451,6 +1439,19 @@ class MainViewModel(
                 isBuying = false
             }
             state.deepDiveOffer?.takeIf { it.waitedFor(offer.dive) }?.let { onRefreshDeepDiveOffer(it.dive) }
+        }
+    }
+
+    /** Google's payment window for [offer], then what came of it. */
+    private suspend fun payFor(offer: DeepDiveOffer, userId: String, activity: Activity) {
+        keepPurchaseWaiting(true)
+        val result = playBilling.buy(activity, userId, offer.dive)
+        trackEvent("deep_dive_payment", mapOf("ticker" to offer.ticker, "result" to result.javaClass.simpleName))
+        when (result) {
+            is PaymentResult.Bought -> confirmPayment(offer, userId, result.purchases, OfferNotice.PaymentFailed)
+            PaymentResult.AlreadyOwned -> confirmPayment(offer, userId, emptyList(), OfferNotice.EarlierPaymentOpen)
+            PaymentResult.Cancelled -> showOffer(offer.copy(notice = null))
+            is PaymentResult.Failed -> showOffer(offer.copy(notice = result.notice))
         }
     }
 
