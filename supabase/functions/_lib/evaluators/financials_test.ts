@@ -41,3 +41,22 @@ Deno.test("ingestFinancials: an audit failure does not fail the ingest", async (
   }, meta);
   assertEquals(res.status, 200);
 });
+
+Deno.test("ingestFinancials: the share of the largest customer is kept with its year, other new fields are refused", async () => {
+  const send = async (data: Record<string, number>) => {
+    const { store, deps: d } = deps();
+    const res = await ingestFinancials(d, {
+      ticker: "NVDA",
+      provider: "sec_companyfacts",
+      latest_period: "2026-FY",
+      snapshots: [{ period: "2026-FY", period_type: "annual", fiscal_year: 2026, data, missing_fields: [] }],
+    }, meta);
+    return { status: res.status, row: store.snapshots.get("NVDA|2026-FY|annual") };
+  };
+  const data = { revenue: 216e9, largest_customer_percent: 22, largest_customer_percent_before: 12 };
+  const kept = await send(data);
+  assertEquals([kept.status, kept.row?.data], [200, data]);
+  const without = await send({ revenue: 216e9 });
+  assertEquals(without.row?.missingFields.some((field) => field.startsWith("largest_customer")), false);
+  assertEquals((await send({ largest_supplier_percent: 5 })).status, 422);
+});

@@ -24,6 +24,8 @@ const preview: OfferPreview = {
   period: null,
   fiscal_year: 2026,
   tests: { on: 1, unknown: 0 },
+  lights: [{ key: "op_margin", status: "on", value: 20, limit: 25 }],
+  questions: [{ key: "strongest_argument", light: null }],
   currency: "USD",
   sales: 331.8e9,
   profit_per_100: 40,

@@ -50,7 +50,7 @@ file, change this file first, in its own PR.
    browser. Nothing is stored. The stored story quotes only `price_at_filing` ("at the $N close on 30 Oct 2025").
    Without a licensed price feed there is no `price_at_filing`. Then the box opens empty ("Type a price"), the
    price cards say "Not seen: type a price to compare", and the story uses its no-price wording.
-4. **Same chapters for every company.** All 13 chapters appear in the same order for every company. Missing data
+4. **Same chapters for every company.** "Let us disagree" (section 3.0) and all 13 chapters appear in the same order for every company. Missing data
    shows inside the chapter as "Not disclosed" or "Not seen", with the reason. A chapter is never dropped, a card
    is never left empty, and the layout never breaks.
 5. **Every number has a source.** Each figure in a chart or a sentence comes from a fact-pack field (with its
@@ -73,7 +73,7 @@ From top to bottom (see `mockup.html`):
 | App bar | Brand, ticker, sample pill (only on sample data), theme switch (auto, light, dark) |
 | Header (dark) | The filing in the eyebrow ("from the 10-K for fiscal 2025", or "from the 10-Q for Q2 fiscal 2026"), company name, exchange, sector, city, fiscal year end; confidence and evidence pills; a two-line thesis; the price box with the bear, base and bull range; six key numbers; the reading switch (Full story or Charts only) |
 | Chapter chips | A sticky row with one chip per chapter. The chip for the chapter on screen is highlighted |
-| Chapters | The 13 chapters below |
+| Chapters | "Let us disagree" (3.0), then the 13 chapters below |
 | Footer | As-of date (or sample note) and the "not financial advice" line |
 
 Each chapter has the same anatomy:
@@ -108,6 +108,19 @@ Wide screens show two cards per row, and phones show one. Cards keep their own h
 | 11 | `events` | Events | What happened, in order? | Filings in the year to the filing date (timeline with 8-K item codes) | 2 |
 | 12 | `bottom` | Bottom line | Does the story hold? | What would prove this story wrong (four numbered items, one per kill switch) | 1 |
 | 13 | `sources` | Sources | Where does each number come from? | Source, licence, cost, phase and coverage for each part (table) | 1 |
+
+**3.0 "Let us disagree", before chapter 01 (D24).** It opens every Deep Dive made since 27 December 2026; older ones stay as
+they were. No AI. Its parts, in order:
+
+1. **Research completed:** reports opened, numbers checked against them, years read. Only counts of the stored number check.
+2. **The strongest argument:** one, picked by fixed rules, with its numbers. Others that also hold follow in one sentence; every
+   other warning light that is on follows with its reason, when the numbers tell it.
+3. **Why this argument could be wrong:** up to three facts of the same pack that speak against it. None: the text says so.
+4. **What would settle it:** the line of the next report to look at.
+5. **What if the largest customer orders a fifth less?** Only when the report gives a customer's share. A sum, not a forecast.
+
+With no strong argument the chapter says that the numbers gave none, and names the closest test. It never says a company is
+safe. A figure the number check took out is never used. A quarter's Deep Dive argues with the newest full year, and says so.
 
 **3.1 Industry variants.** Each swap keeps the same card slot, chart type and title pattern, so no company gets a
 thinner chapter.

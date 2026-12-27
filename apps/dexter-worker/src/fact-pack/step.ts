@@ -4,6 +4,7 @@
 import { logWarn } from "../logging.ts";
 import { buildFactPack, type BuildFactPackDeps } from "./build.ts";
 import { checkFactPack } from "./check-step.ts";
+import { readCustomers } from "./customers.ts";
 import { postFinancialsIngest } from "./ingest.ts";
 import type { FetchLike } from "./sec-client.ts";
 import type { FactPack } from "./types.ts";
@@ -64,12 +65,14 @@ export async function runFactPackStep(
   const built = await Promise.race([build, timeout]);
   clearTimeout(timer);
   if (!built) return null;
-  const pack = await checkFactPack(built, {
+  const checked = await checkFactPack(built, {
     jobId: input.jobId,
     restated,
     clientOptions,
     timeBoxMs: deps.checkTimeBoxMs
   });
+  const customers = await readCustomers(checked, { jobId: input.jobId, clientOptions });
+  const pack: FactPack = { ...checked, customers };
 
   // An older period must not become what the server knows as the company's newest numbers.
   if (!pack.as_of?.older && config.financialsIngestUrl && config.financialsIngestToken) {

@@ -34,6 +34,9 @@ function setup() {
           }
           : { kind: "unknown" },
       ),
+    // Tested in before_buy_test.ts.
+    companyBeforeBuy: () => Promise.resolve({ kind: "unknown" }),
+    customersOf: () => Promise.resolve(null),
     alertsOn: (user) => Promise.resolve(user !== "off"),
     company: (ticker) =>
       Promise.resolve(

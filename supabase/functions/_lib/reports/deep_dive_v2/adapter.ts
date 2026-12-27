@@ -8,6 +8,7 @@ import {
   type AsOf,
   type FactPack,
   type FilingRef,
+  type PackCustomers,
   type PriceAtFiling,
   type QuarterFacts,
   readFactPack,
@@ -59,6 +60,8 @@ export interface ReportFacts {
   newerReport: string | null;
   /** Null for reports made before the number check. */
   check: PackCheck | null;
+  /** Null for reports made before the chapter "Let us disagree" (DECISIONS D24). */
+  customers: PackCustomers | null;
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
   quarters: QuarterFacts[];
   /** Splits since the newest yearly report; `annual` here is already on the new share basis. */
@@ -234,6 +237,22 @@ function readAsOf(raw: unknown): AsOf | null {
     : null;
 }
 
+function readCustomers(raw: unknown): PackCustomers | null {
+  if (!isRec(raw)) return null;
+  const isShare = (v: unknown): v is number => typeof v === "number" && v > 0 && v <= 100;
+  const shares = (Array.isArray(raw.shares) ? raw.shares : []).filter(isShare).sort((a, b) => b - a);
+  const end = date(raw.period_end);
+  if (raw.status === "found" && shares.length > 0 && end) {
+    return {
+      status: "found",
+      period_end: end,
+      shares,
+      ...(isShare(raw.before) ? { before: raw.before } : {}),
+    };
+  }
+  return { status: raw.status === "none" ? "none" : "unknown" };
+}
+
 /** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. A Deep Dive on an older
  *  period keeps no price from after its day. */
 function monthPrices(report: Rec, until?: string): MonthPricePoint[] {
@@ -269,6 +288,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     asOf,
     newerReport: isRec(pack?.newer_report) ? date(pack.newer_report.filing_date) : null,
     check: readCheck(pack?.check),
+    customers: readCustomers(pack?.customers),
     sample: r.sample === true,
   };
   if (pack) {

@@ -254,6 +254,24 @@ Deno.test("company: a copy from before the check figures is read again at once, 
   assertEquals(numbersFromJson(JSON.parse(numbersToJson({ ...row, checks: null })!)).checks, null);
 });
 
+Deno.test("company: a copy from before the free part of the sceptic is read again at once, only for who asks for it", async () => {
+  const t = setup();
+  await readCompany(t.deps, "AAPL", 6 * HOUR);
+  const { beforeBuy, ...old } = t.rows.get("AAPL")!;
+  assertEquals([beforeBuy?.period_end, beforeBuy?.lights.length], ["2026-09-26", 4]);
+  t.rows.set("AAPL", old);
+  t.advance(HOUR);
+  t.calls.length = 0;
+  await readCompany(t.deps, "AAPL", 6 * HOUR, { withChecks: true });
+  assertEquals(t.calls, []);
+  await readCompany(t.deps, "AAPL", 6 * HOUR, { withBeforeBuy: true });
+  const row = t.rows.get("AAPL")!;
+  assertEquals([t.calls, row.beforeBuy], [["submissions", "facts"], beforeBuy]);
+  const kept = numbersFromJson(JSON.parse(numbersToJson(row)!));
+  assertEquals([kept.beforeBuy, "before_buy" in kept.keyNumbers!], [beforeBuy, false]);
+  assertEquals(numbersFromJson(JSON.parse(numbersToJson({ ...row, beforeBuy: null })!)).beforeBuy, null);
+});
+
 Deno.test("company: a copy from before the figures were corrected is read again at once, and only once", async () => {
   const t = setup();
   t.advance(Date.parse(FIGURES_FIXED_AT) - HOUR - t.deps.now().getTime());

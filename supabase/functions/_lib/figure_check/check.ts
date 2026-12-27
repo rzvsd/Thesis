@@ -38,7 +38,15 @@ const DAY = 86_400_000;
 // The same months this far apart in two reports are two ways of counting, as in fact_pack/companyfacts.ts.
 const RECOUNT = 0.05;
 const PER_SHARE = new Set(["eps_diluted", "shares_diluted", "shares_outstanding"]);
-const BALANCE = new Set(["cash", "short_term_investments", "debt_total", "equity", "total_assets"]);
+const BALANCE = new Set([
+  "cash",
+  "short_term_investments",
+  "debt_total",
+  "equity",
+  "total_assets",
+  "inventory",
+  "receivables",
+]);
 
 interface Asked {
   period: string;

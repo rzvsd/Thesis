@@ -2,6 +2,7 @@
 // (a large file) only when a new or corrected annual or quarterly report is out, or once more when the copy is from
 // before the sales by quarter, the stress figures, the histories or the check figures were kept, or from before the rules
 // for reading the figures last changed.
+import { freePartFrom } from "../before_buy/free.ts";
 import { checkFiguresFrom } from "../checks/figures.ts";
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
@@ -57,7 +58,7 @@ const LOOK_AGAIN_MS = 1000;
 const MAX_WAIT_MS = 8_000;
 const MAX_WAIT_WITH_COPY_MS = 2_000;
 
-// `withHistory`, `withChecks`: a copy from before these were kept is read again now, however new it is. So is one from
+// `withHistory`, `withChecks`, `withBeforeBuy`: a copy from before these were kept is read again now, however new it is. So is one from
 // before the figures were corrected.
 // `withNumbers: false`: only the filings. When new numbers are due, the copy stays due for the next reader.
 // `onlyFresh`: an older copy will not do while somebody else reads the company.
@@ -65,7 +66,8 @@ export async function readCompany(
   d: CompanyDeps,
   ticker: string,
   maxAgeMs: number,
-  { withHistory = false, withChecks = false, withNumbers = true, onlyFresh = false } = {},
+  { withHistory = false, withChecks = false, withBeforeBuy = false, withNumbers = true, onlyFresh = false } =
+    {},
 ): Promise<CompanyResult> {
   const known = await d.store.company(ticker);
   if (!known) return { kind: "unknown" };
@@ -77,7 +79,8 @@ export async function readCompany(
     !!row.resultsDates && (!row.keyNumbers ||
       (!isBeforeFix(row, nowMs) &&
         (!withHistory || (row.history !== undefined && row.quarterHistory !== undefined)) &&
-        (!withChecks || row.checks !== undefined)));
+        (!withChecks || row.checks !== undefined) &&
+        (!withBeforeBuy || row.beforeBuy !== undefined)));
   if (cached && isComplete(cached) && ageOf(cached) < maxAgeMs) {
     return { ...found, row: cached, stale: false };
   }
@@ -124,6 +127,7 @@ export async function readCompany(
       ...(cached?.history !== undefined ? { history: cached.history } : {}),
       ...(cached?.quarterHistory !== undefined ? { quarterHistory: cached.quarterHistory } : {}),
       ...(cached?.checks !== undefined ? { checks: cached.checks } : {}),
+      ...(cached?.beforeBuy !== undefined ? { beforeBuy: cached.beforeBuy } : {}),
       resultsDates: resultsDatesFrom(submissions),
     };
     const report = filings.find((f) => carriesNumbers(f.form));
@@ -140,6 +144,7 @@ export async function readCompany(
         row.history = numbers ? historyFrom(facts) : row.history ?? null;
         row.quarterHistory = numbers ? quarterHistoryFrom(facts) : row.quarterHistory ?? null;
         row.checks = numbers ? checkFiguresFrom(facts, row.history) : row.checks ?? null;
+        row.beforeBuy = numbers ? freePartFrom(facts) : row.beforeBuy ?? null;
         row.numbersAccession = report?.accession ?? null;
         row.numbersFetchedAt = fetchedAt;
       } catch (err) {
@@ -179,6 +184,7 @@ export async function readUnlisted(
       history: undefined,
       quarterHistory: undefined,
       checks: undefined,
+      beforeBuy: undefined,
     }
     : kept;
   return { kind: "found", name, exchange, row, stale: false, unlistedSince: since };
@@ -246,7 +252,7 @@ function numbersNeeded(
 ): boolean {
   if (!row.numbersFetchedAt || isBeforeFix(row, nowMs)) return true;
   const isOlderCopy = !row.quarters || row.stress === undefined || row.history === undefined ||
-    row.quarterHistory === undefined || row.checks === undefined;
+    row.quarterHistory === undefined || row.checks === undefined || row.beforeBuy === undefined;
   if (row.keyNumbers && isOlderCopy) return true;
   // Read before its older reports were known to stand under another number.
   if (!row.keyNumbers && numberBefore(row.cik)) return true;

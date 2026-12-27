@@ -60,6 +60,8 @@ const NAMES: Record<string, string> = {
   total_assets: "everything the company owns",
   shares_outstanding: "number of shares",
   short_term_investments: "short-term investments",
+  inventory: "unsold goods",
+  receivables: "unpaid bills",
 };
 const nameOf = (field: string) => NAMES[field] ?? field.replace(/_/g, " ");
 const NOT_MONEY = new Set(["shares_diluted", "shares_outstanding"]);

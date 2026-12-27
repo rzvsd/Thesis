@@ -33,6 +33,8 @@ export const FIGURES = [
   "debt_total",
   "equity",
   "total_assets",
+  "inventory",
+  "receivables",
 ] as const;
 
 export interface Company {

@@ -638,3 +638,26 @@ opens the same report the way the company printed it and finds the line by its w
 - **One reader per company at the SEC.** While somebody reads a company, the others get the copy from before, or wait at
   most 8 seconds. When the SEC does not answer, nobody waits in line.
 - **A symbol that moves to another company** starts empty: no figures, Deep Dives or payments of the old company.
+
+## D24 The sceptic before you buy (owner, 2026-12-27)
+
+Razvan: "facem doar cu scepticul de dinainte de cumpărare", "să arătăm doar munca reală, fără numere inventate". No AI in it.
+
+- **Free, on the company page** (`GET /v1/companies/:ticker/before-you-buy`): the four tests of a Deep Dive by name, each with
+  its number; one fact when we have it (the share of the largest customer); and the questions the Deep Dive answers.
+- **All four lights are named, also the one that is on.** What is sold is the reason, not the name: the free numbers of the
+  company page give the name away anyway. This replaces "never which test" of D9. Built this way on Claude's advice while the
+  owner's answer is open; `lights` in the reply can be left out again without a change of the app's data.
+- **A question is shown only when the stored numbers answer it.** A bank has no unsold goods, so nobody asks about them there.
+  The largest customer is known for 35 of 100 large companies (`jobs/accuracy/BEFORE_YOU_BUY.md`). We never say that a company
+  has no large customer unless its report says so.
+- **The Deep Dive opens with "Let us disagree"**: the strongest argument against the company by fixed rules
+  (`_lib/before_buy/argument.ts`), the evidence that weakens it, and the line of the next report that would settle it. The same
+  rules pick the free questions and write the chapter, so the two cannot differ. No strong argument: the chapter says so.
+- **"What if the largest customer orders a fifth less?" is a sum, not a forecast**: a fifth of its share of last year's sales.
+- **"Research completed" counts what the program did**: reports opened, numbers checked, years read. Each count comes from the
+  stored check (D22). No waiting that is not real, no rounding up.
+- **Unsold goods and unpaid bills are figures of the fact pack** (`inventory`, `receivables`) and go through the number check
+  like the others. One that differs from the printed report is left out, and so is the argument that rests on it.
+- A Deep Dive from before this decision opens as it was, without the chapter.
+- Not in it: how much growth the price expects (a lawyer first), AI texts, promises of the management, forecasts of analysts.

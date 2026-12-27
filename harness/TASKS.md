@@ -28,7 +28,7 @@ Tasks with no shared `owns` files can run in parallel.
 - check: the brief names the mock-up and where each number comes from; the owner's verdict is in `Decisions`.
 
 ## T-03 Write the new rules down
-- status: todo
+- status: doing
 - depends: T-01 (which questions have answers for enough companies)
 - risk: normal
 - owns: docs/rebuild/DECISIONS.md, docs/rebuild/contract.md, docs/deep-dive/SPEC.md, docs/app-redesign/WORDS.md

@@ -102,6 +102,8 @@ export const YEAR_FIELDS = [
   "debt_total",
   "equity",
   "total_assets",
+  "inventory",
+  "receivables",
   "shares_outstanding",
 ] as const;
 

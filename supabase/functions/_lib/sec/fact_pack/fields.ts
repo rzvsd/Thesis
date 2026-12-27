@@ -451,6 +451,18 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     lastResort: { concept: g("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest") },
   },
   { field: "total_assets", kind: "instant", unit: "money", concepts: [g("Assets")] },
+  {
+    field: "inventory",
+    kind: "instant",
+    unit: "money",
+    concepts: [g("InventoryNet"), g("InventoryNetOfAllowancesCustomerAdvancesAndProgressBillings")],
+  },
+  {
+    field: "receivables",
+    kind: "instant",
+    unit: "money",
+    concepts: [g("AccountsReceivableNetCurrent"), g("ReceivablesNetCurrent")],
+  },
 ];
 
 /** Used when a report has no capex under the usual names. Not in the list above: that is also read without `fits`. */
@@ -597,4 +609,11 @@ export const IFRS_FIELDS: FieldSpec[] = [
     lastResort: { concept: i("Equity") },
   },
   { field: "total_assets", kind: "instant", unit: "money", concepts: [i("Assets")] },
+  { field: "inventory", kind: "instant", unit: "money", concepts: [i("Inventories")] },
+  {
+    field: "receivables",
+    kind: "instant",
+    unit: "money",
+    concepts: [i("CurrentTradeReceivables"), i("TradeAndOtherCurrentReceivables")],
+  },
 ];
