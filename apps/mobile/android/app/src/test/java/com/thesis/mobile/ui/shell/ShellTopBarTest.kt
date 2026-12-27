@@ -45,6 +45,7 @@ class ShellTopBarTest {
     @Test
     fun screensWithTheirOwnHeaderGetNoBar() {
         assertEquals(ShellTopBar.None, topBarFor(Destination.Pulse(), idle))
+        assertEquals(ShellTopBar.None, topBarFor(Destination.Autopsy("NKE"), idle))
         assertEquals(ShellTopBar.None, topBarFor(Destination.History(), idle))
         assertEquals(ShellTopBar.None, topBarFor(Destination.MacroStress, idle))
     }
