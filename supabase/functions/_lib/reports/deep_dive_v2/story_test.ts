@@ -18,6 +18,18 @@ Deno.test("small text helpers", () => {
   assertEquals(shortName("Apple Inc."), "Apple");
   assertEquals(shortName("Example Bank Corp"), "Example Bank");
   assertEquals(shortName("Inc."), "Inc.");
+  // As the SEC writes them.
+  const names: Array<[string, string, string]> = [
+    ["JPM", "Jpmorgan Chase & Co", "JPMorgan"],
+    ["WFC", "WELLS FARGO & COMPANY/MN", "Wells Fargo"],
+    ["TM", "TOYOTA MOTOR CORP/", "Toyota Motor"],
+    ["PGR", "PROGRESSIVE CORP/OH/", "Progressive"],
+    ["COST", "COSTCO WHOLESALE CORP /NEW", "Costco Wholesale"],
+    ["NVO", "NOVO NORDISK A S", "Novo Nordisk"],
+    ["MCD", "MCDONALDS CORP", "McDonald's"],
+    ["GOOGL", "Alphabet Inc.", "Alphabet"],
+  ];
+  for (const [ticker, name, short] of names) assertEquals(shortName(name, ticker), short);
   assertEquals(dateText("2025-10-31"), "31 Oct 2025");
   assertEquals(dateText("junk"), "");
   assertEquals(monthOf("0927"), "September");

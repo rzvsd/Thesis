@@ -10,7 +10,12 @@ import { pgInsiderStore } from "../../../_lib/sec/insider_store.ts";
 import { fetchReport, insiderTradesOn, readInsiders } from "../../../_lib/sec/insider_trades.ts";
 import { monthPricesOn } from "../../../_lib/sec/month_prices.ts";
 import { pgMonthPriceStore } from "../../../_lib/sec/month_prices_pg.ts";
-import { type CompanyDeps, type CompanyResult, readCompany } from "../../../_lib/sec/company.ts";
+import {
+  type CompanyDeps,
+  type CompanyResult,
+  numbersBehind,
+  readCompany,
+} from "../../../_lib/sec/company.ts";
 import { pgFollowStore } from "../../../_lib/sec/follows_pg.ts";
 import { periodsFrom } from "../../../_lib/sec/periods.ts";
 import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
@@ -141,7 +146,16 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     if (result.kind === "unknown") return notFound();
     const { newest, years, quarters } = periodsFrom(result.row?.history, result.row?.quarterHistory);
     return json({
-      data: { ticker, company: result.name, newest, years, quarters, sec_unavailable: result.stale },
+      data: {
+        ticker,
+        company: result.name,
+        newest,
+        years,
+        quarters,
+        sec_unavailable: result.stale,
+        // A newer report is out, but the SEC does not have its numbers yet, so it is not in the lists.
+        behind: !!result.row && numbersBehind(result.row),
+      },
     });
   };
 

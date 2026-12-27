@@ -19,7 +19,7 @@ import {
   last,
   listText,
   m,
-  moved,
+  moveSentence,
   p,
   pa,
   pair,
@@ -226,9 +226,11 @@ export function financials(c: Ctx): Chapter {
       bits.push(`The split of the yearly change needs two full years of figures (${ref("fin-bridge")}).`);
     }
     story.push({
-      lead: isNum(shAll) && shAll < 0
+      lead: isNum(shAll) && Math.abs(shAll) < 0.05
+        ? "Second, each share owns the same slice as before."
+        : isNum(shAll) && shAll < 0
         ? "Second, each share now owns a bigger slice."
-        : isNum(shAll) && shAll > 0
+        : isNum(shAll)
         ? "Second, each share owns a smaller slice than before."
         : "Second, earnings per share tell the owner's side.",
       body: bits.join(" "),
@@ -250,9 +252,7 @@ export function financials(c: Ctx): Chapter {
         } where it is tagged.`,
       );}
     if (isNum(d.growth.fcfYoY)) {
-      bits.push(
-        `In ${L} free cash flow ${moved(d.growth.fcfYoY)} ${pa(d.growth.fcfYoY, 0)} to ${m(last(d.fcf))}.`,
-      );
+      bits.push(moveSentence(`In ${L} free cash flow`, prev(d, d.fcf), last(d.fcf)));
     }
     const ncS = span(d.netCash);
     const nc = last(d.netCash);

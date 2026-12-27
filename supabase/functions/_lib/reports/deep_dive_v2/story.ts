@@ -9,6 +9,7 @@ import type { Check, Derived } from "./derive.ts";
 import type { ClientData, PriceTexts } from "./client.ts";
 import { esc, fmt, fmtMoney, pct } from "./format.ts";
 import { NODATA, table, wide } from "./charts.ts";
+import { plainName } from "../../today/company_words.ts";
 
 export interface Para {
   /** The bold claim that opens the paragraph. */
@@ -88,7 +89,7 @@ export const usd0 = (v: Num): string => fmt(v, "usd_ps", { digits: 0 });
 export const pts = (v: Num): string => fmt(isNum(v) ? Math.abs(v) : null, "pp", { sign: false });
 /** "15.00 billion" / "48.2 million" shares. */
 export function shareText(v: Num): string {
-  if (!isNum(v)) return "an undisclosed number of";
+  if (!isNum(v)) return "not on record";
   return v >= 1e9 ? `${(v / 1e9).toFixed(2)} billion` : `${(v / 1e6).toFixed(1)} million`;
 }
 /** "cash and short-term investments", or "cash" when no year tags short-term investments (older reports). */
@@ -143,14 +144,12 @@ export function monthOf(mmdd: string | null): string | null {
   return mo >= 1 && mo <= 12 ? MONTHS_LONG[mo - 1] : null;
 }
 
-/** "Apple Inc." -> "Apple". Keeps the name when stripping would leave nothing. */
-export function shortName(name: string): string {
-  const s = name.replace(
-    /,?\s+(inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings|group|sa|ag|nv|se|lp|llc)\.?$/i,
-    "",
-  )
-    .replace(/,?\s+(inc|corp|co|ltd|plc)\.?$/i, "").trim();
-  return s || name;
+/** "Apple Inc." -> "Apple", "Progressive CORP/OH/" -> "Progressive": the name the Today page uses, as it reads in a
+ *  sentence. Keeps the name when stripping would leave nothing. */
+export function shortName(name: string, ticker = ""): string {
+  if (ticker === "MCD") return "McDonald's";
+  const plain = plainName(ticker, name.replace(/\/\s*$/, "").replace(/\s+A[\s/]?S$/i, ""));
+  return plain.replace(/ \(.*\)$/, "") || name;
 }
 
 /** "rose" / "fell" / "was flat" for a percent change. */
@@ -197,6 +196,33 @@ export function splitNote(d: Derived): string | null {
 /** Percent change between two positive values, else null. */
 export function chg(from: Num, to: Num): Num {
   return isNum(from) && isNum(to) && from > 0 ? (to / from - 1) * 100 : null;
+}
+
+/** Percent change of a figure that can be a loss. Null when it goes through zero or to many times the old amount: "fell
+ *  3,629%" says less than the two amounts. */
+export function grew(from: Num, to: Num): Num {
+  const v = isNum(to) && to >= 0 ? chg(from, to) : null;
+  return v !== null && v <= 500 ? v : null;
+}
+
+/** "Free cash flow fell 12% to $3.1B.", or the two amounts where a percent says nothing. */
+export function moveSentence(name: string, from: Num, to: Num): string {
+  if (!isNum(from) || !isNum(to)) return "";
+  const v = grew(from, to);
+  return v === null
+    ? `${name} went from ${m(from)} to ${m(to)}.`
+    : `${name} ${moved(v)} ${pa(v, 0)} to ${m(to)}.`;
+}
+
+/** The same for net profit, in words that also fit a loss. */
+export function profitSentence(from: Num, to: Num): string {
+  if (!isNum(from) || !isNum(to)) return "";
+  if (from >= 0 && to >= 0) return moveSentence("Net profit", from, to);
+  if (from >= 0) return `A net profit of ${m(from)} turned into a net loss of ${m(-to)}.`;
+  if (to >= 0) return `A net loss of ${m(-from)} turned into a net profit of ${m(to)}.`;
+  return to === from
+    ? `The net loss stayed at ${m(-to)}.`
+    : `The net loss ${to < from ? "grew" : "shrank"} from ${m(-from)} to ${m(-to)}.`;
 }
 
 /** Index of the first and last non-null values. */
@@ -425,7 +451,7 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
   if (isNum(ni) && ni <= 0) {
     return q(
       "loss",
-      isNum(rev)
+      isNum(rev) && rev > 0
         ? `Can ${S} turn sales of ${m(rev)} into a profit${
           isNum(cash) ? ` before its ${m(cash)} of cash runs down` : ""
         }?`

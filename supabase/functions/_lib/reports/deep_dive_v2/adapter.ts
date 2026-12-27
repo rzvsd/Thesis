@@ -55,6 +55,8 @@ export interface ReportFacts {
   latestFiling: LatestFilingInfo | null;
   /** Set when the reader asked for this period. */
   asOf: AsOf | null;
+  /** The day of a newer report whose numbers were not at the SEC yet when this Deep Dive was made. */
+  newerReport: string | null;
   /** Null for reports made before the number check. */
   check: PackCheck | null;
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
@@ -265,6 +267,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     relationships: relationships(r),
     monthPrices: monthPrices(r, asOf?.filed),
     asOf,
+    newerReport: isRec(pack?.newer_report) ? date(pack.newer_report.filing_date) : null,
     check: readCheck(pack?.check),
     sample: r.sample === true,
   };
@@ -338,6 +341,11 @@ export function readReportFacts(report: unknown): ReportFacts {
     sources: [],
     retrievedAt: null,
   };
+}
+
+/** The day a Deep Dive was made: when its figures were read. A copy for a second reader has a generated_at of its own. */
+export function madeOn(f: ReportFacts): string | null {
+  return f.retrievedAt ?? f.generatedAt;
 }
 
 /** The as-of date of the report: the latest filing's date, else the latest annual row's, else generation. */

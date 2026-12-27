@@ -19,6 +19,10 @@ function setup() {
       free_cash_flow: [59957, null],
     }),
   } as unknown as CompanySecRow;
+  const behind = {
+    ...row,
+    filings: [{ ...report, accepted_at: "2026-12-20T21:00:00Z", period_end: "2026-11-30" }],
+  } as CompanySecRow;
   const deps: CompaniesDeps = {
     limit: noLimit,
     checks: saved.store,
@@ -39,6 +43,8 @@ function setup() {
       Promise.resolve(
         ticker === "AAPL"
           ? { kind: "found", name: "Apple Inc.", exchange: "NASDAQ", row: undefined, stale: true }
+          : ticker === "LATE"
+          ? { kind: "found", name: "Late Inc.", exchange: "NYSE", row: behind, stale: false }
           : { kind: "unknown" },
       ),
     // Tested in market_test.ts.
@@ -135,7 +141,10 @@ Deno.test("periods: empty when nothing is known, 404 for an unknown company", as
     years: [],
     quarters: [],
     sec_unavailable: true,
+    behind: false,
   }]);
+  // A newer report is out, without its numbers: the lists cannot have it, and say so.
+  assertEquals((await call("GET", path, "LATE")).json.data.behind, true);
   assertEquals((await call("GET", path, "ZZZZ")).status, 404);
 });
 
