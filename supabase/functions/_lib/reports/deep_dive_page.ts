@@ -3,6 +3,9 @@
 // fall back to the editorial page when 2.0 throws (log deep_dive_v2_render_failed with the report id).
 import { logError } from "../../_shared/log.ts";
 import type { ArtifactReader } from "./artifacts.ts";
+import { isPeriodic } from "../sec/filings.ts";
+import { type CompanySecRow, pgCompanySecStore } from "../sec/store.ts";
+import { asOfDate, readReportFacts } from "./deep_dive_v2/adapter.ts";
 import { buildDeepDiveV2Html, type RenderOptions } from "./deep_dive_v2/render.ts";
 import { buildEditorialReportHtml } from "./editorial/html.ts";
 import { enrichAnalysisReportIssuer, type IssuerDeps } from "./issuer.ts";
@@ -15,6 +18,41 @@ export interface DeepDivePageDeps {
   issuer: IssuerDeps;
   /** Deep Dive 2.0 page builder; tests pass one that throws to exercise the editorial fallback. */
   renderV2?: typeof buildDeepDiveV2Html;
+  /** What Thesis keeps of the company's filings. Default: the stored row, never a request to the SEC. */
+  filings?: (ticker: string) => Promise<Pick<CompanySecRow, "filings" | "filingsFetchedAt"> | undefined>;
+  now?: () => Date;
+}
+
+const DAY_MS = 86_400_000;
+const FILINGS_WAIT_MS = 1_500;
+// The stored list of filings still says that nothing newer is out.
+const FRESH_MS = 7 * DAY_MS;
+// An American company publishes four times a year, the last time up to four months after the time before. A foreign one
+// has to only once.
+const QUARTERLY_MS = 120 * DAY_MS;
+const YEARLY_MS = 400 * DAY_MS;
+
+/** Whether the company has published since. Looked up when the page is served, because the page itself is never made anew.
+ *  Never throws, and never keeps the reader waiting. */
+async function newerReport(deps: DeepDivePageDeps, report: AnalysisReport): Promise<RenderOptions["newer"]> {
+  const facts = readReportFacts(report);
+  const known = facts.newerReport ?? asOfDate(facts);
+  if (!facts.ticker || !known || facts.sample) return undefined;
+  let timer: number | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(resolve, FILINGS_WAIT_MS);
+  });
+  const read = deps.filings ?? ((ticker: string) => pgCompanySecStore.get(ticker));
+  const row = await Promise.race([Promise.resolve().then(() => read(facts.ticker)), late])
+    .catch(() => undefined);
+  clearTimeout(timer);
+  const newest = row?.filings.find((f) => isPeriodic(f.form))?.accepted_at.slice(0, 10);
+  // A report can reach the SEC in the evening and count for the next day.
+  if (newest && Date.parse(newest) - Date.parse(known) > 2 * DAY_MS) return newest;
+  const now = (deps.now ?? (() => new Date()))().getTime();
+  if (newest && now - Date.parse(row!.filingsFetchedAt) < FRESH_MS) return undefined;
+  const isForeign = /^(20|40)-F/.test(facts.latestFiling?.form ?? "");
+  return now - Date.parse(known) > (isForeign ? YEARLY_MS : QUARTERLY_MS) ? "probably" : undefined;
 }
 
 /**
@@ -52,7 +90,8 @@ export async function renderDeepDivePage(
 ): Promise<DeepDivePage> {
   const enriched = await enrichAnalysisReportIssuer(deps.issuer, report).catch(() => report);
   try {
-    const body = (deps.renderV2 ?? buildDeepDiveV2Html)(enriched, opts);
+    const newer = await newerReport(deps, enriched);
+    const body = (deps.renderV2 ?? buildDeepDiveV2Html)(enriched, { ...opts, newer });
     return { body, csp: READER_V2_CSP, fallback: false };
   } catch (e) {
     // Deep Dive 2.0 could not render this report: serve the editorial page as before, and say so in the logs.

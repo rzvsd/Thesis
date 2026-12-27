@@ -4,7 +4,8 @@
 // - a value belongs to its period (start and end dates), never to the year of the filing that repeats it;
 // - per filing the first concept in the list wins, and between filings the latest filed value wins;
 // - one currency, the one of the newest year; a number the company did not tag is null, never a guess;
-// - earnings per share only for years the newest annual report shows, so a stock split never looks like a change.
+// - earnings per share only for years the newest annual report shows, so a stock split never looks like a change,
+//   and on the share count of today when the share was split since that report.
 
 import { type AnnualMapping, type CompanyFactsJson, mapAnnualFacts } from "./fact_pack/companyfacts.ts";
 import {
@@ -17,6 +18,7 @@ import {
   partOfOthers,
   US_GAAP_FIELDS,
 } from "./fact_pack/fields.ts";
+import { mapQuarterFacts } from "./fact_pack/quarters.ts";
 
 export interface YearNumbers {
   fiscal_year: number;
@@ -139,6 +141,23 @@ export function yearsOf(companyFacts: unknown): AnnualMapping | undefined {
   return mapping.annual.length > 0 ? mapping : undefined;
 }
 
+// The quarters of one facts file, and the share splits since its newest yearly report. Kept for the same reason.
+const QUARTERS = 12; // eight, each with the same quarter a year before
+const quarterMappings = new WeakMap<object, ReturnType<typeof mapQuarterFacts>>();
+export function quartersOf(companyFacts: unknown): ReturnType<typeof mapQuarterFacts> {
+  const years = yearsOf(companyFacts);
+  if (!years) return { quarters: [], splitsSinceYear: [] };
+  const facts = companyFacts as CompanyFactsJson;
+  let mapping = quarterMappings.get(facts);
+  if (!mapping) quarterMappings.set(facts, mapping = mapQuarterFacts(facts, years, QUARTERS));
+  return mapping;
+}
+
+// By how much a share was split since the newest yearly report: 25 for one old share that is 25 now, else 1.
+export function splitSinceYear(companyFacts: unknown): number {
+  return quartersOf(companyFacts).splitsSinceYear.reduce((all, split) => all * split.ratio, 1);
+}
+
 // The taxonomy and currency of the company's newest year. undefined: not the file we expect, or no year in it.
 export function readerOf(companyFacts: unknown): Reader | undefined {
   const mapping = yearsOf(companyFacts);
@@ -147,6 +166,9 @@ export function readerOf(companyFacts: unknown): Reader | undefined {
   return new Reader(facts[mapping.taxonomy], NAMES[mapping.taxonomy], mapping.currency);
 }
 
+const onSplit = (eps: number | null, split: number) =>
+  eps === null || split === 1 ? eps : Number((eps / split).toFixed(4));
+
 export function keyNumbersFrom(companyFacts: unknown): KeyNumbers | null {
   const reader = readerOf(companyFacts);
   if (!reader) return null;
@@ -154,6 +176,8 @@ export function keyNumbersFrom(companyFacts: unknown): KeyNumbers | null {
   const newestEnd = rows[rows.length - 1].period_end;
   const anchors = [...reader.all("revenue", ANNUAL, isYear), ...reader.all("net_income", ANNUAL, isYear)];
   const newestReports = new Set(anchors.filter((f) => f.end === newestEnd).map((f) => f.accn));
+
+  const split = splitSinceYear(companyFacts);
 
   const years = rows.map((row): YearNumbers => ({
     fiscal_year: row.fiscal_year,
@@ -166,11 +190,14 @@ export function keyNumbersFrom(companyFacts: unknown): KeyNumbers | null {
     cash: row.cash ?? null,
     total_assets: row.total_assets ?? null,
     equity: row.equity ?? null,
-    eps_diluted: reader.value(
-      "eps_diluted",
-      ANNUAL,
-      (f) => f.end === row.period_end && isYear(f) && newestReports.has(f.accn),
-      isWholePerShare,
+    eps_diluted: onSplit(
+      reader.value(
+        "eps_diluted",
+        ANNUAL,
+        (f) => f.end === row.period_end && isYear(f) && newestReports.has(f.accn),
+        isWholePerShare,
+      ),
+      split,
     ),
   }));
   return { currency: reader.currency, years, quarter: newestQuarter(reader, newestEnd) };

@@ -6,7 +6,7 @@
 // Pure TS (no Deno APIs). Every string from the report is escaped; charts are static SVG.
 
 import type { AnalysisReport } from "../types.ts";
-import { asOfDate, readReportFacts, type ReportFacts } from "./adapter.ts";
+import { asOfDate, madeOn, readReportFacts, type ReportFacts } from "./adapter.ts";
 import { derive } from "./derive.ts";
 import { CLIENT_JS, type ClientData, NA_TEXT, priceTexts } from "./client.ts";
 import { PAGE_CSS } from "./css.ts";
@@ -29,17 +29,19 @@ import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
 import { CASH_FIELDS, drawMarks, hasMarks, marked, numberCheckLegend, shareField } from "./number_check.ts";
 import {
+  canCompare,
   type Card,
   type Chapter,
-  chg,
   type Ctx,
   dateText,
   fyT,
+  grew,
   isNum,
   last,
   longDateText,
   m,
   monthOf,
+  noModel,
   p,
   pa,
   pair,
@@ -64,6 +66,9 @@ export interface RenderOptions {
    * in a plain row above the header.
    */
   embed?: boolean;
+  /** What is known, when the page is served, of a yearly or quarterly report after the one it rests on: the day it came
+   *  out, or "probably" when Thesis does not know and enough time has passed. */
+  newer?: string | "probably";
 }
 
 /** Extra CSS for the in-app page: there is no app bar above the chip nav. */
@@ -106,7 +111,7 @@ export function buildContext(report: unknown): Ctx {
   return {
     f,
     d,
-    short: shortName(f.name),
+    short: shortName(f.name, f.ticker),
     L: d.years.length ? fyT(d.latest.fiscal_year) : "the latest fiscal year",
     price,
     priceDate: f.price && !priceOff ? dateText(f.price.date) : null,
@@ -261,7 +266,7 @@ function quarterKpis(f: ReportFacts, q: QuarterView): string {
   const was = (v: number | null, show: (v: number) => string) =>
     isNum(v) ? `${show(v)} a year before` : "Year before not disclosed";
   const money = (label: string, field: string, a: number | null, b: number | null, show = m) => {
-    const grown = isNum(a) && a > 0 ? chg(b, a) : null;
+    const grown = grew(b, a);
     return kpi(
       label,
       mark(show(a), field),
@@ -297,7 +302,8 @@ function quarterKpis(f: ReportFacts, q: QuarterView): string {
 
 function kpis(c: Ctx): string {
   const { d, L } = c;
-  const yoy = d.growth.revenueYoY, omc = d.marginChange1y.op, fy = d.growth.fcfYoY, sh = d.sharesChange1y;
+  const yoy = d.growth.revenueYoY, omc = d.marginChange1y.op, sh = d.sharesChange1y;
+  const fy = grew(prev(d, d.fcf), last(d.fcf));
   const nc = last(d.netCash), ncp = prev(d, d.netCash);
   const mark = (shown: string, ...fields: string[]) =>
     esc(marked(c.f, `${d.latest.fiscal_year}-FY`, shown, ...fields));
@@ -319,7 +325,7 @@ function kpis(c: Ctx): string {
         "Free cash flow",
         mark(m(last(d.fcf)), "free_cash_flow"),
         isNum(fy) ? `${fmt(fy, "pct", { sign: true, digits: 0 })} on the year` : noChange(c, d.fcf, m),
-        dirCls(fy),
+        dirCls(fy ?? (isNum(prev(d, d.fcf)) && isNum(last(d.fcf)) ? last(d.fcf)! - prev(d, d.fcf)! : null)),
       ),
       kpi(
         isNum(nc) && nc < 0 ? "Net debt" : "Net cash",
@@ -339,6 +345,13 @@ function kpis(c: Ctx): string {
       ),
       c.priceOff
         ? kpi("Price to earnings", esc(NA_TEXT), `needs a price in ${c.currency}`, "n")
+        : !((last(d.eps) ?? 0) > 0)
+        ? kpi(
+          "Price to earnings",
+          esc(NA_TEXT),
+          isNum(last(d.eps)) ? "there was no profit" : "no earnings per share on record",
+          "n",
+        )
         : kpi("Price to earnings", `<span data-dd="pe">${esc(c.pt.pe)}</span>`, "at your price", "n"),
     ].join("")
   }</div>`;
@@ -387,7 +400,7 @@ function offBox(c: Ctx): string {
   return `<div class="pricebox noprice-state"><div class="row"><span class="noprice">Price comparisons are off for this report.</span></div>` +
     (c.d.dcf
       ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>`
-      : `<div class="small-note">No model range: it needs three straight years of positive free cash flow, cash, debt and a share count.</div>`) +
+      : `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div>`) +
     `<div class="small-note">${esc(priceOffNote(c))}</div></div>`;
 }
 
@@ -397,19 +410,35 @@ function periodText(period: string): string {
   return part === "FY" ? year : `${part} ${year}`;
 }
 
-/** Over everything else on a Deep Dive on an older period. */
-function olderNote(f: ReportFacts): string {
-  if (!f.asOf?.older) return "";
-  return `<p class="older" role="note">${
-    esc(
-      `This Deep Dive looks at ${periodText(f.asOf.period)} the way it stood on ${
-        longDateText(f.asOf.filed)
-      }. Newer reports are out.`,
-    )
-  }</p>`;
+function olderText(f: ReportFacts, newer: RenderOptions["newer"]): string {
+  if (f.asOf?.older) {
+    return `This Deep Dive looks at ${periodText(f.asOf.period)} the way it stood on ${
+      longDateText(f.asOf.filed)
+    }. Newer reports are out.`;
+  }
+  const made = madeOn(f);
+  if (newer) {
+    return `${made ? `This Deep Dive was made on ${longDateText(made)}. ` : ""}The company ${
+      newer === "probably"
+        ? "has probably published a newer report since."
+        : `published a newer report on ${longDateText(newer)}, which is not in it.`
+    }`;
+  }
+  const about = f.latestFiling?.label;
+  return f.newerReport && about
+    ? `This Deep Dive looks at ${periodText(about)}. The company published a newer report on ${
+      longDateText(f.newerReport)
+    }, but its numbers were not at the SEC yet.`
+    : "";
 }
 
-function hero(c: Ctx): string {
+/** Over everything else on a Deep Dive that is not on the company's newest report. */
+function olderNote(f: ReportFacts, newer: RenderOptions["newer"]): string {
+  const text = olderText(f, newer);
+  return text && `<p class="older" role="note">${esc(text)}</p>`;
+}
+
+function hero(c: Ctx, newer: RenderOptions["newer"]): string {
   const { f } = c;
   const q = quarterView(f);
   const meta = [
@@ -440,9 +469,9 @@ function hero(c: Ctx): string {
     }, so type a share price of that time, not today's. The range, the ratios and the growth the price assumes then update. Nothing you type is stored.`
     : "No closing price at the filing date is stored yet. Type the price you see at your broker and the range, the ratios and the growth the price assumes update. Nothing you type is stored.";
   const value = has ? (c.price as number).toFixed(2) : "";
-  const head = `<header class="hero"><div class="wrap">${olderNote(f)}<div><div class="eyebrow">Deep Dive · ${
-    esc(filingEyebrow(f, c))
-  }</div><h1>${
+  const head = `<header class="hero"><div class="wrap">${
+    olderNote(f, newer)
+  }<div><div class="eyebrow">Deep Dive · ${esc(filingEyebrow(f, c))}</div><h1>${
     esc(f.name)
   }</h1><div class="meta">${meta}</div></div><div class="stance">${pills}</div><p class="thesis">${
     esc(q ? quarterThesis(c, q) : heroThesis(c))
@@ -451,6 +480,17 @@ function hero(c: Ctx): string {
     `<div class="readmode" role="group" aria-label="Reading mode"><span>Read as</span><button type="button" data-dd-mode="story" aria-pressed="true">Full story</button><button type="button" data-dd-mode="charts" aria-pressed="false">Charts only</button></div>` +
     `</div></header>`;
   if (c.priceOff) return head + offBox(c) + tail;
+  if (!canCompare(c)) {
+    return head +
+      `<div class="pricebox noprice-state"><div class="row"><span class="noprice">There is nothing to compare a share price with.</span></div>` +
+      `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div><div class="small-note">${
+        esc(
+          isNum(last(c.d.eps))
+            ? `No price to earnings: there was no profit in ${c.L}.`
+            : `No price to earnings: no earnings per share on record for ${c.L}.`,
+        )
+      }</div></div>` + tail;
+  }
   return head +
     `<div class="pricebox${
       has ? "" : " noprice-state"
@@ -467,7 +507,7 @@ function hero(c: Ctx): string {
     }</span></div>` +
     (c.d.dcf
       ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>`
-      : `<div class="small-note">No model range: it needs three straight years of positive free cash flow, cash, debt and a share count.</div>`) +
+      : `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div>`) +
     `<div class="small-note" id="dd-price-note">${esc(note)}</div></div>` +
     tail;
 }
@@ -506,7 +546,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
       f.sample ? SAMPLE_PILL : ""
     }<span class="spacer"></span><button class="iconbtn" type="button" data-dd-print aria-label="Save as PDF"><span class="l">Save</span>PDF</button><button class="iconbtn" type="button" data-dd-theme aria-label="Switch light or dark"><span class="l">Theme: </span>Auto</button></div></div>`;
   const appLink = opts.embed ? "" : `<p><a href="${esc(opts.downloadUrl)}">Get the Thesis app</a></p>`;
-  const top = hero(c);
+  const top = hero(c, opts.newer);
   const html = `<!doctype html><html lang="en"${theme}${updown}><head><meta charset="utf-8" />` +
     `<meta name="viewport" content="width=device-width, initial-scale=1" />` +
     `<meta name="robots" content="noindex, nofollow" /><meta name="color-scheme" content="light dark" />` +

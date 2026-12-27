@@ -12,7 +12,7 @@ import { monthPricesOn } from "../../../_lib/sec/month_prices.ts";
 import { pgMonthPriceStore } from "../../../_lib/sec/month_prices_pg.ts";
 import { type CompanyDeps, type CompanyResult, readCompany } from "../../../_lib/sec/company.ts";
 import { pgFollowStore } from "../../../_lib/sec/follows_pg.ts";
-import { periodsFrom } from "../../../_lib/sec/periods.ts";
+import { isBehind, periodsFrom } from "../../../_lib/sec/periods.ts";
 import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
 import { type SweepDeps, sweepFilings } from "../../../_lib/sec/sweep.ts";
 import { db } from "../../../_shared/db.ts";
@@ -139,9 +139,19 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     if (!ticker) return badTicker();
     const result = await deps().company(ticker);
     if (result.kind === "unknown") return notFound();
-    const { newest, years, quarters } = periodsFrom(result.row?.history, result.row?.quarterHistory);
+    const list = periodsFrom(result.row?.history, result.row?.quarterHistory);
+    const { newest, years, quarters } = list;
     return json({
-      data: { ticker, company: result.name, newest, years, quarters, sec_unavailable: result.stale },
+      data: {
+        ticker,
+        company: result.name,
+        newest,
+        years,
+        quarters,
+        sec_unavailable: result.stale,
+        // A newer report is out, but the SEC does not have its numbers yet, so it is not in the lists.
+        behind: isBehind(list, result.row?.filings ?? []),
+      },
     });
   };
 

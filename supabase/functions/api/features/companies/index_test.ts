@@ -135,6 +135,7 @@ Deno.test("periods: empty when nothing is known, 404 for an unknown company", as
     years: [],
     quarters: [],
     sec_unavailable: true,
+    behind: false,
   }]);
   assertEquals((await call("GET", path, "ZZZZ")).status, 404);
 });

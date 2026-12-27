@@ -217,12 +217,18 @@ Deno.test("no stored price: the box opens empty and price-only parts are hidden"
 });
 
 Deno.test("stored price: the box opens at the filing-date close", () => {
-  const c = buildContext(sampleReport(sampleBankPack()));
-  const html = buildDeepDiveV2Html(sampleReport(sampleBankPack()), OPTS);
+  const pack = sampleBankPack();
+  pack.annual.at(-1)!.eps_diluted = 5.13;
+  const c = buildContext(sampleReport(pack));
+  const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
   assertStringIncludes(html, 'value="61.50"');
   assertStringIncludes(html, `<span data-dd="pe">${c.pt.pe}</span>`);
   assertMatch(html, /<span class="noprice" data-dd-when="noprice" aria-live="polite" hidden>/);
   assertStringIncludes(html, "Opens at the $61.50 close on 27 Feb 2026");
+  // No profit per share on record: the page says so, and never asks for a price to work with it.
+  const without = buildDeepDiveV2Html(sampleReport(sampleBankPack()), OPTS);
+  assertEquals(without.includes('data-dd="pe">'), false);
+  assertStringIncludes(without, "no earnings per share on record");
 });
 
 Deno.test("filingEyebrow names the form and period", () => {

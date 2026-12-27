@@ -7,7 +7,7 @@
 // earlier years are rescaled to the latest year's basis, so a split never reads as dilution or an EPS collapse.
 
 import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
-import { baseGrowth, buildDcf } from "./dcf.ts";
+import { baseGrowth, buildDcf, isBelowZero } from "./dcf.ts";
 import type { Dcf } from "./dcf.ts";
 
 /** Same union as format.ts `Unit` (kept local so this file has no dependency on the formatter). */
@@ -68,6 +68,7 @@ export interface Derived {
   netIncome: Num[];
   fcf: Num[];
   ocf: Num[];
+  /** As the company reports it, never profit over shares: that is another number at two classes of shares. */
   eps: Num[];
   /** Shares outstanding, else weighted diluted shares. */
   shares: Num[];
@@ -105,6 +106,8 @@ export interface Derived {
   scorecard: ScoreRow[];
   checks: Check[];
   dcf: Dcf | null;
+  /** The model without a range: its debt is larger than what it finds the business worth, at least in the bear case. */
+  belowZero: Dcf | null;
 }
 
 // ---------- helpers ----------
@@ -279,17 +282,7 @@ function series(rows: AnnualFacts[]) {
     const c = val(r.capex);
     return o !== null && c !== null ? o - c : null;
   });
-  const dilutedOrOut = rows.map((r) => {
-    const s = val(r.shares_diluted) ?? val(r.shares_outstanding);
-    return s !== null && s > 0 ? s : null;
-  });
-  const eps = rows.map((r, i) => {
-    const e = val(r.eps_diluted);
-    if (e !== null || isLeftOut(r, "eps_diluted")) return e;
-    const ni = netIncome[i];
-    const s = dilutedOrOut[i];
-    return ni !== null && s !== null ? round(ni / s, 2) : null;
-  });
+  const eps = rows.map((r) => val(r.eps_diluted));
   const shares = rows.map((r) => {
     const s = val(r.shares_outstanding) ?? val(r.shares_diluted);
     return s !== null && s > 0 ? s : null;
@@ -310,7 +303,6 @@ function series(rows: AnnualFacts[]) {
     fcf,
     eps,
     shares,
-    dilutedOrOut,
     grossMargin: margin((r) => r.gross_profit),
     opMargin: margin((r) => r.operating_income),
     netMargin: margin((r) => r.net_income),
@@ -651,7 +643,9 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     growth,
     revenue: s.revenue,
   };
-  const dcf = buildDcf(partial);
+  const model = buildDcf(partial);
+  const belowZero = model && isBelowZero(model) ? model : null;
+  const dcf = belowZero ? null : model;
   const base = dcf ? dcf.scenarios.find((x) => x.key === "base")?.growth ?? null : baseGrowth(growth);
   const sharesChange1y = change(prevOf(s.shares), lastOf(s.shares));
   const opLatest = lastOf(s.opMargin);
@@ -720,5 +714,6 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     ),
     checks: checks(latestLabel, base, dcf !== null, growth, opLatest, opHistory, conv3, sharesChange1y),
     dcf,
+    belowZero,
   };
 }

@@ -12,6 +12,7 @@ import {
   chg,
   type Ctx,
   dateText,
+  grew,
   isNum,
   listText,
   m,
@@ -123,10 +124,10 @@ function changes(f: ReportFacts, q: QuarterView): Change[] {
   const mark = (shown: string, ...fields: string[]) => marked(f, q.now.label, shown, ...fields);
   const money = (title: string, field: string, a: Num, b: Num) => {
     if (!isNum(a) || !isNum(b)) return;
-    const percent = chg(b, a);
+    const percent = grew(b, a);
     out.push({
       dir: isNum(percent) ? dirOf(percent) : dirOf(a - b),
-      title: isNum(percent) && a >= 0
+      title: isNum(percent)
         ? `${title} ${upDown(percent)} to ${mark(m(a), field)}`
         : `${title}: ${mark(profitText(a), field)}`,
       text: `It was ${profitText(b)} in ${quarterName(q.before!)}.`,
@@ -148,7 +149,7 @@ function changes(f: ReportFacts, q: QuarterView): Change[] {
   margin("Operating margin", now.opMargin, before.opMargin);
   money("Profit", "net_income", now.profit, before.profit);
   if (isNum(now.fcf) && isNum(before.fcf)) {
-    const percent = now.fcf > 0 ? chg(before.fcf, now.fcf) : null;
+    const percent = grew(before.fcf, now.fcf);
     out.push({
       dir: isNum(percent) ? dirOf(percent) : dirOf(now.fcf - before.fcf),
       title: isNum(percent)
