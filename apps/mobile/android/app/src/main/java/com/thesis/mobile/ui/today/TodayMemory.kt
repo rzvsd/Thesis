@@ -2,12 +2,14 @@ package com.thesis.mobile.ui.today
 
 import com.thesis.mobile.model.TodayCompanyView
 import com.thesis.mobile.model.TodayNewsView
+import com.thesis.mobile.model.TodaySalesView
 import com.thesis.mobile.model.TodayView
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /*
@@ -47,6 +49,13 @@ data class TodayMemory(
     fun guess(ticker: String, end: LocalDate): TodayGuess? =
         guesses.lastOrNull { it.ticker == ticker && abs(ChronoUnit.DAYS.between(it.quarterEnd, end)) <= SAME_QUARTER_DAYS }
 
+    /** The guess on a quarter that is over by [end], the newest one, and that you were never told about: you were away. */
+    fun missedGuess(ticker: String, end: LocalDate): TodayGuess? {
+        val seen = seenSales[ticker] ?: return null
+        // Those from before the sales you saw last were told with them, and are gone since you saw newer ones ([salesSeen]).
+        return guesses.lastOrNull { it.ticker == ticker && isLater(end, it.quarterEnd) && (!isLater(end, seen.end) || isLater(it.quarterEnd, seen.end)) }
+    }
+
     /** With [guess] set, in place of an earlier one on the same quarter. */
     fun with(guess: TodayGuess): TodayMemory {
         val old = guess(guess.ticker, guess.quarterEnd)
@@ -79,10 +88,14 @@ data class TodayMemory(
         }
     }
 
-    /** Keeps the first day: seeing the same sales again changes nothing. */
+    /** Keeps the first day: seeing the same sales again changes nothing. Guesses that were told with the sales before go. */
     fun salesSeen(ticker: String, end: LocalDate, today: LocalDate): TodayMemory {
         val seen = seenSales[ticker]
-        return if (seen != null && !isLater(end, seen.end)) this else copy(seenSales = seenSales + (ticker to SeenSales(end, today)))
+        if (seen != null && !isLater(end, seen.end)) return this
+        return copy(
+            seenSales = seenSales + (ticker to SeenSales(end, today)),
+            guesses = guesses.filter { seen == null || it.ticker != ticker || isLater(it.quarterEnd, seen.end) },
+        )
     }
 
     /**
@@ -135,6 +148,15 @@ data class TodayMemory(
 enum class GuessResult { Right, Wrong, Same, NotComparable }
 
 object TodayGuesses {
+    private const val QUARTER_DAYS = 365.25 / 4
+
+    /** The growth of the quarter that ends around [end], out of the last eight ([TodaySalesView.growth]); null when it is not there. */
+    fun growthAt(sales: TodaySalesView, end: LocalDate): Double? {
+        val newest = sales.last?.end ?: return null
+        val back = (ChronoUnit.DAYS.between(end, newest) / QUARTER_DAYS).roundToInt()
+        return sales.growth.getOrNull(sales.growth.lastIndex - back)
+    }
+
     /** Closer to the number it was compared with than this, in tenths of a point, is "about the same". */
     private const val SAME_TENTHS = 10L
 
