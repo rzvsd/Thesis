@@ -78,35 +78,33 @@ export interface Filing {
 const cik10 = (cik: number) => String(cik).padStart(10, "0");
 
 const json = async (url: string) => JSON.parse(await read(url));
-// The company's file, with the one under its number before where it has two.
-async function joined<T>(
-  cik: number,
-  urlOf: (cik10: string) => string,
-  join: (newer: T, older: T, cik10: string) => T,
-): Promise<T> {
-  const before = numberBefore(cik10(cik));
-  const newer = await json(urlOf(cik10(cik)));
-  return before ? join(newer, await json(urlOf(before)), cik10(cik)) : newer;
-}
+const factsFile = (cik10: string): Promise<CompanyFactsJson> =>
+  json(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik10}.json`);
+const listOfFilings = (
+  cik10: string,
+): Promise<{ filings: { recent: Record<string, string[]> } }> =>
+  json(`https://data.sec.gov/submissions/CIK${cik10}.json`);
 
-export const facts = (cik: number) =>
-  joined(
-    cik,
-    (one) => `https://data.sec.gov/api/xbrl/companyfacts/CIK${one}.json`,
-    (newer: CompanyFactsJson, older) => joinFacts(newer, older)!,
-  );
+export async function facts(cik: number): Promise<CompanyFactsJson> {
+  const before = numberBefore(cik10(cik));
+  if (!before) return await factsFile(cik10(cik));
+  // A new number can have no file of its own yet.
+  const newer = await factsFile(cik10(cik)).catch((err) => {
+    if (err instanceof SecError && err.status === 404) return null;
+    throw err;
+  });
+  return joinFacts(newer, await factsFile(before))!;
+}
 
 // The newest yearly report, and the newest quarterly one when it is newer.
 export async function newestReports(
   cik: number,
 ): Promise<{ year?: Filing; quarter?: Filing }> {
-  const { filings: { recent: r } } = await joined<
-    { filings: { recent: Record<string, string[]> } }
-  >(
-    cik,
-    (one) => `https://data.sec.gov/submissions/CIK${one}.json`,
-    joinSubmissions,
-  );
+  const before = numberBefore(cik10(cik));
+  const newer = await listOfFilings(cik10(cik));
+  const { filings: { recent: r } } = before
+    ? joinSubmissions(newer, await listOfFilings(before), cik10(cik))
+    : newer;
   const all: Filing[] = r.form.map((form: string, i: number) => ({
     form,
     accession: r.accessionNumber[i],
