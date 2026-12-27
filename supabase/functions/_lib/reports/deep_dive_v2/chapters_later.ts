@@ -134,7 +134,7 @@ export function links(c: Ctx): Chapter {
     story: [{
       lead: "Dependence runs both ways, and the filings show it.",
       body:
-        `A company must name any customer above 10% of its sales. Suppliers name their large customers in the same way, so a supplier that lives on ${S}'s orders says so in its own annual report. ${
+        `An annual report says when one customer brings in 10% or more of sales, often without its name. Suppliers do the same, so a supplier that lives on ${S}'s orders shows it in its own annual report. ${
           rel.length
             ? `An earlier version of this report linked ${
               rel.length === 1 ? "one name" : `${rel.length} names`
@@ -150,7 +150,7 @@ export function links(c: Ctx): Chapter {
     }],
     cards,
     upshot:
-      "The first figure to arrive will be any customer above 10% of sales. If one exists, the annual report must name it, and that single name becomes the line to watch.",
+      "The share of the largest customer is the line to watch: from 10% of sales on, the annual report has to give it.",
   };
 }
 

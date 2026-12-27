@@ -1,6 +1,8 @@
 // What the screen that sells a Deep Dive says about the company before it is paid: how many of the report's four tests
-// fail, and three plain numbers. It counts with the report's own code (the same facts, the same tests), so the screen
-// never promises something the report then does not show. Which test failed is left out: that is in the report.
+// fail, three plain numbers, and which questions the report answers. It counts with the report's own code (the same facts,
+// the same tests), so the screen never promises something the report then does not show. It never names the light that is
+// on: that is in the report (DECISIONS D9, D24).
+import { caseAgainst, type QuestionKey, questionsOf } from "../before_buy/argument.ts";
 import { derive } from "../reports/deep_dive_v2/derive.ts";
 import { checkCounts } from "../reports/deep_dive_v2/story.ts";
 import { cik10, type SecClient } from "../sec/client.ts";
@@ -16,6 +18,8 @@ export interface OfferPreview {
   fiscal_year: number;
   // Of the four tests: how many fail, and how many the filings hold no numbers for.
   tests: { on: number; unknown: number };
+  // What the report answers from these numbers.
+  questions: QuestionKey[];
   currency: string;
   // That full year. A number the company did not report is null.
   sales: number | null;
@@ -88,6 +92,7 @@ export function previewOf(
     period: period ?? null,
     fiscal_year: d.years[newest],
     tests: { on: counts.bad, unknown: counts.none },
+    questions: questionsOf(d, caseAgainst(d, null)),
     currency,
     sales,
     profit_per_100: sales !== null && sales > 0 && profit !== null ? Math.round(profit / sales * 100) : null,

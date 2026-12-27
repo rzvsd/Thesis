@@ -33,7 +33,10 @@ export function reasonToRefuse(job: JobRecord, report: AnalysisReport, priced: b
 // A stored report can be from before the check, or from when the company was free: that one is not sold.
 export async function maySell(artifacts: ArtifactStore, stored: ReportRecord): Promise<boolean> {
   const report = await artifacts.readReport(stored.artifactKey);
-  return !!report && verdict(packOf(report), { strictness: STRICTNESS, priced: true }).ok;
+  if (!report) return false;
+  const pack = packOf(report);
+  // One from before "Let us disagree" lacks the chapter that the buying screen promises (DECISIONS D24).
+  return !!pack?.customers && verdict(pack, { strictness: STRICTNESS, priced: true }).ok;
 }
 
 const TRY_AGAIN_MS = 24 * 3_600_000;

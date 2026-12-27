@@ -391,6 +391,7 @@ export function checkedPack(latest_filing: { form: string; period_label: string 
       ? {}
       : { quarters: [{ ...own, label: `${year}-${part}`, fiscal_quarter: Number(part[1]) }] }),
     latest_filing,
+    customers: { status: "unknown" },
     check: {
       version: 1,
       checked_at: "2026-11-25T12:00:00Z",

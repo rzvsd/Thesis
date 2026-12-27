@@ -639,6 +639,28 @@ opens the same report the way the company printed it and finds the line by its w
   most 8 seconds. When the SEC does not answer, nobody waits in line.
 - **A symbol that moves to another company** starts empty: no figures, Deep Dives or payments of the old company.
 
+## D24 The sceptic before you buy (owner, 2026-12-27)
+
+Razvan: "facem doar cu scepticul de dinainte de cumpărare", "să arătăm doar munca reală, fără numere inventate". No AI in it.
+
+- **Free, on the company page** (`GET /v1/companies/:ticker/before-you-buy`): how many of the
+  four warning lights are on; one fact when we have it (the share of the largest customer); and the questions the Deep Dive answers.
+- **Which light is on stays in the paid report** (Razvan, on a card: "No, only how many are on"), as D9 says. The reply does not
+  hold the name either, so nobody can read it from there.
+- **A question is shown only when the stored numbers answer it.** A bank has no unsold goods, so nobody asks about them there.
+  The largest customer is known for 35 of 100 large companies (`jobs/accuracy/BEFORE_YOU_BUY.md`). We never say that a company
+  has no large customer unless its report says so.
+- **The Deep Dive opens with "Let us disagree"**: the strongest argument against the company by fixed rules
+  (`_lib/before_buy/argument.ts`), the evidence that weakens it, and the line of the next report that would settle it. The same
+  rules pick the free questions and write the chapter, so the two cannot differ. No strong argument: the chapter says so.
+- **"What if the largest customer orders a fifth less?" is a sum, not a forecast**: a fifth of its share of last year's sales.
+- **"Research completed" counts what the program did**: reports opened, numbers checked, years read. Each count comes from the
+  stored check (D22). No waiting that is not real, no rounding up.
+- **Unsold goods and unpaid bills are figures of the fact pack** (`inventory`, `receivables`) and go through the number check
+  like the others. One that differs from the printed report is left out, and so is the argument that rests on it.
+- A Deep Dive from before this decision opens as it was, without the chapter.
+- Not in it: how much growth the price expects (a lawyer first), AI texts, promises of the management, forecasts of analysts.
+
 ## D25 Investment Autopsy: what happened since I bought (owner, 2026-12-27)
 
 Razvan: "building this : Investment Autopsy as well , with a very nice tempplate and AI help. rest we can skip for now."

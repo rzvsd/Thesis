@@ -83,6 +83,8 @@ const ANNUAL_FORM = /^(10-K|20-F|40-F)(\/A)?$/;
 const BALANCE_FORM = /^(10-K|10-Q|20-F|40-F)(\/A)?$/;
 const DAY_MS = 86_400_000;
 const MAX_YEARS = 11;
+/** Unsold goods and unpaid bills are only set against the year before, and the printed reports show no older ones. */
+const STOCK_YEARS = 3;
 
 export type Taxonomy = "us-gaap" | "ifrs-full";
 
@@ -623,7 +625,7 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
   const restatements: Restatement[] = [];
   const splitRows: SplitRow[] = [];
   const salesFrom = new Map<AnnualFacts, string>();
-  const annual = periods.map((period) => {
+  const annual = periods.map((period, at) => {
     const row: AnnualFacts = {
       fiscal_year: period.fiscalYear,
       period_end: period.end,
@@ -635,6 +637,8 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     const filed: SplitRow["filed"] = {};
     let profit: Picked | undefined;
     for (const spec of specs) {
+      const isStock = spec.field === "inventory" || spec.field === "receivables";
+      if (isStock && at < periods.length - STOCK_YEARS) continue;
       const picked = pickValue(index, spec, period, currency) ??
         (spec.field === "short_term_investments"
           ? pickValue(withQuarters, spec, period, currency)

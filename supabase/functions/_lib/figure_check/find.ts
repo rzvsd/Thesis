@@ -272,6 +272,25 @@ export const RULES: Record<string, Rule> = {
     ],
     not: /non-?current|long-term|restricted/i,
   },
+  inventory: {
+    on: "balance",
+    unit: "money",
+    words: [
+      sure(/^(total )?(merchandise |net )?inventor(y|ies)(, net| ?\(.*\))?$/i),
+      maybe(/^(total )?(merchandise |net |finished )?(inventor(y|ies)|stocks?)\b/i),
+    ],
+    not: /common|preferred|treasury|capital|reserve|deposits|non-?current|long-term|prepaid/i,
+  },
+  receivables: {
+    on: "balance",
+    unit: "money",
+    words: [
+      sure(/^(net )?(trade )?accounts receivable(, net| ?\(.*\))?$/i),
+      maybe(/^(total |net )?(trade |customer |accounts )*receivables?\b/i),
+      maybe(/^accounts and (notes|other|trade).{0,12}receivable/i),
+    ],
+    not: /non-?current|long-term|financ|loans|lease|tax|related|affiliate|payable|vendor|other receivables/i,
+  },
   total_assets: {
     on: "balance",
     unit: "money",

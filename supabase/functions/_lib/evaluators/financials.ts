@@ -30,6 +30,8 @@ export const SNAPSHOT_DATA_KEYS = [
   "total_assets",
 ] as const;
 
+// Parts of the year's sales in percent, only there when the report gives them (DECISIONS D24): never "missing".
+const CUSTOMER_KEYS = new Set(["largest_customer_percent", "largest_customer_percent_before"]);
 const DATA_KEYS = new Set<string>(SNAPSHOT_DATA_KEYS);
 const BODY_KEYS = new Set(["ticker", "provider", "latest_period", "snapshots"]);
 const SNAPSHOT_KEYS = new Set([
@@ -121,7 +123,9 @@ function parseSnapshots(raw: unknown[], ticker: string, nowIso: string): Parsed 
     if (!isPlainRecord(entry.data)) return { ok: false, message: `${at}.data must be an object.` };
     const data: Record<string, number> = {};
     for (const [key, value] of Object.entries(entry.data)) {
-      if (!DATA_KEYS.has(key)) return { ok: false, message: `${at}.data.${key} is not a known field.` };
+      if (!DATA_KEYS.has(key) && !CUSTOMER_KEYS.has(key)) {
+        return { ok: false, message: `${at}.data.${key} is not a known field.` };
+      }
       if (typeof value !== "number" || !Number.isFinite(value)) {
         return { ok: false, message: `${at}.data.${key} must be a finite number.` };
       }

@@ -44,6 +44,7 @@ Deno.test("offer preview: counts the report's failing tests and gives three plai
     period: null,
     fiscal_year: 2026,
     tests: { on: 1, unknown: 1 },
+    questions: ["strongest_argument", "which_light"],
     currency: "USD",
     sales: 200,
     profit_per_100: 25,

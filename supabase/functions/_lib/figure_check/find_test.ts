@@ -353,6 +353,26 @@ Deno.test("find: equity without the part of others, cash without what is locked,
   assertEquals([found(exxon, "equity"), isSure(exxon, "equity")], [[259_386], true]);
 });
 
+Deno.test("find: unsold goods and unpaid bills, not what is due later or to somebody else", () => {
+  const nvidia = balance(
+    "2025-12-31",
+    "Accounts receivable, net | 38,466\nInventories | 21,403\nPrepaid expenses | 3,000\nOther assets | 9,000",
+  );
+  assertEquals([found(nvidia, "inventory"), isSure(nvidia, "inventory")], [[21_403], true]);
+  assertEquals([found(nvidia, "receivables"), isSure(nvidia, "receivables")], [[38_466], true]);
+  const apple = balance(
+    "2025-12-31",
+    `Accounts receivable, net | 39,777
+     Vendor non-trade receivables | 33,180
+     Inventories | 5,718
+     Non-current inventories | 77
+     Common stock | 93,568`,
+  );
+  assertEquals([found(apple, "receivables"), found(apple, "inventory")], [[39_777], [5_718]]);
+  const lender = balance("2025-12-31", "Finance receivables, net | 90,000\nPreferred stock | 10");
+  assertEquals([found(lender, "receivables"), found(lender, "inventory")], [[], []]);
+});
+
 Deno.test("find: the right column, by its length, its day and its currency", () => {
   const quarter = income("2025-09-30/3 2024-09-30/3 2025-09-30/9 2024-09-30/9", "Net sales | 1 | 2 | 3 | 4");
   const at = (end: string, months: number, currency = "USD") =>

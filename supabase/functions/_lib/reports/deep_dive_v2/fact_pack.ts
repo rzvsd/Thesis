@@ -45,6 +45,9 @@ export interface AnnualFacts {
   shares_diluted?: number;
   equity?: number;
   total_assets?: number;
+  /** Unsold goods and unpaid bills at the year's end (DECISIONS D24). Only the newest three years. */
+  inventory?: number;
+  receivables?: number;
   /** As in QuarterFacts: only years with the same count show how much the sales grew. */
   recounted_since?: number;
   /** Field name to the XBRL concept that supplied it, e.g. { revenue: "us-gaap:Revenues" }. */
@@ -143,6 +146,18 @@ export interface AsOf {
   older: boolean;
 }
 
+export interface PackCustomers {
+  /** "found": at least one share. "none": the report says no customer reaches a tenth of sales. "unknown": it does not
+   *  say, or we could not read it. */
+  status: "found" | "none" | "unknown";
+  /** The last day of the year the shares are about. */
+  period_end?: string;
+  /** Percent of that year's sales, largest first. */
+  shares?: number[];
+  /** The largest share a year earlier, when the report gives it. */
+  before?: number;
+}
+
 export interface FactPack {
   version: 1;
   source: "sec_companyfacts";
@@ -179,6 +194,9 @@ export interface FactPack {
    *  "history_before_currency_change": older years reported only in another currency are left out. */
   missing: string[];
   sources: Array<{ name: string; url: string }>;
+  /** The largest customers, read from the yearly report (_lib/before_buy/customers.ts, DECISIONS D24). Absent in packs
+   *  made before; such a Deep Dive has no chapter "Let us disagree". */
+  customers?: PackCustomers;
   /** What the number check found (_lib/figure_check, DECISIONS D22). Figures that differ are already taken out. */
   check?: PackCheck;
 }

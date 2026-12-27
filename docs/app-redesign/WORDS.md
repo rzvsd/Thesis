@@ -37,6 +37,10 @@ for the other.
 | Freshness | How recent |
 | Value discipline | Value checks |
 | Conviction journal | Timeline |
+| Inventories | Unsold goods |
+| Accounts receivable | Unpaid bills (what customers still owe) |
+| Bear case, bearish argument | The strongest argument against the company |
+| Customer concentration | How much depends on the largest customers |
 
 ## A number that is not there
 

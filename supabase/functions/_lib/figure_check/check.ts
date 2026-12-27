@@ -38,7 +38,15 @@ const DAY = 86_400_000;
 // The same months this far apart in two reports are two ways of counting, as in fact_pack/companyfacts.ts.
 const RECOUNT = 0.05;
 const PER_SHARE = new Set(["eps_diluted", "shares_diluted", "shares_outstanding"]);
-const BALANCE = new Set(["cash", "short_term_investments", "debt_total", "equity", "total_assets"]);
+const BALANCE = new Set([
+  "cash",
+  "short_term_investments",
+  "debt_total",
+  "equity",
+  "total_assets",
+  "inventory",
+  "receivables",
+]);
 
 interface Asked {
   period: string;
@@ -58,6 +66,8 @@ export async function checkPack(pack: CheckablePack, options: CheckOptions): Pro
   let why = options.blocked;
   const load = async (wanted: Wanted[]) => {
     for (const one of wanted) {
+      // Two figures of one report can ask for it.
+      if (reports.some((seen) => seen.accession === one.accession)) continue;
       if (options.isOver?.()) {
         why ??= "out_of_time";
         return;
@@ -80,8 +90,9 @@ export async function checkPack(pack: CheckablePack, options: CheckOptions): Pro
   const asked = askedFigures(pack);
   const restated = options.restated ?? [];
   let answers = asked.map((one) => answerFor(pack, one, reports));
-  const more = extraReports(asked, answers, restated).filter((one) =>
-    !reports.some((seen) => seen.accession === one.accession)
+  const more = extraReports(asked, answers, restated).filter((one, k, all) =>
+    !reports.some((seen) => seen.accession === one.accession) &&
+    all.findIndex((other) => other.accession === one.accession) === k
   );
   if (reports.length > 0 && more.length > 0) {
     await load(more.slice(0, MAX_EXTRA));

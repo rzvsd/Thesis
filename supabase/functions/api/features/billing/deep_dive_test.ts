@@ -24,6 +24,7 @@ const preview: OfferPreview = {
   period: null,
   fiscal_year: 2026,
   tests: { on: 1, unknown: 0 },
+  questions: ["strongest_argument", "which_light"],
   currency: "USD",
   sales: 331.8e9,
   profit_per_100: 40,

@@ -15,6 +15,7 @@ import { currencyCode, esc, fmt, withCurrency } from "./format.ts";
 import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { action, countries, links } from "./chapters_later.ts";
+import { disagree } from "./chapter_disagree.ts";
 import { sharePrice } from "./chapters_price.ts";
 import {
   quarter,
@@ -123,7 +124,8 @@ export function buildContext(report: unknown): Ctx {
   };
 }
 
-/** The 13 chapters in SPEC order, after "The quarter" when the Deep Dive is about one. */
+/** The 13 chapters in SPEC order, after "Let us disagree" (not in Deep Dives made before it) and after "The quarter" when
+ *  the Deep Dive is about one. */
 export function buildChapters(c: Ctx): Chapter[] {
   const q = quarterView(c.f);
   const years = summary(c);
@@ -134,7 +136,9 @@ export function buildChapters(c: Ctx): Chapter[] {
       esc(`The newest one is ${c.L}, to ${dateText(c.d.latest.period_end)}.`)
     }</p>`;
   }
+  const against = disagree(c);
   return [
+    ...(against ? [against] : []),
     ...(q ? [quarter(c, q)] : []),
     years,
     business(c),

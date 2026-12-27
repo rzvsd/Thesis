@@ -80,6 +80,8 @@ export interface CheckablePack {
     period_label: string;
   } | null;
   check?: PackCheck;
+  // Only there in packs from D24 on.
+  customers?: unknown;
 }
 
 export const YEAR_FIELDS = [
@@ -102,6 +104,8 @@ export const YEAR_FIELDS = [
   "debt_total",
   "equity",
   "total_assets",
+  "inventory",
+  "receivables",
   "shares_outstanding",
 ] as const;
 

@@ -1,5 +1,6 @@
 // Feature "companies": what the free app shows for any US company without a Deep Dive (DECISIONS D8).
 // Key numbers and filings come straight from the SEC (_lib/sec), the note and the checks (checks.ts) are the user's own.
+import { pgCustomersOf } from "../../../_lib/before_buy/customers_store.ts";
 import { pgBudget } from "../../../_lib/autopsy/ai.ts";
 import { pgPurchaseStore } from "../../../_lib/autopsy/store.ts";
 import { pgCheckStore } from "../../../_lib/checks/store_pg.ts";
@@ -41,12 +42,13 @@ import { getNotificationPreferences } from "../../../_lib/store/profile.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { generalLimit, readJsonBody, validationFailed } from "../user/http.ts";
+import { type BeforeBuyDeps, beforeBuyRoutes } from "./before_buy.ts";
 import { autopsyAi, type AutopsyDeps, autopsyRoutes } from "./autopsy.ts";
 import { type ChecksDeps, checksRoutes } from "./checks.ts";
 import { type InsidersDeps, insidersRoutes } from "./insiders.ts";
 import { type PricesDeps, pricesRoutes } from "./prices.ts";
 
-export interface CompaniesDeps extends ChecksDeps, InsidersDeps, PricesDeps {
+export interface CompaniesDeps extends BeforeBuyDeps, ChecksDeps, InsidersDeps, PricesDeps {
   company: (ticker: string) => Promise<CompanyResult>;
   // A company that has left the list, from the kept copy.
   unlisted?: (ticker: string) => ReturnType<typeof readUnlisted>;
@@ -92,6 +94,8 @@ function pgDeps(): CompaniesDeps {
       const found = await readCompany(sec, ticker, refreshMs(), { withChecks: true });
       return found.kind === "found" ? found : await readUnlisted(sec, ticker) ?? found;
     },
+    companyBeforeBuy: (ticker) => readCompany(sec, ticker, refreshMs(), { withBeforeBuy: true }),
+    customersOf: pgCustomersOf,
     checks: pgCheckStore,
     alertsOn: async (userId) => {
       const saved = await getNotificationPreferences(userId);
@@ -241,6 +245,7 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     { method: "GET", path: "/v1/companies/:ticker/periods", auth: "user", handler: periods },
     { method: "GET", path: "/v1/companies/:ticker/note", auth: "user", handler: getNote },
     { method: "PUT", path: "/v1/companies/:ticker/note", auth: "user", handler: putNote },
+    ...beforeBuyRoutes(deps),
     ...checksRoutes(deps),
     ...insidersRoutes(deps),
     ...pricesRoutes(deps),

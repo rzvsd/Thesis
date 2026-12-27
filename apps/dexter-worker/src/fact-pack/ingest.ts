@@ -45,6 +45,16 @@ export const CANONICAL_KEYS = [
   "total_assets"
 ] as const;
 
+/** Only on the year they are about, and only when the report gives them (DECISIONS D24). */
+function customerData({ customers }: FactPack, periodEnd: string): Record<string, number> {
+  const largest = customers?.status === "found" && customers.period_end === periodEnd ? customers.shares?.[0] : undefined;
+  if (largest === undefined) return {};
+  return {
+    largest_customer_percent: largest,
+    ...(customers?.before === undefined ? {} : { largest_customer_percent_before: customers.before })
+  };
+}
+
 function percent(part: number | undefined, whole: number | undefined): number | undefined {
   if (part === undefined || whole === undefined || whole === 0) return undefined;
   return Math.round((part / whole) * 10_000) / 100;
@@ -105,7 +115,12 @@ export function ingestBodyFromPack(pack: FactPack): IngestBody {
     provider: "sec_companyfacts",
     // The newest report by its own name, also when its fourth quarter was asked for ("2025-Q4").
     latest_period: latest ? periodLabel(latest.fiscal_year, latest.fiscal_period) : null,
-    snapshots: onePerFiscalYear(annual).slice(-MAX_SNAPSHOTS).map(snapshotFromAnnual)
+    snapshots: onePerFiscalYear(annual)
+      .slice(-MAX_SNAPSHOTS)
+      .map((row) => {
+        const snapshot = snapshotFromAnnual(row);
+        return { ...snapshot, data: { ...snapshot.data, ...customerData(pack, row.period_end) } };
+      })
   };
 }
 

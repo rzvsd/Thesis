@@ -28,7 +28,7 @@ Tasks with no shared `owns` files can run in parallel.
 - check: the brief names the mock-up and where each number comes from; the owner's verdict is in `Decisions`.
 
 ## T-03 Write the new rules down
-- status: todo
+- status: done
 - depends: T-01 (which questions have answers for enough companies)
 - risk: normal
 - owns: docs/rebuild/DECISIONS.md, docs/rebuild/contract.md, docs/deep-dive/SPEC.md, docs/app-redesign/WORDS.md
@@ -37,7 +37,7 @@ Tasks with no shared `owns` files can run in parallel.
   full example, `SPEC.md` the first chapter; each says when a question is left out.
 
 ## T-04 Server: customers, unsold goods, unpaid bills and the sum
-- status: todo
+- status: done
 - depends: T-01 (the readers in `_lib/before_buy`), T-03 (names of the fields)
 - risk: wide (the rules of the numbers sit twice and every Deep Dive uses them)
 - owns: supabase/functions/_lib/before_buy/, supabase/functions/_lib/sec/fact_pack/, apps/dexter-worker/src/fact-pack/, supabase/functions/_lib/sec/company.ts
@@ -46,7 +46,7 @@ Tasks with no shared `owns` files can run in parallel.
   two copies and the whole Deno suite pass.
 
 ## T-05 Server: the free block, the locked questions and the real counts
-- status: todo
+- status: done
 - depends: T-03 (the contract), T-04 (the stored answers)
 - risk: wide (public API, a new table)
 - owns: supabase/functions/api/features/, supabase/functions/_lib/before_buy/, supabase/migrations/
@@ -63,7 +63,7 @@ Tasks with no shared `owns` files can run in parallel.
 - check: unit tests and saved pictures: all lights good, one on, some answers missing, no answers, no connection.
 
 ## T-07 The first chapter "Let us disagree", without AI
-- status: todo
+- status: done
 - depends: T-04 (the stored answers), T-03 (the chapter in SPEC.md)
 - risk: wide (every Deep Dive is drawn by this code)
 - owns: supabase/functions/_lib/reports/deep_dive_v2/, jobs/deep-dive/

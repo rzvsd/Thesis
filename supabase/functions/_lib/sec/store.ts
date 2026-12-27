@@ -1,4 +1,5 @@
 // app.company_sec: what the SEC says about a company, one shared row per ticker (a cache, never user data).
+import type { FreePart } from "../before_buy/free.ts";
 import type { CheckFigures } from "../checks/metrics.ts";
 import { db, iso } from "../store/common.ts";
 import { sameCompany } from "./client.ts";
@@ -28,6 +29,8 @@ export interface CompanySecRow {
   quarterHistory?: QuarterHistory | null;
   // The figures a person's checks are held against. null: none in the file. Missing: read before this was kept.
   checks?: CheckFigures | null;
+  // The free part of the sceptic before you buy. null: no yearly numbers. Missing: read before this was kept.
+  beforeBuy?: FreePart | null;
   // When it published its results, newest first (results_dates.ts). null: read before this was kept.
   resultsDates: string[] | null;
 }
@@ -59,10 +62,10 @@ const NOTHING_YET = new Date(0).toISOString();
 
 type Numbers = Pick<
   CompanySecRow,
-  "keyNumbers" | "quarters" | "stress" | "history" | "quarterHistory" | "checks"
+  "keyNumbers" | "quarters" | "stress" | "history" | "quarterHistory" | "checks" | "beforeBuy"
 >;
 
-// The quarters, the stress figures, the histories and the check figures lie inside the key_numbers column (jsonb), and only
+// The quarters, the stress figures, the histories, the check figures and the free part of the sceptic lie inside the key_numbers column (jsonb), and only
 // there: a row keeps them apart, so the answers that send the key numbers stay as they are.
 export function numbersToJson(row: Numbers): string | null {
   return row.keyNumbers
@@ -73,19 +76,23 @@ export function numbersToJson(row: Numbers): string | null {
       history: row.history,
       quarter_history: row.quarterHistory,
       checks: row.checks,
+      before_buy: row.beforeBuy,
     })
     : null;
 }
 
 export function numbersFromJson(raw: unknown): Numbers {
   if (!raw || typeof raw !== "object") return { keyNumbers: null };
-  const { quarters, stress, history, quarter_history, checks, ...keyNumbers } = raw as KeyNumbers & {
-    quarters?: unknown;
-    stress?: unknown;
-    history?: unknown;
-    quarter_history?: unknown;
-    checks?: unknown;
-  };
+  const { quarters, stress, history, quarter_history, checks, before_buy, ...keyNumbers } = raw as
+    & KeyNumbers
+    & {
+      quarters?: unknown;
+      stress?: unknown;
+      history?: unknown;
+      quarter_history?: unknown;
+      checks?: unknown;
+      before_buy?: unknown;
+    };
   return {
     keyNumbers,
     ...(Array.isArray(quarters) ? { quarters: quarters as SalesQuarter[] } : {}),
@@ -93,6 +100,7 @@ export function numbersFromJson(raw: unknown): Numbers {
     ...(history !== undefined ? { history: history as CompanyHistory | null } : {}),
     ...(quarter_history !== undefined ? { quarterHistory: quarter_history as QuarterHistory | null } : {}),
     ...(checks !== undefined ? { checks: checks as CheckFigures | null } : {}),
+    ...(before_buy !== undefined ? { beforeBuy: before_buy as FreePart | null } : {}),
   };
 }
 
