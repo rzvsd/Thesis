@@ -78,7 +78,7 @@ export async function look({ ticker, cik }: Listed): Promise<Found | null> {
   return {
     ticker,
     form: year.form,
-    customers: customersIn(html, text),
+    customers: customersIn(html, text, year.reportDate),
     risks: [risks?.length ?? null, old?.length ?? null],
     newRisks: risks && old ? newParagraphs(risks, old).length : 0,
     sales: growth(json, NAMES.sales, year.reportDate),
@@ -131,7 +131,9 @@ export function lineOf(one: Found): string {
 
 export function totals(all: Found[]): string[] {
   const count = (is: (one: Found) => boolean) => all.filter(is).length;
-  const both = (one: Found) => one.risks[0] !== null && one.risks[1] !== null;
+  // A part twice as long as the year before was most likely cut in the wrong place.
+  const both = ({ risks: [now, old] }: Found) =>
+    now !== null && old !== null && now < 1.6 * old && old < 1.6 * now;
   const known = (one: Found) => one.sales !== null && (one.goods !== null || one.bills !== null);
   const large = (one: Found) => (one.customers.shares[0]?.percent ?? 0) >= 10;
   return [
@@ -141,8 +143,8 @@ export function totals(all: Found[]): string[] {
     `The report says none is that large: ${count((one) => one.customers.none)}`,
     `Only smaller shares: ${count((one) => one.customers.shares.length > 0 && !large(one))}`,
     `Nothing found about customers: ${count((one) => one.customers.from === null)}`,
-    `Risk pages of both years: ${count(both)}`,
-    `  with at least one new paragraph: ${count((one) => one.newRisks > 0)}`,
+    `Risk pages of both years, of about the same length: ${count(both)}`,
+    `  with at least one new paragraph: ${count((one) => both(one) && one.newRisks > 0)}`,
     `Unsold goods or unpaid bills next to sales: ${count(known)}`,
     `  unsold goods: ${count((one) => one.goods !== null && one.sales !== null)}`,
     `  unpaid bills: ${count((one) => one.bills !== null && one.sales !== null)}`,

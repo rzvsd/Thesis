@@ -1,6 +1,8 @@
 // The companies are made up; the sentences are of the kinds found in real reports.
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { customersIn } from "./customers.ts";
+import { customersIn as read } from "./customers.ts";
+
+const customersIn = (html: string, text: string, end = "2026-12-31") => read(html, text, end);
 
 const context = (id: string, year: number, members: Record<string, string>, months = 12) =>
   `<xbrli:context id="${id}"><xbrli:entity><xbrli:segment>${
@@ -11,7 +13,7 @@ const context = (id: string, year: number, members: Record<string, string>, mont
     months === 12 ? "01" : "10"
   }-01</xbrli:startDate><xbrli:endDate>${year}-12-31</xbrli:endDate></xbrli:period></xbrli:context>`;
 const share = (id: string, printed: string) =>
-  `<ix:nonFraction unitRef="number" contextRef="${id}" scale="-2" name="us-gaap:ConcentrationRiskPercentage" id="f1">${printed}</ix:nonFraction>`;
+  `<ix:nonFraction unitRef="number" contextRef="${id}" scale="-2" name="us-gaap:ConcentrationRiskPercentage1" id="f1">${printed}</ix:nonFraction>`;
 const of = (customer: string, base = "us-gaap:SalesRevenueNetMember") => ({
   "srt:MajorCustomersAxis": customer,
   "us-gaap:ConcentrationRiskByBenchmarkAxis": base,
@@ -49,6 +51,21 @@ Deno.test("customers: unpaid bills, groups, parts of the company and single quar
   assertEquals(customersIn(html, "").from, null);
 });
 
+Deno.test("customers: a share marked with a segment counts when the words say it is of all sales", () => {
+  const html = context("a", 2026, {
+    ...of("acme:CustomerTwoMember"),
+    "us-gaap:StatementBusinessSegmentsAxis": "acme:ChipsMember",
+  }) + share("a", "22");
+  const said = "Sales to one direct customer represented 22% of total revenue, all from Chips.";
+  assertEquals(customersIn(html, said).shares, [{ percent: 22, who: "Customer Two" }]);
+  assertEquals(customersIn(html, "One customer represented 22% of the revenue of Chips.").from, null);
+});
+
+Deno.test("customers: shares of earlier years only are not this year's", () => {
+  const html = context("a", 2025, of("acme:CustomerAMember")) + share("a", "18");
+  assertEquals(customersIn(html, "").from, null);
+});
+
 Deno.test("customers: a sentence that gives the share of one customer", () => {
   const answer = (text: string) => {
     const { shares, from } = customersIn("", text);
@@ -60,6 +77,12 @@ Deno.test("customers: a sentence that gives the share of one customer", () => {
     ),
     [{ percent: 22, who: "one direct customer" }],
   );
+  assertEquals(
+    answer("One customer represented 16% of revenue and the other customer represented 26% of revenue."),
+    null,
+    "two shares in one sentence",
+  );
+  assertEquals(answer("In fiscal year 2024, one customer accounted for 17% of total revenues."), null, "old");
   assertEquals(
     answer(
       "Walmart Inc. and its affiliates accounted for approximately 15% of our net sales. It is our largest customer.",

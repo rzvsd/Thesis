@@ -54,7 +54,7 @@ Deno.test("before you buy: the count at the end", () => {
       "Companies read: 2",
       "A customer of 10% or more: 1",
       "none is that large: 1",
-      "Risk pages of both years: 1",
+      "of about the same length: 1",
       "next to sales: 1",
     ]
   ) assertStringIncludes(text, line);
