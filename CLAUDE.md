@@ -13,7 +13,6 @@ Before you change anything, read `docs/rebuild/AGENTS.md`. Its rules always appl
   can go live, so check it well. Workflow files still need the owner's review.
 - If something is unclear, pick the option that is easy to undo, say so, and continue. Stop and ask only before
   something that is hard to undo.
-- Models: Opus 5.6 at medium effort, for the orchestrator and the workers.
 
 ### How to write to the owner
 The owner works long hours on many projects. Write so that a tired person who knows nothing about the topic can
