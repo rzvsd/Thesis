@@ -51,7 +51,7 @@ object ResearchCopy {
     /** What the field's action will do for [ticker], said before the tap (principle 11). */
     fun fieldHelper(ticker: String, opens: Boolean, openedAgo: String?): String =
         if (opens) {
-            "You read $ticker ${openedAgo?.let(::keepTogether) ?: "before"}. This opens the same Deep Dive again."
+            "You read $ticker ${openedAgo?.let(::keepTogether) ?: "before"}. “$OPEN_REPORT” shows the same one again."
         } else {
             "Thesis reads the latest yearly report (10-K) and quarterly report (10-Q) of $ticker, then writes a Deep Dive."
         }

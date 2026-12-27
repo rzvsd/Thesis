@@ -29,6 +29,7 @@ import com.thesis.mobile.preview.fixtures.ResearchFixtures as F
 import com.thesis.mobile.model.SearchResultsView
 import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.copy.OfflineCopy
+import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.StressTuneCopy
 import com.thesis.mobile.ui.screens.CompareNamesScreen
@@ -95,6 +96,26 @@ class ResearchSemanticsTest {
             assertEquals("aapl-25", opened)
             assertEquals("AAPL", asked)
         }
+    }
+
+    @Test
+    fun aCompanyWithADeepDiveStillOffersItsOtherPeriods() {
+        var ticker by mutableStateOf("AAPL")
+        var asked = 0
+        set {
+            ResearchScreen(
+                ticker = ticker, history = F.history, onTickerChange = {}, onRunReport = { asked++ }, onOpenReport = {},
+                onOpenPulse = {}, padding = PaddingValues(), watchlist = F.watchlist, companyNames = F.companyNames,
+                filingPeriods = F.filingPeriods, clock = F.clock,
+            )
+        }
+        rule.assertAllTouchTargetsAtLeast()
+        rule.onNodeWithText(PeriodCopy.ANOTHER).performClick()
+        rule.runOnIdle { assertEquals(1, asked) }
+        // Without one, "Get a Deep Dive" asks for the period already.
+        ticker = "ZZZ"
+        rule.waitForIdle()
+        rule.onAllNodesWithText(PeriodCopy.ANOTHER).assertCountEquals(0)
     }
 
     @Test

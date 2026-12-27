@@ -33,6 +33,7 @@ import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.preview.fixtures.NamesFixtures
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.NamesCopy
+import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.platform.HapticKind
 import com.thesis.mobile.ui.platform.PreviewBack
@@ -265,6 +266,7 @@ class NamesSemanticsTest {
                         companyName = "Apple Inc.",
                         onOpenReport = { opened += it },
                         onCompareWith = { opened += "compare" }, onStressTest = { opened += "stress" }, onWorth = { opened += "worth" },
+                        onBuildReport = { opened += "pick" },
                     )
                 }
             }
@@ -272,7 +274,8 @@ class NamesSemanticsTest {
         rule.onNodeWithText("DO MORE WITH APPLE").assertIsHeading()
         listOf(CompanyCopy.DO_COMPARE, Words.STRESS_TEST, Words.WORTH).forEach { rule.onNodeWithText(it).performScrollTo().performClick() }
         rule.onNodeWithText(CompanyCopy.DO_OPEN_DEEP_DIVE_HOW).performScrollTo().performClick()
-        assertEquals(listOf("compare", "stress", "worth", "rep-aapl"), opened)
+        rule.onNodeWithText(PeriodCopy.ANOTHER).performScrollTo().performClick()
+        assertEquals(listOf("compare", "stress", "worth", "rep-aapl", "pick"), opened)
     }
 
     @Test

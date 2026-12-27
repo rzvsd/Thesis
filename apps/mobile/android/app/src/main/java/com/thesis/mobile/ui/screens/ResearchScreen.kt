@@ -61,6 +61,7 @@ import com.thesis.mobile.ui.components.SectionHeader
 import com.thesis.mobile.ui.components.ThesisCheckbox
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.ThesisTopBar
+import com.thesis.mobile.ui.components.TertiaryButton
 import com.thesis.mobile.ui.components.TickerField
 import com.thesis.mobile.ui.components.TickerSuggestion
 import com.thesis.mobile.ui.components.LeadingRowDividerInset
@@ -68,6 +69,7 @@ import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.DcfCopy
 import com.thesis.mobile.ui.copy.OfflineCopy
+import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -135,7 +137,7 @@ fun ResearchScreen(
     /** Every Deep Dive the person has. They paid for them, so none ever leaves this page. */
     history: List<ReportHistoryItem>,
     onTickerChange: (String) -> Unit,
-    /** Starts a Deep Dive for [ticker]. */
+    /** Asks which year or quarter of [ticker] to get a Deep Dive on; also offered when there is one on another period. */
     onRunReport: () -> Unit,
     onOpenReport: (reportId: String) -> Unit,
     onOpenPulse: (date: String) -> Unit,
@@ -245,6 +247,10 @@ fun ResearchScreen(
                 onPickSuggestion = { onTickerChange(it.ticker) },
                 actionLabel = action,
                 modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
+                // The Deep Dive you have is on one period; the others are one tap away.
+                below = if (stored == null) null else {
+                    { TertiaryButton(PeriodCopy.ANOTHER, onRunReport, Modifier.fillMaxWidth()) }
+                },
             )
             Text(
                 when {

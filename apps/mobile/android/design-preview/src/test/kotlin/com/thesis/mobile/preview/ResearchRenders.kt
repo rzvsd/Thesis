@@ -46,6 +46,7 @@ class ResearchRenders {
     @Test fun root() { renderScreen("research-root") { Root() } }
     @Test fun rootEmpty() { renderScreen("research-root-empty", glow = false) { Root(empty = true) } }
     @Test fun rootStored() { renderScreen("research-root-stored", glow = false) { Root(ticker = "AAPL") } }
+    @Test fun rootStoredFont20() { renderScreen("research-root-stored-font20", fontScale = 2.0f, glow = false) { Root(ticker = "AAPL") } }
     @Test fun rootTyping() { renderScreen("research-root-typing", glow = false) { Root(ticker = "AA") } }
     @Test fun rootFont13() { renderScreen("research-root-font13", fontScale = 1.3f, glow = false) { Root() } }
     @Test fun rootFont20() { renderScreen("research-root-font20", fontScale = 2.0f, glow = false) { Root() } }

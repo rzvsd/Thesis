@@ -220,6 +220,8 @@ fun TickerField(
     suggestions: List<TickerSuggestion> = emptyList(),
     onPickSuggestion: (TickerSuggestion) -> Unit = {},
     actionLabel: String? = null,
+    /** Shown between the field and its suggestions, where the keyboard does not cover it. */
+    below: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
         ThesisTextField(
@@ -239,6 +241,7 @@ fun TickerField(
                 { TextAction(it, onSearch, Modifier.padding(end = ThesisSpace.m), enabled = value.isNotBlank()) }
             },
         )
+        below?.invoke()
         SuggestionList(suggestions, onPickSuggestion)
     }
 }
