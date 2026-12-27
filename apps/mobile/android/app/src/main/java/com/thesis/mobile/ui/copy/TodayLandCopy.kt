@@ -33,6 +33,9 @@ object TodayLandCopy {
 
     const val NOTHING_TODAY = "Nothing planned today"
     const val NOTHING_AHEAD = "There is nothing in the next weeks either."
+    const val NO_DATES_TODAY = "No dates for today"
+    /** The dates we have end within the weeks the land shows. */
+    fun nothingUntil(day: String) = "There is nothing until $day. ${TodayPageCopy.noDatesAfter("that")}"
     fun nextUp(title: String, days: Int) = "The next date is $title, ${inDays(days).replaceFirstChar { it.lowercase() }}."
 
     fun also(title: String) = "Also: $title"

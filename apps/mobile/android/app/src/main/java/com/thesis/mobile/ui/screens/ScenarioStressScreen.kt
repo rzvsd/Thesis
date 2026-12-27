@@ -491,6 +491,12 @@ private fun StressResults(
     val top = rows.firstOrNull { it.score != null && it.tone != Tone.Neutral }?.ticker
 
     SectionHeader(kicker = ResearchCopy.RESULTS_KICKER, headline = ResearchCopy.resultsHeadline(top, impacted, header.totalNames, scored))
+    // A company that is not among the rows was not tested either.
+    val allTested = scored >= header.totalNames
+    if (scored > 0 && !allTested) {
+        Spacer(Modifier.height(ThesisSpace.s))
+        Text(ResearchCopy.tested(scored, header.totalNames), style = ThesisType.body, color = p.ink2)
+    }
     // Runs stored before the plain-copy fix carry a summary that only repeats the counts ("followed name(s)").
     if (header.summary.isNotBlank() && !header.summary.contains("followed name(s)")) {
         Spacer(Modifier.height(ThesisSpace.s))
@@ -508,7 +514,7 @@ private fun StressResults(
         // value yet (requested from WP-K).
         KpiGrid(
             items = listOf(
-                KpiSpec(ResearchCopy.KPI_AFFECTED, ResearchCopy.ofTotal(impacted, header.totalNames.coerceAtLeast(impacted))),
+                KpiSpec(ResearchCopy.KPI_AFFECTED, ResearchCopy.ofTotal(impacted, scored.coerceAtLeast(impacted))),
                 KpiSpec(ResearchCopy.KPI_CRITICAL, Fmt.number(header.criticalNames.toLong())),
             ),
         )
@@ -529,7 +535,7 @@ private fun StressResults(
         }
 
         Spacer(Modifier.height(ThesisSpace.sectionGapData))
-        SectionHeader(kicker = ResearchCopy.BY_NAME, headline = ResearchCopy.byNameHeadline(rows.count { stressRowBadge(it) != null }))
+        SectionHeader(kicker = ResearchCopy.BY_NAME, headline = ResearchCopy.byNameHeadline(rows.count { stressRowBadge(it) != null }, allTested))
         Spacer(Modifier.height(ThesisSpace.m))
         // Only the names with something to add to the bars above (a break badge or sources) get a row; the rest are
         // one line of ticker links, so the list does not repeat the chart (until RankedBars takes a row tap, HANDOFF-E).

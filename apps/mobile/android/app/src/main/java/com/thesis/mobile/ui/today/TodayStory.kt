@@ -289,6 +289,7 @@ private fun TodayPage.donePage(reminders: Set<String>): StoryPage {
     val missing = listOfNotNull(
         TodayStoryCopy.stillReading(reading.singleOrNull()?.name).takeIf { reading.isNotEmpty() },
         TodayPageCopy.couldNotCheck(unchecked.singleOrNull()?.name).takeIf { unchecked.isNotEmpty() },
+        datesEnded,
     )
     return StoryPage(
         StoryKind.Done, TodayStoryCopy.DONE, if (missing.isEmpty()) TodayStoryCopy.UP_TO_DATE else TodayStoryCopy.ALL_FOR_NOW,

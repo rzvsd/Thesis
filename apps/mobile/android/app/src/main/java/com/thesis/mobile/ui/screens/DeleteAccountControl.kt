@@ -115,6 +115,12 @@ fun DeleteAccountControl(
                     style = ThesisType.body,
                     color = p.ink2,
                 )
+                Text(
+                    AccountCopy.DELETE_BOUGHT,
+                    modifier = Modifier.padding(end = ThesisSpace.s),
+                    style = ThesisType.body,
+                    color = p.ink2,
+                )
             }
             ThesisTextField(
                 value = confirmText,

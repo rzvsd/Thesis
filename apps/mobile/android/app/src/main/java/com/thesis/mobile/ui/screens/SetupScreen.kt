@@ -74,6 +74,8 @@ fun SetupScreen(state: SetupState, onContinue: () -> Unit) {
                     onClick = onContinue,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(ThesisSpace.l))
+                Text(AccountCopy.HAVE_CODE_WHERE, style = ThesisType.bodySmall, color = p.ink2)
             }
         }
     }
