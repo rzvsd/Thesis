@@ -204,7 +204,7 @@ class DeepDiveRenders {
     fun deskTools() = check(
         renderScreen("dd-desk-tools", heightDp = DESK_HEIGHT_DP, fitHeight = true) {
             Column(Modifier.padding(ThesisSpace.gutter), verticalArrangement = Arrangement.spacedBy(ThesisSpace.x3)) {
-                NotesSection("What I believe\n\nServices keep compounding.", "2025-11-03T13:58:00Z", false, {}, {}, filing = "AAPL 10-K FY2025")
+                NotesSection("r-1", "What I believe\n\nServices keep compounding.", "2025-11-03T13:58:00Z", false, {}, {}, filing = "AAPL 10-K FY2025")
                 ScenarioSection(DeepDiveFixtures.structured.valuation, false, DeepDiveFixtures.scenario, { _, _, _ -> })
                 ReportFeedbackSection { _, _ -> }
                 ExportSection({}, {}, {}, {})

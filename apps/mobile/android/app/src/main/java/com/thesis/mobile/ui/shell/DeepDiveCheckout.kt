@@ -1,6 +1,7 @@
 package com.thesis.mobile.ui.shell
 
 import com.thesis.mobile.network.ProductApiException
+import com.thesis.mobile.ui.RefreshFailure
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -45,12 +46,21 @@ data class DeepDiveOffer(
     val step: OfferStep = OfferStep.Loading,
     val price: String? = null,
     val notice: OfferNotice? = null,
-    val period: String? = null
+    val period: String? = null,
+    /** The server's own sentence when it said no to the last try. */
+    val refusal: String? = null
 ) {
     val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)
 
     /** Opened while the payment for [other] ran, so nobody has asked for its price yet. */
     fun waitedFor(other: DeepDiveKey): Boolean = dive != other && step == OfferStep.Loading
+
+    /** This offer after a try to buy ended with [error]. Only a call that did not come through is about the connection. */
+    fun failedWith(error: Throwable): DeepDiveOffer = when (error) {
+        is PlayStoreException -> copy(notice = error.notice, refusal = null)
+        is IOException -> copy(notice = OfferNotice.Offline, refusal = null)
+        else -> copy(notice = null, refusal = RefreshFailure.messageFor(error))
+    }
 
     companion object {
         fun of(dive: DeepDiveKey, step: OfferStep = OfferStep.Loading, notice: OfferNotice? = null) =

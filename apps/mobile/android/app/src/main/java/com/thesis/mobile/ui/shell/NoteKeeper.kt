@@ -22,6 +22,7 @@ data class ServerNote(val text: String, val updatedAt: String?)
  * Words the person wrote that the server does not have yet, by [key] (a report's id, or a `companyNoteKey`).
  * [base] is the `updated_at` of the note they were written over; [baseKnown] is false when that note was never read, so
  * nothing is known about what they would replace. [sent] is the text of the last try, whose answer may have been lost.
+ * [baseText] is how that note read; null when it was never read, or the words wait since an older version of the app.
  */
 data class UnsentNote(
     val key: String,
@@ -30,17 +31,21 @@ data class UnsentNote(
     val base: String?,
     val baseKnown: Boolean,
     val sent: String? = null,
+    val baseText: String? = null,
 ) {
     fun toJson(): String = JSONObject()
         .put("key", key).put("text", text).put("base_known", baseKnown)
-        .putOpt("ticker", ticker).putOpt("base", base).putOpt("sent", sent)
+        .putOpt("ticker", ticker).putOpt("base", base).putOpt("sent", sent).putOpt("base_text", baseText)
         .toString()
 
     companion object {
         fun fromJson(raw: String): UnsentNote? = runCatching {
             val o = JSONObject(raw)
             fun text(name: String) = if (o.isNull(name)) null else o.getString(name)
-            UnsentNote(o.getString("key"), text("ticker"), o.getString("text"), text("base"), o.getBoolean("base_known"), text("sent"))
+            UnsentNote(
+                o.getString("key"), text("ticker"), o.getString("text"), text("base"), o.getBoolean("base_known"),
+                text("sent"), text("base_text")
+            )
         }.getOrNull()
     }
 }
@@ -60,7 +65,7 @@ class NoteTooLong : Exception()
  * Keeps every word of a note until the server has it. A text is written to the phone first ([keep]) and leaves it only
  * when the server has answered for exactly that text, so a lost connection, a closed app or a slow answer never loses
  * it, and [unsent] always says what is not saved. A note that was changed on another phone meanwhile is not replaced:
- * both texts are put together ([joinNotes]).
+ * both texts are put together ([combineNotes]).
  *
  * Everything runs on [scope]'s one thread (the ViewModel's); a save goes on when the page that asked for it is gone.
  */
@@ -77,7 +82,13 @@ class NoteKeeper(
     /** The note reads [text] now, because another phone changed it. [joined]: the person's own words are in it too. */
     private val onReplaced: (key: String, text: String, joined: Boolean) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** [readAgain] found the note changed. */
+    private val onRead: suspend (key: String, note: ServerNote) -> Unit = { _, _ -> },
 ) {
+    /** A note that read [own] here until another phone's words made it [text]. */
+    private class Merged(val own: String, val text: String, val until: Long)
+
+
     /** What one ID holds. Another ID gets a new one, so an answer still on its way for the old one lands nowhere. */
     private class Held(notes: List<UnsentNote>) {
         val unsent = LinkedHashMap<String, UnsentNote>().apply { notes.forEach { put(it.key, it) } }
@@ -87,14 +98,21 @@ class NoteKeeper(
         val heardAt = mutableMapOf<String, Long>()
         val locks = mutableMapOf<String, Mutex>()
         val retry = mutableSetOf<String>()
-        /** Another phone's words that were just joined below a note, and when. */
-        val joined = mutableMapOf<String, Pair<String, Long>>()
+        /** Notes that just got another phone's words. */
+        val merged = mutableMapOf<String, Merged>()
+        /** Notes the server will never take as they are, and why. */
+        val refused = mutableMapOf<String, Throwable>()
+        /** Notes being read by [readAgain]. */
+        val reading = mutableSetOf<String>()
     }
 
     private var held = Held(shelf.load())
     private var retryJob: Job? = null
 
     val unsent: Map<String, UnsentNote> get() = held.unsent
+
+    /** The waiting notes whose last try can't end well later either ([isFinal]). */
+    val refused: Map<String, Throwable> get() = held.refused
 
     /** How many notes the server took. A read during which this moved may hold the words from before: it is not used. */
     var saves: Int = 0
@@ -103,30 +121,77 @@ class NoteKeeper(
     /** The server's note was read ([fresh]), or its copy on this phone was. Words that still wait keep the base they had. */
     fun saw(key: String, note: ServerNote?, fresh: Boolean) {
         if (key in held.unsent) return
-        if (!fresh && key in held.seen) return
-        held.seen[key] = note ?: ServerNote("", null)
-        if (fresh) held.heardAt[key] = now()
+        val before = held.seen[key]
+        if (!fresh && before != null) return
+        val there = note ?: ServerNote("", null)
+        held.seen[key] = there
+        if (!fresh) return
+        held.heardAt[key] = now()
+        if (before != null && before.text.trim() != there.text.trim()) {
+            held.merged[key] = Merged(before.text, there.text, now() + SEEN_MS)
+        }
+    }
+
+    /**
+     * The server's note now, by [ask]. When a save of it ended while the answer was on its way, that answer may hold the
+     * words from before: then it is the saved one.
+     */
+    suspend fun fresh(key: String, ask: suspend () -> ServerNote?): ServerNote? {
+        val mine = held
+        val savesBefore = saves
+        val seenBefore = mine.seen[key]
+        val there = ask()
+        if (held !== mine) return there
+        if (saves != savesBefore && mine.seen[key] !== seenBefore) return mine.seen[key]
+        saw(key, there, fresh = true)
+        return there
+    }
+
+    /**
+     * Reads the notes on screen again, as another phone may have changed them since: one read per note. One that waits
+     * here is left out, as [send] looks at the server's note itself. No connection: they stay as they are.
+     */
+    fun readAgain(keys: Set<String>) {
+        val mine = held
+        keys.filter { it !in mine.unsent && mine.reading.add(it) }.forEach { key ->
+            scope.launch {
+                try {
+                    val before = mine.seen[key]
+                    fresh(key) { read(key) }
+                    val there = mine.seen[key]
+                    if (held === mine && key !in mine.unsent && there != null && there != before) onRead(key, there)
+                } catch (gone: CancellationException) {
+                    throw gone
+                } catch (_: Exception) {
+                    // The next return to the app reads it again.
+                } finally {
+                    mine.reading -= key
+                }
+            }
+        }
     }
 
     /**
      * Puts [typed] on this phone at once; nothing when it is what the server already has. An editor may still hand over its
-     * text from before another phone's words were joined to it (the keyboard writes its own copy back): for a moment after
-     * that they are put back, or the save would delete them.
+     * text from before another phone's words came into it (the keyboard writes its own copy back): for a moment after
+     * that they are put back, or the save would delete them. Returns the text as it is kept.
      */
-    fun keep(key: String, typed: String, ticker: String?) {
-        val other = held.joined[key]?.takeIf { now() - it.second in 0..JOINED_MS }?.first
-        val text = if (other == null || other in typed) typed else joinNotes(typed, other)
+    fun keep(key: String, typed: String, ticker: String?): String {
+        val merged = held.merged[key]?.takeIf { it.until - now() in 0..MERGED_MS }
+        val text = if (merged == null) typed else combineNotes(merged.own, typed, merged.text)
         val before = held.unsent[key]
         val seen = held.seen[key]
         val isServers = seen != null && text.trim() == seen.text.trim()
         when {
-            before?.text == text -> return
+            before?.text == text -> return text
             // Typed and taken back before any of it was sent.
-            isServers && (before == null || before.sent == null) -> if (before == null) return else drop(held, key)
+            isServers && (before == null || before.sent == null) -> if (before == null) return text else drop(held, key)
             before != null -> put(held, before.copy(text = text, ticker = before.ticker ?: ticker))
-            else -> put(held, UnsentNote(key, ticker, text, seen?.updatedAt, baseKnown = seen != null))
+            else -> put(held, UnsentNote(key, ticker, text, seen?.updatedAt, baseKnown = seen != null, baseText = seen?.text))
         }
+        held.refused -= key
         onChange()
+        return text
     }
 
     /** [keep], then sends it. Null once the server has it, else what went wrong; the text then waits on this phone. */
@@ -157,7 +222,7 @@ class NoteKeeper(
         val mine = held
         return scope.async {
             mine.locks.getOrPut(key) { Mutex() }.withLock {
-                val failure = try {
+                var failure = try {
                     sendNow(mine, key)
                     null
                 } catch (gone: CancellationException) {
@@ -165,6 +230,13 @@ class NoteKeeper(
                 } catch (error: Throwable) {
                     error
                 }
+                val waiting = mine.unsent[key]
+                if (held === mine && waiting != null && waiting.text.isBlank() && isGone(failure)) {
+                    // Emptied, and there is nothing left on the server to empty.
+                    finish(mine, waiting, ServerNote("", null))
+                    failure = null
+                }
+                if (failure != null && isFinal(failure)) mine.refused[key] = failure else mine.refused -= key
                 if (failure != null) mine.heardAt.remove(key)
                 if (failure != null && isPassing(failure)) mine.retry += key else mine.retry -= key
                 if (held === mine) tryLater(mine)
@@ -215,7 +287,7 @@ class NoteKeeper(
         onSaved(key, sent.ticker, saved)
         val newest = mine.unsent[key]
         if (held !== mine || newest == null) return
-        if (newest.text.trim() == sent.text.trim()) drop(mine, key) else put(mine, newest.copy(base = saved.updatedAt, baseKnown = true, sent = null))
+        if (newest.text.trim() == sent.text.trim()) drop(mine, key) else put(mine, newest.copy(base = saved.updatedAt, baseKnown = true, sent = null, baseText = saved.text))
         onChange()
     }
 
@@ -224,19 +296,23 @@ class NoteKeeper(
         val note = mine.unsent[key] ?: return
         val own = note.text.trim()
         val theirs = there?.text.orEmpty().trim()
-        val rebased = note.copy(base = there?.updatedAt, baseKnown = true)
-        val safe = theirs.isEmpty() || theirs == note.sent || (note.baseKnown && sameTime(note.base, there?.updatedAt))
+        val rebased = note.copy(base = there?.updatedAt, baseKnown = true, baseText = there?.text.orEmpty())
+        val safe = theirs.isEmpty() || theirs == note.sent || theirs == note.baseText?.trim() ||
+            (note.baseKnown && sameTime(note.base, there?.updatedAt))
         when {
             there != null && theirs == own -> finish(mine, note, there)
             safe || (own.isNotEmpty() && theirs in own) -> put(mine, rebased)
             there != null && own in theirs -> {
+                mine.merged[key] = Merged(note.text, there.text, now() + MERGED_MS)
                 finish(mine, note, there)
                 if (held === mine && key !in mine.unsent) onReplaced(key, there.text, false)
             }
             else -> {
-                val both = joinNotes(note.text, theirs)
+                // A try whose answer was lost may be what the other phone wrote on.
+                val from = note.sent?.takeIf { it.isNotBlank() && it in theirs } ?: note.baseText
+                val both = combineNotes(from, note.text, theirs)
                 put(mine, rebased.copy(text = both, sent = null))
-                mine.joined[key] = theirs to now()
+                mine.merged[key] = Merged(note.text, both, now() + MERGED_MS)
                 onChange()
                 onReplaced(key, both, true)
             }
@@ -270,31 +346,11 @@ class NoteKeeper(
         const val NOTE_CHANGED = "note_changed"
         const val MAX_REFUSED = 3
         const val HEARD_MS = 60_000L
-        const val JOINED_MS = 10_000L
+        const val MERGED_MS = 10_000L
+        /** A read that brings other words: an editor needs only a moment to show them. */
+        const val SEEN_MS = 1_000L
         val RETRY_MS = listOf(5_000L, 15_000L, 60_000L, 300_000L)
     }
-}
-
-/** What stands between the two texts of [joinNotes]. */
-private const val NOTE_JOIN = "\n\n${OfflineCopy.NOTE_FROM_OTHER_PHONE}\n"
-
-/** The person's [own] text with the one of their other phone below it. */
-fun joinNotes(own: String, other: String): String = own.trimEnd() + NOTE_JOIN + other.trim()
-
-/**
- * What an editor holding [draft] shows when its note, last seen as [stored], now reads [incoming]; null to leave it
- * alone. A draft nobody changed follows. One that is being typed in keeps every word, and gets the words it does not have
- * yet below them. [sent] are the texts this editor gave to be saved: one that comes back is no news.
- */
-fun noteDraftAfter(draft: String, stored: String, incoming: String, sent: Collection<String> = emptyList()): String? {
-    if (draft.trim() == incoming.trim()) return null // The server trims; the space just typed stays.
-    val own = (sent + stored).map { it.trim() }
-    if (incoming.trim() in own) return null
-    if (draft.trim() == stored.trim()) return incoming
-    // An own text with another phone's words joined below it: only those are new.
-    val base = own.filter { it.isNotEmpty() && incoming.startsWith(it + NOTE_JOIN) }.maxByOrNull { it.length }
-    val other = if (base == null) incoming.trim() else incoming.removePrefix(base + NOTE_JOIN)
-    return if (other.isEmpty() || other in draft) null else joinNotes(draft, other)
 }
 
 /** [notes] as the person wrote them: words that still wait on this phone stand in place of the saved text. */
@@ -308,5 +364,12 @@ fun withUnsent(notes: List<NoteTrailEntry>, unsent: Collection<UnsentNote>): Lis
 /** A failure that ends by itself: no connection, a busy server, a wifi page in between. Asking again later makes sense. */
 fun isPassing(error: Throwable): Boolean =
     error is IOException || (error is ProductApiException && (error.code == 408 || error.code == 429 || error.code >= 500 || error.isUnreadable))
+
+/** The note's Deep Dive or company is not there for this ID (any more). */
+private fun isGone(error: Throwable?): Boolean = error is ProductApiException && !error.isUnreadable && error.code in listOf(404, 410)
+
+/** The server will never take this text: its Deep Dive is gone, or it is too long. */
+fun isFinal(error: Throwable): Boolean =
+    error is NoteTooLong || isGone(error) || (error is ProductApiException && !error.isUnreadable && error.code in listOf(413, 422))
 
 private fun sameTime(a: String?, b: String?): Boolean = a == b || (a != null && parseInstantMs(a) != null && parseInstantMs(a) == parseInstantMs(b))

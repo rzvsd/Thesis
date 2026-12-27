@@ -115,7 +115,7 @@ fun DeepDiveOfferScreen(
                 verticalArrangement = Arrangement.spacedBy(ThesisSpace.l),
             ) {
                 Pitch(offer, preview)
-                offer.notice?.let { InlineBanner(DeepDiveOfferCopy.notice(it), tone = BannerTone.Attention) }
+                (offer.refusal ?: offer.notice?.let(DeepDiveOfferCopy::notice))?.let { InlineBanner(it, tone = BannerTone.Attention) }
                 if (preview != null) Numbers(preview, Modifier.padding(top = ThesisSpace.l).enterRise())
             }
             Column(

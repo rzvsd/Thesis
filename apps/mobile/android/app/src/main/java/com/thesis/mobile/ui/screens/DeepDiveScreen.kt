@@ -58,6 +58,7 @@ import com.thesis.mobile.ui.components.InlineBanner
 import com.thesis.mobile.ui.components.Kicker
 import com.thesis.mobile.ui.components.KpiSpec
 import com.thesis.mobile.ui.components.Loadable
+import com.thesis.mobile.ui.components.LocalUnsentNotes
 import com.thesis.mobile.ui.components.NoteBlock
 import com.thesis.mobile.ui.components.NumberField
 import com.thesis.mobile.ui.components.ReportTopBar
@@ -472,6 +473,7 @@ private fun deskBlocks(
         "notes" to @Composable {
             val t = tools()
             NotesSection(
+                reportId = report.reportId,
                 noteDraft = t.reportNoteDraft,
                 noteUpdatedAt = t.noteUpdatedAt,
                 isSaving = t.isSavingNote,
@@ -713,6 +715,7 @@ internal fun sampleWithIssuer(report: DeepDiveReportView): DeepDiveReportView =
  */
 @Composable
 internal fun NotesSection(
+    reportId: String,
     noteDraft: String,
     noteUpdatedAt: String?,
     isSaving: Boolean,
@@ -725,9 +728,13 @@ internal fun NotesSection(
     val saving by rememberUpdatedState(isSaving)
     val updatedAt by rememberUpdatedState(noteUpdatedAt)
     val save by rememberUpdatedState(onSave)
+    val unsent by rememberUpdatedState(LocalUnsentNotes.current)
     val autosave = rememberNoteAutosave(
+        noteKey = reportId,
         text = noteDraft,
-        save = {
+        save = save@{
+            // What is typed waits on this phone at once, so a text that does not wait came from the server.
+            if (unsent?.containsKey(reportId) == false) return@save true
             // A failed save also brings isSaving down, so success is the saved time moving (as the new view's host).
             val before = updatedAt
             save()

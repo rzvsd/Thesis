@@ -96,10 +96,10 @@ const val NOTE_AUTOSAVE_MS = 800L
 private const val NOTE_TYPING_MS = 3_000L
 
 /**
- * The texts of notes that wait on this phone because the server does not have them yet (`NoteKeeper`), or null where
+ * The notes that wait on this phone because the server does not have them yet (`NoteKeeper`), by their key, or null where
  * nobody keeps count (previews). An editor that opens with one of them says "Not saved", and "Saved" once it has left.
  */
-val LocalUnsentNotes = compositionLocalOf<Set<String>?> { null }
+val LocalUnsentNotes = compositionLocalOf<Map<String, String>?> { null }
 
 /**
  * Autosave for a note (#31): saves [text] [NOTE_AUTOSAVE_MS] after the last change, and hands any unsaved text to
@@ -147,13 +147,15 @@ class NoteAutosave internal constructor(lastSaved: String?) {
 
 @Composable
 fun rememberNoteAutosave(
+    /** Which note it is: a report's id, or a `companyNoteKey`. */
+    noteKey: String,
     text: String,
     save: suspend (String) -> Boolean,
     onLeave: (String) -> Unit = {},
 ): NoteAutosave {
     val unsent = LocalUnsentNotes.current
     val autosave = rememberSaveable(saver = NoteAutosave.Saver) { NoteAutosave(text) }
-    remember(autosave) { if (unsent != null && text in unsent) autosave.fail(text) }
+    remember(autosave) { if (unsent != null && unsent[noteKey] == text) autosave.fail(text) }
     val currentSave by rememberUpdatedState(save)
     val currentText by rememberUpdatedState(text)
     val currentUnsent by rememberUpdatedState(unsent)
@@ -162,7 +164,7 @@ fun rememberNoteAutosave(
         if (text == autosave.lastSaved || text == autosave.kept) {
             autosave.typingSince = null
             // The note was replaced from outside (another phone's words came in) and may wait here itself.
-            val waiting = currentUnsent?.contains(text) ?: (text == autosave.kept)
+            val waiting = currentUnsent?.let { it[noteKey] == text } ?: (text == autosave.kept)
             if (waiting) autosave.fail(text) else if (autosave.state == NoteSaveState.Failed) autosave.saved(text)
             return@LaunchedEffect
         }
@@ -187,7 +189,7 @@ fun rememberNoteAutosave(
         if (ok) autosave.saved(text) else autosave.fail(text)
     }
     // Sent later by the phone itself (a connection came back): the footer follows.
-    val waits = unsent == null || text in unsent
+    val waits = unsent == null || unsent[noteKey] == text
     LaunchedEffect(waits, autosave.kept) { if (!waits && text == autosave.kept) autosave.saved(text) }
     DisposableEffect(autosave) {
         onDispose { if (currentText != autosave.lastSaved && currentText != autosave.kept) leave(currentText) }

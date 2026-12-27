@@ -2,8 +2,12 @@ package com.thesis.mobile.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -22,11 +28,14 @@ import com.thesis.mobile.ui.components.BannerTone
 import com.thesis.mobile.ui.components.DialogAction
 import com.thesis.mobile.ui.components.InlineBanner
 import com.thesis.mobile.ui.components.RowGroup
+import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisCard
 import com.thesis.mobile.ui.components.ThesisDialog
 import com.thesis.mobile.ui.components.ThesisTextField
 import com.thesis.mobile.ui.copy.AccountCopy
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.icons.ThesisIcons
+import com.thesis.mobile.ui.shell.RefusedNote
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
@@ -34,7 +43,8 @@ import com.thesis.mobile.ui.theme.ThesisType
 /**
  * Settings > Your data on a new phone: what the code is for, this phone's recovery code behind a tap (it is the key to everything the person
  * saved), whether the phone's backup has it, and the way in for a code from another phone. [onUse] answers null when
- * the phone now uses the typed code, else what went wrong.
+ * the phone now uses the typed code, else what went wrong. When [leavesNotes] was that, their texts are shown to copy, and
+ * the button becomes [onUseAnyway].
  */
 @Composable
 fun RecoveryCodeSection(
@@ -43,6 +53,8 @@ fun RecoveryCodeSection(
     onUse: (typed: String, onResult: (error: String?) -> Unit) -> Unit,
     initiallyShown: Boolean = false,
     initiallyTyping: Boolean = false,
+    leavesNotes: List<RefusedNote> = emptyList(),
+    onUseAnyway: (typed: String, onResult: (error: String?) -> Unit) -> Unit = onUse,
 ) {
     val p = LocalThesisPalette.current
     val clipboard = LocalClipboardManager.current
@@ -102,16 +114,23 @@ fun RecoveryCodeSection(
     }
 
     if (typing) {
+        // Only after a try from here: the list of an earlier one may be old.
+        val left = leavesNotes.takeIf { error != null }.orEmpty()
         ThesisDialog(
             onDismissRequest = { if (!busy) typing = false },
             title = AccountCopy.CODE_USE_TITLE,
             confirm = DialogAction(
-                label = if (busy) AccountCopy.CODE_USE_BUSY else AccountCopy.CODE_USE_CONFIRM,
+                label = when {
+                    busy -> AccountCopy.CODE_USE_BUSY
+                    left.isNotEmpty() -> OfflineCopy.CODE_USE_ANYWAY
+                    else -> AccountCopy.CODE_USE_CONFIRM
+                },
                 enabled = !busy && RecoveryCode.normalize(typed) != null,
                 onClick = {
+                    val use = if (left.isNotEmpty()) onUseAnyway else onUse
                     busy = true
                     error = null
-                    onUse(typed) { failure ->
+                    use(typed) { failure ->
                         busy = false
                         error = failure
                         if (failure == null) typing = false
@@ -135,6 +154,31 @@ fun RecoveryCodeSection(
                 ),
             )
             error?.let { InlineBanner(text = it, tone = BannerTone.Error) }
+            if (left.isNotEmpty()) LeftNotes(left)
+        }
+    }
+}
+
+/** The notes that can't be saved, each with its whole text. They scroll by themselves, so the buttons stay in view. */
+@Composable
+private fun LeftNotes(notes: List<RefusedNote>) {
+    val p = LocalThesisPalette.current
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(notes) { mutableStateOf<String?>(null) }
+    Column(
+        Modifier.heightIn(max = ThesisSpace.x5 * 3).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs),
+    ) {
+        notes.forEach { note ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(note.name, modifier = Modifier.weight(1f), style = ThesisType.label, color = p.ink)
+                TextAction(if (copied == note.key) OfflineCopy.NOTE_COPIED else OfflineCopy.NOTE_COPY, {
+                    clipboard.setText(AnnotatedString(note.text))
+                    copied = note.key
+                })
+            }
+            Text(if (note.tooLong) OfflineCopy.NOTE_TOO_LONG else OfflineCopy.NOTE_PAGE_GONE, style = ThesisType.caption, color = p.ink2)
+            SelectionContainer { Text(note.text, style = ThesisType.bodySmall, color = p.ink) }
         }
     }
 }

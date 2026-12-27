@@ -22,6 +22,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,6 +39,7 @@ import com.thesis.mobile.model.CheckMetric
 import com.thesis.mobile.model.DcfChoice
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.TickerSearchItem
+import com.thesis.mobile.network.ProductApiException
 import com.thesis.mobile.preview.fixtures.AccountFixtures
 import com.thesis.mobile.preview.fixtures.ChecksFixtures
 import com.thesis.mobile.preview.fixtures.ResearchFixtures
@@ -49,16 +51,21 @@ import com.thesis.mobile.ui.copy.AccountCopy
 import com.thesis.mobile.ui.copy.AppMessages
 import com.thesis.mobile.ui.copy.DcfCopy
 import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.ChecksPanel
 import com.thesis.mobile.ui.screens.ChecksSeed
 import com.thesis.mobile.ui.screens.CompanyField
 import com.thesis.mobile.ui.screens.DcfScreen
+import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
 import com.thesis.mobile.ui.screens.DeepDiveScreen
 import com.thesis.mobile.ui.screens.DeleteAccountControl
 import com.thesis.mobile.ui.screens.OnboardingScreen
 import com.thesis.mobile.ui.screens.RecoveryCodeSection
+import com.thesis.mobile.ui.shell.DeepDiveOffer
+import com.thesis.mobile.ui.shell.OfferStep
+import com.thesis.mobile.ui.shell.RefusedNote
 import com.thesis.mobile.ui.screens.TickerSearch
 import com.thesis.mobile.ui.screens.rememberChecksPanelState
 import com.thesis.mobile.ui.shell.PeriodsState
@@ -201,6 +208,43 @@ class StressFixesTest {
         link = true
         rule.onNodeWithText(AccountCopy.HAVE_CODE).performClick()
         assertEquals(1, asked)
+    }
+
+    /** R-2: a note the server never takes must not lock the person to this phone's code. */
+    @Test
+    fun notesThatCantBeSavedAreShownBeforeAnotherCodeIsUsed() {
+        val gone = RefusedNote("r-1", "MSFT", "Cloud grows faster than I thought", tooLong = false)
+        val long = RefusedNote("r-2", "AAPL", "Services. ".repeat(1_100), tooLong = true)
+        var left by mutableStateOf(emptyList<RefusedNote>())
+        val used = mutableListOf<String>()
+        rule.setContent {
+            Phone(360, 800) {
+                RecoveryCodeSection(
+                    AccountFixtures.CODE, backedUp = true, initiallyTyping = true, leavesNotes = left,
+                    onUse = { _, done -> left = listOf(gone, long); done(OfflineCopy.codeNotesRefused(2)) },
+                    onUseAnyway = { typed, done -> used += typed; done(null) },
+                )
+            }
+        }
+        rule.onNode(hasSetTextAction()).performTextInput(AccountFixtures.CODE)
+        rule.onNodeWithText(AccountCopy.CODE_USE_CONFIRM).performClick()
+        rule.onNodeWithText(OfflineCopy.codeNotesRefused(2), substring = true).assertExists()
+        rule.onNodeWithText(gone.text).assertExists()
+        rule.onNodeWithText(OfflineCopy.NOTE_TOO_LONG).assertExists()
+        rule.onAllNodesWithText(OfflineCopy.NOTE_COPY)[0].performScrollTo().performClick()
+        rule.onNodeWithText(OfflineCopy.NOTE_COPIED).assertExists()
+        rule.onNodeWithText(OfflineCopy.CODE_USE_ANYWAY).assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(1, used.size)
+    }
+
+    /** R-6: a refusal at Buy is the server's sentence, not a question about the connection. */
+    @Test
+    fun aRefusalAtBuyIsSaidInTheServersWords() {
+        val said = "A new Deep Dive can't be started for this company yet."
+        val offer = DeepDiveOffer("AAPL", OfferStep.ForSale, "€9.99").failedWith(ProductApiException(403, said, "deep_dive_not_available"))
+        rule.setContent { Phone(412, 915) { DeepDiveOfferScreen(offer, onBuy = {}, onCheckAgain = {}) } }
+        rule.onNodeWithText(said, substring = true).assertExists()
     }
 
     @Test

@@ -279,6 +279,8 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
             onSaveApiBaseUrl = actions::onSaveApiBaseUrl,
             onRefreshConvictionInsights = actions::onRefreshConvictionInsights,
             onUseRecoveryCode = actions::onUseRecoveryCode,
+            codeLeavesNotes = state.codeLeavesNotes,
+            onUseRecoveryCodeAnyway = actions::onUseRecoveryCodeAnyway,
             onOpenSystemNotificationSettings = platform.openSystemNotificationSettings,
             showDeveloperOptions = platform.showDeveloperOptions,
             deleteAccountSection = platform.deleteAccountSection,

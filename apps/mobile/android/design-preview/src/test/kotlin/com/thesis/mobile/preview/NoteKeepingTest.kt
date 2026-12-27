@@ -5,6 +5,7 @@ package com.thesis.mobile.preview
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
@@ -62,7 +63,7 @@ class NoteKeepingTest {
     private inner class App {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var stored by mutableStateOf(server?.text.orEmpty())
-        var unsent by mutableStateOf(emptySet<String>())
+        var unsent by mutableStateOf(emptyMap<String, String>())
         val keeper: NoteKeeper = NoteKeeper(
             scope, shelf,
             read = { if (online) server else throw IOException("offline") },
@@ -80,7 +81,7 @@ class NoteKeepingTest {
 
         fun show() {
             keeper.unsent[KEY]?.let { stored = it.text }
-            unsent = keeper.unsent.values.map { it.text }.toSet()
+            unsent = keeper.unsent.values.associate { it.key to it.text }
         }
     }
 
@@ -225,6 +226,54 @@ class NoteKeepingTest {
         assertEquals(false, failed())
         rule.onNodeWithText("Saved").assertExists()
     }
+
+    /** Another phone wrote on the note while this one lay in a pocket: the editor takes over the new words only (R-1). */
+    @Test
+    fun aNoteReadAgainWhileTypingGetsOnlyTheNewWords() {
+        start()
+        show()
+        type("Good company. Safe.")
+        pass(3_000)
+        rule.mainClock.autoAdvance = false // Within the wait of the autosave.
+        type(" Mine.")
+        rule.mainClock.advanceTimeByFrame()
+        server = ServerNote("Good company. Safe. Cheap.", "2026-12-27T11:00:00Z")
+        rule.runOnUiThread {
+            app!!.keeper.saw(KEY, server, fresh = true)
+            app!!.stored = server!!.text
+        }
+        rule.mainClock.advanceTimeBy(100)
+        rule.mainClock.autoAdvance = true
+        type("!")
+        pass(3_000)
+        val text = server!!.text
+        assertTrue(text, listOf("Good company.", "Safe.", "Mine.", "Cheap.").all { text.split(it).size == 2 })
+        box(text)
+    }
+
+    /** The empty note of one company waits; the empty box of another one has nothing to save (R-4). */
+    @Test
+    fun anEmptyNoteOfAnotherCompanyIsNotUnsaved() {
+        fun page(company: String) = rule.runOnIdle { ticker = company }
+        rule.setContent {
+            CompositionLocalProvider(LocalUnsentNotes provides mapOf("company:NVDA" to "")) {
+                ThesisTheme(mode = ThemeMode.Light) {
+                    key(ticker) {
+                        WhyThisCompany(
+                            ticker, NameNote("company:$ticker", null, null, "", null), loading = false, unread = false, focus = true,
+                            onRetry = {}, onSaveNote = { _, _ -> true }, onLeaveNote = { _, _ -> }, onShareNote = null,
+                        )
+                    }
+                }
+            }
+        }
+        assertTrue(failed())
+        page("AAPL")
+        rule.waitForIdle()
+        assertEquals(false, failed())
+    }
+
+    private var ticker by mutableStateOf("NVDA")
 
     @Test
     fun tryAgainSendsIt() {

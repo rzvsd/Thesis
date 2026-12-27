@@ -321,6 +321,9 @@ interface ShellActions {
      */
     fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) { onResult(null) }
 
+    /** [onUseRecoveryCode], although the notes in `UiState.codeLeavesNotes` are lost by it: the person has seen them. */
+    fun onUseRecoveryCodeAnyway(typed: String, onResult: (error: String?) -> Unit) = onUseRecoveryCode(typed, onResult)
+
     /**
      * Settings > Report a problem: sends [text] to the people who run Thesis. [onResult] gets null once it is sent,
      * else what went wrong, in words.

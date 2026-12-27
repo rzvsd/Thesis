@@ -202,4 +202,19 @@ class DeepDiveCheckoutTest {
         const val ME = "user-1"
         val MSFT = DeepDiveKey("MSFT")
     }
+
+    /** R-6 */
+    @Test
+    fun `a refusal at Buy is the server's sentence, and only a lost connection is one`() {
+        val offer = DeepDiveOffer("AAPL", OfferStep.ForSale, "€9.99")
+        for (code in listOf(403, 503)) {
+            val refused = offer.failedWith(com.thesis.mobile.network.ProductApiException(code, "Thesis is busy today."))
+            assertEquals("Thesis is busy today.", refused.refusal)
+            assertEquals(null, refused.notice)
+        }
+        val lost = offer.copy(refusal = "Thesis is busy today.").failedWith(java.io.IOException("reset"))
+        assertEquals(OfferNotice.Offline, lost.notice)
+        assertEquals(null, lost.refusal)
+        assertEquals(OfferNotice.NoGooglePlay, offer.failedWith(PlayStoreException(OfferNotice.NoGooglePlay)).notice)
+    }
 }

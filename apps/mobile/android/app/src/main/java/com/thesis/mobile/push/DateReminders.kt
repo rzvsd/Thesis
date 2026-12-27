@@ -94,14 +94,16 @@ class ClockChangeReceiver : BroadcastReceiver() {
 class DateReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         // The saved list decides: a reminder removed or changed since is not sent, or sent as it now reads.
-        val reminder = TodayStore(applicationContext).loadReminders().firstOrNull { it.id == inputData.getString(DateReminders.KEY_ID) }
+        val store = TodayStore(applicationContext)
+        val reminder = store.loadReminders().firstOrNull { it.id == inputData.getString(DateReminders.KEY_ID) }
         // A phone that was off on the day runs this later: "Today: ..." would then be wrong, so nothing is sent.
         val wait = reminder?.let { ReminderTime.waitFor(it.day, ZonedDateTime.now(ZoneId.systemDefault())) }
         when {
             reminder == null || wait == null -> Unit
             // The person travelled west since: the morning has not come here yet.
             wait > Duration.ZERO -> DateReminders.schedule(applicationContext, reminder)
-            DateReminders.canNotify(applicationContext) -> DateReminders.show(applicationContext, reminder)
+            DateReminders.canNotify(applicationContext) && store.shownReminders.claim(reminder.id, reminder.day) ->
+                DateReminders.show(applicationContext, reminder)
         }
         return Result.success()
     }

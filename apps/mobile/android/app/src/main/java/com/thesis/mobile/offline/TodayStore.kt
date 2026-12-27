@@ -7,6 +7,7 @@ import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayParser
 import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.model.TodayView
+import com.thesis.mobile.push.ShownReminders
 import com.thesis.mobile.ui.today.TodayRecord
 import java.time.LocalDate
 import org.json.JSONArray
@@ -39,6 +40,12 @@ class TodayStore(context: Context) {
         }
     }.getOrDefault(emptyList())
 
+    /** Saved before anything else happens: the app may be stopped right after a message. */
+    val shownReminders = ShownReminders(
+        load = { prefs.getStringSet(KEY_REMINDERS_SHOWN, null).orEmpty().toSet() },
+        save = { prefs.edit().putStringSet(KEY_REMINDERS_SHOWN, it).commit() }
+    )
+
     fun saveRecord(record: TodayRecord) = prefs.edit().putString(KEY_RECORD, record.toJson().toString()).apply()
 
     fun loadRecord(): TodayRecord =
@@ -66,6 +73,7 @@ class TodayStore(context: Context) {
     private companion object {
         const val KEY_PAGE = "page"
         const val KEY_REMINDERS = "reminders"
+        const val KEY_REMINDERS_SHOWN = "reminders_shown"
         const val KEY_RECORD = "record"
         const val KEY_STORIES = "stories"
         const val KEY_STORIES_SEEN = "stories_seen"

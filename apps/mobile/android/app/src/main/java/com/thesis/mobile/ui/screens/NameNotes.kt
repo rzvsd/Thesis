@@ -62,6 +62,10 @@ internal fun companyNote(detail: NameDetailView): NameNote =
 /** The notes trail without the note on the company, which "Why this company?" shows. */
 internal fun reportNotes(detail: NameDetailView): List<NameNote> = nameNotes(detail).filterNot { it.onCompany }
 
+/** The notes that can be written on screen: on the company of [detail] and its newest Deep Dive, and on the open [reportId]. */
+internal fun openNoteKeys(detail: NameDetailView?, reportId: String?): Set<String> =
+    setOfNotNull(detail?.let { companyNote(it).reportId }, detail?.let { reportNotes(it).firstOrNull()?.reportId }, reportId)
+
 /**
  * Whether a link to your notes lands on "Why this company?": it names that note ([noteKey], a search hit), or it names
  * none and that note is the one you wrote last, or there is no Deep Dive to have a note on.
@@ -84,7 +88,7 @@ private class NoteDraft(state: MutableState<String>, val autosave: NoteAutosave)
 /**
  * The draft of [note]. It follows the stored note until the person types: a note that arrives (or changes on the
  * server) while the draft still equals the last stored text replaces it; an edit in progress is never overwritten, and
- * only gets the words another phone added below it.
+ * only gets the words another phone added.
  */
 @Composable
 private fun rememberNoteDraft(
@@ -98,6 +102,7 @@ private fun rememberNoteDraft(
     // One autosave per note, seeded with the stored text, so showing a stored note never saves it again.
     val autosave = key(note.reportId) {
         rememberNoteAutosave(
+            noteKey = note.reportId,
             text = draft.value,
             save = { text ->
                 sent += text

@@ -81,7 +81,6 @@ import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.copy.TodayPageCopy
-import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.navigation.DeepLinkRouter
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.navigation.LaunchTarget
@@ -91,6 +90,7 @@ import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.screens.deepDivesToFollow
+import com.thesis.mobile.ui.screens.openNoteKeys
 import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
@@ -109,7 +109,7 @@ import com.thesis.mobile.ui.shell.OfferStep
 import com.thesis.mobile.ui.shell.PAYMENT_REQUIRED
 import com.thesis.mobile.ui.shell.PeriodsState
 import com.thesis.mobile.ui.shell.PlayPurchase
-import com.thesis.mobile.ui.shell.PlayStoreException
+import com.thesis.mobile.ui.shell.RefusedNote
 import com.thesis.mobile.ui.shell.RestoreTry
 import com.thesis.mobile.ui.shell.RestoredPurchase
 import com.thesis.mobile.ui.shell.ServerNote
@@ -120,6 +120,7 @@ import com.thesis.mobile.ui.shell.WouldPay
 import com.thesis.mobile.ui.shell.WouldPayAnswer
 import com.thesis.mobile.ui.shell.WouldPayAsk
 import com.thesis.mobile.ui.shell.after
+import com.thesis.mobile.ui.shell.codeStop
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
 import com.thesis.mobile.ui.shell.dive
 import com.thesis.mobile.ui.shell.isPassing
@@ -279,6 +280,11 @@ class MainViewModel(
         onReplaced = { key, text, joined ->
             if (state.deepDiveReport?.reportId == key) publish(state.copy(reportNoteDraft = text))
             publish(state.copy(message = if (joined) OfflineCopy.NOTE_BOTH_KEPT else OfflineCopy.NOTE_NEWER))
+        },
+        onRead = { key, note ->
+            // First: once something is typed here, the box is ahead of this note.
+            if (state.deepDiveReport?.reportId == key) publish(state.copy(reportNoteDraft = note.text))
+            showNote(key, noteTicker(key), note)
         }
     )
 
@@ -476,9 +482,7 @@ class MainViewModel(
     private suspend fun offerEarlierCode() {
         if (sessionStore.earlierCodeOffers >= EARLIER_CODE_OFFERS) return
         repeat(EARLIER_CODE_WAIT_S) { if (!state.watchlistLoaded || !state.reportHistoryLoaded) delay(1_000L) }
-        val empty = state.watchlistLoaded && state.reportHistoryLoaded && state.watchlist.isEmpty() &&
-            state.reportHistory.isEmpty() && state.allNotes.isEmpty() && state.unsentNotes.isEmpty()
-        if (!empty) return
+        if (!state.isEmptyPhone) return
         sessionStore.earlierCodeOffers += 1
         val offer = MessageAction.UseEarlierCode()
         publish(state.copy(message = offer.message, messageAction = offer))
@@ -503,7 +507,13 @@ class MainViewModel(
         }
     }
 
-    override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) {
+    override fun onUseRecoveryCode(typed: String, onResult: (error: String?) -> Unit) = useCode(typed, emptyList(), onResult)
+
+    override fun onUseRecoveryCodeAnyway(typed: String, onResult: (error: String?) -> Unit) =
+        useCode(typed, state.codeLeavesNotes, onResult)
+
+    /** [shown]: notes that can't be saved, whose text the person has seen and leaves behind. */
+    private fun useCode(typed: String, shown: List<RefusedNote>, onResult: (error: String?) -> Unit) {
         val code = RecoveryCode.normalize(typed)
         if (code == null) {
             onResult(AccountCopy.CODE_INCOMPLETE)
@@ -516,8 +526,10 @@ class MainViewModel(
         viewModelScope.launch {
             // Notes that wait here belong to the ID this phone leaves: they are sent first, or the person is told.
             noteKeeper.unsent.keys.toList().forEach { noteKeeper.send(it) }
-            if (noteKeeper.unsent.isNotEmpty()) {
-                onResult(OfflineCopy.codeNotesWaiting(noteKeeper.unsent.values.map { it.ticker ?: Words.DEEP_DIVE }.distinct().joinToString()))
+            val stop = codeStop(noteKeeper.unsent.values, noteKeeper.refused, shown)
+            publish(state.copy(codeLeavesNotes = stop?.notes.orEmpty()))
+            if (stop != null) {
+                onResult(stop.message)
                 return@launch
             }
             val old = state.tokens
@@ -763,9 +775,9 @@ class MainViewModel(
     fun updateReportNoteDraft(content: String) {
         publish(state.copy(reportNoteDraft = content))
         val report = state.deepDiveReport ?: return
-        noteKeeper.keep(report.reportId, content, report.ticker)
-        // Another phone's words that this text does not have yet were put back below it.
-        noteKeeper.unsent[report.reportId]?.text?.let { if (it != content) publish(state.copy(reportNoteDraft = it)) }
+        val kept = noteKeeper.keep(report.reportId, content, report.ticker)
+        // Another phone's words that this text does not have yet were put back.
+        if (kept != content) publish(state.copy(reportNoteDraft = kept))
     }
 
     fun saveReportNote() {
@@ -1406,7 +1418,7 @@ class MainViewModel(
 
     /** The Buy button: Google's payment window over [activity], then the server's confirmation, then the build. */
     fun buyDeepDive(activity: Activity, ticker: String) {
-        val offer = state.deepDiveOffer?.takeIf { it.ticker == ticker && it.step == OfferStep.ForSale } ?: return
+        val offer = state.deepDiveOffer?.takeIf { it.ticker == ticker && it.step == OfferStep.ForSale }?.copy(refusal = null) ?: return
         if (isBuying) return
         isBuying = true
         showOffer(offer.copy(step = OfferStep.Paying, notice = null))
@@ -1434,7 +1446,7 @@ class MainViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                showOffer(offer.copy(notice = (error as? PlayStoreException)?.notice ?: OfferNotice.Offline))
+                showOffer(offer.failedWith(error))
             } finally {
                 isBuying = false
             }
@@ -1907,12 +1919,13 @@ class MainViewModel(
     private suspend fun openNote(reportId: String, onPhone: Boolean = false): OpenNote {
         if (!onPhone) {
             val answer = runCatchingNonCancellation {
-                client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, reportId)
+                noteKeeper.fresh(reportId) {
+                    client.getReportNote(state.apiBaseUrl, requireTokens().accessToken, reportId)
+                        ?.let { ServerNote(it.content, it.updatedAt) }
+                }
             }
             if (answer.isSuccess) {
-                val note = answer.getOrNull()
-                noteKeeper.saw(reportId, note?.let { ServerNote(it.content, it.updatedAt) }, fresh = true)
-                return OpenNote(note, isUnread = false)
+                return OpenNote(answer.getOrNull()?.let { ReportNoteView(it.text, it.updatedAt.orEmpty()) }, isUnread = false)
             }
         }
         val saved = runCatchingNonCancellation { cacheStore.getCachedReportNote(reportId) }.getOrNull()
@@ -2458,8 +2471,23 @@ class MainViewModel(
             viewModelScope.launch { client.checkAppVersion(state.apiBaseUrl) }
         }
         deliverWaitingPurchases()
-        if (state.tokens != null) noteKeeper.sendAll()
+        if (state.tokens != null) {
+            noteKeeper.sendAll()
+            readOpenNotesAgain()
+        }
         if (state.tokens != null && navigator.currentTab == ShellTab.Today) keepToday { it.come(Instant.now()) }
+    }
+
+    /** The notes of the open company page and the open Deep Dive: another phone may have changed them meanwhile. */
+    private fun readOpenNotesAgain() {
+        // A page that is still loading reads its notes itself.
+        val name = state.nameDetail?.takeIf { held ->
+            !held.isLoading && navigator.isOnAnyStack { it is Destination.Name && it.ticker.equals(held.ticker, ignoreCase = true) }
+        }
+        val reportId = state.deepDiveReport?.reportId?.takeIf { id ->
+            !state.isOpeningReport && navigator.isOnAnyStack { it is Destination.Report && it.reportId == id }
+        }
+        noteKeeper.readAgain(openNoteKeys(name, reportId))
     }
 
     fun onAppHidden() {
@@ -3824,6 +3852,11 @@ class MainViewModel(
     /** The server has a note: the notes cache, the trail and [UiState.allNotes] follow. What is being typed is left alone. */
     private suspend fun onNoteSaved(key: String, ticker: String?, note: ServerNote) {
         toldNoteWaits = false
+        showNote(key, ticker, note)
+    }
+
+    /** [note] is the server's: it goes to the cache, and on every page that shows it. */
+    private suspend fun showNote(key: String, ticker: String?, note: ServerNote) {
         val company = companyNoteTicker(key)
         if (company != null) {
             val entry = NoteTrailEntry(key, company, note.text, note.updatedAt, filingPeriod = null, verdict = null)
@@ -3853,7 +3886,7 @@ class MainViewModel(
         val trails = savedTrails.mapValues { (ticker, trail) -> withUnsent(trail, unsent.filter { it.ticker == ticker }) }
         publish(
             state.copy(
-                unsentNotes = unsent.map { it.text }.toSet(),
+                unsentNotes = unsent.associate { it.key to it.text },
                 allNotes = withUnsent(savedNotes, unsent).filter { it.text.isNotBlank() },
                 notesTrails = trails,
                 nameDetail = state.nameDetail?.let { held -> held.copy(notesTrail = trails[held.ticker] ?: held.notesTrail) }
@@ -3976,7 +4009,13 @@ class MainViewModel(
         when (action) {
             is MessageAction.OpenReport -> onOpenReport(action.reportId, action.ticker)
             is MessageAction.UseEarlierCode -> identity.earlierCode?.let { code ->
-                onUseRecoveryCode(code) { error -> if (error != null) publish(state.copy(message = error)) }
+                // The message stood a while: a company may have been added since, which would stay behind unseen.
+                val warning = action.warningFor(state)
+                if (warning != null) {
+                    publish(state.copy(message = warning.message, messageAction = warning))
+                } else {
+                    onUseRecoveryCode(code) { error -> if (error != null) publish(state.copy(message = error)) }
+                }
             }
             is MessageAction.StartDeepDive -> onStartDeepDive(DeepDiveKey.of(action.ticker, action.period))
         }
