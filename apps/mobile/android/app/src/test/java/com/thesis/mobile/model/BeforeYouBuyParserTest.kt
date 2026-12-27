@@ -47,6 +47,8 @@ class BeforeYouBuyParserTest {
             for (failed in 0..4) for (unknown in 0..4 - failed) view.copy(failed = failed, unknown = unknown).let {
                 add(BeforeBuyCopy.headline(it).run { "$says $asks" })
                 add(BeforeBuyCopy.lede(it))
+                assertEquals(unknown == 4, BeforeBuyCopy.colours(it) == null)
+                BeforeBuyCopy.colours(it)?.let(::add)
                 DeepDiveQuestion.entries.forEach { q -> add(BeforeBuyCopy.question(q, "Nvidia", failed)) }
             }
             add(BeforeBuyCopy.customer("Nvidia", 22, 12))
