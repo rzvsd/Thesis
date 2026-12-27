@@ -1,5 +1,6 @@
 package com.thesis.mobile.security
 
+import android.os.SystemClock
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -14,6 +15,7 @@ class AppLockManager(
     private val authenticators =
         BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    private val lock = AppLock(sessionStore) { LeftAt(System.currentTimeMillis(), SystemClock.elapsedRealtime()) }
 
     fun isBiometricSupported(): Boolean =
         biometricManager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
@@ -28,16 +30,12 @@ class AppLockManager(
         if (!isBiometricSupported()) {
             return false
         }
-        val backgroundedAt = sessionStore.getAppBackgroundedAtMs()
-        if (backgroundedAt <= 0L) {
-            return false
-        }
-        return System.currentTimeMillis() - backgroundedAt >= LOCK_THRESHOLD_MS
+        return lock.mustAsk()
     }
 
-    fun clearBackgroundMarker() {
-        sessionStore.saveAppBackgroundedAtMs(0L)
-    }
+    fun onUnlocked() = lock.unlocked()
+
+    fun onLeft() = lock.left()
 
     fun promptForUnlock(onResult: (Boolean) -> Unit) {
         val prompt = BiometricPrompt(
@@ -59,9 +57,5 @@ class AppLockManager(
             .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(promptInfo)
-    }
-
-    companion object {
-        const val LOCK_THRESHOLD_MS: Long = 5 * 60 * 1000L
     }
 }

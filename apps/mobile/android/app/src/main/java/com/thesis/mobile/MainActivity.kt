@@ -120,7 +120,7 @@ class MainActivity : FragmentActivity() {
         appLockManager.promptForUnlock { unlocked ->
             unlockPromptInFlight = false
             if (unlocked) {
-                appLockManager.clearBackgroundMarker()
+                appLockManager.onUnlocked()
             } else {
                 finish()
             }
@@ -130,7 +130,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
-            sessionStore.saveAppBackgroundedAtMs(System.currentTimeMillis())
+            appLockManager.onLeft()
         }
     }
 

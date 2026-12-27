@@ -46,7 +46,9 @@ val stageAppSources by tasks.registering(Sync::class) {
         include("com/thesis/mobile/offline/OfflineJsonCodec.kt", "com/thesis/mobile/launch/LaunchDestinationResolver.kt",
             "com/thesis/mobile/data/DeviceIdentity.kt",
             "com/thesis/mobile/data/SessionTokens.kt", "com/thesis/mobile/network/ProductApiException.kt",
-            "com/thesis/mobile/network/AppVersionGate.kt")
+            "com/thesis/mobile/network/AppVersionGate.kt", "com/thesis/mobile/network/ApiAnswer.kt",
+            "com/thesis/mobile/security/AppLock.kt", "com/thesis/mobile/push/ReminderTime.kt",
+            "com/thesis/mobile/offline/SavedLists.kt")
         exclude(*androidOnlyFiles.toTypedArray())
         exclude(*androidOnlyDirs.toTypedArray())
     }
