@@ -50,6 +50,7 @@ export const REVENUE_TOTALS = [
   "Revenues",
   "RevenuesNetOfInterestExpense",
   "RegulatedAndUnregulatedOperatingRevenue",
+  "RegulatedOperatingRevenue",
 ];
 /** Names for sales from contracts with customers: all the sales of most companies, but only a part where a company
  *  also earns interest, premiums or income from leases. */
@@ -59,6 +60,7 @@ export const REVENUE_CONTRACTS = [
   "SalesRevenueNet",
   "SalesRevenueGoodsNet",
 ];
+const REGULATED_SALES = "RegulatedOperatingRevenue";
 const NOT_FROM_CONTRACTS = ["InterestAndDividendIncomeOperating", "NoninterestIncome", "PremiumsEarnedNet"];
 
 const COSTS = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"];
@@ -70,8 +72,15 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   const costs = COSTS.flatMap((cost) => beside(cost) ?? []);
   // CleanSpark gave its sales of 2026 as zero, beside a cost of 342 million.
   if (value === 0 && costs.some((cost) => cost > 0)) return false;
+  // Plexus gives its quarters twice, once a thousand times too small.
+  if (REVENUE_CONTRACTS.some((part) => value !== 0 && beside(part) === value * 1000)) return false;
   if (REVENUE_CONTRACTS.includes(name)) {
     return !NOT_FROM_CONTRACTS.some((other) => (beside(other) ?? 0) > value);
+  }
+  // The total of a company that is a utility and nothing else (NiSource). Of another it is a part (DTE).
+  if (name === REGULATED_SALES) {
+    return beside("UnregulatedOperatingRevenue") === undefined &&
+      ![...REVENUE_TOTALS, ...REVENUE_CONTRACTS].some((other) => (beside(other) ?? 0) > value);
   }
   // Below zero can be real (Plug Power, 2020).
   if (value < 0) return true;

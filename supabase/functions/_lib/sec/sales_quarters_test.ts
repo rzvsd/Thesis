@@ -33,6 +33,32 @@ Deno.test("quarters: a fourth quarter is the year minus its first nine months", 
   });
 });
 
+Deno.test("quarters: slips in the reports do not become sales", () => {
+  const read = (facts: Record<string, TestFact[]>) => salesQuartersFrom(factsFile(facts)).map((q) => q.sales);
+  const facts = () => reportsOf(calendarQuarters(2023, SALES.map((sales) => sales * 1e6)));
+  const right = SALES.slice(4).map((sales) => sales * 1e6);
+  const year = (all: TestFact[]) => all.find((f) => f.start === "2025-01-01" && f.end === "2025-12-31")!;
+
+  // The yearly report gives its year a second time under the dates of the last quarter (HF Sinclair), or only there
+  // (L3Harris): then there is no last quarter.
+  const twice = facts();
+  twice.push({ ...year(twice), start: "2025-10-01" });
+  assertEquals(read({ [CONTRACTS]: twice }), right);
+  const moved = facts();
+  year(moved).start = "2025-10-01";
+  assertEquals(read({ [CONTRACTS]: moved }).at(-1), right.at(-2));
+  // A quarterly report gives a quarter under the dates of the year (Comfort Systems).
+  const short = facts();
+  short.push({ ...year(short), val: 70e6, form: "10-Q", accn: "next", filed: "2026-04-23" });
+  assertEquals(read({ [CONTRACTS]: short }), right);
+  // The same sales under two names, one of them in thousands (Plexus).
+  const small = facts().map((f) => ({ ...f, val: f.val / 1000 }));
+  assertEquals(
+    read({ [CONTRACTS]: small, RevenueFromContractWithCustomerIncludingAssessedTax: facts() }),
+    right,
+  );
+});
+
 Deno.test("quarters: years of 52 and 53 weeks, and a fourth quarter of 16 weeks", () => {
   // Apple's own days: the first quarter of fiscal 2023 had 14 weeks.
   const apple = weekQuarters("2021-09-26", [

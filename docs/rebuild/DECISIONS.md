@@ -600,6 +600,10 @@ opens the same report the way the company printed it and finds the line by its w
 - **AI texts** (off, D8) get only numbers that are in the checked pack.
 - **What it cannot see:** a wrong number the company itself put in its report, and reports from before about 2011, which
   have no such pages. Those are never sold.
-- **Over many companies:** the workflow `rebuild-accuracy` runs the same check (`jobs/accuracy/README.md`). It has to run
-  before sales go on: the reader was made with the pages of 38 companies.
+- **The newest report counts.** Sales, profit and cash from operations have to match the newest report that prints that
+  period. An older report cannot confirm them, because the amount may have been corrected since. Profit per share stays as
+  first reported.
+- **Over many companies:** the workflow `rebuild-accuracy` runs the same check (`jobs/accuracy/README.md`). Over the 500
+  largest on 26 December: 1,796 of 1,936 Deep Dives would be sold, the others are refused (`jobs/accuracy/RESULTS.md`). Run it
+  again before sales go on.
 - After a change of what a figure is, move `FIGURES_FIXED_AT` (`_lib/sec/company.ts`) to a moment after it is live.

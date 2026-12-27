@@ -552,6 +552,13 @@ test("sales: a bank's fees and one part of a utility's sales are not the sales",
   assert.equal(sales({ [contracts]: 23_000, RegulatedAndUnregulatedOperatingRevenue: 20_956 }), 20_956 * M);
   // Portland General names only a corner of its sales that way.
   assert.equal(sales({ [contracts]: 3555, RegulatedAndUnregulatedOperatingRevenue: 88 }), 3555 * M);
+  // NiSource, 2025: what customers pay, and a little more. DTE without its total: a part.
+  assert.equal(sales({ [contracts]: 6522.8, RegulatedOperatingRevenue: 6642.2 }), 6642.2 * M);
+  assert.equal(sales({ [contracts]: 9337, RegulatedOperatingRevenue: 9301 }), 9337 * M);
+  // Plexus, 2026: one name in dollars, the other in thousands.
+  assert.equal(
+    sales({ [contracts]: 1.304778, RevenueFromContractWithCustomerIncludingAssessedTax: 1304.778 }), 1304.778 * M
+  );
   // `Revenues` as the name for a part: Autohome 2025 (in yuan), Zions 2025 and NetApp 2026. NetApp's gross profit and
   // costs add up to its sales from contracts.
   assert.equal(sales({ [contracts]: 6452, Revenues: 326 }), 6452 * M);

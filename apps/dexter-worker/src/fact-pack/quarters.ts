@@ -26,7 +26,7 @@ import {
   RECOUNT,
   type XbrlFact
 } from "./companyfacts.ts";
-import { type FieldName, type FieldSpec, g, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, wholeCosts } from "./fields.ts";
+import { type FieldName, type FieldSpec, g, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import type { AnnualFacts, QuarterFacts, StockSplit } from "./types.ts";
 
@@ -194,7 +194,7 @@ class QuarterReader {
     let list = this.cache.get(key);
     if (!list) {
       const all = this.index.annualFacts(concept, unit).filter((fact) => fact.start).sort(byFiled);
-      list = unit === this.currency ? withoutMisdated(all) : all;
+      list = unit === this.currency ? withoutMisdated(all, US_GAAP_REVENUE.includes(concept)) : all;
       this.cache.set(key, list);
     }
     return list;
@@ -228,18 +228,6 @@ class QuarterReader {
     return this.facts(concept).some(
       (fact) => fact.end === quarter.period_end && isQuarterFact(fact) && isStart(quarter, fact.start!)
     );
-  }
-
-  /** L3Harris gives its sales of 2025 only under the dates of the last quarter: they are the nine months before it and
-   *  one more quarter like them. */
-  isWholeYear(concept: string, quarter: FiscalQuarter, value: number): boolean {
-    const isNine = (fact: XbrlFact) =>
-      Math.abs(days(fact.end, quarter.period_start) - 1) <= 3 && Math.abs(days(fact.start!, fact.end) - 273) <= 10;
-    const nine = this.facts(concept).filter(isNine).pop()?.val;
-    const hasYear = this.longer(concept, quarter).some((fact) => days(fact.start!, fact.end) > 340);
-    if (quarter.fiscal_quarter !== 4 || hasYear || !nine || nine <= 0) return false;
-    const more = (value - nine) / (nine / 3);
-    return more > 0.6 && more < 1.6;
   }
 
   /** Amounts over the months up to the quarter's last day, the longest first. */
@@ -309,16 +297,34 @@ class QuarterReader {
   }
 }
 
-/** Two slips in reports: a quarterly one gives a quarter under the dates of a year (Comfort Systems, 2026), and a yearly
- *  one its year a second time under the dates of the last quarter (Tractor Supply, 2025). */
-function withoutMisdated(facts: XbrlFact[]): XbrlFact[] {
-  const isYear = (fact: XbrlFact) => days(fact.start!, fact.end) > 340;
-  const years = new Set(facts.filter(isYear).map((fact) => `${fact.accn} ${fact.end} ${fact.val}`));
-  return facts.filter((fact) =>
-    isYear(fact)
-      ? fact.form.startsWith("10-K")
-      : fact.val === 0 || !isQuarterFact(fact) || !years.has(`${fact.accn} ${fact.end} ${fact.val}`)
+/** Slips in reports, for the facts of one name with a first day: a quarterly report gives a quarter under the dates of a
+ *  year (Comfort Systems, 2026), or a yearly one its year under the dates of the last quarter: a second time (Tractor
+ *  Supply, 2025), or only there (L3Harris, 2025). Those sales are the nine months before and one more quarter like them. */
+export function withoutMisdated<Fact extends Pick<XbrlFact, "start" | "end" | "val" | "accn" | "form">>(
+  facts: Fact[],
+  isSales: boolean
+): Fact[] {
+  const length = (fact: Fact) => days(fact.start!, fact.end);
+  const isYear = (fact: Fact) => length(fact) > 340;
+  const years = new Set(
+    facts.filter(isYear).flatMap((fact) => [fact.end, `${fact.accn} ${fact.end} ${fact.val}`])
   );
+  const yearly = facts.filter((fact) => isYear(fact) && fact.form.startsWith("10-K"));
+  const isFar = (a: Fact, b: Fact) => Math.abs(a.val - b.val) > Math.abs(b.val) / 2;
+  const isAlsoNineMonths = (fact: Fact) => {
+    const nine = facts
+      .filter((one) => Math.abs(days(one.end, fact.start!) - 1) <= 3 && Math.abs(length(one) - 273) <= 10)
+      .pop()?.val;
+    const more = nine && nine > 0 ? (fact.val - nine) / (nine / 3) : 0;
+    return more > 0.6 && more < 1.6;
+  };
+  return facts.filter((fact) => {
+    // A quarterly report can also give the year anew, counted in another way (MercadoLibre, 2024): that stays.
+    if (isYear(fact)) return fact.form.startsWith("10-K") || !yearly.some((one) => one.end === fact.end && isFar(fact, one));
+    if (fact.val === 0 || length(fact) > 122 || !fact.form.startsWith("10-K")) return true;
+    return !years.has(`${fact.accn} ${fact.end} ${fact.val}`) &&
+      !(isSales && !years.has(fact.end) && isAlsoNineMonths(fact));
+  });
 }
 
 type Read = (quarter: FiscalQuarter) => Value[];
@@ -354,7 +360,6 @@ function readerOf(
         return (others.find((other) => other.accn === view.accn) ?? others[0])?.value;
       };
       const name = concept.slice(concept.indexOf(":") + 1);
-      if (spec.field === "revenue" && reader.isWholeYear(concept, quarter, view.value)) return [];
       if (spec.fits && !spec.fits(view.value, name, beside)) return [];
       const less = takesOff(concept, name) ? (spec.less?.(view.value, name, beside) ?? 0) : 0;
       if (less) return [{ ...view, value: view.value - less }];

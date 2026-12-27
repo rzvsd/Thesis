@@ -5,7 +5,7 @@ import { loadConfig } from "../../src/config";
 import { buildFactPack } from "../../src/fact-pack/build";
 import { type CompanyFactsJson, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
 import { ingestBodyFromPack } from "../../src/fact-pack/ingest";
-import { mapQuarterFacts } from "../../src/fact-pack/quarters";
+import { mapQuarterFacts, withoutMisdated } from "../../src/fact-pack/quarters";
 import type { FactPack } from "../../src/fact-pack/types";
 import { runAnalysisPipeline } from "../../src/pipeline";
 import { accession, sampleFacts, sampleSec } from "../section-sources/sample";
@@ -157,6 +157,10 @@ test("quarters: a year that a quarterly report gives is not the year (Comfort Sy
   const before = quartersOf(facts).quarters.map((quarter) => quarter.revenue);
   more(facts, SALES, "2026-04-23", "2025-01-01", "2025-12-31", 70);
   assert.deepEqual(quartersOf(facts).quarters.map((quarter) => quarter.revenue), before);
+  // One that gives the year anew, a little changed, stays (MercadoLibre, 2024).
+  const year = { start: "2023-01-01", end: "2023-12-31", val: 14_473, accn: "1", form: "10-K" };
+  const anew = { ...year, val: 15_107, accn: "2", form: "10-Q" };
+  assert.deepEqual(withoutMisdated([year, anew, { ...anew, val: 4_333 }], true), [year, anew]);
 });
 
 test("quarters: a name that changed with the year is one figure (Freeport, 2026)", () => {
