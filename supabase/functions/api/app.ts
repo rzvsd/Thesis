@@ -106,8 +106,15 @@ export async function handle(
   }
   const url = new URL(req.url);
   const path = appPath(url.pathname);
-  const found = router.match(req.method, path);
+  // A zero character cannot be stored or looked up in Postgres.
+  const found = /%00/.test(url.pathname + url.search)
+    ? { kind: "bad_path" } as const
+    : router.match(req.method, path);
   if (found.kind === "not_found") return json({ status: "not_found" }, 404);
+  if (found.kind === "bad_path") {
+    await req.body?.cancel();
+    return apiError(400, "bad_request", "This address is not valid.");
+  }
   if (found.kind === "method_not_allowed") return apiError(405, "method_not_allowed");
 
   // An app that is too old is told to update before anything else happens (DECISIONS D15).

@@ -19,11 +19,17 @@ export function apiError(
   return json(body, status);
 }
 
+// JSON.parse, without zero characters in the texts: Postgres cannot store one, so a note with one was lost.
+export function parseJson(text: string): unknown {
+  if (!text.includes("\\u0000")) return JSON.parse(text);
+  return JSON.parse(text, (_key, value) => typeof value === "string" ? value.replaceAll("\0", "") : value);
+}
+
 export async function readJson<T = Record<string, unknown>>(req: Request): Promise<T | null> {
   try {
     const text = await req.text();
     if (!text) return null;
-    return JSON.parse(text) as T;
+    return parseJson(text) as T;
   } catch {
     return null;
   }

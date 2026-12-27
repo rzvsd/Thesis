@@ -72,6 +72,7 @@ export class Router {
   match(method: string, path: string):
     | { kind: "found"; route: Route; params: Record<string, string> }
     | { kind: "method_not_allowed" }
+    | { kind: "bad_path" }
     | { kind: "not_found" } {
     let pathMatched = false;
     for (const c of this.compiled) {
@@ -80,7 +81,11 @@ export class Router {
       pathMatched = true;
       if (c.route.method !== method) continue;
       const params: Record<string, string> = {};
-      c.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1])));
+      try {
+        c.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1])));
+      } catch {
+        return { kind: "bad_path" }; // "%ff" is no text
+      }
       return { kind: "found", route: c.route, params };
     }
     return pathMatched ? { kind: "method_not_allowed" } : { kind: "not_found" };

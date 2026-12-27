@@ -1,5 +1,5 @@
 // Small HTTP helpers shared by the M1 user, watchlist, holdings, devices and tickers features.
-import { apiError } from "../../../_shared/http.ts";
+import { apiError, parseJson } from "../../../_shared/http.ts";
 import { env } from "../../../_shared/env.ts";
 import { checkRateLimit, rules } from "../../../_lib/store/rate_limit.ts";
 
@@ -23,7 +23,7 @@ function maxJsonBodyBytes(): number {
 export type BodyResult = { ok: true; body: Record<string, unknown> } | { ok: false; response: Response };
 
 // Like the old readJsonBody: an empty body is {}, a body over the limit is 413 payload_too_large.
-// Invalid JSON throws, which the app turns into 500 internal_error (as the old server did).
+// Invalid JSON is 400 invalid_json (audit F-17; the old server answered 500).
 export async function readJsonBody(req: Request): Promise<BodyResult> {
   const limit = maxJsonBodyBytes();
   const bytes = new Uint8Array(await req.arrayBuffer());
@@ -35,8 +35,15 @@ export async function readJsonBody(req: Request): Promise<BodyResult> {
   }
   const text = new TextDecoder().decode(bytes);
   if (!text.trim()) return { ok: true, body: {} };
-  const parsed: unknown = JSON.parse(text);
-  if (parsed === null) throw new TypeError("JSON body is null");
+  let parsed: unknown;
+  try {
+    parsed = parseJson(text);
+  } catch {
+    parsed = null;
+  }
+  if (parsed === null) {
+    return { ok: false, response: apiError(400, "invalid_json", "Request body must be valid JSON.") };
+  }
   if (typeof parsed !== "object" || Array.isArray(parsed)) return { ok: true, body: {} };
   return { ok: true, body: parsed as Record<string, unknown> };
 }
