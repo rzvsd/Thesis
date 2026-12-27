@@ -21,7 +21,7 @@ export type AttachResult =
   | { kind: "lost"; job?: JobRecord };
 
 // Stores a copy of `source` as this job's report and completes the job. Throws on storage errors after cleaning
-// up what it created. The copy keeps the source's fingerprint and expiry, as the old reuse path did. A copy of an older
+// up what it created. The copy keeps the source's fingerprint, expiry and making date (generated_at). A copy of an older
 // Deep Dive never counts as the company's newest one, so it changes nothing around it (DECISIONS D21).
 export async function attachReportCopy(
   deps: JobsDeps,
@@ -51,7 +51,7 @@ export async function attachReportCopy(
   let completed: JobRecord | undefined;
   try {
     const enriched = await deps.effects.enrichIssuer(assertIncomingAnalysisReport(artifact));
-    report = { ...enriched, report_id: reportId, job_id: job.id, generated_at: nowIso };
+    report = { ...enriched, report_id: reportId, job_id: job.id };
     artifactKey = await deps.artifacts.writeReport(report);
     await deps.store.createReport({
       id: reportId,

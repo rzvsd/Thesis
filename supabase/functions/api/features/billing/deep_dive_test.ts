@@ -32,27 +32,43 @@ const preview: OfferPreview = {
 
 function setup(found: PlayPurchase | undefined | Error = paid) {
   const saved: Purchase[] = [];
-  const state = { consumed: 0, consumeFails: false, open: true, owner: "", tries: 0, maxTries: 99 };
+  const state = {
+    consumed: 0,
+    consumeFails: false,
+    open: true,
+    hasPlay: true,
+    owner: "",
+    tries: 0,
+    maxTries: 99,
+    refused: undefined as string | undefined,
+    second: false,
+  };
   const restored: string[][] = [];
   const deps: DeepDivePurchaseDeps = {
     limit: noLimit,
     mayTryOrder: () => Promise.resolve(++state.tries <= state.maxTries),
     open: () => state.open,
-    play: () => ({
-      find: () => found instanceof Error ? Promise.reject(found) : Promise.resolve(found),
-      consume: () => {
-        if (state.consumeFails) return Promise.reject(new Error("down"));
-        state.consumed++;
-        return Promise.resolve();
-      },
-    }),
+    play: () =>
+      !state.hasPlay ? undefined : ({
+        find: () => found instanceof Error ? Promise.reject(found) : Promise.resolve(found),
+        consume: () => {
+          if (state.consumeFails) return Promise.reject(new Error("down"));
+          state.consumed++;
+          return Promise.resolve();
+        },
+      }),
     purchases: () => ({
       save: (p) => {
         if (state.owner && state.owner !== p.userId) return Promise.resolve("other_user");
+        if (state.second) return Promise.resolve("already_paid");
         const known = saved.some((s) => s.tokenHash === p.tokenHash);
         if (!known) saved.push(p);
         return Promise.resolve(known ? "known" : "saved");
       },
+      holder: (hash) =>
+        Promise.resolve(state.owner || saved.find((s) => s.tokenHash === hash)?.userId || undefined),
+      hasAny: () => Promise.resolve(false),
+      isPaidJob: () => Promise.resolve(false),
       findUnused: () => Promise.resolve(undefined),
       createPaidJob: () => Promise.resolve(undefined),
       findPaidJob: () => Promise.resolve(undefined),
@@ -68,6 +84,12 @@ function setup(found: PlayPurchase | undefined | Error = paid) {
       if (ticker === "DOWN") return Promise.reject(new SecError(0));
       return Promise.resolve(ticker === "MSFT" ? { ...preview, period: period ?? null } : undefined);
     },
+    judge: () =>
+      Promise.resolve(
+        state.refused
+          ? { refused: apiError(409, "already_paid", state.refused) }
+          : { same: { names: [undefined], sinceIso: "2026-12-22T10:00:00.000Z" } },
+      ),
     notOffered: (ticker, period) =>
       Promise.resolve(
         ticker === "NOPE" || period === "2009-FY" ? apiError(403, "deep_dive_not_available", "x") : undefined,
@@ -114,7 +136,8 @@ Deno.test("purchase: checked at Google, stored once, confirmed, token not kept",
 });
 
 Deno.test("purchase: another person's, another company's, canceled and unknown payments give nothing", async () => {
-  assertEquals(await setup().send(undefined, "u2"), [409, "purchase_mismatch"]);
+  // Used at Google and unknown here: the ID that had it deleted its data.
+  assertEquals(await setup({ ...paid, consumed: true }).send(undefined, "u2"), [409, "purchase_mismatch"]);
   assertEquals(await setup().send({ ticker: "NVDA", purchase_token: "tok" }), [409, "purchase_mismatch"]);
   assertEquals(await setup({ ...paid, accountId: undefined }).send(), [409, "purchase_mismatch"]);
   assertEquals(await setup({ ...paid, state: "canceled" }).send(), [402, "purchase_not_valid"]);
@@ -236,7 +259,10 @@ Deno.test("restore: a mistyped number costs no try, too many tries and closed sa
   assertEquals(t.state.tries, 0);
   t.state.maxTries = 0;
   assertEquals(await t.restore({ order_number: ORDER, ticker: "MSFT" }), [429, "rate_limited"]);
+  // Sales switched off again: the way back to a payment stays open. Without a Play key nothing was ever sold.
   t.state.open = false;
+  assertEquals(await t.restore({ order_number: ORDER, ticker: "MSFT" }), [429, "rate_limited"]);
+  t.state.hasPlay = false;
   assertEquals(await t.restore({ order_number: ORDER, ticker: "MSFT" }), [503, "sales_closed"]);
   assertEquals(t.restored.length, 0);
 });
@@ -279,4 +305,39 @@ Deno.test("offer: the period is passed on, a malformed one is 422", async () => 
   const t = setup();
   assertEquals(await t.look("MSFT", "period=2025-FY"), [200, { ...preview, period: "2025-FY" }]);
   assertEquals((await t.look("MSFT", "period=2025"))[0], 422);
+});
+
+Deno.test("purchase: a second one for what the person has, or for what is not sold, is neither kept nor confirmed", async () => {
+  const t = setup();
+  t.state.refused = "You already have this Deep Dive.";
+  assertEquals(await t.send(), [409, "already_paid"]);
+  // Two phones at the same moment: only the store sees it.
+  t.state.refused = undefined;
+  t.state.second = true;
+  assertEquals(await t.send(), [409, "already_paid"]);
+  assertEquals([t.saved.length, t.state.consumed], [0, 0]);
+  // The one that is kept already is not a second one, however often it is sent.
+  t.state.second = false;
+  assertEquals(await t.send(), [200, "paid"]);
+  t.state.refused = "You already have this Deep Dive.";
+  assertEquals(await t.send(), [200, "paid"]);
+});
+
+Deno.test("purchase: one that never reached us goes to the ID that has the token, once", async () => {
+  const t = setup();
+  assertEquals(await t.send(undefined, "u2"), [200, "paid"]);
+  assertEquals([t.saved.map((p) => p.userId), t.state.consumed], [["u2"], 1]);
+  assertEquals(await t.send(undefined, "u3"), [409, "purchase_mismatch"]);
+  assertEquals(await t.send(undefined, "u1"), [409, "purchase_mismatch"]);
+  assertEquals(t.saved.length, 1);
+});
+
+Deno.test("purchase: the ID it was moved to can confirm it at Google, also after sales were switched off", async () => {
+  const t = setup();
+  t.state.owner = "u2";
+  assertEquals(await t.send(undefined, "u3"), [409, "purchase_mismatch"]);
+  assertEquals(t.state.consumed, 0);
+  t.state.open = false;
+  assertEquals(await t.send(undefined, "u2"), [200, "paid"]);
+  assertEquals([t.saved.length, t.state.consumed], [0, 1]);
 });

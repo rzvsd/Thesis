@@ -11,10 +11,11 @@ import {
   postgresPurchaseStore,
   type PurchaseStore,
   salesOpen,
+  type SameDeepDive,
   sha256,
 } from "../../../_lib/billing/deep_dive_sales.ts";
 import { type OfferPreview, offerPreview } from "../../../_lib/billing/offer_preview.ts";
-import { notOffered } from "../../../_lib/jobs/number_check.ts";
+import { alreadyPaid, judgePayment, notOffered } from "../../../_lib/jobs/number_check.ts";
 import { jobsDeps } from "../../../_lib/jobs/wiring.ts";
 import { type PlayStore, playStoreFromEnv } from "../../../_lib/billing/play.ts";
 import { clientIp, type LimitRule, underKeyedLimit } from "../../../_lib/store/rate_limit.ts";
@@ -32,6 +33,12 @@ export interface DeepDivePurchaseDeps {
   play(): PlayStore | undefined;
   purchases(): PurchaseStore;
   preview(ticker: string, period?: string): Promise<OfferPreview | undefined>;
+  // Whether a payment that nobody holds yet may be kept for this ID, or the answer that sends it back to Google.
+  judge(
+    userId: string,
+    ticker: string,
+    period?: string,
+  ): Promise<{ refused: Response } | { same: SameDeepDive }>;
   // The answer to give instead when this Deep Dive must not be offered.
   notOffered(ticker: string, period?: string): Promise<Response | undefined>;
 }
@@ -53,6 +60,7 @@ export const pgDeepDivePurchaseDeps: DeepDivePurchaseDeps = {
   purchases: () => postgresPurchaseStore(db()),
   preview: (ticker, period) =>
     offerPreview({ company: pgCompanySecStore.company, sec: secClient() }, ticker, period),
+  judge: (userId, ticker, period) => judgePayment(jobsDeps(), userId, ticker, period),
   notOffered: (ticker, period) => notOffered(jobsDeps(), ticker, period),
 };
 
@@ -83,7 +91,12 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     if (!token || token.length > 2000) return validationFailed("purchase_token is required.");
 
     const play = deps.play();
-    if (!deps.open() || !play) return apiError(503, "sales_closed", "Deep Dives are not on sale yet.");
+    const tokenHash = await sha256(token);
+    const holder = await deps.purchases().holder(tokenHash);
+    // A payment that was kept before sales were switched off can still be confirmed at Google.
+    if ((!deps.open() && !holder) || !play) {
+      return apiError(503, "sales_closed", "Deep Dives are not on sale yet.");
+    }
     const unavailable = () =>
       apiError(
         503,
@@ -103,26 +116,36 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     if (!purchase || purchase.state === "canceled") {
       return apiError(402, "purchase_not_valid", "Google Play has no payment for this Deep Dive.");
     }
-    // Bought by another ID, or for another company or period, than the request says. The app may have sent BRK-B for
-    // BRK.B.
+    // Bought for another company or period than the request says. The app may have sent BRK-B for BRK.B.
     const bought = boughtFor(purchase.profileId);
-    if (purchase.accountId !== userId || bought.ticker !== ticker || bought.period !== period) {
-      return apiError(409, "purchase_mismatch", "This payment belongs to another Deep Dive.");
+    const mismatch = () => apiError(409, "purchase_mismatch", "This payment belongs to another Deep Dive.");
+    if (!purchase.accountId || bought.ticker !== ticker || bought.period !== period) return mismatch();
+    // Who may send it: the ID that holds it now, whoever paid; the ID that paid; and, for a payment that never reached us,
+    // any ID that has the token. Only the Google account that paid can read the token, so the person lost the old ID
+    // (reinstalled without the code). One that Google has as used did reach us: its ID deleted its data since.
+    if (purchase.accountId !== userId && holder !== userId && (holder || purchase.consumed)) {
+      return mismatch();
     }
     if (purchase.state === "pending") {
       return json({ data: { ticker, period: period ?? null, status: "pending" } }, 202);
     }
 
-    const saved = await deps.purchases().save({
-      id: crypto.randomUUID(),
-      userId,
-      ticker,
-      period,
-      tokenHash: await sha256(token),
-      orderId: purchase.orderId,
-      isTest: purchase.isTest,
-      purchasedAt: purchase.purchasedAt,
-    });
+    let saved: Awaited<ReturnType<PurchaseStore["save"]>> = holder === userId ? "known" : "other_user";
+    if (!holder) {
+      const judged = await deps.judge(userId, ticker, period);
+      if ("refused" in judged) return judged.refused;
+      saved = await deps.purchases().save({
+        id: crypto.randomUUID(),
+        userId,
+        ticker,
+        period,
+        tokenHash,
+        orderId: purchase.orderId,
+        isTest: purchase.isTest,
+        purchasedAt: purchase.purchasedAt,
+      }, judged.same);
+      if (saved === "already_paid") return alreadyPaid();
+    }
     // Also for a payment that was moved to another ID before Google knew it was used: Google gives one that nobody
     // confirms back after three days.
     if (!purchase.consumed) {
@@ -134,9 +157,7 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
         return unavailable();
       }
     }
-    if (saved === "other_user") {
-      return apiError(409, "purchase_mismatch", "This payment belongs to another Deep Dive.");
-    }
+    if (saved === "other_user") return mismatch();
     if (saved === "saved") logInfo("Deep Dive paid", { user_id: userId, ticker, test: purchase.isTest });
     return json({ data: { ticker, period: period ?? null, status: "paid" } });
   };
@@ -157,7 +178,10 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
         "The order number looks like GPA.1234-5678-9012-34567. It is on Google's receipt.",
       );
     }
-    if (!deps.open()) return apiError(503, "sales_closed", "Deep Dives are not on sale yet.");
+    // Also while sales are switched off again: the Play key is only there once something could be bought.
+    if (!deps.open() && !deps.play()) {
+      return apiError(503, "sales_closed", "Deep Dives are not on sale yet.");
+    }
     if (!(await deps.mayTryOrder(req, userId))) {
       return apiError(429, "rate_limited", "Too many tries. Try again in an hour.", {
         retry_after_seconds: 3600,

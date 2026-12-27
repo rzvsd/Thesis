@@ -3,6 +3,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import postgres from "npm:postgres@3.4.5";
 import { postgresJobsStore } from "./store.ts";
+import { MSG_NOT_STARTED } from "./sweeper.ts";
 
 const url = Deno.env.get("TEST_DB_URL");
 
@@ -188,6 +189,68 @@ Deno.test({
       await sql`delete from jobs where user_id = ${userId}`;
       await sql`delete from deep_dive_daily_usage where user_id = ${userId}`;
       await sql`delete from users where id = ${userId}`;
+      await sql`delete from deep_dive_dispatch_daily where usage_date = ${day}::date`;
+      await sql.end();
+    }
+  },
+});
+
+Deno.test({
+  name: "postgres jobs store: eight people at once start one run; starts nobody picked up are given back",
+  ignore: !url,
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async () => {
+    const sql = postgres(url!, {
+      prepare: false,
+      max: 8,
+      connection: { search_path: "app, extensions, public" },
+    });
+    const store = postgresJobsStore(sql);
+    const ticker = "Z" + crypto.randomUUID().slice(0, 8).toUpperCase();
+    const users = Array.from({ length: 8 }, () => `test-m2-${crypto.randomUUID()}`);
+    const day = "2001-01-02";
+    const create = (userId: string, period?: string) =>
+      store.createJob({
+        id: crypto.randomUUID(),
+        type: "deep_dive",
+        userId,
+        ticker,
+        period,
+        createdAt: new Date().toISOString(),
+        names: [undefined, "2025-FY"],
+      });
+    try {
+      for (const id of users) {
+        await sql`insert into users (id, email, created_at) values (${id}, ${id + "@example.test"}, now())`;
+      }
+      // Under both names of the newest one.
+      const jobs = await Promise.all(users.map((id, i) => create(id, i % 2 ? "2025-FY" : undefined)));
+      const leader = jobs.find((job) => !job!.followsJobId)!;
+      assertEquals(jobs.filter((job) => job!.followsJobId === leader.id).length, 7);
+      // One person under both names: the second gets nothing of its own.
+      assertEquals([await create(users[0]), await create(users[0], "2025-FY")], [undefined, undefined]);
+
+      const places = async () => {
+        let n = 0;
+        while (n < 99 && await store.reserveDispatch(day, 3)) n++;
+        return n;
+      };
+      await sql`delete from deep_dive_dispatch_daily where usage_date = ${day}::date`;
+      assertEquals(await places(), 3);
+      const since = new Date(Date.now() - 1000).toISOString();
+      const failed = (name?: string) => store.countFailed(leader.userId!, ticker, [name], since);
+      assertEquals(await failed(leader.period), 0);
+      for (let i = 0; i < 2; i++) await store.markDispatched(leader.id, `${day}T10:00:00.000Z`);
+      await store.markJobFailed(leader.id, new Date().toISOString(), MSG_NOT_STARTED);
+      assertEquals([await failed(leader.period), await failed("2019-FY")], [1, 0]);
+      assertEquals(await places(), 2);
+      // Never more than three times the cap: 12 in all.
+      await sql`update jobs set attempts = 1000 where id = ${leader.id}`;
+      assertEquals(await places(), 7);
+    } finally {
+      await sql`delete from jobs where ticker = ${ticker}`;
+      await sql`delete from users where id = any(${users})`;
       await sql`delete from deep_dive_dispatch_daily where usage_date = ${day}::date`;
       await sql.end();
     }

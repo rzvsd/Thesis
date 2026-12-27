@@ -613,3 +613,50 @@ Deno.test("a report made before its figures were fixed is built again, one made 
   assertEquals((await ask("u3")).status, 202);
   assertEquals(runner.dispatched.length, 2);
 });
+
+Deno.test("starts that no runner picked up do not use up the day, but there is an end to it (F-5)", async () => {
+  const { deps, runner, clock } = fakeDeps({ dailyCap: 3 });
+  const answers = [];
+  for (const userId of ["u1", "u2", "u3", "u4", "u5"]) {
+    const res = await createDeepDiveJob(deps, { userId, ticker: "AAPL", requestId: "r" });
+    answers.push(res.status);
+    const { job_id } = await body(res);
+    for (let i = 0; job_id && i < 3; i++) {
+      clock.now = new Date(clock.now.getTime() + 130_000);
+      await getDeepDiveJob(deps, { userId, jobId: job_id });
+    }
+  }
+  // Three starts of the day, and three times that many given back.
+  assertEquals([answers, runner.dispatched.length], [[202, 202, 202, 202, 503], 12]);
+});
+
+Deno.test("many people at the same moment: one run, the others wait on it and take no place (F-6)", async () => {
+  const { deps, runner, store, pending } = fakeDeps();
+  // Nobody sees a run before asking for one of their own.
+  store.findOpenRunForTicker = () => Promise.resolve(undefined);
+  const users = ["u1", "u2", "u3", "u4"];
+  const jobs = await Promise.all(
+    users.map(async (userId) =>
+      await body(await createDeepDiveJob(deps, { userId, ticker: "AAPL", requestId: "r" }))
+    ),
+  );
+  assertEquals([runner.dispatched.length, store.dispatches.get("2026-11-25")], [1, 1]);
+  assertEquals(users.map((user) => store.usage.get(`${user}|2026-11-25`) ?? 0), [1, 0, 0, 0]);
+  const report = reportFor(runner.dispatched[0]);
+  await completeJob(deps, { jobId: report.job_id, body: { report }, requestId: "r" });
+  await Promise.all(pending);
+  for (const job of jobs) assertEquals((await store.getJob(job.job_id))?.status, "complete");
+});
+
+Deno.test("a copy of a stored Deep Dive keeps the day the original was made (D-6)", async () => {
+  const { deps, artifacts, store, clock } = fakeDeps();
+  const first = await body(await createDeepDiveJob(deps, { userId: "u1", ticker: "AAPL", requestId: "r" }));
+  const report = { ...reportFor(first.job_id), generated_at: "2026-11-25T11:00:00.000Z" };
+  await completeJob(deps, { jobId: first.job_id, body: { report }, requestId: "r" });
+  clock.now = new Date("2026-11-26T02:00:00Z");
+  const copy = await body(await createDeepDiveJob(deps, { userId: "u2", ticker: "AAPL", requestId: "r" }));
+  assertEquals(copy.status, "complete");
+  const stored = store.reports.get(copy.report_id)!;
+  assertEquals(stored.createdAt, "2026-11-26T02:00:00.000Z");
+  assertEquals((await artifacts.readReport(stored.artifactKey))?.generated_at, report.generated_at);
+});
