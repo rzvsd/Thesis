@@ -40,6 +40,8 @@ data class CalendarBox(val event: TodayEventView, val lane: Int, val row: Int, v
 
 data class CalendarRange(val days: List<LocalDate>, val boxes: List<CalendarBox>) {
     val label: String get() = "${short(days.first())} to ${short(days.last())}"
+    /** Only its first day, where [label] has no room. */
+    val shortLabel: String get() = short(days.first())
     private fun short(day: LocalDate) = "${day.dayOfMonth} ${TodayPageCopy.month(day)}"
 }
 
@@ -115,6 +117,13 @@ class TodayPage(
     /** The reminder for [event]; null once its day has come. */
     fun reminder(event: TodayEventView): TodayReminder? = reminderFor(event, zone).takeIf { it.day > today }
 
+    /** The last day of our economy and world dates in words, when that is before [day]: from then on we know of none. */
+    fun lastKnownBefore(day: LocalDate): String? = view.calendarUntil?.takeIf { it < day }
+        ?.let { if (it.year == today.year) TodayPageCopy.dayMonth(it) else "${TodayPageCopy.dayMonth(it)} ${it.year}" }
+
+    /** "We have no economy or world dates after 30 June.", once that day is over. */
+    internal val datesEnded: String? = lastKnownBefore(today)?.let(TodayPageCopy::noDatesAfter)
+
     /** The next date worth knowing: not a closed market, and not over. */
     fun nextEvent(): TodayEventView? = view.events
         .filter { it.kind != TodayEventKind.Market && isAhead(it) }
@@ -153,6 +162,7 @@ class TodayPage(
         val resultsOut = fresh.firstOrNull { c -> c.news.any { it.isResults && isFresh(c, it) } }
         val weekend = today.dayOfWeek == DayOfWeek.SATURDAY || today.dayOfWeek == DayOfWeek.SUNDAY
         val (headline, mood) = when {
+            view.companies.isEmpty() && datesEnded != null && nextEvent() == null -> TodayPageCopy.NO_DATES_HEADLINE to LetterMood.Quiet
             view.companies.isEmpty() -> TodayPageCopy.NO_COMPANIES_HEADLINE to LetterMood.Date
             resultsOut != null -> TodayPageCopy.resultsOut(resultsOut.name) to LetterMood.Results
             fresh.size == 1 -> TodayPageCopy.hasNews(fresh.single().name) to LetterMood.News
@@ -165,7 +175,7 @@ class TodayPage(
             weekend -> TodayPageCopy.QUIET_WEEKEND to LetterMood.Quiet
             else -> TodayPageCopy.QUIET_DAY to LetterMood.Quiet
         }
-        return TodayLetter(headline, newsParts(resultsOut, headline), dateParts(), mood)
+        return TodayLetter(headline, newsParts(resultsOut, headline), dateParts().let { it + endParts(afterADate = it.isNotEmpty()) }, mood)
     }
 
     private fun nameOf(event: TodayEventView): String = view.companies.firstOrNull { it.ticker == event.ticker }?.name ?: event.short
@@ -218,10 +228,17 @@ class TodayPage(
         )
     }
 
+    /** The news before it ends with a space, a date does not. */
+    private fun endParts(afterADate: Boolean): List<LetterPart> = listOfNotNull(datesEnded?.let { LetterPart(if (afterADate) " $it" else it) })
+
     /** The page's last line: what is still to come today, or that this was it. */
     fun ending(): String {
         val later = on(today).filter { it.at != null && it.at > now }.minByOrNull { it.at!! }
-        return if (later == null) TodayPageCopy.THAT_IS_ALL else TodayPageCopy.stillToday(later.title, fmt.time(later.at!!))
+        return when {
+            later != null -> TodayPageCopy.stillToday(later.title, fmt.time(later.at!!))
+            datesEnded != null -> TodayPageCopy.ALL_WE_KNOW
+            else -> TodayPageCopy.THAT_IS_ALL
+        }
     }
 
     /** "US market opens at 16:30", in the reader's own time. */

@@ -241,4 +241,48 @@ class TodayPageTest {
         assertEquals(rang, TodayReminders.follow(rang, view(listOf(company("AAPL", "Apple", "2027-03-22"))), today, zone))
         assertFalse("results:AAPL" in TodayReminders.shown(rang, today))
     }
+
+    // ---- After the last date we know
+
+    private val julyFirst = Instant.parse("2027-07-01T09:00:00Z")
+
+    private fun page2027(events: List<String> = emptyList(), companies: List<String> = listOf(company("AAPL", "Apple"))) =
+        page(view(companies, events), julyFirst)
+
+    /** The list of economy and world dates ends on 30 June 2027; the Fed goes on. */
+    @Test
+    fun whereOurDatesEndWeSayThatWeHaveNoneNotThatNothingIsPlanned() {
+        val page = page2027()
+        val none = "We have no economy or world dates after 30 June."
+        assertTrue(page.letter().text(), page.letter().text().endsWith(none))
+        assertEquals("That is all we know for today.", page.ending())
+        val land = TodayLand(page, Fmt(Clock.fixed(julyFirst, zone), zone, is24h = true))
+        assertEquals("No dates for today" to none, land.text(0).run { titles.last() to text })
+        assertEquals("Thursday 1 July, we have no dates", land.spoken(0))
+        val end = page.story().last()
+        assertEquals("That is all we have for now.", end.headline)
+        assertTrue(end.text, none in end.text)
+        assertFalse((end.art as StoryArt.Done).isWhole)
+        assertEquals("No dates to show right now.", page2027(companies = emptyList()).letter().headline)
+    }
+
+    @Test
+    fun aCompanysDateIsStillToldAfterThem() {
+        val page = page2027(listOf(event("results:AAPL", "company", "2027-07-29")))
+        val land = TodayLand(page, Fmt(Clock.fixed(julyFirst, zone), zone, is24h = true))
+        assertEquals("The next date is results:AAPL title, in 28 days. We have no economy or world dates after 30 June.", land.text(0).text)
+    }
+
+    @Test
+    fun theWeeksBeforeTheEndSayHowFarWeKnow() {
+        val june = Instant.parse("2027-06-10T09:00:00Z")
+        val page = page(view(), june)
+        val land = TodayLand(page, Fmt(Clock.fixed(june, zone), zone, is24h = true))
+        assertEquals("Nothing planned today", land.text(0).titles.last())
+        assertEquals("There is nothing until 30 June. We have no economy or world dates after that.", land.text(0).text)
+        assertEquals("That is all for today.", page.ending())
+        // Far from the end nothing changes.
+        val now = TodayLand(page(view()), Fmt(Clock.fixed(tuesday, zone), zone, is24h = true))
+        assertEquals("There is nothing in the next weeks either.", now.text(0).text)
+    }
 }
