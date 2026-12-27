@@ -368,9 +368,40 @@ export function tightestSentence(c: Ctx, here = false): string {
     }.`;
 }
 
+const baseOf = (dcf: Derived["dcf"]) => dcf?.scenarios.find((s) => s.key === "base") ?? null;
+
 /** The base-case growth rate, when the model exists. */
 export function baseCase(c: Ctx) {
-  return c.d.dcf?.scenarios.find((s) => s.key === "base") ?? null;
+  return baseOf(c.d.dcf);
+}
+
+/** Why there is no model range, and when there is one again. */
+export function noModel({ d }: Pick<Ctx, "d">): { why: string; back: string } {
+  if (d.belowZero) {
+    const all = (baseOf(d.belowZero)?.value ?? 0) <= 0;
+    return {
+      why: `${
+        all ? "" : "in the bear case "
+      }the net debt is larger than what the model finds the business worth`,
+      back: "It returns when the debt is smaller or the free cash flow larger.",
+    };
+  }
+  const { fiscal_year: y } = d.latest;
+  const isPaying = [y - 2, y - 1, y].every((x) => (d.fcf[d.years.indexOf(x)] ?? 0) > 0);
+  const missing = [
+    ...(last(d.cash) === null ? ["cash"] : []),
+    ...(last(d.debt) === null ? ["debt"] : []),
+    ...(last(d.shares) === null ? ["share count"] : []),
+  ];
+  return isPaying && missing.length
+    ? {
+      why: `the company's data at the SEC does not give its ${listText(missing)} for ${fyT(y)}`,
+      back: `It returns once the ${listText(missing)} ${missing.length > 1 ? "are" : "is"} on record.`,
+    }
+    : {
+      why: "it needs three straight years of positive free cash flow, cash, debt and a share count",
+      back: "It returns once three straight years of positive free cash flow are on record.",
+    };
 }
 
 /** What the big question asks about, so the bottom line can answer it from its own data. */

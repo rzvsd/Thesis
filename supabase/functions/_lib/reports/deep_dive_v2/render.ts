@@ -40,6 +40,7 @@ import {
   longDateText,
   m,
   monthOf,
+  noModel,
   p,
   pa,
   pair,
@@ -387,7 +388,7 @@ function offBox(c: Ctx): string {
   return `<div class="pricebox noprice-state"><div class="row"><span class="noprice">Price comparisons are off for this report.</span></div>` +
     (c.d.dcf
       ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>`
-      : `<div class="small-note">No model range: it needs three straight years of positive free cash flow, cash, debt and a share count.</div>`) +
+      : `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div>`) +
     `<div class="small-note">${esc(priceOffNote(c))}</div></div>`;
 }
 
@@ -467,7 +468,7 @@ function hero(c: Ctx): string {
     }</span></div>` +
     (c.d.dcf
       ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>`
-      : `<div class="small-note">No model range: it needs three straight years of positive free cash flow, cash, debt and a share count.</div>`) +
+      : `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div>`) +
     `<div class="small-note" id="dd-price-note">${esc(note)}</div></div>` +
     tail;
 }

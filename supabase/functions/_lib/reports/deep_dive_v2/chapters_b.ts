@@ -4,7 +4,7 @@
 import { esc, moneyUnit } from "./format.ts";
 import { lines, NODATA, type Series } from "./charts.ts";
 import { heat, range } from "./charts_more.ts";
-import type { Scenario } from "./dcf.ts";
+import type { Dcf, Scenario } from "./dcf.ts";
 import { NA_TEXT } from "./client.ts";
 import {
   type Card,
@@ -21,6 +21,7 @@ import {
   last,
   listText,
   m,
+  noModel,
   notSeen,
   overYears,
   p,
@@ -104,12 +105,14 @@ export function modelRange(c: Ctx, width: number, hero = false): string {
 
 // ---------------------------------------------------------------- 07 Price & value
 
+const isAllBelow = (dcf: Dcf) => dcf.scenarios.every((s) => s.key === "bull" || s.value <= 0);
+
 /** Why there is no model, from the data: a skipped year, a year without positive cash flow, or missing inputs. */
 function noModelLead(c: Ctx): string {
   const { d } = c;
   const n = d.years.length;
   const ly = d.latest.fiscal_year;
-  if (n >= 1) {
+  if (n >= 1 && !d.belowZero) {
     const need = [ly - 2, ly - 1, ly];
     const absent = need.filter((y) => !d.years.includes(y));
     if (n > 1 && absent.length) {
@@ -122,7 +125,8 @@ function noModelLead(c: Ctx): string {
       return "Without positive cash flow, a cash-flow model has nothing to grow.";
     }
   }
-  return "The inputs the model needs are not all on record.";
+  const { why } = noModel(c);
+  return `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
 }
 
 export function value(c: Ctx): Chapter {
@@ -191,9 +195,16 @@ export function value(c: Ctx): Chapter {
     });
   } else {
     verdict = {
-      lead: "The value model cannot run on these filings yet.",
-      body:
-        "It needs three straight years of positive free cash flow, plus cash, debt and a share count for the latest year.",
+      lead: d.belowZero
+        ? "The model finds no value for the shares, because the debt comes first."
+        : "The value model cannot run on these filings yet.",
+      body: d.belowZero
+        ? `Net debt of ${
+          m(-d.belowZero.netCash)
+        } is taken off the cash the business is expected to make, and ${
+          isAllBelow(d.belowZero) ? "nothing is left" : "in the bear case nothing is left"
+        }. A share cannot be worth less than zero, so no range is shown. It means this model does not fit a company with this much debt, not that the shares have no value.`
+        : "It needs three straight years of positive free cash flow, plus cash, debt and a share count for the latest year.",
     };
     story.push({
       lead: noModelLead(c),
@@ -201,7 +212,7 @@ export function value(c: Ctx): Chapter {
         isNum(last(d.fcf))
           ? `Free cash flow was ${m(last(d.fcf))} in ${L}.`
           : "Free cash flow is not disclosed for the latest year."
-      } The range chart (${ref("val-range")}) stays empty until the inputs are on record.`,
+      } The range chart (${ref("val-range")}) stays empty.`,
     });
   }
   if (c.price !== null) {
@@ -237,7 +248,10 @@ export function value(c: Ctx): Chapter {
   }
 
   const ratios = c.priceOff ? "" : ratioRows([
-    [`Price to earnings, ${L} EPS of ${usd(eps)}`, `<span data-dd="pe">${esc(c.pt.pe)}</span>`],
+    [
+      isNum(eps) ? `Price to earnings, ${L} EPS of ${usd(eps)}` : `Price to earnings: no ${L} EPS on record`,
+      `<span data-dd="pe">${esc(c.pt.pe)}</span>`,
+    ],
     ["Gap to the base value", `<span data-dd="gap" class="${c.pt.gapClass}">${esc(c.pt.gap)}</span>`],
     ["Growth the price assumes, years 1 to 5", `<span data-dd="implied">${esc(c.pt.implied)}</span>`],
     ["Base value per share", esc(base ? usd(base.value) : "n/a")],
@@ -318,8 +332,7 @@ export function value(c: Ctx): Chapter {
       p(bear.growth)
     } a year, it is ${usd0(bear.value)}.`;
   } else {
-    upshot =
-      "The model returns once three straight years of positive free cash flow are on record. That is the line to watch in the Financials chapter.";
+    upshot = noModel(c).back.replace(/^It/, "The model");
   }
   return {
     id: "value",
@@ -399,9 +412,14 @@ export function forecasts(c: Ctx): Chapter {
       src: "Thesis scenarios on SEC figures",
       h2: "What could happen next",
       verdict: {
-        lead: "No model cases: the filings do not support the cash-flow model yet.",
-        body:
-          "The cases need three straight years of positive free cash flow, cash, debt and a share count. These would be this report's model numbers, not a forecast from management.",
+        lead: d.belowZero
+          ? "No model cases: the debt is too large for the cash-flow model."
+          : "No model cases: the filings do not support the cash-flow model yet.",
+        body: d.belowZero
+          ? `The cases would start below zero: ${noModel(c).why}.`
+          : `There are none because ${
+            noModel(c).why
+          }. These would be this report's model numbers, not a forecast from management.`,
       },
       story: [{
         lead: "The history is all there is for now.",
@@ -411,9 +429,9 @@ export function forecasts(c: Ctx): Chapter {
               p(Math.abs(d.growth.revenueCagrAll))
             } a year ${overYears(d)}.`
             : ""
-        } The three model cases appear once the inputs are on record.`,
+        }`,
       }, {
-        lead: "The value grid waits for the same inputs.",
+        lead: "The value grid is empty for the same reason.",
         body:
           `How the value moves with the discount rate and the long-run growth rate needs a model to move (${
             ref("fc-heat")
@@ -423,7 +441,7 @@ export function forecasts(c: Ctx): Chapter {
         {
           id: "fc-fan",
           title: "Sales as reported",
-          sub: "Model cases need positive free cash flow",
+          sub: "Without model cases",
           span2: true,
           chart: true,
           html: pair((w) =>
@@ -447,7 +465,7 @@ export function forecasts(c: Ctx): Chapter {
           4,
         ),
       ],
-      upshot: "The cases return once three straight years of positive free cash flow are on record.",
+      upshot: noModel(c).back.replace(/^It returns/, "The cases return"),
     };
   }
   const future = Array.from({ length: dcf.years }, (_, k) => `FY${ly + k + 1}`);

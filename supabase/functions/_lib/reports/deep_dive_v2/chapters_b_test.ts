@@ -1,5 +1,6 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import { forecasts, modelRange, risks, value } from "./chapters_b.ts";
+import { priceSentence } from "./chapters_a.ts";
 import { NODATA } from "./charts.ts";
 import { buildContext } from "./render.ts";
 import { type Chapter, localRefProblems } from "./story.ts";
@@ -68,3 +69,38 @@ Deno.test("risks: four kill switches with status", () => {
 function assertRefsLocal(ch: Chapter): void {
   assertEquals(localRefProblems(ch), []);
 }
+
+Deno.test("no range below zero: the page says that the debt is larger, everywhere (Clearway, Charter)", () => {
+  const withDebt = (debt: number) => {
+    const pack = sampleApplePack();
+    pack.annual.at(-1)!.debt_total = debt;
+    return buildContext(sampleReport(pack));
+  };
+  const net = apple().d.dcf!;
+  const worth = (key: string) => net.scenarios.find((s) => s.key === key)!.value * net.shares - net.netCash;
+  const cash = apple().d.cash.at(-1)!;
+  for (
+    const [debt, words] of [[worth("base") * 1.1, ""], [worth("bear") * 1.05, "in the bear case "]] as const
+  ) {
+    const c = withDebt(cash + debt);
+    assertEquals(c.d.dcf, null);
+    assertEquals(c.data.scenarios, null);
+    const ch = value(c), fc = forecasts(c);
+    assertStringIncludes(ch.verdict.lead, "the debt comes first");
+    const why = `${words}the net debt is larger than what the model finds the business worth`;
+    assertStringIncludes(priceSentence(c), why);
+    assertStringIncludes(ch.story[0].lead.toLowerCase(), why);
+    const text = JSON.stringify([ch, fc]);
+    assertEquals(/−\$\d/.test(text), false);
+    assertEquals(text.includes("three straight years"), false);
+  }
+});
+
+Deno.test("no model for want of the debt says that, not that the cash flow is short (TSMC)", () => {
+  const pack = sampleApplePack();
+  delete pack.annual.at(-1)!.debt_total;
+  const c = buildContext(sampleReport(pack));
+  assertStringIncludes(priceSentence(c), "does not give its debt for fiscal 2025");
+  assertStringIncludes(value(c).upshot!, "once the debt is on record");
+  assertStringIncludes(forecasts(c).upshot!, "The cases return once the debt is on record");
+});

@@ -424,6 +424,33 @@ Deno.test("fake DOM: price box on load and on input", () => {
   assertEquals(pg.input.getAttribute("aria-invalid"), null);
 });
 
+Deno.test("fake DOM: a price is read like the app reads an amount, in every way people write one", () => {
+  const page = makePage(DATA);
+  const shown = (typed: string) => {
+    page.input.value = typed;
+    page.input.fire("input");
+    return page.priceText.textContent;
+  };
+  const cases: Array<[string, string]> = [
+    ["190.50", "$190.50"],
+    ["190,50", "$190.50"],
+    ["12,5", "$12.50"],
+    ["$1,234", "$1,234.00"],
+    ["1,234.5", "$1,234.50"],
+    ["1.234,56", "$1,234.56"],
+    ["1.234.567", "$1,234,567.00"],
+    ["1 234,56", "$1,234.56"],
+    ["1\u00a0234,56", "$1,234.56"],
+    ["0,125", "$0.13"],
+    [".5", "$0.50"],
+    ["12.", "$12.00"],
+  ];
+  for (const [typed, expected] of cases) assertEquals(shown(typed), expected, typed);
+  for (const typed of ["", "abc", "-5", "\u22125", "1.5.5", "1e5", "0x10", "12,3,4", "0", ","]) {
+    assertEquals(shown(typed), "", typed);
+  }
+});
+
 Deno.test("fake DOM: no price stored and none typed", () => {
   const pg = makePage({ ...DATA, price: null }, { inputValue: "" });
   assertEquals(pg.pe.textContent, NO_PRICE_TEXT);

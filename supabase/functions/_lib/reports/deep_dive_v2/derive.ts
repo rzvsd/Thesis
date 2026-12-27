@@ -7,7 +7,7 @@
 // earlier years are rescaled to the latest year's basis, so a split never reads as dilution or an EPS collapse.
 
 import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
-import { baseGrowth, buildDcf } from "./dcf.ts";
+import { baseGrowth, buildDcf, isBelowZero } from "./dcf.ts";
 import type { Dcf } from "./dcf.ts";
 
 /** Same union as format.ts `Unit` (kept local so this file has no dependency on the formatter). */
@@ -106,6 +106,8 @@ export interface Derived {
   scorecard: ScoreRow[];
   checks: Check[];
   dcf: Dcf | null;
+  /** The model without a range: its debt is larger than what it finds the business worth, at least in the bear case. */
+  belowZero: Dcf | null;
 }
 
 // ---------- helpers ----------
@@ -641,7 +643,9 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     growth,
     revenue: s.revenue,
   };
-  const dcf = buildDcf(partial);
+  const model = buildDcf(partial);
+  const belowZero = model && isBelowZero(model) ? model : null;
+  const dcf = belowZero ? null : model;
   const base = dcf ? dcf.scenarios.find((x) => x.key === "base")?.growth ?? null : baseGrowth(growth);
   const sharesChange1y = change(prevOf(s.shares), lastOf(s.shares));
   const opLatest = lastOf(s.opMargin);
@@ -710,5 +714,6 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     ),
     checks: checks(latestLabel, base, dcf !== null, growth, opLatest, opHistory, conv3, sharesChange1y),
     dcf,
+    belowZero,
   };
 }

@@ -20,6 +20,7 @@ import {
   listText,
   m,
   moved,
+  noModel,
   notSeen,
   overYears,
   p,
@@ -98,7 +99,7 @@ export function priceSentence(c: Ctx): string {
     }.`;
   }
   if (!base || !bear || !bull) {
-    return "The model range needs three straight years of positive free cash flow, cash, debt and a share count, so no range is shown.";
+    return `For the value model no range is shown: ${noModel(c).why}.`;
   }
   return c.price === null
     ? `No closing price at the filing date is stored, so type a price at the top to compare it with the model range of ${
