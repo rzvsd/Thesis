@@ -16,7 +16,7 @@ const free: FreePart = {
 const found = (beforeBuy: FreePart | null | undefined, stale = false) =>
   ({
     kind: "found",
-    name: "Sample",
+    name: "SAMPLE CORP",
     exchange: "NYSE",
     stale,
     row: { beforeBuy },

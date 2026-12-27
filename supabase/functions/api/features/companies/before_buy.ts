@@ -3,6 +3,7 @@ import { withCustomer } from "../../../_lib/before_buy/free.ts";
 import type { PackCustomers } from "../../../_lib/reports/deep_dive_v2/fact_pack.ts";
 import type { CompanyResult, readUnlisted } from "../../../_lib/sec/company.ts";
 import { normalizeTicker } from "../../../_lib/store/tickers.ts";
+import { plainName } from "../../../_lib/today/company_words.ts";
 import { apiError, json } from "../../../_shared/http.ts";
 import type { Route, RouteContext } from "../../router.ts";
 import { type Limiter, validationFailed } from "../user/http.ts";
@@ -42,7 +43,14 @@ export function beforeBuyRoutes(deps: () => BeforeBuyDeps): Route[] {
       await deps().customersOf(ticker, free.fiscal_year, free.period_end),
     );
     return json({
-      data: { ticker, company: result.name, ...free, fact, questions, sec_unavailable: result.stale },
+      data: {
+        ticker,
+        company: plainName(ticker, result.name),
+        ...free,
+        fact,
+        questions,
+        sec_unavailable: result.stale,
+      },
     });
   };
   return [{ method: "GET", path: PATH, auth: "user", handler: get }];
