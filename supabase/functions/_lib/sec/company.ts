@@ -7,6 +7,7 @@ import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
 import { carriesNumbers, companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
 import type { CompanyFiling } from "./filings.ts";
+import { numberBefore } from "./fact_pack/successors.ts";
 import { historyFrom, quarterHistoryFrom } from "./history.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { resultsDatesFrom } from "./results_dates.ts";
@@ -24,7 +25,7 @@ export interface CompanyDeps {
 // live: copies of a company's numbers and Deep Dives from before it can hold wrong or missing figures (cash, equity,
 // debt, profit with the part of other owners in it, money spent on plants), so they are made again and not handed out.
 // Deep Dives from before then have no numbers by quarter (D21) and no check against the printed reports (D22) either.
-export const FIGURES_FIXED_AT = "2026-12-27T01:20:00Z";
+export const FIGURES_FIXED_AT = "2026-12-27T02:30:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;
@@ -180,6 +181,8 @@ function numbersNeeded(
   const isOlderCopy = !row.quarters || row.stress === undefined || row.history === undefined ||
     row.quarterHistory === undefined || row.checks === undefined;
   if (row.keyNumbers && isOlderCopy) return true;
+  // Read before its older reports were known to stand under another number.
+  if (!row.keyNumbers && numberBefore(row.cik)) return true;
   if (!report) return false;
   if (report.accession !== row.numbersAccession) return true;
   const age = nowMs - Date.parse(report.accepted_at);

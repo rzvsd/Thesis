@@ -2,6 +2,7 @@
 // SEC within two business days). Only real purchases (code P) and sales (code S) count: grants, options, gifts and
 // shares kept back for tax say nothing about what a boss thinks. A person's name, number and address are never kept:
 // only the job.
+import { numberBefore } from "./fact_pack/successors.ts";
 
 export interface InsiderTrade {
   side: "bought" | "sold";
@@ -32,8 +33,13 @@ export function insiderFilings(submissions: unknown, cik10: string, since: strin
     const value = recent?.[name];
     return Array.isArray(value) ? value : [];
   };
-  const [forms, accessions, dates, documents] = ["form", "accessionNumber", "filingDate", "primaryDocument"]
-    .map(column);
+  const [forms, accessions, dates, documents, numbers] = [
+    "form",
+    "accessionNumber",
+    "filingDate",
+    "primaryDocument",
+    "cik",
+  ].map(column);
   const out: InsiderFiling[] = [];
   forms.forEach((form, i) => {
     const accession = String(accessions[i] ?? "");
@@ -45,7 +51,7 @@ export function insiderFilings(submissions: unknown, cik10: string, since: strin
     out.push({
       accession,
       filed,
-      url: `https://www.sec.gov/Archives/edgar/data/${Number(cik10)}/${
+      url: `https://www.sec.gov/Archives/edgar/data/${Number(numbers[i] ?? cik10)}/${
         accession.replaceAll("-", "")
       }/${file}`,
     });
@@ -83,7 +89,8 @@ function positive(value: string): number | null {
 // Every purchase and sale in the report. Empty: none, a report about another company (a company's own list also holds
 // what it reports as an owner of others), or by somebody who only owns a lot of shares.
 export function insiderTrades(xml: string, cik10: string): InsiderTrade[] {
-  if (Number(text(xml, "issuerCik")) !== Number(cik10)) return [];
+  const issuer = Number(text(xml, "issuerCik"));
+  if (issuer !== Number(cik10) && issuer !== Number(numberBefore(cik10))) return [];
   const job = jobOf(blocks(xml, "reportingOwnerRelationship"));
   if (!job) return [];
   const planned = yes(text(xml, "aff10b5One"));

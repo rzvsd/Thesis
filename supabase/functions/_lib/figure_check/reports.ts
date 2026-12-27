@@ -1,5 +1,6 @@
 // Which reports a pack is checked against, and how their printed pages are fetched.
 import { type Page, pageList, parsePage, type Statement, statementsIn } from "./page.ts";
+import { filerOf } from "../sec/fact_pack/successors.ts";
 import type { Pages } from "./find.ts";
 import type { CheckablePack, CheckedReport } from "./types.ts";
 
@@ -20,7 +21,9 @@ export const hasContactAddress = (agent: string | undefined) =>
   /[^\s@<(]+@[^\s@]+\.[a-z]{2,}/i.test(agent ?? "") && !/@example\./i.test(agent ?? "");
 
 const folder = (cik: string, accession: string) =>
-  `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession.replaceAll("-", "")}`;
+  `https://www.sec.gov/Archives/edgar/data/${Number(filerOf(cik, accession))}/${
+    accession.replaceAll("-", "")
+  }`;
 
 export async function loadReport(read: Read, cik: string, wanted: Wanted): Promise<Report> {
   const base = folder(cik, wanted.accession);

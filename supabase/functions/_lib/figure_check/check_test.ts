@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { checkPack, withoutDifferent } from "./check.ts";
-import { hasContactAddress, reportsFor } from "./reports.ts";
+import { hasContactAddress, loadReport, reportsFor } from "./reports.ts";
 import type { CheckablePack, PackCheck } from "./types.ts";
 import { filing, pageHtml, reading } from "./testdata.ts";
 
@@ -365,6 +365,19 @@ Deno.test("check: without a contact address, or when the SEC says no, nothing co
       ),
     [false, false, false, false, true],
   );
+});
+
+Deno.test("check: a report is looked up under the number it was filed with (Exxon, new number in 2026)", async () => {
+  const asked: string[] = [];
+  const read = (url: string) => Promise.resolve((asked.push(url), "<FilingSummary></FilingSummary>"));
+  const rest = { form: "10-K", filed: "", period_end: "2025-12-31" };
+  for (const accession of ["0000034088-26-000045", "0002115436-26-000020"]) {
+    await loadReport(read, "0002115436", { accession, ...rest });
+  }
+  assertEquals(asked, [
+    "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/FilingSummary.xml",
+    "https://www.sec.gov/Archives/edgar/data/2115436/000211543626000020/FilingSummary.xml",
+  ]);
 });
 
 Deno.test("check: at most eight reports, the one it is about first", () => {

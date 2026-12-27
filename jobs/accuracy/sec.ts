@@ -10,6 +10,13 @@ import {
   statementsIn,
 } from "../../supabase/functions/_lib/figure_check/page.ts";
 import { loadReport } from "../../supabase/functions/_lib/figure_check/reports.ts";
+import type { CompanyFactsJson } from "../../supabase/functions/_lib/sec/fact_pack/companyfacts.ts";
+import {
+  filerOf,
+  joinFacts,
+  joinSubmissions,
+  numberBefore,
+} from "../../supabase/functions/_lib/sec/fact_pack/successors.ts";
 
 const CACHE = Deno.env.get("ACCURACY_CACHE") ?? "/tmp/thesis-accuracy";
 export const AGENT = Deno.env.get("SEC_USER_AGENT")?.trim() ||
@@ -70,20 +77,34 @@ export interface Filing {
 
 const cik10 = (cik: number) => String(cik).padStart(10, "0");
 
-export const facts = async (cik: number) =>
-  JSON.parse(
-    await read(
-      `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik10(cik)}.json`,
-    ),
-  );
+const json = async (url: string) => JSON.parse(await read(url));
+const factsFile = (cik10: string): Promise<CompanyFactsJson> =>
+  json(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik10}.json`);
+const listOfFilings = (
+  cik10: string,
+): Promise<{ filings: { recent: Record<string, string[]> } }> =>
+  json(`https://data.sec.gov/submissions/CIK${cik10}.json`);
+
+export async function facts(cik: number): Promise<CompanyFactsJson> {
+  const before = numberBefore(cik10(cik));
+  if (!before) return await factsFile(cik10(cik));
+  // A new number can have no file of its own yet.
+  const newer = await factsFile(cik10(cik)).catch((err) => {
+    if (err instanceof SecError && err.status === 404) return null;
+    throw err;
+  });
+  return joinFacts(newer, await factsFile(before))!;
+}
 
 // The newest yearly report, and the newest quarterly one when it is newer.
 export async function newestReports(
   cik: number,
 ): Promise<{ year?: Filing; quarter?: Filing }> {
-  const { filings: { recent: r } } = JSON.parse(
-    await read(`https://data.sec.gov/submissions/CIK${cik10(cik)}.json`),
-  );
+  const before = numberBefore(cik10(cik));
+  const newer = await listOfFilings(cik10(cik));
+  const { filings: { recent: r } } = before
+    ? joinSubmissions(newer, await listOfFilings(before), cik10(cik))
+    : newer;
   const all: Filing[] = r.form.map((form: string, i: number) => ({
     form,
     accession: r.accessionNumber[i],
@@ -101,7 +122,7 @@ export async function statementPages(
   cik: number,
   report: Filing,
 ): Promise<Pages> {
-  const { pages } = await loadReport(read, String(cik), {
+  const { pages } = await loadReport(read, cik10(cik), {
     accession: report.accession,
     form: report.form,
     filed: "",
@@ -135,7 +156,8 @@ export async function pagesAsRead(
   cik: number,
   accession: string,
 ): Promise<string[]> {
-  const base = `https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll("-", "")}`;
+  const filer = Number(filerOf(cik10(cik), accession));
+  const base = `https://www.sec.gov/Archives/edgar/data/${filer}/${accession.replaceAll("-", "")}`;
   const list = pageList(await read(`${base}/FilingSummary.xml`));
   const used = new Map(statementsIn(list).map((page) => [page.file, page.on]));
   const lines: string[] = [];

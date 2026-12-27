@@ -15,6 +15,7 @@ import {
   recentFilings,
   type SubmissionsJson
 } from "./submissions.ts";
+import { joinFacts, joinSubmissions, numberBefore } from "./successors.ts";
 import { resolveCik } from "./ticker-cik.ts";
 import type { AnnualFacts, FactPack, LatestFiling, QuarterFacts } from "./types.ts";
 import type { Restated } from "../../../../supabase/functions/_lib/figure_check/check.ts";
@@ -162,16 +163,23 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     return null;
   }
 
-  const [submissions, allFacts] = await Promise.all([
-    client.getJson<SubmissionsJson>(SEC_URLS.submissions(match.cik)),
-    client.getJson<CompanyFactsJson>(SEC_URLS.companyFacts(match.cik)).catch((error: unknown) => {
-      // A company with no XBRL filings yet (a recent IPO) has no company facts file.
-      if (error instanceof SecHttpError && error.status === 404) return null;
-      throw error;
-    })
-  ]);
+  const read = (cik: string) =>
+    Promise.all([
+      client.getJson<SubmissionsJson>(SEC_URLS.submissions(cik)),
+      client.getJson<CompanyFactsJson>(SEC_URLS.companyFacts(cik)).catch((error: unknown) => {
+        // A company with no XBRL filings yet (a recent IPO) has no company facts file.
+        if (error instanceof SecHttpError && error.status === 404) return null;
+        throw error;
+      })
+    ]);
+  const before = numberBefore(match.cik);
+  let [submissions, facts] = await read(match.cik);
+  if (before) {
+    const [olderSubmissions, olderFacts] = await read(before);
+    submissions = joinSubmissions(submissions, olderSubmissions, match.cik);
+    facts = joinFacts(facts, olderFacts);
+  }
 
-  let facts = allFacts;
   let mapping = facts ? mapAnnualFacts(facts) : EMPTY_MAPPING;
   let filings = recentFilings(submissions, match.cik);
   let hasNews = true;
@@ -225,6 +233,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
 
   const sources: FactPack["sources"] = [
     { name: "SEC EDGAR company facts (XBRL)", url: SEC_URLS.companyFacts(match.cik) },
+    ...(before ? [{ name: "The same, under the company's number before", url: SEC_URLS.companyFacts(before) }] : []),
     { name: "SEC EDGAR submissions", url: SEC_URLS.submissions(match.cik) }
   ];
   if (latest?.url) sources.push({ name: `${latest.form} filed ${latest.filing_date}`, url: latest.url });

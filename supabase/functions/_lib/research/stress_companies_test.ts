@@ -5,10 +5,16 @@ import { secStressReader } from "./stress_companies.ts";
 
 const NOW = "2026-12-25T12:00:00.000Z";
 
-function setup(over: { down?: boolean; now?: string } = {}) {
+function setup(over: { down?: boolean; now?: string; cik?: string; accession?: string } = {}) {
   const rows = new Map<string, CompanySecRow>();
   const calls: string[] = [];
-  const year = { start: "2025-01-01", end: "2025-12-31", val: 5, accn: "0000000001-26-000001", form: "10-K" };
+  const year = {
+    start: "2025-01-01",
+    end: "2025-12-31",
+    val: 5,
+    accn: over.accession ?? "0000000001-26-000001",
+    form: "10-K",
+  };
   const state = { down: over.down ?? false };
   const read = secStressReader({
     now: () => new Date(over.now ?? NOW),
@@ -18,7 +24,7 @@ function setup(over: { down?: boolean; now?: string } = {}) {
         Promise.resolve(
           t === "GONE"
             ? undefined
-            : { name: t, exchange: "NYSE", cik: t.startsWith("NOCIK") ? undefined : "1" },
+            : { name: t, exchange: "NYSE", cik: t.startsWith("NOCIK") ? undefined : over.cik ?? "1" },
         ),
       save: (row) => Promise.resolve(void rows.set(row.ticker, row)),
     },
@@ -51,6 +57,15 @@ Deno.test("stress reader: reads a company once, then uses the copy; the figures 
   // A copy from before the stress figures were kept is read again.
   delete t.rows.get("AAA")!.stress;
   assertEquals(typeof (await t.read(["AAA"])).get("AAA"), "object");
+});
+
+Deno.test("stress reader: a report from before a new number at the SEC opens in its own folder (Exxon, 2026)", async () => {
+  const t = setup({ cik: "2115436", accession: "0000034088-26-000045" });
+  const read = (await t.read(["XOM"])).get("XOM");
+  assertEquals(
+    typeof read === "object" && read.reportUrl,
+    "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/0000034088-26-000045-index.htm",
+  );
 });
 
 Deno.test("stress reader: eight companies a run, the others wait and come next", async () => {

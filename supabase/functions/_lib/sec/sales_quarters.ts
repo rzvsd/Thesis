@@ -110,9 +110,16 @@ function totalTags(reader: Reader, byTag: Map<string, Fact[]>, since: string): s
   const newest = newestOf(reader.names.revenue);
   const beside = (f: Fact) => (name: string) =>
     reader.concept(name, REPORTS).find((b) => at(b) === at(f))?.val;
-  const slips = new Map(REVENUE_TOTALS.map((tag) => [
+  // Three months alone, in a report that gives the year so far only from contracts: a single payment (Teva, 2025).
+  const isAlone = (f: Fact, tag: string) => {
+    const hasLonger = (name: string) =>
+      byTag.get(name)?.some((o) => o.accn === f.accn && o.end === f.end && length(o) > 130);
+    return REVENUE_TOTALS.includes(tag) && isQuarter(f) && !fromContracts.has(at(f)) && !hasLonger(tag) &&
+      contract.some(hasLonger);
+  };
+  const slips = new Map([...REVENUE_TOTALS, ...contract].map((tag) => [
     tag,
-    new Set((byTag.get(tag) ?? []).filter((f) => !isAllSales(f.val, tag, beside(f)))),
+    new Set((byTag.get(tag) ?? []).filter((f) => !isAllSales(f.val, tag, beside(f)) || isAlone(f, tag))),
   ]));
   const isTotal = (tag: string) =>
     ![...slips.get(tag) ?? []].some((f) => daysBetween(f.end, newest) < LATELY_DAYS);
@@ -167,7 +174,10 @@ function quartersOf(tag: string, facts: Fact[]): SalesQuarter[] {
   const none = { year_ago: null, year_ago_start: null, year_ago_end: null };
 
   const quarters = facts.filter(isQuarter);
+  // Nothing, from before the business was put into the company (Galaxy Digital, 2025). A later report gives the sales.
+  const isEmpty = (f: Fact) => f.val === 0 && quarters.some((o) => o.val > 0 && o.end === f.end);
   for (const { fact, filed } of ownReports(quarters).values()) {
+    if (isEmpty(fact)) continue;
     const before = quarters.find((f) => f.accn === fact.accn && isYearBefore(f.end, fact.end));
     out.set(fact.end, {
       start: fact.start!,

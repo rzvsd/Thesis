@@ -26,7 +26,7 @@ import {
   RECOUNT,
   type XbrlFact
 } from "./companyfacts.ts";
-import { type FieldName, type FieldSpec, g, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
+import { type FieldName, type FieldSpec, g, isThousandth, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import type { AnnualFacts, QuarterFacts, StockSplit } from "./types.ts";
 
@@ -193,8 +193,12 @@ class QuarterReader {
     const key = `${concept}|${unit}`;
     let list = this.cache.get(key);
     if (!list) {
-      const all = this.index.annualFacts(concept, unit).filter((fact) => fact.start).sort(byFiled);
-      list = unit === this.currency ? withoutMisdated(all, US_GAAP_REVENUE.includes(concept)) : all;
+      const isSales = US_GAAP_REVENUE.includes(concept);
+      const all = this.index
+        .annualFacts(concept, unit)
+        .filter((fact) => fact.start && !(isSales && isThousandth(fact.val, this.index.beside(fact, this.currency))))
+        .sort(byFiled);
+      list = unit === this.currency ? withoutMisdated(all, isSales) : all;
       this.cache.set(key, list);
     }
     return list;
