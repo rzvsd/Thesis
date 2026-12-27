@@ -86,6 +86,7 @@ internal fun AutopsyChart(path: AutopsyPath, boughtOn: LocalDate, signs: List<Lo
     val marks = signs.filter { it in boughtOn..line.last }
     val lane = with(LocalDensity.current) { ThesisType.tick.lineHeight.toDp() } + ThesisSpace.s
     val bought = measurer.measure(AutopsyCopy.boughtAt(sharePrice(path.from.price), path.from.typed), ThesisType.tape)
+    val paid = measurer.measure(sharePrice(path.from.price), ThesisType.tape)
     val end = measurer.measure(sharePrice(path.to.price), ThesisType.statValue)
     val from = measurer.measure(line.first.format(MonthYear), ThesisType.tick)
     val to = measurer.measure(line.last.format(MonthYear), ThesisType.tick)
@@ -141,8 +142,10 @@ internal fun AutopsyChart(path: AutopsyPath, boughtOn: LocalDate, signs: List<Lo
                 }
             }
             dot(buy, AutopsyTokens.purchaseDot.toPx(), p.accent, p.bg)
-            val labelX = (buy.x - bought.size.width / 2f).coerceIn(0f, size.width - bought.size.width)
-            drawText(bought, p.accent, Offset(labelX, 0f))
+            // A long price in large letters: only the price then, and never a place left of the edge.
+            val label = if (bought.size.width <= size.width) bought else paid
+            val labelX = (buy.x - label.size.width / 2f).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
+            drawText(label, p.accent, Offset(labelX, 0f))
             if (drawOn.value >= 1f) {
                 dot(last, AutopsyTokens.endDot.toPx(), color, p.bg)
                 val gap = AutopsyTokens.labelGap.toPx() + AutopsyTokens.endDot.toPx()

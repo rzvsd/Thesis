@@ -296,6 +296,15 @@ function limitsOf(c: {
       `${c.company} has counted its sales in a new way since you bought. Compare then and now with care.`,
     );
   }
+  // Quarters are kept for about three years, so further back only the yearly reports count.
+  const quarter = c.since.find((s) => !s.period.endsWith("-FY"));
+  if (quarter && c.since[0] !== quarter) {
+    out.push(
+      `Before the report of ${
+        dayText(quarter.filed!)
+      } only the yearly reports are read here. A warning sign can have come earlier than shown, or have come and gone in between.`,
+    );
+  }
   if (c.path?.odd) {
     out.push("The price you typed is far from the prices of those weeks. Check the price and the day.");
   }

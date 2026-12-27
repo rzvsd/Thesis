@@ -116,8 +116,8 @@ object AutopsyCopy {
     const val AFTER_KICKER = "After you bought"
     fun afterHeadline(reports: Int): String = when (reports) {
         0 -> "No new report yet"
-        1 -> "One new report since"
-        else -> "$reports new reports since"
+        1 -> "One new report read"
+        else -> "$reports new reports read"
     }
     const val AFTER_DECK = "What you could not know yet on your day."
     const val NOTHING_CAME = "No warning sign and no big news since."

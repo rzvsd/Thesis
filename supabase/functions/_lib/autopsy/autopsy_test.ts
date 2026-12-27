@@ -68,6 +68,30 @@ Deno.test("autopsy: both sides, the numbers, and the reports in between", () => 
   assertNewWords(texts(a), "the Autopsy");
 });
 
+Deno.test("autopsy: an old purchase says from when on every report is read", () => {
+  // The quarters are kept for a few years only; before them each year is one report.
+  const quarters = company.quarterHistory.quarters.slice(-5);
+  const old = {
+    ...snapshot,
+    state: statesOf(company.history, company.quarterHistory).find((s) => s.period === "2023-Q4")!,
+  };
+  const a = autopsyOf(
+    "Zed",
+    { ...company, quarterHistory: { ...company.quarterHistory, quarters } } as never,
+    pricesOf("2024-12", [12, 6.3]),
+    bought("2024-12-31"),
+    old,
+    NONE,
+  );
+  assertEquals(a.reports.map((r) => r.period), ["2024-FY", "2025-FY", "2026-Q2", "2026-Q3"]);
+  assertStringIncludes(
+    a.limits.join(" "),
+    "Before the report of 15 August 2026 only the yearly reports are read here.",
+  );
+  assert(!run(pricesOf("2026-02", [12, 6.3])).limits.some((l) => l.includes("yearly reports")));
+  assertNewWords(texts(a), "the Autopsy");
+});
+
 Deno.test("autopsy: no price, no report since, no report before", () => {
   const without = run(undefined);
   assertEquals([without.verdict.kind, without.moved, without.numbers.length], ["unknown", null, 6]);

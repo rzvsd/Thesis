@@ -33,6 +33,13 @@ class AutopsyRenders {
     @Test fun whole() { page("autopsy-nike-full", nike, heightDp = 3_700) }
     @Test fun wholeLarge() { page("autopsy-nike-2x", nike, fontScale = 2f, heightDp = 7_600) }
     @Test fun narrow() { page("autopsy-nike-narrow", nike, widthDp = PhoneSpec.NARROW_WIDTH_DP) }
+    /** The dearest price that can be typed, in the largest letters on a narrow phone: the label may not break the page. */
+    @Test fun dearest() {
+        val view = AutopsyFixtures.nike
+        val price = view.autopsy!!.price!!
+        val dear = price.copy(from = price.from.copy(price = 10_000_000.0, typed = true), to = price.to.copy(price = 9_999_999.99))
+        page("autopsy-dearest", AutopsyFixtures.page(view.copy(autopsy = view.autopsy!!.copy(price = dear))), fontScale = 2f, widthDp = PhoneSpec.NARROW_WIDTH_DP)
+    }
     @Test fun tag() { page("autopsy-unitedhealth-full", AutopsyFixtures.page(AutopsyFixtures.unitedHealth), heightDp = 3_300) }
     @Test fun sales() { page("autopsy-intel-full", AutopsyFixtures.page(AutopsyFixtures.intel), heightDp = 3_600) }
     @Test fun writing() { page("autopsy-writing", AutopsyFixtures.page(AutopsyFixtures.unitedHealth, isWriting = true), heightDp = 1_300) }
