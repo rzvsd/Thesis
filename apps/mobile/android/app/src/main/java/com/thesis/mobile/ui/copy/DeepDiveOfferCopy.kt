@@ -23,10 +23,15 @@ object DeepDiveOfferCopy {
             preview == null -> Headline("Four warning lights.", "Is one of them on?")
             preview.unknown == OfferPreview.TESTS -> Headline("${preview.company},", "opened up.")
             preview.failed == 0 -> Headline("No warning lights are on.", "See why.")
-            preview.failed == 1 -> Headline("One of four warning lights is on.", "Which one?")
-            preview.failed == OfferPreview.TESTS -> Headline("All four warning lights are on.", "See why.")
-            else -> Headline("${count(preview.failed)} of four warning lights are on.", "Which ones?")
+            else -> lightsOn(preview.failed)
         }
+    }
+
+    /** How many lights are on, one or more; never which. */
+    fun lightsOn(failed: Int): Headline = when (failed) {
+        1 -> Headline("One of four warning lights is on.", "Which one?")
+        OfferPreview.TESTS -> Headline("All four warning lights are on.", "See why.")
+        else -> Headline("${count(failed)} of four warning lights are on.", "Which ones?")
     }
 
     fun lede(step: OfferStep, preview: OfferPreview?): String = when (step) {
@@ -36,14 +41,17 @@ object DeepDiveOfferCopy {
         OfferStep.Loading, OfferStep.ForSale, OfferStep.Paying, OfferStep.Unavailable -> when (preview?.unknown ?: 0) {
             0 -> "Every Deep Dive runs the same four tests on the company’s own numbers, and shows you why."
             OfferPreview.TESTS -> "One Deep Dive, made from the company’s own reports, in plain words and charts."
-            1 -> "Every Deep Dive runs the same four tests. For one of them the company gives no numbers."
-            else -> "Every Deep Dive runs the same four tests. For ${count(preview!!.unknown).lowercase()} of them the company gives no numbers."
+            1 -> "Every Deep Dive runs the same four tests. One of them can’t be done with what this company reports."
+            else -> "Every Deep Dive runs the same four tests. ${count(preview!!.unknown)} of them can’t be done with what this company reports."
         }
     }
 
     /** What TalkBack says for the four lamps. */
-    fun lamps(preview: OfferPreview?): String =
-        if (preview == null) "Four warning lights, still dark" else "Four warning lights, ${preview.failed} on"
+    fun lamps(failed: Int?, unknown: Int): String = when {
+        failed == null -> "Four warning lights, still dark"
+        unknown == 0 -> "Four warning lights, $failed on"
+        else -> "Four warning lights, $failed on, $unknown without an answer"
+    }
 
     const val SALES = "Sales, a year"
     fun sales(fiscalYear: Int?): String = if (fiscalYear == null) SALES else "Sales in $fiscalYear"
@@ -54,7 +62,7 @@ object DeepDiveOfferCopy {
     fun salesBefore(years: Int): String =
         if (years == 1) "Sales a year earlier" else "Sales ${count(years).lowercase()} years earlier"
 
-    private fun count(n: Int): String =
+    internal fun count(n: Int): String =
         listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten").getOrElse(n) { "$n" }
 
     const val GETTING_PRICE = "Getting the price"

@@ -7,6 +7,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import com.thesis.mobile.model.DeepDiveQuestion
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.IssuerView
 import com.thesis.mobile.model.ReportHistoryItem
@@ -115,12 +116,13 @@ class ShellRenders {
 
     @Test fun deepDiveOffer() = offer("shell-deep-dive-offer", forSale)
     @Test fun deepDiveOfferQuiet() =
-        offer("shell-deep-dive-offer-quiet", forSale, DeepDiveOfferTest.MICROSOFT.copy(failed = 0, unknown = 1))
+        offer("shell-deep-dive-offer-quiet", forSale, DeepDiveOfferTest.MICROSOFT.copy(failed = 0, unknown = 1, questions = listOf(DeepDiveQuestion.StrongestArgument)))
     @Test fun deepDiveOfferNoPreview() = offer("shell-deep-dive-offer-no-preview", forSale, preview = null)
     @Test fun deepDiveOfferFailed() =
         offer("shell-deep-dive-offer-failed", forSale.copy(notice = OfferNotice.PaymentFailed))
     @Test fun deepDiveOfferUnconfirmed() =
         offer("shell-deep-dive-offer-unconfirmed", DeepDiveOffer("MSFT", OfferStep.Unconfirmed))
+    @Test fun deepDiveOfferWhole() = offer("shell-deep-dive-offer-whole", forSale, heightDp = 1_240)
     @Test fun deepDiveOfferShort() = offer("shell-deep-dive-offer-short", forSale, heightDp = 640)
     @Test fun deepDiveOfferLargeText() = offer("shell-deep-dive-offer-2x", forSale, fontScale = 2f)
 

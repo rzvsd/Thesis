@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.thesis.mobile.model.DeepDiveQuestion
 import com.thesis.mobile.ui.copy.DeepDiveOfferCopy
 import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
 import com.thesis.mobile.ui.screens.OfferDemo
@@ -148,6 +149,7 @@ class DeepDiveOfferTest {
         const val PRICE = "€9.99"
 
         /** Microsoft's own numbers for the year to June 2026, as the server answers them. */
-        val MICROSOFT = OfferPreview("MSFT", "Microsoft", 1, 0, "USD", 331_839_000_000.0, 40, 91_154_000_000.0, 10)
+        val MICROSOFT = OfferPreview("MSFT", "Microsoft", 1, 0, "USD", 331_839_000_000.0, 40, 91_154_000_000.0, 10,
+    questions = listOf(DeepDiveQuestion.StrongestArgument, DeepDiveQuestion.WhichLight, DeepDiveQuestion.GoodsAndBills))
     }
 }

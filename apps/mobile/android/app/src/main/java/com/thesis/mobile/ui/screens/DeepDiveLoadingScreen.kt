@@ -64,7 +64,7 @@ import com.thesis.mobile.ui.theme.ThesisType
  * pick of 25 December 2026), then the words ("Deep Dive · AAPL 2025": [ticker] comes with its period,
  * "Writing the Deep Dive"; "The Deep Dive is ready" and "The Deep Dive stopped" once it ends, so the heading never
  * contradicts the state), then [StageProgress] driven by [jobStatus] alone (the server's queued, running, complete,
- * failed; see [GenerationStages]), with no timers and no invented sub-steps. Below it the 13 chapters the report
+ * failed; see [GenerationStages]), with no timers and no invented sub-steps. Below it the chapters the report
  * will hold, so the wait teaches the structure. "You can leave this screen" shows only while the build is queued
  * or running. When the job completes the last ring fills with the kit's reward pulse and a confirm haptic; the
  * caller then crossfades into the report. The title is a polite live region, so each change of phase is announced.

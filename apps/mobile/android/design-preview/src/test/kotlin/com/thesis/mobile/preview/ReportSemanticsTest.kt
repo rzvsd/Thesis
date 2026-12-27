@@ -287,7 +287,7 @@ class ReportSemanticsTest {
     }
 
     @Test
-    fun generationListsTheThirteenChapters() {
+    fun generationListsEveryChapter() {
         set { DeepDiveLoadingScreen(building = true, ticker = "AAPL", jobStatus = "running") }
         ReportCopy.chapters.forEachIndexed { index, name ->
             rule.onNode(hasContentDescription(ReportCopy.chapterRow(index + 1, name)), useUnmergedTree = true).assertExists()

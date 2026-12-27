@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import com.thesis.mobile.model.DeepDiveQuestion
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.platform.DarkFullWindow
 import com.thesis.mobile.ui.shell.DeepDiveOffer
@@ -58,4 +59,5 @@ internal fun OfferDemo(onClose: () -> Unit) {
 private val DemoOffer = DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99")
 
 /** Microsoft's year to June 2026, from its filings at the SEC. */
-private val DemoPreview = OfferPreview("MSFT", "Microsoft", 1, 0, "USD", 331_839_000_000.0, 40, 91_154_000_000.0, 10)
+private val DemoPreview = OfferPreview("MSFT", "Microsoft", 1, 0, "USD", 331_839_000_000.0, 40, 91_154_000_000.0, 10,
+    questions = listOf(DeepDiveQuestion.StrongestArgument, DeepDiveQuestion.WhichLight, DeepDiveQuestion.GoodsAndBills))

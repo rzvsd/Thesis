@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -73,7 +74,7 @@ import kotlin.random.Random
 /**
  * The offer to buy the Deep Dive on one period of a company, in the place of the generation screen when the server asks for a payment
  * (docs/rebuild/DECISIONS.md D9; never while sales are off). A dark scene in both themes: the report's four tests as
- * warning lights ([WarningLights]), how many are on, and three of the company's own numbers. Which light is on is what
+ * warning lights ([WarningLights]), how many are on, the questions the report answers, and three of the company's own numbers. Which light is on is what
  * the report answers. [preview] is null until the server has answered, and the offer sells without it.
  * While a payment waits or could not be confirmed, the button only checks again: nobody is asked to pay twice.
  */
@@ -116,6 +117,9 @@ fun DeepDiveOfferScreen(
             ) {
                 Pitch(offer, preview)
                 (offer.refusal ?: offer.notice?.let(DeepDiveOfferCopy::notice))?.let { InlineBanner(it, tone = BannerTone.Attention) }
+                if (preview != null && preview.questions.isNotEmpty()) {
+                    Questions(preview.questions, preview.company, preview.failed, Modifier.padding(top = ThesisSpace.l).enterRise())
+                }
                 if (preview != null) Numbers(preview, Modifier.padding(top = ThesisSpace.l).enterRise())
             }
             Column(
@@ -176,7 +180,27 @@ private fun Pitch(offer: DeepDiveOffer, preview: OfferPreview?) {
         color = p.accent,
         textAlign = TextAlign.Center,
     )
-    WarningLights(preview)
+    WarningLights(preview?.failed, preview?.unknown ?: 0)
+    LightsHeadline(
+        headline,
+        ThesisType.capped(ThesisType.display),
+        Modifier.fillMaxWidth().semantics {
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        },
+    )
+    Text(
+        DeepDiveOfferCopy.lede(offer.step, preview),
+        modifier = Modifier.fillMaxWidth(),
+        style = ThesisType.lede,
+        color = p.ink2,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/** What the lights say, and under it, in gold italics, what makes people look further. */
+@Composable
+internal fun LightsHeadline(headline: DeepDiveOfferCopy.Headline, style: TextStyle, modifier: Modifier = Modifier) {
     Text(
         buildAnnotatedString {
             append(headline.says)
@@ -185,19 +209,9 @@ private fun Pitch(offer: DeepDiveOffer, preview: OfferPreview?) {
                 withStyle(SpanStyle(color = OfferTokens.question, fontStyle = FontStyle.Italic)) { append(it) }
             }
         },
-        modifier = Modifier.fillMaxWidth().semantics {
-            heading()
-            liveRegion = LiveRegionMode.Polite
-        },
-        style = ThesisType.capped(ThesisType.display),
-        color = p.ink,
-        textAlign = TextAlign.Center,
-    )
-    Text(
-        DeepDiveOfferCopy.lede(offer.step, preview),
-        modifier = Modifier.fillMaxWidth(),
-        style = ThesisType.lede,
-        color = p.ink2,
+        modifier = modifier,
+        style = style,
+        color = LocalThesisPalette.current.ink,
         textAlign = TextAlign.Center,
     )
 }
@@ -250,7 +264,7 @@ private fun OfferButton(offer: DeepDiveOffer, onBuy: () -> Unit, onCheckAgain: (
 
 /** The one gold button of the app: wide, with its own light under it. */
 @Composable
-private fun GoldButton(text: String, onClick: () -> Unit, loading: Boolean = false) {
+internal fun GoldButton(text: String, onClick: () -> Unit, loading: Boolean = false) {
     val touch = remember { MutableInteractionSource() }
     val shape = ThesisShape.pill
     Box(

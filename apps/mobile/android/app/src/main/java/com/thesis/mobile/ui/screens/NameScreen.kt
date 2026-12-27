@@ -1,5 +1,7 @@
 package com.thesis.mobile.ui.screens
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -743,6 +745,17 @@ fun NameScreen(
         }
     }
 
+    // "Before you buy" can answer late, and it stands above the rest: it only comes in while the page is at its top, so
+    // it never pushes away what somebody opened, reads or writes.
+    var beforeBuyIn by rememberSaveable(symbol) { mutableStateOf(false) }
+    val opened = scrollTo == null || anchored
+    LaunchedEffect(symbol, opened, detail?.beforeBuy != null) {
+        if (opened && detail?.beforeBuy != null) {
+            snapshotFlow { scroll.value == 0 && !scroll.isScrollInProgress }.first { it }
+            beforeBuyIn = true
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -794,6 +807,7 @@ fun NameScreen(
                     onOpenReport = onOpenReport,
                     onOpenReportChange = onOpenReportChange,
                     onBuildReport = onBuildReport,
+                    beforeBuyIn = beforeBuyIn,
                     onSaveNote = onSaveNote,
                     onLeaveNote = onLeaveNote,
                     onShareNote = onShareNote,
@@ -1088,6 +1102,7 @@ private fun NameBody(
     onOpenReport: (String) -> Unit,
     onOpenReportChange: (String, Int) -> Unit,
     onBuildReport: () -> Unit,
+    beforeBuyIn: Boolean,
     onSaveNote: suspend (String, String) -> Boolean,
     onLeaveNote: (String, String) -> Unit,
     onShareNote: ((String) -> Unit)?,
@@ -1119,6 +1134,12 @@ private fun NameBody(
     if (why != null) {
         Spacer(Modifier.height(ThesisSpace.s))
         Text(why, style = ThesisType.bodySmall, color = LocalThesisPalette.current.ink2)
+    }
+
+    // ---- Before you buy: until this person has a Deep Dive on the company, which answers its questions.
+    detail.beforeBuy?.takeIf { beforeBuyIn && action == NameReportAction.Build }?.let {
+        Spacer(Modifier.height(ThesisSpace.headerToSection))
+        BeforeYouBuyBlock(it, onSeeAnswers = onBuildReport)
     }
 
     // ---- Monitor KPIs. Without a snapshot the score and freshness tiles go, but the alert ledger's facts stay.
