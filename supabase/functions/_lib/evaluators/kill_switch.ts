@@ -1,7 +1,9 @@
 // POST /internal/notifications/kill-switch/evaluate. Copied from server.ts.
 // Retry safe: a rule is evaluated once per (rule, signal_source, trigger_key); the alert id is stable too.
-// Edge trigger: a rule alerts when its condition starts to hold. While it still holds, later runs record
-// "skipped" with kill_switch_still_met and send nothing; it alerts again after a not_matched run.
+// Edge trigger: a rule alerts when its condition starts to hold. While it still holds, later runs send nothing; it alerts
+// again after a not_matched run.
+// Only matched and not_matched are kept. A skipped run (no price, still met) says nothing the last kept row does not, and one
+// row a day for each line would fill the database.
 // Batched by user: { limit?, cursor? } -> { ..., next_cursor }.
 import { logError } from "../../_shared/log.ts";
 import { addTally, deliverAlert, emptyTally } from "./alerts.ts";
@@ -35,7 +37,6 @@ const defaultThresholdPct = 5;
 const watchedSignals: readonly KillSwitchSignalType[] = ["price_move_pct", "thesis_state"];
 // Such a rule gets one row, once, instead of one a day.
 const notWatchedKey = "not_watched";
-const stillMetCode = "kill_switch_still_met";
 const dayMs = 24 * 60 * 60 * 1000;
 export const killSwitchPageSize = 200;
 
@@ -147,18 +148,16 @@ export async function evaluateKillSwitch(
     }
   }
 
-  // Was each rule's condition met at its last informative run? Rows come newest first.
+  // Was each rule's condition met at its last kept run? Rows come newest first.
   const metBefore = new Map<string, boolean>();
   for (const userId of new Set(rules.map((r) => r.userId))) {
     const rows = await deps.store.listKillSwitchEvaluations({
       userId,
-      outcomes: ["matched", "not_matched", "skipped"],
+      outcomes: ["matched", "not_matched"],
       limit: 2000,
     });
     for (const e of rows) {
-      if (metBefore.has(e.ruleId)) continue;
-      if (e.outcome === "not_matched") metBefore.set(e.ruleId, false);
-      else if (e.outcome === "matched" || e.reasonCode === stillMetCode) metBefore.set(e.ruleId, true);
+      if (!metBefore.has(e.ruleId)) metBefore.set(e.ruleId, e.outcome === "matched");
     }
   }
 
@@ -248,7 +247,6 @@ export async function evaluateKillSwitch(
     if (outcome === "matched" && metBefore.get(rule.id)) {
       // Same episode: the condition still holds since the last alert.
       outcome = "skipped";
-      reasonCode = stillMetCode;
       stillMet += 1;
     } else if (outcome === "matched") {
       matched += 1;
@@ -288,6 +286,8 @@ export async function evaluateKillSwitch(
     } else if (outcome === "skipped") {
       skipped += 1;
     }
+    evaluated += 1;
+    if (outcome === "skipped") continue;
 
     const at = deps.now().toISOString();
     await deps.store.createKillSwitchEvaluation({
@@ -305,7 +305,6 @@ export async function evaluateKillSwitch(
       createdAt: at,
       updatedAt: at,
     });
-    evaluated += 1;
   }
 
   if (tally.failed > 0) logError("Kill-switch notification delivery partially failed", { ...tally, matched });

@@ -10,8 +10,9 @@ import {
   type MacroStressSnapshot,
   stressScore,
 } from "../research/macro_stress.ts";
+import { nextResults } from "../sec/results_dates.ts";
 import { countCompanies, pressureWord } from "../words.ts";
-import { recordAlertLedgerItem, sendPush } from "./alerts.ts";
+import { recordAlertLedgerItem, sendPush, stateBeforePush } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { dayWords } from "./pulse/official_editorial.ts";
@@ -30,13 +31,36 @@ import {
 } from "./util.ts";
 
 const lookaheadDays = 7;
+const MACRO_DAYS = 7;
 
 // Market pressure in the app's words and with the app's number: the stress score (high = stressed), not the
 // stored fear and greed score, which runs the other way. The state uses the same bands as the app (35 and 69).
-export function macroSentence(macro: MacroStressSnapshot | undefined): string {
+// Empty: the last reading is over a week old, so it says nothing about this week.
+export function macroSentence(macro: MacroStressSnapshot | undefined, today = macro?.as_of): string {
   const score = macro ? stressScore(macro) : null;
+  if (macro && today && macro.as_of < addDaysToIsoDate(today, -MACRO_DAYS)) return "";
   if (!macro || score === null) return "Market pressure is not available yet.";
   return `Market pressure is ${pressureWord(macro.state)}, ${Math.round(score)} of 100.`;
+}
+
+// The companies that show their results in the coming week: from the calendar when it has them, and as Today works it out
+// from the results they have published (sec/results_dates.ts).
+async function resultsWithin(deps: EvaluatorDeps, tickers: string[], from: string): Promise<string[]> {
+  if (tickers.length === 0) return [];
+  const until = addDaysToIsoDate(from, lookaheadDays);
+  const events = await deps.store.listCalendarEvents({
+    tickers,
+    fromDate: from,
+    toDate: until,
+    eventType: "earnings",
+  });
+  const planned = new Set(events.map((e) => e.ticker));
+  const known = await deps.store.listCompanyDates(tickers);
+  const noon = new Date(`${from}T16:00:00.000Z`);
+  return tickers.filter((ticker) => {
+    const next = nextResults(ticker, known.get(ticker)?.resultsDates ?? [], noon);
+    return planned.has(ticker) || (next !== null && next.date <= until);
+  });
 }
 
 export const digestPageSize = 200;
@@ -76,17 +100,10 @@ export async function dispatchWeeklyDigest(
       continue;
     }
     const watchlist = await deps.store.listWatchlistTickers(userId);
-    const upcoming = watchlist.length > 0
-      ? await deps.store.listCalendarEvents({
-        tickers: watchlist,
-        fromDate: digestDate,
-        toDate: addDaysToIsoDate(digestDate, lookaheadDays),
-        eventType: "earnings",
-      })
-      : [];
+    const upcoming = await resultsWithin(deps, watchlist, digestDate);
     // Plain sentences, in the app's words (phone test: "Macro Stress: mixed ... cross-currents", "1 watchlist names").
     const parts = [
-      macroSentence(macro),
+      macroSentence(macro, digestDate),
       watchlist.length > 0
         ? `You follow ${countCompanies(watchlist.length)}.`
         : "You don’t follow any companies yet.",
@@ -94,13 +111,38 @@ export async function dispatchWeeklyDigest(
         ? ""
         : upcoming.length > 0
         ? `${countCompanies(upcoming.length)} ${
-          upcoming.length === 1 ? "shows its" : "show their"
+          upcoming.length === 1 ? "is expected to show its" : "are expected to show their"
         } results in the next ${lookaheadDays} days.`
         : `Thesis knows of no results day for ${
           watchlist.length === 1 ? "it" : "them"
         } in the next ${lookaheadDays} days.`,
     ].filter((part) => part !== "");
     const reasonText = "Your weekly summary of the companies you follow.";
+
+    const target = emailByUser.get(userId);
+    const before = target ? "failed" : stateBeforePush(targets);
+    // The row first: a second run at the same time finds it and sends nothing.
+    const alert = await recordAlertLedgerItem(deps, {
+      id: alertId,
+      userId,
+      notificationType: "weekly_digest",
+      route,
+      title,
+      body: parts.join(" "),
+      reasonCode: "weekly_summary_ready",
+      reasonText,
+      deliveryState: before,
+      data: {
+        digest_date: digestDate,
+        ...(watchlist[0] ? { ticker: watchlist[0] } : {}),
+        tickers: watchlist.join(","),
+        deep_link_target: route,
+      },
+    });
+    if (!alert) {
+      skippedExisting += 1;
+      continue;
+    }
 
     const push = await sendPush(deps, targets, {
       notificationType: "weekly_digest",
@@ -125,7 +167,6 @@ export async function dispatchWeeklyDigest(
     t.delivered += push.delivered;
     t.failed += push.failed;
 
-    const target = emailByUser.get(userId);
     const email = target
       ? await deps.email.send([target], {
         subject: `Thesis: your week, ${dayWords(digestDate)}`,
@@ -136,32 +177,11 @@ export async function dispatchWeeklyDigest(
     t.emailDelivered += email.delivered;
     t.emailFailed += email.failed;
 
-    const channels = [...(push.attempted > 0 ? ["push"] : []), ...(email.attempted > 0 ? ["email"] : [])];
-    await recordAlertLedgerItem(deps, {
-      id: alertId,
-      userId,
-      notificationType: "weekly_digest",
-      route,
-      title,
-      body: parts.join(" "),
-      reasonCode: "weekly_summary_ready",
-      reasonText,
-      deliveryState: deliveryStateFor({
-        delivered: push.delivered + email.delivered,
-        failed: push.failed + email.failed,
-      }),
-      data: {
-        digest_date: digestDate,
-        ...(watchlist[0] ? { ticker: watchlist[0] } : {}),
-        tickers: watchlist.join(","),
-        channels: channels.join(","),
-        push_attempted: String(push.attempted),
-        push_delivered: String(push.delivered),
-        email_attempted: String(email.attempted),
-        email_delivered: String(email.delivered),
-        deep_link_target: route,
-      },
+    const state = deliveryStateFor({
+      delivered: push.delivered + email.delivered,
+      failed: push.failed + email.failed,
     });
+    if (state !== before) await deps.store.setAlertDeliveryState(alertId, state);
   }
 
   const counts = {

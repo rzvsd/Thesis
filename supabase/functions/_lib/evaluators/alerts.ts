@@ -1,8 +1,10 @@
 // Push + inbox row for one alert. Replaces the repeated "sendNotification, invalidate bad tokens,
 // recordAlertLedgerItem" blocks of the old server.
 //
-// Inbox rule: the alert_ledger row is written whatever push does, and delivery_state says what really
-// happened (see _lib/push/delivery_state.ts). Retries: callers pass a stable alert id; if that row exists the alert is skipped (no push, no row).
+// Inbox rule: the alert_ledger row is written first, whatever push does then, and delivery_state says what really
+// happened (see _lib/push/delivery_state.ts). Retries: callers pass a stable alert id; only who writes that row sends, so a
+// run that starts twice or was cut off tells nobody twice.
+import { logError } from "../../_shared/log.ts";
 import { deliveryStateFor } from "../push/delivery_state.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { recordConvictionJournalEntryFromAlert } from "./journal.ts";
@@ -47,7 +49,13 @@ export async function sendPush(
   },
 ): Promise<PushResult> {
   if (targets.length === 0) return { attempted: 0, delivered: 0, failed: 0, skipped: 0, invalidTargets: [] };
-  const result = await deps.push.send(targets, payload);
+  let result: PushResult;
+  try {
+    result = await deps.push.send(targets, payload);
+  } catch (err) {
+    logError("Push sender failed", { error: err instanceof Error ? err.name : "unknown" });
+    return { ...noPush, attempted: targets.length, failed: targets.length };
+  }
   for (const t of result.invalidTargets) {
     await deps.store.invalidateDevice({
       userId: t.userId,
@@ -97,7 +105,12 @@ export async function recordAlertLedgerItem(
   };
   const inserted = await deps.store.insertAlertLedgerItem(alert);
   if (!inserted) return undefined;
-  await recordConvictionJournalEntryFromAlert(deps, alert);
+  try {
+    await recordConvictionJournalEntryFromAlert(deps, alert);
+  } catch (err) {
+    // The row is there, so no later run comes back to this alert: it must still go out.
+    logError("Timeline entry for an alert failed", { error: err instanceof Error ? err.name : "unknown" });
+  }
   return alert;
 }
 
@@ -126,15 +139,11 @@ export interface DeliverResult {
 
 const noPush: PushResult = { attempted: 0, delivered: 0, failed: 0, skipped: 0, invalidTargets: [] };
 
+// What the row says while the push is on its way. A run that is cut off in between leaves it as failed, not as sent.
+export const stateBeforePush = (targets: PushTarget[]) => targets.length > 0 ? "failed" : "not_sent";
+
 export async function deliverAlert(deps: EvaluatorDeps, input: DeliverInput): Promise<DeliverResult> {
-  if (await deps.store.alertExists(input.alertId)) return { duplicate: true, push: noPush };
-  const push = await sendPush(deps, input.targets, {
-    notificationType: input.notificationType,
-    route: input.route,
-    title: input.title,
-    body: input.body,
-    data: { alert_id: input.alertId, ...input.pushData },
-  });
+  const before = stateBeforePush(input.targets);
   const alert = await recordAlertLedgerItem(deps, {
     id: input.alertId,
     userId: input.userId,
@@ -145,8 +154,43 @@ export async function deliverAlert(deps: EvaluatorDeps, input: DeliverInput): Pr
     body: input.body,
     reasonCode: input.reasonCode,
     reasonText: input.reasonText,
-    deliveryState: deliveryStateFor(push),
+    deliveryState: before,
     data: input.ledgerData,
   });
-  return { duplicate: alert === undefined, push, alert };
+  if (!alert) return { duplicate: true, push: noPush };
+  const push = await sendPush(deps, input.targets, {
+    notificationType: input.notificationType,
+    route: input.route,
+    title: input.title,
+    body: input.body,
+    data: { alert_id: input.alertId, ...input.pushData },
+  });
+  alert.deliveryState = deliveryStateFor(push);
+  if (alert.deliveryState !== before) await deps.store.setAlertDeliveryState(alert.id, alert.deliveryState);
+  return { duplicate: false, push, alert };
+}
+
+const AT_ONCE = 20;
+
+// Tells many people, 20 at the same time. One failure stops nobody else; it is thrown at the end. false: `stop` said so
+// before everybody was told.
+export async function tellAll<T>(
+  people: T[],
+  tell: (person: T) => Promise<void>,
+  stop: () => boolean = () => false,
+): Promise<boolean> {
+  let next = 0;
+  const errors: unknown[] = [];
+  const worker = async () => {
+    while (next < people.length && !stop()) {
+      try {
+        await tell(people[next++]);
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, people.length) }, worker));
+  if (errors.length > 0) throw errors[0];
+  return next >= people.length;
 }

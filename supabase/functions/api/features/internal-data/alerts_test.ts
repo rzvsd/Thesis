@@ -1,6 +1,7 @@
 // Alert evaluators: kill switch, contrarian, freshness, earnings preview, cross-name, weekly digest.
 // Each test covers the happy path, inbox rows while push is disabled, a rerun (no duplicates) and paging.
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
+import { deliverAlert } from "../../../_lib/evaluators/alerts.ts";
 import type { EmailSender, PushSender } from "../../../_lib/evaluators/push_port.ts";
 import { addUser, earnings, post, price, recordingPush, rule, setup, snapshot } from "./test_support.ts";
 
@@ -71,13 +72,12 @@ Deno.test("kill switch: alerts once per episode, and again after the condition c
   assertEquals(store.alerts[0].body, "The AAPL share price moved 10.0% since your Deep Dive.");
   assertEquals(store.alerts[0].reasonText, "The price moved 10.0%, past the warning line of 5.0%.");
 
-  // Still met on the next day: no new alert, recorded as still met (not as a match).
+  // Still met on the next day: no new alert, and no new row (D-1).
   now = new Date("2026-11-23T15:00:00.000Z");
   const still = await post(KS, { as_of: "2026-11-23" });
   assertEquals([still.body.matched, still.body.skipped, still.body.still_met], [0, 0, 1]);
   assertEquals(store.alerts.length, 1);
-  assertEquals(store.evaluations.at(-1)?.outcome, "skipped");
-  assertEquals(store.evaluations.at(-1)?.reasonCode, "kill_switch_still_met");
+  assertEquals(store.evaluations.map((e) => e.outcome), ["matched"]);
 
   // The price recovers, then falls again: a new episode alerts again.
   now = new Date("2026-11-24T15:00:00.000Z");
@@ -100,6 +100,8 @@ Deno.test("kill switch: no price means skipped, fixtures match other signal type
   });
   assertEquals([res.body.evaluated, res.body.matched, res.body.skipped], [2, 1, 1]);
   assertEquals(store.alerts[0].reasonText, "Bad news.");
+  // Nothing was found out about the first line, so nothing is kept (D-1).
+  assertEquals(store.evaluations.map((e) => e.ruleId), ["r2"]);
 });
 
 Deno.test("kill switch: a line nobody watches is recorded once, as not watched", async () => {
@@ -210,6 +212,10 @@ Deno.test("freshness decay: stale names only, once per state, empty user_ids mea
   // A fired kill switch has its own alert, so a user with only a triggered name gets no freshness alert.
   store.snapshots.push(snapshot("u3", "TSLA", { freshnessState: "triggered", freshnessScore: 0.2 }));
   const url = "/internal/notifications/freshness-decay";
+  // Nothing published since the Deep Dive: a new one would say the same (D-6).
+  store.companyDates.set("AAPL", { newestReportAt: "2026-07-31T20:00:00.000Z", resultsDates: [] });
+  assertEquals((await post(url, { as_of: "2026-11-19" })).body.fired, 0);
+  store.companyDates.set("AAPL", { newestReportAt: "2026-10-30T20:00:00.000Z", resultsDates: [] });
   const res = await post(url, { as_of: "2026-11-20", user_ids: [] });
   assertEquals([res.body.evaluated, res.body.fired], [3, 1]);
   assertEquals(store.alerts[0].context.ticker, "AAPL");
@@ -334,4 +340,61 @@ Deno.test("weekly digest: disabled email and push still write the inbox row", as
   assertEquals(store.alerts.length, 1);
   assertEquals(store.alerts[0].deliveryState, "not_sent");
   assert(String(store.alerts[0].body).includes("Market pressure is not available yet."));
+});
+
+Deno.test("weekly digest: the results of the week as Today expects them, and no old market pressure", async () => {
+  const { store } = setup();
+  addUser(store, "pro", { tier: "PRO", tickers: ["AAPL", "KO", "MSFT"] });
+  const results = (...days: string[]) => ({ resultsDates: days.map((day) => `${day}T21:00:00.000Z`) });
+  // 52 weeks after 28 and 29 January 2026: the 27th and the 28th.
+  store.companyDates.set("MSFT", results("2026-10-28", "2026-07-29", "2026-04-29", "2026-01-28"));
+  store.companyDates.set("AAPL", results("2026-10-29", "2026-07-30", "2026-04-30", "2026-01-29"));
+  store.companyDates.set("KO", results("2026-10-27", "2026-07-28", "2026-04-28", "2026-02-10"));
+  const url = "/internal/notifications/weekly-digest";
+  await post(url, { digest_date: "2027-01-24" });
+  await post(url, { digest_date: "2027-01-17" });
+  assertEquals(store.alerts.map((a) => a.body), [
+    "Market pressure is not available yet. You follow 3 companies. 2 companies are expected to show their results in the next 7 days.",
+    "Market pressure is not available yet. You follow 3 companies. Thesis knows of no results day for them in the next 7 days.",
+  ]);
+});
+
+Deno.test("an alert is stored before it is sent, so two runs at once tell a person once", async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => release = resolve);
+  let sent = 0;
+  const push: PushSender = {
+    mode: "test",
+    send: async (targets) => {
+      sent += 1;
+      await gate;
+      return { attempted: targets.length, delivered: 1, failed: 0, skipped: 0, invalidTargets: [] };
+    },
+  };
+  const { store, deps } = setup({ push });
+  const input = {
+    alertId: "one",
+    userId: "u1",
+    targets: [{ userId: "u1", installationId: "i", deviceToken: "t" }],
+    notificationType: "filing_change" as const,
+    route: "names" as const,
+    title: "KO: Company news (8-K)",
+    body: "Coca-Cola has published something new.",
+    reasonCode: "new_filing",
+    reasonText: "You follow it.",
+    pushData: {},
+    ledgerData: {},
+  };
+  const both = [deliverAlert(deps, input), deliverAlert(deps, input)];
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  // On its way. A run that is cut off here leaves it as failed.
+  assertEquals([sent, store.alerts.map((a) => a.deliveryState)], [1, ["failed"]]);
+  release();
+  assertEquals((await Promise.all(both)).map((r) => r.duplicate), [false, true]);
+  assertEquals([sent, store.alerts.map((a) => a.deliveryState)], [1, ["sent"]]);
+
+  // A sender that breaks down counts as a failed push.
+  deps.push = { mode: "test", send: () => Promise.reject(new Error("net")) };
+  const broken = await deliverAlert(deps, { ...input, alertId: "two" });
+  assertEquals([broken.push.failed, store.alerts[1].deliveryState], [1, "failed"]);
 });
