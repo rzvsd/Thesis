@@ -161,6 +161,9 @@ test("quarters: a year that a quarterly report gives is not the year (Comfort Sy
   const year = { start: "2023-01-01", end: "2023-12-31", val: 14_473, accn: "1", form: "10-K" };
   const anew = { ...year, val: 15_107, accn: "2", form: "10-Q" };
   assert.deepEqual(withoutMisdated([year, anew, { ...anew, val: 4_333 }], true), [year, anew]);
+  // The same year rounded: the exact one stays alone (Palvella, 2025).
+  const exact = { ...year, val: -86_971_000 };
+  assert.deepEqual(withoutMisdated([exact, { ...anew, val: -87_000_000 }], false), [exact]);
 });
 
 test("quarters: a name that changed with the year is one figure (Freeport, 2026)", () => {

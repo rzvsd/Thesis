@@ -353,7 +353,9 @@ export function withoutMisdated<Fact extends Pick<XbrlFact, "start" | "end" | "v
     facts.filter(isYear).flatMap((fact) => [fact.end, `${fact.accn} ${fact.end} ${fact.val}`]),
   );
   const yearly = facts.filter((fact) => isYear(fact) && fact.form.startsWith("10-K"));
-  const isFar = (a: Fact, b: Fact) => Math.abs(a.val - b.val) > Math.abs(b.val) / 2;
+  const isFar = (a: Fact, b: Fact) => Math.abs(a.val - b.val) > Math.abs(b.val) / 4;
+  const isRounded = (a: Fact, b: Fact) =>
+    a.val !== b.val && [1e5, 1e6].some((step) => a.val % step === 0 && Math.abs(a.val - b.val) <= step / 2);
   const isAlsoNineMonths = (fact: Fact) => {
     const nine = facts
       .filter((one) => Math.abs(days(one.end, fact.start!) - 1) <= 3 && Math.abs(length(one) - 273) <= 10)
@@ -362,9 +364,11 @@ export function withoutMisdated<Fact extends Pick<XbrlFact, "start" | "end" | "v
     return more > 0.6 && more < 1.6;
   };
   return facts.filter((fact) => {
-    // A quarterly report can also give the year anew, counted in another way (MercadoLibre, 2024): that stays.
+    // A quarterly report can also give the year anew, counted in another way (MercadoLibre, 2024): that stays, but not
+    // the same amount rounded (Palvella, 2025).
     if (isYear(fact)) {
-      return fact.form.startsWith("10-K") || !yearly.some((one) => one.end === fact.end && isFar(fact, one));
+      return fact.form.startsWith("10-K") ||
+        !yearly.some((one) => one.end === fact.end && (isFar(fact, one) || isRounded(fact, one)));
     }
     if (fact.val === 0 || length(fact) > 122 || !fact.form.startsWith("10-K")) return true;
     return !years.has(`${fact.accn} ${fact.end} ${fact.val}`) &&
