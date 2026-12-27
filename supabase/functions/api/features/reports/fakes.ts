@@ -52,6 +52,7 @@ export function fakeReportsDeps(s: FakeState): ReportsDeps {
       getSupportedTicker: (symbol) => Promise.resolve(s.tickers[symbol.trim().toUpperCase()]),
       fetchStructuralContext: () => Promise.resolve(undefined),
     },
+    withPrices: (report) => Promise.resolve(report),
     audit: (eventType, payload, userId) => {
       s.audits.push({ eventType, payload, userId });
       return Promise.resolve();

@@ -101,13 +101,18 @@ Deno.test("month prices: what the job sends is checked", () => {
   assertEquals(parseMonthPrices(good), {
     file: "202611b",
     last: true,
-    rows: [{ ticker: "BRK.B", points: [["2026-11-27", 500]], splits: [] }],
+    rows: [{ ticker: "BRK.B", points: [["2026-11-27", 500]], splits: [], days: "" }],
   });
   const wrong = (company: unknown) => typeof parseMonthPrices({ ...good, companies: [company] });
   assertEquals(typeof parseMonthPrices({ ...good, file: "x" }), "string");
   assertEquals(typeof parseMonthPrices({ ...good, file: "202611b.2" }), "string");
   assertEquals(typeof parseMonthPrices({ ...good, file: "202611b.02" }), "object");
   assertEquals(typeof parseMonthPrices({ ...good, companies: [] }), "string");
+  const days = (text: unknown) => wrong({ symbol: "A", points: [["2026-11-27", 1]], days: text });
+  assertEquals(days("2026-11-20 1.5;3 2"), "object");
+  assertEquals(days("2026-11-20 1.5;3"), "string");
+  assertEquals(days("<b>"), "string");
+  assertEquals(days(5), "string");
   assertEquals(wrong(null), "string");
   assertEquals(wrong({ symbol: "A", points: [["2026-11-27", 0]] }), "string");
   assertEquals(wrong({ symbol: "A", points: [["2026-11-27", 1], ["2026-10-27", 1]] }), "string");

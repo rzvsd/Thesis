@@ -50,6 +50,7 @@ function setup() {
     pricesOn: () => false,
     prices: {
       get: () => Promise.resolve(undefined),
+      withDays: () => Promise.resolve(undefined),
       save: () => Promise.resolve(0),
       file: () => Promise.resolve(null),
       finish: () => Promise.resolve(),

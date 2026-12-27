@@ -25,8 +25,9 @@ function prices(on = true) {
     pricesOn: () => on,
     prices: {
       get: (ticker) => Promise.resolve(kept.get(ticker)),
+      withDays: () => Promise.resolve(undefined),
       save: (_file, rows) => {
-        for (const { ticker, ...row } of rows) kept.set(ticker, row);
+        for (const { ticker, days: _days, ...row } of rows) kept.set(ticker, row);
         return Promise.resolve(rows.length);
       },
       file: () => Promise.resolve(files.at(-1) ?? null),

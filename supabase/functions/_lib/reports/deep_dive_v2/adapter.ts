@@ -30,6 +30,13 @@ export interface LatestFilingInfo {
   label: string | null;
 }
 
+/** The share price at one of the company's reports: the SEC's files hold most days, not all. */
+export interface ReportDayPrice {
+  filed: string;
+  on: string;
+  price: number;
+}
+
 export interface MonthPricePoint {
   /** Day of the price, YYYY-MM-DD. */
   on: string;
@@ -71,6 +78,10 @@ export interface ReportFacts {
   price: PriceAtFiling | null;
   /** One share price a month from the SEC, oldest first; empty when the report was made without them. */
   monthPrices: MonthPricePoint[];
+  /** The price at this report, if there is one, and at those of the year before it; newest first. */
+  reportPrices: ReportDayPrice[];
+  /** No share split lies between the last yearly report and this one. */
+  profitFitsPrice: boolean;
   /** Parts the pack could not fill ("segments", "regions", ...). */
   missing: string[];
   sources: Array<{ name: string; url: string }>;
@@ -266,6 +277,37 @@ function monthPrices(report: Rec, until?: string): MonthPricePoint[] {
   return points.length >= 12 ? points.slice(-121) : [];
 }
 
+function reportPrices(report: Rec): ReportDayPrice[] {
+  const raw = isRec(report.report_prices) ? report.report_prices.days : undefined;
+  return (Array.isArray(raw) ? raw : []).filter(isRec).flatMap((one) => {
+    const filed = date(one.filed), on = date(one.on), price = num(one.price);
+    return filed && on && price !== undefined && price > 0 ? [{ filed, on, price }] : [];
+  }).sort((a, b) => (a.filed < b.filed ? 1 : -1));
+}
+
+/** Below this the profit belongs to another class of share (Berkshire Hathaway reports it for the A share). */
+const MIN_TIMES = 2;
+
+/** How many times the yearly profit per share the price was when the report came out. Only when both belong to the same
+ *  share: one American share of a foreign company can stand for several of its own, or for a part of one. */
+export function timesProfit(
+  f: ReportFacts,
+  price: number,
+): { times: number; eps: number; year: number } | null {
+  const last = f.annual[f.annual.length - 1];
+  const eps = last?.eps_diluted;
+  if (!f.profitFitsPrice || f.currency !== "USD" || typeof eps !== "number" || eps <= 0) return null;
+  if ([f.latestFiling, ...f.filings].some((one) => /^(20-F|40-F|6-K)/.test(one?.form ?? ""))) return null;
+  const times = price / eps;
+  return times < MIN_TIMES ? null : { times, eps, year: last.fiscal_year };
+}
+
+/** The price at the report on this page, when there is one. */
+export function priceAtReport(f: ReportFacts): ReportDayPrice | undefined {
+  const filed = f.asOf?.filed ?? f.latestFiling?.filingDate;
+  return f.reportPrices.find((one) => one.filed === filed);
+}
+
 function issuerText(report: Rec, key: string): string | null {
   return isRec(report.issuer) ? str(report.issuer[key]) : null;
 }
@@ -285,6 +327,8 @@ export function readReportFacts(report: unknown): ReportFacts {
     generatedAt: date(r.generated_at),
     relationships: relationships(r),
     monthPrices: monthPrices(r, asOf?.filed),
+    reportPrices: reportPrices(r),
+    profitFitsPrice: isRec(r.report_prices) && r.report_prices.split_since_year !== true,
     asOf,
     newerReport: isRec(pack?.newer_report) ? date(pack.newer_report.filing_date) : null,
     check: readCheck(pack?.check),

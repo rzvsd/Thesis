@@ -7,9 +7,9 @@ import { githubActionsRunner } from "./dispatch.ts";
 import { deepDiveSales } from "../billing/deep_dive_sales.ts";
 import { pushSenderFromEnv } from "../push/index.ts";
 import { enrichAnalysisReportIssuer, fetchStructuralContext } from "../reports/issuer.ts";
+import { sharePricesAdder } from "../reports/share_prices.ts";
 import { pricesLicensed } from "../store/price_licence.ts";
 import { secClient } from "../sec/client.ts";
-import { type MonthPrices, monthPricesOn, monthPriceView } from "../sec/month_prices.ts";
 import { pgMonthPriceStore } from "../sec/month_prices_pg.ts";
 import type { CheckFigures } from "../checks/metrics.ts";
 import { FIGURES_FIXED_AT, newestReportFiledAt, numbersBehind } from "../sec/company.ts";
@@ -25,7 +25,6 @@ import {
   noopNotifier,
   postgresEffectsStore,
 } from "./effects/index.ts";
-import type { AnalysisReport } from "./types.ts";
 import { type HistoricalSource, postgresHistoricalSource } from "./historical.ts";
 import { type CompletionEffects, type JobsDeps, type KnownPeriods, parseBuildTickers } from "./service.ts";
 import { postgresJobsStore } from "./store.ts";
@@ -75,54 +74,14 @@ export function postgresLatestClose(
   };
 }
 
-// The prices as they stood on that day: nothing later, and on the share count of then.
-export function monthPricesAt(prices: MonthPrices, day: string): MonthPrices {
-  const later = prices.splits.filter(([on]) => on > day).reduce((factor, [, ratio]) => factor * ratio, 1);
-  return {
-    points: prices.points.filter(([on]) => on <= day)
-      .map(([on, price]) => [on, Number((price * later).toFixed(2))]),
-    splits: prices.splits.filter(([on]) => on <= day),
-  };
-}
-
-// The day an older period's own report was filed; undefined for a Deep Dive on the newest one.
-function olderAsOf(report: AnalysisReport): string | undefined {
-  const asOf = (report as { fact_pack?: { as_of?: { filed?: unknown; older?: unknown } } }).fact_pack?.as_of;
-  return asOf?.older === true ? String(asOf.filed).slice(0, 10) : undefined;
-}
-
-// The share prices of the day the Deep Dive is made stay in it (chapter 08); for an older period those up to its own
-// report. Without them, or when they cannot be read, the chapter says that there are none.
-export function monthPricesAdder(
-  prices: (ticker: string) => Promise<MonthPrices | undefined>,
-  on: () => boolean = monthPricesOn,
-): (report: AnalysisReport) => Promise<AnalysisReport> {
-  return async (report) => {
-    if (report.type !== "deep_dive" || !report.ticker || "month_prices" in report || !on()) return report;
-    try {
-      const stored = await prices(report.ticker);
-      const day = olderAsOf(report);
-      const found = day
-        ? monthPriceView(stored && monthPricesAt(stored, day), undefined, new Date(day))
-        : monthPriceView(stored, undefined, new Date());
-      return found
-        ? { ...report, month_prices: { source: "SEC", points: found.points } } as AnalysisReport
-        : report;
-    } catch {
-      logError("Month prices lookup failed", { ticker: report.ticker });
-      return report;
-    }
-  };
-}
-
 export function completionEffects(deps: EffectsDeps): CompletionEffects {
-  const withMonthPrices = monthPricesAdder(pgMonthPriceStore.get);
+  const withPrices = sharePricesAdder(pgMonthPriceStore.withDays);
   return {
     // A failed enrichment never blocks completion (the old server degraded the same way).
     enrichIssuer: (report) =>
       enrichAnalysisReportIssuer({ getSupportedTicker, fetchStructuralContext }, report)
         .catch(() => report)
-        .then(withMonthPrices),
+        .then(withPrices),
     audit: appendAuditEvent,
     apply: (input) => applyCompletionEffects(deps, input),
     findPrior: (report) => findPriorDeepDive(deps.store, report),

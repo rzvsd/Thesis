@@ -57,7 +57,8 @@ They never hold the database password. They only know `THESIS_API_URL` and `THES
   tickers people follow, and posts `{items, sources}` to `/internal/news/ingest`. It stores nothing in fixture mode.
 
 - `run_sec_prices.py` (Mondays and Thursdays, `rebuild-sec-prices.yml`) looks for a new price file at the SEC, which comes
-  twice a month. With a new one it reads ten years of files again and stores one share price a month for about 5,100
+  twice a month. With a new one it reads ten years of files again and stores one share price a month, and every day the
+  files hold (for the price at a report, D27), for about 5,100
   companies (`sec_prices.py`, DECISIONS D18). It needs `SEC_USER_AGENT` with a contact address.
 - `run_iex.py` (each morning after a trading day, `rebuild-iex.yml`) reads the closes of 17 US funds from the free day
   file of the IEX exchange and posts `{market_date, closes}` to `/internal/data/fund-closes/ingest`. A file is 8 to 24

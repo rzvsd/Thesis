@@ -15,9 +15,17 @@ export interface MonthPrices {
   splits: PriceSplit[];
 }
 
+// Also every day with a price, about six years back (day_prices.ts reads the text).
+export interface DayPrices extends MonthPrices {
+  days: string;
+}
+
+export type MonthPriceRow = MonthPrices & { ticker: string; days?: string };
+
 export interface MonthPriceStore {
   get(ticker: string): Promise<MonthPrices | undefined>;
-  save(file: string, rows: Array<MonthPrices & { ticker: string }>): Promise<number>;
+  withDays(ticker: string): Promise<DayPrices | undefined>;
+  save(file: string, rows: MonthPriceRow[]): Promise<number>;
   // The newest file that was stored to its end.
   file(): Promise<string | null>;
   // Marks the file as done and removes the companies that it gave no prices: their old ones are no longer right.
@@ -30,6 +38,8 @@ export const SEC_PRICES_URL = "https://www.sec.gov/data-research/sec-markets-dat
 export const MAX_COMPANIES = 500;
 const MAX_POINTS = 121;
 const MIN_POINTS = 12;
+const MAX_DAYS_TEXT = 40_000;
+const DAYS_TEXT = /^(\d{4}-\d{2}-\d{2} \d+(\.\d+)?(;\d+ \d+(\.\d+)?)*)?$/;
 const DAY_MS = 86_400_000;
 // A company that left the files has no price any more. Normally the newest is two to five weeks old.
 const TOO_OLD_DAYS = 100;
@@ -143,7 +153,7 @@ function pairs(value: unknown, max: number): Array<[string, number]> | undefined
 // The body the job sends: { file, last, companies: [{ symbol, points, splits }] }. A string says what is wrong.
 export function parseMonthPrices(
   body: Record<string, unknown>,
-): { file: string; last: boolean; rows: Array<MonthPrices & { ticker: string }> } | string {
+): { file: string; last: boolean; rows: MonthPriceRow[] } | string {
   const { file, last, companies } = body;
   if (typeof file !== "string" || !/^\d{6}[ab](\.\d\d)?$/.test(file)) {
     return "file must look like 202611b.02.";
@@ -151,15 +161,18 @@ export function parseMonthPrices(
   if (!Array.isArray(companies) || companies.length === 0 || companies.length > MAX_COMPANIES) {
     return `companies must be an array of 1 to ${MAX_COMPANIES} entries.`;
   }
-  const rows = new Map<string, MonthPrices & { ticker: string }>();
+  const rows = new Map<string, MonthPriceRow>();
   for (const company of companies) {
-    const { symbol, points, splits } = (company ?? {}) as Record<string, unknown>;
+    const { symbol, points, splits, days = "" } = (company ?? {}) as Record<string, unknown>;
     const prices = pairs(points, MAX_POINTS);
     const kept = pairs(splits ?? [], 50);
     if (typeof symbol !== "string" || !/^[A-Z]{1,5}(\.[A-C])?$/.test(symbol) || !prices?.length || !kept) {
       return "Each company needs a symbol, prices by day (oldest first) and splits.";
     }
-    rows.set(symbol, { ticker: symbol, points: prices, splits: kept });
+    if (typeof days !== "string" || days.length > MAX_DAYS_TEXT || !DAYS_TEXT.test(days)) {
+      return 'days must look like "2026-10-30 270.37;3 269.05".';
+    }
+    rows.set(symbol, { ticker: symbol, points: prices, splits: kept, days });
   }
   return { file, last: last === true, rows: [...rows.values()] };
 }

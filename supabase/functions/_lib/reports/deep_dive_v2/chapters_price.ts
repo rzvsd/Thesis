@@ -1,9 +1,10 @@
 // Deep Dive 2.0 chapter 08 with real prices: one share price a month from the SEC's own files, up to ten years
 // (_lib/sec/month_prices.ts). It says what the price did, never what it will do or whether it is high. Without prices
 // the Deep Dive has no such chapter. Pure TS (no Deno APIs).
-import { type MonthPricePoint } from "./adapter.ts";
+import { type MonthPricePoint, priceAtReport, type ReportDayPrice, timesProfit } from "./adapter.ts";
 import { lines, wide } from "./charts.ts";
-import { type Card, type Chapter, type Ctx, dateText, p, ref, tbl, usd } from "./story.ts";
+import { esc } from "./format.ts";
+import { type Card, type Chapter, type Ctx, dateText, p, ratioRows, ref, tbl, usd } from "./story.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const TIMES = [[1, "one year"], [5, "five years"], [10, "ten years"]] as const;
@@ -28,6 +29,27 @@ export function yearEnds(points: MonthPricePoint[]): MonthPricePoint[] {
   const ends = new Map<string, MonthPricePoint>();
   for (const x of points) ends.set(x.on.slice(0, 4), x);
   return [...ends.values()];
+}
+
+/** The price each time the company published, newest first. */
+function reportsCard(reports: ReportDayPrice[]): Card {
+  const [now, ...before] = reports;
+  const first = before[before.length - 1];
+  return {
+    id: "pa-reports",
+    title: `The price ${moved(change(first.price, now.price))} from the report of ${
+      dateText(first.filed)
+    } to the one of ${dateText(now.filed)}`,
+    sub: "The closing price nearest to the day of each report",
+    span2: true,
+    html: ratioRows(reports.map((x) => [
+      x.on === x.filed
+        ? `${dateText(x.filed)}, the same day`
+        : `${dateText(x.filed)}, price of ${dateText(x.on)}`,
+      esc(usd(x.price)),
+    ])),
+    src: "SEC, fails-to-deliver files",
+  };
 }
 
 export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
@@ -60,6 +82,9 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
       height,
     });
   const ends = yearEnds(points);
+  const reports = c.f.reportPrices;
+  const at = priceAtReport(c.f);
+  const paid = at && timesProfit(c.f, at.price);
   const cards: Card[] = [
     {
       id: "pa-months",
@@ -84,6 +109,7 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
         ]).reverse(),
       ),
     },
+    ...(reports.length > 1 ? [reportsCard(reports)] : []),
   ];
 
   return {
@@ -92,14 +118,30 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
     src: "SEC, one price a month",
     h2: "What the share price did",
     verdict: {
-      lead: lead
+      lead: at
+        ? at.on === at.filed
+          ? `${S}'s share price was ${usd(at.price)} on ${dateText(at.on)}, the day the report came out.`
+          : `${S}'s share price was ${usd(at.price)} on ${dateText(at.on)}; the report came out on ${
+            dateText(at.filed)
+          }.`
+        : lead
         ? `${S}'s share price ${moved(lead.percent)} in ${lead.text}.`
         : `${S}'s last price here is ${usd(end.price)}.`,
-      body: `It was ${usd(end.price)} on ${day}. That is the last price in the SEC's files ${
+      body: `${at && lead ? `Up to ${day} it ${moved(lead.percent)} in ${lead.text}, to` : "It was"} ${
+        usd(end.price)
+      }${at && lead ? "" : ` on ${day}`}. That is the last price in the SEC's files ${
         c.f.asOf?.older ? "up to the day this Deep Dive looks at" : "when this Deep Dive was made"
       }. It may be very different by now.`,
     },
     story: [
+      ...(at && paid
+        ? [{
+          lead: `People paid ${usd(paid.times)} for each $1 of yearly profit.`,
+          body: `That is the ${usd(at.price)} of ${dateText(at.on)} divided by the profit of ${
+            usd(paid.eps)
+          } per share in fiscal ${paid.year}. It says what others paid, not whether that was a good price.`,
+        }]
+        : []),
       ...(since.length > 1
         ? [{
           lead: "The answer depends on where you start.",

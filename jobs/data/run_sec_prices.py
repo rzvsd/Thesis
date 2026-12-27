@@ -38,8 +38,10 @@ from source_common import ProviderIntegrationError, fixture_mode
 READ_ROUTE = "/internal/data/month-prices"
 INGEST_ROUTE = "/internal/data/month-prices/ingest"
 BATCH_SIZE = 250
+# The server takes 1 MB at once.
+BATCH_BYTES = 800_000
 # Add one when the rules in sec_prices.py change: the next run then loads everything again, without a new SEC file.
-RULES = 2
+RULES = 3
 FILES = 242  # ten years and a month
 # The newest files tell which security number each symbol has now.
 CURRENT_FILES = 4
@@ -172,6 +174,20 @@ def work_out(sec: Sec, links: Mapping[str, str], companies: list[tuple[str, int]
     ]
 
 
+def batches(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """The companies in parts that the server takes."""
+    out: list[list[dict[str, Any]]] = []
+    size = 0
+    for row in rows:
+        length = len(json.dumps(row)) + 2
+        if not out or len(out[-1]) >= BATCH_SIZE or size + length > BATCH_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(row)
+        size += length
+    return out
+
+
 def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
@@ -211,15 +227,16 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     log("INFO", "Share prices worked out", file=newest, companies=len(found), asked=len(companies))
     if len(found) < min(MIN_COMPANIES, len(companies) // 2):
         raise outage("Too few companies have a price.")
-    rows = [{"symbol": c.symbol, "points": c.points, "splits": c.splits} for c in found]
+    rows = [{"symbol": c.symbol, "points": c.points, "splits": c.splits, "days": c.days} for c in found]
     if api is None:
         if args.out:
             args.out.write_text(json.dumps(rows))
         return EXIT_OK
     api.start_step()  # the downloads took minutes, which must not count against these calls
-    for i in range(0, len(rows), BATCH_SIZE):
+    parts = batches(rows)
+    for i, part in enumerate(parts, 1):
         # The last batch says that the file is done; until then the next run starts again.
-        api.post(INGEST_ROUTE, {"file": newest, "last": i + BATCH_SIZE >= len(rows), "companies": rows[i:i + BATCH_SIZE]})
+        api.post(INGEST_ROUTE, {"file": newest, "last": i == len(parts), "companies": part})
     log("INFO", "Share prices sent", file=newest, companies=len(rows))
     return EXIT_OK
 

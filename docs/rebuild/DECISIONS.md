@@ -702,3 +702,20 @@ Razvan: "pls remove all not needed labels from the report that customers must no
 - **What stays:** sources, dates, the small "!" with its legend (D22), and an honest line when the company itself does not
   report a number.
 - A test (`OUR_WORDS` in `render_test.ts`) fails when such a word comes back.
+
+## D27 The share price of the day a report came out (owner, 2026-12-27)
+
+Razvan: "We need any price at some point and build on it but at least no more than 1 day (for the day of the latest
+report) not live."
+
+- **Source:** the SEC's files that already give the monthly prices (D18). `app.company_month_prices.days` keeps every day
+  they hold. They do not hold all days: of 2,266 reports of 250 companies, 38% have a price of the very day and 67% one
+  within one trading day (84% for the 50 largest companies).
+- **At most one trading day away** for the report on the page (`MAX_AWAY` in `_lib/sec/day_prices.ts`); otherwise the page
+  has no such price. The reports of the year before, shown beside it, may be up to five days away. Each price has its day.
+- **Added when the page is opened** (`_lib/reports/share_prices.ts`), also to Deep Dives made before: the SEC publishes a
+  price two to five weeks late. All other figures stay frozen.
+- **Facts only:** the price, its change between reports, and how many times the yearly profit it was. It is not put into
+  the price box by itself, so the page does not say on its own whether a share is above or below the model's value: that
+  waits for a lawyer (D18, D24). The reader can type it.
+- Not possible from this source: daily candles, volume, a price of yesterday.

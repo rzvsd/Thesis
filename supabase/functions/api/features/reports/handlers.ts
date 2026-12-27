@@ -3,6 +3,7 @@
 import { apiError, json, readJson } from "../../../_shared/http.ts";
 import type { RouteContext } from "../../router.ts";
 import { type ArtifactReader, readArtifact } from "../../../_lib/reports/artifacts.ts";
+import type { DeepDivePageDeps } from "../../../_lib/reports/deep_dive_page.ts";
 import { forReaders } from "../../../_lib/reports/readable_links.ts";
 import {
   enrichAnalysisReportIssuer,
@@ -34,6 +35,8 @@ export interface ReportsDeps {
   rateLimit: (req: Request, keyPart: string) => Promise<Response | null>;
   /** Deep Dive 2.0 page builder; tests pass one that throws to exercise the editorial fallback. */
   renderV2?: typeof buildDeepDiveV2Html;
+  /** Share prices for the page; tests pass their own, so they need no database. */
+  withPrices?: DeepDivePageDeps["withPrices"];
 }
 
 export const pgReportsDeps: ReportsDeps = {
