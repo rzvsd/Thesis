@@ -73,7 +73,8 @@ const RULES = [
     "person want the next line. Not a summary such as \"X sold more than a year earlier\". True, not loud.",
   "- text: two or three sentences, at most 280 characters. First answer the headline, then say what it means in daily " +
     "life. One or two numbers are enough: leave the others out. Do not repeat the headline.",
-  "- You may speak to the reader as \"you\", for example \"Imagine you hand it a dollar\", with numbers of the SOURCE only.",
+  "- You may speak to the reader as \"you\", for example \"Of the dollar you pay at the till\", with numbers of the SOURCE only. " +
+    "Do not use the words imagine or picture: other stories of the same day start that way.",
   "- Every number must stand in the SOURCE and be written the same way. Do not work out new numbers.",
   "- Add nothing from memory: no fact, product, person, date or reason that is not in the SOURCE.",
   "- Do not say why something changed unless the SOURCE says it.",
