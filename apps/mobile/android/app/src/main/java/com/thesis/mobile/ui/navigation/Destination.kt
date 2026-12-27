@@ -163,6 +163,12 @@ sealed interface Destination {
         override val fields get() = listOf(ticker)
     }
 
+    /** "What happened since I bought?" for [ticker]. */
+    data class Autopsy(val ticker: String) : Destination {
+        override val tag get() = "autopsy"
+        override val fields get() = listOf(ticker)
+    }
+
     data class History(val filter: String? = null) : Destination {
         override val tag get() = "history"
         override val fields get() = listOf(filter)
@@ -261,6 +267,7 @@ internal object DestinationCodec {
             "compare_names" -> Destination.CompareNames(tickers(opt(0)))
             "research_setup" -> Destination.ResearchSetup(req(0), tickers(opt(1)))
             "dcf" -> Destination.Dcf(opt(0))
+            "autopsy" -> Destination.Autopsy(req(0))
             "history" -> Destination.History(opt(0))
             "war_room" -> Destination.WarRoom(opt(0))
             "scenario_stress" -> Destination.ScenarioStress(opt(0), opt(1), opt(2))

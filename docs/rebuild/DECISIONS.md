@@ -660,3 +660,31 @@ Razvan: "facem doar cu scepticul de dinainte de cumpărare", "să arătăm doar 
   like the others. One that differs from the printed report is left out, and so is the argument that rests on it.
 - A Deep Dive from before this decision opens as it was, without the chapter.
 - Not in it: how much growth the price expects (a lawyer first), AI texts, promises of the management, forecasts of analysts.
+
+## D25 Investment Autopsy: what happened since I bought (owner, 2026-12-27)
+
+Razvan: "building this : Investment Autopsy as well , with a very nice tempplate and AI help. rest we can skip for now."
+
+- **The question.** Somebody bought a share and it fell, or rose. The page rebuilds the time in between: what changed in the
+  numbers, what people pay for them, which warning signs could be read on that day, and what came only later.
+- **No hindsight.** The SEC says for every number when it was filed. "Then" is read only from what was filed before the day of
+  the purchase, with the same rules as today's numbers (`_lib/autopsy/snapshot.ts`). A later correction does not get in.
+- **The price in two parts.** Price = profit per share x what people pay for $1 of it ("the price tag"). With a loss, or a
+  profit that moved more than three times, sales per share stand in. A foreign company, shares that do not fit, or a missing
+  number: no split, and the page says why. It is a sum about the past, never a word on what a share is worth.
+- **Six warning signs with fixed lines** (`signs.ts`): sales down more than 1%, profit down more than 10% or a loss, margin
+  down 2 points, less than $80 of cash for each $100 of profit, more than 4 years of spare cash to pay the debt, 1% more
+  shares. Read once for the day of the purchase and once for each report since.
+- **News** are the kinds of Form 8-K that change something for an owner, by kind and day, with a link. The form does not say
+  how bad it was, so the page does not either.
+- **Prices** are the monthly ones of the SEC (D18), or what the person types: the price paid, and today's price.
+- **AI** (owner: "Yes, at most $5 a month"): the AI already paid for (OpenRouter) tells the finished page in a few sentences
+  with one question to take along. It works out nothing. Numbers, sizes and forbidden words are checked, then a second
+  question checks the meaning; two refused texts and the page keeps its fixed sentences. It gets the company's numbers and
+  how far the price moved, never the person, the day, the price they typed or their reason. Money is taken from
+  `app.ai_spend` before a question and settled after it, so many people at once cannot go over the month's limit. Secret
+  `OPENROUTER_API_KEY` of the api; `AUTOPSY_AI=off` switches it off, `AUTOPSY_AI_MONTH_USD` changes the limit.
+- **Free for now**, one purchase per company. Private: `app.company_purchases`, deleted with the person.
+- **Left out on purpose:** what managers promised (it stands only in old press releases, and many companies promise nothing),
+  what analysts expected (costs money), dividends and taxes.
+- After a change to what `snapshot.ts`, `states.ts` or `events.ts` read, raise `RULES` in `_lib/autopsy/read.ts`.

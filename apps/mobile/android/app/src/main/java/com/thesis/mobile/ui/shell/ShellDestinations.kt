@@ -30,6 +30,7 @@ import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.navigation.DeepLinkRouter
 import com.thesis.mobile.ui.navigation.Destination
 import com.thesis.mobile.ui.navigation.warRoomsInEarningsWindow
+import com.thesis.mobile.ui.screens.AutopsyScreen
 import com.thesis.mobile.ui.screens.BoardInputs
 import com.thesis.mobile.ui.screens.CompareReportsScreen
 import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
@@ -298,7 +299,25 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
         is Destination.CompareNames -> CompareNamesEntry(entry, destination, padding)
         is Destination.ResearchSetup -> ResearchSetupEntry(destination, padding)
         is Destination.Dcf -> DcfEntry(entry, destination, padding)
+        is Destination.Autopsy -> AutopsyEntry(entry, destination.ticker, padding)
     }
+}
+
+/** "What happened since I bought?", the Investment Autopsy. */
+@Composable
+private fun ShellContentScope.AutopsyEntry(entry: NavEntry, ticker: String, padding: PaddingValues) {
+    val onTop = navigator.tabTop.entryId == entry.entryId
+    LaunchedEffect(ticker, onTop) { if (onTop) actions.onEnsureAutopsy(ticker) }
+    AutopsyScreen(
+        ticker = ticker,
+        page = state.autopsy,
+        onSave = { draft -> actions.onSavePurchase(ticker, draft) },
+        onDelete = { actions.onDeletePurchase(ticker) },
+        onRetry = { actions.onEnsureAutopsy(ticker, again = true) },
+        onBack = { actions.onBack() },
+        companyName = state.companyNames[ticker],
+        padding = padding,
+    )
 }
 
 /** "Which Deep Dive?": the year or the quarter, before every new Deep Dive. */
@@ -564,6 +583,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         onCompareWith = { actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, listOf(ticker)) },
         onStressTest = { actions.onOpenScenarioStress(ticker) },
         onWorth = { actions.onOpenDcf(ticker) },
+        onAutopsy = { actions.onOpenAutopsy(ticker) },
         onPrevious = previous?.let { neighbour -> { actions.onPageName(neighbour, destination.pagerScope) } },
         onNext = next?.let { neighbour -> { actions.onPageName(neighbour, destination.pagerScope) } },
         onShowMessage = { message -> scope.launch { snackbarHostState.showThesisSnackbar(message) } },
