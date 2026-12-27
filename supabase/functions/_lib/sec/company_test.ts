@@ -326,6 +326,35 @@ Deno.test("company: unknown ticker, and a company without an SEC number", async 
   assertEquals(t.calls, []);
 });
 
+Deno.test("SEC client: a company with a new number is read under both (Sysco, 2026)", async () => {
+  const [now, then] = ["0002134688", "0000096021"];
+  const report = "0000096021-26-000050";
+  const files: Record<string, unknown> = {
+    [`submissions/CIK${now}`]: {
+      ...submissions([["0001104659-26-137625", "8-K", "2.02", "2026-12-16T12:00:00.000Z"]]),
+      name: "Sysco Holdings Corp",
+    },
+    [`submissions/CIK${then}`]: submissions([[report, "10-Q", "", "2026-11-04T12:00:00.000Z"]]),
+    [`companyfacts/CIK${now}`]: { facts: {} },
+    [`companyfacts/CIK${then}`]: factsFile({ Revenues: reportsOf(calendarQuarters(2023, [1, 2, 3, 4])) }),
+  };
+  const asked: string[] = [];
+  const client = secClient((url) => {
+    const file = /(submissions|companyfacts)\/CIK\d+/.exec(url)![0];
+    asked.push(file);
+    return Promise.resolve(new Response(JSON.stringify(files[file] ?? {})));
+  });
+  const listed = await client.submissions(now);
+  assertEquals((listed as { name: string }).name, "Sysco Holdings Corp");
+  assertEquals(filingsFrom(listed, now).map((f) => /data\/\d+/.exec(f.url)![0]), [
+    "data/2134688",
+    "data/96021",
+  ]);
+  assertEquals(keyNumbersFrom(await client.companyFacts(now))?.years.map((y) => y.revenue), [10]);
+  await client.companyFacts("0000320193");
+  assertEquals(asked, [...Object.keys(files), "companyfacts/CIK0000320193"]);
+});
+
 Deno.test("SEC client: 404 facts is an answer, other errors and broken JSON are not", async () => {
   const answer = (body: string, status: number) =>
     secClient(() => Promise.resolve(new Response(body, { status })));

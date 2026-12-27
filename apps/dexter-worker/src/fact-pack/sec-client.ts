@@ -3,6 +3,8 @@
 // This client sends SEC_USER_AGENT, waits at least 125 ms between request starts (about 8 a second),
 // gives each attempt 10 s, and retries twice with backoff on 429, 5xx and network errors.
 
+import { filerOf } from "./successors.ts";
+
 export const DEFAULT_SEC_USER_AGENT = "Thesis research contact@example.com";
 
 export const SEC_URLS = {
@@ -11,7 +13,8 @@ export const SEC_URLS = {
   submissions: (cik10: string) => `https://data.sec.gov/submissions/CIK${cik10}.json`,
   // Filing document in the EDGAR archive. The CIK in the path has no leading zeros; the accession no dashes.
   archive: (cik10: string, accession: string, document?: string) => {
-    const base = `https://www.sec.gov/Archives/edgar/data/${Number.parseInt(cik10, 10)}/${accession.replace(/-/g, "")}`;
+    const filer = Number.parseInt(filerOf(cik10, accession), 10);
+    const base = `https://www.sec.gov/Archives/edgar/data/${filer}/${accession.replace(/-/g, "")}`;
     return document ? `${base}/${document}` : `${base}/${accession}-index.htm`;
   }
 };

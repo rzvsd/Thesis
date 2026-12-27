@@ -101,7 +101,7 @@ export function filingsFrom(submissions: unknown, cik10: string): CompanyFiling[
     const title = filingTitle(form, cell(recent, "items", i));
     const accepted = Date.parse(cell(recent, "acceptanceDateTime", i) || cell(recent, "filingDate", i));
     if (!title || !/^\d{10}-\d{2}-\d{6}$/.test(accession) || !Number.isFinite(accepted)) continue;
-    const folder = `https://www.sec.gov/Archives/edgar/data/${Number(cik10)}/${
+    const folder = `https://www.sec.gov/Archives/edgar/data/${Number(cell(recent, "cik", i) || cik10)}/${
       accession.replaceAll("-", "")
     }`;
     const document = cell(recent, "primaryDocument", i);

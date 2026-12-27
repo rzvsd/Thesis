@@ -1,6 +1,7 @@
 // The company figures behind a Scenario Stress run, from the shared SEC copy (_lib/sec). A run may read a few companies
 // itself; the rest is said to be waiting, and the next run finds it.
 import { cik10 } from "../sec/client.ts";
+import { filerOf } from "../sec/fact_pack/successors.ts";
 import { type CompanyDeps, readCompany } from "../sec/company.ts";
 import type { CompanySecRow } from "../sec/store.ts";
 import type { StressFacts } from "../sec/stress_facts.ts";
@@ -69,5 +70,7 @@ function reportUrl(row: CompanySecRow, accession: string): string {
   const listed = row.filings.find((f) => f.accession === accession);
   if (listed) return listed.url;
   const folder = accession.replaceAll("-", "");
-  return `https://www.sec.gov/Archives/edgar/data/${Number(row.cik)}/${folder}/${accession}-index.htm`;
+  return `https://www.sec.gov/Archives/edgar/data/${
+    Number(filerOf(row.cik, accession))
+  }/${folder}/${accession}-index.htm`;
 }

@@ -10,6 +10,12 @@ import {
   statementsIn,
 } from "../../supabase/functions/_lib/figure_check/page.ts";
 import { loadReport } from "../../supabase/functions/_lib/figure_check/reports.ts";
+import type { CompanyFactsJson } from "../../supabase/functions/_lib/sec/fact_pack/companyfacts.ts";
+import {
+  joinFacts,
+  joinSubmissions,
+  numberBefore,
+} from "../../supabase/functions/_lib/sec/fact_pack/successors.ts";
 
 const CACHE = Deno.env.get("ACCURACY_CACHE") ?? "/tmp/thesis-accuracy";
 export const AGENT = Deno.env.get("SEC_USER_AGENT")?.trim() ||
@@ -70,19 +76,35 @@ export interface Filing {
 
 const cik10 = (cik: number) => String(cik).padStart(10, "0");
 
-export const facts = async (cik: number) =>
-  JSON.parse(
-    await read(
-      `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik10(cik)}.json`,
-    ),
+const json = async (url: string) => JSON.parse(await read(url));
+// The company's file, with the one under its number before where it has two.
+async function joined<T>(
+  cik: number,
+  urlOf: (cik10: string) => string,
+  join: (newer: T, older: T, cik10: string) => T,
+): Promise<T> {
+  const before = numberBefore(cik10(cik));
+  const newer = await json(urlOf(cik10(cik)));
+  return before ? join(newer, await json(urlOf(before)), cik10(cik)) : newer;
+}
+
+export const facts = (cik: number) =>
+  joined(
+    cik,
+    (one) => `https://data.sec.gov/api/xbrl/companyfacts/CIK${one}.json`,
+    (newer: CompanyFactsJson, older) => joinFacts(newer, older)!,
   );
 
 // The newest yearly report, and the newest quarterly one when it is newer.
 export async function newestReports(
   cik: number,
 ): Promise<{ year?: Filing; quarter?: Filing }> {
-  const { filings: { recent: r } } = JSON.parse(
-    await read(`https://data.sec.gov/submissions/CIK${cik10(cik)}.json`),
+  const { filings: { recent: r } } = await joined<
+    { filings: { recent: Record<string, string[]> } }
+  >(
+    cik,
+    (one) => `https://data.sec.gov/submissions/CIK${one}.json`,
+    joinSubmissions,
   );
   const all: Filing[] = r.form.map((form: string, i: number) => ({
     form,
@@ -101,7 +123,7 @@ export async function statementPages(
   cik: number,
   report: Filing,
 ): Promise<Pages> {
-  const { pages } = await loadReport(read, String(cik), {
+  const { pages } = await loadReport(read, cik10(cik), {
     accession: report.accession,
     form: report.form,
     filed: "",

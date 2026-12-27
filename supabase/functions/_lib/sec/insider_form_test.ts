@@ -45,6 +45,18 @@ Deno.test("insider form: a report about another company, or by a mere big owner,
   assertEquals(insiderTrades("<html>busy</html>", CIK), []);
 });
 
+Deno.test("insider form: a company with a new number at the SEC keeps the trades from before", () => {
+  const [now, then] = ["0002115436", "0000034088"];
+  const xml = form4({ title: "CEO", trades: [["S", "2026-05-05", "5", "10"]] });
+  const issued = (cik: string) => xml.replace(/(<issuerCik>)\d+/, `$1${cik}`);
+  assertEquals([now, then, CIK].map((cik) => insiderTrades(issued(cik), now).length), [1, 1, 0]);
+  const listed = submissionsOf([["4", "0000034088-26-000004", "2026-05-06", "form4.xml"]]);
+  Object.assign(listed.filings.recent, { cik: [then] });
+  assertEquals(insiderFilings(listed, now, "2026-01-01").map((f) => f.url), [
+    "https://www.sec.gov/Archives/edgar/data/34088/000003408826000004/form4.xml",
+  ]);
+});
+
 Deno.test("insider form: jobs in everyday words", () => {
   const jobs: Record<string, string[]> = {
     "Chief executive (CEO)": [

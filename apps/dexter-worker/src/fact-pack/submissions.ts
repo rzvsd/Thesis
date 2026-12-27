@@ -27,6 +27,8 @@ export interface SubmissionsJson {
       form?: string[];
       items?: string[];
       primaryDocument?: string[];
+      /** Of our own: the number a filing stands under, for a company with two (successors.ts). */
+      cik?: string[];
     };
     /** Older pages, not read. */
     files?: unknown[];
@@ -62,7 +64,7 @@ export function recentFilings(json: SubmissionsJson, cik10: string): RecentFilin
       ...(reportDate ? { period_end: reportDate } : {}),
       accession,
       ...(items ? { items } : {}),
-      url: SEC_URLS.archive(cik10, accession, document || undefined),
+      url: SEC_URLS.archive(recent?.cik?.[index] ?? cik10, accession, document || undefined),
       ...(document ? { primaryDocument: document } : {})
     });
   }
