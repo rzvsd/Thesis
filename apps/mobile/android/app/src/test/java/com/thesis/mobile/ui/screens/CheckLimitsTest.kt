@@ -159,4 +159,10 @@ class CheckLimitsTest {
         // Nothing reported is not the same as nothing holding.
         assertEquals("Your checks have no numbers yet", ChecksCopy.headline(holds = 0, broken = 0, total = 2))
     }
+
+    @Test
+    fun digitsOfOtherScriptsMeanTheSame() {
+        assertEquals(40.0, CheckLimits.read("٤٠", CheckMetric.OperatingMargin, CheckUnit.Percent)!!, 0.0)
+        assertEquals("1500" to "1.5", CheckLimits.unclear("١٫٥٠٠", CheckMetric.FreeCashFlow))
+    }
 }
