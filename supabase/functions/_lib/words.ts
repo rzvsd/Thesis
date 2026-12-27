@@ -12,8 +12,20 @@ export const storyReason = {
   positive: "The latest Deep Dive is positive about this company.",
   negative: "The latest Deep Dive is negative about this company.",
   bothWays: "Some facts support the story and some speak against it.",
-  tooThin: "The Deep Dive is too old or has too little to go on.",
+  tooOld: "The Deep Dive is too old to say if the story still holds up.",
+  oldNumbers: "The numbers in the Deep Dive are too old to say if the story still holds up.",
+  tooLittle: "The Deep Dive has too little to go on to say if the story holds up.",
 } as const;
+
+/** Why it is unclear if a story holds up. `isOld`: the Deep Dive itself; `hasOldNumbers`: what it was made from. */
+export const unclearReason = (why: { bothWays: boolean; isOld: boolean; hasOldNumbers: boolean }): string =>
+  why.bothWays
+    ? storyReason.bothWays
+    : why.isOld
+    ? storyReason.tooOld
+    : why.hasOldNumbers
+    ? storyReason.oldNumbers
+    : storyReason.tooLittle;
 
 /** The same news about one company, for an alert that has no room for a second line. */
 export const weakerStory = (ticker: string): string => `The latest facts speak against the ${ticker} story.`;

@@ -5,7 +5,7 @@
 // Report bodies: while the report reader is disabled (M2 owns Storage), a name that has a Deep Dive keeps
 // its stored thesis state, reason and score; only the freshness fields are recomputed, using the report's
 // created_at as the last Deep Dive time. Names without a stored snapshot get "unresolved".
-import { storyReason } from "../words.ts";
+import { storyReason, unclearReason } from "../words.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { isAnalysisReport } from "./journal.ts";
@@ -142,7 +142,11 @@ export function summarizeMonitorState(
   ) {
     return {
       state: "unresolved",
-      reason: contradiction ? storyReason.bothWays : storyReason.tooThin,
+      reason: unclearReason({
+        bothWays: contradiction,
+        isOld: generatedMs < staleCutoff,
+        hasOldNumbers: trust?.freshness_state === "stale",
+      }),
       score,
     };
   }
