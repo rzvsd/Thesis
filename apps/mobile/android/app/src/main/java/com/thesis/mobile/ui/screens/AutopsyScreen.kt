@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -42,6 +44,7 @@ import com.thesis.mobile.model.SharePurchase
 import com.thesis.mobile.model.moments
 import com.thesis.mobile.ui.components.BannerTone
 import com.thesis.mobile.ui.components.BigQuestion
+import com.thesis.mobile.ui.components.ChipRow
 import com.thesis.mobile.ui.components.ErrorState
 import com.thesis.mobile.ui.components.Eyebrow
 import com.thesis.mobile.ui.components.HeroBand
@@ -53,12 +56,14 @@ import com.thesis.mobile.ui.components.SectionHeader
 import com.thesis.mobile.ui.components.SkeletonCard
 import com.thesis.mobile.ui.components.SkeletonText
 import com.thesis.mobile.ui.components.ThesisCard
+import com.thesis.mobile.ui.components.ThesisChip
 import com.thesis.mobile.ui.components.ThesisTopBar
 import com.thesis.mobile.ui.components.Upshot
 import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.copy.AutopsyCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.format.Fmt
+import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.platform.ThesisBackHandler
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -70,38 +75,44 @@ import java.time.temporal.ChronoUnit
 
 /**
  * "What happened since I bought?" (Investment Autopsy, D25): first the form that asks for the day, then the page. It
- * keeps apart what could be read on that day and what came later.
+ * keeps apart what could be read on that day and what came later. Each day the person bought has its own page.
  */
 @Composable
 fun AutopsyScreen(
     ticker: String,
     /** Null, or still another company: this one is on its way. */
     page: AutopsyPage?,
-    onSave: suspend (PurchaseDraft) -> String?,
-    onDelete: suspend () -> String?,
+    /** `replaces`: the day of the purchase that is changed; null for one more. */
+    onSave: suspend (draft: PurchaseDraft, replaces: LocalDate?) -> String?,
+    onDelete: suspend (LocalDate) -> String?,
+    /** Shows the page of another day. */
+    onDay: (LocalDate) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
     companyName: String? = null,
     today: LocalDate = LocalDate.now(),
     padding: PaddingValues = PaddingValues(),
     /** Opens the form over a page that has a purchase (renders and tests). */
-    startEditing: Boolean = false,
+    startForm: AutopsyFormMode = AutopsyFormMode.Closed,
 ) {
-    var isEditing by rememberSaveable(ticker) { mutableStateOf(startEditing) }
+    var form by rememberSaveable(ticker) { mutableStateOf(startForm) }
     val held = page?.takeIf { it.ticker == ticker }
     val view = held?.view
     val purchase = view?.purchase
     val autopsy = view?.autopsy
     val company = view?.company ?: companyName ?: ticker
-    ThesisBackHandler(enabled = isEditing && purchase != null) { isEditing = false }
+    val isOpen = form != AutopsyFormMode.Closed
+    // Without a purchase there is only the form, and it is always a new one.
+    val changed = purchase.takeIf { form != AutopsyFormMode.Add }
+    ThesisBackHandler(enabled = isOpen && purchase != null) { form = AutopsyFormMode.Closed }
 
-    if (view != null && purchase != null && autopsy != null && !isEditing) {
-        ReadyPage(view, purchase, autopsy, held.isWriting, padding, onBack) { isEditing = true }
+    if (view != null && purchase != null && (autopsy != null || held.isOtherDay) && !isOpen) {
+        ReadyPage(held, view, purchase, autopsy, padding, onBack, onDay) { form = it }
         return
     }
     val scroll = rememberScrollState()
     val collapsed by rememberTopBarCollapsed(scroll)
-    LaunchedEffect(isEditing) { scroll.scrollTo(0) }
+    LaunchedEffect(form) { scroll.scrollTo(0) }
     ResearchBarPage(AutopsyCopy.BAR, onBack, padding, collapsed, subtitle = ticker, titleAlwaysVisible = true) { inner ->
         Column(
             Modifier
@@ -111,7 +122,16 @@ fun AutopsyScreen(
                 .padding(top = inner.calculateTopPadding() + ThesisSpace.headerTop, bottom = inner.calculateBottomPadding())
                 .padding(horizontal = ThesisSpace.gutter),
         ) {
-            ScreenHeader(AutopsyCopy.TITLE, eyebrow = company, deck = AutopsyCopy.FORM_DECK.takeIf { view != null && purchase == null })
+            val isMore = purchase != null && form == AutopsyFormMode.Add
+            ScreenHeader(
+                if (isMore) AutopsyCopy.ADD_TITLE else AutopsyCopy.TITLE,
+                eyebrow = company,
+                deck = when {
+                    isMore -> AutopsyCopy.ADD_DECK
+                    view != null && purchase == null -> AutopsyCopy.FORM_DECK
+                    else -> null
+                },
+            )
             Spacer(Modifier.height(ThesisSpace.headerToSection))
             when {
                 view == null && held?.load == CompanyLoad.Failed ->
@@ -121,21 +141,47 @@ fun AutopsyScreen(
                     Spacer(Modifier.height(ThesisSpace.cardGap))
                     SkeletonCard(bodyLines = 5)
                 }
-                purchase == null || isEditing -> PurchaseForm(
-                    purchase = purchase,
+                purchase == null || isOpen -> PurchaseForm(
+                    purchase = changed,
                     pricesFrom = view.pricesFrom,
+                    taken = view.days - setOfNotNull(changed?.boughtOn),
                     today = today,
-                    onSave = onSave,
-                    onSaved = { isEditing = false },
-                    onCancel = { isEditing = false }.takeIf { purchase != null },
-                    onDelete = onDelete.takeIf { purchase != null },
+                    onSave = { draft -> onSave(draft, changed?.boughtOn) },
+                    onSaved = { form = AutopsyFormMode.Closed },
+                    onCancel = { form = AutopsyFormMode.Closed }.takeIf { purchase != null },
+                    onDelete = changed?.let { { onDelete(it.boughtOn) } },
                 )
                 // The purchase is there, the company's reports are not.
                 else -> {
+                    if (view.days.size > 1) {
+                        DayChips(view.days, purchase.boughtOn, onDay, onAdd = null)
+                        Spacer(Modifier.height(ThesisSpace.m))
+                    }
                     ErrorState(AutopsyCopy.SEC_DOWN_TITLE, cause = AutopsyCopy.SEC_DOWN, onRetry = onRetry)
                     Spacer(Modifier.height(ThesisSpace.m))
-                    SecondaryButton(AutopsyCopy.CHANGE, { isEditing = true }, Modifier.fillMaxWidth())
+                    SecondaryButton(AutopsyCopy.CHANGE, { form = AutopsyFormMode.Change }, Modifier.fillMaxWidth())
                 }
+            }
+        }
+    }
+}
+
+/** The form over the page: not there, changing the purchase that is shown, or adding one more. */
+enum class AutopsyFormMode { Closed, Change, Add }
+
+/** As many as the server keeps for one company. */
+private const val MAX_DAYS = 20
+
+/** The days the person bought, newest first, and a way to add one. */
+@Composable
+private fun DayChips(days: List<LocalDate>, shown: LocalDate, onDay: (LocalDate) -> Unit, onAdd: (() -> Unit)?) {
+    ChipRow(contentPadding = PaddingValues()) {
+        items(days.sortedDescending(), key = { it.toString() }) { day ->
+            ThesisChip(Fmt.dateWithYear(day), selected = day == shown, onClick = { if (day != shown) onDay(day) })
+        }
+        if (onAdd != null) {
+            item(key = "add") {
+                ThesisChip(AutopsyCopy.ADD_SHORT, selected = false, onClick = onAdd, leadingIcon = ThesisIcons.Add, role = Role.Button)
             }
         }
     }
@@ -143,19 +189,25 @@ fun AutopsyScreen(
 
 @Composable
 private fun ReadyPage(
+    page: AutopsyPage,
     view: CompanyAutopsyView,
     purchase: SharePurchase,
-    autopsy: AutopsyView,
-    isWriting: Boolean,
+    /** Null only while another day is on its way. */
+    autopsy: AutopsyView?,
     padding: PaddingValues,
     onBack: () -> Unit,
-    onEdit: () -> Unit,
+    onDay: (LocalDate) -> Unit,
+    onForm: (AutopsyFormMode) -> Unit,
 ) {
+    val onEdit = { onForm(AutopsyFormMode.Change) }
+    val onAdd = { onForm(AutopsyFormMode.Add) }.takeIf { view.days.size < MAX_DAYS }
+    val day = page.day ?: purchase.boughtOn
+    val ready = autopsy.takeUnless { page.isOtherDay }
     val scroll = rememberScrollState()
     val collapsed by remember { derivedStateOf { scroll.value > 0 } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Cover(view, purchase, autopsy)
+            Cover(view, purchase, ready, day, page.load == CompanyLoad.Failed, onDay, onAdd)
             Column(
                 Modifier
                     .researchWidth(data = false)
@@ -163,14 +215,24 @@ private fun ReadyPage(
                     .padding(top = ThesisSpace.xxl, bottom = padding.calculateBottomPadding() + ThesisSpace.x5),
                 verticalArrangement = Arrangement.spacedBy(ThesisSpace.sectionGapReading),
             ) {
-                InShort(view, autopsy, isWriting)
-                PriceSection(view, autopsy)
-                NumbersSection(autopsy)
-                SignsSection(autopsy)
-                AfterSection(purchase, autopsy)
-                Reason(purchase, onEdit)
-                view.story?.let { BigQuestion(it.question, eyebrow = AutopsyCopy.QUESTION) }
-                EndSection(autopsy, onEdit)
+                when {
+                    ready != null -> {
+                        InShort(view, ready, page.isWriting)
+                        PriceSection(view, ready)
+                        NumbersSection(ready)
+                        SignsSection(ready)
+                        AfterSection(purchase, ready)
+                        Reason(purchase, onEdit)
+                        view.story?.let { BigQuestion(it.question, eyebrow = AutopsyCopy.QUESTION) }
+                        EndSection(ready, onEdit, onAdd)
+                    }
+                    page.load == CompanyLoad.Failed ->
+                        ErrorState(KitCopy.couldNotLoad(AutopsyCopy.LOAD_SUBJECT), cause = page.error, onRetry = { onDay(day) })
+                    else -> {
+                        SkeletonCard(bodyLines = 3)
+                        SkeletonCard(bodyLines = 5)
+                    }
+                }
             }
         }
         ThesisTopBar(
@@ -186,11 +248,24 @@ private fun ReadyPage(
 
 /** The dark cover: the verdict, how far the price moved, and the price line with the purchase on it. */
 @Composable
-private fun Cover(view: CompanyAutopsyView, purchase: SharePurchase, autopsy: AutopsyView) {
+private fun Cover(
+    view: CompanyAutopsyView,
+    purchase: SharePurchase,
+    autopsy: AutopsyView?,
+    day: LocalDate,
+    isFailed: Boolean,
+    onDay: (LocalDate) -> Unit,
+    onAdd: (() -> Unit)?,
+) {
     HeroBand(underTopBar = true) {
         Column(Modifier.researchWidth(data = false), verticalArrangement = Arrangement.spacedBy(ThesisSpace.l)) {
             val p = LocalThesisPalette.current
-            Eyebrow(AutopsyCopy.eyebrow(view.company, Fmt.dateWithYear(purchase.boughtOn)))
+            Eyebrow(AutopsyCopy.eyebrow(view.company, Fmt.dateWithYear(day)))
+            if (view.days.size > 1) DayChips(view.days, day, onDay, onAdd)
+            if (autopsy == null) {
+                if (!isFailed) SkeletonText(ThesisType.title, lines = 2)
+                return@Column
+            }
             Text(autopsy.headline, Modifier.semantics { heading() }, style = ThesisType.capped(ThesisType.title), color = p.ink)
             autopsy.price?.let { path ->
                 val from = sharePrice(path.from.price)
@@ -334,7 +409,7 @@ private fun Reason(purchase: SharePurchase, onEdit: () -> Unit) {
 private const val LATE_DAYS = 7L
 
 @Composable
-private fun EndSection(autopsy: AutopsyView, onEdit: () -> Unit) {
+private fun EndSection(autopsy: AutopsyView, onEdit: () -> Unit, onAdd: (() -> Unit)?) {
     val p = LocalThesisPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.m)) {
         Kicker(AutopsyCopy.LIMITS, Modifier.semantics { heading() })
@@ -342,5 +417,6 @@ private fun EndSection(autopsy: AutopsyView, onEdit: () -> Unit) {
         Text(AutopsyCopy.NOT_ADVICE, style = ThesisType.bodySmall, color = p.ink2)
         Text(AutopsyCopy.SOURCE, style = ThesisType.caption, color = p.muted)
         SecondaryButton(AutopsyCopy.CHANGE, onEdit, Modifier.fillMaxWidth())
+        if (onAdd != null) SecondaryButton(AutopsyCopy.ADD, onAdd, Modifier.fillMaxWidth())
     }
 }

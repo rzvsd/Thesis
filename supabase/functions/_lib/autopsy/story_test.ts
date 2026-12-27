@@ -52,6 +52,7 @@ Deno.test("story: what a text may not say", () => {
   refused({ text: GOOD.text + " Sales fell because of a new rival." }, "because");
   refused({ question: "Did sales grow 10%?" }, "no numbers");
   refused({ question: "Look at sales first." }, "question mark");
+  refused({ question: "What might only show up in a later report?" }, "newest report answers");
   refused({ text: "Too short." }, "characters");
 });
 

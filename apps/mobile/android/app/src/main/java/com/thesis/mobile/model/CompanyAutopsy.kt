@@ -89,6 +89,8 @@ data class CompanyAutopsyView(
     /** The days with a price from the SEC; null when there are none. */
     val pricesFrom: LocalDate? = null,
     val secUnavailable: Boolean = false,
+    /** Every day the person bought it, oldest first; [purchase] is one of them. */
+    val days: List<LocalDate> = listOfNotNull(purchase?.boughtOn),
 )
 
 /** What the app holds of one company's "What happened since I bought?". */
@@ -100,7 +102,12 @@ data class AutopsyPage(
     val error: String? = null,
     /** The AI's text is on its way. */
     val isWriting: Boolean = false,
-)
+    /** The day the person asked for; null: the newest. Until it is there, [view] is still the page of another day. */
+    val day: LocalDate? = null,
+) {
+    /** Another of the person's days is on its way, or did not come. */
+    val isOtherDay: Boolean get() = day != null && view?.purchase != null && view.purchase.boughtOn != day
+}
 
 /** One line of "What came out after you bought", oldest first. */
 sealed interface AutopsyMoment {
@@ -125,15 +132,19 @@ object CompanyAutopsyParser {
     fun parse(json: JSONObject?): CompanyAutopsyView? {
         val data = json?.optJSONObject("data") ?: return null
         val ticker = data.text("ticker")?.uppercase() ?: return null
+        val purchase = data.optJSONObject("purchase")?.let(::purchase)
+        val days = data.optJSONArray("days")
         return CompanyAutopsyView(
             ticker = ticker,
             company = data.text("company") ?: ticker,
-            purchase = data.optJSONObject("purchase")?.let(::purchase),
+            purchase = purchase,
             autopsy = data.optJSONObject("autopsy")?.let(::autopsy),
             story = story(data.optJSONObject("story")),
             storyWaiting = data.optBoolean("story_waiting", false),
             pricesFrom = data.optJSONObject("prices")?.day("from"),
             secUnavailable = data.optBoolean("sec_unavailable", false),
+            days = ((0 until (days?.length() ?: 0)).mapNotNull { dayOf(days?.optString(it)) } + listOfNotNull(purchase?.boughtOn))
+                .distinct().sorted(),
         )
     }
 
@@ -143,11 +154,13 @@ object CompanyAutopsyParser {
         return story(data?.optJSONObject("story")) to (data?.optBoolean("writing", false) ?: false)
     }
 
-    fun body(draft: PurchaseDraft): JSONObject = JSONObject()
+    /** [replaces]: the day of the purchase that is changed; null for one more. */
+    fun body(draft: PurchaseDraft, replaces: LocalDate?): JSONObject = JSONObject()
         .put("bought_on", draft.boughtOn.toString())
         .put("paid", draft.paid ?: JSONObject.NULL)
         .put("reason", draft.reason)
         .put("price_now", draft.priceNow ?: JSONObject.NULL)
+        .put("replaces", replaces?.toString() ?: JSONObject.NULL)
 
     private fun purchase(o: JSONObject): SharePurchase? {
         return SharePurchase(

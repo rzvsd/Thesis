@@ -22,7 +22,7 @@ class AutopsyModelTest {
     private fun day(text: String) = LocalDate.parse(text)
 
     private val answer = """
-        {"data":{"ticker":"nke","company":"Nike",
+        {"data":{"ticker":"nke","company":"Nike","days":["2025-06-02","2025-01-02","x"],
          "purchase":{"bought_on":"2025-01-02","paid":null,"reason":"","reason_on":null,"price_now":36.5,"price_now_on":"2026-12-01"},
          "autopsy":{"verdict":{"kind":"business","headline":"It was mostly the business.","text":"Text."},
           "price":{"from":{"on":"2024-12-31","price":75.67,"by":"sec"},"to":{"on":"2026-12-01","price":36.5,"by":"you"},"change":-51.8,
@@ -42,6 +42,7 @@ class AutopsyModelTest {
         val view = CompanyAutopsyParser.parse(JSONObject(answer))!!
         assertEquals("NKE" to true, view.ticker to view.storyWaiting)
         assertEquals(36.5, view.purchase?.priceNow)
+        assertEquals(listOf("2025-01-02", "2025-06-02"), view.days.map { it.toString() })
         assertNull(view.purchase?.paid)
         val a = view.autopsy!!
         assertEquals(3, a.price?.points?.size)
@@ -69,6 +70,8 @@ class AutopsyModelTest {
         assertEquals(AutopsyCopy.BAD_DAY, typed.copy(day = "30", month = "2").dayProblem(today))
         assertEquals(AutopsyCopy.FUTURE, typed.copy(day = "28", month = "12", year = "2026").dayProblem(today))
         assertEquals(AutopsyCopy.TOO_EARLY, typed.copy(year = "2009").dayProblem(today))
+        val taken = listOf(day("2025-01-02"))
+        assertEquals(AutopsyCopy.TAKEN to null, typed.dayProblem(today, taken) to typed.draft(today, taken))
         // Still typing: no complaint yet, and nothing to send.
         assertNull(typed.copy(year = "202").dayProblem(today))
         assertNull(typed.copy(year = "202").draft(today))
@@ -106,5 +109,12 @@ class AutopsyModelTest {
     @Test fun missingMonthsAreAPieceOfTheirOwn() {
         val points = listOf("2025-01-31", "2025-02-28", "2026-06-29", "2026-07-28").map { day(it) to 1.0 }
         assertEquals(listOf(false to 2, true to 2, false to 2), pieces(points).map { (gap, part) -> gap to part.size })
+    }
+
+    @Test fun theBodySaysWhichPurchaseItReplaces() {
+        val draft = PurchaseDraft(day("2025-01-02"), null, "", 37.0)
+        assertEquals("2024-12-30", CompanyAutopsyParser.body(draft, day("2024-12-30")).getString("replaces"))
+        val more = CompanyAutopsyParser.body(draft, null)
+        assertEquals(listOf(true, true, 37.0), listOf(more.isNull("replaces"), more.isNull("paid"), more.getDouble("price_now")))
     }
 }

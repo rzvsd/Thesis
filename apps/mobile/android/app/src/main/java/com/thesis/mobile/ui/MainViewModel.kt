@@ -254,10 +254,12 @@ class MainViewModel(
     /** "What happened since I bought?" of the company that is open. */
     private val autopsies = CompanyAutopsyKeeper(
         scope = viewModelScope,
-        read = { symbol -> authorized { client.getCompanyAutopsy(state.apiBaseUrl, requireTokens().accessToken, symbol) } },
-        write = { symbol, draft -> authorized { client.savePurchase(state.apiBaseUrl, requireTokens().accessToken, symbol, draft) } },
-        delete = { symbol -> authorized { client.deletePurchase(state.apiBaseUrl, requireTokens().accessToken, symbol) } },
-        askStory = { symbol -> authorized { client.askAutopsyStory(state.apiBaseUrl, requireTokens().accessToken, symbol) } },
+        read = { symbol, day -> authorized { client.getCompanyAutopsy(state.apiBaseUrl, requireTokens().accessToken, symbol, day) } },
+        write = { symbol, draft, replaces ->
+            authorized { client.savePurchase(state.apiBaseUrl, requireTokens().accessToken, symbol, draft, replaces) }
+        },
+        delete = { symbol, day -> authorized { client.deletePurchase(state.apiBaseUrl, requireTokens().accessToken, symbol, day) } },
+        askStory = { symbol, day -> authorized { client.askAutopsyStory(state.apiBaseUrl, requireTokens().accessToken, symbol, day) } },
         words = ::toMessage,
         onChange = { page -> publish(state.copy(autopsy = page)) }
     )
@@ -3761,10 +3763,13 @@ class MainViewModel(
         if (again || held == null || held.ticker != symbol || held.load == CompanyLoad.Failed) autopsies.load(symbol)
     }
 
-    override suspend fun onSavePurchase(ticker: String, draft: PurchaseDraft): String? =
-        autopsies.save(ticker.trim().uppercase(), draft)
+    override fun onAutopsyDay(ticker: String, day: LocalDate) = autopsies.load(ticker.trim().uppercase(), day)
 
-    override suspend fun onDeletePurchase(ticker: String): String? = autopsies.remove(ticker.trim().uppercase())
+    override suspend fun onSavePurchase(ticker: String, draft: PurchaseDraft, replaces: LocalDate?): String? =
+        autopsies.save(ticker.trim().uppercase(), draft, replaces)
+
+    override suspend fun onDeletePurchase(ticker: String, day: LocalDate): String? =
+        autopsies.remove(ticker.trim().uppercase(), day)
 
     override fun onEnsureCompareNames(tickers: List<String>) {
         val picks = ComparePick.list(tickers).map { it.key }
