@@ -94,6 +94,12 @@ export async function marksOf({ ticker, cik }: Listed): Promise<string[]> {
     const html = await documentOf(cik, one);
     lines.push(`  ${one.form} ${one.reportDate} ${one.document}: ${html.length} characters`);
     const seen = new Set<string>();
+    const first = html.search(/<ix:nonFraction\b[^>]*ConcentrationRiskPercentage/i);
+    if (first >= 0) {
+      const id = /contextRef="([^"]+)"/i.exec(html.slice(first, first + 600))?.[1] ?? "";
+      const at = html.indexOf(`id="${id}"`);
+      lines.push(`    as filed: ${html.slice(first, first + 260)}`, `    about: ${html.slice(at - 40, at + 900)}`);
+    }
     for (const [mark] of html.matchAll(/<ix:nonFraction\b[^>]*ConcentrationRiskPercentage[^>]*>[^<]*/gi)) {
       const id = /contextRef="([^"]+)"/i.exec(mark)?.[1] ?? "";
       const at = html.indexOf(`id="${id}"`);
