@@ -357,7 +357,6 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
   return {
     id: "quarter",
     chip: "The quarter",
-    phases: [1],
     src: `${f.latestFiling?.form ?? "Report"} filed ${dateText(q.now.filed)}`,
     h2: `How ${name} went`,
     verdict,

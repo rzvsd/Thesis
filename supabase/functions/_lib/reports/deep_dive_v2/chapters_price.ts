@@ -1,9 +1,9 @@
 // Deep Dive 2.0 chapter 08 with real prices: one share price a month from the SEC's own files, up to ten years
-// (_lib/sec/month_prices.ts). It says what the price did, never what it will do or whether it is high. A report made
-// without prices shows the "Not seen yet" version (chapters_later.ts). Pure TS (no Deno APIs).
+// (_lib/sec/month_prices.ts). It says what the price did, never what it will do or whether it is high. Without prices
+// the Deep Dive has no such chapter. Pure TS (no Deno APIs).
 import { type MonthPricePoint } from "./adapter.ts";
 import { lines, wide } from "./charts.ts";
-import { type Card, type Chapter, type Ctx, dateText, notSeen, p, ref, tbl, usd } from "./story.ts";
+import { type Card, type Chapter, type Ctx, dateText, p, ref, tbl, usd } from "./story.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const TIMES = [[1, "one year"], [5, "five years"], [10, "ten years"]] as const;
@@ -84,19 +84,11 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
         ]).reverse(),
       ),
     },
-    notSeen(
-      "pa-candles",
-      "The days around the report",
-      "The daily prices around the filing date. Needs",
-      "an end-of-day price feed.",
-      3,
-    ),
   ];
 
   return {
     id: "action",
     chip: "Share price",
-    phases: [3],
     src: "SEC, one price a month",
     h2: "What the share price did",
     verdict: {

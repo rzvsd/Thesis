@@ -462,7 +462,7 @@ Deno.test("a skipped fiscal year gives no one-year change, no EPS bridge and no 
   const sales = d.checks.find((c) => c.key === "revenue_growth");
   assertEquals(sales?.current, null);
   assertEquals(sales?.passes, null);
-  assert(sales?.why.startsWith("Not disclosed: needs sales for FY2025 and the fiscal year before it."));
+  assert(sales?.why.startsWith("This needs sales for FY2025 and the fiscal year before it."));
   assertEquals(d.checks.find((c) => c.key === "share_count")?.passes, null);
   // Multi-year figures still use the real distance in years.
   assertAlmostEquals(d.growth.revenueCagrAll as number, (Math.pow(3, 1 / 5) - 1) * 100, 1e-9);

@@ -1,7 +1,7 @@
 // Deep Dive 2.0: page CSS for the server-rendered share page and the PDF printed from it.
 // Ported from the approved mockup (docs/deep-dive/mockup.html): tokens (light = Thesis paper, dark = Thesis app),
 // layout, hero, chip nav, sections, cards, story layer and the "point 0" editorial polish, then the states this
-// renderer adds (.nodata, .notseen, price box states) and print rules. The chart kit's own CSS (CHART_CSS) goes
+// renderer adds (.nodata, price box states) and print rules. The chart kit's own CSS (CHART_CSS) goes
 // between the page rules and the print rules. The mockup's JS-only chart classes (.f1, .k1, .gridl, #tip, ...)
 // are left out: the server charts use the CHART_CSS classes instead.
 // Pure TS (no Deno APIs). The result is safe inside <style>: it never contains "</".
@@ -139,13 +139,6 @@ main .wrap{display:grid;gap:56px;padding-block:32px 48px}
 section{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 112px);display:grid;gap:18px;min-width:0}
 .sec-head{display:grid;gap:8px}
 .sec-kicker{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.phase{font-size:11px;font-weight:600;letter-spacing:.03em;padding:3px 8px;border-radius:6px;border:1px solid var(--line-2);color:var(--ink-2);background:var(--surface);white-space:nowrap}
-.phase.p1{border-color:color-mix(in oklab,var(--s3) 55%,var(--line-2))}
-.phase.p2{border-color:color-mix(in oklab,var(--s4) 55%,var(--line-2))}
-.phase.p3{border-color:color-mix(in oklab,var(--s5) 55%,var(--line-2))}
-.phase.p4{border-color:color-mix(in oklab,var(--s2) 55%,var(--line-2))}
-.phase i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:6px;vertical-align:1px}
-.phase.p1 i{background:var(--s3)} .phase.p2 i{background:var(--s4)} .phase.p3 i{background:var(--s5)} .phase.p4 i{background:var(--s2)}
 .src{font-size:11.5px;color:var(--muted)}
 h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:-.005em;text-wrap:balance}
 .verdict{font-size:16.5px;line-height:1.5;color:var(--ink-2);max-width:66ch;margin:0}
@@ -345,25 +338,10 @@ h2{font:400 clamp(30px,5vw,44px)/1.04 var(--f-display);font-variation-settings:"
   --bg:var(--hero-bg);--sec-bg-2:var(--hero-bg-2);color:var(--hero-ink);border-top:0}
 #bottom + section{border-top:0}`;
 
-/** States this renderer adds: empty charts, chapters whose data comes in a later phase, the price box. */
+/** States this renderer adds: empty charts, the price box. */
 const STATE_CSS = `
 .nodata{display:grid;place-items:center;min-height:120px;padding:16px;border:1px dashed var(--line-2);border-radius:10px;
   color:var(--muted);font-size:13px;font-weight:500;text-align:center;background:color-mix(in oklab,var(--surface-2) 60%,transparent)}
-.card.notseen{background:transparent;border:1.5px dashed var(--line-2);box-shadow:none;color:var(--muted)}
-.card.notseen h3{color:var(--ink-2)}
-.card.notseen p{margin:0;font-size:13.5px;line-height:1.5;color:var(--muted)}
-.card.notseen p b{color:var(--ink-2);font-weight:600}
-.card.notseen .phase{justify-self:start;background:transparent}
-.ns-tag{display:inline-flex;align-items:center;gap:6px;justify-self:start;font-size:11px;font-weight:700;letter-spacing:.12em;
-  text-transform:uppercase;color:var(--muted)}
-.ns-tag::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px dashed var(--muted)}
-.ns-row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
-.later{border:1.5px dashed var(--line-2);border-radius:14px;padding:14px 16px;color:var(--muted)}
-.later-h{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
-.later ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
-.later li{font-size:13.5px;line-height:1.5;scroll-margin-top:96px}
-.later li b{display:block;color:var(--ink-2);font-weight:600}
-.later-src{color:var(--ink-2)}
 [data-dd="gap"].up{color:var(--pos)} [data-dd="gap"].dn{color:var(--neg)}
 .hero [data-dd="gap"].up{color:var(--hero-pos)} .hero [data-dd="gap"].dn{color:var(--hero-neg)}
 .pricebox .noprice{font-size:13.5px;color:var(--hero-ink-2)}
@@ -395,7 +373,7 @@ const PRINT_CSS = `
   main section::before{display:none}
   main section + section{border-top:1px solid var(--line);margin-top:22px;padding-top:22px}
   .sec-head{break-inside:avoid;break-after:avoid}
-  .card,.kpis,.upshot,.bigq,.pricebox,.stats,.tl .e,.kill .k,.chg,.wrong div,.later li{break-inside:avoid}
+  .card,.kpis,.upshot,.bigq,.pricebox,.stats,.tl .e,.kill .k,.chg,.wrong div{break-inside:avoid}
   h2,h3,.sec-head,.fignum{break-after:avoid}
   .story p{orphans:3;widows:3}
   .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}

@@ -75,13 +75,10 @@ Deno.test("PAGE_CSS: layout, story layer, polish and states from the mockup", ()
       "#bottom{",
       ".tbl.stack",
       ".nodata{",
-      ".card.notseen{",
-      ".ns-tag{",
       "[hidden]{display:none!important}",
       '[data-dd="gap"].up',
     ]
   ) assertStringIncludes(PAGE_CSS, sel);
-  assertStringIncludes(PAGE_CSS, ".card.notseen{background:transparent;border:1.5px dashed");
 });
 
 Deno.test("PAGE_CSS: print rules", () => {
