@@ -104,6 +104,11 @@ class CompanyAutopsyKeeper(
             if (story != null || !isWriting || mine != turn) break
             delay(pause)
             val again = attempt { read(symbol, day) }.getOrNull() ?: continue
+            // Changed or deleted on another phone meanwhile: this text is about another purchase, so its whole page is shown.
+            if (again.purchase != view.purchase) {
+                if (mine == turn) stand(symbol, again, mine)
+                return
+            }
             story = again.story
             isWriting = again.storyWaiting
         }

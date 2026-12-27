@@ -81,6 +81,18 @@ class CompanyAutopsyKeeperTest {
         assertEquals(told, keeper.page?.view?.story)
     }
 
+    @Test fun aTextOfAnotherPurchaseBringsItsOwnPage() = runTest {
+        // Deleted on another phone while the text was written: the server answers with the newest purchase that is left.
+        reads = { if (asked == 0) view(waiting = true, days = listOf(day, later)) else view(story = told, on = later) }
+        stories = { null to true }
+        val keeper = keeper(this)
+        keeper.load("NKE", day)
+        advanceUntilIdle()
+        assertEquals(later to later, keeper.page?.day to keeper.page?.view?.purchase?.boughtOn)
+        assertEquals(told, keeper.page?.view?.story)
+        assertTrue(shown.none { it?.day == day && it?.view?.story != null })
+    }
+
     @Test fun aFailedLoadKeepsWhatWasThere() = runTest {
         val keeper = keeper(this)
         keeper.load("NKE")
