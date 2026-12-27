@@ -95,6 +95,19 @@ Deno.test("summarizeMonitorState covers each state", () => {
     summarizeMonitorState(deepDiveFixture({ generated_at: daysAgo(20) }), asOf).state,
     "unresolved",
   );
+  // It says which one it is: too old, made from old numbers, or little to go on.
+  assertEquals(
+    [
+      { generated_at: daysAgo(20) },
+      { generated_at: asOf, trust_metadata: { freshness_state: "stale" } },
+      { generated_at: asOf, signal: { value: "no_signal" } },
+    ].map((over) => summarizeMonitorState(deepDiveFixture(over), asOf).reason),
+    [
+      "The Deep Dive is too old to say if the story still holds up.",
+      "The numbers in the Deep Dive are too old to say if the story still holds up.",
+      "The Deep Dive has too little to go on to say if the story holds up.",
+    ],
+  );
   assertEquals(
     summarizeMonitorState(
       deepDiveFixture({ generated_at: asOf, trust_metadata: { contradictions: [{}] } }),

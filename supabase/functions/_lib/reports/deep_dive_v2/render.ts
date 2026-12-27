@@ -32,6 +32,7 @@ import {
   canCompare,
   type Card,
   type Chapter,
+  checkNow,
   type Ctx,
   dateText,
   fyT,
@@ -450,9 +451,11 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
   const t = tightest(c.d);
   const pills = [
     t
-      ? `<span class="pill"><span class="dot"></span>${t.passes === false ? "Tripped" : "Watch"}: ${
-        esc(t.label.toLowerCase())
-      }</span>`
+      ? `<span class="pill"><span class="dot"></span>${
+        // "Tripped: free cash flow stays above 80%" would read as if it did.
+        t.passes === false
+          ? `Not met: ${esc(t.label.toLowerCase())} (now ${esc(checkNow(t))})`
+          : `Watch: ${esc(t.label.toLowerCase())}`}</span>`
       : "",
     `<span class="pill">Evidence: ${evidenceCount(f)} figures from ${f.annual.length} annual reports</span>`,
     f.mode === "legacy" ? `<span class="pill">Older report format: fewer charts</span>` : "",

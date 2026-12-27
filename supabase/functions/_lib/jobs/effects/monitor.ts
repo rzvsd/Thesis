@@ -1,5 +1,5 @@
 // Thesis monitor snapshot: state (intact / improved / weakened / unresolved) and freshness of a followed name.
-import { storyReason } from "../../words.ts";
+import { storyReason, unclearReason } from "../../words.ts";
 import type { AnalysisReport } from "../types.ts";
 import {
   clampNumber,
@@ -161,7 +161,11 @@ export function summarizeMonitorState(report: AnalysisReport, asOfIso: string): 
   ) {
     return {
       state: "unresolved",
-      reason: contradictionPresent ? storyReason.bothWays : storyReason.tooThin,
+      reason: unclearReason({
+        bothWays: contradictionPresent,
+        isOld: generatedAtMs < staleCutoffMs,
+        hasOldNumbers: trust?.freshness_state === "stale",
+      }),
       score,
     };
   }

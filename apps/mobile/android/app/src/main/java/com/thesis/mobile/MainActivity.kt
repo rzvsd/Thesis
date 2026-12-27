@@ -68,7 +68,8 @@ class MainActivity : FragmentActivity() {
         // build for a research link, so it is applied only on a fresh start or while it is still waiting (a link
         // opened before log-in). New intents arrive in onNewIntent.
         if (savedInstanceState?.getBoolean(STATE_LAUNCH_ROUTED, false) != true) applyLaunchIntent(intent)
-        requestNotificationPermissionIfNeeded()
+        // Not again when the phone is turned while the question is still open.
+        if (savedInstanceState == null) requestNotificationPermissionIfNeeded()
         if (sessionStore.loadTokens() != null) {
             PrefetchScheduler.schedule(applicationContext)
         } else {

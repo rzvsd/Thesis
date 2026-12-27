@@ -148,6 +148,19 @@ Deno.test("CSP contract: one constant script, one JSON block, no handlers or ext
   }
 });
 
+Deno.test("a test that does not hold says so and gives the number, never as if it held", () => {
+  let seen = 0;
+  for (const [name, report] of reports()) {
+    const pill = /<span class="pill"><span class="dot"><\/span>([^<]*)</.exec(
+      buildDeepDiveV2Html(report, OPTS),
+    )?.[1];
+    if (!pill) continue;
+    assert(/^(Watch: .+|Not met: .+ \(now .+\))$/.test(pill), `${name}: ${pill}`);
+    if (pill.startsWith("Not met")) seen++;
+  }
+  assert(seen > 0);
+});
+
 Deno.test("head, footer and escaping", () => {
   const pack = sampleLossmakerPack();
   const html = buildDeepDiveV2Html(sampleReport(pack, { issuer: { name: "A&B <script>x</script>" } }), OPTS);
