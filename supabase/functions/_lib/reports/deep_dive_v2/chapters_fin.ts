@@ -115,7 +115,7 @@ export function financials(c: Ctx): Chapter {
     }
     : {
       lead: `${n === 1 ? "One fiscal year" : `${n} fiscal years`} on record.`,
-      body: "The charts below fill in as later filings add years.",
+      body: "The charts below show that one year.",
     };
 
   const story: Para[] = [];
@@ -129,7 +129,7 @@ export function financials(c: Ctx): Chapter {
     const gmx = extremes(d, d.alike.grossMargin);
     const nm = last(d.netMargin), nm0 = sp ? d.netMargin[sp.i] : null;
     // A loss is claimed only from a reported net profit at or below zero; a missing value is said to be missing.
-    let lead = `First, net profit is not tagged for ${L}.`;
+    let lead = `First, net profit is not on record for ${L}.`;
     if (isNum(ni1) && ni1 > 0) {
       lead = isNum(nip) && isNum(niC)
         ? `First, profit grew ${nip > niC ? "faster" : "slower"} than sales.`
@@ -141,7 +141,7 @@ export function financials(c: Ctx): Chapter {
     }
     if (isNum(ni0) && isNum(ni1)) {
       bits.push(`Net profit went from ${m(ni0)} to ${m(ni1)} (${ref("fin-revni")}).`);
-    } else bits.push(`Net profit is in ${ref("fin-revni")} where it is tagged.`);
+    } else bits.push(`Net profit is in ${ref("fin-revni")} where it is on record.`);
     if (falls.length && falls.length <= 4) bits.push(`Sales fell in ${listText(falls.map(String))}.`);
     if (gmx) {
       bits.push(
@@ -253,7 +253,7 @@ export function financials(c: Ctx): Chapter {
     } else {bits.push(
         `Free cash flow, the cash left after running and investing in the business, is in ${
           ref("fin-fcf")
-        } where it is tagged.`,
+        } where it is on record.`,
       );}
     if (isNum(d.growth.fcfYoY)) {
       bits.push(moveSentence(`In ${L} free cash flow`, prev(d, d.fcf), last(d.fcf)));
@@ -271,7 +271,7 @@ export function financials(c: Ctx): Chapter {
             : ""
         } (${ref("fin-cash")}).`,
       );
-    } else bits.push(`Cash and debt are in ${ref("fin-cash")} where both are tagged.`);
+    } else bits.push(`Cash and debt are in ${ref("fin-cash")} where both are on record.`);
     const ratio = fa.ratio;
     story.push({
       lead: isNum(ratio)
@@ -327,7 +327,7 @@ export function financials(c: Ctx): Chapter {
           labelLast: true,
         })
       ),
-      src: "Income statement. Show table lists every figure by year, EPS included.",
+      src: "Income statement. The table has every figure by year.",
       table: fullTable(c),
     },
     {
@@ -501,8 +501,7 @@ export function financials(c: Ctx): Chapter {
   return {
     id: "financials",
     chip: "Financials",
-    phases: [1],
-    src: `SEC XBRL company facts, ${n === 1 ? "one fiscal year" : `${n} fiscal years`}`,
+    src: `The company's reports at the SEC, ${n === 1 ? "one fiscal year" : `${n} fiscal years`}`,
     h2: n > 1 ? `${n === 11 ? "Eleven" : n} years of the numbers` : "The numbers",
     verdict,
     story,

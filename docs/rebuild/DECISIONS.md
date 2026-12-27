@@ -691,3 +691,14 @@ Razvan: "building this : Investment Autopsy as well , with a very nice tempplate
 - **Left out on purpose:** what managers promised (it stands only in old press releases, and many companies promise nothing),
   what analysts expected (costs money), dividends and taxes.
 - After a change to what `snapshot.ts`, `states.ts` or `events.ts` read, raise `RULES` in `_lib/autopsy/read.ts`.
+
+## D26 A Deep Dive shows only what it has (owner, 2026-12-27)
+
+Razvan: "pls remove all not needed labels from the report that customers must not see."
+
+- **No list of what is still to be built.** "Not in this report yet", "Needs an end-of-day price feed", the chapter about
+  countries, the empty one about price patterns, licences and costs of sources, and the names of data tags are gone. A
+  chapter or a card without data is left out. This also holds for Deep Dives made before: the page is drawn when it is opened.
+- **What stays:** sources, dates, the small "!" with its legend (D22), and an honest line when the company itself does not
+  report a number.
+- A test (`OUR_WORDS` in `render_test.ts`) fails when such a word comes back.

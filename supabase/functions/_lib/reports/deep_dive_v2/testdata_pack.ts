@@ -7,7 +7,10 @@ import type { CheckedFigure, PackCheck } from "../../figure_check/types.ts";
 import { sampleAppleFacts } from "./testdata_apple.ts";
 
 const SEC_SOURCES = [
-  { name: "SEC XBRL company facts", url: "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json" },
+  {
+    name: "SEC EDGAR company facts (XBRL)",
+    url: "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+  },
   { name: "SEC submissions", url: "https://data.sec.gov/submissions/CIK0000320193.json" },
 ];
 
@@ -174,7 +177,7 @@ export function sampleLossmakerPack(): FactPack {
     price_at_filing: null,
     missing: ["segments", "regions", "owners", "price_at_filing"],
     sources: [{
-      name: "SEC XBRL company facts",
+      name: "SEC EDGAR company facts (XBRL)",
       url: "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000001.json",
     }],
   };
@@ -231,7 +234,7 @@ export function sampleBankPack(): FactPack {
     price_at_filing: { value: 61.5, date: "2026-02-27", source: "sample" },
     missing: ["segments", "regions", "owners"],
     sources: [{
-      name: "SEC XBRL company facts",
+      name: "SEC EDGAR company facts (XBRL)",
       url: "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000002.json",
     }],
   };
@@ -308,7 +311,7 @@ export function sampleSharesPack(mode: "split_listed" | "split_raw" | "issue"): 
     price_at_filing: null,
     missing: ["segments", "regions", "owners", "price_at_filing"],
     sources: [{
-      name: "SEC XBRL company facts",
+      name: "SEC EDGAR company facts (XBRL)",
       url: "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000003.json",
     }],
   };

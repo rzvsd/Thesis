@@ -14,7 +14,6 @@ import {
   checkNow,
   type Ctx,
   dateText,
-  fyT,
   grew,
   isNum,
   last,
@@ -81,14 +80,14 @@ function itemCodes(f: FilingRef): string[] {
 function eventTitle(f: FilingRef): string {
   if (/^8-K/.test(f.form)) {
     const main = itemCodes(f).filter((x) => x !== "9.01");
-    return main.length ? listText(main.map((x) => ITEMS[x] ?? `Item ${x}`)) : "Current report";
+    return main.length ? listText(main.map((x) => ITEMS[x] ?? "Other events")) : "Current report";
   }
   return FORMS[f.form] ?? `${f.form} filing`;
 }
 
 function eventNote(f: FilingRef): string {
   const codes = itemCodes(f);
-  if (codes.length) return `Items ${codes.join(", ")}.`;
+  if (codes.length) return "";
   return f.period_end ? `For the period to ${dateText(f.period_end)}.` : "";
 }
 
@@ -113,80 +112,56 @@ export function events(c: Ctx): Chapter {
   const tl = list.length
     ? `<div class="tl">${
       list.map((x) => {
-        const tag = /^8-K/.test(x.form) && itemCodes(x).length
-          ? `${x.form} ${itemCodes(x).filter((y) => y !== "9.01").join(", ") || "9.01"}`
-          : x.form;
         return `<div class="e"><div class="d">${
           esc(dateText(x.filing_date) || "Date not disclosed")
-        }</div><div class="t">${esc(eventTitle(x))} <span class="tag">${esc(tag)}</span></div>${
+        }</div><div class="t">${esc(eventTitle(x))} <span class="tag">${esc(x.form)}</span></div>${
           eventNote(x) ? `<div class="x">${esc(eventNote(x))}</div>` : ""
         }</div>`;
       }).join("")
     }</div>`
     : `<div class="nodata">Not disclosed</div>`;
-  const legacy = f.mode === "legacy";
   // The SEC's list of filings no longer reaches back to the year of an older Deep Dive.
-  const noNews = !legacy && f.missing.includes("company_news");
-  const lf = f.latestFiling;
-  const verdict: Para = legacy
-    ? {
-      lead: "Only the latest filing is on record for this report.",
-      body: lf
-        ? `It reads the ${lf.form}${
-          lf.fiscalYear
-            ? ` for ${lf.fiscalPeriod && lf.fiscalPeriod !== "FY" ? `${lf.fiscalPeriod} ` : ""}${
-              fyT(lf.fiscalYear)
-            }`
-            : ""
-        }. The full list of filings, with 8-K item codes, comes with the fact pack.`
-        : "The full list of filings, with 8-K item codes, comes with the fact pack.",
-    }
-    : {
-      lead: `${inYear.length === 1 ? "One filing" : `${inYear.length} filings`} in the 12 months to ${
-        asOf || "the filing date"
-      }${inYear.length > list.length ? `, the latest ${list.length} shown` : ""}.`,
-      body: `${
-        periodic === 1
-          ? "One periodic report"
-          : `${word(periodic).replace(/^./, (x) => x.toUpperCase())} periodic reports`
-      }${
-        noNews
-          ? `. Company news (${
-            foreign ? "6-K" : "8-K"
-          }) can be missing: the SEC's list no longer reaches back that far`
-          : foreign
-          ? ` and ${sixK === 1 ? "one other report (6-K)" : `${word(sixK)} other reports (6-K)`}`
-          : ` and ${
-            eightK.length === 1 ? "one current report (8-K)" : `${word(eightK.length)} current reports (8-K)`
-          }${
-            results ? `, ${results === 1 ? "one of them" : `${word(results)} of them`} a results release` : ""
-          }`
-      }.`,
-    };
+  const noNews = f.missing.includes("company_news");
+  const verdict: Para = {
+    lead: `${inYear.length === 1 ? "One filing" : `${inYear.length} filings`} in the 12 months to ${
+      asOf || "the filing date"
+    }${inYear.length > list.length ? `, the latest ${list.length} shown` : ""}.`,
+    body: `${
+      periodic === 1
+        ? "One periodic report"
+        : `${word(periodic).replace(/^./, (x) => x.toUpperCase())} periodic reports`
+    }${
+      noNews
+        ? `. Company news (${
+          foreign ? "6-K" : "8-K"
+        }) can be missing: the SEC's list no longer reaches back that far`
+        : foreign
+        ? ` and ${sixK === 1 ? "one other report (6-K)" : `${word(sixK)} other reports (6-K)`}`
+        : ` and ${
+          eightK.length === 1 ? "one current report (8-K)" : `${word(eightK.length)} current reports (8-K)`
+        }${
+          results ? `, ${results === 1 ? "one of them" : `${word(results)} of them`} a results release` : ""
+        }`
+    }.`,
+  };
   const counts: string[] = [];
   const byForm = new Map<string, number>();
   for (const x of inYear) byForm.set(x.form, (byForm.get(x.form) ?? 0) + 1);
   for (const [form, n] of byForm) counts.push(`${word(n)} ${form}${n > 1 ? "s" : ""}`);
   const special = [...new Set(eightK.flatMap(itemCodes).filter((x) => x !== "2.02" && x !== "9.01"))];
   const story: Para[] = [{
-    lead: legacy ? "The timeline needs the filing list." : "The year in filings, newest first.",
-    body: legacy
-      ? `This report was made before the fact pack existed, so it stores only the filing it read (${
-        ref("ev-list")
-      }). A new report for ${S} lists every filing in the 12 months to its filing date.`
-      : `${S} filed ${listText(counts)} (${ref("ev-list")}).${
-        results ? ` Item 2.02 is the code for results releases.` : ""
-      }${
-        special.length
-          ? ` Other 8-K items in the year: ${
-            listText(special.map((x) => `${x} (${(ITEMS[x] ?? "other").toLowerCase()})`))
-          }.`
-          : noNews || foreign
-          ? ""
-          : " No 8-K in the year reported a deal, a new debt issue or a change of officers."
-      } The list ends at the filing date, like the rest of the report.`,
+    lead: "The year in filings, newest first.",
+    body: `${S} filed ${listText(counts)} (${ref("ev-list")}).${
+      special.length
+        ? ` Other news in the year was about: ${
+          listText([...new Set(special.map((x) => (ITEMS[x] ?? "other").toLowerCase()))])
+        }.`
+        : noNews || foreign
+        ? ""
+        : " No 8-K in the year reported a deal, a new debt issue or a change of officers."
+    } The list ends at the filing date, like the rest of the report.`,
   }];
-  if (!legacy) {
+  {
     const tenQ = inYear.filter((x) => /^10-Q/.test(x.form)).map((x) => x.filing_date).sort();
     const tenK = inYear.filter((x) => /^(10-K|20-F|40-F)/.test(x.form)).map((x) => x.filing_date).sort();
     const other = eightK.filter((x) => !itemCodes(x).includes("2.02")).length;
@@ -214,25 +189,18 @@ export function events(c: Ctx): Chapter {
         } in the year ${other === 1 ? "was" : "were"} about something other than results.`,
     );
     story.push({ lead: "The rhythm of the year.", body: bits.join(" ") });
-  } else {
-    story.push({
-      lead: "What a full list would add.",
-      body:
-        "Each 8-K carries item codes that say what it is about: results, a deal, new debt, a change of officers. A report made from the fact pack shows them in order.",
-    });
   }
   return {
     id: "events",
     chip: "Events",
-    phases: [2],
-    src: "SEC EDGAR filing index and 8-K item codes",
+    src: "The SEC's list of filings",
     h2: "What happened, in order",
     verdict,
     story,
     cards: [{
       id: "ev-list",
-      title: legacy ? "The filing this report reads" : "Filings in the year, newest first",
-      sub: "Form and 8-K item codes from SEC EDGAR",
+      title: "Filings in the year, newest first",
+      sub: "What the company sent to the SEC, with the name of the form",
       html: tl,
       src: "SEC EDGAR",
     }],
@@ -364,7 +332,7 @@ function testsSentence(c: Ctx): string {
   const cn = checkCounts(c.d);
   if (cn.pass === 4) return `All four tests in the Risks chapter pass on ${c.L} numbers.`;
   if (cn.none === 4) {
-    return "None of the four tests in the Risks chapter can be checked from these filings yet.";
+    return "None of the four tests in the Risks chapter can be checked from these filings.";
   }
   const parts = [
     cn.pass ? `${word(cn.pass)} ${cn.pass === 1 ? "passes" : "pass"}` : "",
@@ -426,7 +394,7 @@ export function bottom(c: Ctx): Chapter {
       ? "The first answer is yes, and the latest year shows how."
       : a.yes === false
       ? `The first answer is no, on ${L} numbers.`
-      : "The first answer cannot be given yet.",
+      : "The first answer cannot be given.",
     body: bits.join(" ") || "The filings on record are too thin to say more.",
   });
   const cr = d.cashReturn5, nc = last(d.netCash), ncp = prev(d, d.netCash), fcf = last(d.fcf);
@@ -449,7 +417,7 @@ export function bottom(c: Ctx): Chapter {
   story.push({
     lead: "Second, the cost of keeping it going.",
     body: cost.join(" ") ||
-      "Cash returns and the balance sheet are not fully on record, so the cost cannot be measured yet.",
+      "Cash returns and the balance sheet are not fully on record, so the cost cannot be measured.",
   });
   story.push({
     lead: "If the story fails, it will show first in four places.",
@@ -485,11 +453,10 @@ export function bottom(c: Ctx): Chapter {
     upshot = `The ${pick.length === 1 ? "test" : "tests"} to watch next: ${
       listText(pick.map(checkLabel))
     }. In ${L} ${pick.length === 1 ? "that read" : "those read"} ${listText(pick.map((k) => checkNow(k)))}.`;
-  } else upshot = "The answer can be checked once the filings tag the four tests' inputs.";
+  } else upshot = "The answer cannot be checked: the figures for the four tests are not on record.";
   return {
     id: "bottom",
     chip: "Bottom line",
-    phases: [1],
     src: "Draws on every chapter above",
     h2: "The bottom line",
     verdict: {
@@ -503,7 +470,7 @@ export function bottom(c: Ctx): Chapter {
     cards: [{
       id: "wrong",
       title: "What would prove this story wrong",
-      sub: `The four kill switches, with the ${L} reading`,
+      sub: `The four warning lines, with the ${L} reading`,
       span2: true,
       html: wrong,
     }],
@@ -513,21 +480,12 @@ export function bottom(c: Ctx): Chapter {
 
 // ---------------------------------------------------------------- 13 Sources
 
+/** Only what is missing in this Deep Dive and there in others. What Thesis never shows is not listed. */
 const MISSING_NAMES: Record<string, string> = {
-  segments: "Sales by product or segment",
-  regions: "Sales by region",
-  customers: "Customers and suppliers",
-  owners: "Owners and insider trades",
-  filings: "Filing list with 8-K items (comes with the fact pack)",
-  price_at_filing: "Closing price on the filing date",
   company_news: "Company news (8-K) from the year before this older period",
   history_before_currency_change:
     "Years reported only in the company's earlier currency (left out, so no series mixes two currencies)",
 };
-
-/** The fact pack stores this formula instead of a tag; the reader gets it in words. */
-const FCF_FORMULA = "operating_cash_flow - capex";
-const FCF_WORDS = "Cash from operations minus capital spending";
 
 const FIELD_NAMES: Array<[string, string]> = [
   ["revenue", "sales"],
@@ -556,53 +514,34 @@ export function sources(c: Ctx): Chapter {
   const empty = FIELD_NAMES.filter(([k]) => !isNum(latest[k]));
   const gaps = empty.filter(([k]) => !isLeftOut(d.latest, k)).map(([, n]) => n);
   const out = empty.filter(([k]) => isLeftOut(d.latest, k)).map(([, n]) => n);
-  const SEC = "Public domain (US government)";
   const rows: string[][] = [
-    ...f.sources.map((s) => [s.name, s.url || "n/a", SEC, "Free", "In this report"]),
-    ...(f.mode === "legacy"
+    // The two general files have their own lines below. Field names such as net_income are written as words.
+    ...f.sources.filter((x) => !x.name.startsWith("SEC EDGAR ")).map((x) => [
+      x.name.replaceAll("_", " "),
+      x.url || "The company's filings",
+      "The figures",
+    ]),
+    [
+      "The company's figures at the SEC",
+      "https://data.sec.gov/api/xbrl/companyfacts/",
+      d.years.length === 1 ? "One fiscal year" : `${d.years.length} fiscal years`,
+    ],
+    [
+      "The SEC's list of filings",
+      "https://www.sec.gov/cgi-bin/browse-edgar",
+      f.filings.length === 1 ? "The latest filing" : `${f.filings.length} filings`,
+    ],
+    ...(f.monthPrices.length
       ? [[
-        "Financial history stored with this report",
-        "n/a",
-        SEC,
-        "Free",
-        `${d.years.length} fiscal years`,
+        "Share prices in the SEC's files",
+        "https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data",
+        "One price a month",
       ]]
       : []),
-    [
-      "SEC XBRL company facts",
-      "https://data.sec.gov/api/xbrl/companyfacts/",
-      SEC,
-      "Free",
-      f.mode === "fact_pack" ? `${d.years.length} fiscal years` : "Not seen yet",
-    ],
-    [
-      "SEC EDGAR filing index",
-      "https://www.sec.gov/cgi-bin/browse-edgar",
-      SEC,
-      "Free",
-      f.mode === "fact_pack" ? `${f.filings.length} filings` : "Latest filing only",
-    ],
-    ["XBRL segment and region notes", "SEC filings", SEC, "Free", "Not seen yet"],
-    ["13F, Forms 3/4/5, proxy", "SEC filings", SEC, "Free", "Not seen yet"],
-    [
-      "World Bank outlooks",
-      "worldbank.org",
-      "CC BY 4.0 (credit the World Bank)",
-      "Free",
-      "Not seen yet",
-    ],
-    ["GLEIF legal entity register", "gleif.org", "CC0", "Free", "Not seen yet"],
-    [
-      "Daily prices",
-      "Not in place yet",
-      "Commercial licence",
-      "Paid",
-      c.price !== null ? "Price at filing" : "Not seen yet",
-    ],
   ];
   const seen = new Set<string>();
   const srcRows = rows.filter((r) => (seen.has(r[0]) ? false : (seen.add(r[0]), true)));
-  const head = ["Source", "Where", "Licence", "Cost", "Coverage"];
+  const head = ["Source", "Where", "What is used"];
   const srcTable = `<div class="tbl stack srcs"><table><thead><tr>${
     head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")
   }</tr></thead><tbody>${
@@ -610,47 +549,26 @@ export function sources(c: Ctx): Chapter {
       `<tr>${r.map((v, j) => `<td${j ? ` data-l="${esc(head[j])}"` : ""}>${esc(v)}</td>`).join("")}</tr>`
     ).join("")
   }</tbody></table></div>`;
-  const missing = [...new Set(f.missing)].map((k) => MISSING_NAMES[k] ?? k.replace(/_/g, " "));
+  const missing = [...new Set(f.missing)].flatMap((k) => MISSING_NAMES[k] ?? []);
   const coverage = `<p class="note">${
-    esc(`${filled.length} of ${FIELD_NAMES.length} annual fields are filled for ${L}.`)
-  }${gaps.length ? ` ${esc(`Not disclosed for ${L}: ${listText(gaps)}.`)}` : ""}${
+    esc(`${filled.length} of the ${FIELD_NAMES.length} yearly figures are on record for ${L}.`)
+  }${gaps.length ? ` ${esc(`Not reported for ${L}: ${listText(gaps)}.`)}` : ""}${
     out.length
       ? ` ${esc(`Left out for ${L}, because a number differs from the report: ${listText(out)}.`)}`
       : ""
   }</p>${missing.length ? `<ul class="note">${missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${
     ratioRows([
       [
-        "Filing date (as of)",
+        "The company's report came out",
         esc(
           dateText(f.latestFiling?.filingDate ?? f.annual[f.annual.length - 1]?.filing_date) ||
             "Not disclosed",
         ),
       ],
-      ["Data retrieved", esc(dateText(f.retrievedAt) || "Not disclosed")],
-      ["Report generated", esc(dateText(madeOn(f)) || "Not disclosed")],
+      ["Figures read", esc(dateText(f.retrievedAt) || "Not disclosed")],
+      ["Deep Dive made", esc(dateText(madeOn(f)) || "Not disclosed")],
     ])
   }`;
-  const concepts = new Map<string, string>();
-  for (const row of [...f.annual].reverse()) {
-    for (const [k, v] of Object.entries(row.concepts ?? {})) {
-      if (!concepts.has(k) && typeof v === "string") concepts.set(k, v);
-    }
-  }
-  const conceptHtml = concepts.size
-    ? `<div class="tbl stack wrapcells"><table><thead><tr><th scope="col">Field</th><th scope="col">XBRL tag</th></tr></thead><tbody>${
-      [...concepts].map(([k, v]) =>
-        `<tr><td>${
-          esc(FIELD_NAMES.find(([x]) => x === k)?.[1] ?? k.replace(/_/g, " "))
-        }</td><td data-l="XBRL tag">${esc(v === FCF_FORMULA ? FCF_WORDS : v)}</td></tr>`
-      ).join("")
-    }</tbody></table></div>`
-    : `<p class="note">${
-      esc(
-        f.mode === "legacy"
-          ? "This report was made before tags were stored with each figure."
-          : "The fact pack did not record the tags for these figures.",
-      )
-    }</p>`;
   const dcf = d.dcf;
   const method = `<p class="note">${
     esc(
@@ -673,21 +591,15 @@ export function sources(c: Ctx): Chapter {
     {
       id: "src-table",
       title: "Where the data comes from",
-      sub: "Source, licence, cost and what this report covers",
+      sub: "The sources of the figures in this Deep Dive",
       span2: true,
       html: srcTable,
     },
     {
       id: "src-coverage",
-      title: "What this report could not fill",
-      sub: "Gaps are shown as Not disclosed or Not seen yet, never estimated",
+      title: "Dates and gaps",
+      sub: "What a company does not report is never estimated",
       html: coverage,
-    },
-    {
-      id: "src-tags",
-      title: "Tags behind the numbers",
-      sub: "XBRL concept for each field, latest year that reports it",
-      html: conceptHtml,
     },
     {
       id: "src-method",
@@ -699,7 +611,6 @@ export function sources(c: Ctx): Chapter {
   return {
     id: "sources",
     chip: "Sources",
-    phases: [1],
     src: "Every number keeps its source and date",
     h2: "Sources and coverage",
     verdict: {

@@ -12,7 +12,7 @@ Deno.test("value: model range with a hidden movable marker when no price is stor
   const c = apple();
   const ch = value(c);
   assertStringIncludes(ch.verdict.lead, "base value at $126 a share, in a range of $101 to $157");
-  assertStringIncludes(ch.story[2].lead, "no price in this report yet");
+  assertStringIncludes(ch.story[2].lead, "a price you choose");
   const svg = modelRange(c, 720);
   assertStringIncludes(svg, 'data-dd="marker"');
   assertStringIncludes(svg, 'display="none"');

@@ -31,15 +31,11 @@ export interface Card {
   /** Ready HTML from tbl(). */
   table?: string;
   span2?: boolean;
-  notseen?: boolean;
-  /** For a [notseen] card: what it will show and where that comes from (plain text). */
-  later?: { what: string; source: string };
 }
 
 export interface Chapter {
   id: string;
   chip: string;
-  phases: Array<1 | 2 | 3 | 4>;
   src: string;
   h2: string;
   verdict: Para;
@@ -107,9 +103,8 @@ export function canCompare({ d }: Pick<Ctx, "d">): boolean {
 /** The one honest note on price comparisons for a report whose figures are not in dollars. */
 export function priceOffNote(c: Pick<Ctx, "currency">): string {
   return `The figures are in ${c.currency}, the currency of the filings, and per-share values are per reported share. ` +
-    "Price comparisons need " +
-    "the price in the trading currency, the exchange rate on the filing date and the ADR ratio, which are not in " +
-    "place yet, so this report shows no price box, price to earnings or growth the price assumes.";
+    "The share price in the United States cannot be " +
+    "compared with them directly, so this Deep Dive shows no price to earnings and no growth that the price assumes.";
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -305,21 +300,6 @@ export function tbl(caption: string, head: string[], rows: string[][]): string {
   return table({ caption, head, rows }).replace('<details class="tbl">', '<details class="tbl stack">');
 }
 
-/**
- * A card for data this report does not have yet: names the data and where it will come from, shows no numbers.
- * The page lists these at the end of their chapter ("Not in this report yet"), never as empty chart frames, and
- * never with internal roadmap words (phone test smaller issues). [_phase] is kept for the callers' records only.
- */
-export function notSeen(id: string, title: string, what: string, source: string, _phase: number): Card {
-  return {
-    id,
-    title,
-    notseen: true,
-    later: { what, source },
-    html: `<p>${esc(what)} <b>${esc(source)}</b></p>`,
-  };
-}
-
 /** A short list of label and value rows. Values are ready HTML. */
 export function ratioRows(rows: Array<[string, string]>): string {
   return `<div class="ratios">${
@@ -384,7 +364,7 @@ export function tightest(d: Derived): Check | null {
 export function tightestSentence(c: Ctx, here = false): string {
   const t = tightest(c.d);
   const where = here ? "" : " in the Risks chapter";
-  if (!t) return `None of the four tests${where} can be checked from these filings yet.`;
+  if (!t) return `None of the four tests${where} can be checked from these filings.`;
   const label = checkLabel(t);
   const bad = c.d.checks.filter((x) => x.passes === false).length;
   return t.passes === false

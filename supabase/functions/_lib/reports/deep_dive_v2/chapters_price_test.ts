@@ -51,16 +51,13 @@ Deno.test("share price: the table takes the last price of each year", () => {
   );
 });
 
-Deno.test("share price: without prices, or with broken ones, the chapter says that they are not here", () => {
-  const action = (r: unknown) => buildChapters(buildContext(r)).find((ch) => ch.id === "action")!;
-  assertEquals(action(report(24, () => 9)).chip, "Share price");
+Deno.test("share price: without prices, or with broken ones, there is no such chapter", () => {
+  const action = (r: unknown) => buildChapters(buildContext(r)).find((ch) => ch.id === "action");
+  assertEquals(action(report(24, () => 9))?.chip, "Share price");
   for (const broken of [undefined, 5, { points: [["x", 1]] }, { points: "x" }]) {
-    assertStringIncludes(
-      action(sampleReport(sampleApplePack(), { month_prices: broken })).verdict.lead,
-      "Not seen yet",
-    );
+    assertEquals(action(sampleReport(sampleApplePack(), { month_prices: broken })), undefined);
   }
-  assertStringIncludes(action(report(11, () => 9)).verdict.lead, "Not seen yet");
+  assertEquals(action(report(11, () => 9)), undefined);
 });
 
 Deno.test("share price: in dollars, also when the company reports in euros", () => {

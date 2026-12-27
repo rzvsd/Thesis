@@ -6,23 +6,15 @@ import { sampleApplePack, sampleLossmakerPack, sampleReport } from "./testdata_p
 
 const apple = () => buildContext(sampleReport(sampleApplePack()));
 
-Deno.test("events: filings newest first with 8-K item codes", () => {
+Deno.test("events: filings newest first without the codes of the SEC", () => {
   const ch = events(apple());
   assertStringIncludes(ch.verdict.lead, "10 filings in the 12 months to 31 Oct 2025");
   const html = ch.cards[0].html;
   assertEquals((html.match(/class="e"/g) ?? []).length, 10);
-  assertStringIncludes(html, "8-K 2.02");
+  assertStringIncludes(html, 'Results <span class="tag">8-K</span>');
+  assertEquals(html.includes("2.02"), false);
   assertStringIncludes(html, "Shareholder votes");
   assert(html.indexOf("31 Oct 2025") < html.indexOf("30 Jan 2025"));
-  assertRefsLocal(ch);
-});
-
-Deno.test("events: legacy reports show only the latest filing", () => {
-  const ch = events(buildContext({
-    ticker: "X",
-    filing_intelligence: { latest_filing: { form: "10-K", period: "2025-FY", fiscal_year: 2025 } },
-  }));
-  assertStringIncludes(ch.verdict.lead, "Only the latest filing");
   assertRefsLocal(ch);
 });
 
@@ -51,17 +43,15 @@ Deno.test("bottom line: big question, answer, four ways to be wrong", () => {
   assertEquals(down.story[0].lead.includes("yes"), false);
 });
 
-Deno.test("sources: table with licences first, coverage, tags and method", () => {
+Deno.test("sources: the table first, then dates and gaps, then the method", () => {
   const ch = sources(apple());
   assertEquals(ch.cards[0].title, "Where the data comes from");
   assertEquals(ch.cards[0].span2, true);
-  assertStringIncludes(ch.cards[0].html, "CC BY 4.0");
-  assertStringIncludes(ch.cards[0].html, ">Licence<");
+  assertStringIncludes(ch.cards[0].html, "11 fiscal years");
   assertEquals(ch.story.length, 0);
   assertEquals(ch.upshot, null);
-  assertStringIncludes(ch.cards[1].html, "Closing price on the filing date");
-  assertStringIncludes(ch.cards[2].html, "us-gaap:GrossProfit");
-  assertStringIncludes(ch.cards[3].html, "discount rate 9.5%");
+  assertStringIncludes(ch.cards[1].html, "17 of the 17 yearly figures");
+  assertStringIncludes(ch.cards[2].html, "discount rate 9.5%");
 });
 
 function assert(v: boolean) {

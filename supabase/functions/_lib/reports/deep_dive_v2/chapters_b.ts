@@ -23,7 +23,6 @@ import {
   listText,
   m,
   noModel,
-  notSeen,
   overYears,
   p,
   pair,
@@ -157,8 +156,8 @@ export function value(c: Ctx): Chapter {
             outside.slice(1)
           }`
         : c.priceOff
-        ? `The values are in ${c.currency} per reported share. Price comparisons are off for this report: they need the trading-currency price and the ADR ratio.`
-        : "No closing price at the filing date is stored yet. Type a price at the top and the range, the ratios and the growth the price assumes update.",
+        ? `The values are in ${c.currency} per reported share. They are not compared with a share price.`
+        : "Type a share price at the top, and the range, the ratios and the growth the price assumes follow it.",
     };
     const nc = dcf.netCash;
     story.push({
@@ -198,7 +197,7 @@ export function value(c: Ctx): Chapter {
     verdict = {
       lead: d.belowZero
         ? "The model finds no value for the shares, because the debt comes first."
-        : "The value model cannot run on these filings yet.",
+        : "The value model cannot run on these filings.",
       body: d.belowZero
         ? `Net debt of ${
           m(-d.belowZero.netCash)
@@ -233,7 +232,7 @@ export function value(c: Ctx): Chapter {
     });
   } else if (c.priceOff) {
     story.push({
-      lead: "This report makes no price comparison.",
+      lead: "The values here are not compared with a share price.",
       body: `${priceOffNote(c)}${base ? ` The model values (${ref("val-range")}) stand on their own.` : ""}${
         isNum(eps) ? ` Earnings per share were ${usd(eps)} in ${L}.` : ""
       }`,
@@ -247,11 +246,10 @@ export function value(c: Ctx): Chapter {
     });
   } else {
     story.push({
-      lead: "There is no price in this report yet.",
-      body:
-        `The price box opens at the closing price on the filing date, and this report has no price feed yet, so type the price you see at your broker into the box at the top. The ratios card (${
-          ref("val-ratios")
-        }) then shows the price to earnings, the gap to the base value and the growth the price assumes. Nothing you type is stored.`,
+      lead: "Compare it with a price you choose.",
+      body: `Type the price you see at your broker into the box at the top. The ratios card (${
+        ref("val-ratios")
+      }) then shows the price to earnings, the gap to the base value and the growth the price assumes. Nothing you type is stored.`,
     });
   }
 
@@ -302,7 +300,7 @@ export function value(c: Ctx): Chapter {
       ? {
         id: "val-ratios",
         title: "What the price implies",
-        sub: "Price comparisons are off for this report",
+        sub: "Without a comparison with the share price",
         html: `${
           ratioRows([
             [`Earnings per share, ${L}`, esc(usd(eps))],
@@ -319,22 +317,8 @@ export function value(c: Ctx): Chapter {
           ? ratios
           : `${ratios}<p class="note" data-dd-when="noprice"${
             c.price !== null ? " hidden" : ""
-          }>Not seen: type a price to compare.</p>`,
+          }>Type a price at the top to compare.</p>`,
       },
-    notSeen(
-      "val-pe",
-      "Price to earnings over time",
-      "The yearly average price to earnings. Needs",
-      "a daily price history.",
-      3,
-    ),
-    notSeen(
-      "val-peers",
-      "Growth and margin against peers",
-      "Sales growth and operating margin for the seven closest companies by sales in the same industry code. Comes from",
-      "the same SEC data for each peer.",
-      2,
-    ),
   ];
   let upshot: string;
   if (base && bear && dcf && c.price !== null) {
@@ -355,7 +339,6 @@ export function value(c: Ctx): Chapter {
   return {
     id: "value",
     chip: "Price & value",
-    phases: [1, 3],
     src: "Thesis valuation model on SEC figures",
     h2: "Is the price right?",
     verdict,
@@ -426,13 +409,12 @@ export function forecasts(c: Ctx): Chapter {
     return {
       id: "forecasts",
       chip: "Forecasts",
-      phases: [1, 2, 4],
       src: "Thesis scenarios on SEC figures",
       h2: "What could happen next",
       verdict: {
         lead: d.belowZero
           ? "No model cases: the debt is too large for the cash-flow model."
-          : "No model cases: the filings do not support the cash-flow model yet.",
+          : "No model cases: the filings do not support the cash-flow model.",
         body: d.belowZero
           ? `The cases would start below zero: ${noModel(c).why}.`
           : `There are none because ${
@@ -453,7 +435,7 @@ export function forecasts(c: Ctx): Chapter {
         body:
           `How the value moves with the discount rate and the long-run growth rate needs a model to move (${
             ref("fc-heat")
-          }). Management's own outlook is not in this report yet.`,
+          }).`,
       }],
       cards: [
         {
@@ -475,13 +457,6 @@ export function forecasts(c: Ctx): Chapter {
           src: "Income statement",
         },
         heatCard(c),
-        notSeen(
-          "fc-guidance",
-          "What management said",
-          "Guidance from results releases and earnings calls. Comes from",
-          "8-K exhibits and call transcripts.",
-          4,
-        ),
       ],
       upshot: noModel(c).back.replace(/^It returns/, "The cases return"),
     };
@@ -555,9 +530,8 @@ export function forecasts(c: Ctx): Chapter {
       }).`,
     },
     {
-      lead: "Management's own outlook is not in this report yet.",
-      body:
-        "Guidance from results releases and earnings calls is not in this report yet. For now the model cases are the only forward view, and they are mechanical: they extend the history, they do not predict it.",
+      lead: "The cases are mechanical.",
+      body: "They carry the past forward. They do not predict it, and they are not what the managers expect.",
     },
   ];
   const cards: Card[] = [
@@ -625,18 +599,10 @@ export function forecasts(c: Ctx): Chapter {
       src: `Discount rate ${p(dcf.wacc)}`,
     },
     heatCard(c),
-    notSeen(
-      "fc-guidance",
-      "What management said",
-      "Guidance from results releases and earnings calls. Comes from",
-      "8-K exhibits and call transcripts.",
-      4,
-    ),
   ];
   return {
     id: "forecasts",
     chip: "Forecasts",
-    phases: [1, 2, 4],
     src: "Thesis scenarios on SEC figures",
     h2: "What could happen next",
     verdict: {
@@ -684,7 +650,7 @@ export function risks(c: Ctx): Chapter {
   const lead = cn.bad
     ? `${countOfFour(cn.bad, ["is tripped", "are tripped"])}.`
     : cn.none
-    ? `${countOfFour(cn.pass)}, and ${word(cn.none)} cannot be checked yet.`
+    ? `${countOfFour(cn.pass)}, and ${word(cn.none)} cannot be checked.`
     : `All four tests pass on ${L} numbers.`;
   let bs = "";
   if (isNum(nc) && nc >= 0) {
@@ -693,7 +659,7 @@ export function risks(c: Ctx): Chapter {
     bs = `Net debt of ${m(-nc)} equals ${(-nc / fcf).toFixed(1)} years of ${L} free cash flow.`;
   } else if (isNum(nc) && isNum(fcf)) {
     bs = `Net debt is ${m(-nc)}, and free cash flow is not positive to pay it down.`;
-  } else if (isNum(nc)) bs = `Net debt is ${m(-nc)}, and free cash flow is not tagged for ${L}.`;
+  } else if (isNum(nc)) bs = `Net debt is ${m(-nc)}, and free cash flow is not on record for ${L}.`;
   const story: Para[] = [];
   story.push({
     lead: isNum(nc) && nc >= 0
@@ -704,7 +670,7 @@ export function risks(c: Ctx): Chapter {
     body: `${
       isNum(debt) && isNum(cash)
         ? `${S} owed ${m(debt)} at the end of ${L}, against ${m(cash)} of ${cashName(c)}.`
-        : "Cash or debt is not tagged for the latest year."
+        : "Cash or debt is not on record for the latest year."
     }${
       isNum(fcf) && isNum(debt) && fcf > 0
         ? fcf >= debt
@@ -713,7 +679,7 @@ export function risks(c: Ctx): Chapter {
             (fcf / debt * 100).toFixed(0)
           }% of the debt.`
         : ""
-    } When each debt falls due is in the debt notes, which are not in this report yet (${ref("risk-debt")}).`,
+    }`,
   });
   const short = (k: { label: string }) =>
     k.label.toLowerCase().replace(/^(sales growth|operating margin|free cash flow|share count).*$/, "$1");
@@ -726,40 +692,25 @@ export function risks(c: Ctx): Chapter {
   );
   story.push({
     lead: "Four fixed tests say when the story is breaking.",
-    body: `They are the report's kill switches, and every report gets the same four (${
-      ref("risk-tests")
-    }). In ${L} ${listText(parts)}.`,
+    body: `They are the warning lines, the same four for every company (${ref("risk-tests")}). In ${L} ${
+      listText(parts)
+    }.`,
   });
   const cards: Card[] = [
     {
       id: "risk-tests",
-      title: "Kill switches",
-      sub: "The same four tests for every company. Lines are stored with the report.",
+      title: "Warning lines",
+      sub: "The same four tests for every company",
       html: checksHtml(c),
       src: `Annual reports to ${L}`,
     },
-    notSeen(
-      "risk-debt",
-      "Debt coming due",
-      "Debt repayments by fiscal year. Comes from",
-      "XBRL debt maturity tags (free).",
-      2,
-    ),
-    notSeen(
-      "risk-factors",
-      "Risk factor changes since last year",
-      "New, stronger and unchanged risk wording, paragraph by paragraph. Comes from",
-      "the annual report text.",
-      4,
-    ),
   ];
   return {
     id: "risks",
     chip: "Risks",
-    phases: [1, 4],
-    src: "Kill switches on SEC figures; debt notes and risk factors from later phases",
+    src: "Four tests on the company's own figures",
     h2: "What could break the thesis",
-    verdict: { lead, body: bs || "Cash and debt are not both tagged for the latest year." },
+    verdict: { lead, body: bs || "Cash and debt are not both on record for the latest year." },
     story,
     cards,
     upshot: tightestSentence(c, true),

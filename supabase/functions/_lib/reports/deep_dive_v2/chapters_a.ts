@@ -23,7 +23,6 @@ import {
   moved,
   moveSentence,
   noModel,
-  notSeen,
   overYears,
   p,
   pa,
@@ -89,7 +88,7 @@ export function priceSentence(c: Ctx): string {
       base && bear && bull
         ? `The model range is ${usd0(bear.value)} to ${usd0(bull.value)} per reported share. `
         : ""
-    }Price comparisons are off: they need the trading-currency price and the ADR ratio, which are not in place yet.`;
+    }The figures are in ${c.currency}, so they are not compared with a share price.`;
   }
   if (c.price !== null && base) {
     const gap = (base.value / c.price - 1) * 100;
@@ -105,9 +104,9 @@ export function priceSentence(c: Ctx): string {
     return `For the value model no range is shown: ${noModel(c).why}.`;
   }
   return c.price === null
-    ? `No closing price at the filing date is stored, so type a price at the top to compare it with the model range of ${
-      usd0(bear.value)
-    } to ${usd0(bull.value)}.`
+    ? `Type a share price at the top to compare it with the model range of ${usd0(bear.value)} to ${
+      usd0(bull.value)
+    }.`
     : "";
 }
 
@@ -255,7 +254,7 @@ export function summary(c: Ctx): Chapter {
           fmt(s.score, "plain", { digits: 1 })
         }${i === 0 ? " of 10" : ""}`
       ))
-    }. The bands are absolute for now: ranks against peers are not in this report yet.`
+    }. Every company is measured with the same yardstick.`
     : `The scorecard (${ref("scores")}) needs more years of data before it can score anything.`;
   if (sp && sp.j > sp.i && isNum(g)) {
     const nif = d.netIncome[sp.i], nil = d.netIncome[sp.j];
@@ -284,7 +283,7 @@ export function summary(c: Ctx): Chapter {
       body: `${
         sp && sp.j > sp.i
           ? "Growth cannot be measured from years without sales."
-          : "With fewer than two years of sales on record, growth cannot be measured yet."
+          : "With fewer than two years of sales on record, growth cannot be measured."
       } ${profitSentence(prev(d, d.netIncome), last(d.netIncome))} ${scoreText}`.replace(/\s+/g, " "),
     });
   }
@@ -369,7 +368,7 @@ export function summary(c: Ctx): Chapter {
   const priceRow = ratioRows([[
     "Price against the model range",
     c.priceOff
-      ? esc(`Off: needs a price in ${c.currency}`)
+      ? esc("Not compared")
       : !d.dcf
       ? "No model range"
       : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
@@ -378,7 +377,7 @@ export function summary(c: Ctx): Chapter {
     {
       id: "scores",
       title: "Scorecard",
-      sub: "Absolute 0 to 10 bands. Ranks against peers are not in this report yet.",
+      sub: "From 0 to 10, the same yardstick for every company",
       html: `<div class="meters">${meters}</div>${priceRow}`,
       src: `Annual reports to ${L}`,
       table: tbl(
@@ -387,26 +386,16 @@ export function summary(c: Ctx): Chapter {
         d.scorecard.map((s) => [s.label, fmt(s.score, "plain", { digits: 1 }), s.basis]),
       ).replace('<details class="tbl stack">', '<details class="tbl stack wrapcells">'),
     },
-    d.prior && list.length
-      ? {
+    ...(d.prior && list.length
+      ? [{
         id: "changes",
         title: `What changed since ${fyT(d.prior.fiscal_year)}`,
         sub: `${L.charAt(0).toUpperCase() + L.slice(1)} against ${
           fyT(d.prior.fiscal_year)
         }, from the annual reports`,
         html: changesHtml(list),
-      }
-      : notSeen(
-        "changes",
-        "What changed since the last filing",
-        d.years.length > 1
-          ? `Not seen: ${
-            fyT(d.latest.fiscal_year - 1)
-          } is not on record, so there is no year to compare against. The comparison needs that annual report in`
-          : "Not seen: first filing on record. The comparison needs an earlier annual report in",
-        "the SEC company facts",
-        1,
-      ),
+      }]
+      : []),
   ];
   const base = baseCase(c);
   const upshot = `${
@@ -415,7 +404,6 @@ export function summary(c: Ctx): Chapter {
   return {
     id: "summary",
     chip: "Summary",
-    phases: [1],
     src: "Thesis model on SEC filings",
     h2: "The story in one minute",
     verdict,
@@ -450,8 +438,8 @@ export function business(c: Ctx): Chapter {
       isNum(gmc)
         ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}. `
         : ""
-    }The split by product and segment is not in this report yet.`
-    : "The filings do not tag gross profit, so this chapter tracks sales and operating margin. The split by product and segment is not in this report yet.";
+    }`.trim()
+    : "The company does not report gross profit, so this chapter follows sales and operating margin.";
 
   const story: Para[] = [];
   const none = d.revenue.every((v) => v === null || v === 0);
@@ -502,9 +490,7 @@ export function business(c: Ctx): Chapter {
       lead: isNum(rev)
         ? `${S} reported sales of ${m(rev)} in ${L}.`
         : "Sales are not disclosed in these filings.",
-      body: `One year of sales is not enough to show a trend (${
-        ref("biz-sales")
-      }). Later filings add the history.`,
+      body: `One year of sales is not enough to show a trend (${ref("biz-sales")}).`,
     });
   }
   if (hasGm && gmx && isNum(gm)) {
@@ -532,21 +518,16 @@ export function business(c: Ctx): Chapter {
   } else {
     const omx = extremes(d, d.alike.opMargin);
     story.push({
-      lead: "The filings do not tag gross profit, so the margin story starts at operating profit.",
+      lead: "The company does not report gross profit, so the margin story starts at operating profit.",
       body: isNum(om) && omx
         ? `Operating margin, the share of sales left after running costs, was ${
           p(om)
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
         }).`
-        : `Operating profit is not tagged either, so the margin chart stays empty (${ref("biz-margin")}).`,
+        : `Operating profit is not reported either, so the margin chart stays empty (${ref("biz-margin")}).`,
     });
   }
-  story.push({
-    lead: "The split by product is not in this report yet.",
-    body:
-      "Segment and product tables come from the XBRL notes in the annual report. The list at the end of this chapter says what they will show, and nothing is estimated in their place.",
-  });
 
   const salesTitle = sp && sp.j > sp.i
     ? (() => {
@@ -617,27 +598,12 @@ export function business(c: Ctx): Chapter {
         tableRows(c, marginColumns(c, mSeries)),
       ),
     },
-    notSeen(
-      "biz-seg",
-      "Sales by product or segment",
-      "The five largest products or segments plus Other, as a share of sales. Comes from",
-      "XBRL segment tables (free).",
-      2,
-    ),
-    notSeen(
-      "biz-seg-margin",
-      "Gross margin by type",
-      "Products against services, where the annual report splits them. Comes from",
-      "XBRL segment tables (free).",
-      2,
-    ),
   ];
   const opCheck = d.checks.find((x) => x.key === "op_margin");
   return {
     id: "business",
     chip: "Business",
-    phases: [1, 2],
-    src: "SEC XBRL company facts",
+    src: "The company's reports at the SEC",
     h2: `How ${S} makes money`,
     verdict: { lead: claim, body: rest },
     story,
@@ -650,7 +616,7 @@ export function business(c: Ctx): Chapter {
       ? `The margin to watch is operating margin. The test in the Risks chapter trips below ${
         p(opCheck.threshold)
       }, against ${p(om)} in ${L}.`
-      : "Margins cannot be tracked until the filings tag operating profit. The sales line is the measure to follow until then.",
+      : "Margins cannot be tracked until the company reports operating profit. The sales line is the measure to follow until then.",
   };
 }
 
@@ -667,8 +633,7 @@ export function owners(c: Ctx): Chapter {
   const verdict: Para = level
     ? {
       lead: `The share count was unchanged since ${F}.`,
-      body:
-        "Each share owns the same slice of the profit as before. Owners, insider trades and the board are not in this report yet.",
+      body: "Each share owns the same slice of the profit as before.",
     }
     : isNum(all)
     ? all < 0
@@ -676,17 +641,15 @@ export function owners(c: Ctx): Chapter {
         lead: anyBuybacks
           ? `Buybacks cut the share count ${pa(all, 0)} since ${F}.`
           : `The share count fell ${pa(all, 0)} since ${F}.`,
-        body:
-          "Each share now owns a bigger slice of the profit. Owners, insider trades and the board are not in this report yet.",
+        body: "Each share now owns a bigger slice of the profit.",
       }
       : {
         lead: `The share count rose ${pa(all, 0)} since ${F}.`,
-        body:
-          "New shares mean each existing share owns a smaller slice of the profit. Owners, insider trades and the board are not in this report yet.",
+        body: "New shares mean each existing share owns a smaller slice of the profit.",
       }
     : {
       lead: "The share count history is too short to show a trend.",
-      body: "Owners, insider trades and the board are not in this report yet.",
+      body: "One year of shares says nothing about the direction.",
     };
   const story: Para[] = [];
   if (sp && sp.j > sp.i && isNum(all)) {
@@ -714,7 +677,7 @@ export function owners(c: Ctx): Chapter {
       lead: now === null ? `The share count of ${L} is not on record.` : "One year of shares is not a trend.",
       body: now === null
         ? "So this report cannot say whether each share stands for more or less of the company than before."
-        : `The share count was ${shareText(now)} in ${L}. Later filings add the history.`,
+        : `The share count was ${shareText(now)} in ${L}.`,
     });
   }
   const cr = d.cashReturn5;
@@ -739,18 +702,10 @@ export function owners(c: Ctx): Chapter {
       body: hasFive
         ? `Five full years of buybacks or dividends are needed for the sum (${
           ref("own-five")
-        }). The yearly figures that are tagged are in the Financials chapter.`
-        : "Five full years of free cash flow and of buybacks or dividends are needed for the sum. The yearly figures that are tagged are in the Financials chapter.",
+        }). The yearly figures that are on record are in the Financials chapter.`
+        : "Five full years of free cash flow and of buybacks or dividends are needed for the sum. The yearly figures that are on record are in the Financials chapter.",
     });
   }
-  story.push({
-    lead: "Who owns the shares is the next layer.",
-    body: `Top owners come from 13F filings (${ref("own-holders")}), insider trades from Forms 3, 4 and 5 (${
-      ref("own-insiders")
-    }), and the board and pay from the proxy statement (${
-      ref("own-board")
-    }). They are not in this report yet, so this chapter shows no owner names or percentages.`,
-  });
   const shareCheck = d.checks.find((x) => x.key === "share_count");
   const cards: Card[] = [];
   if (hasFive) {
@@ -776,35 +731,11 @@ export function owners(c: Ctx): Chapter {
       ]),
     });
   }
-  cards.push(
-    notSeen(
-      "own-holders",
-      "Who owns the shares",
-      "Index funds, active funds and other owners, and the largest owners with their change on the quarter. Comes from",
-      "SEC 13F data sets (free).",
-      2,
-    ),
-    notSeen(
-      "own-insiders",
-      "Insider trades, last 12 months",
-      "Shares bought and sold by directors and officers, by month. Comes from",
-      "SEC Forms 3, 4 and 5 (free).",
-      2,
-    ),
-    notSeen(
-      "own-board",
-      "Board, pay and gatekeepers",
-      "Directors, the pay of the top officers, the auditor and the vote results. Comes from",
-      "the proxy statement (free).",
-      2,
-    ),
-  );
   return {
     id: "owners",
-    chip: "Owners & people",
-    phases: [1, 2],
-    src: "SEC XBRL company facts",
-    h2: "Owners and people",
+    chip: "Shareholders",
+    src: "The company's reports at the SEC",
+    h2: "What shareholders own and get",
     verdict,
     story,
     cards,

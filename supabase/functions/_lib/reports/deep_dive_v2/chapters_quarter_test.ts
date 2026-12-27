@@ -56,7 +56,7 @@ Deno.test("a quarter leads the page and is set against the same quarter a year b
 
 Deno.test("a year, or a report without quarters, has no quarter chapter", () => {
   const year = renderDeepDiveV2(sampleReport(pack("2025-FY")), OPTS);
-  assertEquals([year.chapters.length, year.chapters[0].chip], [13, "Summary"]);
+  assertEquals(year.chapters[0].chip, "Summary");
   // The quarters in the pack change nothing on a page about a year.
   assertEquals(
     year.html,

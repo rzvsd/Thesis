@@ -399,7 +399,7 @@ function scorecard(
     label: "Profitability",
     score: opMargin === null ? null : band(opMargin, 0, 35),
     basis: opMargin === null
-      ? "Not disclosed: needs operating income and sales for the latest year."
+      ? "This needs operating income and sales for the latest year."
       : `Operating margin of ${
         pctText(opMargin)
       } in ${latestLabel}. Scale: 0% scores 0, 35% or more scores 10.`,
@@ -409,12 +409,12 @@ function scorecard(
     label: "Growth",
     score: revenueCagrAll === null ? null : band(revenueCagrAll, -5, 15),
     basis: revenueCagrAll === null
-      ? "Not disclosed: needs positive sales in at least two years."
+      ? "This needs positive sales in at least two years."
       : `Sales grew ${pctText(revenueCagrAll)} a year from ${firstLabel} to ${latestLabel}. ` +
         "Scale: −5% scores 0, 15% or more scores 10.",
   });
   let health: Num = null;
-  let healthBasis = "Not disclosed: needs cash, debt and free cash flow for the latest year.";
+  let healthBasis = "This needs cash, debt and free cash flow for the latest year.";
   const healthScale = "Scale: net debt of 4 years of free cash flow or more scores 0, net cash scores 10.";
   if (netCash !== null && netCash >= 0) {
     health = 10;
@@ -438,7 +438,7 @@ function scorecard(
     label: "Cash returned",
     score: returnRatio === null ? null : band(returnRatio, 0, 1),
     basis: returnRatio === null
-      ? "Not disclosed: needs 5 years of free cash flow, buybacks and dividends."
+      ? "This needs 5 years of free cash flow, buybacks and dividends."
       : `Buybacks and dividends were ${pctText(returnRatio * 100, 0)} of free cash flow over 5 years. ` +
         "Scale: 0% scores 0, 100% or more scores 10.",
   });
@@ -485,9 +485,7 @@ function checks(
       direction: "above",
       passes: pass(revenueYoY, growthLine, "above"),
       why:
-        (revenueYoY === null
-          ? `Not disclosed: needs sales for ${latestLabel} and the fiscal year before it. `
-          : "") +
+        (revenueYoY === null ? `This needs sales for ${latestLabel} and the fiscal year before it. ` : "") +
         (base === null
           ? "No growth rate is on record for the base case, so the line is zero: sales that shrink break the story."
           : hasModel
@@ -508,7 +506,7 @@ function checks(
       direction: "above",
       passes: pass(opCurrent, marginLine, "above"),
       why: opMargin === null
-        ? "Not disclosed: needs operating income and sales for the latest year."
+        ? "This needs operating income and sales for the latest year."
         : opHistory === null
         ? `It was ${
           pctText(opMargin)
@@ -528,7 +526,7 @@ function checks(
       direction: "above",
       passes: pass(fcfConv3, 80, "above"),
       why: fcfConv3 === null
-        ? "Not disclosed: needs 3 years of free cash flow and a positive net profit."
+        ? "This needs 3 years of free cash flow and a positive net profit."
         : `Over the last 3 years free cash flow was ${
           pctText(fcfConv3, 0)
         } of net profit. Under 80% would mean ` +
@@ -543,7 +541,7 @@ function checks(
       direction: "below",
       passes: pass(sharesChange1y, 1, "below"),
       why: sharesChange1y === null
-        ? "Not disclosed: needs the share count for the latest year and the year before."
+        ? "This needs the share count for the latest year and the year before."
         : `The share count changed ${
           pctText(sharesChange1y)
         } in ${latestLabel}. A rise of 1% or more would ` +

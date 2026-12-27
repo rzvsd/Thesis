@@ -1,7 +1,7 @@
 // Deep Dive 2.0: turns a stored report into the facts the renderer draws from. Pure TS (no Deno APIs).
 // A report with a usable fact pack (report.fact_pack, see fact_pack.ts) is read as is. An older report without one
 // is mapped from financial_analysis.annual_history (the legacy rows) into AnnualFacts, so it renders the same page
-// with more "Not seen yet" cards. Legacy prose is never read: only numbers with a field name are kept.
+// with fewer chapters. Legacy prose is never read: only numbers with a field name are kept.
 
 import {
   type AnnualFacts,

@@ -378,7 +378,6 @@ export function disagree(c: Ctx): Chapter | null {
   return {
     id: "disagree",
     chip: "Let us disagree",
-    phases: [1],
     src: `Yearly report to ${dateText(d.latest.period_end)}`,
     h2: "Let us disagree",
     verdict: strongest

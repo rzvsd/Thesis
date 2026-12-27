@@ -14,7 +14,7 @@ import { FONT_CSS } from "./fonts.ts";
 import { currencyCode, esc, fmt, withCurrency } from "./format.ts";
 import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
-import { action, countries, links } from "./chapters_later.ts";
+import { links } from "./chapter_links.ts";
 import { disagree } from "./chapter_disagree.ts";
 import { sharePrice } from "./chapters_price.ts";
 import {
@@ -124,7 +124,7 @@ export function buildContext(report: unknown): Ctx {
   };
 }
 
-/** The 13 chapters in SPEC order, after "Let us disagree" (not in Deep Dives made before it) and after "The quarter" when
+/** The chapters in SPEC order; one without data is left out. They come after "Let us disagree" (not in Deep Dives made before it) and after "The quarter" when
  *  the Deep Dive is about one. */
 export function buildChapters(c: Ctx): Chapter[] {
   const q = quarterView(c.f);
@@ -136,22 +136,21 @@ export function buildChapters(c: Ctx): Chapter[] {
       esc(`The newest one is ${c.L}, to ${dateText(c.d.latest.period_end)}.`)
     }</p>`;
   }
-  const against = disagree(c);
+  const against = disagree(c), network = links(c);
   return [
     ...(against ? [against] : []),
     ...(q ? [quarter(c, q)] : []),
     years,
     business(c),
-    countries(c),
-    links(c),
+    ...(network ? [network] : []),
     owners(c),
     financials(c),
     value(c),
     // These prices are in dollars, whatever currency the company reports in.
-    c.f.monthPrices.length ? withCurrency("USD", () => sharePrice(c, c.f.monthPrices)) : action(c),
+    ...(c.f.monthPrices.length ? [withCurrency("USD", () => sharePrice(c, c.f.monthPrices))] : []),
     forecasts(c),
     risks(c),
-    events(c),
+    ...(c.f.mode === "fact_pack" ? [events(c)] : []),
     bottom(c),
     sources(c),
   ];
@@ -160,18 +159,15 @@ export function buildChapters(c: Ctx): Chapter[] {
 const REF = /\[\[ref:([A-Za-z0-9_-]+)\]\]/g;
 
 /**
- * Escapes plain text and turns [[ref:id]] into a "Chart N" link when the card is titled and in this chapter, or into
- * "the list below" when it is one of the chapter's not-yet items ([later]).
+ * Escapes plain text and turns [[ref:id]] into a "Chart N" link when the card is titled and in this chapter.
  */
 function richText(
   text: string,
   nums: Map<string, number>,
   problems: string[],
   where: string,
-  later: Set<string> = new Set(),
 ): string {
   return esc(text).replace(REF, (_, id: string) => {
-    if (later.has(id)) return `<a class="figref" href="#${esc(id)}">the list below</a>`;
     const n = nums.get(id);
     if (n === undefined) {
       problems.push(`${where}: no titled card ${id} in this chapter`);
@@ -182,7 +178,7 @@ function richText(
 }
 
 function cardHtml(card: Card, num: number | undefined): string {
-  const cls = ["card", card.span2 ? "span2" : "", card.notseen ? "notseen" : ""].filter(Boolean).join(" ");
+  const cls = ["card", card.span2 ? "span2" : ""].filter(Boolean).join(" ");
   const head = card.title ? `<div class="fignum">Chart ${num}</div><h3>${esc(card.title)}</h3>` : "";
   const sub = card.sub ? `<div class="sub">${esc(card.sub)}</div>` : "";
   const body = card.chart ? `<div class="chart">${card.html}</div>` : card.html;
@@ -192,9 +188,7 @@ function cardHtml(card: Card, num: number | undefined): string {
 
 function chapterHtml(ch: Chapter, index: number, nums: Map<string, number>, problems: string[]): string {
   const local = new Map([...nums].filter(([id]) => ch.cards.some((cd) => cd.id === id)));
-  const laterCards = ch.cards.filter((cd) => cd.notseen);
-  const laterIds = new Set(laterCards.map((cd) => cd.id));
-  const rt = (t: string, where: string) => richText(t, local, problems, `${ch.id} ${where}`, laterIds);
+  const rt = (t: string, where: string) => richText(t, local, problems, `${ch.id} ${where}`);
   const kicker = `<div class="sec-kicker"><span class="chap"><em>${String(index + 1).padStart(2, "0")}</em>${
     esc(ch.chip)
   }</span><span class="src">${esc(ch.src)}</span></div>`;
@@ -207,22 +201,9 @@ function chapterHtml(ch: Chapter, index: number, nums: Map<string, number>, prob
         .join("")
     }</div>`
     : "";
-  const shown = ch.cards.filter((cd) => !cd.notseen);
-  const grid = shown.length
-    ? `<div class="grid2">${shown.map((cd) => cardHtml(cd, nums.get(cd.id))).join("")}</div>`
+  const cards = ch.cards.length
+    ? `<div class="grid2">${ch.cards.map((cd) => cardHtml(cd, nums.get(cd.id))).join("")}</div>`
     : "";
-  // Data this report does not have yet: one short list, not a frame per missing chart (phone test: about 20 of 49
-  // charts were "Not seen yet" placeholders).
-  const later = laterCards.length
-    ? `<div class="later" id="${esc(ch.id)}-later"><div class="later-h">Not in this report yet</div><ul>${
-      laterCards.map((cd) =>
-        `<li id="${esc(cd.id)}"><b>${esc(cd.title ?? "")}</b> ${
-          cd.later ? `${esc(cd.later.what)} <span class="later-src">${esc(cd.later.source)}</span>` : cd.html
-        }</li>`
-      ).join("")
-    }</ul></div>`
-    : "";
-  const cards = grid + later;
   const upshot = ch.upshot ? `<p class="upshot"><b>The upshot</b>${rt(ch.upshot, "upshot")}</p>` : "";
   return `<section id="${esc(ch.id)}"><div class="sec-head">${kicker}<h2>${esc(ch.h2)}</h2>${verdict}</div>${
     ch.intro ?? ""
@@ -349,7 +330,7 @@ function kpis(c: Ctx): string {
         isNum(sh) ? (sh < 0 ? "up" : sh > 0 ? "dn" : "n") : "n",
       ),
       c.priceOff
-        ? kpi("Price to earnings", esc(NA_TEXT), `needs a price in ${c.currency}`, "n")
+        ? kpi("Price to earnings", esc(NA_TEXT), `figures in ${c.currency}`, "n")
         : !((last(d.eps) ?? 0) > 0)
         ? kpi(
           "Price to earnings",
@@ -387,7 +368,7 @@ function heroThesis(c: Ctx): string {
   const nc = netCashSentence(c);
   if (bits.length < 2 && nc) bits.push(nc);
   return bits.join(" ") ||
-    `${S}'s filings on record are thin, so most of this report shows what is not seen yet.`;
+    `${S}'s filings on record are thin, so this Deep Dive is a short one.`;
 }
 
 function evidenceCount(f: ReportFacts): number {
@@ -402,7 +383,7 @@ function evidenceCount(f: ReportFacts): number {
 
 /** The price box for a report not in dollars: no input, the model range (no price line) and the honest note. */
 function offBox(c: Ctx): string {
-  return `<div class="pricebox noprice-state"><div class="row"><span class="noprice">Price comparisons are off for this report.</span></div>` +
+  return `<div class="pricebox noprice-state"><div class="row"><span class="noprice">These values are not compared with a share price.</span></div>` +
     (c.d.dcf
       ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>`
       : `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div>`) +
@@ -462,7 +443,6 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
           : `Watch: ${esc(t.label.toLowerCase())}`}</span>`
       : "",
     `<span class="pill">Evidence: ${evidenceCount(f)} figures from ${f.annual.length} annual reports</span>`,
-    f.mode === "legacy" ? `<span class="pill">Older report format: fewer charts</span>` : "",
   ].filter(Boolean).join("");
   const has = c.price !== null;
   const hid = (when: "price" | "noprice") => ((when === "price") === has ? "" : " hidden");
@@ -474,7 +454,7 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
     ? `The figures are from ${
       longDateText(f.asOf.filed)
     }, so type a share price of that time, not today's. The range, the ratios and the growth the price assumes then update. Nothing you type is stored.`
-    : "No closing price at the filing date is stored yet. Type the price you see at your broker and the range, the ratios and the growth the price assumes update. Nothing you type is stored.";
+    : "Type the price you see at your broker, and the range, the ratios and the growth the price assumes follow it. Nothing you type is stored.";
   const value = has ? (c.price as number).toFixed(2) : "";
   const head = `<header class="hero"><div class="wrap">${
     olderNote(f, newer)
@@ -537,7 +517,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   const chapters = buildChapters(c);
   const nums = new Map<string, number>();
   let n = 0;
-  for (const ch of chapters) for (const cd of ch.cards) if (cd.title && !cd.notseen) nums.set(cd.id, ++n);
+  for (const ch of chapters) for (const cd of ch.cards) if (cd.title) nums.set(cd.id, ++n);
   const problems: string[] = [];
   const main = chapters.map((ch, i) => chapterHtml(ch, i, nums, problems)).join("");
   const chips = chapters.map((ch) => `<a href="#${esc(ch.id)}">${esc(ch.chip)}</a>`).join("");

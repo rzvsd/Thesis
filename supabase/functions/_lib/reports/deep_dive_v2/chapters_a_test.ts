@@ -21,7 +21,7 @@ Deno.test("summary: verdict, three paragraphs, scorecard with absolute bands, ch
   assertStringIncludes(ch.verdict.body, "$416.2B");
   assertStringIncludes(ch.verdict.body, "model range of $101 to $157");
   const scores = ch.cards.find((c) => c.id === "scores");
-  assertStringIncludes(scores?.sub ?? "", "Absolute 0 to 10 bands");
+  assertStringIncludes(scores?.sub ?? "", "From 0 to 10");
   assertStringIncludes(scores?.table ?? "", "Scorecard inputs");
   assertEquals((scores?.html.match(/class="mtr"/g) ?? []).length, 4);
   assertStringIncludes(ch.cards.find((c) => c.id === "changes")?.html ?? "", "Sales up 6.4% to $416.2B");
@@ -38,14 +38,13 @@ Deno.test("summary words follow the data: loss-maker and dilution", () => {
   assertRefsLocal(ch);
 });
 
-Deno.test("business: sales and margins, segments not seen yet; bank has no gross margin", () => {
+Deno.test("business: sales and margins; bank has no gross margin", () => {
   const ch = business(apple());
-  assertEquals(ch.cards.filter((c) => c.notseen).length, 2);
   assertStringIncludes(ch.verdict.lead, "47 cents");
   assertStringIncludes(ch.cards[1].title ?? "", "highest in 11 years");
   assertRefsLocal(ch);
   const bank = business(buildContext(sampleReport(sampleBankPack())));
-  assertStringIncludes(bank.verdict.body, "do not tag gross profit");
+  assertStringIncludes(bank.verdict.body, "does not report gross profit");
   assertEquals(bank.cards[1].html.includes("Gross margin"), false);
   assertRefsLocal(bank);
 });
@@ -57,7 +56,7 @@ Deno.test("owners: buybacks against dilution", () => {
   assertRefsLocal(ch);
   const loss = owners(buildContext(sampleReport(sampleLossmakerPack())));
   assertStringIncludes(loss.verdict.lead, "rose");
-  assertEquals(ch.cards.map((c) => c.id), ["own-five", "own-holders", "own-insiders", "own-board"]);
+  assertEquals(ch.cards.map((c) => c.id), ["own-five"]);
   assertRefsLocal(loss);
   // No buyback data: the share count fell, but buybacks are not claimed, and a missing series is not $0.
   const pack = sampleApplePack();

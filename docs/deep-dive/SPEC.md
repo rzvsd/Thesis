@@ -93,6 +93,9 @@ Wide screens show two cards per row, and phones show one. Cards keep their own h
 
 ## 3. The chapters
 
+**A chapter or card is on the page only when its data is there (D26).** The table below is the whole plan; the reader never
+sees what is still to be built. Today there is no 03, and 04 only for a Deep Dive that holds names.
+
 | # | id | Chip | Verdict answers | Cards (chart type) | Phase |
 | --- | --- | --- | --- | --- | --- |
 | 01 | `summary` | Summary | Good business? Price inside the model range? | Scorecard (meters, 0 to 10: four ranks plus price against the model range); what changed since the last filing (up, down, watch list) | 1 |

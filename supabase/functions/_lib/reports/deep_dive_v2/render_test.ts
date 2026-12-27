@@ -24,18 +24,25 @@ const OPTS = { downloadUrl: "https://example.com/app?a=1&b=2" };
 const IDS = [
   "summary",
   "business",
-  "countries",
-  "links",
   "owners",
   "financials",
   "value",
-  "action",
   "forecasts",
   "risks",
   "events",
   "bottom",
   "sources",
 ];
+
+/** The chapters of one sample: the share price needs prices, the events need the list of filings, the names need names. */
+function idsOf(name: string, html: string): string[] {
+  const old = ["legacy", "sparse", "empty"].includes(name);
+  return IDS.flatMap((id) => {
+    if (id === "events" && old) return [];
+    if (id === "owners" && html.includes('id="lk-names"')) return ["links", id];
+    return id === "forecasts" && name === "prices" ? ["action", id] : [id];
+  });
+}
 
 const MONTH_PRICES = Array.from({ length: 121 }, (_, i) => {
   const month = 2016 * 12 + 10 + i;
@@ -74,18 +81,20 @@ function visibleText(html: string): string {
 const BANNED =
   /\b((buy|sell|hold|stop|target|exit)(s|ing|ers?)?|entr(y|ies)|accumulate|overweight|underweight|outperform|undervalued|overvalued|cheap|expensive|upside|downside|opportunity|attractive|bullish|bearish|recommend\w*|should)\b/i;
 
-Deno.test("every sample renders 13 chapters in SPEC order with resolved chart references", () => {
+Deno.test("every sample renders its chapters in SPEC order with resolved chart references", () => {
   for (const [name, report] of reports()) {
     const r = renderDeepDiveV2(report, OPTS);
     assertEquals(r.problems, [], name);
-    assertEquals([...r.html.matchAll(/<section id="([a-z]+)">/g)].map((m) => m[1]), IDS, name);
+    assertEquals(
+      [...r.html.matchAll(/<section id="([a-z]+)">/g)].map((m) => m[1]),
+      idsOf(name, r.html),
+      name,
+    );
     assertEquals([...r.html.matchAll(/<nav class="chipnav"[\s\S]*?<\/nav>/g)].length, 1);
-    // chapters 01 to 11 have a verdict, a story and an upshot; Bottom line has an upshot
-    for (const ch of r.chapters.slice(0, 11)) {
+    for (const ch of r.chapters.filter((ch) => !["links", "sources"].includes(ch.id))) {
       assert(ch.verdict.lead && ch.story.length && ch.upshot, `${name} ${ch.id}`);
-      assert(ch.cards.length >= 1, `${name} ${ch.id} cards`);
+      assert(ch.cards.length >= 1 || ch.id === "owners", `${name} ${ch.id} cards`);
     }
-    assert(r.chapters[11].upshot);
     // chart numbers run 1..N in page order
     const nums = [...r.html.matchAll(/<div class="fignum">Chart (\d+)<\/div>/g)].map((m) => Number(m[1]));
     assertEquals(nums, nums.map((_, i) => i + 1), name);
@@ -118,14 +127,14 @@ Deno.test("page text: no advice words, no em dashes, no exclamation marks", () =
   }
 });
 
-Deno.test("chapter shape: 1 to 7 cards, 2 to 4 story paragraphs in chapters 01 to 11", () => {
+Deno.test("chapter shape: at most 7 cards, 1 to 4 story paragraphs where there is a story", () => {
   for (const [name, report] of reports()) {
     const r = renderDeepDiveV2(report, OPTS);
     for (const ch of r.chapters) {
-      assert(ch.cards.length >= 1 && ch.cards.length <= 7, `${name} ${ch.id}: ${ch.cards.length} cards`);
+      assert(ch.cards.length <= 7, `${name} ${ch.id}: ${ch.cards.length} cards`);
     }
-    for (const ch of r.chapters.slice(0, 11)) {
-      assert(ch.story.length >= 2 && ch.story.length <= 4, `${name} ${ch.id}: ${ch.story.length} paragraphs`);
+    for (const ch of r.chapters.filter((ch) => !["links", "sources"].includes(ch.id))) {
+      assert(ch.story.length >= 1 && ch.story.length <= 4, `${name} ${ch.id}: ${ch.story.length} paragraphs`);
     }
   }
 });
@@ -209,7 +218,7 @@ Deno.test("embed: no app bar, theme switch or app link; same chapters, notice an
     assertStringIncludes(html, 'data-dd-mode="charts"');
     assertStringIncludes(html, NOT_ADVICE_TEXT.slice(0, 60));
     const ids = [...html.matchAll(/<section id="([a-z]+)">/g)].map((m) => m[1]);
-    assertEquals(ids, IDS, name);
+    assertEquals(ids, idsOf(name, html), name);
     const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
     assertEquals(scripts.map((m) => m[1]), [' type="application/json" id="dd-data"', ""], name);
     assertEquals(scripts[1][2], CLIENT_JS);
@@ -255,13 +264,9 @@ Deno.test("filingEyebrow names the form and period", () => {
   assertEquals(filingEyebrow(none.f, none), "From SEC filings");
 });
 
-Deno.test("legacy reports render the same page with more Not seen cards and the older-format pill", () => {
+Deno.test("legacy reports render the same page, with only the chapters they have data for", () => {
   const html = buildDeepDiveV2Html(sampleInstitutionalReport("job-1", "report-1"), OPTS);
-  assertStringIncludes(html, "Older report format");
-  assertStringIncludes(html, "Only the latest filing is on record");
-  // Missing data is listed at each chapter's end ("Not in this report yet"), not drawn as empty chart frames.
-  assert((html.match(/<li id="/g) ?? []).length > 10);
-  assert((html.match(/class="later"/g) ?? []).length >= 5);
+  assertEquals(html.includes('<section id="events">'), false);
   // legacy LLM prose is never shown
   assertEquals(html.includes("Cash resilience is outpacing market skepticism"), false);
 });
@@ -399,7 +404,6 @@ Deno.test("gapped history: no one-year claim and no model are built from the gap
     const hit = claim.exec(text);
     assertEquals(hit ? text.slice(Math.max(0, hit.index - 80), hit.index + 40) : null, null, String(claim));
   }
-  assertStringIncludes(text, "fiscal 2024 is not on record");
   assertStringIncludes(text, "The model needs three straight years of free cash flow");
   assertStringIncludes(text, "No prior year");
   assertStringIncludes(r.html, '"scenarios":null');
@@ -422,8 +426,7 @@ Deno.test("currency: a EUR pack shows euros, no dollar money and no price box", 
   assertStringIncludes(page, "€416.2B");
   assertMatch(page, /<text[^>]*>€\d/); // SVG axis and value labels
   assertStringIncludes(page, "EUR per reported share");
-  assertStringIncludes(page, "Price comparisons are off");
-  assertStringIncludes(page, "ADR ratio");
+  assertStringIncludes(page, "not compared with a share price");
   // No input, no price fields the script would fill, no price line in the range charts.
   assertEquals(/<input\b/.test(page), false);
   assertEquals(/data-dd="(price|pe|gap|implied|price-text|marker)"/.test(page), false);
@@ -468,7 +471,7 @@ Deno.test("missing latest net profit is not called a loss anywhere", () => {
   const c = buildContext(sampleReport(pack));
   assertEquals(c.d.netIncome[c.d.netIncome.length - 1], null);
   const text = visibleText(buildDeepDiveV2Html(sampleReport(pack), OPTS)).replace(/\s+/g, " ");
-  assertStringIncludes(text, "First, net profit is not tagged for fiscal 2025.");
+  assertStringIncludes(text, "First, net profit is not on record for fiscal 2025.");
   for (
     const claim of [/not yet profitable/, /net loss/i, /\blost\b/, /broke even/, /Can Apple reach a profit/]
   ) {
@@ -484,7 +487,7 @@ Deno.test("net debt with free cash flow missing does not say the cash flow is ne
   delete last.free_cash_flow;
   delete last.operating_cash_flow;
   const ch = renderDeepDiveV2(sampleReport(pack), OPTS).chapters.find((x) => x.id === "risks")!;
-  assertStringIncludes(ch.verdict.body, "free cash flow is not tagged for fiscal 2025");
+  assertStringIncludes(ch.verdict.body, "free cash flow is not on record for fiscal 2025");
   assertEquals(ch.verdict.body.includes("not positive"), false);
 });
 
@@ -621,23 +624,35 @@ Deno.test("share page: a Save PDF button next to the theme switch", () => {
 
 // ---------------------------------------------------------------- phone test 2026-12-02 (smaller issues, D-07)
 
-Deno.test("no internal roadmap words reach the reader, and missing data is one list per chapter", () => {
-  const reports: Array<Record<string, unknown>> = [
-    sampleReport(sampleApplePack()),
-    sampleInstitutionalReport("job-1", "report-1") as unknown as Record<string, unknown>,
-  ];
-  for (const report of reports) {
+// What Thesis still has to build, and the names of its parts, mean nothing to the person who reads a Deep Dive.
+const OUR_WORDS = [
+  /\bphase\s*\d/i,
+  /licen[cs]e/i,
+  /Al Brooks/i,
+  /not chosen/i,
+  /not seen/i,
+  /not in this report/i,
+  /not in place/i,
+  /price feed/i,
+  /fact pack/i,
+  /xbrl/i,
+  /\btag(s|ged)?\b/i,
+  /kill switch/i,
+  /report format/i,
+  /is stored yet/i,
+];
+
+Deno.test("no words about our own work reach the reader", () => {
+  for (const [name, report] of reports()) {
     for (const embed of [false, true]) {
       const r = renderDeepDiveV2(report as never, { ...OPTS, embed });
       // Visible text only: strip the script, the style and the tags.
       const text = r.html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "")
-        .replace(/<[^>]+>/g, " ");
-      for (const word of [/\bphase\s*\d/i, /licensed/i, /Al Brooks/i, /not chosen/i]) {
-        assertEquals(word.test(text), false, `${word} on the page`);
+        .replace(/<[^>]+>/g, " ").replace(/https:\S+/g, " ");
+      for (const word of OUR_WORDS) {
+        assertEquals(word.test(text), false, `${name}: ${word} on the page`);
       }
       assertEquals(r.problems, []);
-      // No empty "Not seen yet" chart frames: every numbered chart is a real one.
-      assertEquals(/class="card[^"]*notseen/.test(r.html), false);
     }
   }
 });
@@ -664,5 +679,4 @@ Deno.test("no placeholder for the city and no code names in the text", () => {
   const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
   assert(!html.includes("City not disclosed"));
   assert(!html.includes("operating_cash_flow"));
-  assertStringIncludes(html, "Cash from operations minus capital spending");
 });

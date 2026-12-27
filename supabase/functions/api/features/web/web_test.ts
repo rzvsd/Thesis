@@ -188,7 +188,7 @@ Deno.test("/r/:token renders the shared Deep Dive with reader headers", async ()
   assertEquals(body.includes(OWNER), false);
 });
 
-Deno.test("/r/:token serves the Deep Dive 2.0 page: 13 chapters, one hashed script, strict CSP", async () => {
+Deno.test("/r/:token serves the Deep Dive 2.0 page: its chapters, one hashed script, strict CSP", async () => {
   const { state, routes } = deps();
   state.artifacts[state.reports[0].artifactKey] = sampleInstitutionalReport("job-1", REPORT_ID);
   state.shares.push({
@@ -223,20 +223,15 @@ Deno.test("/r/:token serves the Deep Dive 2.0 page: 13 chapters, one hashed scri
   assertEquals(ids, [
     "summary",
     "business",
-    "countries",
-    "links",
     "owners",
     "financials",
     "value",
-    "action",
     "forecasts",
     "risks",
-    "events",
     "bottom",
     "sources",
   ]);
   assertStringIncludes(body, "Type a price");
-  assertStringIncludes(body, "Not seen yet");
   assertEquals(body.includes(OWNER), false);
 });
 
