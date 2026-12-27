@@ -2,6 +2,7 @@
 import { hasContactAddress } from "../../supabase/functions/_lib/figure_check/reports.ts";
 import { type Found, lineOf, look, marksOf, totals } from "./before_buy.ts";
 import { checkCompany, newTally, summary } from "./deep_dives.ts";
+import { checkDayPrices } from "./day_prices.ts";
 import { checkFigures } from "./figures.ts";
 import { companiesFor } from "./list.ts";
 import { buildPack } from "./packs.ts";
@@ -29,6 +30,10 @@ if (!hasContactAddress(AGENT)) {
     "The SEC opens filed reports only to callers with a contact address. Set SEC_USER_AGENT.",
   );
   Deno.exit(1);
+}
+if (has("day-prices")) {
+  await checkDayPrices(companies);
+  Deno.exit(0);
 }
 // The workflow stops after 45 minutes: what is not reached by then is named at the end.
 const until = Date.now() + Number(flag("minutes") ?? 38) * 60_000;
