@@ -118,6 +118,23 @@ export async function newestReports(
   };
 }
 
+// The newest two yearly reports, with the name of their main document. No corrections (10-K/A): they are only a part.
+export async function yearlyReports(
+  cik: number,
+): Promise<Array<Filing & { document: string }>> {
+  const before = numberBefore(cik10(cik));
+  const newer = await listOfFilings(cik10(cik));
+  const { filings: { recent: r } } = before
+    ? joinSubmissions(newer, await listOfFilings(before), cik10(cik))
+    : newer;
+  return r.form.map((form: string, i: number) => ({
+    form,
+    accession: r.accessionNumber[i],
+    reportDate: r.reportDate[i],
+    document: r.primaryDocument[i],
+  })).filter((one) => /^(10-K|20-F|40-F)$/.test(one.form)).slice(0, 2);
+}
+
 export async function statementPages(
   cik: number,
   report: Filing,

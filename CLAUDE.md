@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # Thesis
 
 Before you change anything, read `docs/rebuild/AGENTS.md`. Its rules always apply.
