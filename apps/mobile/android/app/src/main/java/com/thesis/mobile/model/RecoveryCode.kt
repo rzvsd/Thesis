@@ -16,19 +16,28 @@ object RecoveryCode {
         buildString(LENGTH) { repeat(LENGTH) { append(ALPHABET[random.nextInt(ALPHABET.length)]) } }
 
     /** [typed] as the server reads it (dashes, spaces and case do not matter; O is 0, I and L are 1), or null. */
-    fun normalize(typed: String): String? {
-        val code = buildString {
-            typed.uppercase().forEach { c ->
-                when {
-                    c == '-' || c.isWhitespace() -> Unit
-                    c == 'O' -> append('0')
-                    c == 'I' || c == 'L' -> append('1')
-                    else -> append(c)
-                }
+    fun normalize(typed: String): String? = clean(typed).takeIf { it.length == LENGTH && foreignSign(typed) == null }
+
+    /** How many of the code's [LENGTH] characters [typed] has: without its dashes and spaces. */
+    fun count(typed: String): Int = clean(typed).length
+
+    /** The first sign in [typed] that no code has ("U", "."); null when there is none. */
+    fun foreignSign(typed: String): Char? = clean(typed).firstOrNull { it !in ALPHABET }
+
+    private fun clean(typed: String): String = buildString {
+        typed.uppercase().forEach { c ->
+            when {
+                isGap(c) -> Unit
+                c == 'O' -> append('0')
+                c == 'I' || c == 'L' -> append('1')
+                else -> append(c)
             }
         }
-        return code.takeIf { it.length == LENGTH && it.all { c -> c in ALPHABET } }
     }
+
+    /** Spaces and every kind of dash: notes apps turn "-" into a longer one, and add signs that nobody sees. */
+    private fun isGap(c: Char): Boolean = c.isWhitespace() || c == '\u2212' ||
+        c.category == CharCategory.DASH_PUNCTUATION || c.category == CharCategory.FORMAT
 
     /** In groups of four, for reading and copying by hand: "7K2M-9QXA-...". */
     fun display(code: String): String = code.chunked(GROUP).joinToString("-")

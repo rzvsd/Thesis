@@ -91,6 +91,11 @@ object AccountCopy {
     const val ONBOARDING_DIVE_CHAPTER_REST = "The iPhone is still half of sales, but services keep about twice as much " +
         "of every dollar as devices do."
 
+    /** For a person with a new phone: without a way to type the code here, it says where that is. */
+    const val HAVE_CODE = "I have a recovery code"
+    const val HAVE_CODE_WHERE = "Do you have a recovery code from before? First open the app. Then type the code in " +
+        "${Words.SETTINGS}, under “Your data on a new phone”."
+
     // ---- Setup: this phone gets its ID ---------------------------------------------------------------------------
 
     const val SETUP_WORKING = "Getting the app ready."
@@ -117,6 +122,9 @@ object AccountCopy {
     const val CODE_CARD_TITLE = "Recovery code"
     const val CODE_CARD_BODY = "Write it down and keep it safe. It brings your companies and notes back on a new phone. " +
         "Anyone who has it can read, change and delete them, and we can\u2019t send it to you again."
+    /** Under the rows: what is kept on the phone only. */
+    const val CODE_NOT_INCLUDED = "Some things stay on this phone and do not come with the code: your guesses and " +
+        "reminders on Today, the numbers you typed in “${Words.WORTH}”, and how you set up the other tools."
     const val CODE_COPY = "Copy the code"
     const val CODE_COPIED = "Copied"
     const val CODE_USE = "Use a code from another phone"
@@ -125,6 +133,9 @@ object AccountCopy {
     const val CODE_USE_BODY = "This phone will show the companies and notes behind the code you type. To come back to " +
         "the ones here now, you need this phone\u2019s own code, so write it down first."
     const val CODE_FIELD = "Recovery code"
+    fun codeCount(typed: Int, all: Int): String = "$typed of $all characters"
+    fun codeForeignSign(sign: Char): String =
+        "A recovery code never has the ${if (sign.isLetter()) "letter" else "sign"} $sign. Check it again."
     const val CODE_USE_CONFIRM = "Use this code"
     const val CODE_USE_BUSY = "Checking"
     const val CODE_INCOMPLETE = "That recovery code is not complete. Check it again."
@@ -254,6 +265,8 @@ object AccountCopy {
     const val DELETE_TITLE = "Delete your data?"
     const val DELETE_BODY = "This permanently deletes your companies, notes, alerts, Deep Dives and everything else Thesis " +
         "holds for you, and your recovery code stops working. It can’t be undone."
+    const val DELETE_BOUGHT = "If you bought Deep Dives, you do not get the money back, and you can no longer bring " +
+        "them back with their order numbers."
     const val DELETE_CONFIRM_WORD = "DELETE"
     const val DELETE_CONFIRM_LABEL = "Type $DELETE_CONFIRM_WORD to confirm"
     const val DELETE_CONFIRM = "Delete permanently"

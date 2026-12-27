@@ -59,6 +59,7 @@ import com.thesis.mobile.ui.components.LegalLinks
 import com.thesis.mobile.ui.components.PrimaryButton
 import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.TertiaryButton
+import com.thesis.mobile.ui.components.ThesisLink
 import com.thesis.mobile.ui.components.TickerRow
 import com.thesis.mobile.ui.components.ledeText
 import com.thesis.mobile.ui.copy.AccountCopy
@@ -113,6 +114,8 @@ fun OnboardingScreen(
     apiBaseUrl: String,
     onComplete: () -> Unit,
     initialPage: Int = 0,
+    /** Starts the app on the page where a code is typed; null: the first page only says where that is. */
+    onUseCode: (() -> Unit)? = null,
 ) {
     val pages = OnboardingPage.entries
     val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, pages.lastIndex)) { pages.size }
@@ -161,6 +164,7 @@ fun OnboardingScreen(
                 OnboardingPageContent(
                     apiBaseUrl = apiBaseUrl,
                     page = page,
+                    onUseCode = onUseCode,
                     showing = showing,
                     played = reduced || played and (1 shl index) != 0,
                     onPlayed = { played = played or (1 shl index) },
@@ -242,6 +246,7 @@ private fun Modifier.shownIf(shown: Boolean): Modifier =
 private fun OnboardingPageContent(
     apiBaseUrl: String,
     page: OnboardingPage,
+    onUseCode: (() -> Unit)?,
     showing: Boolean,
     played: Boolean,
     onPlayed: () -> Unit,
@@ -290,6 +295,15 @@ private fun OnboardingPageContent(
                     )
                     Spacer(Modifier.height(ThesisSpace.m))
                     Text(page.lede, modifier = Modifier.step(2), style = ThesisType.lede, color = p.ink2)
+                    // On the first page: a person with a new phone may skip the others.
+                    if (page == OnboardingPage.Follow) {
+                        Spacer(Modifier.height(ThesisSpace.m))
+                        if (onUseCode != null) {
+                            ThesisLink(AccountCopy.HAVE_CODE, onUseCode, Modifier.step(2))
+                        } else {
+                            Text(AccountCopy.HAVE_CODE_WHERE, Modifier.step(2), style = ThesisType.bodySmall, color = p.ink2)
+                        }
+                    }
                     if (legalInPage()) {
                         Spacer(Modifier.height(ThesisSpace.l))
                         LegalLinks(apiBaseUrl = apiBaseUrl, leadText = AccountCopy.LEGAL_LEAD)

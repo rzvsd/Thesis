@@ -98,6 +98,7 @@ fun RecoveryCodeSection(
                 )
             }
         }
+        Text(AccountCopy.CODE_NOT_INCLUDED, style = ThesisType.bodySmall, color = p.ink2)
     }
 
     if (typing) {
@@ -124,6 +125,8 @@ fun RecoveryCodeSection(
                 value = typed,
                 onValueChange = { typed = it },
                 label = AccountCopy.CODE_FIELD,
+                helper = RecoveryCode.count(typed).takeIf { it > 0 }?.let { AccountCopy.codeCount(it, RecoveryCode.LENGTH) },
+                error = RecoveryCode.foreignSign(typed)?.let(AccountCopy::codeForeignSign),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,
                     autoCorrectEnabled = false,
