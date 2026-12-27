@@ -747,7 +747,7 @@ fun NameScreen(
 
     // "Before you buy" can answer late, and it stands above the rest: it only comes in while the page is at its top, so
     // it never pushes away what somebody opened, reads or writes.
-    var beforeBuyIn by remember(symbol) { mutableStateOf(false) }
+    var beforeBuyIn by rememberSaveable(symbol) { mutableStateOf(false) }
     val opened = scrollTo == null || anchored
     LaunchedEffect(symbol, opened, detail?.beforeBuy != null) {
         if (opened && detail?.beforeBuy != null) {
@@ -1137,7 +1137,7 @@ private fun NameBody(
     }
 
     // ---- Before you buy: until this person has a Deep Dive on the company, which answers its questions.
-    detail.beforeBuy?.takeIf { beforeBuyIn && action == NameReportAction.Build && !detail.isLoading }?.let {
+    detail.beforeBuy?.takeIf { beforeBuyIn && action == NameReportAction.Build }?.let {
         Spacer(Modifier.height(ThesisSpace.headerToSection))
         BeforeYouBuyBlock(it, onSeeAnswers = onBuildReport)
     }

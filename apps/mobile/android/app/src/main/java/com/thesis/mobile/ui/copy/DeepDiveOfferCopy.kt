@@ -41,8 +41,8 @@ object DeepDiveOfferCopy {
         OfferStep.Loading, OfferStep.ForSale, OfferStep.Paying, OfferStep.Unavailable -> when (preview?.unknown ?: 0) {
             0 -> "Every Deep Dive runs the same four tests on the company’s own numbers, and shows you why."
             OfferPreview.TESTS -> "One Deep Dive, made from the company’s own reports, in plain words and charts."
-            1 -> "Every Deep Dive runs the same four tests. For one of them the company gives no numbers."
-            else -> "Every Deep Dive runs the same four tests. For ${count(preview!!.unknown).lowercase()} of them the company gives no numbers."
+            1 -> "Every Deep Dive runs the same four tests. One of them can’t be done with what this company reports."
+            else -> "Every Deep Dive runs the same four tests. ${count(preview!!.unknown)} of them can’t be done with what this company reports."
         }
     }
 

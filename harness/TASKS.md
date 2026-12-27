@@ -20,7 +20,7 @@ Tasks with no shared `owns` files can run in parallel.
   contents. `jobs/accuracy/BEFORE_YOU_BUY.md` gives the counts over 100 companies and names the run whose log shows them.
 
 ## T-02 Mock-up of the three screens
-- status: blocked
+- status: done
 - depends: —
 - risk: normal
 - owns: harness/design/before-you-buy.md
@@ -55,7 +55,7 @@ Tasks with no shared `owns` files can run in parallel.
   the reply; each count equals the stored check.
 
 ## T-06 App: the block on the company page and the new buying screen
-- status: doing (built before the verdict; merged only after it, the verdict is given on real app pictures)
+- status: done
 - depends: T-05 (the reply of the server)
 - risk: wide (the company page)
 - owns: apps/mobile/android/app/src/main/java/com/thesis/mobile/, apps/mobile/android/app/src/test/, apps/mobile/android/design-preview/src/
