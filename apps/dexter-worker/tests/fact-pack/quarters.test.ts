@@ -289,8 +289,9 @@ test("a first report on four months is no quarter: the Deep Dive is about the la
   });
   assert.equal(pack?.latest_filing?.period_label, "2024-FY");
   assert.equal(pack?.quarters?.at(-1)?.label, "2024-Q4");
-  // The list of filings still has the newer report.
+  // The list of filings still has the newer report, and goes back a full year from the report that is used.
   assert.equal(pack?.filings[0]?.accession, accession(4));
+  assert.equal(pack?.filings.at(-1)?.accession, accession(0));
 });
 
 test("a report whose numbers the SEC never took up: the Deep Dive is about the newest period with numbers", async () => {
@@ -311,10 +312,15 @@ test("a report whose numbers the SEC never took up: the Deep Dive is about the n
   const on = async (day: string) => {
     const now = () => new Date(`${day}T12:00:00Z`);
     const pack = await buildFactPack("BOLT", { now, clientOptions: { ...FAST, fetchImpl: without } });
-    return pack?.latest_filing?.period_label;
+    return [pack?.latest_filing?.period_label, pack?.newer_report];
   };
   // Filed on 1 August: in the first days the numbers can still come.
-  assert.deepEqual([await on("2025-08-03"), await on("2025-08-20")], ["2025-Q2", "2025-Q1"]);
+  assert.deepEqual(await on("2025-08-03"), ["2025-Q2", undefined]);
+  // The page can say that there is a newer one.
+  assert.deepEqual(await on("2025-08-20"), [
+    "2025-Q1",
+    { form: "10-Q", filing_date: "2025-08-01", period_end: "2025-06-30" }
+  ]);
 });
 
 test("a yearly report of which the SEC took up only the share count: the Deep Dive is about the quarter before", async () => {

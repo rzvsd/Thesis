@@ -66,10 +66,20 @@ try {
 
   result = await runClaimedDetailed(api, request, async (req) => {
     try {
+      let secDown = false;
       const tracked = await trackDeepDiveLlmUsage(
         config,
         { job_id: req.job_id, ticker: req.ticker },
-        () => runAnalysisPipeline(req, config),
+        () =>
+          runAnalysisPipeline(req, config, {
+            factPack: {
+              build: {
+                onSecDown: () => {
+                  secDown = true;
+                },
+              },
+            },
+          }),
       );
       usage = tracked.usage;
       // Fixture text is not written by an AI engine, so there is nothing to check there.
@@ -78,9 +88,9 @@ try {
       const problem = config.fixtureMode
         ? undefined
         : config.aiCallsEnabled
-        ? (req.period ? missingNumbers(made, req.period) : undefined) ?? differs() ??
+        ? (req.period ? missingNumbers(made, req.period, secDown) : undefined) ?? differs() ??
           missingAiTexts(made, aiSections)
-        : missingNumbers(made, req.period) ?? differs();
+        : missingNumbers(made, req.period, secDown) ?? differs();
       return { report: tracked.result, usage: tracked.usage, problem, testData: config.fixtureMode };
     } catch (err) {
       usage = runUsageFromError(err);

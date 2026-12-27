@@ -147,11 +147,16 @@ export function latestPeriodicFiling(
   return null;
 }
 
-/** 10-K, 10-Q, 20-F, 40-F, 6-K and 8-K (and their /A) filed in the 12 months up to the latest filing, newest first. */
-export function filingsWindow(filings: RecentFiling[], latest: LatestFiling | null): FilingRef[] {
+/** 10-K, 10-Q, 20-F, 40-F, 6-K and 8-K (and their /A) filed in the 12 months up to the latest filing, and on to `newest`,
+ *  newest first. */
+export function filingsWindow(
+  filings: RecentFiling[],
+  latest: LatestFiling | null,
+  newest: LatestFiling | null = latest
+): FilingRef[] {
   if (!latest) return [];
-  const until = Date.parse(latest.filing_date);
-  const from = until - 365 * DAY_MS;
+  const from = Date.parse(latest.filing_date) - 365 * DAY_MS;
+  const until = Date.parse((newest ?? latest).filing_date);
   return filings
     .filter((filing) => {
       const base = filing.form.replace(/\/A$/, "");

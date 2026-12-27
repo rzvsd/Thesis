@@ -41,6 +41,7 @@ export async function runFactPackStep(
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => {
       controller.abort();
+      deps.build?.onSecDown?.();
       logWarn("Fact pack timed out", { job_id: input.jobId, ticker: input.ticker, time_box_ms: timeBoxMs });
       resolve(null);
     }, timeBoxMs);

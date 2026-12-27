@@ -142,6 +142,20 @@ test("buildFactPack never throws: unknown ticker, SEC down, network error, odd J
   assert.equal(await buildFactPack(undefined as unknown as string, {}), null);
 });
 
+test("a Deep Dive without numbers knows whether the SEC was down or has nothing on the company", async () => {
+  const isDown = async (routes: Parameters<typeof fakeSec>[0], ticker = "ACME") => {
+    let down = false;
+    const clientOptions = { ...FAST, fetchImpl: fakeSec(routes).fetch };
+    const pack = await buildFactPack(ticker, { clientOptions, onSecDown: () => { down = true; } });
+    return [pack === null, down];
+  };
+  assert.deepEqual(await isDown({ [SEC.tickers]: 503 }), [true, true]);
+  assert.deepEqual(await isDown({ [SEC.tickers]: new Error("socket hang up") }), [true, true]);
+  assert.deepEqual(await isDown({ ...acmeRoutes(), [SEC.facts(CIK)]: 503 }), [true, true]);
+  assert.deepEqual(await isDown(acmeRoutes(), "ZZZZ"), [true, false]);
+  assert.deepEqual(await isDown(acmeRoutes()), [false, false]);
+});
+
 test("buildFactPack: no company facts yet (404) still gives the latest filing", async () => {
   const routes = acmeRoutes();
   delete routes[SEC.facts(CIK)];
@@ -224,6 +238,7 @@ test("fact-pack step: off switch, time box, ingest only with URL and token", asy
 
   // SEC never answers: the time box returns null and aborts the request.
   let aborted = false;
+  let secDown = false;
   const hang = (_url: string, init?: RequestInit) =>
     new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => {
@@ -234,8 +249,9 @@ test("fact-pack step: off switch, time box, ingest only with URL and token", asy
   const timedOut = await runFactPackStep({ ticker: "ACME" }, config, {
     secFetch: hang,
     timeBoxMs: 20,
-    build: { clientOptions: FAST }
+    build: { clientOptions: FAST, onSecDown: () => { secDown = true; } }
   });
+  assert.equal(secDown, true);
   assert.equal(timedOut, null);
   assert.equal(aborted, true);
 

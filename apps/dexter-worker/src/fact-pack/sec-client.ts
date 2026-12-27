@@ -51,6 +51,14 @@ export class SecHttpError extends Error {
   }
 }
 
+/** No answer at all, or none in time. */
+export class SecUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "SecUnavailableError";
+  }
+}
+
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -101,7 +109,7 @@ export class SecClient {
    *  time-box abort still apply: both are only removed once the body is consumed. */
   private async attempt<T>(url: string, body: BodyReader<T>): Promise<{ response: Response; value?: T }> {
     await this.throttle();
-    if (this.signal?.aborted) throw new Error("SEC request aborted");
+    if (this.signal?.aborted) throw new SecUnavailableError("SEC request aborted");
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     const onAbort = () => controller.abort();
@@ -134,7 +142,7 @@ export class SecClient {
   private async get<T>(url: string, body: BodyReader<T>): Promise<T> {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.retries; attempt += 1) {
-      if (this.signal?.aborted) throw new Error("SEC request aborted");
+      if (this.signal?.aborted) throw new SecUnavailableError("SEC request aborted");
       let wait = this.backoffMs * 2 ** attempt;
       try {
         const { response, value } = await this.attempt(url, body);
@@ -151,6 +159,6 @@ export class SecClient {
       }
       if (attempt < this.retries) await this.sleep(wait);
     }
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+    throw lastError instanceof SecHttpError ? lastError : new SecUnavailableError(lastError);
   }
 }

@@ -148,6 +148,15 @@ Deno.test("without AI texts a report needs at least one year of SEC numbers", ()
   }
 });
 
+Deno.test("when the SEC did not answer, the reader is told so, and not that the company may be a fund", () => {
+  for (const period of [undefined, "2026-Q3"]) {
+    const message = missingNumbers({}, period, true);
+    assertEquals(message?.includes("did not answer"), true);
+    assertEquals(/fund|not find/i.test(message!), false);
+  }
+  assertEquals(missingNumbers({ fact_pack: { annual: [{ fiscal_year: 2025 }] } }, undefined, true), undefined);
+});
+
 Deno.test("a period that was asked for is never answered with another one", () => {
   const on = (period_label: string) => ({ fact_pack: { annual: [{ fiscal_year: 2025 }], latest_filing: { period_label } } });
   assertEquals(missingNumbers(on("2025-Q4"), "2025-Q4"), undefined);
