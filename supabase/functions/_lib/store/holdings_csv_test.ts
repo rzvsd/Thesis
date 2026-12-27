@@ -12,6 +12,10 @@ Deno.test("parseAmount accepts broker formats and rejects negatives", () => {
   assertEquals(parseAmount(undefined), undefined);
   assertEquals(parseAmount("-1"), null);
   assertEquals(parseAmount("abc"), null);
+  assertEquals(parseAmount("12,34,567.5"), 1234567.5);
+  for (const slip of ["1.5.5", "1.234.56", "1,5,5", "1.5,234", "1,,234"]) {
+    assertEquals(parseAmount(slip), null, slip);
+  }
 });
 
 Deno.test("parseHoldingsCsv reads header aliases in any order", () => {

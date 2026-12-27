@@ -84,7 +84,11 @@ export function parseAmount(value: string | undefined, sign: DecimalSign = "."):
   const text = digits(value);
   if (text.length === 0) return undefined;
   const decimal = decimalSignOf(value) ?? sign;
-  const plain = text.replaceAll(decimal === "," ? "." : ",", "").replace(decimal, ".");
+  const group = decimal === "," ? "." : ",";
+  // Groups end in three digits (1,234,567 or 12,34,567), so 1.5.5 is a slip and not 155.
+  const whole = text.split(decimal)[0];
+  if (text.includes(group) && !/^\d{1,3}([.,]\d{2,3})*[.,]\d{3}$/.test(whole)) return null;
+  const plain = text.replaceAll(group, "").replace(decimal, ".");
   return /^(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : null;
 }
 
