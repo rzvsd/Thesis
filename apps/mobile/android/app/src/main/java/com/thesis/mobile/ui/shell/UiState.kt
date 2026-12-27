@@ -5,6 +5,7 @@ package com.thesis.mobile.ui
 
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
+import com.thesis.mobile.model.AutopsyPage
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.model.ComparePeriods
 import com.thesis.mobile.model.NamePriceView
@@ -222,6 +223,8 @@ data class UiState(
     val researchSettings: ResearchSettings = ResearchSettings(),
     /** The company the DCF calculator last loaded. */
     val dcfCompany: DcfCompany? = null,
+    /** "What happened since I bought?" of the company it was last opened on. */
+    val autopsy: AutopsyPage? = null,
     val searchResults: SearchResultsView? = null,
     /** The last eight submitted searches, newest first (SessionStore). */
     val recentSearches: List<String> = emptyList(),

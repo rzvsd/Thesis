@@ -175,12 +175,12 @@ function numbersOf(then: State, now: State, split: number | null): NumberLine[] 
     hasMargin
       ? line(
         "margin",
-        "Left of each 100 of sales, before interest and tax",
+        "Operating margin",
         "percent",
         then.margin,
         now.margin,
       )
-      : line("margin", "Profit from each 100 of sales", "percent", then.net_margin, now.net_margin),
+      : line("margin", "Profit margin", "percent", then.net_margin, now.net_margin),
     line("free_cash_flow", "Spare cash (free cash flow)", "money", then.free_cash_flow, now.free_cash_flow),
     line("debt", "Debt", "money", then.debt, now.debt, false),
   ].filter((l) => l.then !== null || l.now !== null);

@@ -1,0 +1,118 @@
+package com.thesis.mobile.ui.shell
+
+import com.thesis.mobile.model.AutopsyPage
+import com.thesis.mobile.model.AutopsyStory
+import com.thesis.mobile.model.CompanyAutopsyView
+import com.thesis.mobile.model.CompanyLoad
+import com.thesis.mobile.model.PurchaseDraft
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * "What happened since I bought?" of one company at a time: reads and saves it, and asks for the AI's text once the page
+ * stands. The page never waits for that text. Everything runs on [scope]'s one thread (the ViewModel's), so leaving the
+ * page does not cut a save off half way.
+ */
+class CompanyAutopsyKeeper(
+    private val scope: CoroutineScope,
+    private val read: suspend (symbol: String) -> CompanyAutopsyView,
+    private val write: suspend (symbol: String, draft: PurchaseDraft) -> CompanyAutopsyView,
+    private val delete: suspend (symbol: String) -> Unit,
+    /** The text, and whether it is still being written. */
+    private val askStory: suspend (symbol: String) -> Pair<AutopsyStory?, Boolean>,
+    private val words: (Throwable) -> String,
+    private val onChange: (AutopsyPage?) -> Unit,
+) {
+    var page: AutopsyPage? = null
+        private set
+
+    /** Goes up with every load, save and change of ID: an answer for an older one lands nowhere. */
+    private var turn = 0
+
+    private fun show(next: AutopsyPage?) {
+        page = next
+        onChange(next)
+    }
+
+    fun clear() {
+        turn++
+        show(null)
+    }
+
+    /** Reads [symbol]; what is held of it stays on the page meanwhile. */
+    fun load(symbol: String) {
+        val mine = ++turn
+        val held = page?.takeIf { it.ticker == symbol }?.view
+        show(AutopsyPage(symbol, held, CompanyLoad.Loading))
+        scope.launch {
+            val answer = attempt { read(symbol) }
+            if (mine != turn) return@launch
+            val view = answer.getOrNull()
+            if (view != null) {
+                stand(symbol, view, mine)
+            } else {
+                show(AutopsyPage(symbol, held, CompanyLoad.Failed, answer.exceptionOrNull()?.let(words)))
+            }
+        }
+    }
+
+    /** Null once the server has it, else what went wrong, in words. */
+    suspend fun save(symbol: String, draft: PurchaseDraft): String? = change(symbol) { write(symbol, draft) }
+
+    suspend fun remove(symbol: String): String? = change(symbol) {
+        delete(symbol)
+        // The form asks for the day again, with the hint on prices.
+        page?.view?.copy(purchase = null, autopsy = null, story = null, storyWaiting = false, secUnavailable = false)
+            ?: read(symbol)
+    }
+
+    private suspend fun change(symbol: String, work: suspend () -> CompanyAutopsyView): String? {
+        val mine = ++turn
+        return scope.async {
+            val answer = attempt { work() }
+            val view = answer.getOrNull()
+            when {
+                mine != turn -> Unit
+                view != null -> stand(symbol, view, mine)
+                // The change ended a load that was under way: read again, or the page would load for ever.
+                page?.load == CompanyLoad.Loading -> load(symbol)
+            }
+            answer.exceptionOrNull()?.let(words)
+        }.await()
+    }
+
+    private fun stand(symbol: String, view: CompanyAutopsyView, mine: Int) {
+        show(AutopsyPage(symbol, view, CompanyLoad.Idle, isWriting = view.storyWaiting))
+        if (view.storyWaiting) scope.launch { fetchStory(symbol, view, mine) }
+    }
+
+    /** Asks for the text, and when it takes longer looks again a few times. Without one the page keeps its fixed sentences. */
+    private suspend fun fetchStory(symbol: String, view: CompanyAutopsyView, mine: Int) {
+        val (first, writing) = attempt { askStory(symbol) }.getOrNull() ?: (null to true)
+        var story = first
+        var isWriting = writing
+        for (pause in PAUSES_MS) {
+            if (story != null || !isWriting || mine != turn) break
+            delay(pause)
+            val again = attempt { read(symbol) }.getOrNull() ?: continue
+            story = again.story
+            isWriting = again.storyWaiting
+        }
+        if (mine == turn) show(AutopsyPage(symbol, view.copy(story = story, storyWaiting = false), CompanyLoad.Idle))
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }
+
+    private companion object {
+        val PAUSES_MS = listOf(4_000L, 6_000L, 10_000L, 15_000L)
+    }
+}

@@ -33,3 +33,6 @@ ui/shell/ShellDestinations.kt:/delay(READING_TICK_S/ delay  # Counts the seconds
 
 # Boss trades: a short wait before the server reads the next reports.
 ui/shell/CompanyMarketKeeper.kt:/delay(PAUSE_MS)/ delay  # Between two calls to the server
+
+# Investment Autopsy: the text is still being written.
+ui/shell/CompanyAutopsyKeeper.kt:/delay(pause)/ delay  # Before the text is looked for again

@@ -46,6 +46,7 @@ import com.thesis.mobile.model.companyNoteTicker
 import com.thesis.mobile.model.NotificationPreferenceView
 import com.thesis.mobile.model.PeriodChoices
 import com.thesis.mobile.model.PulseReportView
+import com.thesis.mobile.model.PurchaseDraft
 import com.thesis.mobile.model.RecoveryCode
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportPeriod
@@ -94,6 +95,7 @@ import com.thesis.mobile.ui.screens.openNoteKeys
 import com.thesis.mobile.ui.screens.stressCompanies
 import com.thesis.mobile.ui.shell.AppNavigator
 import com.thesis.mobile.ui.shell.AppearancePrefs
+import com.thesis.mobile.ui.shell.CompanyAutopsyKeeper
 import com.thesis.mobile.ui.shell.CompanyChecksKeeper
 import com.thesis.mobile.ui.shell.CompanyMarketKeeper
 import com.thesis.mobile.ui.shell.DeepDiveCheckout
@@ -247,6 +249,17 @@ class MainViewModel(
             authorized { client.getCompanyInsiders(state.apiBaseUrl, requireTokens().accessToken, symbol) }
         },
         onChange = ::publishMarket
+    )
+
+    /** "What happened since I bought?" of the company that is open. */
+    private val autopsies = CompanyAutopsyKeeper(
+        scope = viewModelScope,
+        read = { symbol -> authorized { client.getCompanyAutopsy(state.apiBaseUrl, requireTokens().accessToken, symbol) } },
+        write = { symbol, draft -> authorized { client.savePurchase(state.apiBaseUrl, requireTokens().accessToken, symbol, draft) } },
+        delete = { symbol -> authorized { client.deletePurchase(state.apiBaseUrl, requireTokens().accessToken, symbol) } },
+        askStory = { symbol -> authorized { client.askAutopsyStory(state.apiBaseUrl, requireTokens().accessToken, symbol) } },
+        words = ::toMessage,
+        onChange = { page -> publish(state.copy(autopsy = page)) }
     )
 
     /** Companies whose note could not be read and is not on this phone either: no editor until it is. */
@@ -540,6 +553,7 @@ class MainViewModel(
                     viewModelScope.coroutineContext[Job]?.children?.forEach { if (it !== self) it.cancel() }
                     // Nor may a check of the old ID be saved under the new one.
                     checks.clear()
+                    autopsies.clear()
                 }
             }
                 .onSuccess { tokens ->
@@ -3038,6 +3052,7 @@ class MainViewModel(
         reportNotesJob = null
         reportNotesAsked.clear()
         checks.clear()
+        autopsies.clear()
         noteKeeper.clear()
         savedTrails.clear()
         savedNotes = emptyList()
@@ -3732,6 +3747,24 @@ class MainViewModel(
         val held = state.dcfCompany
         if (held == null || held.ticker != symbol || held.error != null) loadDcf(symbol)
     }
+
+    override fun onOpenAutopsy(ticker: String) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        navigator.closeModals()
+        navigator.push(Destination.Autopsy(symbol))
+        autopsies.load(symbol)
+    }
+
+    override fun onEnsureAutopsy(ticker: String, again: Boolean) {
+        val symbol = ticker.trim().uppercase().ifBlank { return }
+        val held = autopsies.page
+        if (again || held == null || held.ticker != symbol || held.load == CompanyLoad.Failed) autopsies.load(symbol)
+    }
+
+    override suspend fun onSavePurchase(ticker: String, draft: PurchaseDraft): String? =
+        autopsies.save(ticker.trim().uppercase(), draft)
+
+    override suspend fun onDeletePurchase(ticker: String): String? = autopsies.remove(ticker.trim().uppercase())
 
     override fun onEnsureCompareNames(tickers: List<String>) {
         val picks = ComparePick.list(tickers).map { it.key }
