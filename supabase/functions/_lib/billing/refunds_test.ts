@@ -35,13 +35,12 @@ Deno.test("refunds at Google: every page is read, an empty list is no refund", a
   assertEquals(endless.length, 20);
 });
 
-function setup(play: PlayRefunds | undefined, open = true) {
+function setup(play: PlayRefunds | undefined) {
   const days = new Set<string>();
   const marked: VoidedPurchase[][] = [];
   const alarms: string[] = [];
   const state = { now: new Date("2026-12-28T06:00:00Z") };
   const deps: RefundDeps = {
-    open: () => open,
     play: () => play,
     claimDay: (now) => {
       const day = now.toISOString().slice(0, 10);
@@ -62,7 +61,7 @@ function setup(play: PlayRefunds | undefined, open = true) {
   return { deps, marked, days, state, alarms };
 }
 
-Deno.test("the timer reads refunds once a day, only while sales are on and the Play key is set", async () => {
+Deno.test("the timer reads refunds once a day, only when the Play key is set, also while sales are off", async () => {
   const seen: string[] = [];
   const t = setup(google([[200, { voidedPurchases: [{ purchaseToken: "a" }] }]], seen));
   await checkRefundsQuietly(t.deps);
@@ -72,10 +71,9 @@ Deno.test("the timer reads refunds once a day, only while sales are on and the P
   await checkRefundsQuietly(t.deps);
   assertEquals([seen.length, t.marked.length], [2, 2]);
 
-  for (const off of [setup(undefined), setup(google([[200, {}]]), false)]) {
-    await checkRefundsQuietly(off.deps);
-    assertEquals([off.days.size, off.marked.length], [0, 0]);
-  }
+  const off = setup(undefined);
+  await checkRefundsQuietly(off.deps);
+  assertEquals([off.days.size, off.marked.length], [0, 0]);
 });
 
 Deno.test("a failure at Google marks nothing and never reaches the timer", async () => {

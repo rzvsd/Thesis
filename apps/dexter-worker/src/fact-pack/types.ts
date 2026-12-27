@@ -162,11 +162,13 @@ export interface FactPack {
    *  Absent means none was found, not that none happened. */
   splits?: StockSplit[];
   as_of?: AsOf;
+  /** The company's newest report, when its numbers cannot be used yet: the pack then rests on the one before it. */
+  newer_report?: { form: string; filing_date: string; period_end: string };
   /** Oldest first, up to 9 fiscal quarters in a row up to the newest one known. Absent when there are none. */
   quarters?: QuarterFacts[];
   /** Splits since the newest yearly report: `quarters` are on the new share basis, `annual` is not yet. */
   quarter_splits?: StockSplit[];
-  /** Periodic and 8-K filings in the 12 months up to the latest filing, newest first. */
+  /** Periodic and 8-K filings from 12 months before the latest filing (up to newer_report, if any), newest first. */
   filings: FilingRef[];
   /** Closing price on the filing date. Null until a licensed price source exists (SPEC rule 3). */
   price_at_filing: PriceAtFiling | null;

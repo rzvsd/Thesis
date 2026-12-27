@@ -131,10 +131,15 @@ export function missingAiTexts(report: unknown, sectionIds: readonly string[]): 
 // one year of them the server has nothing to draw. Funds have none, a company that just joined the exchange can have none
 // yet, and the SEC can be out of reach.
 // With a period asked for, the numbers must also be on that period, never on another one.
-export function missingNumbers(report: unknown, period?: string): string | undefined {
+// `secDown`: there are no numbers because the SEC did not answer, so nothing is said about the company.
+export function missingNumbers(report: unknown, period?: string, secDown = false): string | undefined {
   const pack = (report as { fact_pack?: { annual?: unknown; latest_filing?: { period_label?: string } } } | null)
     ?.fact_pack;
   const annual = pack?.annual;
+  if (secDown && !pack) {
+    return "This Deep Dive could not be made: the SEC, where the company's numbers come from, did not answer. Please " +
+      "try again in a few minutes.";
+  }
   if (period && (!pack || pack.latest_filing?.period_label !== period)) {
     return `This Deep Dive could not be made: we did not find this company's report on ${periodText(period)} at the ` +
       "SEC. It may not be out yet, or the SEC did not answer. Please try again later, or pick another period.";

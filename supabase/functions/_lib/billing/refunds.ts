@@ -5,11 +5,10 @@ import { db, type Sql } from "../../_shared/db.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
 import { alarmUrl, postAlarm, type Problem } from "../ops/alarm.ts";
 import { pgCounter } from "../store/rate_limit.ts";
-import { salesOpen, sha256 } from "./deep_dive_sales.ts";
+import { deepDivesOf, sha256 } from "./deep_dive_sales.ts";
 import { type PlayRefunds, playStoreFromEnv, type VoidedPurchase } from "./play.ts";
 
 export interface RefundDeps {
-  open(): boolean;
   play(): PlayRefunds | undefined;
   // True for the first caller of this UTC day only.
   claimDay(now: Date): Promise<boolean>;
@@ -29,10 +28,17 @@ export async function markRefunded(sql: Sql, voided: VoidedPurchase[]): Promise<
       update deep_dive_purchases set state = 'refunded'
        where state = 'paid' and (token_hash = any(${hashes}) or order_id = any(${orders}))
       returning job_id`;
-    const jobs = rows.flatMap((r) => r.job_id ? [String(r.job_id)] : []);
+    const all = [];
+    for (const row of rows) {
+      if (row.job_id) all.push(...await deepDivesOf(tx as unknown as Sql, String(row.job_id)));
+    }
+    const jobs = all.map((one) => one.id);
     // The Deep Dive leaves the person's list, because reports are opened through the job's owner. The report itself
-    // stays for others who pay for the same company.
+    // stays for others who pay for the same company. Links the person shared stop working too, as the terms say.
     if (jobs.length) {
+      await tx`
+        delete from report_shares s using jobs j
+         where j.id = any(${jobs}) and s.report_id = j.report_id and s.created_by = j.user_id`;
       await tx`
         update kill_switch_rules k set state = 'inactive', deactivated_at = now(), updated_at = now()
           from jobs j where j.id = any(${jobs}) and k.report_id = j.report_id and k.user_id = j.user_id
@@ -44,7 +50,6 @@ export async function markRefunded(sql: Sql, voided: VoidedPurchase[]): Promise<
 }
 
 export const pgRefundDeps: RefundDeps = {
-  open: salesOpen,
   play: playStoreFromEnv,
   // The counter table of the rate limits: one step in the database, so two timer calls cannot both be first.
   claimDay: async (now) =>
@@ -61,7 +66,8 @@ export const pgRefundDeps: RefundDeps = {
 export async function checkRefundsQuietly(deps: RefundDeps = pgRefundDeps): Promise<void> {
   let asked = false;
   try {
-    const play = deps.open() ? deps.play() : undefined;
+    // Also while sales are switched off: Google lists a refund for 30 days only.
+    const play = deps.play();
     if (!play || !(await deps.claimDay(deps.now()))) return;
     asked = true;
     const refunded = await deps.mark(await play.voided());

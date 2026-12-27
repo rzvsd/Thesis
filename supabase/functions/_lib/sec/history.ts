@@ -2,9 +2,8 @@
 // fiscal years and twelve quarters with margins, cash, debt and shares. They are read with the Deep Dive's own code (fact_pack, derive.ts), so a company shows the same
 // figures here as in its Deep Dive. A figure the company did not report is null, never a guess.
 import { derive } from "../reports/deep_dive_v2/derive.ts";
-import { type CompanyFactsJson } from "./fact_pack/companyfacts.ts";
-import { mapQuarterFacts } from "./fact_pack/quarters.ts";
-import { yearsOf } from "./key_numbers.ts";
+import { onNewestBasis } from "./fact_pack/splits.ts";
+import { quartersOf, splitSinceYear, yearsOf } from "./key_numbers.ts";
 
 interface Figures {
   revenue: number | null;
@@ -44,6 +43,9 @@ export interface HistoryQuarter extends Figures {
 
 export interface CompanyHistory {
   currency: string;
+  // Only when the share was split since the newest yearly report: new shares for one old share. `shares` and `eps` of the
+  // years are already on the new count.
+  split_since_year?: number;
   years: HistoryYear[]; // oldest first
 }
 
@@ -53,8 +55,6 @@ export interface QuarterHistory {
 }
 
 const PERCENT_DIGITS = 4;
-// Eight quarters, each with the same quarter a year before.
-const QUARTERS = 12;
 
 const percent = (value: number | null) => value === null ? null : Number(value.toFixed(PERCENT_DIGITS));
 
@@ -62,7 +62,8 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
   const mapping = yearsOf(companyFacts);
   if (!mapping) return null;
   const { annual, currency, splits } = mapping;
-  const d = derive(annual, splits);
+  const split = splitSinceYear(companyFacts);
+  const d = derive(onNewestBasis(annual, quartersOf(companyFacts).splitsSinceYear), splits);
   const rows = new Map(annual.map((row, i) => [row.fiscal_year, {
     end: row.period_end,
     // The same report gives the year after too: it is not this year's own.
@@ -71,6 +72,7 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
   }]));
   return {
     currency,
+    ...(split === 1 ? {} : { split_since_year: split }),
     years: d.years.map((year, i) => ({
       fiscal_year: year,
       period_end: rows.get(year)?.end ?? "",
@@ -84,7 +86,8 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
       cash: d.cash[i],
       debt: d.debt[i],
       shares: d.shares[i],
-      eps: d.eps[i],
+      // Counted anew after a split, it can come out as 4.696000000000001.
+      eps: d.eps[i] === null ? null : Number(d.eps[i].toFixed(4)),
     })),
   };
 }
@@ -93,7 +96,7 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
 export function quarterHistoryFrom(companyFacts: unknown): QuarterHistory | null {
   const mapping = yearsOf(companyFacts);
   if (!mapping) return null;
-  const { quarters } = mapQuarterFacts(companyFacts as CompanyFactsJson, mapping, QUARTERS);
+  const { quarters } = quartersOf(companyFacts);
   if (quarters.length === 0) return null;
   const ofSales = (part: number | undefined, sales: number | undefined) =>
     percent(part !== undefined && sales !== undefined && sales > 0 ? (part / sales) * 100 : null);

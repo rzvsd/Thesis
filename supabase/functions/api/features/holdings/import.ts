@@ -30,7 +30,7 @@ export async function importHoldingsCsv(
 ): Promise<ImportResult | { errorMessage: string }> {
   const parsed = parseHoldingsCsv(csv);
   if (!parsed.ok) return { errorMessage: parsed.errorMessage };
-  const { rows: lines, columns } = parsed;
+  const { rows: lines, columns, decimal } = parsed;
 
   const [watchlist, tier, existingHoldings] = await Promise.all([
     deps.watchlist(userId),
@@ -64,7 +64,7 @@ export async function importHoldingsCsv(
       });
       continue;
     }
-    const shares = parseAmount(cells[columns.shares]);
+    const shares = parseAmount(cells[columns.shares], decimal);
     if (shares === undefined || shares === null) {
       errors.push({
         line,
@@ -74,7 +74,7 @@ export async function importHoldingsCsv(
       });
       continue;
     }
-    const costBasis = columns.cost_basis >= 0 ? parseAmount(cells[columns.cost_basis]) : undefined;
+    const costBasis = columns.cost_basis >= 0 ? parseAmount(cells[columns.cost_basis], decimal) : undefined;
     if (costBasis === null) {
       errors.push({
         line,

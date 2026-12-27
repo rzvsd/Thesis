@@ -165,6 +165,8 @@ export interface FactPack {
    *  Absent means none was found, not that none happened. */
   splits?: StockSplit[];
   as_of?: AsOf;
+  /** The company's newest report, when its numbers could not be used yet: the pack then rests on the one before it. */
+  newer_report?: { form: string; filing_date: string; period_end: string };
   /** Oldest first, up to 9 fiscal quarters in a row up to the newest one known. Absent when there are none. */
   quarters?: QuarterFacts[];
   /** Splits since the newest yearly report: `quarters` are on the new share basis, `annual` is not yet. */

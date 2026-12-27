@@ -2,7 +2,9 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import { alarmUrl, postAlarm, type Problem } from "./alarm.ts";
 import { quietNumbers } from "./testing.ts";
+import { CALENDAR_UNTIL } from "../today/calendar_data.ts";
 import {
+  CALENDAR_WARN_DAYS,
   DB_WARN_BYTES,
   findProblems,
   pgWatchDeps,
@@ -251,4 +253,21 @@ Deno.test("the alarm is one plain POST, and only to an https address", async () 
     if (before === undefined) Deno.env.delete("ALARM_URL");
     else Deno.env.set("ALARM_URL", before);
   }
+});
+
+Deno.test("half of the new IDs of a day, and a calendar that runs out", () => {
+  const made = (n: number) => findProblems(quietNumbers({ newIds: { made: n, cap: 20_000 } }), MONDAY_NOON);
+  assertEquals(made(9_999), []);
+  assertEquals(keys(made(10_000)), ["new_ids:2026-12-28"]);
+  assertStringIncludes(made(10_000)[0].body, "10000 new IDs");
+
+  const end = Date.parse(CALENDAR_UNTIL);
+  // Morning markets is late on these days too, so only the calendar line is looked at.
+  const calendar = (days: number) =>
+    keys(findProblems(quietNumbers(), new Date(end - days * 86_400_000))).filter((k) =>
+      k.startsWith("calendar")
+    );
+  assertEquals(calendar(CALENDAR_WARN_DAYS + 1), []);
+  assertEquals(calendar(CALENDAR_WARN_DAYS), [`calendar:${CALENDAR_UNTIL}`]);
+  assertEquals(calendar(-10), [`calendar:${CALENDAR_UNTIL}`]);
 });

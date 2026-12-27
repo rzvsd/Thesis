@@ -3,7 +3,7 @@ import { assertEquals } from "jsr:@std/assert@1.0.13";
 import postgres from "npm:postgres@3.4.5";
 import type { MonthPrices } from "../sec/month_prices.ts";
 import type { AnalysisReport } from "./types.ts";
-import { knownPeriods, monthPricesAdder, postgresLatestClose } from "./wiring.ts";
+import { knownPeriods, monthPricesAdder, newestNumbersMissing, postgresLatestClose } from "./wiring.ts";
 
 const url = Deno.env.get("TEST_DB_URL");
 
@@ -117,4 +117,39 @@ Deno.test("a period exists when the company's lists have it, and is unknown whil
   assertEquals(await ask(lists(true), "2031-FY"), ["2025-FY", false, true]);
   assertEquals(await ask(() => Promise.resolve(undefined), "2025-FY"), [undefined, false, false]);
   assertEquals(await ask(() => Promise.reject(new Error("db")), "2025-FY"), [undefined, false, true]);
+});
+
+Deno.test("the newest report is out before its numbers", async () => {
+  const filing = (form: string, day: string, period_end: string) => ({
+    accession: day,
+    form,
+    title: form,
+    accepted_at: `${day}T12:00:00.000Z`,
+    period_end,
+    url: "",
+  });
+  const [q3, q2] = [filing("10-Q", "2026-10-30", "2026-09-30"), filing("10-Q", "2026-07-30", "2026-06-30")];
+  const known = { newest: "2026-Q2", newestEnd: "2026-06-30", has: () => true, stale: false };
+  const ask = (filings: Array<typeof q3>, numbersTo: string | null, filedAt: string, k = known) =>
+    newestNumbersMissing(
+      // deno-lint-ignore no-explicit-any
+      () => Promise.resolve({ filings, checks: numbersTo ? { period_end: numbersTo } as any : null }),
+      "X",
+      k,
+      filedAt,
+    );
+  assertEquals(await ask([q3, q2], "2026-06-30", q3.accepted_at), true);
+  assertEquals(await ask([q2], "2026-06-30", q2.accepted_at), false);
+  // An 8-K brings no numbers.
+  const news = filing("8-K", "2026-11-20", "2026-11-19");
+  assertEquals(await ask([news, q2], "2026-06-30", q2.accepted_at), false);
+  // Published after our copy of the list was read.
+  assertEquals(await ask([q2], "2026-06-30", q3.accepted_at), true);
+  // The numbers are there but make no period of their own (FedEx).
+  assertEquals(await ask([q3, q2], "2026-09-30", q3.accepted_at), false);
+  assertEquals(await ask([q3, q2], null, q3.accepted_at, { ...known, newestEnd: "2026-09-30" }), false);
+  assertEquals(
+    await newestNumbersMissing(() => Promise.reject(new Error("db")), "X", known, undefined),
+    false,
+  );
 });

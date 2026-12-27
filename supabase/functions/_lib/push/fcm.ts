@@ -68,6 +68,7 @@ async function sendOne(
       method: "POST",
       headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
       body: JSON.stringify(buildFcmMessage(target.deviceToken, payload)),
+      signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) {
       await res.body?.cancel();

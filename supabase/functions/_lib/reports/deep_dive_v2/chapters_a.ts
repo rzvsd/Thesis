@@ -15,11 +15,14 @@ import {
   extremes,
   fallYears,
   fyT,
+  grew,
   isNum,
   last,
   listText,
   m,
   moved,
+  moveSentence,
+  noModel,
   notSeen,
   overYears,
   p,
@@ -27,6 +30,7 @@ import {
   type Para,
   payoutText,
   prev,
+  profitSentence,
   pts,
   ratioRows,
   recountNote,
@@ -98,7 +102,7 @@ export function priceSentence(c: Ctx): string {
     }.`;
   }
   if (!base || !bear || !bull) {
-    return "The model range needs three straight years of positive free cash flow, cash, debt and a share count, so no range is shown.";
+    return `For the value model no range is shown: ${noModel(c).why}.`;
   }
   return c.price === null
     ? `No closing price at the filing date is stored, so type a price at the top to compare it with the model range of ${
@@ -156,18 +160,24 @@ function changes(c: Ctx): Change[] {
       text: `It was ${p(prev(d, d.opMargin))} in ${P}.`,
     });
   }
-  const fy = d.growth.fcfYoY;
-  if (isNum(fy)) {
+  const amount = (name: string, field: string, series: Num[]) => {
+    const now = last(series), before = prev(d, series);
+    if (!isNum(now) || !isNum(before)) return;
+    const v = grew(before, now);
+    const loss = field === "net_income" && now < 0;
+    const shown = mark(m(loss ? -now : now), field);
     out.push({
-      dir: dir(fy),
-      title: `Free cash flow ${fy >= 0 ? "up" : "down"} ${pa(fy, 0)} to ${
-        mark(m(last(d.fcf)), "free_cash_flow")
-      }`,
-      text: isNum(last(d.netIncome))
-        ? `Net profit was ${m(last(d.netIncome))}.`
-        : `From ${m(prev(d, d.fcf))} in ${P}.`,
+      dir: dir(v ?? now - before),
+      title: isNum(v)
+        ? `${name} ${v >= 0 ? "up" : "down"} ${pa(v, 0)} to ${shown}`
+        : `${loss ? "Net loss" : name} ${loss ? "of " : ""}${shown}`,
+      text: `${
+        field === "net_income" && before < 0 ? `It was a loss of ${m(-before)}` : `It was ${m(before)}`
+      } in ${P}.`,
     });
-  }
+  };
+  amount("Net profit", "net_income", d.netIncome);
+  amount("Free cash flow", "free_cash_flow", d.fcf);
   const sh = d.sharesChange1y;
   if (isNum(sh)) {
     const bb = isNum(d.latest.buybacks) ? d.latest.buybacks : null;
@@ -192,7 +202,7 @@ function changes(c: Ctx): Change[] {
       text: `${ncp >= 0 ? "Net cash" : "Net debt"} was ${m(Math.abs(ncp))} a year earlier.`,
     });
   }
-  return out.slice(0, 5);
+  return out;
 }
 
 export function changesHtml(list: Change[]): string {
@@ -215,10 +225,12 @@ export function summary(c: Ctx): Chapter {
     ? `${S} is a ${q} business with ${gw}.`
     : q
     ? `${S} is a ${q} business.`
+    : rev === 0
+    ? `${S} reported no sales in ${L}.`
     : isNum(rev)
     ? `${S} had sales of ${m(rev)} in ${L}.`
     : `The filings give only a partial picture of ${S}.`;
-  const salesLine = isNum(rev)
+  const salesLine = isNum(rev) && rev > 0
     ? `Sales were ${m(rev)} in ${L}${
       isNum(yoy) ? `, ${yoy >= 0 ? "up" : "down"} ${pa(yoy)} on the year` : ""
     }.`
@@ -264,19 +276,37 @@ export function summary(c: Ctx): Chapter {
     });
   } else {
     story.push({
-      lead: isNum(rev) ? `${S} reported sales of ${m(rev)} in ${L}.` : `The filings on record are thin.`,
-      body: `With fewer than two years of sales on record, growth cannot be measured yet. ${scoreText}`,
+      lead: rev === 0
+        ? `${S} reported no sales in ${L}.`
+        : isNum(rev)
+        ? `${S} reported sales of ${m(rev)} in ${L}.`
+        : `The filings on record are thin.`,
+      body: `${
+        sp && sp.j > sp.i
+          ? "Growth cannot be measured from years without sales."
+          : "With fewer than two years of sales on record, growth cannot be measured yet."
+      } ${profitSentence(prev(d, d.netIncome), last(d.netIncome))} ${scoreText}`.replace(/\s+/g, " "),
     });
   }
 
   const list = changes(c);
   const omc = d.marginChange1y.op;
   if (d.prior && list.length) {
-    const signs = [yoy, omc, d.growth.fcfYoY].filter(isNum);
+    const step = (a: Num[]) => {
+      const now = last(a), before = prev(d, a);
+      return isNum(now) && isNum(before) ? now - before : null;
+    };
+    const signs = [yoy, omc, step(d.netIncome), step(d.fcf)].filter(isNum);
     const better = signs.length > 0 && signs.every((v) => v >= 0);
     const worse = signs.length > 0 && signs.every((v) => v < 0);
     const bits: string[] = [];
-    if (isNum(yoy)) bits.push(`Sales ${moved(yoy)} ${pa(yoy)} to ${m(rev)}.`);
+    if (isNum(yoy)) {
+      bits.push(
+        Math.abs(yoy) < 0.05
+          ? `Sales were level at ${m(rev)}.`
+          : `Sales ${moved(yoy)} ${pa(yoy)} to ${m(rev)}.`,
+      );
+    }
     if (isNum(omc) && isNum(om)) {
       bits.push(
         `Operating margin ${moved(omc, "rose", "fell", "held level")} ${
@@ -284,8 +314,10 @@ export function summary(c: Ctx): Chapter {
         }to ${p(om)}.`,
       );
     }
-    const fy = d.growth.fcfYoY;
-    if (isNum(fy)) bits.push(`Free cash flow ${moved(fy)} ${pa(fy, 0)} to ${m(last(d.fcf))}.`);
+    bits.push(
+      profitSentence(prev(d, d.netIncome), last(d.netIncome)),
+      moveSentence("Free cash flow", prev(d, d.fcf), last(d.fcf)),
+    );
     const Lc = L.charAt(0).toUpperCase() + L.slice(1);
     story.push({
       lead: better
@@ -293,7 +325,9 @@ export function summary(c: Ctx): Chapter {
         : worse
         ? `${Lc} was a weaker year than the one before.`
         : `${Lc} was a mixed year.`,
-      body: `The card next to the scorecard lists what changed (${ref("changes")}). ${bits.join(" ")}`,
+      body: `The card next to the scorecard lists what changed (${ref("changes")}). ${
+        bits.filter(Boolean).join(" ")
+      }`,
     });
   }
 
@@ -334,7 +368,11 @@ export function summary(c: Ctx): Chapter {
     .join("");
   const priceRow = ratioRows([[
     "Price against the model range",
-    c.priceOff ? esc(`Off: needs a price in ${c.currency}`) : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
+    c.priceOff
+      ? esc(`Off: needs a price in ${c.currency}`)
+      : !d.dcf
+      ? "No model range"
+      : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
   ]]);
   const cards: Card[] = [
     {
@@ -416,8 +454,17 @@ export function business(c: Ctx): Chapter {
     : "The filings do not tag gross profit, so this chapter tracks sales and operating margin. The split by product and segment is not in this report yet.";
 
   const story: Para[] = [];
-  if (sp && sp.j > sp.i) {
+  const none = d.revenue.every((v) => v === null || v === 0);
+  if (sp && sp.j > sp.i && none) {
+    story.push({
+      lead: `${S} reported no sales in any year on record.`,
+      body: `There is no growth to measure (${
+        ref("biz-sales")
+      }). The money it spends has to come from elsewhere, such as new shares or debt.`,
+    });
+  } else if (sp && sp.j > sp.i) {
     const r0 = d.revenue[sp.i] as number, r1 = d.revenue[sp.j] as number;
+    const flat = d.alike.revenue.some((v, k) => k > sp.i && isNum(v) && v === d.alike.revenue[k - 1]);
     const falls = fallYears(d, d.alike.revenue);
     let compared = 0;
     for (let k = sp.i + 1; k <= sp.j; k++) {
@@ -428,7 +475,9 @@ export function business(c: Ctx): Chapter {
     const fallText = compared === 0
       ? "The years on record are not back to back, so no year-on-year change can be measured."
       : falls.length === 0
-      ? compared === sp.j - sp.i
+      ? flat
+        ? `Sales did not fall in any year${salesSince(d).recounted ? "" : " on record"}.`
+        : compared === sp.j - sp.i
         ? `Sales rose in every year${salesSince(d).recounted ? "" : " on record"}.`
         : compared === 1
         ? "Sales rose in the one year-on-year change on record."
@@ -440,11 +489,13 @@ export function business(c: Ctx): Chapter {
       lead: `Sales ${r1 >= r0 ? "grew" : "shrank"} from ${m(r0)} to ${m(r1)} over ${
         d.years[sp.j] - d.years[sp.i]
       } years.`,
-      body: `That is ${
-        isNum(d.growth.revenueCagrAll) ? pa(d.growth.revenueCagrAll) : "an unknown rate"
-      } a year on average (${ref("biz-sales")}). ${fallText}${
-        isNum(yoy) ? ` In ${L} sales ${moved(yoy)} ${pa(yoy)}.` : ""
-      } ${recountNote(d)}`.trim(),
+      body: `${
+        isNum(d.growth.revenueCagrAll)
+          ? `That is ${pa(d.growth.revenueCagrAll)} a year on average`
+          : "Growth from or to zero has no yearly rate"
+      } (${ref("biz-sales")}). ${fallText}${isNum(yoy) ? ` In ${L} sales ${moved(yoy)} ${pa(yoy)}.` : ""} ${
+        recountNote(d)
+      }`.trim(),
     });
   } else {
     story.push({
@@ -658,9 +709,12 @@ export function owners(c: Ctx): Chapter {
       }`,
     });
   } else {
+    const now = last(d.shares);
     story.push({
-      lead: "One year of shares is not a trend.",
-      body: `The share count was ${shareText(last(d.shares))} in ${L}. Later filings add the history.`,
+      lead: now === null ? `The share count of ${L} is not on record.` : "One year of shares is not a trend.",
+      body: now === null
+        ? "So this report cannot say whether each share stands for more or less of the company than before."
+        : `The share count was ${shareText(now)} in ${L}. Later filings add the history.`,
     });
   }
   const cr = d.cashReturn5;

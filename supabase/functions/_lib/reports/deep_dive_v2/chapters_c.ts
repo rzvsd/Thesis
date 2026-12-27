@@ -2,7 +2,7 @@
 
 import { esc, fmt } from "./format.ts";
 import { type FilingRef, isLeftOut } from "./fact_pack.ts";
-import { asOfDate } from "./adapter.ts";
+import { asOfDate, madeOn } from "./adapter.ts";
 import { DCF_FADE, DCF_GROWTH_MAX, DCF_GROWTH_MIN, DCF_SPREAD } from "./dcf.ts";
 import {
   bigQuestionInfo,
@@ -15,6 +15,7 @@ import {
   type Ctx,
   dateText,
   fyT,
+  grew,
   isNum,
   last,
   listText,
@@ -103,9 +104,12 @@ export function events(c: Ctx): Chapter {
     .filter((x) => !from || !asOfIso || (x.filing_date <= asOfIso.slice(0, 10) && x.filing_date > from))
     .sort((a, b) => b.filing_date.localeCompare(a.filing_date));
   const list = inYear.slice(0, 24);
-  const eightK = list.filter((x) => /^8-K/.test(x.form));
+  const eightK = inYear.filter((x) => /^8-K/.test(x.form));
   const results = eightK.filter((x) => itemCodes(x).includes("2.02")).length;
-  const periodic = list.filter((x) => /^(10-K|10-Q|20-F|40-F)/.test(x.form)).length;
+  const sixK = inYear.filter((x) => /^6-K/.test(x.form)).length;
+  // A foreign company sends the SEC its news on a 6-K, which has no item codes.
+  const foreign = eightK.length === 0 && (sixK > 0 || inYear.some((x) => /^(20-F|40-F)/.test(x.form)));
+  const periodic = inYear.filter((x) => /^(10-K|10-Q|20-F|40-F)/.test(x.form)).length;
   const tl = list.length
     ? `<div class="tl">${
       list.map((x) => {
@@ -147,7 +151,11 @@ export function events(c: Ctx): Chapter {
           : `${word(periodic).replace(/^./, (x) => x.toUpperCase())} periodic reports`
       }${
         noNews
-          ? ". Company news (8-K) can be missing: the SEC's list no longer reaches back that far"
+          ? `. Company news (${
+            foreign ? "6-K" : "8-K"
+          }) can be missing: the SEC's list no longer reaches back that far`
+          : foreign
+          ? ` and ${sixK === 1 ? "one other report (6-K)" : `${word(sixK)} other reports (6-K)`}`
           : ` and ${
             eightK.length === 1 ? "one current report (8-K)" : `${word(eightK.length)} current reports (8-K)`
           }${
@@ -157,7 +165,7 @@ export function events(c: Ctx): Chapter {
     };
   const counts: string[] = [];
   const byForm = new Map<string, number>();
-  for (const x of list) byForm.set(x.form, (byForm.get(x.form) ?? 0) + 1);
+  for (const x of inYear) byForm.set(x.form, (byForm.get(x.form) ?? 0) + 1);
   for (const [form, n] of byForm) counts.push(`${word(n)} ${form}${n > 1 ? "s" : ""}`);
   const special = [...new Set(eightK.flatMap(itemCodes).filter((x) => x !== "2.02" && x !== "9.01"))];
   const story: Para[] = [{
@@ -173,14 +181,14 @@ export function events(c: Ctx): Chapter {
           ? ` Other 8-K items in the year: ${
             listText(special.map((x) => `${x} (${(ITEMS[x] ?? "other").toLowerCase()})`))
           }.`
-          : noNews
+          : noNews || foreign
           ? ""
           : " No 8-K in the year reported a deal, a new debt issue or a change of officers."
       } The list ends at the filing date, like the rest of the report.`,
   }];
   if (!legacy) {
-    const tenQ = list.filter((x) => /^10-Q/.test(x.form)).map((x) => x.filing_date).sort();
-    const tenK = list.filter((x) => /^(10-K|20-F|40-F)/.test(x.form)).map((x) => x.filing_date).sort();
+    const tenQ = inYear.filter((x) => /^10-Q/.test(x.form)).map((x) => x.filing_date).sort();
+    const tenK = inYear.filter((x) => /^(10-K|20-F|40-F)/.test(x.form)).map((x) => x.filing_date).sort();
     const other = eightK.filter((x) => !itemCodes(x).includes("2.02")).length;
     const bits: string[] = [];
     if (tenK.length && tenQ.length) {
@@ -195,6 +203,10 @@ export function events(c: Ctx): Chapter {
     bits.push(
       noNews
         ? "Company news from that time can be read at the SEC, under the company's name."
+        : foreign
+        ? "A company from outside the United States sends its news to the SEC on Form 6-K, which has no codes that say what it is about."
+        : eightK.length === 0
+        ? "There was no 8-K in the year."
         : other === 0
         ? "Every 8-K in the year was a results release or its exhibits."
         : `${
@@ -224,8 +236,13 @@ export function events(c: Ctx): Chapter {
       html: tl,
       src: "SEC EDGAR",
     }],
-    upshot:
-      "The next periodic filing starts a new report. This one stays as it is, frozen at its filing date.",
+    upshot: `${
+      f.newerReport
+        ? `A new Deep Dive can be made once the numbers of the report of ${
+          dateText(f.newerReport)
+        } are at the SEC.`
+        : "The next yearly or quarterly report starts a new Deep Dive."
+    } This one stays as it is, frozen at its filing date.`,
   };
 }
 
@@ -243,6 +260,11 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
   const { d, short: S, L } = c;
   const g = d.growth;
   const r = g.revenueYoY;
+  // "rose 6.4%", or the two amounts where a percent says nothing.
+  const went = (a: Array<number | null>, show: (v: number | null) => string) => {
+    const now = last(a), before = prev(d, a), v = grew(before, now);
+    return v === null ? `went from ${show(before)} to ${show(now)}` : mv(v);
+  };
   const unknown = {
     yes: null,
     lead: `Not yet known: ${L} cannot be compared with the year before.`,
@@ -282,10 +304,14 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     return e > r
       ? {
         yes: true,
-        lead: `Yes in ${L}: earnings per share ${mv(e)}, faster than sales, which ${mv(r)}.`,
+        lead: `Yes in ${L}: earnings per share ${went(d.eps, usd)}, faster than sales, which ${mv(r)}.`,
         detail: "",
       }
-      : { yes: false, lead: `Not in ${L}: earnings per share ${mv(e)} while sales ${mv(r)}.`, detail: "" };
+      : {
+        yes: false,
+        lead: `Not in ${L}: earnings per share ${went(d.eps, usd)} while sales ${mv(r)}.`,
+        detail: "",
+      };
   }
   if (kind === "dilution") {
     const n = g.netIncomeYoY, sh = d.sharesChange1y;
@@ -293,12 +319,12 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     return n > sh
       ? {
         yes: true,
-        lead: `Yes in ${L}: net profit ${mv(n)}, more than the ${p(sh)} rise in shares.`,
+        lead: `Yes in ${L}: net profit ${went(d.netIncome, m)}, more than the ${p(sh)} rise in shares.`,
         detail: "",
       }
       : {
         yes: false,
-        lead: `Not in ${L}: net profit ${mv(n)}, against a ${p(sh)} rise in shares.`,
+        lead: `Not in ${L}: net profit ${went(d.netIncome, m)}, against a ${p(sh)} rise in shares.`,
         detail: "",
       };
   }
@@ -329,8 +355,8 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
   const n = g.netIncomeYoY;
   if (!isNum(r) || !isNum(n)) return unknown;
   return r > 0 && n > 0
-    ? { yes: true, lead: `Yes in ${L}: sales ${mv(r)} and net profit ${mv(n)}.`, detail: "" }
-    : { yes: false, lead: `Not in ${L}: sales ${mv(r)} and net profit ${mv(n)}.`, detail: "" };
+    ? { yes: true, lead: `Yes in ${L}: sales ${mv(r)} and net profit ${went(d.netIncome, m)}.`, detail: "" }
+    : { yes: false, lead: `Not in ${L}: sales ${mv(r)} and net profit ${went(d.netIncome, m)}.`, detail: "" };
 }
 
 /** "Of the four tests in the Risks chapter, three pass and one is tripped." */
@@ -601,7 +627,7 @@ export function sources(c: Ctx): Chapter {
         ),
       ],
       ["Data retrieved", esc(dateText(f.retrievedAt) || "Not disclosed")],
-      ["Report generated", esc(dateText(f.generatedAt) || "Not disclosed")],
+      ["Report generated", esc(dateText(madeOn(f)) || "Not disclosed")],
     ])
   }`;
   const concepts = new Map<string, string>();

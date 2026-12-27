@@ -1,6 +1,7 @@
 // The years and quarters of a company that a Deep Dive can be made for (DECISIONS D21), from the figures Thesis keeps.
 import { secClient } from "./client.ts";
 import { type CompanyDeps, numbersRead, readCompany } from "./company.ts";
+import { type CompanyFiling, isPeriodic } from "./filings.ts";
 import type { CompanyHistory, QuarterHistory } from "./history.ts";
 import { pgCompanySecStore } from "./store.ts";
 
@@ -33,6 +34,7 @@ const YEARS = 6;
 const QUARTERS = 8;
 const MAX_AGE_MS = 6 * 3600_000;
 const DAY = 86_400_000;
+const YEAR_AND_REPORT_MS = 490 * DAY;
 
 export function periodsFrom(
   history: CompanyHistory | null | undefined,
@@ -77,6 +79,23 @@ export function periodsFrom(
   // A yearly report is named after its year, not after its fourth quarter.
   list.newest = (quarter && (!year || quarter.period_end > year.period_end) ? quarter : year)?.period ?? null;
   return list;
+}
+
+// A newer yearly or quarterly report is out than the newest one listed: the SEC does not have its numbers yet.
+export function isBehind(list: PeriodList, filings: CompanyFiling[]): boolean {
+  const have = [list.years[0]?.period_end ?? "", list.quarters[0]?.period_end ?? ""].sort().at(-1)!;
+  if (have === "") return false;
+  // A foreign company sends so many 6-Ks that its yearly report leaves the kept list. It has four months for that report.
+  if (!filings.some((f) => isPeriodic(f.form)) && filings.some((f) => f.form === "6-K")) {
+    const newest = filings.map((f) => f.accepted_at).sort().at(-1)!;
+    return Date.parse(newest) - Date.parse(have) > YEAR_AND_REPORT_MS;
+  }
+  return filings.some((f) =>
+    isPeriodic(f.form) && f.period_end !== null &&
+    // A period that ends after its report was filed is a slip.
+    f.period_end <= f.accepted_at.slice(0, 10) &&
+    Date.parse(f.period_end) - Date.parse(have) > 10 * DAY
+  );
 }
 
 let pgDeps: CompanyDeps | undefined;

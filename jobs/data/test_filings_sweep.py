@@ -28,6 +28,29 @@ def test_sweep_calls_until_nothing_is_left() -> None:
     assert len(transport.calls) == 2
 
 
+def test_sweep_goes_on_with_the_checks_where_the_last_call_stopped() -> None:
+    client, transport = make_client(answers(
+        {"companies": 40, "unavailable": 0, "alerts": 2, "more": True},
+        {"companies": 3, "unavailable": 0, "alerts": 0, "more": True, "checks_after": "KO"},
+        {"companies": 0, "unavailable": 0, "alerts": 1, "more": True, "checks_after": "PEP"},
+        {"companies": 0, "unavailable": 0, "alerts": 0, "more": False},
+    ))
+    assert filings_sweep.main(client) == EXIT_OK
+    assert [call["body"] for call in transport.calls] == [{}, {}, {"checks_after": "KO"}, {"checks_after": "PEP"}]
+
+
+def test_sweep_leaves_time_for_the_news() -> None:
+    now = [0.0]
+
+    def slow(method: str, path: str, body: Any) -> tuple[int, Any]:
+        now[0] += 35
+        return 200, {"companies": 40, "unavailable": 0, "alerts": 0, "more": True}
+
+    client, transport = make_client(slow, clock=lambda: now[0])
+    assert filings_sweep.main(client) == EXIT_OK
+    assert len(transport.calls) == 5
+
+
 def test_sweep_stops_after_the_call_limit() -> None:
     client, transport = make_client(answers({"companies": 40, "unavailable": 0, "alerts": 0, "more": True}))
     assert filings_sweep.main(client) == EXIT_OK

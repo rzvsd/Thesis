@@ -16,6 +16,7 @@ import type { AnalysisReport, ReportRecord } from "../../../_lib/reports/types.t
 import { assertIncomingAnalysisReport } from "../../../_lib/reports/validation.ts";
 import { periodOfFingerprint } from "../../../_lib/reports/period.ts";
 import * as store from "../../../_lib/store/reports.ts";
+import { badNoteBase, noteChanged, readNoteBase } from "../../../_lib/store/note_base.ts";
 import { checkRateLimit, rules } from "../../../_lib/store/rate_limit.ts";
 
 export interface ReportsDeps {
@@ -142,7 +143,7 @@ export function reportsHandlers(deps: ReportsDeps = pgReportsDeps) {
     if (blocked) return blocked;
     const userId = ctx.auth.userId!;
     const reportId = ctx.params.id;
-    const body = await readJson<{ content?: unknown }>(ctx.req);
+    const body = await readJson<{ content?: unknown; base_updated_at?: unknown }>(ctx.req);
     if (typeof body?.content !== "string") {
       return apiError(422, "validation_failed", "content must be a string.");
     }
@@ -150,19 +151,24 @@ export function reportsHandlers(deps: ReportsDeps = pgReportsDeps) {
     if (content.length > 10_000) {
       return apiError(422, "validation_failed", "content must be at most 10000 characters.");
     }
-    const updated = await deps.upsertReportNote({
+    const seen = readNoteBase(body);
+    if (!seen.ok) return badNoteBase();
+    const { saved, note } = await deps.upsertReportNote({
       reportId,
       userId,
       content,
       updatedAt: new Date().toISOString(),
+      base: seen.base,
     });
+    const data = { report_id: reportId, content: note.content, updated_at: note.updatedAt };
+    if (!saved) return noteChanged(data);
     await deps.audit("report.note_upserted", {
       request_id: requestId(ctx.req),
       route: ctx.path,
       report_id: reportId,
       content_length: content.length,
     }, userId);
-    return json({ data: { report_id: reportId, content: updated.content, updated_at: updated.updatedAt } });
+    return json({ data });
   };
 
   const share = async (ctx: RouteContext): Promise<Response> => {

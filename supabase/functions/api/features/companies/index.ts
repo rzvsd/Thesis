@@ -10,9 +10,14 @@ import { pgInsiderStore } from "../../../_lib/sec/insider_store.ts";
 import { fetchReport, insiderTradesOn, readInsiders } from "../../../_lib/sec/insider_trades.ts";
 import { monthPricesOn } from "../../../_lib/sec/month_prices.ts";
 import { pgMonthPriceStore } from "../../../_lib/sec/month_prices_pg.ts";
-import { type CompanyDeps, type CompanyResult, readCompany } from "../../../_lib/sec/company.ts";
+import {
+  type CompanyDeps,
+  type CompanyResult,
+  readCompany,
+  readUnlisted,
+} from "../../../_lib/sec/company.ts";
 import { pgFollowStore } from "../../../_lib/sec/follows_pg.ts";
-import { periodsFrom } from "../../../_lib/sec/periods.ts";
+import { isBehind, periodsFrom } from "../../../_lib/sec/periods.ts";
 import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
 import { type SweepDeps, sweepFilings } from "../../../_lib/sec/sweep.ts";
 import { db } from "../../../_shared/db.ts";
@@ -23,6 +28,13 @@ import {
   listCompanyNotes,
   saveCompanyNote,
 } from "../../../_lib/store/company_notes.ts";
+import {
+  badNoteBase,
+  type NoteBase,
+  noteChanged,
+  type NoteSaved,
+  readNoteBase,
+} from "../../../_lib/store/note_base.ts";
 import { getNotificationPreferences } from "../../../_lib/store/profile.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
@@ -33,14 +45,21 @@ import { type PricesDeps, pricesRoutes } from "./prices.ts";
 
 export interface CompaniesDeps extends ChecksDeps, InsidersDeps, PricesDeps {
   company: (ticker: string) => Promise<CompanyResult>;
+  // A company that has left the list, from the kept copy.
+  unlisted?: (ticker: string) => ReturnType<typeof readUnlisted>;
   isSupported(ticker: string): Promise<boolean>;
   notes: {
     list(userId: string): Promise<CompanyNote[]>;
     get(userId: string, ticker: string): Promise<CompanyNote | undefined>;
-    save(userId: string, ticker: string, content: string): Promise<CompanyNote>;
-    remove(userId: string, ticker: string): Promise<void>;
+    save(
+      userId: string,
+      ticker: string,
+      content: string,
+      base?: NoteBase,
+    ): Promise<NoteSaved<CompanyNote>>;
+    remove(userId: string, ticker: string, base?: NoteBase): Promise<CompanyNote | undefined>;
   };
-  sweep: () => ReturnType<typeof sweepFilings>;
+  sweep: (checksAfter?: string) => ReturnType<typeof sweepFilings>;
 }
 
 export const MAX_NOTE_LENGTH = 10_000;
@@ -64,7 +83,11 @@ function pgDeps(): CompaniesDeps {
   return {
     limit: generalLimit,
     company: (ticker) => readCompany(sec, ticker, refreshMs(), { withHistory: true }),
-    companyForChecks: (ticker) => readCompany(sec, ticker, refreshMs(), { withChecks: true }),
+    unlisted: (ticker) => readUnlisted(sec, ticker),
+    companyForChecks: async (ticker) => {
+      const found = await readCompany(sec, ticker, refreshMs(), { withChecks: true });
+      return found.kind === "found" ? found : await readUnlisted(sec, ticker) ?? found;
+    },
     checks: pgCheckStore,
     alertsOn: async (userId) => {
       const saved = await getNotificationPreferences(userId);
@@ -93,7 +116,7 @@ function pgDeps(): CompaniesDeps {
       save: saveCompanyNote,
       remove: deleteCompanyNote,
     },
-    sweep: () => sweepFilings(sweepDeps()),
+    sweep: (checksAfter) => sweepFilings(sweepDeps(), checksAfter),
   };
 }
 
@@ -109,8 +132,9 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     if (limited) return limited;
     const ticker = normalizeTicker(params.ticker);
     if (!ticker) return badTicker();
-    const result = await deps().company(ticker);
-    if (result.kind === "unknown") return notFound();
+    const listed = await deps().company(ticker);
+    const result = listed.kind === "found" ? listed : await deps().unlisted?.(ticker);
+    if (!result) return notFound();
     const { row } = result;
     return json({
       data: {
@@ -126,6 +150,10 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
         // The SEC could not be read just now: what is shown is older, or nothing yet.
         sec_unavailable: result.stale,
         updated_at: row?.filingsFetchedAt ?? null,
+        // false: it was bought or has a new symbol. What is shown is the last copy, and nothing new comes.
+        listed: listed.kind === "found",
+        // The day that was noticed.
+        unlisted_since: result.unlistedSince ?? null,
         source: "SEC EDGAR",
       },
     });
@@ -139,9 +167,19 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     if (!ticker) return badTicker();
     const result = await deps().company(ticker);
     if (result.kind === "unknown") return notFound();
-    const { newest, years, quarters } = periodsFrom(result.row?.history, result.row?.quarterHistory);
+    const list = periodsFrom(result.row?.history, result.row?.quarterHistory);
+    const { newest, years, quarters } = list;
     return json({
-      data: { ticker, company: result.name, newest, years, quarters, sec_unavailable: result.stale },
+      data: {
+        ticker,
+        company: result.name,
+        newest,
+        years,
+        quarters,
+        sec_unavailable: result.stale,
+        // A newer report is out, but the SEC does not have its numbers yet, so it is not in the lists.
+        behind: isBehind(list, result.row?.filings ?? []),
+      },
     });
   };
 
@@ -174,13 +212,18 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     if (content.length > MAX_NOTE_LENGTH) {
       return validationFailed(`content must be at most ${MAX_NOTE_LENGTH} characters.`);
     }
+    const seen = readNoteBase(read.body);
+    if (!seen.ok) return badNoteBase();
     // Clearing a note removes it, also for a company that has since left the list.
     if (!content) {
-      await deps().notes.remove(auth.userId!, ticker);
+      const kept = await deps().notes.remove(auth.userId!, ticker, seen.base);
+      if (kept) return noteChanged(kept);
       return json({ data: { ticker, content: "", updated_at: null } });
     }
-    if (!(await deps().isSupported(ticker))) return notFound();
-    return json({ data: await deps().notes.save(auth.userId!, ticker, content) });
+    // A person's own note stays open when the company has left the list.
+    if (!(await deps().isSupported(ticker)) && !(await deps().unlisted?.(ticker))) return notFound();
+    const { saved, note } = await deps().notes.save(auth.userId!, ticker, content, seen.base);
+    return saved ? json({ data: note }) : noteChanged(note);
   };
 
   return [
@@ -196,7 +239,11 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
       method: "POST",
       path: "/internal/filings/sweep",
       auth: "internal",
-      handler: async () => json({ status: "ok", ...(await deps().sweep()) }),
+      handler: async ({ req }) => {
+        const read = await readJsonBody(req);
+        const after = read.ok ? read.body.checks_after : undefined;
+        return json({ status: "ok", ...(await deps().sweep(typeof after === "string" ? after : undefined)) });
+      },
     },
   ];
 }

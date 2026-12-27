@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { historyFrom, quarterHistoryFrom } from "./history.ts";
-import { periodsFrom } from "./periods.ts";
+import { isBehind, periodsFrom } from "./periods.ts";
 import { calendarQuarters, CONTRACTS, factsFile, reportsOf, weekQuarters } from "./sales_testdata.ts";
 
 const sales = (n: number) => Array.from({ length: n }, (_, i) => 100 + i);
@@ -44,6 +44,29 @@ Deno.test("periods: after a yearly report the newest one is the year; no quarter
   assertEquals(list.newest, "2025-FY");
   assertEquals(list.quarters.map((p) => p.period), ["2025-Q4", "2025-Q3", "2025-Q2", "2025-Q1", "2024-Q4"]);
   assertEquals(periodsFrom(null, undefined), { newest: null, years: [], quarters: [] });
+});
+
+Deno.test("periods: a newer report whose numbers are not at the SEC yet is not listed, and that is said (TSMC, Duke)", () => {
+  const list = listOf(factsFile({ [CONTRACTS]: reportsOf(calendarQuarters(2024, sales(8))) }));
+  const filing = (form: string, period_end: string, accepted: string) => ({
+    accession: "a",
+    form,
+    title: "",
+    accepted_at: `${accepted}T20:05:00Z`,
+    period_end,
+    url: "",
+  });
+  const known = filing("10-K", "2025-12-31", "2026-02-19");
+  assertEquals(isBehind(list, [known]), false);
+  assertEquals(isBehind(list, [filing("20-F", "2026-12-31", "2027-04-16"), known]), true);
+  // News is no report, and a period cannot end after its report came out.
+  assertEquals(isBehind(list, [filing("8-K", "2026-05-01", "2026-05-01"), known]), false);
+  assertEquals(isBehind(list, [filing("10-Q", "2062-03-31", "2026-05-01"), known]), false);
+  // A foreign company whose kept list has only news: its next yearly report has to be out.
+  assertEquals(isBehind(list, [filing("6-K", "2027-04-10", "2027-04-10")]), false);
+  assertEquals(isBehind(list, [filing("6-K", "2027-12-10", "2027-12-10")]), true);
+  // Nothing listed at all: there is nothing to be behind of.
+  assertEquals(isBehind(periodsFrom(null, null), [known]), false);
 });
 
 Deno.test("periods: none whose report is from before the SEC showed the pages of a report", () => {

@@ -6,7 +6,7 @@ import { logInfo, logWarn } from "../logging.ts";
 import { type AskedPeriod, factsUntil, filingsUntil, findPeriod, hasNewerReport, withYearsOf } from "./as-of.ts";
 import { FactIndex, mapAnnualFacts, type AnnualMapping, type CompanyFactsJson } from "./companyfacts.ts";
 import { mapQuarterFacts } from "./quarters.ts";
-import { SEC_URLS, SecClient, SecHttpError, type SecClientOptions } from "./sec-client.ts";
+import { SEC_URLS, SecClient, SecHttpError, SecUnavailableError, type SecClientOptions } from "./sec-client.ts";
 import {
   filingsWindow,
   latestPeriodicFiling,
@@ -31,6 +31,8 @@ export interface BuildFactPackDeps {
   onCompanyFacts?: (facts: CompanyFactsJson) => void;
   /** Gets the yearly figures that a later report gave anew, with that report, for the number check (figure_check). */
   onRestated?: (restated: Restated[]) => void;
+  /** Called when there is no pack because the SEC did not answer, and not because it has nothing on the company. */
+  onSecDown?: () => void;
 }
 
 /** Data the pack does not fill yet, whatever the company (SPEC section 3). */
@@ -268,9 +270,14 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     annual: mapping.annual,
     ...(mapping.splits.length > 0 ? { splits: mapping.splits } : {}),
     ...(asOf ? { as_of: asOf } : {}),
+    ...(newest && latest && newest.accession !== latest.accession
+      ? {
+          newer_report: { form: newest.form, filing_date: newest.filing_date, period_end: newest.period_end }
+        }
+      : {}),
     ...(quarters.quarters.length > 0 ? { quarters: quarters.quarters } : {}),
     ...(quarters.splitsSinceYear.length > 0 ? { quarter_splits: quarters.splitsSinceYear } : {}),
-    filings: filingsWindow(filings, newest ?? latest),
+    filings: filingsWindow(filings, latest, newest ?? latest),
     price_at_filing: null,
     missing,
     sources
@@ -297,6 +304,9 @@ export async function buildFactPack(ticker: string, deps: BuildFactPackDeps = {}
     return await buildOrThrow(ticker, deps);
   } catch (error) {
     logWarn("Fact pack build failed", { job_id: deps.jobId, ticker, reason: reason(error) });
+    if (error instanceof SecUnavailableError || (error instanceof SecHttpError && error.status !== 404)) {
+      deps.onSecDown?.();
+    }
     return null;
   }
 }

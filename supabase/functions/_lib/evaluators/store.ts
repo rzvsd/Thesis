@@ -47,6 +47,13 @@ export interface AuditEventRecord {
   createdAt: string;
 }
 
+export interface CompanyDates {
+  // When its newest yearly or quarterly report reached the SEC.
+  newestReportAt?: string;
+  // When it published its results, newest first.
+  resultsDates: string[];
+}
+
 export interface EvaluatorStore {
   // ---- Ingest ----
   upsertCanonicalEvents(events: CanonicalEvent[]): Promise<{ upserted: number }>;
@@ -110,6 +117,10 @@ export interface EvaluatorStore {
   // Inserts the row; false when a row with this id already exists (a retried run).
   insertAlertLedgerItem(input: AlertLedgerRecord): Promise<boolean>;
   alertExists(id: string): Promise<boolean>;
+  // Those of `ids` that have a row, in one question.
+  existingAlerts(ids: string[]): Promise<Set<string>>;
+  // What became of the push, once it is known.
+  setAlertDeliveryState(id: string, state: AlertLedgerRecord["deliveryState"]): Promise<void>;
   listAlertLedgerItemsByUser(input: { userId: string; limit: number }): Promise<AlertLedgerRecord[]>;
   upsertConvictionJournalEntry(input: ConvictionJournalEntryRecord): Promise<void>;
   listConvictionJournalEntriesByUser(input: { userId: string; limit: number }): Promise<
@@ -153,6 +164,10 @@ export interface EvaluatorStore {
   listCurrentDeepDivesByUser(userId: string): Promise<ReportMeta[]>;
   getReportMeta(reportId: string): Promise<ReportMeta | undefined>;
   getPulseReportByDate(date: string): Promise<ReportMeta | undefined>;
+
+  // ---- Companies (app.company_sec, the shared copy of what the SEC says; _lib/sec/store.ts writes it) ----
+  // A company that was never read is left out.
+  listCompanyDates(tickers: string[]): Promise<Map<string, CompanyDates>>;
 
   // ---- Research state ----
   listUserResearchHoldings(userId: string): Promise<UserResearchHoldingRecord[]>;

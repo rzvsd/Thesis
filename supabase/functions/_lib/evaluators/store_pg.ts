@@ -1,6 +1,6 @@
 // Postgres implementation of EvaluatorStore, part 2. Part 1 is store_pg_base.ts.
 // SQL copied from apps/product-api/src/store.ts (PostgresStore). The client is created lazily.
-import type { AuditEventRecord, EvaluatorStore } from "./store.ts";
+import type { AuditEventRecord, CompanyDates, EvaluatorStore } from "./store.ts";
 import { inList, list, PgStoreBase } from "./store_pg_base.ts";
 import { pricesLicensed } from "../store/price_licence.ts";
 import {
@@ -297,6 +297,21 @@ export class PostgresEvaluatorStore extends PgStoreBase implements EvaluatorStor
   }
 
   // ---- Research state ----
+
+  async listCompanyDates(tickers: string[]): Promise<Map<string, CompanyDates>> {
+    if (tickers.length === 0) return new Map();
+    const rows = await this.q(
+      `select ticker, results_dates,
+              (select max(f->>'accepted_at') from jsonb_array_elements(filings) f
+                where f->>'form' in ('10-K', '10-Q', '20-F', '40-F')) as newest_report_at
+         from company_sec where ${inList("ticker", "$1")}`,
+      [list(tickers)],
+    );
+    return new Map(rows.map((row) => [String(row.ticker), {
+      ...(row.newest_report_at ? { newestReportAt: String(row.newest_report_at) } : {}),
+      resultsDates: Array.isArray(row.results_dates) ? row.results_dates as string[] : [],
+    }]));
+  }
 
   async listUserResearchHoldings(userId: string): Promise<UserResearchHoldingRecord[]> {
     const rows = await this.q(`select * from user_research_holdings where user_id = $1 order by ticker asc`, [

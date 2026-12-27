@@ -14,6 +14,7 @@ import {
   readSplits,
   type StockSplit,
 } from "./fact_pack.ts";
+import { onNewestBasis } from "../../sec/fact_pack/splits.ts";
 import type { PackCheck } from "../../figure_check/types.ts";
 import { readCheck } from "./number_check.ts";
 
@@ -54,6 +55,8 @@ export interface ReportFacts {
   latestFiling: LatestFilingInfo | null;
   /** Set when the reader asked for this period. */
   asOf: AsOf | null;
+  /** The day of a newer report whose numbers were not at the SEC yet when this Deep Dive was made. */
+  newerReport: string | null;
   /** Null for reports made before the number check. */
   check: PackCheck | null;
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
@@ -231,20 +234,6 @@ function readAsOf(raw: unknown): AsOf | null {
     : null;
 }
 
-/** The yearly rows on the share basis of the newest quarter, so one page never counts shares in two ways. */
-function onNewestBasis(annual: AnnualFacts[], splits: StockSplit[]): AnnualFacts[] {
-  const ratio = splits.reduce((all, x) => all * x.ratio, 1);
-  if (ratio === 1) return annual;
-  return annual.map((row) => ({
-    ...row,
-    ...(num(row.eps_diluted) !== undefined ? { eps_diluted: row.eps_diluted! / ratio } : {}),
-    ...(num(row.shares_diluted) !== undefined ? { shares_diluted: row.shares_diluted! * ratio } : {}),
-    ...(num(row.shares_outstanding) !== undefined
-      ? { shares_outstanding: row.shares_outstanding! * ratio }
-      : {}),
-  }));
-}
-
 /** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. A Deep Dive on an older
  *  period keeps no price from after its day. */
 function monthPrices(report: Rec, until?: string): MonthPricePoint[] {
@@ -278,6 +267,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     relationships: relationships(r),
     monthPrices: monthPrices(r, asOf?.filed),
     asOf,
+    newerReport: isRec(pack?.newer_report) ? date(pack.newer_report.filing_date) : null,
     check: readCheck(pack?.check),
     sample: r.sample === true,
   };
@@ -351,6 +341,11 @@ export function readReportFacts(report: unknown): ReportFacts {
     sources: [],
     retrievedAt: null,
   };
+}
+
+/** The day a Deep Dive was made: when its figures were read. A copy for a second reader has a generated_at of its own. */
+export function madeOn(f: ReportFacts): string | null {
+  return f.retrievedAt ?? f.generatedAt;
 }
 
 /** The as-of date of the report: the latest filing's date, else the latest annual row's, else generation. */

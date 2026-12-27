@@ -4,6 +4,8 @@
 // Batched by user: { as_of?, user_ids?, limit?, cursor? } -> { ..., next_cursor }.
 // Only "stale" names alert: a fired kill switch ("triggered") has its own alert. A name alerts again only
 // when its freshness state or its Deep Dive changes.
+// An old Deep Dive alerts only when the company has published a yearly or quarterly report since: without one, a new Deep
+// Dive would say the same again.
 import { logError } from "../../_shared/log.ts";
 import { addTally, deliverAlert, emptyTally } from "./alerts.ts";
 import { appendAudit } from "./audit.ts";
@@ -63,7 +65,7 @@ function freshnessCopy(lead: ThesisMonitorSnapshotRecord, asOf: string) {
     };
   }
   const reason =
-    `You get this when a Deep Dive is over ${staleDays} days old or 3 new events arrive after it.`;
+    `You get this when a company has published a new report and your Deep Dive on it is over ${staleDays} days old or 3 new events arrived after it.`;
   const body = "Get a new Deep Dive to bring it up to date.";
   if (age > staleDays || events < 3) {
     return { title: `Your ${lead.ticker} Deep Dive is ${age} days old`, body, reason };
@@ -112,7 +114,14 @@ export async function dispatchFreshnessDecay(
         a.freshnessScore - b.freshnessScore ||
         a.ticker.localeCompare(b.ticker)
       );
+    const dates = await deps.store.listCompanyDates(candidates.map((c) => c.ticker.trim().toUpperCase()));
+    const isWorthRenewing = (c: ThesisMonitorSnapshotRecord) => {
+      if (!c.lastDeepDiveAt) return true;
+      const reportAt = dates.get(c.ticker.trim().toUpperCase())?.newestReportAt;
+      return reportAt !== undefined && Date.parse(reportAt) > Date.parse(c.lastDeepDiveAt);
+    };
     const lead = candidates.find((c) =>
+      isWorthRenewing(c) &&
       shouldDispatchFreshnessAlert({
         previous: latestByTicker.get(c.ticker.trim().toUpperCase()),
         candidate: c,
@@ -122,7 +131,7 @@ export async function dispatchFreshnessDecay(
     if (!lead) continue;
 
     const route = notificationRoute("freshness_decay");
-    const remaining = candidates.filter((c) => c.ticker !== lead.ticker);
+    const remaining = candidates.filter((c) => c.ticker !== lead.ticker && isWorthRenewing(c));
     const copy = freshnessCopy(lead, asOf);
     const related = remaining.slice(0, 4).map((r) => r.ticker).join(",");
     const shared = {

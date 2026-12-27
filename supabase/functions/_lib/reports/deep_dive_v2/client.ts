@@ -38,6 +38,7 @@ export const NO_PRICE_TEXT = "Type a price";
 /** Text shown when a ratio cannot be computed (no EPS, EPS not positive, no model, price outside the model). */
 export const NA_TEXT = "n/a";
 
+// pn() reads a typed amount like the app's parseAmount (DcfScreenModel.kt): "12,50" is 12.50, "1,234" is 1234. Only stricter: "1.5.5" is no price.
 /** Pure part: DCF math and text formatting. No DOM access, evaluated on its own in the tests. */
 export const CLIENT_CORE_JS: string = String.raw`
 var MI="\u2212",NP="Type a price",NA="n/a";
@@ -53,6 +54,12 @@ function ig(i,p){if(!okI(i)||i.baseFcf<=0||!isF(p)||p<=0)return null;var lo=-20,
 if(!isF(a)||!isF(b)||p<a||p>b)return null;for(var k=0;k<60;k++){var m=(lo+hi)/2;if(vps(i,m)>p)hi=m;else lo=m}
 return (lo+hi)/2}
 function grp(v,k){var s=Math.abs(v).toFixed(k).split(".");return s[0].replace(/\B(?=(\d{3})+(?!\d))/g,",")+(s[1]?"."+s[1]:"")}
+function pn(raw){var t=raw.replace(/\u2212/g,"-").replace(/[\s\u00a0$]/g,""),c=t.lastIndexOf(","),q=t.lastIndexOf("."),
+w=t.slice(0,Math.max(c,0)).replace(/^-/,""),th=t.length-c-1===3&&w.length>=1&&w.length<=3&&w!=="0",x=-1;
+if(c>=0&&q>=0)x=Math.max(c,q);else if(q>=0)x=t.indexOf(".")===q?q:-1;else if(c>=0)x=t.indexOf(",")===c&&!th?c:-1;
+if(x<0&&(c>=0||q>=0)&&!/^\d{1,3}([.,]\d{3})+$/.test(t))return null;
+var s=t.split("").map(function(h,i){return i===x?".":h===","||h==="."?"":h}).join("");
+return /^-?(\d+\.?\d*|\.\d+)$/.test(s)&&isF(Number(s))?Number(s):null}
 function neg(v,k){return v<0&&Number(Math.abs(v).toFixed(k))!==0}
 function texts(D,p){var o={pe:NP,gap:NP,cls:"",implied:NP,price:""};if(!isF(p)||p<=0)return o;
 var e=D&&D.eps,b=D&&D.scenarios?D.scenarios.base:null,x;o.price="$"+grp(p,2);
@@ -90,8 +97,7 @@ if(en.isIntersecting)chip(en.target.id)})},{rootMargin:"-45% 0px -50% 0px"});
 cl.forEach(function(a){var s=d.getElementById(a.getAttribute("href").slice(1));if(s)io.observe(s)})}
 var D={},dj=d.querySelector("script#dd-data");if(dj){try{D=JSON.parse(dj.textContent)||{}}catch(e){D={}}}
 var inp=d.querySelector('input[data-dd="price"]');
-function rd(){if(!inp)return isF(D.price)&&D.price>0?D.price:null;var s=String(inp.value||"").replace(/[$,\s]/g,"");
-if(s==="")return null;var v=Number(s);return isF(v)&&v>0?v:null}
+function rd(){if(!inp)return isF(D.price)&&D.price>0?D.price:null;var v=pn(String(inp.value||""));return v!==null&&v>0?v:null}
 function put(s,t){qa(s).forEach(function(el){el.textContent=t})}
 var bad="That is not a price. Type a number above 0, such as 190.50.";
 function upd(){var p=rd(),o=texts(D,p),has=p!==null,typed=!!inp&&String(inp.value||"").trim()!=="";
@@ -119,7 +125,7 @@ if(inp){inp.addEventListener("input",upd);inp.addEventListener("change",upd)}upd
 export const CLIENT_JS: string = `(function(){"use strict";${CLIENT_CORE_JS}${CLIENT_DOM_JS}})();`;
 
 /** base64(sha256(CLIENT_JS)), for `script-src 'sha256-<this>'`. Checked by client_test.ts. */
-export const CLIENT_JS_SHA256 = "P2YuZhhZgkf+eHVg4e5w92ltKFXzpb9aWlN/cbihwVg=";
+export const CLIENT_JS_SHA256 = "COgqNJAn3G0ZaptcLpjYkc6sKVNfm++EzTtt5pT6K5I=";
 
 /** The CSP header value for the share page. */
 export const SHARE_PAGE_CSP: string = `default-src 'none'; script-src 'sha256-${CLIENT_JS_SHA256}'; ` +

@@ -1,10 +1,12 @@
 // In-memory fakes for the jobs tests. Behavior mirrors the SQL in ../store.ts.
 import type { ArtifactStore } from "../artifacts.ts";
 import { toArtifactKey } from "../artifacts.ts";
-import type { Purchase, PurchaseStore } from "../../billing/deep_dive_sales.ts";
+import type { Purchase, PurchaseStore, SameDeepDive } from "../../billing/deep_dive_sales.ts";
 import type { Runner, RunState } from "../dispatch.ts";
 import type { CompletionEffects, JobsDeps } from "../service.ts";
-import type { JobsStore, ReusableQuery } from "../store.ts";
+import type { JobsStore, NewJob, ReusableQuery } from "../store.ts";
+import { GIVEN_BACK } from "../store.ts";
+import { MSG_NOT_STARTED } from "../sweeper.ts";
 import type { AnalysisReport, JobRecord, ReportRecord } from "../types.ts";
 
 export class FakeStore implements JobsStore {
@@ -29,17 +31,14 @@ export class FakeStore implements JobsStore {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return Promise.resolve(open[0] ? { ...open[0] } : undefined);
   }
-  createJob(
-    input: {
-      id: string;
-      type: "deep_dive" | "market_pulse";
-      userId?: string;
-      ticker?: string;
-      createdAt: string;
-      followsJobId?: string;
-      period?: string;
-    },
-  ) {
+  createJob({ names, ...input }: NewJob) {
+    const open = [...this.jobs.values()].filter((j) =>
+      j.ticker === input.ticker && names?.includes(j.period) &&
+      (j.status === "queued" || j.status === "running")
+    );
+    if (open.some((j) => j.userId && j.userId === input.userId)) return Promise.resolve(undefined);
+    const run = open.find((j) => !j.followsJobId);
+    if (run) input = { ...input, followsJobId: run.id };
     const clash = input.type === "deep_dive" && input.userId &&
       [...this.jobs.values()].some((j) =>
         j.type === "deep_dive" && j.userId === input.userId && j.ticker === input.ticker &&
@@ -68,6 +67,14 @@ export class FakeStore implements JobsStore {
       )
       .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))[0];
     return Promise.resolve(found ? { ...found } : undefined);
+  }
+  countFailed(userId: string, ticker: string, periods: Array<string | undefined>, sinceIso: string) {
+    return Promise.resolve(
+      [...this.jobs.values()].filter((j) =>
+        j.userId === userId && j.ticker === ticker && j.status === "failed" && periods.includes(j.period) &&
+        Date.parse(j.completedAt!) >= Date.parse(sinceIso)
+      ).length,
+    );
   }
   listOpenFollowers(jobId: string) {
     return Promise.resolve(
@@ -127,7 +134,12 @@ export class FakeStore implements JobsStore {
   }
   reserveDispatch(day: string, cap: number) {
     const n = this.dispatches.get(day) ?? 0;
-    if (n >= cap) return Promise.resolve(false);
+    const unused = [...this.jobs.values()]
+      .filter((j) =>
+        j.status === "failed" && j.errorMessage === MSG_NOT_STARTED && j.dispatchedAt?.startsWith(day)
+      )
+      .reduce((sum, j) => sum + j.attempts, 0);
+    if (n >= cap + Math.min(unused, cap * GIVEN_BACK)) return Promise.resolve(false);
     this.dispatches.set(day, n + 1);
     return Promise.resolve(true);
   }
@@ -201,19 +213,33 @@ export class FakePurchases implements PurchaseStore {
     const job = p.jobId ? this.store.jobs.get(p.jobId) : undefined;
     return !job || job.status === "failed";
   }
-  save(purchase: Purchase) {
+  save(purchase: Purchase, same?: SameDeepDive) {
     const known = this.rows.find((p) => p.tokenHash === purchase.tokenHash);
     if (known) {
       return Promise.resolve(known.userId === purchase.userId ? "known" as const : "other_user" as const);
     }
+    const waits = this.rows.some((p) =>
+      p.userId === purchase.userId && p.ticker === purchase.ticker && same?.names.includes(p.period) &&
+      this.store.jobs.get(p.jobId ?? "")?.status !== "complete"
+    );
+    if (waits) return Promise.resolve("already_paid" as const);
     this.rows.push({ ...purchase });
     return Promise.resolve("saved" as const);
+  }
+  holder(tokenHash: string) {
+    return Promise.resolve(this.rows.find((p) => p.tokenHash === tokenHash)?.userId);
+  }
+  hasAny(userId: string, ticker: string) {
+    return Promise.resolve(this.rows.some((p) => p.userId === userId && p.ticker === ticker));
+  }
+  isPaidJob(jobId: string) {
+    return Promise.resolve(this.rows.some((p) => p.jobId === jobId));
   }
   findUnused(userId: string, ticker: string, period?: string) {
     const mine = this.rows.filter((p) => p.userId === userId && p.ticker === ticker && this.unused(p));
     return Promise.resolve(mine.find((p) => p.period === period)?.id);
   }
-  async createPaidJob(purchaseId: string, input: Parameters<JobsStore["createJob"]>[0]) {
+  async createPaidJob(purchaseId: string, input: NewJob) {
     const row = this.rows.find((p) =>
       p.id === purchaseId && p.userId === input.userId && this.unused(p) &&
       (!p.period || p.period === input.period)
@@ -229,6 +255,19 @@ export class FakePurchases implements PurchaseStore {
       .filter((p) => p.period === period || (!p.period && on(p.jobId) === period))
       .map((p) => this.store.jobs.get(p.jobId!)).filter((j) => j?.status === "complete")
       .sort((a, b) => b!.createdAt.localeCompare(a!.createdAt))[0];
+    // Made again after a correction.
+    const again = job && on(job.id) &&
+      [...this.store.jobs.values()].find((j) =>
+        j.userId === userId && j.ticker === ticker && j.status === "complete" &&
+        j.createdAt > job.createdAt &&
+        on(j.id) === on(job.id) && !this.rows.some((p) => p.jobId === j.id)
+      );
+    if (again) {
+      return Promise.resolve({
+        job: { ...again },
+        fingerprint: this.store.reports.get(again.reportId ?? "")?.fingerprint,
+      });
+    }
     return Promise.resolve(
       job && { job: { ...job }, fingerprint: this.store.reports.get(job.reportId ?? "")?.fingerprint },
     );
@@ -330,6 +369,7 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
     background: (p) => pending.push(p),
     newestReportFiledAt: () => Promise.resolve(undefined),
     periods: () => Promise.resolve({ has: () => true, stale: false }),
+    numbersBehind: () => Promise.resolve(false),
     sales: { priced: () => false, purchases: new FakePurchases(store) },
     ...overrides,
   };

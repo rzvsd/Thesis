@@ -236,3 +236,26 @@ Deno.test("research state: one row per user and date, dry run stores nothing, pa
   const page = await post(url, { as_of: "2026-11-20", limit: 1 });
   assertEquals([page.body.users, page.body.next_cursor], [1, "u1"]);
 });
+
+Deno.test("research state: a day on which nothing changed gets no row, and the newest one still answers (D-1)", async () => {
+  const { store } = setup();
+  addUser(store, "u1", { tickers: ["AAPL"] });
+  store.reports.push(deepDiveMeta);
+  store.snapshots.push(snapshot("u1", "AAPL"));
+  const url = "/internal/research-state/refresh";
+  const days: Array<[created: unknown, unchanged: unknown]> = [];
+  for (const as_of of ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"]) {
+    // The monitor looks again every day.
+    store.snapshots[0].updatedAt = `${as_of}T06:00:00.000Z`;
+    const { created, unchanged } = (await post(url, { as_of })).body;
+    days.push([created, unchanged]);
+  }
+  // "New on your list", "Nothing new", and that stays.
+  assertEquals(days, [[1, 0], [1, 0], [0, 1], [0, 1]]);
+  store.snapshots[0].freshnessState = "aging";
+  assertEquals((await post(url, { as_of: "2026-11-20" })).body.created, 1);
+  assertEquals(store.researchStates.map((s) => s.asOf), ["2026-11-16", "2026-11-17", "2026-11-20"]);
+  // An older issue still finds the state of its own day.
+  const older = await store.getLatestUserResearchState({ userId: "u1", asOf: "2026-11-19" });
+  assertEquals(older?.state.names[0].daily_delta.title, "Nothing new");
+});

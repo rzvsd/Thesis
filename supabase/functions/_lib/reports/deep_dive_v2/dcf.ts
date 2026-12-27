@@ -139,6 +139,12 @@ export function impliedGrowth(inputs: DcfInputs, price: number): number | null {
   return (lo + hi) / 2;
 }
 
+/** The model finds the debt larger than the business, in the bear case or in all: a share is not worth less than nothing,
+ *  so no range is shown. */
+export function isBelowZero(dcf: Dcf): boolean {
+  return dcf.scenarios.some((s) => s.value <= 0);
+}
+
 /** Base scenario growth, percent with 1 decimal, or null when no growth rate is known. */
 export function baseGrowth(growth: Derived["growth"]): number | null {
   const g = isNum(growth?.fcfCagr5)

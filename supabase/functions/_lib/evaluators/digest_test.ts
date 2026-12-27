@@ -35,3 +35,9 @@ Deno.test("digest macro sentence has no number without enough inputs", () => {
   );
   assertEquals(macroSentence(undefined), "Market pressure is not available yet.");
 });
+
+Deno.test("digest macro sentence: a reading from over a week ago says nothing about this week", () => {
+  const macro = legacySnapshotToMacroStress(stored([])); // of 20 November
+  assertEquals(macroSentence(macro, "2026-11-27"), "Market pressure is not available yet.");
+  assertEquals(macroSentence(macro, "2026-11-28"), "");
+});
