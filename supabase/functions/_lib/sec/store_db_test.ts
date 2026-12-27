@@ -87,12 +87,14 @@ Deno.test({
 
       // One reader at a time (F-10): the second waits for the first, and nobody reads what was just read.
       const zed = { ticker: "ZZSEC", cik: "0000000042", name: "Zed Inc" };
-      const { claim, release } = pgCompanySecStore;
+      const { beingRead, claim, release } = pgCompanySecStore;
       assertEquals(await claim!(zed, "2020-01-01T00:00:00.000Z"), false);
       assertEquals(await claim!(zed, undefined), false);
       const all = await Promise.all(Array.from({ length: 5 }, () => claim!(zed, now)));
       assertEquals(all.filter(Boolean).length, 1);
+      assertEquals(await beingRead!("ZZSEC"), true);
       await release!("ZZSEC");
+      assertEquals(await beingRead!("ZZSEC"), false);
       assertEquals(await claim!(zed, now), false);
       const free = () => sql`update company_sec set updated_at = now() where ticker = 'ZZSEC'`;
       await free();

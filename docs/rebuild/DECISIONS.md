@@ -270,7 +270,7 @@ one-minute story of the same content.** Razvan chose it from mock-ups ("Start im
 - **A bank's fees are not its sales.** Many banks tag only their fees as revenue from customers. Where a company also has
   interest, premiums or another total worth 5% or more of that, only the `Revenues` tag counts. Without it, `sales` is null.
 - The quarters are kept inside `company_sec.key_numbers` (no migration). Older copies are read once more when they are due.
-  The filing sweep reads the numbers of at most eight companies per call, to stay under the processor limit.
+  The filing sweep sends the news of all companies first and reads numbers only for companies with checks (D23).
 
 ## D10 The seal and the plasma globe (owner, 2026-12-25)
 
@@ -629,3 +629,12 @@ opens the same report the way the company printed it and finds the line by its w
 - **Holdings files** may use semicolons or tabs between the cells and a comma in the numbers. A file that can be read in two
   ways is refused with the reason.
 - Broken JSON and an address that is no text answer 400, not 500. Zero characters are left out of texts.
+- **One payment per Deep Dive** (D9): a second purchase of the same company and period is refused with 409 `already_paid` and
+  not confirmed, so Google gives it back in about three days. Refunds are read once a day, also while sales are off.
+- **Starts of a run** (D7): one that did not begin gives its place of the day back, so there can be more than 15 tries on a
+  bad day, 60 at most. Paid Deep Dives are not counted.
+- **Alerts:** the alert is stored first and pushed after that, so nobody is told twice. A push that was cut off is not sent
+  again; the alert stands in Alerts.
+- **One reader per company at the SEC.** While somebody reads a company, the others get the copy from before, or wait at
+  most 8 seconds. When the SEC does not answer, nobody waits in line.
+- **A symbol that moves to another company** starts empty: no figures, Deep Dives or payments of the old company.

@@ -641,6 +641,32 @@ Deno.test("company: 60 people at the same moment are one question to the SEC", a
   assertEquals(lock.reading.size, 0);
 });
 
+Deno.test("company: the SEC is down, or slow: nobody waits for it when there is a copy, or when the read has failed", async () => {
+  const t = setup();
+  await readCompany(t.deps, "AAPL", HOUR);
+  const lock = claims(t.rows);
+  let failed = false;
+  let looks = 0;
+  Object.assign(t.deps.store, lock, {
+    claim: () => Promise.resolve(false),
+    beingRead: () => Promise.resolve(!failed),
+  });
+  t.deps.pause = () => Promise.resolve(void looks++);
+  const read = async (ticker: string, onlyFresh = false) => {
+    looks = 0;
+    const r = await readCompany(t.deps, ticker, HOUR, { onlyFresh });
+    return [r.kind === "found" && r.stale, r.kind === "found" && !!r.row, looks];
+  };
+  t.advance(48 * HOUR);
+  assertEquals(await read("AAPL"), [true, true, 2]);
+  // Whoever pays needs the newest filings, and waits longer.
+  assertEquals(await read("AAPL", true), [true, true, 8]);
+  failed = true;
+  assertEquals(await read("AAPL"), [true, true, 0]);
+  t.rows.clear();
+  assertEquals(await read("AAPL"), [true, false, 0]);
+});
+
 Deno.test("company: one that left the list is shown from the kept copy, without asking the SEC", async () => {
   const t = setup();
   await readCompany(t.deps, "AAPL", HOUR);

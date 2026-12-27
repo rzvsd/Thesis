@@ -44,6 +44,8 @@ export interface CompanySecStore {
   // since `seen`, the time of the copy this caller knows. Ends by itself after READING_SECONDS, so a reader that was cut off
   // blocks nobody for long.
   claim?(company: { ticker: string; cik: string; name: string }, seen: string | undefined): Promise<boolean>;
+  // Somebody is reading this company now. false: nobody, or the last read has just failed.
+  beingRead?(ticker: string): Promise<boolean>;
   // The read failed: the next one may try after a few seconds.
   release?(ticker: string): Promise<void>;
 }
@@ -149,6 +151,14 @@ export const pgCompanySecStore: CompanySecStore = {
           and (date_trunc('milliseconds', c.filings_fetched_at) = ${seen ?? NOTHING_YET}
                or c.cik <> excluded.cik)
       returning ticker`;
+    return rows.length > 0;
+  },
+
+  async beingRead(ticker) {
+    // A read that began holds the row for READING_SECONDS, a failed one only for RETRY_SECONDS.
+    const rows = await db()`
+      select 1 from company_sec
+       where ticker = ${ticker} and updated_at > now() + make_interval(secs => ${RETRY_SECONDS})`;
     return rows.length > 0;
   },
 

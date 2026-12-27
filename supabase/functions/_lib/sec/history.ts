@@ -86,7 +86,8 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
       cash: d.cash[i],
       debt: d.debt[i],
       shares: d.shares[i],
-      eps: d.eps[i],
+      // Counted anew after a split, it can come out as 4.696000000000001.
+      eps: d.eps[i] === null ? null : Number(d.eps[i].toFixed(4)),
     })),
   };
 }

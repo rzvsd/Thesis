@@ -27,7 +27,7 @@ export interface CompanyDeps {
 // live: copies of a company's numbers and Deep Dives from before it can hold wrong or missing figures (cash, equity,
 // debt, profit with the part of other owners in it, money spent on plants), so they are made again and not handed out.
 // Deep Dives from before then have no numbers by quarter (D21) and no check against the printed reports (D22) either.
-export const FIGURES_FIXED_AT = "2026-12-27T10:00:00Z";
+export const FIGURES_FIXED_AT = "2026-12-27T12:45:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;
@@ -52,8 +52,10 @@ export type CompanyResult =
 // While somebody else reads a company, a copy up to this old does.
 const KEPT_COPY_MS = 24 * 3600_000;
 // Without such a copy the others wait for that reader, this long at most.
+// An older copy that is complete is handed out sooner. Both stay under the 10 seconds after which the app gives up.
 const LOOK_AGAIN_MS = 1000;
-const MAX_WAIT_MS = 10_000;
+const MAX_WAIT_MS = 8_000;
+const MAX_WAIT_WITH_COPY_MS = 2_000;
 
 // `withHistory`, `withChecks`: a copy from before these were kept is read again now, however new it is. So is one from
 // before the figures were corrected.
@@ -90,13 +92,18 @@ export async function readCompany(
     if (!onlyFresh && cached && isComplete(cached) && ageOf(cached) < KEPT_COPY_MS) {
       return { ...found, row: cached, stale: false };
     }
-    if (waited >= MAX_WAIT_MS) return { ...found, row: cached, stale: true };
-    await pause(LOOK_AGAIN_MS);
+    // Asked before the copy is read again, so a read that ends in between is not taken for a failed one.
+    const isBeingRead = await d.store.beingRead?.(ticker) ?? true;
+    const seen = cached?.filingsFetchedAt;
     cached = await d.store.get(ticker);
+    const has = cached && isComplete(cached) ? cached : undefined;
     // Read since this caller asked.
-    if (cached && isComplete(cached) && ageOf(cached) < Math.max(maxAgeMs, 1)) {
-      return { ...found, row: cached, stale: false };
-    }
+    if (has && ageOf(has) < Math.max(maxAgeMs, 1)) return { ...found, row: has, stale: false };
+    // The reader failed a moment ago: asking the SEC again, one after the other, would only make everybody wait.
+    const hasFailed = !isBeingRead && cached?.filingsFetchedAt === seen;
+    const patience = has && !onlyFresh ? MAX_WAIT_WITH_COPY_MS : MAX_WAIT_MS;
+    if (hasFailed || waited >= patience) return { ...found, row: cached, stale: true };
+    await pause(LOOK_AGAIN_MS);
   }
 
   try {

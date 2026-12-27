@@ -141,10 +141,12 @@ export function parseHoldingsCsv(csv: string): ParsedCsv {
     };
   }
   if (separator === ",") {
-    // AAPL,10,5,170,20: the commas in the numbers have cut them in pieces.
+    // AAPL,10,5,170,20: the commas in the numbers have cut them in pieces. A day written as 20260105 is no such piece.
     const cut = lines.some(({ cells }) =>
       cells.length > (headed ? first.length : 3) &&
-      cells.every((cell, i) => i === columns.ticker || /^\d*$/.test(cell)) && cells.at(-1) !== ""
+      cells.every((cell, i) =>
+        i === columns.ticker || (/^\d*$/.test(cell) && !/^(19|20)\d{6}$/.test(cell))
+      ) && cells.at(-1) !== ""
     );
     if (cut) {
       return {
