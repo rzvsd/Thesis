@@ -141,6 +141,68 @@ class FactPackReportTest {
     }
 
     @Test
+    fun theQuartersOfTheFactPackAreReadAndKeptWithTheirMonths() {
+        val quarters = """[{"label":"2026-Q3","fiscal_year":2026,"fiscal_quarter":3,"period_start":"2026-03-29","period_end":"2026-06-27",
+            "filed":"2026-07-31","revenue":109417000000,"operating_income":33000000000,"cash":30000000000,"short_term_investments":20000000000}]"""
+        val json = JSONObject(payload).apply { getJSONObject("fact_pack").put("quarters", org.json.JSONArray(quarters)) }
+        val read = ReportViewMapper.mapAnalysisReport(json)
+        val cached = OfflineJsonCodec.decodeDeepDiveReport(OfflineJsonCodec.encodeDeepDiveReport(read))!!
+        for (report in listOf(read, cached)) {
+            val row = report.financialAnalysis!!.quarterlyHistory.single()
+            assertEquals("2026-Q3" to 3, row.period to row.fiscalQuarter)
+            assertEquals(109.417e9, row.revenue!!, 1.0)
+            assertEquals(30.16, row.operatingMargin!!, 0.01)
+            assertEquals(50e9, row.cashAndEquivalents!!, 1.0)
+            assertEquals(listOf("2026-03-29", "2026-06-27", "2026-07-31"), listOf(row.periodStart, row.periodEnd, row.filed))
+            assertEquals("2026-09-26", report.financialAnalysis!!.annualHistory.last().periodEnd)
+        }
+        val summary = OfflineJsonCodec.decodeReportSummary(OfflineJsonCodec.encodeReportSummary(read.toReportSummary()))!!
+        assertEquals("2026-09-26", summary.annualHistory.last().periodEnd)
+    }
+
+    @Test
+    fun howOftenSalesWereCountedAnewAndWhatWasLeftOutAreReadAndKept() {
+        val quarters = """[
+            {"label":"2025-Q3","fiscal_year":2025,"fiscal_quarter":3,"revenue":4929000000,"recounted_since":0},
+            {"label":"2026-Q2","fiscal_year":2026,"fiscal_quarter":2,"revenue":9719000000,"recounted_since":1,"cash":8751000000,
+             "left_out":["short_term_investments","operating_income"]}]"""
+        val json = JSONObject(payload).apply {
+            getJSONObject("fact_pack").put("quarters", org.json.JSONArray(quarters)).getJSONArray("annual").getJSONObject(0).put("recounted_since", 1)
+        }
+        val read = ReportViewMapper.mapAnalysisReport(json)
+        val cached = OfflineJsonCodec.decodeDeepDiveReport(OfflineJsonCodec.encodeDeepDiveReport(read))!!
+        for (report in listOf(read, cached)) {
+            val (third, second) = report.financialAnalysis!!.quarterlyHistory
+            assertEquals(listOf(0, 1), listOf(third, second).map { it.recountedSince })
+            assertEquals(listOf(1, 0), report.financialAnalysis!!.annualHistory.map { it.recountedSince })
+            assertEquals(listOf("operating_income", "short_term_investments"), second.leftOut)
+            assertNull("the cash alone is not what the company has", second.cashAndEquivalents)
+            assertNull(second.operatingMargin)
+            assertTrue(third.leftOut.isEmpty())
+        }
+        val summary = OfflineJsonCodec.decodeReportSummary(OfflineJsonCodec.encodeReportSummary(read.toReportSummary()))!!
+        assertEquals(listOf(1, 0), summary.annualHistory.map { it.recountedSince })
+    }
+
+    @Test
+    fun aFigureTheNumberCheckFoundWrongIsAGap() {
+        val check = """{"figures":[
+            {"period":"2026-FY","field":"short_term_investments","status":"missing"},
+            {"period":"2026-FY","field":"net_income","status":"different"},
+            {"period":"2026-FY","field":"revenue","status":"same"},
+            {"period":"2026-FY","field":"debt_total","status":"not_found"},
+            {"period":"2025-FY","field":"free_cash_flow","status":"different"}]}"""
+        val json = JSONObject(payload).apply { getJSONObject("fact_pack").put("check", JSONObject(check)) }
+        val (fy25, fy26) = ReportViewMapper.mapAnalysisReport(json).financialAnalysis!!.annualHistory
+        assertNull("\$30B of cash without the investments is no cash figure", fy26.cashAndEquivalents)
+        assertNull(fy26.netIncome)
+        assertEquals(478.8e9, fy26.revenue!!, 1.0)
+        assertEquals("not found is not wrong", 100e9, fy26.debtTotal!!, 1.0)
+        assertNull("nor is it counted again from its parts", fy25.freeCashFlow)
+        assertEquals(listOf("free_cash_flow"), fy25.leftOut)
+    }
+
+    @Test
     fun cachesWrittenBeforeTheFactPackWasKeptAreReadAgain() {
         // A 2.1 report cached by the old codec (no version, no fact pack): its legacy blocks must not be shown.
         val old = JSONObject(payload).apply { remove("fact_pack") }.toString()

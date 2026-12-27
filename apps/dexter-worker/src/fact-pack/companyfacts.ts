@@ -34,7 +34,7 @@
 //   the nearest such report by counting years, else the calendar year of the period end. An fy whose offset
 //   from the calendar year of the period end disagrees with the offset most years use is a mis-tag and is not
 //   trusted, and fiscal years always go up.
-import { pickDebt } from "./debt";
+import { pickDebt } from "./debt.ts";
 import {
   BEFORE_TAX,
   type FieldName,
@@ -44,15 +44,16 @@ import {
   IFRS_FIELDS,
   near,
   OTHER_PLANT_FIELD,
+  sharesOf,
   type UnitKind,
   US_GAAP_FIELDS,
   US_GAAP_REVENUE,
   wholeCosts
-} from "./fields";
-import { adjustForSplits, type SplitRow } from "./splits";
-import type { AnnualFacts, StockSplit } from "./types";
+} from "./fields.ts";
+import { adjustForSplits, type SplitRow } from "./splits.ts";
+import type { AnnualFacts, StockSplit } from "./types.ts";
 
-export { US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields";
+export { US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
 
 export interface XbrlFact {
   start?: string;
@@ -164,8 +165,8 @@ export class FactIndex {
    *  other report that gives it counts when this one does not. */
   beside(fact: XbrlFact, currency: string, anyReport = false): (name: string) => number | undefined {
     return (name) => {
-      const units = this.concept(g(name))?.units;
-      const facts = units?.[currency] ?? units?.[`${currency}/shares`];
+      const units = this.concept(name.includes(":") ? name : g(name))?.units;
+      const facts = units?.[currency] ?? units?.[`${currency}/shares`] ?? units?.shares;
       if (!Array.isArray(facts)) return undefined;
       const same = facts.filter((f) => validFact(f) && f.end === fact.end && f.start === fact.start);
       const own = same.find((f) => f.accn === fact.accn);
@@ -395,26 +396,29 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
   return rows;
 }
 
+/** The same months with sales this far apart are two ways of counting, not a correction. */
+export const RECOUNT = 0.05;
+export const isRecount = (x: number, y: number) => Math.abs(x - y) > Math.max(Math.abs(x), Math.abs(y)) * RECOUNT;
+
 /** The period a value is wanted for. `original` is needed only for per-share values and share counts. */
 type PickPeriod = Pick<PeriodYear, "end"> & Partial<PeriodYear>;
 
 interface Picked {
   value: number;
   concept: string;
+  accession: string;
   /** Filing date of the fact the value comes from. */
   filed: string;
   restatement?: Omit<Restatement, "fiscal_year" | "field">;
 }
 
-/** One value for one period. Each filing gives the fact of the highest-priority concept it tagged for the period;
- *  then the latest filing wins for money, and the annual report of the year (or its amendment) for per-share
- *  values and share counts. A change from the first filed value is returned as a restatement. */
-function pickValue(
+/** What each filing gives for the period: the fact of the highest-priority concept it tagged. */
+function perReport(
   index: FactIndex,
   spec: FieldSpec,
   period: PickPeriod,
   currency: string
-): Picked | undefined {
+): Map<string, { fact: XbrlFact; concept: string }> {
   const unit = unitFor(spec.unit, currency);
   const perFiling = new Map<string, { fact: XbrlFact; concept: string; rank: number }>();
   spec.concepts.forEach((concept, rank) => {
@@ -424,14 +428,32 @@ function pickValue(
         : fact.end === period.end && !fact.start;
       if (!matches) continue;
       const name = concept.slice(concept.indexOf(":") + 1);
-      if (spec.fits && !spec.fits(fact.val, name, index.beside(fact, currency))) continue;
+      const beside = index.beside(fact, currency);
+      if (spec.fits && !spec.fits(fact.val, name, beside)) continue;
       const seen = perFiling.get(fact.accn);
       if (!seen || rank < seen.rank || (rank === seen.rank && byFiledAsc(fact, seen.fact) < 0)) {
-        perFiling.set(fact.accn, { fact, concept, rank });
+        const less = spec.less?.(fact.val, name, beside) ?? 0;
+        perFiling.set(fact.accn, { fact: less ? { ...fact, val: fact.val - less } : fact, concept, rank });
       }
     }
   });
-  let picks = [...perFiling.values()].sort((a, b) => byFiledAsc(a.fact, b.fact));
+  return perFiling;
+}
+
+/** NatWest and Barclays gave some profits per share in pence under the name for pounds: another report says it right. */
+function inPounds<T extends { fact: XbrlFact }>(pick: T, picks: T[]): T {
+  return picks.find((other) => other.fact.val !== 0 && near(other.fact.val * 100, pick.fact.val)) ?? pick;
+}
+
+/** One value for one period. The latest filing wins for money, and the annual report of the year (or its amendment)
+ *  for per-share values and share counts. A change from the first filed value is returned as a restatement. */
+function pickValue(
+  index: FactIndex,
+  spec: FieldSpec,
+  period: PickPeriod,
+  currency: string
+): Picked | undefined {
+  let picks = [...perReport(index, spec, period, currency).values()].sort((a, b) => byFiledAsc(a.fact, b.fact));
   if (picks.length === 0) return undefined;
   const last = spec.lastResort;
   if (last) {
@@ -441,6 +463,10 @@ function pickValue(
       return { ...pick, fact: { ...fact, val: fact.val - less } };
     });
   }
+  // Another name for the profit per share can mean a part of it, or stand in a report on other shares: it counts only
+  // where no report gives the first one (Liberty Global, 2019).
+  const named = spec.unit === "per_share" ? picks.filter((pick) => pick.concept === spec.concepts[0]) : [];
+  if (named.length > 0) picks = named;
   const first = picks[0]!;
   let chosen = picks[picks.length - 1]!;
   const original = period.original;
@@ -454,9 +480,15 @@ function pickValue(
           (period.nextFiled === undefined || pick.fact.filed < period.nextFiled))
     );
     chosen = sameReport[sameReport.length - 1] ?? first;
+    if (spec.unit === "per_share") chosen = inPounds(chosen, picks);
   }
   const sign = (value: number) => (spec.positive ? Math.abs(value) : value);
-  const picked: Picked = { value: sign(chosen.fact.val), concept: chosen.concept, filed: chosen.fact.filed };
+  const picked: Picked = {
+    value: sign(chosen.fact.val),
+    concept: chosen.concept,
+    accession: chosen.fact.accn,
+    filed: chosen.fact.filed
+  };
   if (chosen.fact.val !== first.fact.val) {
     picked.restatement = {
       concept: chosen.concept,
@@ -470,6 +502,35 @@ function pickValue(
   }
   return picked;
 }
+
+/** Per-share values come from the year's own report. But a later report that counts the year's profit anew also gives the
+ *  profit per share that goes with it: General Electric's -0.05 for 2022 became 0.05. Only on the same shares: Sirius XM's
+ *  report after its merger has a tenth of them, and then neither goes with the rest of the row ("none"). */
+function perShareAnew(
+  index: FactIndex,
+  spec: FieldSpec,
+  period: PickPeriod,
+  currency: string,
+  profit: Picked | undefined
+): { fact: XbrlFact; concept: string } | "none" | undefined {
+  const change = profit?.restatement;
+  if (!change || change.first_concept || near(change.first_value, change.value)) return undefined;
+  const picks = perReport(index, spec, period, currency);
+  const [own, pick] = [picks.get(period.original?.accn ?? ""), picks.get(change.accession)];
+  if (!own || !pick) return undefined;
+  const [before, after] = [own, pick].map(({ fact }) => sharesOf(index.beside(fact, currency)));
+  if (isSameShares(before, after) || isSplit(before, after)) return inPounds(pick, [...picks.values()]);
+  return before && after && !near(own.fact.val, pick.fact.val) ? "none" : undefined;
+}
+
+/** Two reports count the same shares for a period: no split or merger lies between them. */
+export const isSameShares = (a: number | undefined, b: number | undefined) =>
+  !!a && !!b && Math.abs(a / b - 1) <= 0.1;
+
+const USUAL_SPLITS = [1.5, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 50];
+/** The later report counts the same shares after a split (CrowdStrike, 2026), not those of another company. */
+export const isSplit = (a: number | undefined, b: number | undefined) =>
+  !!a && !!b && USUAL_SPLITS.some((ratio) => Math.abs(Math.max(a / b, b / a) / ratio - 1) <= 0.02);
 
 function pickInstant(index: FactIndex, concepts: string[], period: PickPeriod, currency: string) {
   return pickValue(
@@ -553,6 +614,7 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
 
   const restatements: Restatement[] = [];
   const splitRows: SplitRow[] = [];
+  const salesFrom = new Map<AnnualFacts, string>();
   const annual = periods.map((period) => {
     const row: AnnualFacts = {
       fiscal_year: period.fiscalYear,
@@ -563,6 +625,7 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     };
     const concepts: Record<string, string> = {};
     const filed: SplitRow["filed"] = {};
+    let profit: Picked | undefined;
     for (const spec of specs) {
       const picked = pickValue(index, spec, period, currency) ??
         (spec.field === "short_term_investments"
@@ -573,10 +636,32 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
       if (!picked) continue;
       row[spec.field] = picked.value;
       concepts[spec.field] = picked.concept;
+      if (spec.field === "revenue") salesFrom.set(row, picked.accession);
+      if (spec.field === "net_income") profit = picked;
       if (spec.field === "eps_diluted" || spec.field === "shares_diluted") filed[spec.field] = picked.filed;
       if (picked.restatement) {
         restatements.push({ fiscal_year: period.fiscalYear, field: spec.field, ...picked.restatement });
       }
+    }
+    const anew = perShareAnew(index, specs.find((spec) => spec.field === "eps_diluted")!, period, currency, profit);
+    if (anew === "none") {
+      delete row.eps_diluted;
+      delete concepts.eps_diluted;
+      delete filed.eps_diluted;
+    } else if (anew && row.eps_diluted !== undefined && anew.fact.val !== row.eps_diluted) {
+      restatements.push({
+        fiscal_year: period.fiscalYear,
+        field: "eps_diluted",
+        concept: anew.concept,
+        first_value: row.eps_diluted,
+        value: anew.fact.val,
+        accession: anew.fact.accn,
+        form: anew.fact.form,
+        filed: anew.fact.filed
+      });
+      row.eps_diluted = anew.fact.val;
+      concepts.eps_diluted = anew.concept;
+      filed.eps_diluted = anew.fact.filed;
     }
 
     if (taxonomy === "us-gaap") {
@@ -651,6 +736,17 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     return row;
   });
   const splits = adjustForSplits(index, splitRows, taxonomy, currency);
+
+  // A year's sales come from the newest report that gives them. When that report gives the next year another amount than
+  // the newest report on the next year does, the company has counted its sales anew between the two.
+  const sales = specs.find((spec) => spec.field === "revenue")!;
+  let recounts = 0;
+  for (let k = annual.length - 2; k >= 0; k--) {
+    const [row, next] = [annual[k]!, annual[k + 1]!];
+    const then = perReport(index, sales, { end: next.period_end }, currency).get(salesFrom.get(row) ?? "")?.fact.val;
+    if (then !== undefined && next.revenue !== undefined && isRecount(then, next.revenue)) recounts += 1;
+    if (recounts > 0) row.recounted_since = recounts;
+  }
 
   const unmapped = taxonomy === "ifrs-full"
     ? ["debt_total", "short_term_investments", "buybacks", "stock_comp", "shares_diluted"]

@@ -279,11 +279,11 @@ internal fun heroLine(report: DeepDiveReportView): String? =
         ?: ClassicFormat.clean(report.filingRead?.theFilingRead)?.let { ClassicFormat.splitLead(it).first }
         ?: ClassicFormat.clean(report.indicatorsRead?.takeaway)?.let { ClassicFormat.splitLead(it).first }
 
-/** "Deep Dive · from the quarterly report (10-Q) for Q4 FY25" (the Eyebrow sets it in capitals). */
+/** "Deep Dive · from the quarterly report (10-Q) for Q4 2025" (the Eyebrow sets it in capitals). */
 internal fun heroEyebrow(report: DeepDiveReportView): String {
     // The fact pack's filing first (the page's), so both views name the same filing (phone test D-01).
     val form = report.filingForm()
-    val period = ClassicFormat.periodWords(report.filingPeriod() ?: report.indicatorsRead?.period ?: report.historical?.latestPeriod)
+    val period = ClassicFormat.periodLabel(report.filingPeriod() ?: report.indicatorsRead?.period ?: report.historical?.latestPeriod)
     return when {
         form != null && period != null -> DeepDiveCopy.fromFiling(form, period)
         period != null -> DeepDiveCopy.fromPeriod(period)
@@ -784,7 +784,7 @@ private fun FittingCompareTable(full: CompareTableModel, compact: CompareTableMo
 
 /**
  * One basis as a table. Full: before, now (the subject column, with its form) and the change with its tone.
- * [compact]: now and the change, the reference period named in the change header ("vs FY2024").
+ * [compact]: now and the change, the reference period named in the change header ("vs 2024").
  */
 internal fun deltaTableModel(table: DeltaTable, form: String?, compact: Boolean = false): CompareTableModel {
     val now = CompareColumn(table.currentPeriod.ifBlank { DeepDiveCopy.now }, filing = form?.ifBlank { null }?.let(DeepDiveCopy::reportShort), subject = true)
@@ -888,7 +888,7 @@ private fun FiveYearCard(five: FiveYearSeries, fignum: Int, key: String) {
 
 /**
  * The margins card's title: the operating margin's move from its first year to its last, said as the revenue and
- * free cash flow titles say theirs ("Operating margin up 7.9 points since FY2020"), else the plain title.
+ * free cash flow titles say theirs ("Operating margin up 7.9 points since 2020"), else the plain title.
  */
 internal fun classicMarginsTitle(five: FiveYearSeries): String {
     val op = five.operatingMargin
@@ -961,7 +961,7 @@ private fun MetricGroup(label: String, metrics: List<FinancialDerivedMetricView>
 
 /**
  * An indicator group's kicker and whether each row names its own period: when every row has the same period it is
- * said once, in the kicker ("Profitability, FY2025"), as the page puts it once in the card's head; rows name a
+ * said once, in the kicker ("Profitability, 2025"), as the page puts it once in the card's head; rows name a
  * period only when they differ.
  */
 internal fun indicatorGroupHead(label: String, rows: List<IndicatorView>): Pair<String, Boolean> {

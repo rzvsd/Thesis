@@ -36,6 +36,7 @@ export const FIGURES = [
 ] as const;
 
 export interface Company {
+  currency: string;
   years: Ours[]; // the newest two years
   quarter: Ours[];
   // Each year where the company page and the Deep Dive disagree. Should stay empty.
@@ -45,7 +46,7 @@ export interface Company {
 }
 
 export function oursFrom(json: CompanyFactsJson): Company {
-  const { annual } = mapAnnualFacts(json);
+  const { annual, currency } = mapAnnualFacts(json);
   const key = keyNumbersFrom(json);
   const sales = salesQuartersFrom(json);
   const all: Company["all"] = {};
@@ -117,5 +118,5 @@ export function oursFrom(json: CompanyFactsJson): Company {
       .filter((figure) => (row?.[figure] ?? null) !== year[figure])
       .map((figure) => `${year.period_end} ${figure}`);
   });
-  return { years, quarter, disagree, all };
+  return { currency, years, quarter, disagree, all };
 }

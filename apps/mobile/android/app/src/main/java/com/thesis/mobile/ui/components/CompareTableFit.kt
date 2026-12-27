@@ -63,7 +63,7 @@ fun compareTableNeeds(
     fun words(text: String, style: TextStyle) =
         text.split(' ', '\n').filter { it.isNotEmpty() }.maxOfOrNull { measure(it, style) } ?: 0
     // The narrowest width that holds each explicit line of [text] on at most two lines, broken between words. With
-    // [periods], a line holding a figure ("FY Sep-25", "Q3 FY25") is a period and stays whole; a status in its place
+    // [periods], a line holding a figure ("FY Sep-25", "Q3 2025") is a period and stays whole; a status in its place
     // ("No report yet") may break.
     fun twoLines(text: String, style: TextStyle, periods: Boolean = false) = text.split('\n').maxOf { line ->
         val w = line.split(' ').filter { it.isNotEmpty() }

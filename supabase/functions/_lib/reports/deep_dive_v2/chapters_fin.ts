@@ -26,6 +26,7 @@ import {
   type Para,
   prev,
   ref,
+  salesSince,
   shareSeries,
   shareText,
   span,
@@ -33,6 +34,7 @@ import {
   tbl,
   usd,
 } from "./story.ts";
+import { CASH_FIELDS, marginColumns, markedYear, shareField } from "./number_check.ts";
 
 type Num = number | null;
 const col = (a: Num[]) => a.map((v) => (isNum(v) ? v : null));
@@ -57,16 +59,17 @@ function fullTable(c: Ctx): string {
     "Cash",
     "Debt",
   ];
+  const mark = (i: number, shown: string, ...fields: string[]) => markedYear(c, i, shown, ...fields);
   const rows = rowsNewestFirst(c, [
-    (i) => money(d.revenue[i]),
-    (i) => p(d.grossMargin[i]),
-    (i) => p(d.opMargin[i]),
-    (i) => money(d.netIncome[i]),
-    (i) => fmt(d.eps[i], "usd_ps"),
-    (i) => money(d.fcf[i]),
-    (i) => shareSeries(d.shares).text(d.shares[i]),
-    (i) => money(d.cash[i]),
-    (i) => money(d.debt[i]),
+    (i) => mark(i, money(d.revenue[i]), "revenue"),
+    (i) => mark(i, p(d.grossMargin[i]), "revenue", "gross_profit"),
+    (i) => mark(i, p(d.opMargin[i]), "revenue", "operating_income"),
+    (i) => mark(i, money(d.netIncome[i]), "net_income"),
+    (i) => mark(i, fmt(d.eps[i], "usd_ps"), "eps_diluted"),
+    (i) => mark(i, money(d.fcf[i]), "free_cash_flow"),
+    (i) => mark(i, shareSeries(d.shares).text(d.shares[i]), shareField(c, i)),
+    (i) => mark(i, money(d.cash[i]), ...CASH_FIELDS),
+    (i) => mark(i, money(d.debt[i]), "debt_total"),
   ]);
   return tbl(
     "All figures by fiscal year, newest first. n/a = not disclosed.",
@@ -87,7 +90,7 @@ function profitClause(nif: Num, nil: Num): string {
 
 export function financials(c: Ctx): Chapter {
   const { d, short: S, L } = c;
-  const sp = span(d.revenue);
+  const sp = span(d.alike.revenue);
   const n = d.years.length;
   const F = sp ? fyT(d.years[sp.i]) : L;
   const r0 = sp ? d.revenue[sp.i] : null, r1 = sp ? d.revenue[sp.j] : null;
@@ -95,17 +98,18 @@ export function financials(c: Ctx): Chapter {
   const salesCh = chg(r0, r1);
   const om0 = sp ? d.opMargin[sp.i] : null, om1 = last(d.opMargin);
 
+  const shareCh = sp && salesSince(d).recounted ? chg(d.shares[sp.i], last(d.shares)) : d.sharesChangeAll;
   const verdict: Para = sp && sp.j > sp.i && isNum(salesCh)
     ? {
       lead: `Sales ${salesCh >= 0 ? "up" : "down"} ${pa(salesCh, 0)} since ${F}, ${profitClause(ni0, ni1)}.`,
       body: [
         isNum(om0) && isNum(om1) ? `Operating margin moved from ${p(om0)} to ${p(om1)}.` : "",
-        isNum(d.sharesChangeAll) && Math.abs(d.sharesChangeAll) < 0.05
+        isNum(shareCh) && Math.abs(shareCh) < 0.05
           ? "The share count was unchanged, so each share owns the same part of the profit."
-          : isNum(d.sharesChangeAll)
-          ? `The share count ${d.sharesChangeAll < 0 ? "fell" : "rose"} ${
-            pa(d.sharesChangeAll, 0)
-          }, so each share owns ${d.sharesChangeAll < 0 ? "more" : "less"} of the profit.`
+          : isNum(shareCh)
+          ? `The share count ${shareCh < 0 ? "fell" : "rose"} ${pa(shareCh, 0)}, so each share owns ${
+            shareCh < 0 ? "more" : "less"
+          } of the profit.`
           : "",
       ].filter(Boolean).join(" ") || `${n} fiscal years are on record.`,
     }
@@ -121,8 +125,8 @@ export function financials(c: Ctx): Chapter {
     const nip = isNum(ni0) && isNum(ni1) && ni0 > 0 && ni1 > 0 && sp
       ? (Math.pow(ni1 / ni0, 1 / Math.max(1, d.years[sp.j] - d.years[sp.i])) - 1) * 100
       : null;
-    const falls = fallYears(d, d.revenue);
-    const gmx = extremes(d, d.grossMargin);
+    const falls = fallYears(d, d.alike.revenue);
+    const gmx = extremes(d, d.alike.grossMargin);
     const nm = last(d.netMargin), nm0 = sp ? d.netMargin[sp.i] : null;
     // A loss is claimed only from a reported net profit at or below zero; a missing value is said to be missing.
     let lead = `First, net profit is not tagged for ${L}.`;
@@ -377,7 +381,7 @@ export function financials(c: Ctx): Chapter {
       table: tbl(
         "Margins",
         ["Year", ...mSeries.map((s) => s.name)],
-        rowsNewestFirst(c, mSeries.map((s) => (i: number) => p(s.values[i]))),
+        rowsNewestFirst(c, marginColumns(c, mSeries)),
       ),
     },
     {
@@ -398,7 +402,10 @@ export function financials(c: Ctx): Chapter {
       table: tbl(
         "Free cash flow and net profit",
         ["Year", "Free cash flow", "Net profit"],
-        rowsNewestFirst(c, [(i) => money(d.fcf[i]), (i) => money(d.netIncome[i])]),
+        rowsNewestFirst(c, [
+          (i) => markedYear(c, i, money(d.fcf[i]), "free_cash_flow"),
+          (i) => markedYear(c, i, money(d.netIncome[i]), "net_income"),
+        ]),
       ),
     },
     returnsCard(c),
@@ -425,7 +432,9 @@ export function financials(c: Ctx): Chapter {
       table: tbl(
         "Share count",
         ["Year", "Shares"],
-        rowsNewestFirst(c, [(i) => shareSeries(d.shares).text(d.shares[i])]),
+        rowsNewestFirst(c, [
+          (i) => markedYear(c, i, shareSeries(d.shares).text(d.shares[i]), shareField(c, i)),
+        ]),
       ),
     },
     {
@@ -457,7 +466,11 @@ export function financials(c: Ctx): Chapter {
       table: tbl(
         "Cash against debt",
         ["Year", "Cash", "Debt", "Net cash"],
-        rowsNewestFirst(c, [(i) => money(d.cash[i]), (i) => money(d.debt[i]), (i) => money(d.netCash[i])]),
+        rowsNewestFirst(c, [
+          (i) => markedYear(c, i, money(d.cash[i]), ...CASH_FIELDS),
+          (i) => markedYear(c, i, money(d.debt[i]), "debt_total"),
+          (i) => markedYear(c, i, money(d.netCash[i]), ...CASH_FIELDS, "debt_total"),
+        ]),
       ),
     },
   ];

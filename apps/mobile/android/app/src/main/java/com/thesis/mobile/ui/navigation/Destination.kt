@@ -19,7 +19,7 @@ sealed interface Destination {
     val isModal: Boolean get() = false
 
     /**
-     * True where the bottom bar hides (section 5.5: Report, ReportClassic, DeepDiveRunning and the modal stack).
+     * True where the bottom bar hides (section 5.5: Report, ReportClassic, DeepDivePick, DeepDiveRunning and the modal stack).
      */
     val hidesBottomBar: Boolean get() = isModal
 
@@ -125,10 +125,17 @@ sealed interface Destination {
         override val hidesBottomBar get() = true
     }
 
-    /** A Deep Dive being built for [ticker]; replaced by [Report] when the job completes. */
-    data class DeepDiveRunning(val ticker: String) : Destination {
-        override val tag get() = "deep_dive_running"
+    /** The page that asks which year or quarter of [ticker] the Deep Dive is about; replaced by [DeepDiveRunning]. */
+    data class DeepDivePick(val ticker: String) : Destination {
+        override val tag get() = "deep_dive_pick"
         override val fields get() = listOf(ticker)
+        override val hidesBottomBar get() = true
+    }
+
+    /** A Deep Dive being built for [ticker] ([period] null: the newest); replaced by [Report] when the job completes. */
+    data class DeepDiveRunning(val ticker: String, val period: String? = null) : Destination {
+        override val tag get() = "deep_dive_running"
+        override val fields get() = listOf(ticker, period)
         override val hidesBottomBar get() = true
     }
 
@@ -137,6 +144,7 @@ sealed interface Destination {
         override val fields get() = listOf(reportIdA, reportIdB)
     }
 
+    /** The Compare table; [tickers] holds a `ComparePick` key per column: "AAPL" (its newest year), "AAPL@2024-FY". */
     data class CompareNames(val tickers: List<String>) : Destination {
         override val tag get() = "compare_names"
         override val fields get() = listOf(tickers.joinToString(","))
@@ -247,7 +255,8 @@ internal object DestinationCodec {
             "name" -> Destination.Name(req(0), opt(1), opt(2))
             "report" -> Destination.Report(req(0), opt(1), opt(2))
             "report_classic" -> Destination.ReportClassic(req(0), opt(1))
-            "deep_dive_running" -> Destination.DeepDiveRunning(req(0))
+            "deep_dive_running" -> Destination.DeepDiveRunning(req(0), opt(1))
+            "deep_dive_pick" -> Destination.DeepDivePick(req(0))
             "compare_reports" -> Destination.CompareReports(req(0), req(1))
             "compare_names" -> Destination.CompareNames(tickers(opt(0)))
             "research_setup" -> Destination.ResearchSetup(req(0), tickers(opt(1)))

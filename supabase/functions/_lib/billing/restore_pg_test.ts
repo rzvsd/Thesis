@@ -5,7 +5,7 @@ import postgres from "npm:postgres@3.4.5";
 import type { Sql } from "../../_shared/db.ts";
 import { completeJob, createDeepDiveJob, getDeepDiveJob } from "../jobs/service.ts";
 import { postgresJobsStore } from "../jobs/store.ts";
-import { fakeDeps } from "../jobs/testdata/fakes.ts";
+import { checkedPack, fakeDeps } from "../jobs/testdata/fakes.ts";
 import type { AnalysisReport } from "../jobs/types.ts";
 import fullReport from "../jobs/testdata/report-valid.json" with { type: "json" };
 import type { UserFeedbackQueueRecord } from "../research/types.ts";
@@ -75,6 +75,7 @@ async function setup() {
       job_id: jobId,
       ticker,
       schema_version: "2.1",
+      fact_pack: checkedPack(),
     };
     assertEquals((await completeJob(deps, { jobId, body: { report }, requestId: "r" })).status, 200);
     return report.report_id;

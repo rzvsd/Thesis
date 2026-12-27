@@ -32,7 +32,7 @@ class ResearchSetupModelTest {
         )
         assertEquals(listOf("NVDA", "AAPL", "LLY", "KO"), options.map { it.ticker })
         assertEquals("NVIDIA Corp.", options.first().name)
-        assertEquals("the newest report's year", ResearchSetupCopy.deepDive("FY2025"), options[1].note)
+        assertEquals("the newest report's year", ResearchSetupCopy.deepDive("2025"), options[1].note)
         assertEquals(listOf(ResearchSetupCopy.YOU_FOLLOW, ResearchSetupCopy.ADDED_BY_YOU), options.drop(2).map { it.note })
     }
 

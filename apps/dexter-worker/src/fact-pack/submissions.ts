@@ -7,9 +7,9 @@
 //                          items: [...], primaryDocument: [...], ... }, files: [ older pages ] } }
 //   The recent arrays are parallel and newest first. items is "" except on 8-Ks ("2.02,9.01").
 //   reportDate is the period of report ("" when the form has none).
-import type { FactIndex } from "./companyfacts";
-import { SEC_URLS } from "./sec-client";
-import type { AnnualFacts, FilingRef, LatestFiling } from "./types";
+import type { FactIndex } from "./companyfacts.ts";
+import { SEC_URLS } from "./sec-client.ts";
+import type { AnnualFacts, FilingRef, LatestFiling } from "./types.ts";
 
 export interface SubmissionsJson {
   cik: string | number;

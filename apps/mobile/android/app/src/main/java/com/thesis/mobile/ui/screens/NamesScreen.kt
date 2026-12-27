@@ -598,7 +598,7 @@ internal fun groupNoteSource(group: NotesGroup, companyNames: Map<String, String
     val own = group.latest.ticker?.trim()?.uppercase()
     if (own != null && tickerKey(own) != tickerKey(group.ticker)) return NoteCopy.noteOn(name(own))
     return listOfNotNull(
-        group.latest.filingPeriod?.trim()?.ifBlank { null },
+        periodDisplay(group.latest.filingPeriod),
         NoteCopy.alsoAbout(linkedCompanies(group.latest.text, own).map(::name)),
     ).joinToString(" · ").ifEmpty { null }
 }

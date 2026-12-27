@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.ResearchSettings
+import com.thesis.mobile.model.ownedPeriods
 import com.thesis.mobile.ui.RefreshFailure
 import com.thesis.mobile.ui.UiState
 import com.thesis.mobile.ui.components.showThesisSnackbar
@@ -32,6 +33,7 @@ import com.thesis.mobile.ui.navigation.warRoomsInEarningsWindow
 import com.thesis.mobile.ui.screens.BoardInputs
 import com.thesis.mobile.ui.screens.CompareReportsScreen
 import com.thesis.mobile.ui.screens.DeepDiveOfferScreen
+import com.thesis.mobile.ui.screens.DeepDivePickScreen
 import com.thesis.mobile.ui.screens.DeepDiveScreen
 import com.thesis.mobile.ui.screens.DeepDiveWebPageAccess
 import com.thesis.mobile.ui.screens.HistoryFilter
@@ -193,34 +195,37 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
         // job ended (dropIdleRunningEntries); should one still show with no job, it shows its build's error (or
         // that the build is no longer running) with a retry, instead of spinning forever. Another name's build
         // (started from another tab after this one ended) never shows here: neither its progress nor its error.
-        // Retry always builds this entry's ticker, never the shared selectedTicker (the Research field).
+        // Retry always builds this entry's company and period, never the shared selectedTicker (the Research field).
         is Destination.DeepDiveRunning -> {
-            val offer = state.deepDiveOffer?.takeIf { it.ticker.equals(destination.ticker, ignoreCase = true) }
+            val dive = destination.dive
+            val offer = state.deepDiveOffer?.takeIf { it.dive == dive }
             if (offer != null) {
                 DeepDiveOfferScreen(
                     offer = offer,
-                    preview = state.deepDiveOfferPreview?.takeIf { it.ticker == offer.ticker },
+                    preview = state.deepDiveOfferPreview?.takeIf { it.dive == dive },
                     padding = padding,
                     onBuy = { platform.buyDeepDive(offer.ticker) },
-                    onCheckAgain = { actions.onRefreshDeepDiveOffer(offer.ticker) },
+                    onCheckAgain = { actions.onRefreshDeepDiveOffer(dive) },
                     restore = state.deepDiveRestore,
-                    onRestore = { order -> actions.onRestorePurchase(offer.ticker, order) }
+                    onRestore = { order -> actions.onRestorePurchase(dive, order) }
                 )
                 return
             }
-            val own = state.deepDiveBuildTicker?.equals(destination.ticker, ignoreCase = true) == true
+            val own = state.deepDiveBuild == dive
             DeepDiveScreenFor(
                 report = null,
                 isLoading = own && state.isDeepDiveRunning,
-                errorMessage = (if (own) state.deepDiveError else null) ?: buildEndedMessage(destination.ticker),
+                errorMessage = (if (own) state.deepDiveError else null) ?: buildEndedMessage(dive.name),
                 padding = padding,
                 classic = false,
-                onRetry = { actions.onRetryDeepDive(destination.ticker) },
+                onRetry = { actions.onRetryDeepDive(dive) },
                 ticker = destination.ticker,
+                buildName = dive.name,
                 building = true,
                 jobStatus = if (own) state.jobStatus else null
             )
         }
+        is Destination.DeepDivePick -> DeepDivePickEntry(entry, destination.ticker.trim().uppercase(), padding)
         is Destination.WarRoom -> {
             val id = destination.warRoomId
             val warRoom = state.warRoom?.takeIf { id == null || it.warRoomId == id }
@@ -291,6 +296,24 @@ internal fun ShellContentScope.Content(entry: NavEntry, padding: PaddingValues) 
         is Destination.ResearchSetup -> ResearchSetupEntry(destination, padding)
         is Destination.Dcf -> DcfEntry(entry, destination, padding)
     }
+}
+
+/** "Which Deep Dive?": the year or the quarter, before every new Deep Dive. */
+@Composable
+private fun ShellContentScope.DeepDivePickEntry(entry: NavEntry, ticker: String, padding: PaddingValues) {
+    val onTop = navigator.tabTop.entryId == entry.entryId
+    LaunchedEffect(ticker, onTop) { if (onTop) actions.onEnsurePeriods(ticker) }
+    DeepDivePickScreen(
+        ticker = ticker,
+        periods = state.deepDivePeriods?.takeIf { it.ticker == ticker },
+        companyName = state.companyNames[ticker],
+        owned = remember(state.reportHistory, ticker) { state.reportHistory.ownedPeriods(ticker) },
+        writing = state.deepDiveBuild?.takeIf { state.isDeepDiveRunning && it.ticker == ticker },
+        padding = padding,
+        onStart = { period -> actions.onStartDeepDive(DeepDiveKey(ticker, period)) },
+        onOpen = { reportId -> actions.onOpenReport(reportId, ticker) },
+        onRetry = { actions.onRetryPeriods(ticker) },
+    )
 }
 
 /** The Companies root (5.10). Every Compare on it opens the page where any US company can be picked. */
@@ -712,8 +735,8 @@ private const val READING_TICK_S = 5
 internal fun reportEntryLoading(reportId: String, state: UiState): Boolean =
     state.deepDiveReport?.reportId != reportId && (state.isOpeningReport || state.deepDiveError == null)
 
-/** A `DeepDiveRunning(ticker)` entry whose own build is not the one running or last run. */
-private fun buildEndedMessage(ticker: String): String = "The ${ticker.uppercase()} Deep Dive is no longer running."
+/** A `DeepDiveRunning` entry whose own build is not the one running or last run. */
+private fun buildEndedMessage(name: String): String = "The $name Deep Dive is no longer running."
 
 /** The failed report entry's button says what it does: open the stored report again (principle 11). */
 private const val OPEN_REPORT_AGAIN = "Open the Deep Dive again"
@@ -732,6 +755,8 @@ private fun ShellContentScope.DeepDiveScreenFor(
     onRetry: () -> Unit,
     retryLabel: String? = null,
     ticker: String? = null,
+    /** The company and period of a build, for its title. */
+    buildName: String? = null,
     building: Boolean,
     jobStatus: String? = null,
     onReadTo: ((Float) -> Unit)? = null
@@ -778,7 +803,7 @@ private fun ShellContentScope.DeepDiveScreenFor(
         onFollowChange = onFollowChange,
         openingStoredReport = !building,
         building = building,
-        ticker = symbol,
+        ticker = buildName ?: symbol,
         jobStatus = jobStatus,
         // While a stored report opens, its skeleton sits under the same ReportTopBar the host draws next (the shell
         // shows no bar then, topBarFor), so the open crossfades under one chrome.

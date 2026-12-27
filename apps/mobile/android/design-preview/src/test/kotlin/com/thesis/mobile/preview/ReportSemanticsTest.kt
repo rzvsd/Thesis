@@ -39,6 +39,7 @@ import com.thesis.mobile.preview.fixtures.ReportFixtures
 import com.thesis.mobile.preview.fixtures.StandInReportPage
 import com.thesis.mobile.ui.components.DockDetent
 import com.thesis.mobile.ui.components.NoteSaveState
+import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.ReportCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.screens.ResearchSetupScreen
@@ -258,7 +259,7 @@ class ReportSemanticsTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         rule.onNodeWithText(ReportCopy.BUILDING_TITLE).assertDoesNotExist()
         rule.onNodeWithText(ReportCopy.CAN_LEAVE).assertDoesNotExist()
-        rule.onNodeWithText(ReportCopy.BUILDING_LEDE).assertDoesNotExist()
+        rule.onNodeWithText(PeriodCopy.BUILDING_LEDE).assertDoesNotExist()
         // The stages show how far the build got; the card says what trying again does (one failure sentence, V3).
         rule.onNode(hasContentDescription(ReportCopy.STAGE_STOPPED, substring = true)).assertExists()
         rule.onNodeWithText(ReportCopy.BUILD_RETRY_TITLE).assertExists()

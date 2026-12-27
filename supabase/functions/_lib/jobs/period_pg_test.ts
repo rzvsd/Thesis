@@ -8,7 +8,7 @@ import { PostgresResearchStore } from "../research/store.ts";
 import { postgresEffectsStore } from "./effects/store.ts";
 import { completeJob, createDeepDiveJob } from "./service.ts";
 import { postgresJobsStore } from "./store.ts";
-import { fakeDeps } from "./testdata/fakes.ts";
+import { checkedPack, fakeDeps } from "./testdata/fakes.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
 
 const url = Deno.env.get("TEST_DB_URL");
@@ -144,6 +144,25 @@ Deno.test({
       assertEquals((await purchases.findPaidJob(u, ticker, "2026-Q1"))?.job.id, paidPlain.id);
       assertEquals(await purchases.findPaidJob(u, ticker, "2025-Q4"), undefined);
 
+      // What the number check said last: broken-down runs, followers and other periods do not count.
+      const run = async (more: Parameters<typeof store.createJob>[0], at: string, message?: string) => {
+        const made = (await store.createJob(more))!;
+        const day = `2030-01-${at}T00:00:00.000Z`;
+        if (message) await store.markJobFailed(made.id, day, message);
+        else await store.markJobComplete(made.id, day, quarterReport);
+        return made.id;
+      };
+      const judged = async (...periods: Array<string | undefined>) =>
+        (await store.findLastJudgedRun(ticker, periods, "100% refused."))?.id;
+      const first = await run(job("2022-FY"), "01", "100% refused. Because.");
+      await run(job("2022-FY"), "02", "100 x refused. No.");
+      await run({ ...job("2022-FY"), followsJobId: first }, "03", "100% refused. Because.");
+      const plainOne = await run(job(), "04", "100% refused. Because.");
+      assertEquals([await judged("2022-FY"), await judged(undefined)], [first, plainOne]);
+      assertEquals([await judged("2022-FY", undefined), await judged("2021-FY")], [plainOne, undefined]);
+      const good = await run(job("2022-FY"), "05");
+      assertEquals(await judged("2022-FY", undefined), good);
+
       const refused = await sql`insert into jobs (id, type, status, ticker, period, created_at)
         values (${crypto.randomUUID()}, 'deep_dive', 'queued', ${ticker}, '2025', now())`
         .then(() => "", (err: { constraint_name?: string }) => err.constraint_name);
@@ -220,7 +239,7 @@ Deno.test({
           ticker,
           schema_version: "2.1",
           generated_at: new Date().toISOString(),
-          fact_pack: { version: 1, latest_filing: { form: "10-Q", period_label: "2026-Q3" }, annual: [] },
+          fact_pack: checkedPack({ form: "10-Q", period_label: "2026-Q3" }),
         };
         assertEquals(
           (await completeJob(t.deps, { jobId: job, body: { report }, requestId: "r" })).status,

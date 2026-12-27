@@ -632,3 +632,26 @@ Deno.test("the EPS bridge names the share step for what the count did, also at a
   const buyback = derive([row(2024, 110, -50), row(2025, 100, -55)]);
   assertEquals(buyback.epsBridge?.steps.find((x) => x.key === "shares")?.label, "Fewer shares");
 });
+
+Deno.test("growth rests only on years whose sales are counted like the latest one's", () => {
+  // Becton Dickinson: without a part it sold, given back to fiscal 2024.
+  const rows = appleLike().map((row) => row.fiscal_year < 2023 ? { ...row, recounted_since: 1 } : row);
+  const all = derive(appleLike()).growth, d = derive(rows);
+  assertEquals(d.revenue, derive(appleLike()).revenue);
+  assertEquals(d.alike.revenue.slice(0, 8), Array(8).fill(null));
+  assertEquals([d.growth.revenueCagr5, d.growth.fcfCagr5], [null, null]);
+  assert(all.revenueCagr5 !== null);
+  assertEquals(d.growth.revenueCagrAll, cagr(383.3 * B, 416.2 * B, 2));
+  assertEquals(d.growth.revenueYoY, all.revenueYoY);
+  assertEquals(d.growth.epsCagrAll, all.epsCagrAll);
+  assert(d.scorecard.find((s) => s.key === "growth")!.basis.includes("from FY2023 to FY2025"));
+
+  // Counted anew in the latest year alone: no growth at all, and no bridge.
+  const last = derive(
+    appleLike().map((row) => row.fiscal_year < 2025 ? { ...row, recounted_since: 1 } : row),
+  );
+  assertEquals(
+    [last.growth.revenueYoY, last.growth.revenueCagrAll, last.marginChange1y.op, last.epsBridge],
+    [null, null, null, null],
+  );
+});

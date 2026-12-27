@@ -312,7 +312,15 @@ data class FinancialHistoryRowView(
     val freeCashFlow: Double? = null,
     val debtTotal: Double? = null,
     val cashAndEquivalents: Double? = null,
-    val sharesOutstanding: Double? = null
+    val sharesOutstanding: Double? = null,
+    /** First and last day of the period and the day its report was filed (ISO dates), when the source gives them. */
+    val periodStart: String? = null,
+    val periodEnd: String? = null,
+    val filed: String? = null,
+    /** How many times the company has counted its sales anew since these numbers, 0 for the newest way ([countsLike]). */
+    val recountedSince: Int = 0,
+    /** Figures Thesis took out because the company's own report prints another amount, by their names in `fact_pack`. */
+    val leftOut: List<String> = emptyList()
 )
 
 data class FinancialDerivedMetricView(
@@ -537,10 +545,11 @@ data class FactPackFilingView(
     val periodEnd: String?
 )
 
-/** What the app reads from `report.fact_pack`: the latest filing and the annual rows (oldest first). */
+/** What the app reads from `report.fact_pack`: the latest filing, the annual rows and the quarters (oldest first). */
 data class ReportFactPackView(
     val latestFiling: FactPackFilingView?,
-    val annual: List<FinancialHistoryRowView>
+    val annual: List<FinancialHistoryRowView>,
+    val quarters: List<FinancialHistoryRowView> = emptyList()
 )
 
 data class PulseReportView(
@@ -664,7 +673,9 @@ data class ReportHistoryItem(
     val ticker: String?,
     val createdAt: String,
     /** The company's results it is about: "2025-FY" or "2026-Q2"; null when the server does not know. */
-    val filingPeriod: String? = null
+    val filingPeriod: String? = null,
+    /** False for a Deep Dive on an older period, which is never the company's newest one. */
+    val isCurrent: Boolean = true
 )
 
 data class ConvictionEvidenceRefView(

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.ui.screens.NoteLinkTools
 import com.thesis.mobile.model.ReportHistoryItem
+import com.thesis.mobile.model.ReportPeriod
+import com.thesis.mobile.model.newestDeepDiveLast
 import com.thesis.mobile.ui.parseInstantMs
 
 /*
@@ -100,30 +102,39 @@ fun earlierNoteFor(reportId: String, trail: List<NoteTrailEntry>): NoteTrailEntr
     trail.firstOrNull { it.reportId != reportId && it.text.isNotBlank() }
 
 /**
- * Earlier reports "With an earlier report" can open: same ticker, same report type, not this report, made before
- * this report, newest first. "Before" uses this report's own history row when history has it, else [createdAt]
- * (the report's generated time); a report newer than the one open would turn the comparison around, so it is left
- * out. When neither time is known, every other report of the ticker is offered.
- * The type is the kind of report (a Deep Dive), not the filing it reads: history does not carry the filing form or
- * period yet (HANDOFF-C, WP-INT 5), so a 10-Q based report can sit next to a 10-K based one and the sheet's copy
- * promises no more than "an earlier report".
+ * Earlier reports "With an earlier report" can open: same ticker, same report type, not this report, newest first. A
+ * Deep Dive on a year goes with earlier years, one on a quarter with earlier quarters, whenever they were made. When one
+ * of the two has no known period, the day decides: this report's own history row, else [createdAt] (the report's
+ * generated time); a report made after the open one would turn the comparison around, so it is left out. When neither
+ * time is known, every other report of the ticker is offered. [period] is what the open report is about, for one that
+ * is not in the history yet.
  */
 fun earlierReportsFor(
     reportId: String,
     ticker: String?,
     history: List<ReportHistoryItem>,
     createdAt: String? = null,
+    period: String? = null,
 ): List<ReportHistoryItem> {
     val symbol = ticker?.trim()?.uppercase()?.ifBlank { null } ?: return emptyList()
     val current = history.firstOrNull { it.reportId == reportId }
     val type = current?.type
     val currentAt = current?.createdAt?.ifBlank { null } ?: createdAt?.ifBlank { null }
+    val own = ReportPeriod.parse(current?.filingPeriod ?: period)
+    fun earlier(item: ReportHistoryItem): Boolean {
+        val other = ReportPeriod.parse(item.filingPeriod)
+        return if (own != null && other != null) {
+            (own.quarter == null) == (other.quarter == null) && other.rank < own.rank
+        } else {
+            currentAt == null || isEarlier(item.createdAt, currentAt)
+        }
+    }
     return history
         .filter { it.reportId != reportId && it.ticker?.trim()?.uppercase() == symbol }
         .filter { type == null || it.type.equals(type, ignoreCase = true) }
-        .filter { currentAt == null || isEarlier(it.createdAt, currentAt) }
+        .filter(::earlier)
         .distinctBy { it.reportId }
-        .sortedWith(compareByDescending<ReportHistoryItem> { parseInstantMs(it.createdAt) }.thenByDescending { it.createdAt })
+        .sortedWith(newestDeepDiveLast().reversed())
 }
 
 /** [at] is before [than]: as instants when both parse, else as ISO-8601 text (which sorts in time order). */

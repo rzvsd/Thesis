@@ -3,6 +3,7 @@
 // them as real data on a live page. Accession numbers are placeholders.
 
 import type { AnnualFacts, FactPack, FilingRef } from "./fact_pack.ts";
+import type { CheckedFigure, PackCheck } from "../../figure_check/types.ts";
 import { sampleAppleFacts } from "./testdata_apple.ts";
 
 const SEC_SOURCES = [
@@ -74,6 +75,29 @@ export function sampleApplePack(): FactPack {
 }
 
 /** SAMPLE: a stored report around a fact pack, the shape the runner writes. */
+/** What the number check says of the Apple pack. */
+export function sampleCheck(figures: CheckedFigure[], more: Partial<PackCheck> = {}): PackCheck {
+  const report = (n: number, form: string, end: string) => ({
+    accession: `0000320193-25-00000${n}`,
+    form,
+    filed: end,
+    period_end: end,
+    url: `https://www.sec.gov/Archives/edgar/data/320193/00003201932500000${n}/`,
+  });
+  return {
+    version: 1,
+    checked_at: "2026-12-26T10:00:00.000Z",
+    done: true,
+    reports: [
+      report(1, "10-K", sampleApplePack().latest_filing!.period_end),
+      report(2, "10-K", "2022-09-24"),
+    ],
+    figures,
+    counts: { shown: 44, checked: 41, worked_out: 1, left_out: 0 },
+    ...more,
+  };
+}
+
 export function sampleReport(pack: FactPack, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     report_id: "sample-report",

@@ -85,8 +85,8 @@ private const val COMPARE_PICKS = 2
  * the day you last opened it under sticky day headers, with filters (All, With notes) and a local ticker
  * filter. Rows open the report (they capture their bounds for the container transform). Pulse briefs are not listed.
  *
- * Compare mode (the top bar's `compare_arrows`): pick two Deep Dives of one company from like-for-like filings
- * (10-K with 10-K, or the same fiscal quarter); every other row is disabled and says why; the RunBar opens Compare
+ * Compare mode (the top bar's `compare_arrows`): pick two Deep Dives of one company, like for like
+ * (a year with a year, a quarter with a quarter); every other row is disabled and says why; the RunBar opens Compare
  * reports with the older report first.
  *
  * The screen draws its own top bar (on the page bitmap at 92%, so no seam through the glow; PR-2 review item), so
@@ -600,7 +600,7 @@ internal fun hasComparablePair(items: List<ReportHistoryItem>, periods: Map<Stri
 
 /**
  * Why [item] cannot be picked next in compare mode, or null when it can (5.18 item 4): only Deep Dives, at most
- * two, one company, like-for-like filings (10-K with 10-K, or the same fiscal quarter), never the same period
+ * two, one company, like for like (a year with a year, a quarter with a quarter), never the same period
  * twice. A picked row can always be unpicked.
  *
  * [periods] is report id to the report's period. Until WP-INT passes the period of the filing each report read
@@ -637,5 +637,5 @@ internal fun orderedPair(
     val ka = filingKeyOf(periods[a.reportId]) ?: return null
     val kb = filingKeyOf(periods[b.reportId]) ?: return null
     if (!a.ticker.equals(b.ticker, ignoreCase = true) || !likeForLike(ka, kb) || ka == kb) return null
-    return if (ka.fiscalYear <= kb.fiscalYear) a to b else b to a
+    return if (ka.order <= kb.order) a to b else b to a
 }

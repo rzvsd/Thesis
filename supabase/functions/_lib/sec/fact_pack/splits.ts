@@ -99,6 +99,8 @@ interface Evidence {
   evidence: StockSplit["evidence"];
   concept: string;
   accession?: string;
+  /** For a tag: when the first report that carries it was filed. */
+  tagged?: string;
 }
 
 function isAnnualDuration(fact: XbrlFact): boolean {
@@ -180,7 +182,7 @@ function restatementEvidence(
 function tagEvidence(index: FactIndex, rows: SplitRow[]): Evidence[] {
   const units = index.concept(SPLIT_TAG)?.units ?? {};
   const reports = rows.map((entry) => entry.originalFiled).sort();
-  const seen = new Set<string>();
+  const seen = new Map<string, Evidence>();
   const out: Evidence[] = [];
   for (const facts of Object.values(units)) {
     if (!Array.isArray(facts)) continue;
@@ -202,9 +204,12 @@ function tagEvidence(index: FactIndex, rows: SplitRow[]): Evidence[] {
       if (fact.filed > lo && fact.filed >= fact.end && (hi === undefined || fact.filed < hi)) hi = fact.filed;
       if (hi === undefined || hi <= lo) continue;
       const key = `${value}|${lo}|${hi}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
+      const known = seen.get(key);
+      if (known) {
+        if (fact.filed < known.tagged!) known.tagged = fact.filed;
+        continue;
+      }
+      const item: Evidence = {
         ratio: value < 1 ? value : null,
         tagValue: value,
         lo,
@@ -212,7 +217,10 @@ function tagEvidence(index: FactIndex, rows: SplitRow[]): Evidence[] {
         evidence: "tag",
         concept: SPLIT_TAG,
         accession: fact.accn,
-      });
+        tagged: fact.filed,
+      };
+      seen.set(key, item);
+      out.push(item);
     }
   }
   return out;
@@ -227,7 +235,11 @@ const ratioOf = (item: Evidence) => item.ratio ?? item.tagValue!;
 /** Evidence of one split from several periods or concepts becomes one candidate with the narrowest window. */
 function cluster(list: Evidence[]): Evidence[] {
   const out: Evidence[] = [];
-  for (const item of list) {
+  // Restated figures are the stronger evidence and fix the direction, so they go first. A tag then says only which
+  // reports are too old: it can carry the day the split was announced, and CrowdStrike's report of the next day still
+  // counts the old shares.
+  const rank = (item: Evidence) => (item.evidence === "restatement" ? 0 : 1);
+  for (const item of [...list].sort((a, b) => rank(a) - rank(b))) {
     const match = out.find((seen) => {
       if (!overlaps(seen, item)) return false;
       if (seen.ratio !== null && item.ratio !== null) return same(seen.ratio, item.ratio);
@@ -240,22 +252,27 @@ function cluster(list: Evidence[]): Evidence[] {
       continue;
     }
     if (match.lo < item.lo) match.lo = item.lo;
-    if (match.hi > item.hi) {
+    if (match.hi > item.hi && match.evidence === item.evidence) {
       match.hi = item.hi;
       match.accession = item.accession;
     }
-    // A restatement fixes the direction and is the stronger evidence.
-    if (match.evidence === "tag" && item.evidence === "restatement") {
-      match.ratio = item.ratio;
-      match.evidence = item.evidence;
-      match.concept = item.concept;
-    }
   }
+  // DexCom's report for 2022 also gave its split of that year with a day in 2019. A tag on its own that no report had
+  // before the split with the same ratio is that split again.
+  const isAgain = (item: Evidence) =>
+    item.evidence === "tag" &&
+    out.some(
+      (split) =>
+        split.evidence === "restatement" &&
+        split.lo >= item.hi &&
+        item.tagged! >= split.lo &&
+        (same(split.ratio!, item.tagValue!) || same(split.ratio!, 1 / item.tagValue!)),
+    );
   // A wide window whose ratio is the product of narrower splits inside it (a period skipped by the filings in
   // between) is not a split of its own.
   out.sort((a, b) => width(a) - width(b));
   const kept: Evidence[] = [];
-  for (const item of out) {
+  for (const item of out.filter((one) => !isAgain(one))) {
     const inner = kept.filter((seen) => seen.lo >= item.lo && seen.hi <= item.hi && seen.ratio !== null);
     if (inner.length > 0) {
       const product = inner.reduce((total, seen) => total * seen.ratio!, 1);
@@ -325,7 +342,7 @@ function ownView(entry: SplitRow, row: AnnualFacts, item: Evidence, state: Basis
 /** Index of the first row whose own annual report is on the new basis, or null when the rows do not straddle the
  *  split. */
 function boundary(rows: SplitRow[], original: AnnualFacts[], item: Evidence, ratio: number): number | null {
-  const state = rows.map((entry) => basisOf(entry.originalFiled, item));
+  const state: Array<Basis | "open" | "unknown"> = rows.map((entry) => basisOf(entry.originalFiled, item));
   for (let k = 0; k < rows.length; k += 1) {
     if (state[k] !== "open") continue;
     // Once a row is on the new basis every later row is too.
@@ -336,14 +353,22 @@ function boundary(rows: SplitRow[], original: AnnualFacts[], item: Evidence, rat
     const pre = k > 0 ? state.lastIndexOf("pre", k - 1) : -1;
     const post = state.findIndex((value, j) => j > k && value === "post");
     // Each row is read through the values on its own report's basis only.
-    const view = (j: number) => ownView(rows[j]!, original[j]!, item, state[j]!);
+    const view = (j: number) =>
+      ownView(rows[j]!, original[j]!, item, state[j] === "pre" || state[j] === "post" ? state[j] : "open");
     const before = pre >= 0 ? step(view(pre), view(k)) : null;
     const after = post >= 0 ? step(view(k), view(post)) : null;
-    // With nothing to compare, the row keeps its reported values.
-    let isPost = true;
-    if (before !== null) isPost = distance(before / ratio) < distance(before);
-    else if (after !== null) isPost = distance(after) <= distance(after / ratio);
+    if (before === null && after === null) {
+      state[k] = "unknown";
+      continue;
+    }
+    const isPost = before !== null
+      ? distance(before / ratio) < distance(before)
+      : distance(after!) <= distance(after! / ratio);
     state[k] = isPost ? "post" : "pre";
+  }
+  // With nothing to compare, the row keeps its reported values, unless a later one is still on the old basis.
+  for (let k = rows.length - 1; k >= 0; k -= 1) {
+    if (state[k] === "unknown") state[k] = state[k + 1] === "pre" ? "pre" : "post";
   }
   const first = state.findIndex((s) => s === "post");
   if (first <= 0) return null;
@@ -484,13 +509,16 @@ export function adjustForSplits(
     bases.forEach((fields, k) => {
       for (const field of SHARE_FIELDS) if (fields[field] === "pre") factor[k]![field] *= ratio;
     });
+    // The first report on the new basis can be older than the one that shows the split in earlier figures (Netflix: the
+    // report on 2025, months before the one on the next quarter).
+    const { originalFiled } = rows[first]!;
     splits.push({
       ratio,
       effective_fiscal_year: rows[first]!.row.fiscal_year,
       evidence: item.evidence,
       concept: item.concept,
       ...(item.accession ? { accession: item.accession } : {}),
-      filed: item.hi,
+      filed: originalFiled < item.hi ? originalFiled : item.hi,
     });
   }
 

@@ -7,9 +7,10 @@
 //   report, or from another one that counts the quarter the same way. Otherwise there is a gap: Honeywell without the
 //   part it split off has half the sales, and a margin over two reports would be wrong.
 // - Quarters that only older reports give, from before the company counted its sales anew, say so (`recounted_since`).
-// - A quarter nobody wrote down is the longer period minus the shorter one: same SEC name, same first day, and the
-//   shorter one as it stood when the longer one was filed. When the longer one counts the past in a new way and the
-//   shorter one did not yet, the two do not belong together: then an earlier pair of reports, else a gap.
+// - A quarter nobody wrote down is the longer period minus the shorter one: same SEC name, same first day, and both
+//   counted the same way. A company can count anew twice in a row (DuPont, 2025), so it is not enough that both have
+//   changed: no recount may lie between the two reports, also one filed later can hold the shorter one. When none fits,
+//   an earlier pair of reports, else a gap.
 // - One SEC name per figure for all quarters. Another name fills in only when a report shows both with one amount.
 // - Per-share values and share counts come from the quarter's own report and are then moved to the latest share basis.
 import {
@@ -19,16 +20,18 @@ import {
   days,
   debtAt,
   FactIndex,
+  isRecount,
+  isSameShares,
+  isSplit,
+  RECOUNT,
   type XbrlFact
-} from "./companyfacts";
-import { type FieldName, type FieldSpec, g, near, OTHER_PLANT_FIELD, US_GAAP_FIELDS, wholeCosts } from "./fields";
-import { adjustForSplits, type SplitRow } from "./splits";
-import type { AnnualFacts, QuarterFacts, StockSplit } from "./types";
+} from "./companyfacts.ts";
+import { type FieldName, type FieldSpec, g, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
+import { adjustForSplits, type SplitRow } from "./splits.ts";
+import type { AnnualFacts, QuarterFacts, StockSplit } from "./types.ts";
 
 const REPORTS = /^10-[KQ](\/A)?$/;
 const DAY_MS = 86_400_000;
-/** The same months with sales this far apart are two ways of counting, not a correction. */
-const RECOUNT = 0.05;
 
 export interface FiscalQuarter {
   label: string;
@@ -170,13 +173,19 @@ interface Value {
   filed: string;
 }
 
+const isStart = (quarter: FiscalQuarter, day: string) => Math.abs(days(day, quarter.period_start)) <= 3;
+
 /** One SEC name read quarter by quarter. */
 class QuarterReader {
   private readonly cache = new Map<string, XbrlFact[]>();
 
+  private readonly recounted = new Map<string, string[]>();
+
   constructor(
     readonly index: FactIndex,
-    readonly currency: string
+    readonly currency: string,
+    /** Reports are compared on periods that end after this day. */
+    private readonly since: string
   ) {}
 
   /** Facts over a period, in filing order. */
@@ -184,32 +193,28 @@ class QuarterReader {
     const key = `${concept}|${unit}`;
     let list = this.cache.get(key);
     if (!list) {
-      list = this.index.annualFacts(concept, unit).filter((fact) => fact.start).sort(byFiled);
+      const all = this.index.annualFacts(concept, unit).filter((fact) => fact.start).sort(byFiled);
+      list = unit === this.currency ? withoutMisdated(all, US_GAAP_REVENUE.includes(concept)) : all;
       this.cache.set(key, list);
     }
     return list;
   }
 
   /** What the reports give for the quarter, newest report first. Figures for other days are not the quarter's. */
-  views(concept: string, { period_start, period_end: end }: FiscalQuarter): Value[] {
-    const isStart = (day: string) => Math.abs(days(day, period_start)) <= 3;
+  views(concept: string, quarter: FiscalQuarter): Value[] {
     const out: Value[] = [];
     const add = (fact: XbrlFact, value: number) => {
       if (!out.some((view) => view.accn === fact.accn)) out.push({ value, accn: fact.accn, filed: fact.filed });
     };
-    const ending = this.facts(concept).filter((fact) => fact.end === end).reverse();
-    for (const fact of ending) if (isQuarterFact(fact) && isStart(fact.start!)) add(fact, fact.val);
+    for (const fact of [...this.facts(concept)].reverse()) {
+      if (fact.end === quarter.period_end && isQuarterFact(fact) && isStart(quarter, fact.start!)) add(fact, fact.val);
+    }
     const direct = out.length;
-    const longer = ending
-      .filter((fact) => days(fact.start!, fact.end) > 122 && days(fact.start!, fact.end) <= 380)
-      .sort((a, b) => days(b.start!, b.end) - days(a.start!, a.end) || byFiled(b, a));
-    for (const whole of longer) {
-      const part = this.facts(concept)
-        .filter(
-          (fact) => fact.start === whole.start && fact.filed <= whole.filed && isStart(addDays(fact.end, 1))
-        )
-        .pop();
-      if (part && (!this.countsAnew(concept, whole) || this.countsAnew(concept, part))) add(whole, whole.val - part.val);
+    for (const whole of this.longer(concept, quarter)) {
+      const parts = this.parts(concept, quarter, whole).filter((fact) => this.isCountedLike(concept, fact, whole));
+      // As it stood when the longer one was filed, else as the next report gave it.
+      const part = parts.filter((fact) => fact.filed <= whole.filed).pop() ?? parts[0];
+      if (part) add(whole, whole.val - part.val);
     }
     const given = out.slice(0, direct);
     out.sort((a, b) => (a.filed > b.filed ? -1 : a.filed < b.filed ? 1 : 0));
@@ -218,32 +223,114 @@ class QuarterReader {
     return own ? [own, ...out.filter((view) => view !== own)] : out;
   }
 
-  /** Does this report give the period, or the same months a year before, another amount than the first report did? */
-  private countsAnew(concept: string, fact: XbrlFact): boolean {
-    const facts = this.facts(concept);
-    const isNew = (one: XbrlFact) => {
-      const first = facts.find((other) => other.start === one.start && other.end === one.end)!;
-      return !near(one.val, first.val);
-    };
-    const before = facts.find(
-      (other) => other.accn === fact.accn && isYearBefore(other.end, fact.end) && isYearBefore(other.start!, fact.start!)
+  /** Does a report give the three months themselves? */
+  isOwn(concept: string, quarter: FiscalQuarter): boolean {
+    return this.facts(concept).some(
+      (fact) => fact.end === quarter.period_end && isQuarterFact(fact) && isStart(quarter, fact.start!)
     );
-    return isNew(fact) || (!!before && isNew(before));
   }
 
-  /** Reports show both names for the same months, always with one amount. */
-  isSame(a: string, b: string): boolean {
-    let shared = 0;
-    for (const fact of this.facts(a)) {
-      const other = this.facts(b).find(
-        (one) => one.accn === fact.accn && one.start === fact.start && one.end === fact.end
-      );
-      if (!other) continue;
-      if (!near(other.val, fact.val)) return false;
-      shared += 1;
-    }
-    return shared > 0;
+  /** Amounts over the months up to the quarter's last day, the longest first. */
+  longer(concept: string, { period_end }: FiscalQuarter): XbrlFact[] {
+    return this.facts(concept)
+      .filter((fact) => fact.end === period_end && days(fact.start!, fact.end) > 122)
+      .filter((fact) => days(fact.start!, fact.end) <= 380)
+      .sort((a, b) => days(b.start!, b.end) - days(a.start!, a.end) || byFiled(b, a));
   }
+
+  /** Amounts over the same months without the quarter, in filing order. */
+  parts(concept: string, quarter: FiscalQuarter, whole: XbrlFact): XbrlFact[] {
+    return this.facts(concept).filter((fact) => fact.start === whole.start && isStart(quarter, addDays(fact.end, 1)));
+  }
+
+  /** Do the reports of the two facts count this figure the same way? */
+  private isCountedLike(concept: string, a: XbrlFact, b: XbrlFact): boolean {
+    let days = this.recounted.get(concept);
+    if (!days) {
+      days = recounts(this, [concept], this.since, (x, y) => !isSame(Math.abs(x), Math.abs(y)));
+      this.recounted.set(concept, days);
+    }
+    const age = (fact: XbrlFact) => days.filter((day) => fact.filed <= day).length;
+    if (age(a) !== age(b) || this.hasSignSlip(concept, a) || this.hasSignSlip(concept, b)) return false;
+    // Two recounts with nothing between that tells them apart look like one. But after the second, the later report
+    // stands further from the first way of counting than the earlier one.
+    const [early, late] = (a.filed <= b.filed ? [a, b] : [b, a]).map((fact) => this.moved(concept, fact));
+    const further = Math.abs(1 - late!.by) - Math.abs(1 - early!.by);
+    return age(early!.from) !== age(late!.from) || further <= Math.max(RECOUNT, Math.abs(1 - early!.by) / 4);
+  }
+
+  /** Another report gives the amount of these months with the other sign (Starbucks and PVH, 2024): one has a slip. */
+  private hasSignSlip(concept: string, fact: XbrlFact): boolean {
+    return this.facts(concept).some(
+      (other) => other.start === fact.start && other.end === fact.end && fact.val !== 0 && other.val === -fact.val
+    );
+  }
+
+  /** How much of the amount is left in this report, compared with the first report on the same months, and that one
+   *  with the first report on the months a year before. */
+  private moved(concept: string, fact: XbrlFact): { by: number; from: XbrlFact } {
+    const facts = this.facts(concept);
+    const firstOf = (one: XbrlFact) => facts.find((other) => other.start === one.start && other.end === one.end)!;
+    const first = firstOf(fact);
+    const before = facts.find(
+      (other) =>
+        other.accn === first.accn && isYearBefore(other.end, first.end) && isYearBefore(other.start!, first.start!)
+    );
+    const share = (now: XbrlFact, then: XbrlFact) =>
+      then.val === 0 || isSame(Math.abs(now.val), Math.abs(then.val)) ? 1 : now.val / then.val;
+    const by = share(fact, first);
+    return before ? { by: by * share(before, firstOf(before)), from: firstOf(before) } : { by, from: first };
+  }
+
+  /** Reports show both names for the same months, always with one amount. Freeport changed the name in 2026: no report
+   *  has both, but the new ones give the months of a year ago again. */
+  isSame(a: string, b: string): boolean {
+    const both = this.facts(a).flatMap((fact) =>
+      this.facts(b)
+        .filter((one) => one.start === fact.start && one.end === fact.end)
+        .map((one) => ({ isBeside: one.accn === fact.accn, isRecent: fact.end >= this.since, agrees: near(one.val, fact.val) }))
+    );
+    const beside = both.filter((one) => one.isBeside);
+    const later = both.filter((one) => one.isRecent);
+    const isRenamed = !beside.some((one) => one.isRecent) && later.length >= 3 && later.every((one) => one.agrees);
+    return (beside.length > 0 && beside.every((one) => one.agrees)) || isRenamed;
+  }
+}
+
+/** Slips in reports, for the facts of one name with a first day: a quarterly report gives a quarter under the dates of a
+ *  year (Comfort Systems, 2026), or a yearly one its year under the dates of the last quarter: a second time (Tractor
+ *  Supply, 2025), or only there (L3Harris, 2025). Those sales are the nine months before and one more quarter like them. */
+export function withoutMisdated<Fact extends Pick<XbrlFact, "start" | "end" | "val" | "accn" | "form">>(
+  facts: Fact[],
+  isSales: boolean
+): Fact[] {
+  const length = (fact: Fact) => days(fact.start!, fact.end);
+  const isYear = (fact: Fact) => length(fact) > 340;
+  const years = new Set(
+    facts.filter(isYear).flatMap((fact) => [fact.end, `${fact.accn} ${fact.end} ${fact.val}`])
+  );
+  const yearly = facts.filter((fact) => isYear(fact) && fact.form.startsWith("10-K"));
+  const isFar = (a: Fact, b: Fact) => Math.abs(a.val - b.val) > Math.abs(b.val) / 4;
+  const isRounded = (a: Fact, b: Fact) =>
+    a.val !== b.val && [1e5, 1e6].some((step) => a.val % step === 0 && Math.abs(a.val - b.val) <= step / 2);
+  const isAlsoNineMonths = (fact: Fact) => {
+    const nine = facts
+      .filter((one) => Math.abs(days(one.end, fact.start!) - 1) <= 3 && Math.abs(length(one) - 273) <= 10)
+      .pop()?.val;
+    const more = nine && nine > 0 ? (fact.val - nine) / (nine / 3) : 0;
+    return more > 0.6 && more < 1.6;
+  };
+  return facts.filter((fact) => {
+    // A quarterly report can also give the year anew, counted in another way (MercadoLibre, 2024): that stays, but not
+    // the same amount rounded (Palvella, 2025).
+    if (isYear(fact)) {
+      return fact.form.startsWith("10-K") ||
+        !yearly.some((one) => one.end === fact.end && (isFar(fact, one) || isRounded(fact, one)));
+    }
+    if (fact.val === 0 || length(fact) > 122 || !fact.form.startsWith("10-K")) return true;
+    return !years.has(`${fact.accn} ${fact.end} ${fact.val}`) &&
+      !(isSales && !years.has(fact.end) && isAlsoNineMonths(fact));
+  });
 }
 
 type Read = (quarter: FiscalQuarter) => Value[];
@@ -260,6 +347,15 @@ function readerOf(
   quarters: FiscalQuarter[],
   yearly: string | undefined
 ): Reading {
+  // Whether the profit counts the part of others shows in the newest year: a quarter that is worked out has no profit
+  // per share to tell it.
+  const takesOff = (concept: string, name: string) => {
+    if (spec.field !== "net_income") return true;
+    const year = reader.facts(concept).filter((fact) => days(fact.start!, fact.end) > 340).pop();
+    const beside = year && reader.index.beside(year, reader.currency);
+    // No part of others in that year: they can have come since (Medline, listed in 2025).
+    return !beside || beside(OTHERS_PROFIT) === undefined || !!spec.less?.(year.val, name, beside);
+  };
   const values = (concept: string, quarter: FiscalQuarter): Value[] => {
     const found = reader.views(concept, quarter);
     // Cash paid. Below zero is a payment only where the company writes its payments that way.
@@ -269,14 +365,32 @@ function readerOf(
         const others = reader.views(g(name), quarter);
         return (others.find((other) => other.accn === view.accn) ?? others[0])?.value;
       };
-      if (spec.fits && !spec.fits(view.value, concept.slice(concept.indexOf(":") + 1), beside)) return [];
+      const name = concept.slice(concept.indexOf(":") + 1);
+      if (spec.fits && !spec.fits(view.value, name, beside)) return [];
+      const less = takesOff(concept, name) ? (spec.less?.(view.value, name, beside) ?? 0) : 0;
+      if (less) return [{ ...view, value: view.value - less }];
       if (!spec.positive || view.value >= 0) return [view];
       return writesBelowZero ? [{ ...view, value: -view.value }] : [];
     });
   };
+  // Given, but the two amounts to subtract are counted in different ways. Another name then helps only with three months
+  // of its own: worked out, it counts something else (General Electric's cash without the parts it sold).
+  const isRefused = (concept: string, quarter: FiscalQuarter) =>
+    reader
+      .longer(concept, quarter)
+      .some(
+        (whole) =>
+          reader.parts(concept, quarter, whole).length > 0 &&
+          (!spec.fits ||
+            spec.fits(whole.val, concept.slice(concept.indexOf(":") + 1), reader.index.beside(whole, reader.currency)))
+      );
   const names = [...spec.concepts].sort((a, b) => Number(b === yearly) - Number(a === yearly));
   for (const quarter of [...quarters].reverse()) {
-    const main = names.find((name) => values(name, quarter).length > 0);
+    const refused = names.find((name) => reader.views(name, quarter).length === 0 && isRefused(name, quarter));
+    const isBefore = (name: string) => !refused || names.indexOf(name) < names.indexOf(refused);
+    const main =
+      names.find((name) => values(name, quarter).length > 0 && (isBefore(name) || reader.isOwn(name, quarter))) ??
+      refused;
     if (!main) continue;
     const all = [main, ...names.filter((name) => name !== main && reader.isSame(name, main))];
     return { names: all, read: (day) => all.flatMap((name) => values(name, day)) };
@@ -304,9 +418,20 @@ function oneCount(figures: Value[][]): { report: Value | undefined; values: Arra
   };
 }
 
-/** The days up to which reports count the sales in an older way, newest first. A later report gave the same months
+/** One amount, also when a later report rounds it to whole millions or thousands (Workday, 2024). */
+const isSame = (x: number, y: number) => {
+  const step = [x, y].some((value) => value % 1e6 === 0) ? 1e6 : [x, y].some((value) => value % 1e3 === 0) ? 1e3 : 0;
+  return near(x, y) || Math.abs(x - y) <= step / 2;
+};
+
+/** The days up to which reports count a figure in an older way, newest first. A later report gave the same months
  *  another amount, for example without a part of the company that was split off since. */
-function recounts(reader: QuarterReader, names: string[], since: string): string[] {
+function recounts(
+  reader: QuarterReader,
+  names: string[],
+  since: string,
+  isChange: (before: number, after: number) => boolean
+): string[] {
   const reports = new Map<string, { filed: string; sales: Map<string, number> }>();
   for (const name of names) {
     const facts = reader.facts(name).filter((fact) => fact.end >= since);
@@ -325,19 +450,22 @@ function recounts(reader: QuarterReader, names: string[], since: string): string
   const all = [...reports.values()].sort((a, b) => (a.filed < b.filed ? -1 : 1));
   const compare = (a: (typeof all)[number], b: (typeof all)[number], fits: (x: number, y: number) => boolean) =>
     [...a.sales].some(([months, value]) => b.sales.has(months) && fits(value, b.sales.get(months)!));
-  const isRecount = (x: number, y: number) => Math.abs(x - y) > Math.max(Math.abs(x), Math.abs(y)) * RECOUNT;
 
   const out: string[] = [];
   let pool = all;
   for (;;) {
-    const old = [...pool].reverse().find((a) => pool.some((b) => b.filed > a.filed && compare(a, b, isRecount)));
+    const old = [...pool].reverse().find((a) => pool.some((b) => b.filed > a.filed && compare(a, b, isChange)));
     if (!old) return out;
-    const news = pool.find((b) => b.filed > old.filed && compare(old, b, isRecount))!;
+    const news = pool.find((b) => b.filed > old.filed && compare(old, b, isChange))!;
     let until = old.filed;
-    // Reports in between that still agree with an older one.
+    // Reports in between that still agree with the older ones. One quarter can be hardly touched by a recount (CVS,
+    // 2023), so no other months may differ.
     for (const report of pool) {
       if (report.filed <= until || report.filed >= news.filed) continue;
-      if (pool.some((a) => a.filed <= until && compare(a, report, near))) until = report.filed;
+      const before = pool.filter((a) => a.filed <= until);
+      if (before.some((a) => compare(a, report, isSame)) && !before.some((a) => compare(a, report, isChange))) {
+        until = report.filed;
+      }
     }
     out.push(until);
     pool = pool.filter((report) => report.filed <= until);
@@ -345,8 +473,20 @@ function recounts(reader: QuarterReader, names: string[], since: string): string
 }
 
 /** A per-share value or share count of the quarter's own report, or of a correction to it. */
-function ownFact(reader: QuarterReader, field: FieldName, unit: string, quarter: FiscalQuarter): XbrlFact | undefined {
-  for (const concept of specOf(field).concepts) {
+function ownFact(
+  reader: QuarterReader,
+  field: FieldName,
+  unit: string,
+  quarter: FiscalQuarter,
+  accession = quarter.accession
+): XbrlFact | undefined {
+  const { concepts, fits } = specOf(field);
+  // The size of a share count is judged beside the row's own figures.
+  const isIt = (fact: XbrlFact, concept: string) =>
+    field === "shares_diluted" ||
+    !fits ||
+    fits(fact.val, concept.slice(concept.indexOf(":") + 1), reader.index.beside(fact, reader.currency));
+  for (const concept of concepts) {
     const found = reader
       .facts(concept, unit)
       .filter(
@@ -354,7 +494,11 @@ function ownFact(reader: QuarterReader, field: FieldName, unit: string, quarter:
           fact.end === quarter.period_end &&
           isQuarterFact(fact) &&
           Math.abs(days(fact.start!, quarter.period_start)) <= 3 &&
-          (fact.accn === quarter.accession || (fact.form.endsWith("/A") && days(quarter.filed, fact.filed) < 300))
+          (fact.accn === accession ||
+            (accession === quarter.accession &&
+              fact.form.endsWith("/A") &&
+              days(quarter.filed, fact.filed) < 300)) &&
+          isIt(fact, concept)
       )
       .pop();
     if (found) return found;
@@ -417,7 +561,8 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
   if (quarters.length === 0) return { quarters: [], splitsSinceYear: [] };
 
   const { currency, annual } = mapping;
-  const reader = new QuarterReader(index, currency);
+  const since = addDays(quarters[0]!.period_start, -400);
+  const reader = new QuarterReader(index, currency, since);
   const lastYear = annual[annual.length - 1]!;
   const read = (spec: FieldSpec) => readerOf(reader, spec, quarters, lastYear.concepts?.[spec.field]);
   const revenue = read(specOf("revenue"));
@@ -430,10 +575,12 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     unit: "money",
     concepts: wholeCosts((name) => index.isReported(name, quarters[quarters.length - 1]!.period_end))
   }).read;
-  const cashFlow = read(specOf("operating_cash_flow")).read;
+  const cashFlow = read(specOf("operating_cash_flow"));
   const plants = read(specOf("capex"));
   const capex = (plants.names.length > 0 ? plants : read(OTHER_PLANT_FIELD)).read;
-  const older = recounts(reader, revenue.names, addDays(quarters[0]!.period_start, -400));
+  const older = recounts(reader, revenue.names, since, isRecount);
+  const olderCash = recounts(reader, cashFlow.names, since, isRecount);
+  const ageOf = (days: string[], report: Value) => days.filter((day) => report.filed <= day).length;
   const recounted = new Map<string, number>();
 
   const splitRows: SplitRow[] = quarters.map((quarter) => {
@@ -446,12 +593,18 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     });
     const given = gross(quarter);
     const profits = [...given, ...less.filter((view) => !given.some((one) => one.accn === view.accn))];
-    const flows = oneCount([sales, net(quarter), operating(quarter), profits]);
+    const profitViews = net(quarter);
+    const flows = oneCount([sales, profitViews, operating(quarter), profits]);
     const row: AnnualFacts = { fiscal_year: quarter.fiscal_year, period_end: end };
     const [, , , profit] = flows.values;
     [row.revenue, row.net_income, row.operating_income] = flows.values;
-    [row.operating_cash_flow, row.capex] = oneCount([cashFlow(quarter), capex(quarter)]).values;
-    if (sales.length > 0) recounted.set(quarter.label, older.filter((day) => flows.report!.filed <= day).length);
+    const age = sales.length > 0 ? ageOf(older, flows.report!) : 0;
+    if (sales.length > 0) recounted.set(quarter.label, age);
+    const cash = oneCount([cashFlow.read(quarter), capex(quarter)]);
+    // Sales without a part that was split off, beside cash that still holds it (DuPont, 2024): the two do not fit
+    // together. Where the cash was never counted anew, it holds the part in every quarter (Honeywell).
+    const isOldCash = !!cash.report && ageOf(older, cash.report) > age && ageOf(olderCash, cash.report) > 0;
+    if (!isOldCash) [row.operating_cash_flow, row.capex] = cash.values;
     // More profit than sales: one of the two is not what its name says.
     if (profit !== undefined && row.revenue !== undefined && !(row.revenue >= 0 && profit > row.revenue * 1.005)) {
       row.gross_profit = profit;
@@ -460,14 +613,26 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
       row.free_cash_flow = row.operating_cash_flow - row.capex;
     }
     // The day a year ends is also in the yearly rows: the same figures then.
-    row.cash = year ? year.cash : balanceAt(index, specOf("cash").concepts, end, currency);
+    row.cash = year ? year.cash : balanceAt(index, specOf("cash").concepts, end, currency, specOf("cash"));
     row.short_term_investments = year
       ? year.short_term_investments
-      : balanceAt(index, specOf("short_term_investments").concepts, end, currency);
+      : balanceAt(index, specOf("short_term_investments").concepts, end, currency, specOf("short_term_investments"));
     row.debt_total = year ? year.debt_total : debtAt(index, end, currency);
 
     const filed: SplitRow["filed"] = {};
-    const eps = ownFact(reader, "eps_diluted", `${currency}/shares`, quarter);
+    // A later report that counts the profit anew also gives the profit per share that goes with it, on the same shares.
+    const first = profitViews.find((view) => view.accn === quarter.accession)?.value;
+    const isAnew = first !== undefined && row.net_income !== undefined && !near(row.net_income, first);
+    const own = ownFact(reader, "eps_diluted", `${currency}/shares`, quarter);
+    const anew = isAnew
+      ? ownFact(reader, "eps_diluted", `${currency}/shares`, quarter, flows.report!.accn)
+      : undefined;
+    const counted = (fact: XbrlFact) => sharesOf(index.beside(fact, currency));
+    const [before, after] = [own, anew].map((fact) => fact && counted(fact));
+    // On other shares neither goes with the new profit (NIQ's report from before it was listed counts 100 shares).
+    const isAgain = isSameShares(before, after) || isSplit(before, after);
+    const isOther = !!before && !!after && !near(own!.val, anew!.val);
+    const eps = isAgain ? anew : isOther ? undefined : own;
     if (eps) {
       row.eps_diluted = eps.val;
       filed.eps_diluted = eps.filed;
@@ -504,7 +669,8 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
       fiscal_quarter: quarter.fiscal_quarter,
       period_start: quarter.period_start,
       period_end: quarter.period_end,
-      filed: quarter.filed
+      filed: quarter.filed,
+      accession: quarter.accession
     };
     const values = {
       revenue: row.revenue,

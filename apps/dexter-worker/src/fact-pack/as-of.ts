@@ -1,9 +1,9 @@
 // A Deep Dive on one period (DECISIONS D21): finds the report that first gave the period, and cuts the SEC files off at
 // the day it was filed, so the builder sees only what the company had published by then.
-import { type AnnualMapping, type CompanyFactsJson, days, type XbrlFact } from "./companyfacts";
-import { fiscalQuarters, reportsIndex } from "./quarters";
-import { SEC_URLS } from "./sec-client";
-import type { RecentFiling, SubmissionsJson } from "./submissions";
+import { type AnnualMapping, type CompanyFactsJson, days, type XbrlFact } from "./companyfacts.ts";
+import { fiscalQuarters, reportsIndex } from "./quarters.ts";
+import { SEC_URLS } from "./sec-client.ts";
+import type { RecentFiling, SubmissionsJson } from "./submissions.ts";
 
 const PERIOD = /^(\d{4})-(FY|Q[1-4])$/;
 const PERIODIC = /^(10-K|10-Q|20-F|40-F)$/;

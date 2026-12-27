@@ -4,7 +4,15 @@ import type { AnnualFacts } from "../../reports/deep_dive_v2/fact_pack.ts";
 
 export type FieldName = Exclude<
   keyof AnnualFacts,
-  "fiscal_year" | "period_end" | "filing_date" | "form" | "accession" | "concepts" | "free_cash_flow"
+  | "fiscal_year"
+  | "period_end"
+  | "filing_date"
+  | "form"
+  | "accession"
+  | "concepts"
+  | "free_cash_flow"
+  | "left_out"
+  | "recounted_since"
 >;
 export type Kind = "duration" | "instant";
 export type UnitKind = "money" | "per_share" | "shares";
@@ -19,12 +27,14 @@ export interface FieldSpec {
   positive?: boolean;
   /** Says no to a value that the rest of the same report shows to be something else than this field. */
   fits?: (value: number, concept: string, beside: Beside) => boolean;
+  /** What to take off an amount that counts more than the field. */
+  less?: (value: number, concept: string, beside: Beside) => number;
   /** A name that counts more than the field, used only for a day when no report gives a better one: a later report
    *  often gives just that total again. `less` says what to take off it. */
   lastResort?: { concept: string; less?: (value: number, beside: Beside) => number };
 }
 
-/** What the same report gives for the same period under another us-gaap name. */
+/** What the same report gives for the same period under another name: a us-gaap one, or one with its list in front. */
 type Beside = (name: string) => number | undefined;
 
 export const g = (name: string) => `us-gaap:${name}`;
@@ -40,6 +50,7 @@ export const REVENUE_TOTALS = [
   "Revenues",
   "RevenuesNetOfInterestExpense",
   "RegulatedAndUnregulatedOperatingRevenue",
+  "RegulatedOperatingRevenue",
 ];
 /** Names for sales from contracts with customers: all the sales of most companies, but only a part where a company
  *  also earns interest, premiums or income from leases. */
@@ -49,6 +60,7 @@ export const REVENUE_CONTRACTS = [
   "SalesRevenueNet",
   "SalesRevenueGoodsNet",
 ];
+const REGULATED_SALES = "RegulatedOperatingRevenue";
 const NOT_FROM_CONTRACTS = ["InterestAndDividendIncomeOperating", "NoninterestIncome", "PremiumsEarnedNet"];
 
 const COSTS = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"];
@@ -60,8 +72,15 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   const costs = COSTS.flatMap((cost) => beside(cost) ?? []);
   // CleanSpark gave its sales of 2026 as zero, beside a cost of 342 million.
   if (value === 0 && costs.some((cost) => cost > 0)) return false;
+  // Plexus gives its quarters twice, once a thousand times too small.
+  if (REVENUE_CONTRACTS.some((part) => value !== 0 && beside(part) === value * 1000)) return false;
   if (REVENUE_CONTRACTS.includes(name)) {
     return !NOT_FROM_CONTRACTS.some((other) => (beside(other) ?? 0) > value);
+  }
+  // The total of a company that is a utility and nothing else (NiSource). Of another it is a part (DTE).
+  if (name === REGULATED_SALES) {
+    return beside("UnregulatedOperatingRevenue") === undefined &&
+      ![...REVENUE_TOTALS, ...REVENUE_CONTRACTS].some((other) => (beside(other) ?? 0) > value);
   }
   // Below zero can be real (Plug Power, 2020).
   if (value < 0) return true;
@@ -70,23 +89,116 @@ export function isAllSales(value: number, name: string, beside: Beside): boolean
   const interest = name === "Revenues" ? beside("InterestAndDividendIncomeOperating") ?? 0 : 0;
   const kept = interest - (beside("InterestExpense") ?? 0) + (beside("NoninterestIncome") ?? 0);
   if (interest > value * 2 && !near(kept, value)) return false;
-  // NetApp: its gross profit and its costs add up to the larger sales from contracts, not to this total.
-  const gross = beside("GrossProfit");
+  // NetApp: its gross profit and its costs add up to the larger sales from contracts, not to this total. Hasbro: its
+  // profit and all its costs add up to the smaller ones, because this total also counts sales between its own parts.
+  const gross = beside("GrossProfit") ?? NaN;
+  const whole = (beside("OperatingIncomeLoss") ?? NaN) + (beside("CostsAndExpenses") ?? NaN);
   return !REVENUE_CONTRACTS.some((part) => {
     const sales = beside(part) ?? 0;
-    return sales > value && !near(sales, value) && costs.some((cost) => near((gross ?? NaN) + cost, sales));
+    if (near(sales, value)) return false;
+    return sales > value
+      ? costs.some((cost) => near(gross + cost, sales))
+      : near(whole, sales) && !near(whole, value);
   });
 }
 
+/** A bank's `Revenues` can count tax-free interest as if it were taxed (U.S. Bancorp, KeyCorp) or come from a note (HSBC
+ *  USA). Where the interest it keeps, its other income and its costs add up to the profit before tax, the first two are
+ *  all its sales. Says how much the amount is above them. Raymond James prints two totals, with the interest it pays
+ *  still in this one. */
+function aboveBankSales(value: number, name: string, beside: Beside): number {
+  if (name !== "Revenues" || beside("RevenuesNetOfInterestExpense") !== undefined) return 0;
+  const other = beside("NoninterestIncome") ?? NaN;
+  const above = value - (beside("InterestIncomeExpenseNet") ?? NaN) - other;
+  const afterLosses = beside("InterestIncomeExpenseAfterProvisionForLoanLoss") ?? NaN;
+  const rest = afterLosses + other - (beside("NoninterestExpense") ?? NaN) - (beside(PRETAX) ?? NaN);
+  return Math.abs(above) > value * 0.0005 && Math.abs(rest) < Math.abs(above) * 0.1 ? above : 0;
+}
+
+export const OTHERS_PROFIT = "NetIncomeLossAttributableToNoncontrollingInterest";
 const COMMON_PROFIT = "NetIncomeLossAvailableToCommonStockholdersBasic";
+/** The part of others under each of its names, and two of them together: Estée Lauder gives a zero under the first name
+ *  and 19 under the second, Venture Global one amount under the second and one under the third. */
+function othersIn(beside: Beside): number[] {
+  const [all, redeemable, rest] = [
+    OTHERS_PROFIT,
+    "NetIncomeLossAttributableToRedeemableNoncontrollingInterest",
+    "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest",
+  ].map((name) => beside(name));
+  const together = [all, rest].flatMap((
+    one,
+  ) => (one !== undefined && redeemable !== undefined ? [one + redeemable] : []));
+  return [all, redeemable, rest].flatMap((one) => one ?? []).concat(together);
+}
+
 /** Some companies name only the profit with the part of other owners in it (Tenet: 2,367 where 1,407 is its own), and
  *  their own profit under the name for common shares. That name also takes off preferred dividends, so it counts only
  *  when the part of the others explains the difference. */
 export function isOwnProfit(value: number, name: string, beside: Beside): boolean {
   if (name !== COMMON_PROFIT) return true;
-  const [all, others] = [beside("ProfitLoss"), beside("NetIncomeLossAttributableToNoncontrollingInterest")];
-  return all !== undefined && others !== undefined && near(all - others, value);
+  const all = beside("ProfitLoss");
+  // Booking gives its net income only under this name: the profit before tax less the tax is all of it.
+  const taxed = (beside(PRETAX) ?? NaN) - (beside("IncomeTaxExpenseBenefit") ?? NaN);
+  if (all === undefined && near(taxed, value)) return true;
+  return all !== undefined && othersIn(beside).some((others) => near(all - others, value));
 }
+
+/** PNC names only all of the profit and the part of the others in it. Mastercard gives a part too, but its profit under
+ *  the same name is already without it. The profit per share times the shares tells: it lies closer to the company's
+ *  own part, or below both where preferred dividends are paid. */
+export function partOfOthers(all: number, name: string, beside: Beside): number {
+  if (name !== "ProfitLoss") return 0;
+  const others = beside(OTHERS_PROFIT) ?? 0;
+  const shares = sharesOf(beside) ?? NaN;
+  const earned = (beside("EarningsPerShareDiluted") ?? NaN) * shares;
+  const own = all - others;
+  if (Number.isNaN(earned)) return others;
+  // Half a cent per share either way.
+  const isSmall = Math.abs(others) <= shares * 0.01;
+  const isOwn = isSmall
+    ? earned < Math.min(own, all) - shares * 0.01
+    : Math.abs(own - earned) < Math.abs(all - earned);
+  return isOwn ? others : 0;
+}
+
+const SOLD_PROFIT = [
+  "IncomeLossFromDiscontinuedOperationsNetOfTax",
+  "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",
+  "IncomeLossFromDiscontinuedOperationsNetOfTaxPerDilutedShare",
+  "DiscontinuedOperationIncomeLossFromDiscontinuedOperationNetOfTaxPerDilutedShare",
+];
+const PER_UNIT = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted";
+/** Airbnb and General Dynamics give their profit per share only under the name for what the company goes on with, and
+ *  others under one for all their shares. That is the figure when it is the same report's profit divided by its shares,
+ *  not when a part was sold off (Carrier, 2024) or the amount is in pence (NatWest, 2015). */
+export function isWholePerShare(value: number, name: string, beside: Beside): boolean {
+  if (name === "EarningsPerShareDiluted" || name === PER_UNIT) return true;
+  const shares = sharesOf(beside);
+  // Freeport names its own profit only for the common shares. Dell's amount under that name is without the part it sold.
+  const names = SOLD_PROFIT.some((sold) => beside(sold))
+    ? ["NetIncomeLoss"]
+    : ["NetIncomeLoss", COMMON_PROFIT];
+  const own = names.flatMap((one) => beside(one) ?? []);
+  const profits = own.length > 0 ? own : [beside("ProfitLoss")];
+  return profits.some((profit) => isProfitByShares(value, profit, shares));
+}
+
+/** The average number of shares behind a profit per share. */
+export const sharesOf = (beside: Beside): number | undefined =>
+  [
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+    i("AdjustedWeightedAverageShares"),
+    i("WeightedAverageShares"),
+  ].flatMap((name) => beside(name) ?? [])[0];
+
+const isProfitByShares = (
+  value: number,
+  profit: number | undefined,
+  shares: number | undefined,
+  slack = 0.02,
+) => !!profit && !!shares && Math.abs(profit / shares - value) <= Math.max(0.02, Math.abs(value) * slack);
 
 const ALL_CASH = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
 /** The cash that is locked away, for example for a court case. Reports give it whole, or in two parts. */
@@ -184,7 +296,14 @@ export function wholeCosts(isReported: (concept: string) => boolean): string[] {
 }
 
 export const US_GAAP_FIELDS: FieldSpec[] = [
-  { field: "revenue", kind: "duration", unit: "money", concepts: US_GAAP_REVENUE, fits: isAllSales },
+  {
+    field: "revenue",
+    kind: "duration",
+    unit: "money",
+    concepts: US_GAAP_REVENUE,
+    fits: isAllSales,
+    less: aboveBankSales,
+  },
   { field: "gross_profit", kind: "duration", unit: "money", concepts: [g("GrossProfit")] },
   {
     field: "operating_income",
@@ -220,8 +339,21 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     unit: "money",
     concepts: [g("NetIncomeLoss"), g(COMMON_PROFIT), g("ProfitLoss")],
     fits: isOwnProfit,
+    less: partOfOthers,
   },
-  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [g("EarningsPerShareDiluted")] },
+  {
+    field: "eps_diluted",
+    kind: "duration",
+    unit: "per_share",
+    concepts: [
+      g("EarningsPerShareDiluted"),
+      g("EarningsPerShareBasicAndDiluted"),
+      g("IncomeLossFromContinuingOperationsPerDilutedShare"),
+      // The profit per unit of a partnership (Energy Transfer).
+      g(PER_UNIT),
+    ],
+    fits: isWholePerShare,
+  },
   {
     field: "operating_cash_flow",
     kind: "duration",
@@ -328,11 +460,51 @@ export const OTHER_PLANT_FIELD: FieldSpec = {
     ![OTHER_PLANT, ...PLANT_PARTS].some((part) => part !== name && beside(part)),
 };
 
+const IFRS_COMMON_PROFIT = "ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity";
+const IFRS_OTHERS = "ProfitLossAttributableToNoncontrollingInterests";
+const IFRS_OTHERS_SHOWN = [
+  "ProfitLossFromContinuingOperationsAttributableToNoncontrollingInterests",
+  "ComprehensiveIncomeAttributableToNoncontrollingInterests",
+];
+
+/** Sales under a name for one kind of sales are all of them when the same report shows no other kind next to them. */
+function isAllIfrsSales(value: number, name: string, beside: Beside): boolean {
+  if (name === "Revenue") return true;
+  // A small line of a bank (BBVA, Santander Brasil): it keeps more of its interest, or earns more, than that.
+  const more = ["InterestRevenueExpense", "ProfitLossBeforeTax", "ProfitLoss"];
+  if (more.some((one) => (beside(i(one)) ?? 0) > value)) return false;
+  // Suncor gives them with the part of its oil that is the state's one year, and without it the next: its own list of
+  // costs leaves that part out. Elsewhere it is a cost like any other (Eni, AngloGold, Teck).
+  if (beside(i("RoyaltyExpense")) && beside(i("ExpenseByNature")) && !beside(i("CostOfSales"))) return false;
+  if (name === "RevenueAndOperatingIncome") return true;
+  const others = [
+    "Revenue",
+    "RevenueAndOperatingIncome",
+    "RevenueFromRenderingOfServices",
+    "RevenueFromInterest",
+    "InterestRevenueCalculatedUsingEffectiveInterestMethod",
+    "InsuranceRevenue",
+  ];
+  return !others.some((other) => (beside(i(other)) ?? 0) > value * 0.1);
+}
+
 // IFRS filers (20-F with the ifrs-full taxonomy). Only the plain equivalents are mapped. Debt, short-term
 // investments and the gross-profit fallback are left out on purpose (IFRS names and scopes differ too much to
 // add up safely), so a pack from these facts lists "ifrs_mapping" in missing.
 export const IFRS_FIELDS: FieldSpec[] = [
-  { field: "revenue", kind: "duration", unit: "money", concepts: [i("Revenue")] },
+  {
+    field: "revenue",
+    kind: "duration",
+    unit: "money",
+    concepts: [
+      i("Revenue"),
+      // TotalEnergies' "Sales", UBS's "Total revenues" and Sanofi's "Net sales".
+      i("RevenueFromContractsWithCustomers"),
+      i("RevenueAndOperatingIncome"),
+      i("RevenueFromSaleOfGoods"),
+    ],
+    fits: isAllIfrsSales,
+  },
   { field: "gross_profit", kind: "duration", unit: "money", concepts: [i("GrossProfit")] },
   {
     field: "operating_income",
@@ -351,9 +523,35 @@ export const IFRS_FIELDS: FieldSpec[] = [
     field: "net_income",
     kind: "duration",
     unit: "money",
-    concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss")],
+    // The last one is after the dividends on preferred shares (Toronto-Dominion).
+    concepts: [i("ProfitLossAttributableToOwnersOfParent"), i("ProfitLoss"), i(IFRS_COMMON_PROFIT)],
+    // IAMGOLD's newer report shows that others have a part, not how much.
+    fits: (_, name, beside) =>
+      name !== "ProfitLoss" || beside(i(IFRS_OTHERS)) !== undefined ||
+      beside(i(IFRS_COMMON_PROFIT)) === undefined ||
+      !IFRS_OTHERS_SHOWN.some((one) => beside(i(one))),
+    less: (_, name, beside) => (name === "ProfitLoss" ? beside(i(IFRS_OTHERS)) ?? 0 : 0),
   },
-  { field: "eps_diluted", kind: "duration", unit: "per_share", concepts: [i("DilutedEarningsLossPerShare")] },
+  {
+    field: "eps_diluted",
+    kind: "duration",
+    unit: "per_share",
+    concepts: [
+      i("DilutedEarningsLossPerShare"),
+      i("BasicAndDilutedEarningsLossPerShare"),
+      i("DilutedEarningsLossPerShareFromContinuingOperations"),
+    ],
+    // Shell gives only the last name. It is the figure beside a profit and a number of shares that lead to it: a bank
+    // also takes off what it pays on some of its bonds (BBVA). Pearson's 43.7 pounds for 2020 are pence.
+    fits: (value, name, beside) => {
+      const names = [IFRS_COMMON_PROFIT, "ProfitLossAttributableToOwnersOfParent", "ProfitLoss"];
+      const profit = names.flatMap((one) => beside(i(one)) ?? [])[0];
+      const inPence = (value * (sharesOf(beside) ?? 0)) / (profit || Infinity);
+      return name === "DilutedEarningsLossPerShare"
+        ? Math.abs(inPence - 100) > 10
+        : isProfitByShares(value, profit, sharesOf(beside), 0.05);
+    },
+  },
   {
     field: "operating_cash_flow",
     kind: "duration",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { uncheckedBecause } from "../../../../supabase/functions/_lib/figure_check/check.ts";
 import { buildFactPack } from "../../src/fact-pack/build";
 import type { CompanyFactsJson } from "../../src/fact-pack/companyfacts";
 import { buildSectionSources } from "../../src/section-sources/fact-sheet";
@@ -145,6 +146,31 @@ test("without the report's text the numbers stay, and management commentary has 
   const all = await sources(8, null);
   assert.equal(all.has("management_commentary"), false);
   assert.equal(all.size, 5);
+});
+
+test("after the number check the texts get no figure that is not in the pack", async () => {
+  let companyFacts: CompanyFactsJson | null = null;
+  const pack = (await buildFactPack("BOLT", {
+    onCompanyFacts: (facts) => { companyFacts = facts; },
+    clientOptions: { ...FAST, fetchImpl: sampleSec(8) }
+  }))!;
+  const text = (checked: typeof pack) => JSON.stringify([...buildSectionSources({ pack: checked, companyFacts, filingText: null })]);
+  const before = text(pack);
+  assert.match(before, /Revenue: \$1\.80 billion/);
+  assert.match(before, /Short-term investments/);
+
+  const without = <R extends object>(row: R, ...fields: string[]) =>
+    Object.fromEntries(Object.entries(row).filter(([field]) => !fields.includes(field))) as R;
+  const after = text({
+    ...pack,
+    check: uncheckedBecause("test"),
+    annual: pack.annual.map((row) => without(row, "short_term_investments", "cash")),
+    quarters: pack.quarters!.map((row) => without(row, "revenue", "short_term_investments", "cash"))
+  });
+  assert.doesNotMatch(after, /Revenue: \$1\.80 billion/);
+  assert.doesNotMatch(after, /these investments|Short-term investments/);
+  // What no report was asked about is not in the pack either.
+  assert.doesNotMatch(after, /current assets/i);
 });
 
 test("the management discussion is the part itself, not the table of contents, the hidden facts or a pointer to it", () => {

@@ -83,4 +83,8 @@ Deno.test("offer preview: an older year as it stood then, a quarter with the las
   assertEquals(ask("2027-Q2"), ["2027-Q2", 2026, 200, 3]);
   assertEquals(ask(), [null, 2026, 200, 3]);
   assertEquals(ask("2019-FY"), undefined);
+  // The report on 2024 gives 2023 too, in the old way of counting: that is no year to compare with any more.
+  sales.push({ ...sales[0], accn: "a-2024", fy: 2024, filed: "2025-02-01" });
+  assertEquals(ask(), [null, 2026, 200, 2]);
+  assertEquals(ask("2024-FY"), ["2024-FY", 2024, 120, 1]);
 });

@@ -79,7 +79,7 @@ object ReportViewMapper {
             schemaVersion = report.schemaVersion,
             isLegacy = report.isLegacy,
             isTestData = report.isTestData,
-            financialAnalysis = FinancialAnalysisView(annualHistory = factPack.annual),
+            financialAnalysis = FinancialAnalysisView(annualHistory = factPack.annual, quarterlyHistory = factPack.quarters),
             signalValue = null,
             confidenceLabel = null,
             confidenceScore = null,
@@ -106,16 +106,22 @@ object ReportViewMapper {
                 )
             }
         }
+        val wrong = wrongFigures(row.optJSONObject("check"))
         val rows = row.optJSONArray("annual") ?: JSONArray()
         val annual = (0 until rows.length())
-            .mapNotNull { rows.optJSONObject(it)?.let(::mapFactPackYear) }
+            .mapNotNull { i -> rows.optJSONObject(i)?.let { mapFactPackYear(it, wrong) } }
             .groupBy { it.fiscalYear }
             .map { (_, sameYear) -> sameYear.last() }
             .sortedBy { it.fiscalYear }
         if (latest == null && annual.isEmpty()) return null
+        val quarterRows = row.optJSONArray("quarters") ?: JSONArray()
         return ReportFactPackView(
             latestFiling = latest,
-            annual = annual
+            annual = annual,
+            quarters = (0 until quarterRows.length())
+                .mapNotNull { i -> quarterRows.optJSONObject(i)?.let { mapFactPackQuarter(it, wrong) } }
+                .distinctBy { it.period }
+                .sortedBy { it.fiscalYear * 4 + (it.fiscalQuarter ?: 0) }
         )
     }
 
@@ -127,32 +133,68 @@ object ReportViewMapper {
     }
 
     /**
+     * `fact_pack.check` (the number check, docs/rebuild/contract.md): the figures of each period that the company's report
+     * prints otherwise, or prints while the pack has none. They are gaps, never zero.
+     */
+    private fun wrongFigures(check: JSONObject?): Map<String, Set<String>> {
+        val figures = check?.optJSONArray("figures") ?: return emptyMap()
+        return (0 until figures.length()).mapNotNull { figures.optJSONObject(it) }
+            .filter { it.optString("status") == "different" || it.optString("status") == "missing" }
+            .groupBy({ it.optString("period") }, { it.optString("field") })
+            .mapValues { it.value.toSet() }
+    }
+
+    /**
      * One fact pack year as an annual history row: money as stored, margins in percent (the scale live reports
      * use, MarginScale.kt), free cash flow as stored or operating cash flow less capex (fact_pack.ts).
      */
-    private fun mapFactPackYear(row: JSONObject): FinancialHistoryRowView? {
+    private fun mapFactPackYear(row: JSONObject, wrong: Map<String, Set<String>>): FinancialHistoryRowView? {
         val year = row.optNullableInt("fiscal_year") ?: return null
-        val revenue = row.optNullableDouble("revenue")
+        return mapFactPackRow(row, "$year-FY", "annual", year, quarter = null, wrong)
+    }
+
+    /** One of `fact_pack.quarters`: a single quarter, with its months. */
+    private fun mapFactPackQuarter(row: JSONObject, wrong: Map<String, Set<String>>): FinancialHistoryRowView? {
+        val year = row.optNullableInt("fiscal_year") ?: return null
+        val quarter = row.optNullableInt("fiscal_quarter")?.takeIf { it in 1..4 } ?: return null
+        return mapFactPackRow(row, "$year-Q$quarter", "quarterly", year, quarter, wrong)
+    }
+
+    private fun mapFactPackRow(
+        row: JSONObject, period: String, type: String, year: Int, quarter: Int?, wrong: Map<String, Set<String>>,
+    ): FinancialHistoryRowView {
+        val leftOut = mapStringArray(row.optJSONArray("left_out")).toSet() + wrong[period].orEmpty()
+        fun given(field: String): Double? = if (field in leftOut) null else row.optNullableDouble(field)
+        val revenue = given("revenue")
         fun marginOf(value: Double?): Double? =
             if (value == null || revenue == null || revenue <= 0.0) null else value / revenue * 100.0
-        val ocf = row.optNullableDouble("operating_cash_flow")
-        val capex = row.optNullableDouble("capex")
-        val fcf = row.optNullableDouble("free_cash_flow") ?: if (ocf != null && capex != null) ocf - capex else null
+        val ocf = given("operating_cash_flow")
+        val capex = given("capex")
+        val fcf = given("free_cash_flow")
+            ?: if (ocf != null && capex != null && "free_cash_flow" !in leftOut) ocf - capex else null
         // Cash as the page counts it (derive.ts): cash and equivalents plus marketable securities, so net cash/debt
-        // reads the same on the page, the company page and Compare (phone re-test R-1: $43.8B vs $23.4B).
-        val cash = row.optNullableDouble("cash")?.let { it + (row.optNullableDouble("short_term_investments") ?: 0.0) }
+        // reads the same on the page, the company page and Compare (phone re-test R-1: $43.8B vs $23.4B). Investments
+        // that were left out are not zero: without them there is no such sum.
+        val cash = given("cash")?.takeIf { "short_term_investments" !in leftOut }
+            ?.let { it + (given("short_term_investments") ?: 0.0) }
         return FinancialHistoryRowView(
-            period = "$year-FY",
-            periodType = "annual",
+            period = period,
+            periodType = type,
             fiscalYear = year,
+            fiscalQuarter = quarter,
             revenue = revenue,
-            grossMargin = marginOf(row.optNullableDouble("gross_profit")),
-            operatingMargin = marginOf(row.optNullableDouble("operating_income")),
-            netIncome = row.optNullableDouble("net_income"),
+            grossMargin = marginOf(given("gross_profit")),
+            operatingMargin = marginOf(given("operating_income")),
+            netIncome = given("net_income"),
             freeCashFlow = fcf,
-            debtTotal = row.optNullableDouble("debt_total"),
+            debtTotal = given("debt_total"),
             cashAndEquivalents = cash,
-            sharesOutstanding = row.optNullableDouble("shares_outstanding")
+            sharesOutstanding = given("shares_outstanding"),
+            periodStart = row.optNullableString("period_start"),
+            periodEnd = row.optNullableString("period_end"),
+            filed = row.optNullableString("filed"),
+            recountedSince = row.optInt("recounted_since", 0),
+            leftOut = leftOut.sorted()
         )
     }
 
@@ -654,7 +696,12 @@ object ReportViewMapper {
                         freeCashFlow = entry.optNullableDouble("free_cash_flow"),
                         debtTotal = entry.optNullableDouble("debt_total"),
                         cashAndEquivalents = entry.optNullableDouble("cash_and_equivalents"),
-                        sharesOutstanding = entry.optNullableDouble("shares_outstanding")
+                        sharesOutstanding = entry.optNullableDouble("shares_outstanding"),
+                        periodStart = entry.optNullableString("period_start"),
+                        periodEnd = entry.optNullableString("period_end"),
+                        filed = entry.optNullableString("filed"),
+                        recountedSince = entry.optInt("recounted_since", 0),
+                        leftOut = mapStringArray(entry.optJSONArray("left_out"))
                     )
                 }
             }

@@ -27,6 +27,7 @@ import {
 import { financials } from "./chapters_fin.ts";
 import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
+import { CASH_FIELDS, drawMarks, hasMarks, marked, numberCheckLegend, shareField } from "./number_check.ts";
 import {
   type Card,
   type Chapter,
@@ -44,6 +45,7 @@ import {
   pair,
   prev,
   priceOffNote,
+  salesSince,
   shareText,
   shortName,
   tightest,
@@ -253,15 +255,16 @@ function noChange(c: Ctx, series: Array<number | null>, show: (v: number) => str
 }
 
 /** The header figures of a Deep Dive on a quarter, each against the same quarter a year before. */
-function quarterKpis(q: QuarterView): string {
+function quarterKpis(f: ReportFacts, q: QuarterView): string {
+  const mark = (shown: string, ...fields: string[]) => esc(marked(f, q.now.label, shown, ...fields));
   const now = quarterFigures(q.now), before = quarterFigures(q.before);
   const was = (v: number | null, show: (v: number) => string) =>
     isNum(v) ? `${show(v)} a year before` : "Year before not disclosed";
-  const money = (label: string, a: number | null, b: number | null, show = m) => {
+  const money = (label: string, field: string, a: number | null, b: number | null, show = m) => {
     const grown = isNum(a) && a > 0 ? chg(b, a) : null;
     return kpi(
       label,
-      esc(show(a)),
+      mark(show(a), field),
       isNum(grown) ? `${fmt(grown, "pct", { sign: true })} in a year` : was(b, show),
       dirCls(grown ?? (isNum(a) && isNum(b) ? a - b : null)),
     );
@@ -270,19 +273,19 @@ function quarterKpis(q: QuarterView): string {
   const net = now.netCash;
   return `<div class="kpis">${
     [
-      money(`Sales, ${quarterName(q.now)}`, now.sales, before.sales),
+      money(`Sales, ${quarterName(q.now)}`, "revenue", now.sales, before.sales),
       kpi(
         "Operating margin",
-        esc(p(now.opMargin)),
+        mark(p(now.opMargin), "revenue", "operating_income"),
         isNum(margin) ? `${fmt(margin, "pp")} in a year` : was(before.opMargin, (v) => p(v)),
         dirCls(margin),
       ),
-      money("Profit", now.profit, before.profit),
-      money("Profit per share", now.eps, before.eps, usd),
-      money("Free cash flow", now.fcf, before.fcf),
+      money("Profit", "net_income", now.profit, before.profit),
+      money("Profit per share", "eps_diluted", now.eps, before.eps, usd),
+      money("Free cash flow", "free_cash_flow", now.fcf, before.fcf),
       kpi(
         isNum(net) && net < 0 ? "Net debt" : "Net cash",
-        esc(m(isNum(net) ? Math.abs(net) : null)),
+        mark(m(isNum(net) ? Math.abs(net) : null), ...CASH_FIELDS, "debt_total"),
         isNum(before.netCash)
           ? `${before.netCash < 0 ? "net debt" : "net cash"} ${m(Math.abs(before.netCash))} a year before`
           : was(null, m),
@@ -296,29 +299,31 @@ function kpis(c: Ctx): string {
   const { d, L } = c;
   const yoy = d.growth.revenueYoY, omc = d.marginChange1y.op, fy = d.growth.fcfYoY, sh = d.sharesChange1y;
   const nc = last(d.netCash), ncp = prev(d, d.netCash);
+  const mark = (shown: string, ...fields: string[]) =>
+    esc(marked(c.f, `${d.latest.fiscal_year}-FY`, shown, ...fields));
   return `<div class="kpis">${
     [
       kpi(
         `Sales, ${L}`,
-        esc(m(last(d.revenue))),
+        mark(m(last(d.revenue)), "revenue"),
         isNum(yoy) ? `${fmt(yoy, "pct", { sign: true })} on the year` : noChange(c, d.revenue, m),
         dirCls(yoy),
       ),
       kpi(
         "Operating margin",
-        esc(p(last(d.opMargin))),
+        mark(p(last(d.opMargin)), "revenue", "operating_income"),
         isNum(omc) ? fmt(omc, "pp") : noChange(c, d.opMargin, (v) => p(v)),
         dirCls(omc),
       ),
       kpi(
         "Free cash flow",
-        esc(m(last(d.fcf))),
+        mark(m(last(d.fcf)), "free_cash_flow"),
         isNum(fy) ? `${fmt(fy, "pct", { sign: true, digits: 0 })} on the year` : noChange(c, d.fcf, m),
         dirCls(fy),
       ),
       kpi(
         isNum(nc) && nc < 0 ? "Net debt" : "Net cash",
-        esc(isNum(nc) ? m(Math.abs(nc)) : m(null)),
+        mark(isNum(nc) ? m(Math.abs(nc)) : m(null), ...CASH_FIELDS, "debt_total"),
         isNum(ncp)
           ? `${ncp >= 0 ? "net cash" : "net debt"} ${m(Math.abs(ncp))} a year earlier`
           : noChange(c, d.netCash, m),
@@ -326,7 +331,7 @@ function kpis(c: Ctx): string {
       ),
       kpi(
         "Shares, change in the year",
-        esc(isNum(sh) ? fmt(sh, "pct", { sign: true }) : m(null)),
+        mark(isNum(sh) ? fmt(sh, "pct", { sign: true }) : m(null), shareField(c, d.years.length - 1)),
         isNum(sh)
           ? (sh < 0 ? "fewer shares" : sh > 0 ? "more shares" : "unchanged")
           : noChange(c, d.shares, (v) => `${shareText(v)} shares`),
@@ -352,7 +357,7 @@ function heroThesis(c: Ctx): string {
   }
   if (isNum(g) && d.years.length > 1) {
     bits.push(
-      `Sales ${g >= 0 ? "grew" : "shrank"} ${pa(g)} a year since ${fyT(d.first.fiscal_year)}${
+      `Sales ${g >= 0 ? "grew" : "shrank"} ${pa(g)} a year since ${fyT(salesSince(d).from)}${
         isNum(sh)
           ? Math.abs(sh) < 0.05
             ? `, and the share count was unchanged in ${c.L}`
@@ -442,7 +447,7 @@ function hero(c: Ctx): string {
   }</h1><div class="meta">${meta}</div></div><div class="stance">${pills}</div><p class="thesis">${
     esc(q ? quarterThesis(c, q) : heroThesis(c))
   }</p>`;
-  const tail = (q ? quarterKpis(q) : kpis(c)) +
+  const tail = (q ? quarterKpis(f, q) : kpis(c)) +
     `<div class="readmode" role="group" aria-label="Reading mode"><span>Read as</span><button type="button" data-dd-mode="story" aria-pressed="true">Full story</button><button type="button" data-dd-mode="charts" aria-pressed="false">Charts only</button></div>` +
     `</div></header>`;
   if (c.priceOff) return head + offBox(c) + tail;
@@ -501,6 +506,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
       f.sample ? SAMPLE_PILL : ""
     }<span class="spacer"></span><button class="iconbtn" type="button" data-dd-print aria-label="Save as PDF"><span class="l">Save</span>PDF</button><button class="iconbtn" type="button" data-dd-theme aria-label="Switch light or dark"><span class="l">Theme: </span>Auto</button></div></div>`;
   const appLink = opts.embed ? "" : `<p><a href="${esc(opts.downloadUrl)}">Get the Thesis app</a></p>`;
+  const top = hero(c);
   const html = `<!doctype html><html lang="en"${theme}${updown}><head><meta charset="utf-8" />` +
     `<meta name="viewport" content="width=device-width, initial-scale=1" />` +
     `<meta name="robots" content="noindex, nofollow" /><meta name="color-scheme" content="light dark" />` +
@@ -508,10 +514,10 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
       opts.embed ? EMBED_CSS : ""
     }</style></head><body>` +
     appbar +
-    hero(c) +
+    drawMarks(top) +
     `<nav class="chipnav" aria-label="Report sections"><div class="wrap">${chips}</div></nav>` +
-    `<main><div class="wrap">${main}</div></main>` +
-    `<footer><div class="wrap"><p><b>${
+    `<main><div class="wrap">${drawMarks(main)}</div></main>` +
+    `<footer><div class="wrap">${numberCheckLegend(f, hasMarks(top + main))}<p><b>${
       f.sample ? "Sample report." : `As of ${esc(asOf || "the filing date")}.`
     }</b> Figures from SEC filings, frozen at the filing date. Nothing on this page is updated later.</p><p class="notice">${
       esc(NOT_ADVICE_TEXT)

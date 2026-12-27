@@ -6,7 +6,7 @@
 // count step close to a clean split ratio, EPS moving with it against profit, and no new capital in equity), and
 // earlier years are rescaled to the latest year's basis, so a split never reads as dilution or an EPS collapse.
 
-import type { AnnualFacts, StockSplit } from "./fact_pack.ts";
+import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
 import { baseGrowth, buildDcf } from "./dcf.ts";
 import type { Dcf } from "./dcf.ts";
 
@@ -62,6 +62,9 @@ export interface Derived {
   priorIndex: number | null;
   first: AnnualFacts;
   revenue: Num[];
+  /** The same without the years whose sales the company has counted anew since, for example without a part it split
+   *  off: growth and "from ... to ..." rest on these. */
+  alike: { revenue: Num[]; grossMargin: Num[]; opMargin: Num[] };
   netIncome: Num[];
   fcf: Num[];
   ocf: Num[];
@@ -271,7 +274,7 @@ function series(rows: AnnualFacts[]) {
   const ocf = rows.map((r) => val(r.operating_cash_flow));
   const fcf = rows.map((r) => {
     const f = val(r.free_cash_flow);
-    if (f !== null) return f;
+    if (f !== null || isLeftOut(r, "free_cash_flow")) return f;
     const o = val(r.operating_cash_flow);
     const c = val(r.capex);
     return o !== null && c !== null ? o - c : null;
@@ -282,7 +285,7 @@ function series(rows: AnnualFacts[]) {
   });
   const eps = rows.map((r, i) => {
     const e = val(r.eps_diluted);
-    if (e !== null) return e;
+    if (e !== null || isLeftOut(r, "eps_diluted")) return e;
     const ni = netIncome[i];
     const s = dilutedOrOut[i];
     return ni !== null && s !== null ? round(ni / s, 2) : null;
@@ -459,7 +462,7 @@ function baseSourceText(growth: Derived["growth"], base: number): string {
     return `Free cash flow grew ${pctText(growth.fcfCagr5)} a year over five years. ${kept}`;
   }
   const g = isNum(growth.revenueCagr5) ? growth.revenueCagr5 : growth.revenueCagrAll;
-  const over = isNum(growth.revenueCagr5) ? "over five years" : "over the years on record";
+  const over = isNum(growth.revenueCagr5) ? "over five years" : "over the years that can be compared";
   return `Sales grew ${pctText(g ?? base)} a year ${over}. ${kept}`;
 }
 
@@ -587,15 +590,23 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
       : null;
   const prior = priorIndex === null ? null : rows[priorIndex];
   const prevOf = (a: Num[]): Num => (priorIndex === null ? null : a[priorIndex] ?? null);
+  const onlyAlike = (a: Num[]): Num[] =>
+    a.map((v, i) => (rows[i].recounted_since ?? 0) === (latest.recounted_since ?? 0) ? v : null);
+  const alike = {
+    revenue: onlyAlike(s.revenue),
+    grossMargin: onlyAlike(s.grossMargin),
+    opMargin: onlyAlike(s.opMargin),
+  };
+  const fcfAlike = onlyAlike(s.fcf);
 
   const growth: Derived["growth"] = {
-    revenueYoY: change(prevOf(s.revenue), lastOf(s.revenue)),
+    revenueYoY: change(prevOf(alike.revenue), lastOf(s.revenue)),
     netIncomeYoY: change(prevOf(s.netIncome), lastOf(s.netIncome)),
     epsYoY: change(prevOf(s.eps), lastOf(s.eps)),
-    fcfYoY: change(prevOf(s.fcf), lastOf(s.fcf)),
-    revenueCagr5: cagrSpan(years, s.revenue, 5),
-    revenueCagrAll: cagrAll(years, s.revenue),
-    fcfCagr5: cagrSpan(years, s.fcf, 5),
+    fcfYoY: change(prevOf(fcfAlike), lastOf(s.fcf)),
+    revenueCagr5: cagrSpan(years, alike.revenue, 5),
+    revenueCagrAll: cagrAll(years, alike.revenue),
+    fcfCagr5: cagrSpan(years, fcfAlike, 5),
     epsCagrAll: cagrAll(years, s.eps),
   };
 
@@ -648,7 +659,7 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
   const opHistory = (() => {
     const xs: Array<[number, number]> = [];
     for (let i = 0; i < n - 1; i++) {
-      const v = s.opMargin[i];
+      const v = alike.opMargin[i];
       if (v !== null && years[i] >= latestYear - 5) xs.push([years[i], v]);
     }
     if (!xs.length) return null;
@@ -668,6 +679,7 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     priorIndex,
     first,
     revenue: s.revenue,
+    alike,
     netIncome: s.netIncome,
     fcf: s.fcf,
     ocf: s.ocf,
@@ -685,19 +697,19 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     growth,
     sharesChange1y,
     sharesChangeAll,
-    marginChange1y: { gross: diff(s.grossMargin), op: diff(s.opMargin) },
+    marginChange1y: { gross: diff(alike.grossMargin), op: diff(alike.opMargin) },
     cashReturn5: { fcf: fcf5, buybacks: bb5, dividends: div5, ratio: ratio5 },
     fcfToNetIncomeAll: {
       fcf: fcfAll,
       netIncome: niAll,
       ratio: fcfAll !== null && niAll !== null && niAll > 0 ? fcfAll / niAll : null,
     },
-    epsBridge: epsBridge(prior, latest, prevOf(s.eps), lastOf(s.eps)),
+    epsBridge: prevOf(alike.revenue) === null ? null : epsBridge(prior, latest, prevOf(s.eps), lastOf(s.eps)),
     taxRate: s.taxRate,
     scorecard: scorecard(
       latestLabel,
       (() => {
-        const i = s.revenue.findIndex((v) => v !== null);
+        const i = alike.revenue.findIndex((v) => v !== null);
         return i >= 0 ? labels[i] : null;
       })(),
       opLatest,

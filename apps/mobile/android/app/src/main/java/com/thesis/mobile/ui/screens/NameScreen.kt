@@ -63,7 +63,10 @@ import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.ReportHistoryItem
 import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.companyNoteKey
+import com.thesis.mobile.model.countsLike
 import com.thesis.mobile.model.isCompanyNoteKey
+import com.thesis.mobile.model.isRecounted
+import com.thesis.mobile.model.newestDeepDiveLast
 import com.thesis.mobile.model.notesNaming
 import com.thesis.mobile.ui.charts.kit.Timeline
 import com.thesis.mobile.ui.charts.kit.TimelineItem
@@ -111,6 +114,7 @@ import com.thesis.mobile.ui.copy.ScoreCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
+import com.thesis.mobile.ui.format.Missing
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.ThesisMotion
 import com.thesis.mobile.ui.motion.rememberHaptics
@@ -172,18 +176,19 @@ fun currentReportId(detail: NameDetailView): String? {
     return detail.summary?.reportId?.ifBlank { null }
         ?: detail.snapshot?.reportId?.trim()?.ifBlank { null }
         ?: deepDivesOf(detail.reports, ticker)
-            .maxByOrNull { parseMs(it.createdAt) ?: 0L }?.reportId?.ifBlank { null }
+            .maxWithOrNull(newestDeepDiveLast())?.reportId?.ifBlank { null }
         ?: detail.notesTrail
             .filter { it.reportId.isNotBlank() && !isCompanyNoteKey(it.reportId) && (it.ticker == null || it.ticker.trim().equals(ticker, ignoreCase = true)) }
             .maxByOrNull { parseMs(it.updatedAt) ?: 0L }?.reportId
 }
 
 /**
- * The kind of filing a period names, for like-for-like report comparison (5.18): "annual" for "FY2026", "quarterly"
- * for "Q3 FY25"; null when the period does not say (then any pair is allowed: ReportHistoryItem has no filing form).
+ * The kind of filing a period names, for like-for-like report comparison (5.18): "annual" for "2026", "quarterly"
+ * for "Q3 2025"; null when the period does not say (then any pair is allowed: ReportHistoryItem has no filing form).
  */
 internal fun filingKindOf(period: String?): String? {
     val p = period?.trim()?.uppercase()?.ifBlank { null } ?: return null
+    filingKeyOf(p)?.let { return if (it.annual) "annual" else "quarterly" }
     return when {
         Regex("""\bQ[1-4]\b""").containsMatchIn(p) -> "quarterly"
         p.startsWith("FY") || p.contains("10-K") -> "annual"
@@ -222,7 +227,7 @@ fun nameNotes(detail: NameDetailView): List<NameNote> {
         NameNote(
             reportId = id,
             // The report's own summary first: a note cached under an older reading of the report must not relabel it.
-            filing = fromSummary?.filingPeriod?.ifBlank { null } ?: note?.filingPeriod?.ifBlank { null },
+            filing = periodDisplay(fromSummary?.filingPeriod) ?: periodDisplay(note?.filingPeriod),
             atMs = parseMs(report?.createdAt) ?: parseMs(fromSummary?.generatedAt) ?: parseMs(note?.updatedAt)?.takeUnless { isCompanyNoteKey(id) && note?.text.isNullOrBlank() },
             text = note?.text.orEmpty(),
             verdict = if (fromSummary != null) fromSummary.verdict?.ifBlank { null } else note?.verdict?.ifBlank { null },
@@ -279,14 +284,25 @@ data class FilingsFigures(
 private fun FinancialHistoryRowView.isAnnual(): Boolean =
     fiscalQuarter == null && !periodType.trim().lowercase().let { it.startsWith("q") || it == "quarterly" || it == "ttm" }
 
-/** "FY2025" whether the payload writes "2025-FY" (live reports) or "FY2025". */
-private fun FinancialHistoryRowView.fiscalLabel(): String = periodDisplay(period) ?: "FY$fiscalYear"
+/** "2025" whether the payload writes "2025-FY" (live reports) or "FY2025". */
+private fun FinancialHistoryRowView.fiscalLabel(): String = periodDisplay(period) ?: "$fiscalYear"
 
 private fun ratio(part: Double?, whole: Double?): Double? =
     if (part == null || whole == null || whole == 0.0) null else part / whole
 
+/** Free cash flow as a share of sales; null in a year whose sales were counted anew and whose cash flow was not. */
+private fun List<FinancialHistoryRowView>.fcfShare(row: FinancialHistoryRowView): Double? =
+    if (isRecounted(row)) null else ratio(row.freeCashFlow, row.revenue)
+
 private fun change(now: Double?, before: Double?): Double? =
     if (now == null || before == null || before == 0.0) null else now / before - 1.0
+
+/** The word for a missing number made of these `fact_pack` [fields]: one that Thesis took out is not one the company hides. */
+private fun FinancialHistoryRowView.gap(vararg fields: String): Missing =
+    if (fields.any { it in leftOut }) Missing.NotComputed else Missing.NotDisclosed
+
+private val NetCashFields = arrayOf("cash", "short_term_investments", "debt_total")
+private val CashFlowFields = arrayOf("free_cash_flow", "operating_cash_flow", "capex")
 
 private fun FinancialHistoryRowView.netCash(): Double? =
     if (cashAndEquivalents == null || debtTotal == null) null else cashAndEquivalents - debtTotal
@@ -295,17 +311,19 @@ fun filingsFigures(history: List<FinancialHistoryRowView>): FilingsFigures? {
     val annual = history.filter { it.isAnnual() }.sortedBy { it.fiscalYear }.takeLast(5)
     val latest = annual.lastOrNull() ?: return null
     val prior = annual.dropLast(1).lastOrNull()
+    // Sales counted another way are no measure for these: the change is left out.
+    val alike = prior?.takeIf { it.countsLike(latest) }
     val scale = marginScale(history)
     return FilingsFigures(
         period = latest.fiscalLabel(),
         priorPeriod = prior?.fiscalLabel(),
         revenue = latest.revenue,
-        priorRevenue = prior?.revenue,
-        growth = change(latest.revenue, prior?.revenue),
+        priorRevenue = alike?.revenue,
+        growth = change(latest.revenue, alike?.revenue),
         operatingMargin = latest.operatingMargin?.takeIf { it.isFinite() }?.times(scale),
-        priorOperatingMargin = prior?.operatingMargin?.takeIf { it.isFinite() }?.times(scale),
-        fcfMargin = ratio(latest.freeCashFlow, latest.revenue),
-        priorFcfMargin = prior?.let { ratio(it.freeCashFlow, it.revenue) },
+        priorOperatingMargin = alike?.operatingMargin?.takeIf { it.isFinite() }?.times(scale),
+        fcfMargin = annual.fcfShare(latest),
+        priorFcfMargin = alike?.let(annual::fcfShare),
         netCash = latest.netCash(),
         priorNetCash = prior?.netCash(),
         shareChange = change(latest.sharesOutstanding, prior?.sharesOutstanding),
@@ -330,6 +348,8 @@ private fun marginDelta(now: Double?, before: Double?): Pair<String?, Tone> {
 
 /** The six tiles of From the filings, in the spec's order; each names its period through the label or reference. */
 fun filingsKpis(f: FilingsFigures): List<KpiSpec> {
+    val latest = f.annual.lastOrNull()
+    fun gap(vararg fields: String) = latest?.gap(*fields) ?: Missing.NotDisclosed
     val vs = f.priorPeriod?.let { NamesCopy.vs(it) }
     val growthTone = when {
         f.growth == null || abs(f.growth) < 0.0005 -> Tone.Neutral
@@ -341,7 +361,7 @@ fun filingsKpis(f: FilingsFigures): List<KpiSpec> {
     return listOf(
         KpiSpec(
             label = NamesCopy.labelFor(NamesCopy.LABEL_REVENUE, f.period),
-            value = Fmt.money(f.revenue),
+            value = Fmt.money(f.revenue, missing = gap("revenue")),
             reference = if (f.priorPeriod != null && f.priorRevenue != null) NamesCopy.priorValue(Fmt.money(f.priorRevenue), f.priorPeriod) else null,
         ),
         KpiSpec(
@@ -352,14 +372,14 @@ fun filingsKpis(f: FilingsFigures): List<KpiSpec> {
         ),
         KpiSpec(
             label = NamesCopy.labelFor(NamesCopy.LABEL_OPERATING, f.period),
-            value = Fmt.pct(f.operatingMargin),
+            value = Fmt.pct(f.operatingMargin, missing = gap("operating_income", "revenue")),
             delta = opDelta,
             deltaTone = opTone,
             reference = vs,
         ),
         KpiSpec(
             label = NamesCopy.labelFor(NamesCopy.LABEL_FCF, f.period),
-            value = if (f.fcfMargin == null) Fmt.NOT_DISCLOSED else Fmt.pct(f.fcfMargin * 100.0),
+            value = Fmt.pct(f.fcfMargin?.times(100.0), missing = gap("revenue", *CashFlowFields)),
             delta = fcfDelta,
             deltaTone = fcfTone,
             reference = vs,
@@ -375,7 +395,7 @@ fun filingsKpis(f: FilingsFigures): List<KpiSpec> {
 
 /**
  * Net cash, or Net debt when debt exceeds cash: a finance reader calls a negative net cash net debt and reads it as a
- * positive amount ("Net debt, FY2026 $33.2B, vs $43.3B in FY2025"). A prior year on the other side of zero is named.
+ * positive amount ("Net debt, 2026 $33.2B, vs $43.3B in 2025"). A prior year on the other side of zero is named.
  */
 internal fun netCashKpi(f: FilingsFigures): KpiSpec {
     val debt = f.netCash != null && f.netCash < 0
@@ -393,7 +413,7 @@ internal fun netCashKpi(f: FilingsFigures): KpiSpec {
     }
     return KpiSpec(
         label = NamesCopy.labelFor(if (debt) NamesCopy.LABEL_NET_DEBT else NamesCopy.LABEL_NET_CASH, f.period),
-        value = Fmt.money(f.netCash?.let { abs(it) }),
+        value = Fmt.money(f.netCash?.let { abs(it) }, missing = f.annual.lastOrNull()?.gap(*NetCashFields) ?: Missing.NotDisclosed),
         reference = reference,
     )
 }
@@ -402,7 +422,7 @@ internal fun netCashKpi(f: FilingsFigures): KpiSpec {
 fun filingsSource(
     f: FilingsFigures,
     index: Int,
-    /** Opens the report the figures were read from: the sheet ends on "Open the FY2025 Deep Dive" (#47). */
+    /** Opens the report the figures were read from: the sheet ends on "Open the 2025 Deep Dive" (#47). */
     onOpenReport: (() -> Unit)? = null,
 ): SourceInfo {
     val prior = f.priorPeriod
@@ -475,14 +495,17 @@ fun filingsTable(f: FilingsFigures): CompareTableModel {
     return CompareTableModel(
         columns = years.mapIndexed { i, y -> CompareColumn(y.fiscalLabel(), subject = i == 0) },
         rows = listOf(
-            row(NamesCopy.LABEL_REVENUE) { Fmt.money(it.revenue) },
-            row(NamesCopy.LABEL_GROSS) { Fmt.pct(f.marginPct(it.grossMargin)) },
-            row(NamesCopy.LABEL_OPERATING) { Fmt.pct(f.marginPct(it.operatingMargin)) },
-            row(NamesCopy.LABEL_NET_INCOME) { Fmt.money(it.netIncome) },
-            row(NamesCopy.LABEL_FCF_ABS) { Fmt.money(it.freeCashFlow) },
-            row(NamesCopy.LABEL_FCF) { r -> ratio(r.freeCashFlow, r.revenue)?.let { Fmt.pct(it * 100.0) } ?: Fmt.NOT_DISCLOSED },
+            row(NamesCopy.LABEL_REVENUE) { Fmt.money(it.revenue, missing = it.gap("revenue")) },
+            row(NamesCopy.LABEL_GROSS) { Fmt.pct(f.marginPct(it.grossMargin), missing = it.gap("gross_profit", "revenue")) },
+            row(NamesCopy.LABEL_OPERATING) { Fmt.pct(f.marginPct(it.operatingMargin), missing = it.gap("operating_income", "revenue")) },
+            row(NamesCopy.LABEL_NET_INCOME) { Fmt.money(it.netIncome, missing = it.gap("net_income")) },
+            row(NamesCopy.LABEL_FCF_ABS) { Fmt.money(it.freeCashFlow, missing = it.gap(*CashFlowFields)) },
+            row(NamesCopy.LABEL_FCF) { r ->
+                val missing = if (f.annual.isRecounted(r)) Missing.NotComputed else r.gap("revenue", *CashFlowFields)
+                Fmt.pct(f.annual.fcfShare(r)?.times(100.0), missing = missing)
+            },
             // Across years the sign can change, so the row keeps one signed line: below zero is net debt.
-            row(NamesCopy.LABEL_NET_CASH_SIGNED) { Fmt.money(it.netCash()) },
+            row(NamesCopy.LABEL_NET_CASH_SIGNED) { Fmt.money(it.netCash(), missing = it.gap(*NetCashFields)) },
             row(NamesCopy.LABEL_SHARES_ABS) { compactShares(it.sharesOutstanding) },
         ),
         labelHeader = NamesCopy.TABLE_METRIC,
@@ -505,7 +528,7 @@ fun filingsTsv(f: FilingsFigures): String {
         line(NamesCopy.LABEL_OPERATING, ResearchCopy.UNIT_PCT, 1) { f.marginPct(it.operatingMargin) },
         line(NamesCopy.LABEL_NET_INCOME, ResearchCopy.UNIT_USD_BN, 2) { it.netIncome?.div(1e9) },
         line(NamesCopy.LABEL_FCF_ABS, ResearchCopy.UNIT_USD_BN, 2) { it.freeCashFlow?.div(1e9) },
-        line(NamesCopy.LABEL_FCF, ResearchCopy.UNIT_PCT, 1) { r -> ratio(r.freeCashFlow, r.revenue)?.times(100.0) },
+        line(NamesCopy.LABEL_FCF, ResearchCopy.UNIT_PCT, 1) { r -> f.annual.fcfShare(r)?.times(100.0) },
         line(NamesCopy.LABEL_NET_CASH_SIGNED, ResearchCopy.UNIT_USD_BN, 2) { it.netCash()?.div(1e9) },
         line(NamesCopy.LABEL_SHARES_ABS, ResearchCopy.UNIT_MILLIONS, 1) { it.sharesOutstanding?.div(1e6) },
     )
@@ -576,7 +599,7 @@ fun sinceLastReportModel(summary: ReportSummaryView?, notes: List<NameNote>, fmt
         previousView = change.previousView,
         previousFiling = if (previous == null) NamesCopy.PREVIOUS_REPORT else line(previous.filing, previous.atMs),
         currentView = change.currentView,
-        currentFiling = line(summary.filingPeriod, currentAt),
+        currentFiling = line(periodDisplay(summary.filingPeriod), currentAt),
         changes = change.topChanges.take(3).map { c ->
             val (label, up) = directionOf(c.direction)
             ReportChange(title = c.title, directionLabel = label, up = up, tone = Tone.Neutral, whyItMatters = c.whyItMatters.ifBlank { null })
@@ -1358,10 +1381,10 @@ internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Inst
     val reportAt = parseMs(s.lastDeepDiveAt) ?: parseMs(s.reportGeneratedAt)
     val period = periodDisplay(detail.summary?.filingPeriod)
     val reportAge = reportAt?.let { fmt.reportAge(NamesCopy.DEEP_DIVE, Instant.ofEpochMilli(it), period) }
-    // The SourceSheet row is already labelled "Report": its value is the period and age alone ("FY2026 · 23 days ago").
+    // The SourceSheet row is already labelled "Report": its value is the period and age alone ("2026 · 23 days ago").
     val reportInput = reportAt?.let { listOfNotNull(period, fmt.relative(Instant.ofEpochMilli(it))).joinToString(" · ") }
     // Both scores come from the Deep Dive, so the sheet's Source line names that document and when it was built:
-    // "Deep Dive on the FY2026 filing · built 13 Nov".
+    // "Deep Dive on the 2026 filing · built 13 Nov".
     val reportSource = NamesCopy.reportSource(period)
     val reportBuilt = reportAt?.let { NamesCopy.builtOn(fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate())) }
     val freshness = NamesCopy.freshnessWord(s.freshnessState)
@@ -1480,7 +1503,7 @@ private fun ReportCard(
     when (action) {
         is NameReportAction.Open -> {
             val current = notes.firstOrNull { it.reportId == action.reportId }
-            // "FY2026", as the report and Research say it (never the raw "2026-FY").
+            // "2026", as the report and Research say it (never the raw "2026-FY").
             val period = periodDisplay(detail.summary?.filingPeriod ?: current?.filing)
             val builtAt = current?.atMs ?: parseMs(detail.snapshot?.reportGeneratedAt)
             val date = builtAt?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()) }
@@ -1569,10 +1592,12 @@ private fun ReportsSection(
     val seed = LocalNameSeed.current
     val mine = deepDivesOf(reports, ticker)
         .distinctBy { it.reportId }
-        .sortedByDescending { parseMs(it.createdAt) ?: 0L }
+        .sortedWith(newestDeepDiveLast().reversed())
     var selecting by rememberSaveable { mutableStateOf(seed.selectReports != null) }
     var selected by rememberSaveable { mutableStateOf(seed.selectReports.orEmpty()) }
-    fun kindOf(reportId: String): String? = filingKindOf(notes.firstOrNull { it.reportId == reportId }?.filing)
+    fun filingOf(reportId: String): String? = notes.firstOrNull { it.reportId == reportId }?.filing
+        ?: periodDisplay(mine.firstOrNull { it.reportId == reportId }?.filingPeriod)
+    fun kindOf(reportId: String): String? = filingKindOf(filingOf(reportId))
     val latestDate = mine.firstOrNull()?.let { parseMs(it.createdAt) }?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) }
     SectionHeader(
         kicker = NamesCopy.REPORTS_KICKER,
@@ -1594,8 +1619,9 @@ private fun ReportsSection(
         mine.forEachIndexed { i, report ->
             val note = notes.firstOrNull { it.reportId == report.reportId }
             val date = parseMs(report.createdAt)?.let { fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) } ?: Fmt.NOT_COMPUTED
-            val title = note?.filing?.let { "${NamesCopy.DEEP_DIVE} · $it" } ?: NamesCopy.reportRow(date)
-            val caption = date.takeIf { note?.filing != null }
+            val filing = filingOf(report.reportId)
+            val title = filing?.let { "${NamesCopy.DEEP_DIVE} · $it" } ?: NamesCopy.reportRow(date)
+            val caption = date.takeIf { filing != null }
             val hasNote = note?.text?.isNotBlank() == true
             val segment = Modifier.rowGroupSegment(RowPosition.of(i, mine.size), LeadingRowDividerInset)
             if (selecting) {

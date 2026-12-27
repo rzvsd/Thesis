@@ -1,15 +1,12 @@
 // The debt of a company on one day. It is the hardest figure to read: every company splits it over other names.
-import { g } from "./fields";
+import { g } from "./fields.ts";
 
 /** A balance sheet amount of the day: the first of these names that a report gives. */
 type Pick<T> = (names: string[]) => T | undefined;
 
 /** Other names for the part of long-term debt due after a year, and the names of the part due within one. */
-const LONG_TERM_DEBT = [
-  "LongTermDebtAndCapitalLeaseObligations",
-  "LongTermNotesAndLoans",
-  "LongTermNotesPayable"
-].map(g);
+const LONG_TERM_NOTES = ["LongTermNotesAndLoans", "LongTermNotesPayable"].map(g);
+const LONG_TERM_DEBT = [g("LongTermDebtAndCapitalLeaseObligations"), ...LONG_TERM_NOTES];
 const DUE_WITH_LEASES = "LongTermDebtAndCapitalLeaseObligationsCurrent";
 const LONG_TERM_DEBT_DUE = ["LongTermDebtCurrent", DUE_WITH_LEASES].map(g);
 
@@ -57,7 +54,10 @@ export function pickDebt<T extends { value: number; concept: string; restatement
   const total = given?.value ? given : undefined;
   const noncurrent = pick(g("LongTermDebtNoncurrent"));
   const combined = pick(g("DebtLongtermAndShorttermCombinedAmount"));
-  const due = pick(LONG_TERM_DEBT_DUE);
+  // Notes due within a year (Oracle and Omnicom in their 10-Qs). Beside what is owed to suppliers they can be notes to
+  // suppliers, which are no debt (Li Auto), unless the long-term line is notes too.
+  const isToSuppliers = !!pick(g("AccountsPayableTradeCurrent")) && !pick(LONG_TERM_NOTES);
+  const due = pick(LONG_TERM_DEBT_DUE) ?? (isToSuppliers ? undefined : pick(g("NotesPayableCurrent")));
   const dueInNotes = pick(repaid("InNextTwelveMonths"))?.value;
 
   // Many filers tag ShortTermBorrowings as the total that holds their commercial paper, so the two are never added.

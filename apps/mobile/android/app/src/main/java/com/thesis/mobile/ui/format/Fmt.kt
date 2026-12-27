@@ -99,13 +99,13 @@ class Fmt(
         }
     }
 
-    /** "10-K FY2025", "10-Q Q3 FY25 · filed 30 Oct" (the filed date carries the year when it differs). */
+    /** "10-K 2025", "10-Q Q3 2025 · filed 30 Oct" (the filed date carries the year when it differs). */
     fun filing(form: String, period: String, filed: LocalDate? = null): String {
         val head = listOf(form.trim(), period.trim()).filter { it.isNotEmpty() }.joinToString(" ")
         return if (filed == null) head else "$head · filed ${shortDate(filed)}"
     }
 
-    /** Report age for rows and captions: "10-K · 23 days ago", or "10-K FY2025 · 23 days ago" with a period. */
+    /** Report age for rows and captions: "10-K · 23 days ago", or "10-K 2025 · 23 days ago" with a period. */
     fun reportAge(form: String, at: Instant, period: String? = null): String =
         "${filing(form, period.orEmpty())} · ${relative(at)}"
 
@@ -280,17 +280,14 @@ class Fmt(
         fun count(n: Int, one: String, other: String): String = "${number(n.toLong())} ${if (n == 1) one else other}"
 
         /**
-         * Fiscal period labels: FY "FY2025" (column header form "FY Sep-25" when [fyEnd] is given and [header] is
-         * true), Q "Q3 FY25", LTM "LTM Sep-25" (the month the twelve months end; "LTM" alone without [fyEnd]).
+         * A period's name, the same everywhere: FY "2025" (column header form "FY Sep-25" when [fyEnd] is given and
+         * [header] is true), Q "Q3 2025", LTM "LTM Sep-25" (the month the twelve months end; "LTM" alone without [fyEnd]).
          */
         fun period(kind: PeriodKind, fy: Int, q: Int? = null, fyEnd: YearMonth? = null, header: Boolean = false): String =
             when (kind) {
                 PeriodKind.FY ->
-                    if (header && fyEnd != null) "FY ${fyEnd.format(MonthYear)}" else "FY$fy"
-                PeriodKind.Q -> {
-                    val yy = Math.floorMod(fy, 100).toString().padStart(2, '0')
-                    if (q != null) "Q$q FY$yy" else "FY$yy"
-                }
+                    if (header && fyEnd != null) "FY ${fyEnd.format(MonthYear)}" else "$fy"
+                PeriodKind.Q -> if (q != null) "Q$q $fy" else "$fy"
                 PeriodKind.LTM -> if (fyEnd != null) "LTM ${fyEnd.format(MonthYear)}" else "LTM"
             }
     }

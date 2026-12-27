@@ -22,6 +22,7 @@ import {
   listText,
   m,
   notSeen,
+  overYears,
   p,
   pair,
   type Para,
@@ -406,9 +407,9 @@ export function forecasts(c: Ctx): Chapter {
         lead: "The history is all there is for now.",
         body: `Sales are charted as reported (${ref("fc-fan")}).${
           isNum(d.growth.revenueCagrAll)
-            ? ` Over the years on record they ${d.growth.revenueCagrAll >= 0 ? "grew" : "shrank"} ${
+            ? ` They ${d.growth.revenueCagrAll >= 0 ? "grew" : "shrank"} ${
               p(Math.abs(d.growth.revenueCagrAll))
-            } a year.`
+            } a year ${overYears(d)}.`
             : ""
         } The three model cases appear once the inputs are on record.`,
       }, {
@@ -476,7 +477,7 @@ export function forecasts(c: Ctx): Chapter {
     ? "the last five years of free cash flow growth"
     : isNum(d.growth.revenueCagr5)
     ? "the last five years of sales growth, since five years of free cash flow are not on record"
-    : "sales growth over the years on record";
+    : `sales growth ${overYears(d)}`;
   const cases = ratioRows(
     [bear, base, bull].map((s) => [`${s.label}: ${p(s.growth)} a year for five years`, esc(usd(s.value))]),
   );
@@ -491,9 +492,9 @@ export function forecasts(c: Ctx): Chapter {
           : ""
       }${
         isNum(d.growth.revenueCagrAll)
-          ? ` Over the years on record sales ${d.growth.revenueCagrAll >= 0 ? "grew" : "shrank"} ${
+          ? ` Sales ${d.growth.revenueCagrAll >= 0 ? "grew" : "shrank"} ${
             p(Math.abs(d.growth.revenueCagrAll))
-          } a year.`
+          } a year ${overYears(d)}.`
           : ""
       }`,
     },

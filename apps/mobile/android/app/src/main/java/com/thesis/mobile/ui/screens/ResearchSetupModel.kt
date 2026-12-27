@@ -6,7 +6,7 @@ import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.copy.ResearchSetupCopy
 
-/** A company the person can tick. [note] says why it is on the list: "Deep Dive · FY2025", "You follow it". */
+/** A company the person can tick. [note] says why it is on the list: "Deep Dive · 2025", "You follow it". */
 @Immutable
 data class CompanyOption(val ticker: String, val name: String?, val note: String)
 
@@ -44,7 +44,7 @@ internal fun companyOptions(
                 in dives -> {
                     val report = history.filter { it.type == TYPE_DEEP_DIVE && it.ticker.equals(ticker, ignoreCase = true) }
                         .maxWithOrNull(newestPeriodLast(filingPeriods))
-                    ResearchSetupCopy.deepDive(report?.let { filingPeriods[it.reportId] })
+                    ResearchSetupCopy.deepDive(periodDisplay(report?.let { filingPeriods[it.reportId] }))
                 }
                 in followed -> ResearchSetupCopy.YOU_FOLLOW
                 else -> ResearchSetupCopy.ADDED_BY_YOU
@@ -55,7 +55,7 @@ internal fun companyOptions(
 
 /**
  * What the setup page of Compare opens with, ticked, when the person did not come from a company: the last
- * comparison, else the companies with a Deep Dive filled up with followed ones.
+ * comparison with its years or quarters, else the companies with a Deep Dive filled up with followed ones.
  */
 internal fun compareStart(settings: ResearchSettings, history: List<ReportHistoryItem>, watchlist: List<String>): List<String> =
     settings.compareTickers.takeIf { it.size >= 2 }

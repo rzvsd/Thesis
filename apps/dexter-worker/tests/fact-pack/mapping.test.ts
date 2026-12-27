@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FactIndex, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
+import { type CompanyFactsJson, FactIndex, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
 import {
   filingsWindow,
   fiscalPeriodOf,
@@ -496,6 +496,13 @@ test("debt as the balance sheet prints it: real reports for 2025, in millions", 
       LongTermDebt: 1392, ShortTermBorrowings: 3848, OtherBorrowings: 5240, SubordinatedLongTermDebt: 990,
       JuniorSubordinatedDebentureOwedToUnconsolidatedSubsidiaryTrust: 86
     }],
+    // Its report for November 2026.
+    ["Oracle, a quarter", 134_851, { LongTermNotesAndLoans: 124_927, NotesPayableCurrent: 9924 }],
+    // Notes to suppliers are no debt (2025, in yuan).
+    ["Li Auto", 9517, {
+      LongTermDebtNoncurrent: 3299, ShortTermBorrowings: 6218, NotesPayableCurrent: 16_865,
+      AccountsPayableTradeCurrent: 23_714
+    }],
     // A stray zero (its report for 2022).
     ["Oracle", 75_859, { LongTermDebt: 0, LongTermNotesPayable: 72_110, DebtCurrent: 3749 }]
   ];
@@ -545,6 +552,13 @@ test("sales: a bank's fees and one part of a utility's sales are not the sales",
   assert.equal(sales({ [contracts]: 23_000, RegulatedAndUnregulatedOperatingRevenue: 20_956 }), 20_956 * M);
   // Portland General names only a corner of its sales that way.
   assert.equal(sales({ [contracts]: 3555, RegulatedAndUnregulatedOperatingRevenue: 88 }), 3555 * M);
+  // NiSource, 2025: what customers pay, and a little more. DTE without its total: a part.
+  assert.equal(sales({ [contracts]: 6522.8, RegulatedOperatingRevenue: 6642.2 }), 6642.2 * M);
+  assert.equal(sales({ [contracts]: 9337, RegulatedOperatingRevenue: 9301 }), 9337 * M);
+  // Plexus, 2026: one name in dollars, the other in thousands.
+  assert.equal(
+    sales({ [contracts]: 1.304778, RevenueFromContractWithCustomerIncludingAssessedTax: 1304.778 }), 1304.778 * M
+  );
   // `Revenues` as the name for a part: Autohome 2025 (in yuan), Zions 2025 and NetApp 2026. NetApp's gross profit and
   // costs add up to its sales from contracts.
   assert.equal(sales({ [contracts]: 6452, Revenues: 326 }), 6452 * M);
@@ -556,8 +570,32 @@ test("sales: a bank's fees and one part of a utility's sales are not the sales",
   assert.equal(sales({ [contracts]: 4729, Revenues: 0 }), 4729 * M);
   assert.equal(sales({ Revenues: 0, CostOfRevenue: 342 }), undefined);
   assert.equal(sales({ [contracts]: 230, Revenues: -93 }), -93 * M);
+  // Hasbro, 2025: `Revenues` also counts sales between its own parts. Its costs and its profit show which is right.
+  const hasbro = { [contracts]: 4701.3, Revenues: 5365.9, OperatingIncomeLoss: 11.1 };
+  assert.equal(sales({ ...hasbro, CostsAndExpenses: 4690.2 }), 4701.3 * M);
+  assert.equal(sales(hasbro), 5365.9 * M);
   // A shop with a little interest on its cash.
   assert.equal(sales({ [contracts]: 5000, InterestAndDividendIncomeOperating: 40 }), 5000 * M);
+});
+
+test("sales of a bank: the interest it keeps and its other income, as its income statement adds up", () => {
+  const pretax = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
+  // U.S. Bancorp, 2025: its total counts tax-free interest as if it were taxed.
+  const bank = {
+    Revenues: 28_656, InterestIncomeExpenseNet: 16_649, InterestIncomeExpenseAfterProvisionForLoanLoss: 14_463,
+    NoninterestIncome: 11_891, NoninterestExpense: 16_837, [pretax]: 9517
+  };
+  assert.equal(real(bank).revenue, 28_540 * M);
+  // First BanCorp's name for its sales is after what it expects to lose on loans.
+  const first = {
+    Revenues: 915.9, InterestIncomeExpenseNet: 729.9, InterestIncomeExpenseAfterProvisionForLoanLoss: 794.7,
+    NoninterestIncome: 121.2, NoninterestExpense: 488.1, [pretax]: 427.8
+  };
+  assert.equal(real(first).revenue, 851.1 * M);
+  // State Street has income beside the two, so the costs do not add up: its total stands.
+  assert.equal(real({ ...bank, [pretax]: 9633 }).revenue, 28_656 * M);
+  // Raymond James prints two totals.
+  assert.equal(real({ ...bank, RevenuesNetOfInterestExpense: 28_540 }).revenue, 28_656 * M);
 });
 
 test("money spent on plants: the name for 'other' plants counts only when it is the whole", () => {
@@ -620,7 +658,139 @@ test("net income is the company's own part, also when only the name for common s
   assert.equal(profit({ ProfitLoss: 5364.1, [others]: 736.5, [common]: 4624.3 }), 4624.3 * M);
   // PG&E: the difference is dividends on preferred shares, or not explained.
   assert.equal(profit({ ProfitLoss: 2703, [common]: 2593 }), 2703 * M);
-  assert.equal(profit({ ProfitLoss: 2703, [others]: 14, [common]: 2593 }), 2703 * M);
+  assert.equal(profit({ ProfitLoss: 2703, [others]: 14, [common]: 2593 }), 2689 * M);
+  // Estée Lauder, 2024: a zero under the usual name for the part of the others.
+  const redeemable = "NetIncomeLossAttributableToRedeemableNoncontrollingInterest";
+  assert.equal(profit({ ProfitLoss: 409, [others]: 0, [redeemable]: 19, [common]: 390 }), 390 * M);
+  // Two parts under two names (APA, 2021).
+  const rest = "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest";
+  assert.equal(profit({ ProfitLoss: 1313, [redeemable]: 162, [rest]: 178, [common]: 973 }), 973 * M);
+  // PNC, 2024: the part of the others is taken off. Mastercard, 2020: its profit is already without it, as 6.37 a share
+  // for 1,006 million shares tells.
+  const perShare = (eps: number, shares: number) => ({
+    EarningsPerShareDiluted: eps,
+    WeightedAverageNumberOfDilutedSharesOutstanding: shares * M
+  });
+  assert.equal(profit({ ProfitLoss: 5953, [others]: 64, ...perShare(13.74, 400) }), 5889 * M);
+  assert.equal(profit({ ProfitLoss: 6411, [others]: -73, ...perShare(6.37, 1006) }), 6411 * M);
+  // So small that a rounded profit per share cannot tell: only preferred dividends do (Truist, 2020).
+  assert.equal(profit({ ProfitLoss: 3263, [others]: 4, ...perShare(3.53, 925) }), 3263 * M);
+  assert.equal(profit({ ProfitLoss: 4492, [others]: 10, ...perShare(3.08, 1358) }), 4482 * M);
+  // Booking has no other name for it. The profit before tax less the tax shows that it is all of it.
+  const pretax = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
+  const booking = { [pretax]: 6832, IncomeTaxExpenseBenefit: 1428 };
+  assert.equal(profit({ ...booking, [common]: 5404 }), 5404 * M);
+  assert.equal(profit({ ...booking, [common]: 5100 }), undefined);
+});
+
+test("profit per share under the name for what goes on is all of it when nothing was sold", () => {
+  const going = "IncomeLossFromContinuingOperationsPerDilutedShare";
+  const airbnb = { NetIncomeLoss: 2511, WeightedAverageNumberOfDilutedSharesOutstanding: 623_000_000, [going]: 4.03 };
+  assert.equal(real(airbnb).eps_diluted, 4.03);
+  assert.equal(real({ ...airbnb, [going]: 3.5 }).eps_diluted, undefined, "the profit and the shares give another amount");
+  assert.equal(real({ ...airbnb, EarningsPerShareDiluted: 4.4 }).eps_diluted, 4.4);
+  // Freeport, 2025: its own profit stands only under the name for the common shares, beside all of it.
+  const common = { NetIncomeLossAvailableToCommonStockholdersBasic: 2204, ProfitLoss: 4152, [going]: 1.52 };
+  const freeport = realReport({ ...common, WeightedAverageNumberOfDilutedSharesOutstanding: 1_443_000_000 });
+  delete freeport.facts["us-gaap"]!.NetIncomeLoss;
+  assert.equal(mapAnnualFacts(freeport).annual.at(-1)!.eps_diluted, 1.52);
+  // Dell sold VMware that year: the amount for the common shares is without it.
+  const dell = {
+    NetIncomeLoss: 5563,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 4948,
+    IncomeLossFromDiscontinuedOperationsNetOfTax: 765,
+    WeightedAverageNumberOfDilutedSharesOutstanding: 791_000_000
+  };
+  assert.equal(real({ ...dell, [going]: 6.26 }).eps_diluted, undefined);
+  // Carrier's fourth quarter gives only this name, beside a part it sold: nothing shows that it is all of it.
+  assert.equal(real({ NetIncomeLoss: 2551, [going]: -0.05 }).eps_diluted, undefined);
+  const both = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted";
+  const small = { NetIncomeLoss: -12, [both]: 10_000_000 };
+  assert.equal(real({ ...small, EarningsPerShareBasicAndDiluted: -1.2 }).eps_diluted, -1.2);
+  assert.equal(real({ ...small, EarningsPerShareBasicAndDiluted: 1.2 }).eps_diluted, undefined, "a loss");
+  // Liberty Global, 2019: its own report has only the part that goes on, the next one has all of it.
+  const later = twoReports({ ...small, EarningsPerShareBasicAndDiluted: -1.2 }, { EarningsPerShareDiluted: 16.32 });
+  assert.equal(later.annual[0]!.eps_diluted, 16.32);
+});
+
+test("a foreign company's sales, profit and profit per share under the names it uses", () => {
+  const own = (values: Record<string, number>) => real(values, "ifrs-full");
+  // TotalEnergies, Sanofi and UBS.
+  assert.equal(own({ RevenueFromContractsWithCustomers: 201_196 }).revenue, 201_196 * M);
+  assert.equal(own({ RevenueFromSaleOfGoods: 43_626 }).revenue, 43_626 * M);
+  // Eni's royalties are a cost. Suncor's are still in its sales, and its list of costs leaves them out.
+  const royalty = { RevenueFromContractsWithCustomers: 54_881, RoyaltyExpense: 4192 };
+  assert.equal(own({ ...royalty, RawMaterialsAndConsumablesUsed: 2244 }).revenue, 54_881 * M);
+  assert.equal(own({ ...royalty, ExpenseByNature: 42_947 }).revenue, undefined);
+  assert.equal(own({ RevenueAndOperatingIncome: 48_611, InterestRevenueExpense: 7108 }).revenue, 48_611 * M);
+  // The printed total comes first, and a part is not all of it: a bank's fees, or goods next to services.
+  assert.equal(own({ Revenue: 900, RevenueFromSaleOfGoods: 700 }).revenue, 900 * M);
+  assert.equal(own({ RevenueAndOperatingIncome: 269, InterestRevenueExpense: 25_267 }).revenue, undefined);
+  assert.equal(own({ RevenueFromSaleOfGoods: 5000, RevenueFromRenderingOfServices: 3000 }).revenue, undefined);
+
+  const others = "ProfitLossAttributableToNoncontrollingInterests";
+  const common = "ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity";
+  assert.equal(own({ ProfitLoss: 24_999, [others]: 1020, [common]: 22_917 }).net_income, 23_979 * M, "HSBC");
+  // What is left after the dividends on preferred shares is not the net income.
+  assert.equal(own({ ProfitLoss: 20_538, [common]: 19_973 }).net_income, 20_538 * M, "Toronto-Dominion");
+  // IAMGOLD's newer report says only of what goes on how much is not its own.
+  const goingOn = "ProfitLossFromContinuingOperationsAttributableToNoncontrollingInterests";
+  assert.equal(own({ ProfitLoss: 847.8, [goingOn]: 28.2, [common]: 819.6 }).net_income, 819.6 * M);
+
+  const going = "DilutedEarningsLossPerShareFromContinuingOperations";
+  const shell = { ProfitLossAttributableToOwnersOfParent: 17_837, AdjustedWeightedAverageShares: 5_948_600_000 };
+  assert.equal(own({ ...shell, [going]: 3 }).eps_diluted, 3);
+  assert.equal(own({ ...shell, [going]: 2.4 }).eps_diluted, undefined);
+  assert.equal(own({ [going]: 3 }).eps_diluted, undefined);
+});
+
+/** Two yearly reports on 2024: the year's own, and the next one that gives it again. */
+function twoReports(then: Record<string, number>, later: Record<string, number>, taxonomy = "us-gaap") {
+  const facts = realReport(then, taxonomy);
+  const next = realReport(later, taxonomy);
+  for (const [name, concept] of Object.entries(next.facts[taxonomy]!)) {
+    for (const [unit, [again]] of Object.entries(concept.units)) {
+      const list = (facts.facts[taxonomy]![name] ??= { units: { [unit]: [] } }).units[unit]!;
+      const report = { accn: "0000000001-27-000001", fy: 2026, filed: "2027-02-20" };
+      list.push({ ...again!, ...report }, { ...again!, ...report, start: "2026-01-01", end: "2026-12-31" });
+    }
+  }
+  return mapAnnualFacts(facts);
+}
+
+test("a profit that a later report counts anew takes its profit per share with it", () => {
+  const eps = "EarningsPerShareDiluted";
+  // General Electric's 2022: a loss for each share in its own report, a profit in the next.
+  const count = { WeightedAverageNumberOfDilutedSharesOutstanding: 1_095_000_000 };
+  const ge = twoReports({ ...count, NetIncomeLoss: 225, [eps]: -0.05 }, { ...count, NetIncomeLoss: 339, [eps]: 0.05 });
+  assert.deepEqual([ge.annual[0]!.net_income, ge.annual[0]!.eps_diluted], [339 * M, 0.05]);
+  assert.ok(ge.restatements.some((change) => change.field === "eps_diluted" && change.first_value === -0.05));
+  // The same profit: the later amount per share is on other shares.
+  const same = twoReports({ NetIncomeLoss: 225, [eps]: 4 }, { NetIncomeLoss: 225, [eps]: 1.3 });
+  assert.equal(same.annual[0]!.eps_diluted, 4);
+  // Sirius XM after its merger: another profit, and a tenth of the shares. The first amount does not go with the new
+  // profit, and the second one not with the number of shares.
+  const siri = twoReports(
+    { NetIncomeLoss: 1213, WeightedAverageNumberOfDilutedSharesOutstanding: 3_990_000_000, [eps]: 0.31 },
+    { NetIncomeLoss: 1010, WeightedAverageNumberOfDilutedSharesOutstanding: 341_000_000, [eps]: 2.96 }
+  );
+  assert.equal(siri.annual[0]!.eps_diluted, undefined);
+  // Paccar's shares after a split of three for two are the same shares.
+  const paccar = twoReports(
+    { NetIncomeLoss: 1852.1, WeightedAverageNumberOfDilutedSharesOutstanding: 348_400_000, [eps]: 5.32 },
+    { NetIncomeLoss: 1865.5, WeightedAverageNumberOfDilutedSharesOutstanding: 522_700_000, [eps]: 3.57 }
+  );
+  assert.equal(paccar.annual[0]!.eps_diluted, 3.57);
+});
+
+test("profit per share given in pence under the name for pounds: another report says it right", () => {
+  const eps = "DilutedEarningsLossPerShare";
+  const barclays = twoReports({ [eps]: 9.2 }, { [eps]: 0.092 }, "ifrs-full");
+  assert.equal(barclays.annual[0]!.eps_diluted, 0.092);
+  // Pearson's 2020 stands in pence in every report: then there is no number.
+  const pearson = { ProfitLossAttributableToOwnersOfParent: 330, AdjustedWeightedAverageShares: 755_000_000 };
+  assert.equal(real({ ...pearson, [eps]: 43.7 }, "ifrs-full").eps_diluted, undefined);
+  assert.equal(real({ ...pearson, [eps]: 0.437 }, "ifrs-full").eps_diluted, 0.437);
 });
 
 test("cash and short-term investments are the printed lines, not a part of them", () => {
@@ -673,4 +843,38 @@ test("dividends of a foreign company leave out what its subsidiaries pay to othe
   const own = "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities";
   assert.equal(real({ [all]: 1_259_560, [own]: 1_132_329 }, "ifrs-full").dividends, 1_132_329 * M, "Toyota");
   assert.equal(real({ [all]: 900 }, "ifrs-full").dividends, 900 * M);
+});
+
+test("sales: years that only an older report gives say that the company has counted its sales anew since", () => {
+  // Becton Dickinson: its report for 2026 leaves out a part it sold, also in 2025 and 2024.
+  const report = (year: number) => ({ accn: `0000010795-${year - 1999}-000001`, form: "10-K", fy: year, fp: "FY", filed: `${year}-11-25` });
+  const year = (own: number, end: number, value: number) => ({
+    start: `${end - 1}-10-01`, end: `${end}-09-30`, val: value * M, ...report(own)
+  });
+  const json: CompanyFactsJson = {
+    cik: 10795,
+    entityName: "Two Parts Inc.",
+    facts: {
+      "us-gaap": {
+        Revenues: {
+          units: {
+            USD: [
+              year(2024, 2022, 18_870), year(2024, 2023, 19_372), year(2024, 2024, 20_178),
+              year(2025, 2023, 19_372), year(2025, 2024, 20_178), year(2025, 2025, 21_840),
+              year(2026, 2024, 16_820), year(2026, 2025, 18_544), year(2026, 2026, 19_457)
+            ]
+          }
+        }
+      }
+    }
+  };
+  assert.deepEqual(
+    mapAnnualFacts(json).annual.map((row) => [row.fiscal_year, row.revenue! / M, row.recounted_since ?? 0]),
+    [[2022, 18_870, 1], [2023, 19_372, 1], [2024, 16_820, 0], [2025, 18_544, 0], [2026, 19_457, 0]]
+  );
+});
+
+test("a partnership's profit per unit is its profit per share", () => {
+  const perUnit = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted";
+  assert.equal(real({ Revenues: 1, NetIncomeLoss: 4807, [perUnit]: 1.28 }).eps_diluted, 1.28);
 });

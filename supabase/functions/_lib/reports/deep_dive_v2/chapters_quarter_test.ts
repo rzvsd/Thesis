@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import type { FactPack, QuarterFacts } from "./fact_pack.ts";
 import { renderDeepDiveV2 } from "./render.ts";
-import { sampleApplePack, sampleReport } from "./testdata_pack.ts";
+import { sampleApplePack, sampleCheck, sampleReport } from "./testdata_pack.ts";
 
 const OPTS = { downloadUrl: "https://example.com" };
 const B = 1e9;
@@ -120,4 +120,21 @@ Deno.test("a quarter without sales and profit does not lead the page", () => {
   );
   const r = renderDeepDiveV2(sampleReport(pack("2026-Q2", { quarters: bare })), OPTS);
   assertEquals(r.chapters[0].id, "summary");
+});
+
+Deno.test("a quarter's number we could not confirm has the mark in the header, the cards and the tables", () => {
+  const check = sampleCheck([
+    { period: "2026-Q2", field: "revenue", status: "not_found" },
+    { period: "2026-Q2", field: "net_income", status: "same" },
+  ]);
+  const { html } = renderDeepDiveV2(sampleReport(pack("2026-Q2", { check })), OPTS);
+  const mark = '<span class="open-mark"';
+  // The sales, and the margin that rests on them.
+  assertEquals(html.slice(0, html.indexOf("</header>")).split(mark).length - 1, 2);
+  const chapter = html.slice(html.indexOf('id="quarter"'), html.indexOf('id="summary"'));
+  assertStringIncludes(chapter, `<b>Sales up 10.0% to $110.0B${mark}`);
+  assertStringIncludes(chapter, "<b>Profit up 25.0% to $25.0B</b>");
+  assertEquals([...chapter.matchAll(/<td data-l="[^"]+">\$110\.0B<span class="open-mark"/g)].length, 2);
+  // Older quarters without a mark, and none in the sentences.
+  assertEquals(chapter.split(mark).length - 1, 5);
 });

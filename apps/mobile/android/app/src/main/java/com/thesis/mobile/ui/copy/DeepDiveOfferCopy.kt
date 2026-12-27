@@ -10,7 +10,7 @@ import com.thesis.mobile.ui.shell.WouldPayAnswer
  * Sentence case, no em dashes, no "!", nothing that reads as advice.
  */
 object DeepDiveOfferCopy {
-    fun eyebrow(company: String): String = "Deep Dive · $company"
+    fun eyebrow(company: String, period: String? = null): String = "Deep Dive · ${PeriodCopy.named(company, period)}"
 
     /** The headline: a statement, then what makes people look further (drawn in gold italics). */
     data class Headline(val says: String, val asks: String?)
@@ -46,6 +46,7 @@ object DeepDiveOfferCopy {
         if (preview == null) "Four warning lights, still dark" else "Four warning lights, ${preview.failed} on"
 
     const val SALES = "Sales, a year"
+    fun sales(fiscalYear: Int?): String = if (fiscalYear == null) SALES else "Sales in $fiscalYear"
     const val KEPT = "Kept as profit"
     const val LOST = "Lost"
     fun ofEvery(amount: String, hundred: String): String = "$amount of every $hundred"
@@ -63,14 +64,21 @@ object DeepDiveOfferCopy {
     fun buy(price: String): String = "${Words.GET_DEEP_DIVE} · $price"
     const val LOADING = "Loading"
     const val PAY_ONCE = "Pay once, no subscription"
+    fun payOnce(period: String?): String =
+        if (period == null) PAY_ONCE else "Pay once for ${PeriodCopy.name(period)}, no subscription"
 
     const val TERMS_TITLE = "What you get"
 
-    fun terms(ticker: String): List<String> = listOf(
-        "You pay once, for this Deep Dive on $ticker. It isn’t a subscription.",
+    /** One payment opens one period of one company (D21); without a [period] that is the newest one. */
+    fun terms(company: String, period: String? = null): List<String> = listOf(
+        "You pay once, for this Deep Dive on ${PeriodCopy.named(company, period)}. It isn’t a subscription.",
         "You can open it again for free.",
         "If Thesis can’t finish it, you can start it again without paying.",
-        "When $ticker publishes new results, a Deep Dive on them is a new purchase.",
+        if (period == null) {
+            "It is about the newest report. When $company publishes new results, a Deep Dive on them is a new purchase."
+        } else {
+            "It opens ${PeriodCopy.name(period)} only. Every other year or quarter of $company is a purchase of its own."
+        },
         "It belongs to your recovery code, so keep that code safe.",
         "Google Play takes the payment. Thesis never sees your card.",
         "It is something to read, not investment advice.",

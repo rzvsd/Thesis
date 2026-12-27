@@ -21,7 +21,7 @@ export interface OfferPreview {
   sales: number | null;
   // Net profit out of every 100 of sales.
   profit_per_100: number | null;
-  // The oldest year on record, at most ten years back.
+  // The oldest year on record that was counted the same way, at most ten years back.
   sales_before: { years: number; value: number } | null;
 }
 
@@ -78,7 +78,9 @@ export function previewOf(
   const counts = checkCounts(d);
   const sales = d.revenue[newest];
   const profit = d.netIncome[newest];
-  const then = d.revenue.findIndex((v, i) => v !== null && d.years[newest] - d.years[i] <= 10);
+  // Only years that were counted like the newest one: the report calls nothing else growth.
+  const before = d.alike.revenue;
+  const then = before.findIndex((v, i) => v !== null && d.years[newest] - d.years[i] <= 10);
   const years = then < 0 ? 0 : d.years[newest] - d.years[then];
   return {
     ticker,
@@ -89,6 +91,6 @@ export function previewOf(
     currency,
     sales,
     profit_per_100: sales !== null && sales > 0 && profit !== null ? Math.round(profit / sales * 100) : null,
-    sales_before: years > 0 ? { years, value: d.revenue[then]! } : null,
+    sales_before: years > 0 ? { years, value: before[then]! } : null,
   };
 }

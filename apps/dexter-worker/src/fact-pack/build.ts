@@ -1,11 +1,12 @@
 // Builds the Deep Dive fact pack for one ticker from SEC data (docs/deep-dive/SPEC.md section 7).
 // Three requests: the ticker map, submissions and company facts. buildFactPack never throws: on any failure it
 // logs and returns null, and the Deep Dive goes on without a pack.
-import { logInfo, logWarn } from "../logging";
-import { type AskedPeriod, factsUntil, filingsUntil, findPeriod, hasNewerReport, withYearsOf } from "./as-of";
-import { FactIndex, mapAnnualFacts, type AnnualMapping, type CompanyFactsJson } from "./companyfacts";
-import { mapQuarterFacts } from "./quarters";
-import { SEC_URLS, SecClient, SecHttpError, type SecClientOptions } from "./sec-client";
+import process from "node:process";
+import { logInfo, logWarn } from "../logging.ts";
+import { type AskedPeriod, factsUntil, filingsUntil, findPeriod, hasNewerReport, withYearsOf } from "./as-of.ts";
+import { FactIndex, mapAnnualFacts, type AnnualMapping, type CompanyFactsJson } from "./companyfacts.ts";
+import { mapQuarterFacts } from "./quarters.ts";
+import { SEC_URLS, SecClient, SecHttpError, type SecClientOptions } from "./sec-client.ts";
 import {
   filingsWindow,
   latestPeriodicFiling,
@@ -13,9 +14,10 @@ import {
   type RecentFiling,
   recentFilings,
   type SubmissionsJson
-} from "./submissions";
-import { resolveCik } from "./ticker-cik";
-import type { AnnualFacts, FactPack, LatestFiling, QuarterFacts } from "./types";
+} from "./submissions.ts";
+import { resolveCik } from "./ticker-cik.ts";
+import type { AnnualFacts, FactPack, LatestFiling, QuarterFacts } from "./types.ts";
+import type { Restated } from "../../../../supabase/functions/_lib/figure_check/check.ts";
 
 export interface BuildFactPackDeps {
   client?: SecClient;
@@ -26,6 +28,8 @@ export interface BuildFactPackDeps {
   period?: string;
   /** Gets the SEC company facts the pack was built from, cut off like the pack itself. */
   onCompanyFacts?: (facts: CompanyFactsJson) => void;
+  /** Gets the yearly figures that a later report gave anew, with that report, for the number check (figure_check). */
+  onRestated?: (restated: Restated[]) => void;
 }
 
 /** Data the pack does not fill yet, whatever the company (SPEC section 3). */
@@ -98,12 +102,30 @@ function namedLike(latest: LatestFiling, quarters: QuarterFacts[]): LatestFiling
   };
 }
 
-/** FedEx moved its fiscal year, and its first report after that is on four months. A Deep Dive has no quarter to lead
- *  with then: it is about the last full year. A report whose numbers the SEC has not taken up yet stays the newest. */
-function withoutQuarter(latest: LatestFiling, facts: CompanyFactsJson, quarters: QuarterFacts[]): boolean {
-  if (latest.form !== "10-Q" || !new FactIndex(facts).fiscalInfoForAccession(latest.accession)) return false;
-  const quarter = quarters.find((entry) => entry.period_end === latest.period_end);
-  return quarter?.revenue === undefined && quarter?.net_income === undefined;
+const LATE_MS = 7 * 86_400_000;
+
+/** Whether the newest report gives a Deep Dive nothing to lead with. FedEx moved its fiscal year, and its first report
+ *  after that is on four months. And the SEC takes up a report's numbers within days, but for some companies never
+ *  (Duke, the second and third quarter of 2026) or only its count of shares (Toyota's yearly report of 2026). */
+function hasNoNumbers(
+  latest: LatestFiling,
+  facts: CompanyFactsJson,
+  years: AnnualFacts[],
+  quarters: QuarterFacts[],
+  now: Date
+): boolean {
+  const isQuarter = latest.form.startsWith("10-Q");
+  const row = (isQuarter ? quarters : years).find((entry) => entry.period_end === latest.period_end);
+  if (row && (row.revenue !== undefined || row.net_income !== undefined)) return false;
+  const isTakenUp = isQuarter && new FactIndex(facts).fiscalInfoForAccession(latest.accession) !== null;
+  return isTakenUp || now.getTime() - Date.parse(latest.filing_date) > LATE_MS;
+}
+
+/** The newest period with numbers: a quarter after the last full year, or that year. */
+function newestWithNumbers(lastYear: AnnualFacts, quarters: QuarterFacts[]): string {
+  const quarter = quarters.filter((entry) => entry.revenue !== undefined || entry.net_income !== undefined).at(-1);
+  const isLater = quarter && quarter.fiscal_quarter !== 4 && quarter.period_end > lastYear.period_end;
+  return isLater ? quarter.label : `${lastYear.fiscal_year}-FY`;
 }
 
 /** The asked period's report as the pack's latest filing. */
@@ -122,6 +144,13 @@ function filingOf(asked: AskedPeriod, filings: RecentFiling[], cik10: string): L
     fiscal_period: asked.fiscal_period,
     period_label: asked.label
   };
+}
+
+function restatedIn({ annual, restatements }: AnnualMapping): Restated[] {
+  return restatements.flatMap(({ fiscal_year, field, accession, form, filed }) => {
+    const end = annual.find((row) => row.fiscal_year === fiscal_year)?.period_end;
+    return end ? [{ figure_end: end, field, accession, form, filed, period_end: "" }] : [];
+  });
 }
 
 async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<FactPack | null> {
@@ -170,12 +199,14 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
     if (facts) quarters = mapQuarterFacts(facts, mapping, QUARTERS);
     newest = latest = latest && namedLike(latest, quarters.quarters);
     const lastYear = mapping.annual[mapping.annual.length - 1];
-    if (latest && facts && lastYear && withoutQuarter(latest, facts, quarters.quarters)) {
-      const year = findPeriod(facts, mapping, `${lastYear.fiscal_year}-FY`);
-      if (year) latest = filingOf(year, filings, match.cik);
+    const now = (deps.now ?? (() => new Date()))();
+    if (latest && facts && lastYear && hasNoNumbers(latest, facts, mapping.annual, quarters.quarters, now)) {
+      const lead = findPeriod(facts, mapping, newestWithNumbers(lastYear, quarters.quarters));
+      if (lead) latest = filingOf(lead, filings, match.cik);
     }
   }
   if (facts) deps.onCompanyFacts?.(facts);
+  deps.onRestated?.(restatedIn(mapping));
 
   const missing = [...ALWAYS_MISSING];
   if (!facts) missing.push("xbrl_facts");

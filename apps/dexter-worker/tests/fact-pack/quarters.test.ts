@@ -5,7 +5,7 @@ import { loadConfig } from "../../src/config";
 import { buildFactPack } from "../../src/fact-pack/build";
 import { type CompanyFactsJson, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
 import { ingestBodyFromPack } from "../../src/fact-pack/ingest";
-import { mapQuarterFacts } from "../../src/fact-pack/quarters";
+import { mapQuarterFacts, withoutMisdated } from "../../src/fact-pack/quarters";
 import type { FactPack } from "../../src/fact-pack/types";
 import { runAnalysisPipeline } from "../../src/pipeline";
 import { accession, sampleFacts, sampleSec } from "../section-sources/sample";
@@ -103,6 +103,149 @@ test("quarters: nine months counted anew still go with a year that was counted t
   assert.deepEqual([quarters[3]!.net_income, quarters[7]!.net_income], [280 * M, 310 * M]);
 });
 
+const CASH = "NetCashProvidedByUsedInOperatingActivities";
+
+/** One more amount in the facts: a report of the sample by its number, or a later one by its day. */
+const more = (facts: CompanyFactsJson, name: string, report: number | string, start: string, end: string, value: number) => {
+  const all = facts.facts["us-gaap"]!;
+  const own =
+    typeof report === "number"
+      ? all[SALES]!.units.USD!.find((fact) => fact.accn === accession(report))!
+      : { accn: "0000999001-26-000900", fy: 2026, fp: "Q3", form: "10-Q", filed: report };
+  (all[name] ??= { units: { USD: [] } }).units.USD!.push({ ...own, start, end, val: value * M });
+};
+
+test("quarters: two recounts in a row are not taken for one (DuPont, 2025)", () => {
+  const facts = sampleFacts(8);
+  // One part was sold before the third quarter's report, a second one before the yearly report.
+  for (const [report, start, end, value] of [
+    [2, "2024-01-01", "2024-09-30", 1757],
+    [3, "2024-01-01", "2024-12-31", 2321],
+    [6, "2025-01-01", "2025-09-30", 1260],
+    [6, "2024-01-01", "2024-09-30", 1517],
+    [7, "2025-01-01", "2025-12-31", 560],
+    [7, "2024-01-01", "2024-12-31", 765]
+  ] as const) {
+    change(facts, CASH, report, start, end, value);
+  }
+  const cash = () => quartersOf(facts).quarters.filter((quarter) => quarter.fiscal_quarter === 4).map((quarter) => quarter.operating_cash_flow);
+  // Never 560 - 1260. 2024 is as its own reports counted it.
+  assert.deepEqual(cash(), [564 * M, undefined]);
+  // A year later the nine months are given as the yearly report counted them.
+  more(facts, CASH, "2026-11-03", "2026-01-01", "2026-09-30", 1042);
+  more(facts, CASH, "2026-11-03", "2025-01-01", "2025-09-30", 473);
+  assert.deepEqual(cash(), [564 * M, 87 * M]);
+});
+
+test("quarters: the whole year under the dates of its last quarter is not the quarter (L3Harris)", () => {
+  const facts = sampleFacts(8);
+  const sales = () => quartersOf(facts).quarters.map((quarter) => quarter.revenue);
+  const before = sales();
+  const all = facts.facts["us-gaap"]![SALES]!.units.USD!;
+  const isYear = (year: number) => (fact: { start?: string; end: string }) =>
+    fact.start === `${year}-01-01` && fact.end === `${year}-12-31`;
+  // 2024: beside the year.
+  all.push({ ...all.find(isYear(2024))!, start: "2024-10-01" });
+  assert.deepEqual(sales(), before);
+  // 2025: only there.
+  all.find(isYear(2025))!.start = "2025-10-01";
+  assert.deepEqual(sales(), [...before.slice(0, 7), undefined]);
+});
+
+test("quarters: a year that a quarterly report gives is not the year (Comfort Systems, 2026)", () => {
+  const facts = sampleFacts(8);
+  const before = quartersOf(facts).quarters.map((quarter) => quarter.revenue);
+  more(facts, SALES, "2026-04-23", "2025-01-01", "2025-12-31", 70);
+  assert.deepEqual(quartersOf(facts).quarters.map((quarter) => quarter.revenue), before);
+  // One that gives the year anew, a little changed, stays (MercadoLibre, 2024).
+  const year = { start: "2023-01-01", end: "2023-12-31", val: 14_473, accn: "1", form: "10-K" };
+  const anew = { ...year, val: 15_107, accn: "2", form: "10-Q" };
+  assert.deepEqual(withoutMisdated([year, anew, { ...anew, val: 4_333 }], true), [year, anew]);
+  // The same year rounded: the exact one stays alone (Palvella, 2025).
+  const exact = { ...year, val: -86_971_000 };
+  assert.deepEqual(withoutMisdated([exact, { ...anew, val: -87_000_000 }], false), [exact]);
+});
+
+test("quarters: a name that changed with the year is one figure (Freeport, 2026)", () => {
+  const facts = sampleFacts(8);
+  const cash = () => quartersOf(facts).quarters.map((quarter) => quarter.operating_cash_flow);
+  const before = cash();
+  const units = facts.facts["us-gaap"]![CASH]!.units;
+  const older = new Set([0, 1, 2, 3].map(accession));
+  facts.facts["us-gaap"]![`${CASH}ContinuingOperations`] = { units: { USD: units.USD!.filter((fact) => older.has(fact.accn)) } };
+  units.USD = units.USD!.filter((fact) => !older.has(fact.accn));
+  assert.deepEqual(cash(), before);
+  // The new reports count something else than the old name.
+  for (const fact of facts.facts["us-gaap"]![`${CASH}ContinuingOperations`]!.units.USD!) fact.val *= 2;
+  assert.deepEqual(cash().slice(-4), before.slice(-4));
+  assert.ok(!cash().includes(before[0]! * 2));
+});
+
+test("quarters: the part of others is taken off all of the profit, unless the year shows that it is already", () => {
+  const profits = (perShare: number) => {
+    const facts = sampleFacts(8);
+    const all = facts.facts["us-gaap"]!;
+    all.ProfitLoss = all.NetIncomeLoss!;
+    delete all.NetIncomeLoss;
+    const part = all.ProfitLoss.units.USD!.map((fact) => ({ ...fact, val: fact.val / 10 }));
+    all.NetIncomeLossAttributableToNoncontrollingInterest = { units: { USD: part } };
+    const years = all.ProfitLoss.units.USD!.filter((fact) => fact.start!.endsWith("-01-01") && fact.end.endsWith("-12-31"));
+    const aYear = (value: (profit: number) => number) => years.map((fact) => ({ ...fact, val: value(fact.val) }));
+    all.EarningsPerShareDiluted = { units: { "USD/shares": aYear((profit) => (profit * perShare) / (100 * M)) } };
+    all.WeightedAverageNumberOfDilutedSharesOutstanding = { units: { shares: aYear(() => 100 * M) } };
+    return quartersOf(facts).quarters.map((quarter) => quarter.net_income);
+  };
+  const all = quartersOf(sampleFacts(8)).quarters.map((quarter) => quarter.net_income!);
+  assert.deepEqual(profits(0.9), all.map((profit) => profit * 0.9));
+  assert.deepEqual(profits(1), all);
+});
+
+test("quarters: a recount that hardly touches one quarter is still seen (CVS, 2023)", () => {
+  const facts = sampleFacts(8);
+  change(facts, "NetIncomeLoss", 6, "2024-01-01", "2024-09-30", 400);
+  change(facts, "NetIncomeLoss", 7, "2024-01-01", "2024-12-31", 650);
+  assert.equal(quartersOf(facts).quarters[7]!.net_income, 310 * M);
+});
+
+test("quarters: an amount rounded to whole millions is no recount (Workday, 2024)", () => {
+  const facts = sampleFacts(8);
+  for (const fact of facts.facts["us-gaap"]!.NetIncomeLoss!.units.USD!) fact.val /= 10;
+  change(facts, "NetIncomeLoss", 3, "2024-01-01", "2024-12-31", 74.4);
+  assert.equal(quartersOf(facts).quarters[7]!.net_income, 31 * M);
+});
+
+test("quarters: an amount that another report gives with the other sign is not subtracted (Starbucks, 2024)", () => {
+  const facts = sampleFacts(8);
+  more(facts, CASH, 6, "2025-01-01", "2025-06-30", -410);
+  const { quarters } = quartersOf(facts);
+  assert.deepEqual([quarters[6]!.operating_cash_flow, quarters[7]!.operating_cash_flow], [undefined, 350 * M]);
+});
+
+test("quarters: where the main name leaves a gap, another name helps only with three months of its own", () => {
+  const facts = sampleFacts(8);
+  change(facts, SALES, 7, "2024-01-01", "2024-12-31", 4300);
+  change(facts, CASH, 7, "2024-01-01", "2024-12-31", 700);
+  more(facts, `${CASH}ContinuingOperations`, 6, "2025-01-01", "2025-09-30", 500);
+  more(facts, `${CASH}ContinuingOperations`, 7, "2025-01-01", "2025-12-31", 900);
+  assert.equal(quartersOf(facts).quarters[7]!.operating_cash_flow, undefined);
+  more(facts, "Revenues", 7, "2025-10-01", "2025-12-31", 1450);
+  assert.equal(quartersOf(facts).quarters[7]!.revenue, 1450 * M);
+});
+
+test("quarters: cash with a sold part in it does not stand beside sales without it (DuPont, 2024)", () => {
+  const facts = sampleFacts(7);
+  for (const [start, sales] of [["2024-07-01", 600], ["2024-01-01", 1650]] as const) {
+    change(facts, SALES, 6, start, "2024-09-30", sales);
+  }
+  const before = quartersOf(facts).quarters[2]!;
+  assert.deepEqual([before.revenue, before.operating_cash_flow], [600 * M, 200 * M]);
+  change(facts, CASH, 6, "2024-01-01", "2024-09-30", 300);
+  const { quarters } = quartersOf(facts);
+  assert.deepEqual([quarters[2]!.revenue, quarters[2]!.operating_cash_flow], [600 * M, undefined]);
+  // The quarter before has both the old way.
+  assert.deepEqual([quarters[1]!.revenue, quarters[1]!.operating_cash_flow], [1100 * M, 190 * M]);
+});
+
 test("quarters: after a move of the fiscal year the name follows the day the report counts from", () => {
   const facts = sampleFacts(7);
   for (const concept of Object.values(facts.facts["us-gaap"]!)) {
@@ -133,6 +276,55 @@ test("a first report on four months is no quarter: the Deep Dive is about the la
   assert.equal(pack?.filings[0]?.accession, accession(4));
 });
 
+test("a report whose numbers the SEC never took up: the Deep Dive is about the newest period with numbers", async () => {
+  const sec = sampleSec(6);
+  const without = async (url: string, init?: RequestInit) => {
+    const response = await sec(url, init);
+    if (!url.includes("companyfacts")) return response;
+    const facts = (await response.json()) as CompanyFactsJson;
+    for (const concepts of Object.values(facts.facts)) {
+      for (const concept of Object.values(concepts!)) {
+        for (const [unit, list] of Object.entries(concept.units)) {
+          concept.units[unit] = list.filter((fact) => fact.accn !== accession(5));
+        }
+      }
+    }
+    return new Response(JSON.stringify(facts));
+  };
+  const on = async (day: string) => {
+    const now = () => new Date(`${day}T12:00:00Z`);
+    const pack = await buildFactPack("BOLT", { now, clientOptions: { ...FAST, fetchImpl: without } });
+    return pack?.latest_filing?.period_label;
+  };
+  // Filed on 1 August: in the first days the numbers can still come.
+  assert.deepEqual([await on("2025-08-03"), await on("2025-08-20")], ["2025-Q2", "2025-Q1"]);
+});
+
+test("a yearly report of which the SEC took up only the share count: the Deep Dive is about the quarter before", async () => {
+  const sec = sampleSec(8);
+  const without = async (url: string, init?: RequestInit) => {
+    const response = await sec(url, init);
+    if (!url.includes("companyfacts")) return response;
+    const facts = (await response.json()) as CompanyFactsJson;
+    const own = { accn: accession(7), fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-13" };
+    for (const concept of Object.values(facts.facts["us-gaap"]!)) {
+      for (const [unit, list] of Object.entries(concept.units)) {
+        concept.units[unit] = list.filter((fact) => fact.accn !== own.accn);
+      }
+    }
+    facts.facts.dei = {
+      EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-02-01", val: 300 * M, ...own }] } }
+    };
+    return new Response(JSON.stringify(facts));
+  };
+  const on = async (day: string) => {
+    const now = () => new Date(`${day}T12:00:00Z`);
+    const pack = await buildFactPack("BOLT", { now, clientOptions: { ...FAST, fetchImpl: without } });
+    return pack?.latest_filing?.period_label;
+  };
+  assert.deepEqual([await on("2026-02-15"), await on("2026-03-20")], ["2025-FY", "2025-Q3"]);
+});
+
 test("quarters: a split since the yearly report moves the older quarters to the new shares", () => {
   const facts = sampleFacts(6);
   const eps = facts.facts["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]!;
@@ -140,6 +332,59 @@ test("quarters: a split since the yearly report moves the older quarters to the 
   const { quarters, splitsSinceYear } = quartersOf(facts);
   assert.deepEqual(splitsSinceYear.map((split) => split.ratio), [10]);
   assert.deepEqual([quarters[1]!.eps_diluted, quarters[5]!.eps_diluted], [0.053, 0.063]);
+});
+
+test("quarters: a report filed just after a split was announced still counts the old shares (CrowdStrike, 2026)", () => {
+  const facts = sampleFacts(6);
+  const gaap = facts.facts["us-gaap"]!;
+  const eps = gaap.EarningsPerShareDiluted!.units["USD/shares"]!;
+  for (const fact of eps) if (fact.accn === accession(5)) fact.val /= 10;
+  const before = eps.find((fact) => fact.accn === accession(4))!;
+  const last = eps.find((fact) => fact.accn === accession(5))!;
+  const day = new Date(Date.parse(before.filed) - 86_400_000).toISOString().slice(0, 10);
+  gaap.StockholdersEquityNoteStockSplitConversionRatio1 = {
+    units: { pure: [{ end: day, val: 10, accn: last.accn, fy: 2025, fp: "Q2", form: "10-Q", filed: last.filed }] }
+  };
+  const { quarters, splitsSinceYear } = quartersOf(facts);
+  assert.deepEqual(splitsSinceYear.map((split) => split.ratio), [10]);
+  assert.deepEqual([quarters[1]!.eps_diluted, quarters[5]!.eps_diluted], [0.053, 0.063]);
+});
+
+test("quarters: a profit that a later report counts anew takes its profit per share with it", () => {
+  const facts = sampleFacts(6);
+  const gaap = facts.facts["us-gaap"]!;
+  // The second quarter of 2024, as the report of a year later gives it.
+  const set = (name: string, unit: string, change: (value: number) => number) => {
+    for (const fact of gaap[name]!.units[unit]!) {
+      if (fact.accn === accession(5) && fact.end === "2024-06-30") fact.val = change(fact.val);
+    }
+  };
+  const eps = gaap.EarningsPerShareDiluted!.units["USD/shares"]!;
+  const count = eps.map((fact) => ({ ...fact, val: 300 * M }));
+  gaap.WeightedAverageNumberOfDilutedSharesOutstanding = { units: { shares: count } };
+  set("EarningsPerShareDiluted", "USD/shares", (value) => value - 0.13);
+  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, 0.53, "the profit is the same");
+  set("NetIncomeLoss", "USD", (value) => value - 40 * M);
+  const row = quartersOf(facts).quarters[1]!;
+  assert.deepEqual([row.net_income, row.eps_diluted], [120 * M, 0.4]);
+  set("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", () => 30 * M);
+  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, 0.4, "after a split");
+  set("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", () => 28 * M);
+  assert.equal(quartersOf(facts).quarters[1]!.eps_diluted, undefined, "on other shares, after a merger");
+});
+
+test("quarters: a split that the yearly report already counts is not counted again (Netflix, 2025)", () => {
+  // Between the third quarter and the yearly report. Only the next quarterly report shows it in an older quarter.
+  const facts = sampleFacts(5);
+  const gaap = facts.facts["us-gaap"]!;
+  const eps = gaap.EarningsPerShareDiluted!.units["USD/shares"]!;
+  gaap.WeightedAverageNumberOfDilutedSharesOutstanding = {
+    units: { shares: eps.map((fact) => ({ ...fact, val: (fact.accn >= accession(3) ? 3000 : 300) * M })) }
+  };
+  for (const fact of eps) if (fact.accn >= accession(3)) fact.val = Math.round(fact.val * 100) / 1000;
+  const { quarters, splitsSinceYear } = quartersOf(facts);
+  assert.deepEqual(splitsSinceYear, []);
+  assert.deepEqual([quarters[0]!.eps_diluted, quarters[4]!.eps_diluted], [0.05, 0.057]);
 });
 
 test("a period: the pack stands on the day its report was filed", async () => {

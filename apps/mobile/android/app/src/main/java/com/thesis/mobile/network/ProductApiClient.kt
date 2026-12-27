@@ -31,6 +31,8 @@ import com.thesis.mobile.model.OppositeCaseReportView
 import com.thesis.mobile.model.MarketTapeParser
 import com.thesis.mobile.model.NamePriceBoard
 import com.thesis.mobile.model.NamePriceParser
+import com.thesis.mobile.model.PeriodChoices
+import com.thesis.mobile.model.PeriodChoicesParser
 import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.ReportNoteView
 import com.thesis.mobile.model.ReportHistoryItem
@@ -53,8 +55,10 @@ import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.model.ReportViewMapper
 import com.thesis.mobile.model.WarRoomViewMapper
 import com.thesis.mobile.ui.copy.ProductCopy
+import com.thesis.mobile.ui.shell.DeepDiveKey
 import com.thesis.mobile.ui.shell.OfferPreview
-import com.thesis.mobile.ui.shell.restoredReportId
+import com.thesis.mobile.ui.shell.RestoredPurchase
+import com.thesis.mobile.ui.shell.restoredPurchase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -257,16 +261,24 @@ class ProductApiClient {
             }
         }
 
-    suspend fun createDeepDiveJob(baseUrl: String, accessToken: String, ticker: String): JobStatus =
+    suspend fun createDeepDiveJob(baseUrl: String, accessToken: String, dive: DeepDiveKey): JobStatus =
         withContext(Dispatchers.IO) {
-            val body = JSONObject().put("ticker", ticker)
+            val body = JSONObject().put("ticker", dive.ticker).putOpt("period", dive.period)
             parseJobStatus(requestJson(baseUrl, "POST", "/jobs", accessToken = accessToken, body = body))
         }
 
-    /** What the buying screen says about [ticker]. */
-    suspend fun getDeepDiveOfferPreview(baseUrl: String, accessToken: String, ticker: String): OfferPreview =
+    /** The years and quarters of [ticker] that a Deep Dive can be made for. */
+    suspend fun getDeepDivePeriods(baseUrl: String, accessToken: String, ticker: String): PeriodChoices =
         withContext(Dispatchers.IO) {
-            val path = "/v1/purchases/deep-dive/${urlEncode(ticker)}"
+            val path = "/v1/companies/${urlEncode(ticker)}/periods"
+            PeriodChoicesParser.parse(requestJson(baseUrl, "GET", path, accessToken = accessToken))
+                ?: throw ProductApiException(500, "Periods response was missing expected fields.")
+        }
+
+    /** What the buying screen says about [dive]. */
+    suspend fun getDeepDiveOfferPreview(baseUrl: String, accessToken: String, dive: DeepDiveKey): OfferPreview =
+        withContext(Dispatchers.IO) {
+            val path = "/v1/purchases/deep-dive/${urlEncode(dive.ticker)}" + dive.period?.let { "?period=$it" }.orEmpty()
             val data = requestJson(baseUrl, "GET", path, accessToken = accessToken).getJSONObject("data")
             val tests = data.getJSONObject("tests")
             val before = data.optJSONObject("sales_before")
@@ -279,23 +291,26 @@ class ProductApiClient {
                 sales = data.optDouble("sales").takeIf { it.isFinite() },
                 profitPer100 = data.optDouble("profit_per_100").takeIf { it.isFinite() }?.toInt(),
                 salesBefore = before?.getDouble("value"),
-                salesBeforeYears = before?.getInt("years")
+                salesBeforeYears = before?.getInt("years"),
+                period = dive.period,
+                fiscalYear = data.optInt("fiscal_year").takeIf { it > 0 }
             )
         }
 
     /** Hands a Google Play purchase to the server: true when it is paid, false while Google waits for the money. */
-    suspend fun recordDeepDivePurchase(baseUrl: String, accessToken: String, ticker: String, token: String): Boolean =
+    suspend fun recordDeepDivePurchase(baseUrl: String, accessToken: String, dive: DeepDiveKey, token: String): Boolean =
         withContext(Dispatchers.IO) {
-            val body = JSONObject().put("ticker", ticker).put("purchase_token", token)
+            val body = JSONObject().put("ticker", dive.ticker).putOpt("period", dive.period).put("purchase_token", token)
             val json = requestJson(baseUrl, "POST", "/v1/purchases/deep-dive", accessToken = accessToken, body = body)
             json.optJSONObject("data")?.optString("status") == "paid"
         }
 
-    /** Moves the purchase of Google's order [order] to this phone's ID: the id of its report when that was made already. */
-    suspend fun restoreDeepDivePurchase(baseUrl: String, accessToken: String, ticker: String, order: String): String? =
+    /** Moves the purchase of Google's order [order] to this phone's ID: what it paid for. */
+    suspend fun restoreDeepDivePurchase(baseUrl: String, accessToken: String, ticker: String, order: String): RestoredPurchase =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("ticker", ticker).put("order_number", order)
-            restoredReportId(
+            restoredPurchase(
+                ticker,
                 requestJson(baseUrl, "POST", "/v1/purchases/deep-dive/restore", accessToken = accessToken, body = body)
             )
         }
@@ -811,7 +826,8 @@ class ProductApiClient {
                         type = row.optString("type"),
                         ticker = row.optNullableString("ticker"),
                         createdAt = row.optString("created_at"),
-                        filingPeriod = row.optNullableString("filing_period")
+                        filingPeriod = row.optNullableString("filing_period"),
+                        isCurrent = row.optBoolean("is_current", true)
                     )
                 }
             }

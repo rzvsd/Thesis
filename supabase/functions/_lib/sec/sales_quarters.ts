@@ -7,6 +7,7 @@
 //   day, and the nine months as they stood when the yearly report was filed.
 // - a number is only ever compared with, or taken from, one with the same tag. Otherwise there is a gap.
 import { isAllSales, REVENUE_CONTRACTS, REVENUE_TOTALS } from "./fact_pack/fields.ts";
+import { withoutMisdated } from "./fact_pack/quarters.ts";
 import { daysBetween, type Fact, isYear, length, type Reader, readerOf } from "./key_numbers.ts";
 
 export interface SalesQuarter {
@@ -63,7 +64,12 @@ const isFourth = (nine: Fact, year: Fact) =>
 export function salesQuartersFrom(companyFacts: unknown): SalesQuarter[] {
   const reader = readerOf(companyFacts);
   if (!reader) return [];
-  const byTag = new Map(reader.names.revenue.map((tag) => [tag, reader.concept(tag, REPORTS)]));
+  const byTag = new Map(
+    reader.names.revenue.map((tag) => [
+      tag,
+      withoutMisdated(reader.concept(tag, REPORTS).filter((f) => f.start), true),
+    ]),
+  );
   const newest = [...byTag.values()].flat().reduce((max, f) => (f.end > max ? f.end : max), "");
   if (!newest) return [];
   const since = addDays(newest, -WINDOW_DAYS);
@@ -87,6 +93,10 @@ export function salesQuartersFrom(companyFacts: unknown): SalesQuarter[] {
 // The tags that stand for all the sales of this company, best first.
 function totalTags(reader: Reader, byTag: Map<string, Fact[]>, since: string): string[] {
   const contract = REVENUE_CONTRACTS.filter((tag) => byTag.has(tag));
+  // Plexus gives its quarters under two names, under one of them a thousand times too small.
+  const isTooSmall = (f: Fact) =>
+    contract.some((tag) => byTag.get(tag)!.some((b) => b.accn === f.accn && b.val === f.val * 1000 && f.val));
+  for (const tag of contract) byTag.set(tag, byTag.get(tag)!.filter((f) => !isTooSmall(f)));
   const at = (f: Fact) => `${f.accn} ${f.start} ${f.end}`;
   const fromContracts = new Map<string, number>();
   for (const fact of contract.flatMap((tag) => byTag.get(tag)!)) {

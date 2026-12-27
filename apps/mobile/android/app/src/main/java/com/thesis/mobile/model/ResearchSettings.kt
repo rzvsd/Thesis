@@ -8,7 +8,7 @@ import org.json.JSONObject
  * means "as Thesis ships it" everywhere, so a new default reaches everyone who did not change it.
  */
 data class ResearchSettings(
-    /** The companies of the last comparison, in order; empty before the first one. */
+    /** The columns of the last comparison, in order ([ComparePick.key]: "AAPL", "AAPL@2024-FY"); empty before the first one. */
     val compareTickers: List<String> = emptyList(),
     /** The rows Compare shows, by the row's name; null for the usual rows. */
     val compareRows: List<String>? = null,
@@ -36,7 +36,7 @@ data class ResearchSettings(
         val key = tickerKey(symbol)
         fun keep(other: String) = tickerKey(other) != key
         return copy(
-            compareTickers = compareTickers.filter(::keep),
+            compareTickers = compareTickers.filter { pick -> ComparePick.parse(pick)?.let { keep(it.ticker) } == true },
             stressTickers = stressTickers.filter(::keep),
             dcfTicker = dcfTicker?.takeIf(::keep),
             removed = (removed.filter(::keep) + symbol).takeLast(REMOVED_MAX),

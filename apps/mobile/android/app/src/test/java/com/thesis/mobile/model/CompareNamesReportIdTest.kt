@@ -29,6 +29,16 @@ class CompareNamesReportIdTest {
     }
 
     @Test
+    fun `a Deep Dive on an older period made today is not the newest`() {
+        val made = listOf(
+            ReportHistoryItem("q2", "j1", "deep_dive", "NVDA", "2026-09-01T10:00:00Z", "2027-Q2"),
+            ReportHistoryItem("2024", "j2", "deep_dive", "NVDA", "2026-12-26T10:00:00Z", "2024-FY", isCurrent = false),
+        )
+        assertEquals("q2", compareNamesReportId("NVDA", snapshots, made, openReportId = null))
+        assertEquals("nor while it is the one being read", "q2", compareNamesReportId("NVDA", snapshots, made, openReportId = "2024"))
+    }
+
+    @Test
     fun `a name with no report anywhere has none`() {
         assertNull(compareNamesReportId("TSLA", snapshots, history, openReportId = null))
     }

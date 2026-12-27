@@ -160,11 +160,15 @@ object OfflineJsonCodec {
         }
         fun amount(margin: Double?, revenue: Double?): Double? =
             if (margin == null || revenue == null) null else margin * revenue / 100.0
-        val annual = JSONArray().apply {
-            pack.annual.forEach { row ->
+        fun rows(history: List<FinancialHistoryRowView>) = JSONArray().apply {
+            history.forEach { row ->
                 put(
                     JSONObject()
                         .put("fiscal_year", row.fiscalYear)
+                        .putOpt("fiscal_quarter", row.fiscalQuarter)
+                        .putOpt("period_start", row.periodStart)
+                        .putOpt("period_end", row.periodEnd)
+                        .putOpt("filed", row.filed)
                         .putOpt("revenue", row.revenue)
                         .putOpt("gross_profit", amount(row.grossMargin, row.revenue))
                         .putOpt("operating_income", amount(row.operatingMargin, row.revenue))
@@ -173,10 +177,11 @@ object OfflineJsonCodec {
                         .putOpt("debt_total", row.debtTotal)
                         .putOpt("cash", row.cashAndEquivalents)
                         .putOpt("shares_outstanding", row.sharesOutstanding)
+                        .putCounts(row)
                 )
             }
         }
-        return JSONObject().putOpt("latest_filing", latest).put("annual", annual)
+        return JSONObject().putOpt("latest_filing", latest).put("annual", rows(pack.annual)).put("quarters", rows(pack.quarters))
     }
 
     /** A [ReportSummaryView] (5.5 `report_summaries`): change summary and recent annual rows. */
@@ -255,7 +260,12 @@ object OfflineJsonCodec {
             freeCashFlow = row.optNullableNumber("free_cash_flow"),
             debtTotal = row.optNullableNumber("debt_total"),
             cashAndEquivalents = row.optNullableNumber("cash_and_equivalents"),
-            sharesOutstanding = row.optNullableNumber("shares_outstanding")
+            sharesOutstanding = row.optNullableNumber("shares_outstanding"),
+            periodStart = row.optNullableText("period_start"),
+            periodEnd = row.optNullableText("period_end"),
+            filed = row.optNullableText("filed"),
+            recountedSince = row.optInt("recounted_since", 0),
+            leftOut = row.optJSONArray("left_out")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty()
         )
     }
 
@@ -626,6 +636,14 @@ object OfflineJsonCodec {
             .put("debt_total", row.debtTotal)
             .put("cash_and_equivalents", row.cashAndEquivalents)
             .put("shares_outstanding", row.sharesOutstanding)
+            .putOpt("period_start", row.periodStart)
+            .putOpt("period_end", row.periodEnd)
+            .putOpt("filed", row.filed)
+            .putCounts(row)
+
+    private fun JSONObject.putCounts(row: FinancialHistoryRowView): JSONObject = this
+        .putOpt("recounted_since", row.recountedSince.takeIf { it != 0 })
+        .putOpt("left_out", row.leftOut.takeIf { it.isNotEmpty() }?.let(::JSONArray))
 
     private fun financialDerivedMetricToJson(metric: FinancialDerivedMetricView): JSONObject =
         JSONObject()

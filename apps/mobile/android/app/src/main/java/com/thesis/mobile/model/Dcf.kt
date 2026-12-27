@@ -138,9 +138,11 @@ fun dcfStart(rows: List<FinancialHistoryRowView>): DcfStart? {
 
     fun yearly(from: Double?, to: Double?, span: Int): Double? =
         if (from == null || to == null || from <= 0 || to <= 0 || span <= 0) null else ((to / from).pow(1.0 / span) - 1) * 100
-    val firstSales = years.values.filter { it.revenue != null }.minByOrNull { it.fiscalYear }
-    val growth = yearly(years[latest - 5]?.freeCashFlow, last.freeCashFlow, 5)
-        ?: yearly(years[latest - 5]?.revenue, last.revenue, 5)
+    // Only years that count the sales as the latest one does: a part that was split off is no shrinking business.
+    val alike = years.filterValues { it.countsLike(last) }
+    val firstSales = alike.values.filter { it.revenue != null }.minByOrNull { it.fiscalYear }
+    val growth = yearly(alike[latest - 5]?.freeCashFlow, last.freeCashFlow, 5)
+        ?: yearly(alike[latest - 5]?.revenue, last.revenue, 5)
         ?: yearly(firstSales?.revenue, last.revenue, latest - (firstSales?.fiscalYear ?: latest))
 
     return DcfStart(

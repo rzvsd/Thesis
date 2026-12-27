@@ -55,10 +55,10 @@ class CompareModelTest {
     }
 
     @Test
-    fun likeForLikeIsAnnualWithAnnualOrTheSameQuarter() {
+    fun likeForLikeIsAYearWithAYearOrAQuarterWithAQuarter() {
         assertTrue(likeForLike(FilingKey(2024), FilingKey(2025)))
         assertTrue(likeForLike(FilingKey(2024, 3), FilingKey(2025, 3)))
-        assertFalse(likeForLike(FilingKey(2025, 2), FilingKey(2025, 3)))
+        assertTrue(likeForLike(FilingKey(2025, 2), FilingKey(2025, 3)))
         assertFalse(likeForLike(FilingKey(2025), FilingKey(2025, 3)))
     }
 
@@ -82,7 +82,7 @@ class CompareModelTest {
         assertEquals("AAPL", m.ticker)
         assertEquals(FilingKey(2024), m.older.key)
         assertEquals(FilingKey(2025), m.newer.key)
-        assertEquals(listOf("FY2024", "FY2025"), m.table.columns.map { it.period })
+        assertEquals(listOf("2024", "2025"), m.table.columns.map { it.period })
         assertTrue(m.table.columns[1].subject)
         val revenue = m.table.rows.first { it.label == ResearchCopy.ROW_REVENUE }
         assertEquals(listOf(Fmt.money(391e9), Fmt.money(416e9)), revenue.values)
@@ -90,15 +90,15 @@ class CompareModelTest {
         val op = m.table.rows.first { it.label == ResearchCopy.ROW_OPERATING }
         assertEquals("+0.5 points", op.delta)
         // The result leads with its basis, so each figure in the title has a period (C1).
-        assertTrue(m.headline!!.startsWith("FY2025 vs FY2024: sales up"))
+        assertTrue(m.headline!!.startsWith("2025 vs 2024: sales up"))
         assertTrue(m.headline!!.contains("operating margin"))
         // Header row 2 is the kind of report only (the build dates are in the deck), so the columns fit a phone.
         assertEquals(listOf(ResearchCopy.FORM_ANNUAL, ResearchCopy.FORM_ANNUAL), m.table.columns.map { it.filing })
         assertTrue(m.deck.contains("12 Nov"))
         assertTrue(m.deck.startsWith("One company, then and now."))
         // The basis is in the title and the table header, not repeated in the deck.
-        assertEquals(ResearchCopy.basis("FY2025", "FY2024", sameQuarter = false), m.table.labelHeader)
-        assertFalse(m.deck.contains("FY2025"))
+        assertEquals(ResearchCopy.basis("2025", "2024", sameQuarter = false), m.table.labelHeader)
+        assertFalse(m.deck.contains("2025"))
     }
 
     @Test
@@ -113,9 +113,9 @@ class CompareModelTest {
 
     @Test
     fun periodsDisplayThroughTheFormatterNeverRaw() {
-        assertEquals("FY2025", periodDisplay("2025-FY"))
-        assertEquals("Q3 FY25", periodDisplay("2025-Q3"))
-        assertEquals("FY2025", periodDisplay("FY2025"))
+        assertEquals("2025", periodDisplay("2025-FY"))
+        assertEquals("Q3 2025", periodDisplay("2025-Q3"))
+        assertEquals("2025", periodDisplay("FY2025"))
         assertNull(periodDisplay(" "))
     }
 
@@ -203,14 +203,6 @@ class CompareModelTest {
     }
 
     @Test
-    fun yearEndsNameTheColumnOnceKnown() {
-        val cols = compareNameColumns(state, emptyMap(), mapOf("AAPL" to java.time.YearMonth.of(2025, 9)))
-        val table = compareNamesTable(cols)
-        assertTrue(table.columns[0].period.endsWith("FY Sep-25"))
-        assertTrue(table.columns[1].period.endsWith("FY2025"))
-    }
-
-    @Test
     fun revenueChartIndexesToTheFirstYearEveryLineHas() {
         val s = CompareNamesState(
             tickers = listOf("AAPL", "MSFT", "COST", "NVDA"),
@@ -230,14 +222,13 @@ class CompareModelTest {
         )
         val r = metricSeries(s, compareNameColumns(s, emptyMap()))
         // AAPL's FY2022 is not on the chart: MSFT and COST start in FY2023, so every line is 100 there.
-        assertEquals(listOf(2023, 2024, 2025), r.years)
-        assertEquals(2023, r.baseYear)
-        assertEquals(listOf("FY2023", "FY2024", "FY2025"), r.labels)
+        assertEquals(listOf(2023, 2024, 2025), r.periods.map { it.fiscalYear })
+        assertEquals(listOf("2023", "2024", "2025"), r.labels)
         assertEquals(listOf("AAPL", "MSFT", "COST"), r.series.map { it.name })
         assertTrue(r.series.all { line -> line.values.all { it != null } })
         // Growth from FY2023: MSFT 1.40, AAPL 1.25, COST 1.15.
         assertEquals("MSFT", r.leader)
-        assertEquals("MSFT grew its sales the most since fiscal 2023", chartTitle(r))
+        assertEquals("MSFT grew its sales the most since 2023", chartTitle(r))
     }
 
     @Test
@@ -251,7 +242,7 @@ class CompareModelTest {
             isLoading = false,
         )
         val r = metricSeries(s, compareNameColumns(s, emptyMap()))
-        assertTrue(r.years.isEmpty())
+        assertTrue(r.periods.isEmpty())
         assertNull(r.leader)
         assertEquals("Sales over the years", chartTitle(r))
     }
@@ -277,16 +268,16 @@ class CompareModelTest {
         fun of(metric: NameMetric) = options.first { it.metric == metric }
 
         val margin = of(NameMetric.Operating)
-        assertEquals(listOf(2023, 2024, 2025), margin.years)
+        assertEquals(listOf(2023, 2024, 2025), margin.periods.map { it.fiscalYear })
         assertEquals(listOf(42.0, 44.6, 45.6), margin.series.first { it.name == "MSFT" }.values)
-        assertEquals("MSFT had the highest operating margin in fiscal 2025", chartTitle(margin))
+        assertEquals("MSFT had the highest operating margin in 2025", chartTitle(margin))
         assertEquals("a percentage has one view", listOf(ChartView.Percent), chartViews(margin, "USD"))
 
         // Growth needs the year before, so its line starts a year later.
-        assertEquals(listOf(2024, 2025), of(NameMetric.Growth).years)
-        assertEquals("MSFT had the highest sales growth in fiscal 2025", chartTitle(of(NameMetric.Growth)))
+        assertEquals(listOf(2024, 2025), of(NameMetric.Growth).periods.map { it.fiscalYear })
+        assertEquals("MSFT had the highest sales growth in 2025", chartTitle(of(NameMetric.Growth)))
 
-        assertEquals("MSFT grew its profit the most since fiscal 2023", chartTitle(of(NameMetric.NetIncome)))
+        assertEquals("MSFT grew its profit the most since 2023", chartTitle(of(NameMetric.NetIncome)))
         assertEquals(listOf(ChartView.Growth, ChartView.Amounts), chartViews(of(NameMetric.NetIncome), "USD"))
         assertEquals("different currencies share no scale", listOf(ChartView.Growth), chartViews(of(NameMetric.NetIncome), null))
 
@@ -329,7 +320,7 @@ class CompareModelTest {
         assertEquals("one line ranks nobody", "Gross margin over the years", chartTitle(gross))
         // One year on record draws no line, and does not take the other companies' years away.
         val sales = metricSeries(s, cols)
-        assertEquals(listOf(2023, 2024, 2025), sales.years)
+        assertEquals(listOf(2023, 2024, 2025), sales.periods.map { it.fiscalYear })
         assertEquals(listOf("SPCX"), sales.leftOut)
         assertEquals("Not in the chart: SPCX. We do not have this number for enough years.", ResearchCopy.chartLeftOut(sales.leftOut))
         // A company that did not load is not one without the number: the page offers "Try again" for it.
@@ -430,7 +421,7 @@ class CompareModelTest {
         val src = compareNamesSource(aapl, NameMetric.Revenue, null) { id, t -> opened = id to t }
         assertEquals(ResearchCopy.FORM_ANNUAL, src.form)
         val link = src.evidence.single()
-        assertEquals("Open the AAPL FY2025 Deep Dive", link.label)
+        assertEquals("Open the AAPL 2025 Deep Dive", link.label)
         assertFalse(link.external)
         link.onOpen()
         assertEquals(aapl.reportId to "AAPL", opened)
@@ -444,7 +435,7 @@ class CompareModelTest {
         val tsv = compareNamesTsv(compareNameColumns(state, emptyMap()), fmt, zone)
         val lines = tsv.split("\n")
         assertEquals(listOf(ResearchCopy.METRIC, "AAPL", "MSFT", "NVDA", ResearchCopy.MEDIAN), lines[0].split("\t"))
-        assertEquals(listOf(ResearchCopy.PERIOD, "FY2025", "FY2025", Fmt.NOT_COMPUTED, ""), lines[1].split("\t"))
+        assertEquals(listOf(ResearchCopy.PERIOD, "2025", "2025", Fmt.NOT_COMPUTED, ""), lines[1].split("\t"))
         // A summary names no form (a 20-F filer's annual report is not a 10-K): the line says "Yearly report".
         assertTrue(lines[2].startsWith(ResearchCopy.FILING + "\t" + ResearchCopy.FORM_ANNUAL))
         assertFalse(tsv.contains(ResearchCopy.FORM_10K))
@@ -552,7 +543,7 @@ class CompareModelTest {
         val newer = report("new", "AAPL", fy(2023, 380e9, 29.0), fy(2024, 391e9, 31.5), fy(2025, 416e9, 32.0))
         val m = (compareReportsModel(older, newer, fmt, zone) as ReportPair.Ready).model
         val lines = compareReportsTsv(m).split("\n")
-        assertEquals(listOf(m.basis, "FY2024", "FY2025", ResearchCopy.CHANGE, ResearchCopy.CHANGE_UNIT), lines[0].split("\t"))
+        assertEquals(listOf(m.basis, "2024", "2025", ResearchCopy.CHANGE, ResearchCopy.CHANGE_UNIT), lines[0].split("\t"))
         val revenue = lines.first { it.startsWith("Sales (USD bn)\t") }.split("\t")
         assertEquals(listOf("391.00", "416.00", "6.4", ResearchCopy.UNIT_PCT), revenue.drop(1))
         val op = lines.first { it.startsWith(ResearchCopy.withUnit(ResearchCopy.ROW_OPERATING, ResearchCopy.UNIT_PCT)) }.split("\t")
@@ -561,12 +552,12 @@ class CompareModelTest {
         m.table.rows.indices.forEach { r ->
             val src = compareReportsSource(m, r, 1)!!
             assertEquals("Yearly report (10-K)", src.form)
-            assertEquals("FY2025", src.period)
+            assertEquals("2025", src.period)
         }
-        assertEquals("FY2024", compareReportsSource(m, 0, 0)!!.period)
+        assertEquals("2024", compareReportsSource(m, 0, 0)!!.period)
         var opened: String? = null
         val link = compareReportsSource(m, 0, 1) { opened = it }!!.evidence.single()
-        assertEquals("Open the FY2025 Deep Dive", link.label)
+        assertEquals("Open the 2025 Deep Dive", link.label)
         link.onOpen()
         assertEquals("new", opened)
         assertNull(compareReportsSource(m, 0, 2))

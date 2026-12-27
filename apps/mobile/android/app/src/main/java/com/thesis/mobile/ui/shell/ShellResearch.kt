@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import com.thesis.mobile.model.ComparePick
 import com.thesis.mobile.model.DcfChoice
 import com.thesis.mobile.model.tickerKey
 import com.thesis.mobile.ui.UiState
@@ -84,19 +85,19 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
     )
 }
 
-/** A `CompareNames(tickers)` entry (5.26): loads its names when the ViewModel holds others, only while on top. */
+/** A `CompareNames(tickers)` entry (5.26): loads its columns when the ViewModel holds others, only while on top. */
 @Composable
 internal fun ShellContentScope.CompareNamesEntry(entry: NavEntry, destination: Destination.CompareNames, padding: PaddingValues) {
-    val tickers = destination.tickers.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+    val tickers = ComparePick.list(destination.tickers).map { it.key }
     val onTop = navigator.tabTop.entryId == entry.entryId
     LaunchedEffect(tickers, onTop) { if (onTop) actions.onEnsureCompareNames(tickers) }
-    val compare = state.compareNames?.takeIf { it.tickers == tickers.take(COMPARE_NAMES_MAX) }
+    val compare = state.compareNames?.takeIf { it.tickers == tickers }
     CompareNamesScreen(
         state = compare,
         onBack = { actions.onBack() },
         padding = padding,
-        // Each report's own score; a summary cached before it carried one has none (the row is then left out).
-        disciplines = compare?.summaries?.mapValues { (_, summary) -> summary?.valueDiscipline }.orEmpty(),
+        // The score of the Deep Dive on exactly that year; without any the row is left out.
+        disciplines = compare?.dives?.mapValues { (_, dive) -> dive.valueDiscipline }.orEmpty(),
         onRetry = { actions.onEnsureCompareNames(tickers) },
         // "Get a Deep Dive" opens the Research flow with the ticker in the field (no silent build).
         onBuildReport = actions::onOpenResearchFor,
@@ -204,6 +205,8 @@ internal fun ShellContentScope.ResearchSetupEntry(destination: Destination.Resea
         },
         onBack = { actions.onBack() },
         padding = padding,
+        periods = state.comparePeriods,
+        onNeedPeriods = actions::onEnsureComparePeriods,
     )
 }
 

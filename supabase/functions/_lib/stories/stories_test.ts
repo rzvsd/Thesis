@@ -15,6 +15,7 @@ const year = (fiscal_year: number, revenue: number | null, net_income: number | 
   fiscal_year,
   period_end: `${fiscal_year}-09-26`,
   filed: null,
+  recounted_since: 0,
   revenue,
   net_income,
   gross_margin: 45,

@@ -144,6 +144,18 @@ export function missingNumbers(report: unknown, period?: string): string | undef
     "new to the exchange often have none. For any other company, please try again later.";
 }
 
+// The number check (DECISIONS D22): main figures that differ from the company's printed report stop the Deep Dive. The
+// rule is the server's own (_lib/figure_check/rule.ts); the runner does not know who pays, so a check that could not be
+// done is left to the server.
+export function wrongNumbers(
+  report: unknown,
+  rule: (pack: unknown) => { ok: boolean; message: string },
+): string | undefined {
+  const pack = (report as { fact_pack?: unknown } | null)?.fact_pack;
+  const { ok, message } = pack ? rule(pack) : { ok: true, message: "" };
+  return ok ? undefined : message;
+}
+
 // "2025-FY" is "the year 2025", "2026-Q2" is "the second quarter of 2026" (the company's own fiscal year).
 function periodText(period: string): string {
   const [year, part] = period.split("-");

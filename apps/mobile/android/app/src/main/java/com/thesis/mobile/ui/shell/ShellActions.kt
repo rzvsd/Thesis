@@ -43,26 +43,37 @@ interface ShellActions {
     /** A `Report(id)` entry is on screen but the ViewModel holds another report (after recreate or a pop). */
     fun onEnsureReport(reportId: String) {}
 
-    /**
-     * Pushes `DeepDiveRunning(ticker)` and starts the build; the entry becomes `Report(id)` when it is ready. One
-     * build runs at a time: while one runs, this shows that build's entry instead (and says so for another name).
-     */
+    /** Every "Get a Deep Dive": pushes `DeepDivePick(ticker)`, which asks for the year or the quarter. */
     fun onRunDeepDive(ticker: String) {}
 
-    /**
-     * Run again from a `DeepDiveRunning` entry whose build failed: the entry is replaced by a new running entry
-     * (no second copy on the stack) and the build starts, unless another build is running ([onRunDeepDive]).
-     */
-    fun onRetryDeepDive(ticker: String) {}
+    /** A `DeepDivePick(ticker)` entry is on screen but `UiState.deepDivePeriods` holds another company, or nothing. */
+    fun onEnsurePeriods(ticker: String) {}
 
-    /** The offer of [ticker]'s Deep Dive again: its price, and any payment still waiting to be confirmed. */
-    fun onRefreshDeepDiveOffer(ticker: String) {}
+    /** Loads the years and quarters of [ticker] again. */
+    fun onRetryPeriods(ticker: String) {}
 
     /**
-     * Finds [ticker]'s Deep Dive by the order number of Google's receipt, then opens it, or starts it as after a payment
-     * when it was never made. `UiState.deepDiveRestore` says how it goes.
+     * Starts [dive] without asking for a period: its `DeepDiveRunning` entry takes the place of the picker, and becomes
+     * `Report(id)` when it is ready. One build runs at a time: while one runs, this shows that build's entry instead
+     * (and says so for another company or period).
      */
-    fun onRestorePurchase(ticker: String, order: String) {}
+    fun onStartDeepDive(dive: DeepDiveKey) {}
+
+    /**
+     * Run again from a `DeepDiveRunning` entry whose build failed, on the same period: the entry is replaced by a new
+     * running entry (no second copy on the stack) and the build starts, unless another build is running
+     * ([onStartDeepDive]).
+     */
+    fun onRetryDeepDive(dive: DeepDiveKey) {}
+
+    /** The offer of [dive] again: its price, and any payment still waiting to be confirmed. */
+    fun onRefreshDeepDiveOffer(dive: DeepDiveKey) {}
+
+    /**
+     * On the offer of [dive]: finds a Deep Dive of that company by the order number of Google's receipt, then opens it,
+     * or starts it as after a payment when it was never made. `UiState.deepDiveRestore` says how it goes.
+     */
+    fun onRestorePurchase(dive: DeepDiveKey, order: String) {}
 
     /**
      * The report of [entryId] was read to its end, or well into it before its page went ([left]): the place for the one
@@ -143,11 +154,14 @@ interface ShellActions {
     /** Loads the person's checks on [ticker] again. */
     fun onRetryChecks(ticker: String) {}
 
-    /** Pushes `CompareNames(tickers)` (at most five, the table's limit) and loads each name's figures. */
+    /** Pushes `CompareNames(tickers)` (a `ComparePick` key each, at most five, the table's limit) and loads the figures. */
     fun onOpenCompareNames(tickers: List<String>) {}
 
     /** A `CompareNames` entry is on screen but `UiState.compareNames` holds other tickers. */
     fun onEnsureCompareNames(tickers: List<String>) {}
+
+    /** Loads the years and quarters these companies can be compared on into `UiState.comparePeriods`, where missing. */
+    fun onEnsureComparePeriods(tickers: List<String>) {}
 
     /** Pushes the page that picks a Research tool's companies ([use]: a `ResearchSetupFor` key), [tickers] ticked. */
     fun onOpenResearchSetup(use: String, tickers: List<String>) {}

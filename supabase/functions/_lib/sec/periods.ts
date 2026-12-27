@@ -1,6 +1,6 @@
 // The years and quarters of a company that a Deep Dive can be made for (DECISIONS D21), from the figures Thesis keeps.
 import { secClient } from "./client.ts";
-import { type CompanyDeps, readCompany } from "./company.ts";
+import { type CompanyDeps, numbersRead, readCompany } from "./company.ts";
 import type { CompanyHistory, QuarterHistory } from "./history.ts";
 import { pgCompanySecStore } from "./store.ts";
 
@@ -22,10 +22,13 @@ export interface PeriodList {
 
 export interface CompanyPeriods extends PeriodList {
   company: string;
-  // The SEC could not be read just now: the lists are older, or empty because nothing was kept yet.
+  // The SEC, or only its numbers, could not be read just now: the lists are older, or empty because nothing was kept yet.
   stale: boolean;
 }
 
+// The SEC shows a report's own pages since about then. The numbers of an older one cannot be checked (D22), so there is
+// no Deep Dive on it.
+const PAGES_SINCE = "2011-01-01";
 const YEARS = 6;
 const QUARTERS = 8;
 const MAX_AGE_MS = 6 * 3600_000;
@@ -44,7 +47,7 @@ export function periodsFrom(
     .filter((quarter) => hasFigures(quarter) && firstFiled !== null && firstFiled <= quarter.filed);
   const list: PeriodList = {
     newest: null,
-    years: years.slice(-YEARS).reverse().map((year) => {
+    years: years.filter((year) => year.filed! >= PAGES_SINCE).slice(-YEARS).reverse().map((year) => {
       const before = history!.years[history!.years.indexOf(year) - 1]?.period_end;
       const length = before ? (Date.parse(year.period_end) - Date.parse(before)) / DAY : 0;
       return {
@@ -59,7 +62,9 @@ export function periodsFrom(
         filed: year.filed,
       };
     }),
-    quarters: quarters.slice(-QUARTERS).reverse().map((quarter) => ({
+    quarters: quarters.filter((quarter) => quarter.filed >= PAGES_SINCE).slice(-QUARTERS).reverse().map((
+      quarter,
+    ) => ({
       period: quarter.period,
       fiscal_year: quarter.fiscal_year,
       fiscal_quarter: quarter.fiscal_quarter,
@@ -85,7 +90,7 @@ export async function companyPeriods(
   if (found.kind === "unknown") return undefined;
   return {
     company: found.name,
-    stale: found.stale,
+    stale: found.stale || (found.row !== undefined && !numbersRead(found.row)),
     ...periodsFrom(found.row?.history, found.row?.quarterHistory),
   };
 }

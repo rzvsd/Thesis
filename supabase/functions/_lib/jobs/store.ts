@@ -27,6 +27,13 @@ export interface JobsStore {
     excludeUserId: string,
     period?: string,
   ): Promise<JobRecord | undefined>;
+  // The newest finished run for the ticker and one of these periods (undefined: asked for as the newest one) that says
+  // something about its numbers: a Deep Dive that was delivered, or one that failed with a message that starts like this.
+  findLastJudgedRun(
+    ticker: string,
+    periods: Array<string | undefined>,
+    refusalOpening: string,
+  ): Promise<JobRecord | undefined>;
   // Followers of a job that are still waiting.
   listOpenFollowers(jobId: string): Promise<JobRecord[]>;
   // Counts one more runner start for a still-queued job. When previousDispatchedAt is given, the update only
@@ -185,6 +192,19 @@ export function postgresJobsStore(sql: Sql): JobsStore {
             and follows_job_id is null and user_id is distinct from ${excludeUserId}
             and period is not distinct from ${period ?? null}
           order by created_at asc limit 1`,
+      );
+      return row ? mapJob(row) : undefined;
+    },
+
+    async findLastJudgedRun(ticker, periods, refusalOpening) {
+      const names = periods.filter((period) => period !== undefined);
+      const row = one(
+        await sql`select * from jobs
+          where type = 'deep_dive' and ticker = ${ticker} and follows_job_id is null
+            and (period = any(${names}::text[]) or (${names.length < periods.length} and period is null))
+            and (status = 'complete'
+              or (status = 'failed' and error_message like ${likePrefix(refusalOpening)}))
+          order by completed_at desc nulls last limit 1`,
       );
       return row ? mapJob(row) : undefined;
     },

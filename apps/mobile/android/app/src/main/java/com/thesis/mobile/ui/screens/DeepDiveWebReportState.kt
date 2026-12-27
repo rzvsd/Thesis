@@ -32,6 +32,7 @@ import com.thesis.mobile.model.ConvictionJournalEntryView
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.OppositeCaseReportView
 import com.thesis.mobile.model.ScenarioResultView
+import com.thesis.mobile.model.latestFilingPeriod
 import com.thesis.mobile.ui.components.DockDetent
 import com.thesis.mobile.ui.components.DockItem
 import com.thesis.mobile.ui.components.TextAction
@@ -481,7 +482,7 @@ private fun ReportWebHost(
                 ticker = ticker,
                 step = compareStep,
                 onStep = { compareStep = it },
-                earlierReports = earlierReportsFor(report.reportId, ticker, extras.reportHistory, report.generatedAt),
+                earlierReports = earlierReportsFor(report.reportId, ticker, extras.reportHistory, report.generatedAt, report.latestFilingPeriod()),
                 onCompareNames = extras.onCompareNames?.let { open ->
                     { tickers: List<String> ->
                         panel = ReportPanel.None

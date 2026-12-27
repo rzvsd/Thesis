@@ -115,6 +115,8 @@ button,input{font:inherit;color:inherit}
 .pricebox:has(input[aria-invalid="true"]) .noprice{color:var(--hero-neg);font-weight:600}
 .updown{font-size:15px;font-weight:600}
 .small-note{font-size:12px;color:var(--hero-ink-2)}
+.open-mark{font:700 max(.62em,11px)/1 var(--f-body);vertical-align:.38em;margin-left:.16em;color:var(--warn)}
+.hero .open-mark{color:var(--hero-accent)}
 .rangewrap{position:relative}
 .rangewrap svg{display:block;width:100%;overflow:visible}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--hero-line);border:1px solid var(--hero-line);border-radius:12px;overflow:hidden}
@@ -287,7 +289,10 @@ h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:
 .wrong i{font-style:normal;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:700;background:var(--chip);color:var(--neg)}
 .wrong b{color:var(--ink);font-weight:600}
 footer .wrap{padding-block:24px 48px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;display:grid;gap:6px}
-footer p{margin:0}`;
+footer p{margin:0}
+.checked{display:grid;gap:4px;line-height:1.5;color:var(--ink-2);padding-bottom:12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.checked b{font-weight:600}
+.checked a{color:var(--accent)}`;
 
 /** The mockup's "point 0" editorial polish, kept last among the page rules so it wins. */
 const POLISH_CSS = `

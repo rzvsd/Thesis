@@ -97,12 +97,12 @@ class NameRenders {
 
     /**
      * The contract fixture's history, shaped as a live report sends it ("2025-FY", percent margins): From the
-     * filings reads 32.2% (+0.4 points), never 3,220.0%, and the years table reads FY2025, not 2025-FY.
+     * filings reads 32.2% (+0.4 points), never 3,220.0%, and the years table reads 2025, not 2025-FY.
      */
     @Test fun contractHistory() {
         val f = filingsFigures(NamesFixtures.contractAnnual)!!
         val op = filingsKpis(f)[2]
-        assertEquals("Operating margin, FY2025", op.label)
+        assertEquals("Operating margin, 2025", op.label)
         assertEquals("32.2%", op.value)
         assertEquals("+0.4 points", op.delta)
         val detail = NamesFixtures.detail.copy(summary = NamesFixtures.summary.copy(annualHistory = NamesFixtures.contractAnnual))

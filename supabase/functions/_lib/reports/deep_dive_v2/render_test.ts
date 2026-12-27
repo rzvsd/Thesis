@@ -12,6 +12,7 @@ import { CLIENT_JS } from "./client.ts";
 import {
   sampleApplePack,
   sampleBankPack,
+  sampleCheck,
   sampleLossmakerPack,
   sampleReport,
   sampleSharesPack,
@@ -41,10 +42,18 @@ const MONTH_PRICES = Array.from({ length: 121 }, (_, i) => {
   return [`${Math.floor(month / 12)}-${String(month % 12 + 1).padStart(2, "0")}-27`, 100 + (i % 30)];
 });
 
+const CHECKED = (["same", "worked_out", "not_found", "different"] as const).map((status, k) => ({
+  period: `${2022 + k}-FY`,
+  field: "free_cash_flow",
+  status,
+}));
+
 function reports(): Array<[string, unknown]> {
   return [
     ["aapl", sampleReport(sampleApplePack())],
     ["prices", sampleReport(sampleApplePack(), { month_prices: { points: MONTH_PRICES } })],
+    ["checked", sampleReport({ ...sampleApplePack(), check: sampleCheck(CHECKED) })],
+    ["not checked", sampleReport({ ...sampleApplePack(), check: sampleCheck([], { done: false }) })],
     ["lossmaker", sampleReport(sampleLossmakerPack())],
     ["bank", sampleReport(sampleBankPack())],
     ["legacy", sampleInstitutionalReport("job-1", "report-1")],
@@ -85,7 +94,8 @@ Deno.test("every sample renders 13 chapters in SPEC order with resolved chart re
 
 Deno.test("page text: no advice words, no em dashes, no exclamation marks", () => {
   for (const [name, report] of reports()) {
-    const text = visibleText(buildDeepDiveV2Html(report, OPTS));
+    const html = buildDeepDiveV2Html(report, OPTS);
+    const text = visibleText(html);
     const hit = BANNED.exec(text);
     assertEquals(
       hit
@@ -95,7 +105,9 @@ Deno.test("page text: no advice words, no em dashes, no exclamation marks", () =
       name,
     );
     assertEquals(text.includes("—"), false, `${name} em dash`);
-    assertEquals(text.includes("!"), false, `${name} exclamation`);
+    // The small mark after a number that was not confirmed is no exclamation (DECISIONS D22).
+    const words = visibleText(html.replace(/<span class="open-mark"[^>]*>!<\/span>/g, ""));
+    assertEquals(words.includes("!"), false, `${name} exclamation`);
     // SPEC rule 2: the page is frozen at the filing date, so nothing reads as current.
     const today = /\btoday\b/i.exec(text);
     assertEquals(
@@ -177,7 +189,7 @@ Deno.test("embed: no app bar, theme switch or app link; same chapters, notice an
     assertEquals(html.includes("example.com/app"), false, name);
     assertEquals(
       html.includes('class="sample-pill"'),
-      name === "aapl" || name === "prices" || name === "lossmaker" || name === "bank",
+      !["legacy", "sparse", "empty"].includes(name),
     );
     assertStringIncludes(html, `${EMBED_CSS}</style>`);
     assertStringIncludes(html, '<nav class="chipnav"');

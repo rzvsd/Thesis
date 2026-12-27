@@ -85,4 +85,37 @@ class CompanyFactsParserTest {
         }
         assertTrue(CompanyFactsParser.parse(JSONObject(answer))!!.history.isEmpty())
     }
+
+    @Test
+    fun `reads single quarters oldest first and leaves out what is no quarter`() {
+        val facts = CompanyFactsParser.parse(
+            JSONObject(
+                """{"data":{"ticker":"AAPL","history":{"currency":"USD","years":[
+                {"fiscal_year":2025,"period_end":"2025-09-27","filed":"2025-10-31","revenue":416}]},
+                "quarter_history":{"currency":"USD","quarters":[
+                {"period":"2026-Q1","fiscal_year":2026,"fiscal_quarter":1,"period_start":"2025-09-28","period_end":"2025-12-27",
+                 "filed":"2026-01-30","recounted_since":1,"revenue":143,"gross_margin":48.2,"free_cash_flow":null,"cash":45,"debt":90,"shares":14.7},
+                {"period":"2025-Q4","fiscal_year":2025,"fiscal_quarter":4,"revenue":102},
+                {"period":"2025-FY","fiscal_year":2025,"fiscal_quarter":null,"revenue":416}]}}}""",
+            ),
+        )!!
+        assertEquals(listOf("2025-Q4", "2026-Q1"), facts.quarterHistory.map { it.period })
+        assertEquals("USD", facts.quarterHistoryCurrency)
+        with(facts.quarterHistory.last()) {
+            assertEquals("quarterly", periodType)
+            assertEquals(1, fiscalQuarter)
+            assertEquals(48.2, grossMargin!!, 0.0)
+            assertNull(freeCashFlow)
+            assertEquals(1, recountedSince)
+            assertEquals(listOf("2025-09-28", "2025-12-27", "2026-01-30"), listOf(periodStart, periodEnd, filed))
+        }
+        assertEquals("missing is the newest way", 0, facts.quarterHistory.first().recountedSince)
+        with(facts.history.single()) {
+            assertNull(fiscalQuarter)
+            assertEquals("2025-09-27", periodEnd)
+            assertEquals("2025-10-31", filed)
+        }
+        // An older server sends none.
+        assertTrue(CompanyFactsParser.parse(JSONObject(answer))!!.quarterHistory.isEmpty())
+    }
 }

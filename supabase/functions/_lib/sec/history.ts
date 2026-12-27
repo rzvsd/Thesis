@@ -26,6 +26,9 @@ export interface HistoryYear extends Figures {
   period_end: string;
   // The day of the year's own report. null: the year is only known from a later report.
   filed: string | null;
+  // How many times the company has counted its sales anew since, for example without a part it split off. Growth between
+  // two years, or two quarters, is only real when this is the same for both.
+  recounted_since: number;
 }
 
 export interface HistoryQuarter extends Figures {
@@ -36,8 +39,6 @@ export interface HistoryQuarter extends Figures {
   period_start: string;
   period_end: string;
   filed: string;
-  // How many times the company has counted its sales anew since, for example without a part it split off. Growth between
-  // two quarters is only real when this is the same for both.
   recounted_since: number;
 }
 
@@ -66,6 +67,7 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
     end: row.period_end,
     // The same report gives the year after too: it is not this year's own.
     filed: annual[i + 1]?.accession === row.accession ? null : row.filing_date ?? null,
+    recounts: row.recounted_since ?? 0,
   }]));
   return {
     currency,
@@ -73,6 +75,7 @@ export function historyFrom(companyFacts: unknown): CompanyHistory | null {
       fiscal_year: year,
       period_end: rows.get(year)?.end ?? "",
       filed: rows.get(year)?.filed ?? null,
+      recounted_since: rows.get(year)?.recounts ?? 0,
       revenue: d.revenue[i],
       gross_margin: percent(d.grossMargin[i]),
       operating_margin: percent(d.opMargin[i]),
