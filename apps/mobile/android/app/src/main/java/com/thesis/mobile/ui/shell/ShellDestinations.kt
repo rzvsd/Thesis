@@ -311,8 +311,9 @@ private fun ShellContentScope.AutopsyEntry(entry: NavEntry, ticker: String, padd
     AutopsyScreen(
         ticker = ticker,
         page = state.autopsy,
-        onSave = { draft -> actions.onSavePurchase(ticker, draft) },
-        onDelete = { actions.onDeletePurchase(ticker) },
+        onSave = { draft, replaces -> actions.onSavePurchase(ticker, draft, replaces) },
+        onDelete = { day -> actions.onDeletePurchase(ticker, day) },
+        onDay = { day -> actions.onAutopsyDay(ticker, day) },
         onRetry = { actions.onEnsureAutopsy(ticker, again = true) },
         onBack = { actions.onBack() },
         companyName = state.companyNames[ticker],

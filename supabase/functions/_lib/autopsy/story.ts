@@ -97,8 +97,9 @@ const RULES = [
   "- headline: one sentence of at most 80 characters that says what the SOURCE adds up to.",
   "- text: three to five sentences, at most 550 characters. First what happened to the business, then to the price tag, " +
   "then what could be read on the day of the purchase and what came only later. Three or four numbers are enough.",
-  "- question: one question of at most 140 characters that the reader can ask before buying any company, taken from what " +
-  "happened here. It has no numbers and no company name.",
+  "- question: one question of at most 140 characters that the reader can answer from a company's newest report before " +
+  'buying it, taken from what happened here, like "Does its profit also arrive as cash?". Never ask what comes later, ' +
+  "nobody can know that. It has no numbers and no company name.",
   "- Every number must stand in the SOURCE and be written the same way. Do not work out new numbers.",
   "- Do not say why something happened. The SOURCE gives no reasons.",
   "- Add nothing from memory: no fact, product, person, date or reason that is not in the SOURCE.",
@@ -171,6 +172,9 @@ export function storyProblem(s: Story, source: string): string | null {
     return "The headline and the text must end like a sentence.";
   }
   if (/\d/.test(s.question)) return "The question must have no numbers.";
+  if (/\b(later|future|might|may|will|next year)\b/i.test(s.question)) {
+    return "The question must be one that the newest report answers, not one about what comes later.";
+  }
   const told = `${s.headline}\n${s.text}`;
   const all = `${told}\n${s.question}`;
   const strange = [...strangeNumbers(told, source), ...strangeSizes(told, source)];

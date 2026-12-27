@@ -72,6 +72,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.time.LocalDate
 
 class ProductApiClient {
     // Every call says which version of the app is asking, and a 426 answer turns on the update page (D15).
@@ -413,28 +414,36 @@ class ProductApiClient {
             companyChecks(requestJson(baseUrl, "PUT", "/v1/companies/$ticker/checks", accessToken = accessToken, body = body))
         }
 
-    /** What happened to the person's purchase of [ticker]; without one yet, its `purchase` is null. */
-    suspend fun getCompanyAutopsy(baseUrl: String, accessToken: String, ticker: String): CompanyAutopsyView =
+    /** What happened to the person's purchase of [ticker] on [day], or to the newest; without one yet, its `purchase` is null. */
+    suspend fun getCompanyAutopsy(baseUrl: String, accessToken: String, ticker: String, day: LocalDate?): CompanyAutopsyView =
         withContext(Dispatchers.IO) {
-            companyAutopsy(requestJson(baseUrl, "GET", "/v1/companies/$ticker/autopsy", accessToken = accessToken))
+            companyAutopsy(requestJson(baseUrl, "GET", autopsyPath(ticker, day), accessToken = accessToken))
         }
 
-    /** Saves the person's purchase of [ticker], in place of the one before. */
-    suspend fun savePurchase(baseUrl: String, accessToken: String, ticker: String, draft: PurchaseDraft): CompanyAutopsyView =
-        withContext(Dispatchers.IO) {
-            val body = CompanyAutopsyParser.body(draft)
-            companyAutopsy(requestJson(baseUrl, "PUT", "/v1/companies/$ticker/autopsy", accessToken = accessToken, body = body))
-        }
-
-    suspend fun deletePurchase(baseUrl: String, accessToken: String, ticker: String) {
-        withContext(Dispatchers.IO) { requestJson(baseUrl, "DELETE", "/v1/companies/$ticker/autopsy", accessToken = accessToken) }
+    /** Saves a purchase of [ticker]: in place of the one of the day [replaces], or as one more. */
+    suspend fun savePurchase(
+        baseUrl: String,
+        accessToken: String,
+        ticker: String,
+        draft: PurchaseDraft,
+        replaces: LocalDate?,
+    ): CompanyAutopsyView = withContext(Dispatchers.IO) {
+        val body = CompanyAutopsyParser.body(draft, replaces)
+        companyAutopsy(requestJson(baseUrl, "PUT", autopsyPath(ticker, null), accessToken = accessToken, body = body))
     }
 
-    /** Has the AI tell the page in a few sentences; the second value: it is still being written. */
-    suspend fun askAutopsyStory(baseUrl: String, accessToken: String, ticker: String): Pair<AutopsyStory?, Boolean> =
+    suspend fun deletePurchase(baseUrl: String, accessToken: String, ticker: String, day: LocalDate) {
+        withContext(Dispatchers.IO) { requestJson(baseUrl, "DELETE", autopsyPath(ticker, day), accessToken = accessToken) }
+    }
+
+    /** Has the AI tell the page of [day] in a few sentences; the second value: it is still being written. */
+    suspend fun askAutopsyStory(baseUrl: String, accessToken: String, ticker: String, day: LocalDate): Pair<AutopsyStory?, Boolean> =
         withContext(Dispatchers.IO) {
-            CompanyAutopsyParser.parseStory(requestJson(baseUrl, "POST", "/v1/companies/$ticker/autopsy/story", accessToken = accessToken))
+            CompanyAutopsyParser.parseStory(requestJson(baseUrl, "POST", autopsyPath(ticker, day, "/story"), accessToken = accessToken))
         }
+
+    private fun autopsyPath(ticker: String, day: LocalDate?, tail: String = ""): String =
+        "/v1/companies/$ticker/autopsy$tail" + (day?.let { "?day=$it" } ?: "")
 
     private fun companyAutopsy(json: JSONObject): CompanyAutopsyView =
         CompanyAutopsyParser.parse(json) ?: throw ProductApiException(500, "Purchase response was missing expected fields.")

@@ -27,7 +27,7 @@ export interface AutopsyDeps extends ReadDeps {
     ask: Ask;
     // Whether this person may have one more text today.
     mayAsk(userId: string): Promise<boolean>;
-    // How long an answer waits for the text. The app gives up on an answer after 10 seconds.
+    // How long an answer waits for the text. The app gives up after 10 seconds, and the way there and back takes 2 or 3.
     waitMs: number;
   };
 }
@@ -42,7 +42,7 @@ export const autopsyAi = (budget: Budget): AutopsyDeps["ai"] => ({
   on: aiOn,
   ask: askWithin(budget),
   mayAsk: (userId) => underKeyedLimit(STORIES_A_DAY, userId),
-  waitMs: 7_000,
+  waitMs: 5_000,
 });
 
 const isDay = (value: unknown): value is string =>
