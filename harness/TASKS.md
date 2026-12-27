@@ -10,7 +10,7 @@ Tasks with no shared `owns` files can run in parallel.
 ## The part without AI
 
 ## T-01 Count over 100 companies
-- status: doing
+- status: done
 - depends: —
 - risk: normal
 - owns: supabase/functions/_lib/before_buy/, jobs/accuracy/
@@ -67,5 +67,6 @@ Tasks with no shared `owns` files can run in parallel.
 - depends: T-04 (the stored answers), T-03 (the chapter in SPEC.md)
 - risk: wide (every Deep Dive is drawn by this code)
 - owns: supabase/functions/_lib/reports/deep_dive_v2/, jobs/deep-dive/
-- proves: A-04, A-05, A-06, A-07
-- check: tests for a strong argument, a weak one and an old report without the new facts; the existing tests pass.
+- proves: A-04, A-05, A-06, A-07, A-08
+- check: tests for a strong argument, a weak one and an old report without the new facts; the evidence that weakens the
+  argument is always there; the existing tests pass.

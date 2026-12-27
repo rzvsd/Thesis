@@ -29,8 +29,8 @@ SEC_USER_AGENT="<your company> <your contact address>" deno run \
   main figure without an answer. The last lines count how many would be refused, and why, for each strictness.
 - `--figures` is the older table: the newest year and quarter of the company page, one line for each figure.
 - `--before-buy` answers another question: for how many companies do the newest two yearly reports give the largest
-  customers, the risk pages, and unsold goods or unpaid bills? On GitHub: `top:1-100 --before-buy`. Last result:
-  `BEFORE_YOU_BUY.md`.
+  customers, the risk pages, and unsold goods or unpaid bills? On GitHub: `top:1-104 --before-buy`. Add `--marks` to see
+  what is read in a report. Last result: `BEFORE_YOU_BUY.md`.
 - The SEC opens the statement pages only for callers with a real contact address (else: answer 403). Never
   make one up.
 - `--facts-only` (older table) opens no statement pages and needs no address. `--save=new.json` keeps our figures;
