@@ -109,6 +109,25 @@ Deno.test("customers: a sentence that gives the share of one customer", () => {
   );
 });
 
+Deno.test("customers: a sentence about several customers is not the share of one", () => {
+  for (
+    const sentence of [
+      "Two customers accounted for 35% of total revenues in 2026.",
+      "Our ten largest customers accounted for 48% of net sales.",
+      "Three distributors represented 41% of our net sales to customers in 2026.",
+      "Walmart and Target accounted for 35% of net sales to customers in 2026.",
+      "Revenue from Two Customers represented 35% of total revenue.",
+    ]
+  ) assertEquals(customersIn("", sentence).shares, [], sentence);
+  assertEquals(
+    customersIn("", "Walmart Inc. and its affiliates accounted for 15% of net sales to customers in 2026.")
+      .shares.map((
+        one,
+      ) => one.percent),
+    [15],
+  );
+});
+
 Deno.test("customers: a report that says no customer is that large", () => {
   for (
     const text of [

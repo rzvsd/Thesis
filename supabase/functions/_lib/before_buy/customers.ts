@@ -163,6 +163,8 @@ function said(text: string, end: string): Customers | null {
       for (const pattern of ONE_SHARE) {
         const [, who, percent] = pattern.exec(sentence) ?? [];
         if (!who || NOT_ONE.test(who) || Number(percent) < 10) continue;
+        // "Two customers accounted for 35%", "Walmart and Target accounted for 35%": the share of a group.
+        if (GROUP.test(who) || / and /i.test(who)) continue;
         const shares = [{ percent: Number(percent), who: who.trim() }];
         return { shares, before: [], none: false, from: "sentence", quote: sentence.trim() };
       }
