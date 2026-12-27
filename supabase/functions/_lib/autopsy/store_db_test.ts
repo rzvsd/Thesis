@@ -22,35 +22,48 @@ dbTest("postgres: a purchase is kept, changed and deleted with its person", asyn
     events: { list: [], since: null },
   };
   const story = { key: "k", story: { headline: 'It\'s "told".', text: "a", question: "b?" } };
+  const [day, later] = ["2025-01-02", "2025-06-02"];
   try {
-    assertEquals(await store.get(user, ticker), undefined);
-    await store.save(user, ticker, purchase);
-    await store.saveWork(user, ticker, "2025-01-02", work);
-    await store.saveStory(user, ticker, "2025-01-02", story);
+    assertEquals([await store.get(user, ticker, day), await store.days(user, ticker)], [undefined, []]);
+    assertEquals(await store.save(user, ticker, purchase), "ok");
+    await store.saveWork(user, ticker, day, work);
+    await store.saveStory(user, ticker, day, story);
     // Made for a day that the person has changed since.
     await store.saveStory(user, ticker, "2025-01-03", { key: "old", story: null });
-    assertEquals(await store.get(user, ticker), { ...purchase, work, story });
-    assertEquals(await store.get(other, ticker), undefined);
+    assertEquals(await store.get(user, ticker, day), { ...purchase, work, story });
+    assertEquals(await store.get(other, ticker, day), undefined);
+
+    // One more, the same once more, and another one on a day that is there.
+    const second = { ...purchase, bought_on: later, paid: null };
+    assertEquals(await store.save(user, ticker, second), "ok");
+    assertEquals(await store.save(user, ticker, second), "ok");
+    assertEquals(await store.save(user, ticker, { ...second, paid: 5 }), "taken");
+    assertEquals(await store.save(user, ticker, { ...second, bought_on: day }, later), "taken");
+    assertEquals(await store.days(user, ticker), [day, later]);
+
     const changed = {
       ...purchase,
+      bought_on: "2025-01-05",
       paid: null,
       reason: "",
       reason_on: null,
       price_now: 37,
       price_now_on: "2026-12-27",
     };
-    await store.save(user, ticker, changed);
-    assertEquals(await store.get(user, ticker), { ...changed, work, story });
+    assertEquals(await store.save(user, ticker, changed, day), "ok");
+    assertEquals(await store.get(user, ticker, "2025-01-05"), { ...changed, work, story });
+    assertEquals((await store.get(user, ticker, later))?.paid, null);
     await store.save(other, ticker, purchase);
-    await store.remove(user, ticker);
-    assertEquals([await store.get(user, ticker), (await store.get(other, ticker))?.paid], [
-      undefined,
-      75.6789,
-    ]);
+    await store.remove(user, ticker, "2025-01-05");
+    assertEquals([await store.days(user, ticker), await store.days(other, ticker)], [[later], [day]]);
+    // Deleted on another phone: the change is saved all the same.
+    assertEquals(await store.save(user, ticker, changed, "2025-01-05"), "ok");
+    for (let i = 10; i < 28; i++) await store.save(user, ticker, { ...purchase, bought_on: `2024-01-${i}` });
+    assertEquals(await store.save(user, ticker, purchase), "full");
   } finally {
     await cleanup([user, other], []);
   }
-  assertEquals(await store.get(other, ticker), undefined);
+  assertEquals(await store.days(other, ticker), []);
 });
 
 dbTest("postgres: many questions at once cannot spend more than the month's money", async () => {

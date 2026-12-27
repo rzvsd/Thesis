@@ -91,10 +91,10 @@ function setup() {
     },
   };
   const routes = autopsyRoutes(() => deps);
-  const call = async (method: string, ticker = "ZED", body?: unknown, userId = "u1") => {
+  const call = async (method: string, ticker = "ZED", body?: unknown, userId = "u1", day = "") => {
     const route = routes.find((r) => r.method === method)!;
     const init = { method, body: body === undefined ? undefined : JSON.stringify(body) };
-    const c = ctx(new Request("http://test/", init), { userId });
+    const c = ctx(new Request(`http://test/${day && `?day=${day}`}`, init), { userId });
     c.params = { ticker };
     const res = await route.handler(c);
     return { status: res.status, json: await res.json() };
@@ -107,6 +107,7 @@ Deno.test("autopsy: nothing typed yet, then a purchase, and gone after deleting 
   assertEquals((await call("GET")).json.data, {
     ticker: "ZED",
     company: "Zed",
+    days: [],
     purchase: null,
     autopsy: null,
     story: null,
@@ -130,7 +131,11 @@ Deno.test("autopsy: nothing typed yet, then a purchase, and gone after deleting 
   assertEquals([data.autopsy.moved.then, data.autopsy.moved.now], [0.6, 0.45]);
   assertEquals([data.story, data.story_waiting], [null, true]);
   assertEquals((await call("GET", "ZED", undefined, "u2")).json.data.purchase, null);
-  assertEquals((await call("DELETE")).json.data, { ticker: "ZED", deleted: true });
+  assertEquals((await call("DELETE")).status, 422);
+  assertEquals((await call("DELETE", "ZED", undefined, "u1", "2026-02-28")).json.data, {
+    ticker: "ZED",
+    deleted: true,
+  });
   assertEquals((await call("GET")).json.data.purchase, null);
 });
 
@@ -142,7 +147,7 @@ Deno.test("autopsy: the large file is read once, and again only for another day"
   call.row.filings = [{ accession: "q4", form: "10-K" }] as never;
   await call("GET");
   assertEquals([call.state.facts, call.state.lists], [1, 2]);
-  await call("PUT", "ZED", { bought_on: "2026-03-01" });
+  await call("PUT", "ZED", { bought_on: "2026-03-01", replaces: "2026-02-28" });
   assertEquals([call.state.facts, call.state.lists], [2, 3]);
 });
 
@@ -160,6 +165,41 @@ Deno.test("autopsy: the SEC does not answer", async () => {
   assertEquals([later.autopsy.known_then.period, later.sec_unavailable], ["2025-FY", true]);
   const unread = (await call("PUT", "NEW", { bought_on: "2026-02-28" })).json.data;
   assertEquals([unread.autopsy, unread.sec_unavailable], [null, true]);
+});
+
+Deno.test("autopsy: each day the person bought has its own page", async () => {
+  const call = setup();
+  const put = (body: Record<string, unknown>) => call("PUT", "ZED", body);
+  await put({ bought_on: "2026-02-28", reason: "Growth." });
+  const second = (await put({ bought_on: "2026-06-01", paid: 9 })).json.data;
+  assertEquals([second.days, second.purchase.bought_on], [["2026-02-28", "2026-06-01"], "2026-06-01"]);
+  // The newest without a day, or with one that is gone.
+  const shown = async (day: string) => (await call("GET", "ZED", undefined, "u1", day)).json.data;
+  assertEquals((await shown("")).purchase.bought_on, "2026-06-01");
+  assertEquals((await shown("2020-01-01")).purchase.bought_on, "2026-06-01");
+  const first = await shown("2026-02-28");
+  assertEquals([first.purchase.reason, first.autopsy.known_then.period], ["Growth.", "2025-FY"]);
+
+  // One more on a day that is there: nothing is written over. The same once more is no fault.
+  assertEquals((await put({ bought_on: "2026-06-01", paid: 10 })).json.error, "purchase_day_taken");
+  assertEquals((await put({ bought_on: "2026-06-01", replaces: "2026-02-28" })).status, 409);
+  assertEquals((await put({ bought_on: "2026-06-01", paid: 9 })).status, 200);
+
+  // The text belongs to its day.
+  call.state.answer = JSON.stringify(TOLD);
+  assertEquals((await call("POST", "ZED", undefined, "u1", "2026-02-28")).json.data.story, TOLD);
+  assertEquals([(await shown("2026-02-28")).story, (await shown("2026-06-01")).story], [TOLD, null]);
+
+  const moved = (await put({ bought_on: "2026-03-02", replaces: "2026-02-28", reason: "Growth." })).json.data;
+  assertEquals([moved.days, moved.purchase.reason_on], [["2026-03-02", "2026-06-01"], "2026-12-27"]);
+  await call("DELETE", "ZED", undefined, "u1", "2026-06-01");
+  assertEquals((await shown("")).days, ["2026-03-02"]);
+  // Changed here after it was deleted on another phone: what was typed is still saved.
+  assertEquals((await put({ bought_on: "2026-06-02", replaces: "2026-06-01" })).json.data.days.length, 2);
+  for (let i = 1; i <= 18; i++) {
+    assertEquals((await put({ bought_on: `2025-01-${String(i).padStart(2, "0")}` })).status, 200);
+  }
+  assertEquals((await put({ bought_on: "2025-02-01" })).json.error, "too_many_purchases");
 });
 
 Deno.test("autopsy text: asked for once, kept, and never without permission", async () => {
@@ -183,7 +223,8 @@ Deno.test("autopsy text: asked for once, kept, and never without permission", as
   const page = (await call("GET")).json.data;
   assertEquals([page.story, page.story_waiting, call.state.asked], [TOLD, false, asked]);
   // Another price makes another page, and the old text does not fit it.
-  const changed = (await call("PUT", "ZED", { bought_on: "2026-02-28", paid: 20 })).json.data;
+  const changed =
+    (await call("PUT", "ZED", { bought_on: "2026-02-28", replaces: "2026-02-28", paid: 20 })).json.data;
   assertEquals([changed.story, changed.story_waiting], [null, true]);
   call.state.ai = false;
   assertEquals((await call("GET")).json.data.story_waiting, false);
@@ -221,6 +262,7 @@ Deno.test("autopsy: bad input is refused", async () => {
     { ...day, price_now: -1 },
     { ...day, reason: "x".repeat(1001) },
     { ...day, reason: null },
+    { ...day, replaces: "yesterday" },
   ];
   for (const body of bad) assertEquals((await call("PUT", "ZED", body)).status, 422, JSON.stringify(body));
   assertEquals((await call("GET", "NOPE")).status, 404);

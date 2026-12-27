@@ -1,7 +1,14 @@
 // For tests: a company with made-up quarters, and the purchases of people kept in memory.
 import type { CompanyHistory, HistoryQuarter, HistoryYear, QuarterHistory } from "../sec/history.ts";
 import type { MonthPrices } from "../sec/month_prices.ts";
-import type { PurchaseRow, PurchaseStore } from "./store.ts";
+import {
+  isSame,
+  MAX_DAYS,
+  type Purchase,
+  type PurchaseRow,
+  type PurchaseStore,
+  type Saved,
+} from "./store.ts";
 
 const ENDS = ["03-31", "06-30", "09-30", "12-31"];
 // A report comes out six weeks after its quarter.
@@ -85,36 +92,37 @@ export const pricesOf = (
 
 export function memoryPurchases(): PurchaseStore & { rows: Map<string, PurchaseRow> } {
   const rows = new Map<string, PurchaseRow>();
-  const key = (user: string, ticker: string) => `${user}:${ticker}`;
-  const same = (user: string, ticker: string, day: string) => {
-    const row = rows.get(key(user, ticker));
-    return row?.bought_on === day ? row : undefined;
+  const key = (user: string, ticker: string, day: string) => `${user}:${ticker}:${day}`;
+  const daysOf = (user: string, ticker: string) =>
+    [...rows].filter(([k]) => k.startsWith(`${user}:${ticker}:`)).map(([, row]) => row.bought_on).sort();
+  const save = (user: string, ticker: string, purchase: Purchase, replaces?: string): Saved => {
+    const before = replaces ? rows.get(key(user, ticker, replaces)) : undefined;
+    const there = rows.get(key(user, ticker, purchase.bought_on));
+    if (there && there !== before) return isSame(there, purchase) ? "ok" : "taken";
+    if (!before && daysOf(user, ticker).length >= MAX_DAYS) return "full";
+    if (before) rows.delete(key(user, ticker, before.bought_on));
+    rows.set(key(user, ticker, purchase.bought_on), {
+      ...purchase,
+      work: before?.work ?? null,
+      story: before?.story ?? null,
+    });
+    return "ok";
+  };
+  const change = (user: string, ticker: string, day: string, part: Partial<PurchaseRow>) => {
+    const row = rows.get(key(user, ticker, day));
+    if (row) Object.assign(row, part);
+    return Promise.resolve();
   };
   return {
     rows,
-    get: (user, ticker) => Promise.resolve(structuredClone(rows.get(key(user, ticker)))),
-    save: (user, ticker, purchase) => {
-      const before = rows.get(key(user, ticker));
-      rows.set(key(user, ticker), {
-        ...purchase,
-        work: before?.work ?? null,
-        story: before?.story ?? null,
-      });
+    days: (user, ticker) => Promise.resolve(daysOf(user, ticker)),
+    get: (user, ticker, day) => Promise.resolve(structuredClone(rows.get(key(user, ticker, day)))),
+    save: (user, ticker, purchase, replaces) => Promise.resolve(save(user, ticker, purchase, replaces)),
+    remove: (user, ticker, day) => {
+      rows.delete(key(user, ticker, day));
       return Promise.resolve();
     },
-    remove: (user, ticker) => {
-      rows.delete(key(user, ticker));
-      return Promise.resolve();
-    },
-    saveWork: (user, ticker, day, work) => {
-      const row = same(user, ticker, day);
-      if (row) row.work = work;
-      return Promise.resolve();
-    },
-    saveStory: (user, ticker, day, story) => {
-      const row = same(user, ticker, day);
-      if (row) row.story = story;
-      return Promise.resolve();
-    },
+    saveWork: (user, ticker, day, work) => change(user, ticker, day, { work }),
+    saveStory: (user, ticker, day, story) => change(user, ticker, day, { story }),
   };
 }

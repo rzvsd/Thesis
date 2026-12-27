@@ -1,10 +1,11 @@
 // GET, PUT and DELETE /v1/companies/:ticker/autopsy: "What happened since I bought?" (DECISIONS D25). A person says when
-// they bought a share; the page compares the company as its reports showed it then with today.
+// they bought a share; the page compares the company as its reports showed it then with today. Somebody who bought more
+// than once has one page for each day (`?day=`).
 // POST .../autopsy/story: the same told in a few sentences by an AI. Asked for apart, so the page never waits for it.
 import { aiOn, askWithin, type Budget } from "../../../_lib/autopsy/ai.ts";
 import type { Autopsy } from "../../../_lib/autopsy/autopsy.ts";
 import { readAutopsy, type ReadDeps } from "../../../_lib/autopsy/read.ts";
-import type { Purchase, PurchaseRow } from "../../../_lib/autopsy/store.ts";
+import { MAX_DAYS, type Purchase, type PurchaseRow } from "../../../_lib/autopsy/store.ts";
 import { type Ask, factsOf, NoAnswer, writeStory } from "../../../_lib/autopsy/story.ts";
 import { background } from "../../../_lib/jobs/wiring.ts";
 import type { CompanyResult } from "../../../_lib/sec/company.ts";
@@ -103,8 +104,15 @@ export function autopsyRoutes(deps: () => AutopsyDeps): Route[] {
     return { ticker, found: { ...found, name: plainName(ticker, found.name) } };
   };
 
-  const answer = async (userId: string, ticker: string, found: Found) => {
-    const row = await deps().purchases.get(userId, ticker);
+  // The purchase of that day, else the newest one.
+  const rowOf = async (userId: string, ticker: string, day: string | null, days: string[]) => {
+    const at = day && days.includes(day) ? day : days.at(-1);
+    return at ? await deps().purchases.get(userId, ticker, at) : undefined;
+  };
+
+  const answer = async (userId: string, ticker: string, found: Found, day: string | null) => {
+    const days = await deps().purchases.days(userId, ticker);
+    const row = await rowOf(userId, ticker, day, days);
     const read = row && await readAutopsy(deps(), userId, ticker, found, row);
     const autopsy = read?.autopsy ?? null;
     const isNew = !!autopsy && isTellable(autopsy) &&
@@ -114,6 +122,8 @@ export function autopsyRoutes(deps: () => AutopsyDeps): Route[] {
       data: {
         ticker,
         company: found.name,
+        // Every day the person bought it, oldest first.
+        days,
         purchase: row
           ? {
             bought_on: row.bought_on,
@@ -137,7 +147,9 @@ export function autopsyRoutes(deps: () => AutopsyDeps): Route[] {
 
   const get = async (c: RouteContext) => {
     const at = await find(c);
-    return at instanceof Response ? at : answer(c.auth.userId!, at.ticker, at.found);
+    return at instanceof Response
+      ? at
+      : answer(c.auth.userId!, at.ticker, at.found, c.url.searchParams.get("day"));
   };
 
   const put = async (c: RouteContext) => {
@@ -145,20 +157,38 @@ export function autopsyRoutes(deps: () => AutopsyDeps): Route[] {
     if (at instanceof Response) return at;
     const read = await readJsonBody(c.req);
     if (!read.ok) return read.response;
-    const before = await deps().purchases.get(c.auth.userId!, at.ticker);
-    const purchase = parsePurchase(read.body, before, deps().now());
+    const { replaces = null } = read.body;
+    if (replaces !== null && !isDay(replaces)) {
+      return validationFailed("replaces must be a day like 2025-01-31, or null.");
+    }
+    const { purchases, now } = deps();
+    const userId = c.auth.userId!;
+    const before = replaces ? await purchases.get(userId, at.ticker, replaces) : undefined;
+    const purchase = parsePurchase(read.body, before, now());
     if (typeof purchase === "string") return validationFailed(purchase);
-    await deps().purchases.save(c.auth.userId!, at.ticker, purchase);
-    return answer(c.auth.userId!, at.ticker, at.found);
+    const saved = await purchases.save(userId, at.ticker, purchase, replaces ?? undefined);
+    if (saved === "taken") {
+      return apiError(
+        409,
+        "purchase_day_taken",
+        "You already saved a purchase on this day. Open that one to change it.",
+      );
+    }
+    if (saved === "full") {
+      return apiError(409, "too_many_purchases", `Thesis keeps ${MAX_DAYS} days for one company at most.`);
+    }
+    return answer(userId, at.ticker, at.found, purchase.bought_on);
   };
 
   // Works also for a company that has left every list.
-  const remove = async ({ req, params, auth }: RouteContext) => {
+  const remove = async ({ req, params, auth, url }: RouteContext) => {
     const limited = await deps().limit(req, PATH);
     if (limited) return limited;
     const ticker = normalizeTicker(params.ticker);
     if (!ticker) return validationFailed("ticker must be a valid US symbol.");
-    await deps().purchases.remove(auth.userId!, ticker);
+    const day = url.searchParams.get("day");
+    if (!isDay(day)) return validationFailed("day must be the day of the purchase, like 2025-01-31.");
+    await deps().purchases.remove(auth.userId!, ticker, day);
     return json({ data: { ticker, deleted: true } });
   };
 
@@ -168,7 +198,8 @@ export function autopsyRoutes(deps: () => AutopsyDeps): Route[] {
     const userId = c.auth.userId!;
     const { ticker, found } = at;
     const reply = (told: unknown, writing = false) => json({ data: { ticker, story: told, writing } });
-    const row = await deps().purchases.get(userId, ticker);
+    const days = await deps().purchases.days(userId, ticker);
+    const row = await rowOf(userId, ticker, c.url.searchParams.get("day"), days);
     const read = row && await readAutopsy(deps(), userId, ticker, found, row);
     if (!read || !isTellable(read.autopsy)) return reply(null);
     const facts = factsOf(found.name, read.autopsy);
