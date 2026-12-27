@@ -216,6 +216,10 @@ export function financials(c: Ctx): Chapter {
             : "The split of that change needs sales, operating and pretax profit, tax and shares for both years"
         } (${ref("fin-bridge")}).`,
       );
+    } else if (n > 1 && !isNum(e1)) {
+      bits.push(
+        `Earnings per share for ${L} are not on record, so their change is not split (${ref("fin-bridge")}).`,
+      );
     } else if (n > 1 && !d.prior) {
       bits.push(
         `The split of the yearly change needs ${fyT(d.latest.fiscal_year - 1)}, which is not on record (${

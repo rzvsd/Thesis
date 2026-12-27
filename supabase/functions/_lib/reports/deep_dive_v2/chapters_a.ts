@@ -300,7 +300,13 @@ export function summary(c: Ctx): Chapter {
     const better = signs.length > 0 && signs.every((v) => v >= 0);
     const worse = signs.length > 0 && signs.every((v) => v < 0);
     const bits: string[] = [];
-    if (isNum(yoy)) bits.push(`Sales ${moved(yoy)} ${pa(yoy)} to ${m(rev)}.`);
+    if (isNum(yoy)) {
+      bits.push(
+        Math.abs(yoy) < 0.05
+          ? `Sales were level at ${m(rev)}.`
+          : `Sales ${moved(yoy)} ${pa(yoy)} to ${m(rev)}.`,
+      );
+    }
     if (isNum(omc) && isNum(om)) {
       bits.push(
         `Operating margin ${moved(omc, "rose", "fell", "held level")} ${
@@ -362,7 +368,11 @@ export function summary(c: Ctx): Chapter {
     .join("");
   const priceRow = ratioRows([[
     "Price against the model range",
-    c.priceOff ? esc(`Off: needs a price in ${c.currency}`) : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
+    c.priceOff
+      ? esc(`Off: needs a price in ${c.currency}`)
+      : !d.dcf
+      ? "No model range"
+      : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
   ]]);
   const cards: Card[] = [
     {

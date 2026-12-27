@@ -7,6 +7,7 @@ import { heat, range } from "./charts_more.ts";
 import type { Dcf, Scenario } from "./dcf.ts";
 import { NA_TEXT } from "./client.ts";
 import {
+  canCompare,
   type Card,
   cashName,
   type Chapter,
@@ -237,6 +238,13 @@ export function value(c: Ctx): Chapter {
         isNum(eps) ? ` Earnings per share were ${usd(eps)} in ${L}.` : ""
       }`,
     });
+  } else if (!canCompare(c)) {
+    story.push({
+      lead: "There is nothing to compare a share price with.",
+      body: `That takes a value from the model or a profit per share, and ${L} has neither on this page (${
+        ref("val-ratios")
+      }).`,
+    });
   } else {
     story.push({
       lead: "There is no price in this report yet.",
@@ -248,12 +256,20 @@ export function value(c: Ctx): Chapter {
   }
 
   const ratios = c.priceOff ? "" : ratioRows([
+    isNum(eps)
+      ? [
+        `Price to earnings, ${L} EPS of ${usd(eps)}`,
+        eps > 0 ? `<span data-dd="pe">${esc(c.pt.pe)}</span>` : "n/a",
+      ]
+      : ["Price to earnings", `No ${L} EPS on record`],
     [
-      isNum(eps) ? `Price to earnings, ${L} EPS of ${usd(eps)}` : `Price to earnings: no ${L} EPS on record`,
-      `<span data-dd="pe">${esc(c.pt.pe)}</span>`,
+      "Gap to the base value",
+      dcf ? `<span data-dd="gap" class="${c.pt.gapClass}">${esc(c.pt.gap)}</span>` : "n/a",
     ],
-    ["Gap to the base value", `<span data-dd="gap" class="${c.pt.gapClass}">${esc(c.pt.gap)}</span>`],
-    ["Growth the price assumes, years 1 to 5", `<span data-dd="implied">${esc(c.pt.implied)}</span>`],
+    [
+      "Growth the price assumes, years 1 to 5",
+      dcf ? `<span data-dd="implied">${esc(c.pt.implied)}</span>` : "n/a",
+    ],
     ["Base value per share", esc(base ? usd(base.value) : "n/a")],
     ["Free cash flow, 3-year average", esc(dcf ? m(dcf.baseFcf) : "n/a")],
   ]);
@@ -298,10 +314,12 @@ export function value(c: Ctx): Chapter {
       : {
         id: "val-ratios",
         title: "What the price implies",
-        sub: "Recomputed from the price box at the top",
-        html: `${ratios}<p class="note" data-dd-when="noprice"${
-          c.price !== null ? " hidden" : ""
-        }>Not seen: type a price to compare.</p>`,
+        sub: canCompare(c) ? "Recomputed from the price box at the top" : "Nothing to compare a price with",
+        html: !canCompare(c)
+          ? ratios
+          : `${ratios}<p class="note" data-dd-when="noprice"${
+            c.price !== null ? " hidden" : ""
+          }>Not seen: type a price to compare.</p>`,
       },
     notSeen(
       "val-pe",

@@ -29,6 +29,7 @@ import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
 import { CASH_FIELDS, drawMarks, hasMarks, marked, numberCheckLegend, shareField } from "./number_check.ts";
 import {
+  canCompare,
   type Card,
   type Chapter,
   type Ctx,
@@ -344,6 +345,13 @@ function kpis(c: Ctx): string {
       ),
       c.priceOff
         ? kpi("Price to earnings", esc(NA_TEXT), `needs a price in ${c.currency}`, "n")
+        : !((last(d.eps) ?? 0) > 0)
+        ? kpi(
+          "Price to earnings",
+          esc(NA_TEXT),
+          isNum(last(d.eps)) ? "there was no profit" : "no earnings per share on record",
+          "n",
+        )
         : kpi("Price to earnings", `<span data-dd="pe">${esc(c.pt.pe)}</span>`, "at your price", "n"),
     ].join("")
   }</div>`;
@@ -472,6 +480,17 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
     `<div class="readmode" role="group" aria-label="Reading mode"><span>Read as</span><button type="button" data-dd-mode="story" aria-pressed="true">Full story</button><button type="button" data-dd-mode="charts" aria-pressed="false">Charts only</button></div>` +
     `</div></header>`;
   if (c.priceOff) return head + offBox(c) + tail;
+  if (!canCompare(c)) {
+    return head +
+      `<div class="pricebox noprice-state"><div class="row"><span class="noprice">There is nothing to compare a share price with.</span></div>` +
+      `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div><div class="small-note">${
+        esc(
+          isNum(last(c.d.eps))
+            ? `No price to earnings: there was no profit in ${c.L}.`
+            : `No price to earnings: no earnings per share on record for ${c.L}.`,
+        )
+      }</div></div>` + tail;
+  }
   return head +
     `<div class="pricebox${
       has ? "" : " noprice-state"

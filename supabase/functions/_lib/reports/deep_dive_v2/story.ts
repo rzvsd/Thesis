@@ -99,6 +99,11 @@ export function cashName(c: { f: ReportFacts }): string {
 /** Cents kept per sales dollar: 46.9 -> "47 cents". */
 export const cents = (marginPct: number): string => `${Math.round(marginPct)} cents`;
 
+/** Whether a share price says anything on this page: it needs a model value, or a profit per share to divide it by. */
+export function canCompare({ d }: Pick<Ctx, "d">): boolean {
+  return !!d.dcf || (last(d.eps) ?? 0) > 0;
+}
+
 /** The one honest note on price comparisons for a report whose figures are not in dollars. */
 export function priceOffNote(c: Pick<Ctx, "currency">): string {
   return `The figures are in ${c.currency}, the currency of the filings, and per-share values are per reported share. ` +
@@ -148,7 +153,10 @@ export function monthOf(mmdd: string | null): string | null {
  *  sentence. Keeps the name when stripping would leave nothing. */
 export function shortName(name: string, ticker = ""): string {
   if (ticker === "MCD") return "McDonald's";
-  const plain = plainName(ticker, name.replace(/\/\s*$/, "").replace(/\s+A[\s/]?S$/i, ""));
+  const plain = plainName(
+    ticker,
+    name.replace(/\s+/g, " ").replace(/\/\s*$/, "").replace(/\s+A[\s/]?S$/i, ""),
+  );
   return plain.replace(/ \(.*\)$/, "") || name;
 }
 
