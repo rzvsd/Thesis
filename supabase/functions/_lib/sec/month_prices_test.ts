@@ -49,6 +49,9 @@ Deno.test("month prices: a split after the newest yearly report rescales the pro
     fiscal_year: 2026,
     times: 80,
   });
+  const rebased = company([year(2026, 2)]);
+  rebased.history!.split_since_year = 4;
+  assertEquals(monthPriceView({ points, splits }, rebased, NOW)?.profit_now, view?.profit_now);
 });
 
 Deno.test("month prices: a profit that was not published yet is not used", () => {

@@ -93,6 +93,17 @@ Deno.test("on sale: one payment gives one Deep Dive, which opens again without p
   assertEquals((await t.start("u1", "MSFT")).status, 402);
 });
 
+Deno.test("a symbol that moved to another company: the old company's Deep Dive is not handed out", async () => {
+  const t = onSale();
+  await t.pay("u1", "MSFT");
+  await t.finish((await t.start("u1", "MSFT")).body.job_id);
+  t.clock.now = new Date("2026-11-28T12:00:00Z");
+  t.deps.symbolMovedAt = () => Promise.resolve("2026-11-27T00:00:00.000Z");
+  await t.pay("u2", "MSFT");
+  assertEquals((await t.start("u2", "MSFT")).status, 202);
+  assertEquals(t.runner.dispatched.length, 2);
+});
+
 Deno.test("a report filed after the Deep Dive was made ends it, before ticker_coverage knows", async () => {
   const t = onSale();
   t.store.coverage.set("MSFT", "2026-Q1");

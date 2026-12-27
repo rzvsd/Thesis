@@ -31,10 +31,14 @@ export function fakeReportsDeps(s: FakeState): ReportsDeps {
       ),
     getReportNote: (reportId, userId) =>
       Promise.resolve(s.notes.find((n) => n.reportId === reportId && n.userId === userId)),
-    upsertReportNote: (input) => {
+    upsertReportNote: ({ base, ...input }) => {
+      const stored = s.notes.find((n) => n.reportId === input.reportId && n.userId === input.userId);
+      if (stored && base !== undefined && base !== stored.updatedAt) {
+        return Promise.resolve({ saved: false, note: stored });
+      }
       s.notes = s.notes.filter((n) => !(n.reportId === input.reportId && n.userId === input.userId));
       s.notes.push({ ...input });
-      return Promise.resolve({ ...input });
+      return Promise.resolve({ saved: true, note: { ...input } });
     },
     getReportShareToken: ({ userId, reportId }) =>
       Promise.resolve(s.shares.find((x) => x.userId === userId && x.reportId === reportId)?.token),

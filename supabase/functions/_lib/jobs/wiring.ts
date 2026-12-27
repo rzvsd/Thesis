@@ -15,7 +15,7 @@ import type { CheckFigures } from "../checks/metrics.ts";
 import { FIGURES_FIXED_AT, newestReportFiledAt, numbersBehind } from "../sec/company.ts";
 import { isPeriodic } from "../sec/filings.ts";
 import { type CompanyPeriods, companyPeriods } from "../sec/periods.ts";
-import { type CompanySecRow, pgCompanySecStore } from "../sec/store.ts";
+import { type CompanySecRow, pgCompanySecStore, symbolMovedAt } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
   applyCompletionEffects,
@@ -194,6 +194,7 @@ export function jobsDeps(): JobsDeps {
           logError("Newest filing lookup failed", { ticker });
           return undefined;
         }),
+    symbolMovedAt,
     periods: (ticker) => knownPeriods(companyPeriods, ticker),
     numbersBehind: (ticker, known, filedAt) =>
       newestNumbersMissing(pgCompanySecStore.get, ticker, known, filedAt),

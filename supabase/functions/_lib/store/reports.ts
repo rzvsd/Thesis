@@ -1,7 +1,9 @@
 // SQL for report reads, notes and share links. Owner: M1. Copied from PostgresStore (apps/product-api/src/store.ts).
 // app.reports and app.jobs belong to M2 (read only here); app.ticker_registry belongs to M3 (read only here).
 import type { ReportRecord } from "../reports/types.ts";
-import { db, iso, newId, nowIso } from "./common.ts";
+import { writeAudit } from "./audit.ts";
+import { db, iso } from "./common.ts";
+import { exactTime, isBase, type NoteBase, type NoteSaved } from "./note_base.ts";
 
 export interface ReportNoteRecord {
   reportId: string;
@@ -38,7 +40,7 @@ function mapReportNote(row: Record<string, unknown>): ReportNoteRecord {
     reportId: String(row.report_id),
     userId: String(row.user_id),
     content: String(row.content ?? ""),
-    updatedAt: iso(row.updated_at) ?? new Date().toISOString(),
+    updatedAt: String(row.updated_at),
   };
 }
 
@@ -72,27 +74,35 @@ export async function listReportsByUser(userId: string): Promise<ReportRecord[]>
 
 export async function getReportNote(reportId: string, userId: string): Promise<ReportNoteRecord | undefined> {
   const rows = await db()`
-    select *
+    select report_id, user_id, content, ${exactTime(db())}
       from report_notes
      where report_id = ${reportId}
        and user_id = ${userId}`;
   return rows[0] ? mapReportNote(rows[0]) : undefined;
 }
 
+// Looks and writes in one statement, like saveCompanyNote.
 export async function upsertReportNote(input: {
   reportId: string;
   userId: string;
   content: string;
   updatedAt: string;
-}): Promise<ReportNoteRecord> {
-  const rows = await db()`
-    insert into report_notes (report_id, user_id, content, updated_at)
+  base?: NoteBase;
+}): Promise<NoteSaved<ReportNoteRecord>> {
+  const sql = db();
+  const rows = await sql`
+    insert into report_notes as n (report_id, user_id, content, updated_at)
     values (${input.reportId}, ${input.userId}, ${input.content}, ${input.updatedAt}::timestamptz)
     on conflict (report_id, user_id) do update set
       content = excluded.content,
-      updated_at = excluded.updated_at
-    returning *`;
-  return mapReportNote(rows[0]);
+      updated_at = greatest(excluded.updated_at, n.updated_at + interval '1 microsecond')
+    where ${isBase(sql, input.base)} or n.content in ('', excluded.content)
+    returning report_id, user_id, content, ${exactTime(sql)}`;
+  if (rows[0]) return { saved: true, note: mapReportNote(rows[0]) };
+  const stored = await getReportNote(input.reportId, input.userId);
+  // Gone only when the Deep Dive or the person was deleted in between.
+  if (!stored) throw new Error("The note went away while it was saved");
+  return { saved: false, note: stored };
 }
 
 export async function getReportShareToken(
@@ -148,7 +158,5 @@ export async function appendAuditEvent(
   payload: Record<string, unknown>,
   userId?: string,
 ): Promise<void> {
-  await db()`
-    insert into audit_events (id, user_id, event_type, payload, created_at)
-    values (${newId()}, ${userId ?? null}, ${eventType}, ${db().json(payload as never)}, ${nowIso()})`;
+  await writeAudit({ eventType, payload, userId });
 }

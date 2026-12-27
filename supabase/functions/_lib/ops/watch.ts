@@ -4,6 +4,7 @@
 import type { Sql } from "../../_shared/db.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
 import { instantIn } from "../today/calendar.ts";
+import { CALENDAR_UNTIL } from "../today/calendar_data.ts";
 import { addressMark, alarmUrl, postAlarm, type Problem } from "./alarm.ts";
 import type { Numbers } from "./numbers.ts";
 
@@ -16,6 +17,9 @@ export const DEEP_DIVE_FAILURES = 3;
 // The free database holds 500 MB.
 export const DB_LIMIT_BYTES = 500 * 1024 * 1024;
 export const DB_WARN_BYTES = 400 * 1024 * 1024;
+
+// Today shows six weeks ahead, so the dates have to be added well before the last one.
+export const CALENDAR_WARN_DAYS = 60;
 
 const mb = (bytes: number): number => Math.round(bytes / (1024 * 1024));
 
@@ -76,6 +80,28 @@ export function findProblems(numbers: Numbers, now: Date, timerFailed: string[] 
       key: `db_size:${day}`,
       title: "Thesis: the database is filling up",
       body: `It holds ${mb(numbers.dbBytes)} MB of the ${mb(DB_LIMIT_BYTES)} MB that the free plan allows.`,
+    });
+  }
+
+  const { made, cap } = numbers.newIds;
+  if (cap > 0 && made >= cap / 2) {
+    problems.push({
+      key: `new_ids:${day}`,
+      title: "Thesis: very many new people today",
+      body:
+        `${made} new IDs were made since midnight UTC. At ${cap} nobody new can open Thesis until the next midnight. ` +
+        "If this is a real crowd, raise the secret DEVICE_NEW_DAILY. If not, somebody may be making them with a script.",
+    });
+  }
+
+  // The key holds no day: it comes again only when the memory of sent alarms has run out (40 days, see pgWatchDeps).
+  if (now.getTime() >= Date.parse(CALENDAR_UNTIL) - CALENDAR_WARN_DAYS * 24 * HOUR) {
+    problems.push({
+      key: `calendar:${CALENDAR_UNTIL}`,
+      title: "Thesis: the calendar needs new dates",
+      body:
+        `The dates of the economy and the world end on ${CALENDAR_UNTIL}. After that day Today shows none. ` +
+        "Ask Claude to add the next ones (calendar_data.ts).",
     });
   }
 

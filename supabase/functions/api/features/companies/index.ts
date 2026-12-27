@@ -28,6 +28,13 @@ import {
   listCompanyNotes,
   saveCompanyNote,
 } from "../../../_lib/store/company_notes.ts";
+import {
+  badNoteBase,
+  type NoteBase,
+  noteChanged,
+  type NoteSaved,
+  readNoteBase,
+} from "../../../_lib/store/note_base.ts";
 import { getNotificationPreferences } from "../../../_lib/store/profile.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
@@ -44,8 +51,13 @@ export interface CompaniesDeps extends ChecksDeps, InsidersDeps, PricesDeps {
   notes: {
     list(userId: string): Promise<CompanyNote[]>;
     get(userId: string, ticker: string): Promise<CompanyNote | undefined>;
-    save(userId: string, ticker: string, content: string): Promise<CompanyNote>;
-    remove(userId: string, ticker: string): Promise<void>;
+    save(
+      userId: string,
+      ticker: string,
+      content: string,
+      base?: NoteBase,
+    ): Promise<NoteSaved<CompanyNote>>;
+    remove(userId: string, ticker: string, base?: NoteBase): Promise<CompanyNote | undefined>;
   };
   sweep: (checksAfter?: string) => ReturnType<typeof sweepFilings>;
 }
@@ -200,14 +212,18 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     if (content.length > MAX_NOTE_LENGTH) {
       return validationFailed(`content must be at most ${MAX_NOTE_LENGTH} characters.`);
     }
+    const seen = readNoteBase(read.body);
+    if (!seen.ok) return badNoteBase();
     // Clearing a note removes it, also for a company that has since left the list.
     if (!content) {
-      await deps().notes.remove(auth.userId!, ticker);
+      const kept = await deps().notes.remove(auth.userId!, ticker, seen.base);
+      if (kept) return noteChanged(kept);
       return json({ data: { ticker, content: "", updated_at: null } });
     }
     // A person's own note stays open when the company has left the list.
     if (!(await deps().isSupported(ticker)) && !(await deps().unlisted?.(ticker))) return notFound();
-    return json({ data: await deps().notes.save(auth.userId!, ticker, content) });
+    const { saved, note } = await deps().notes.save(auth.userId!, ticker, content, seen.base);
+    return saved ? json({ data: note }) : noteChanged(note);
   };
 
   return [

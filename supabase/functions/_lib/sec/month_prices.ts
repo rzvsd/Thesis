@@ -95,7 +95,8 @@ function againstProfit(
   // A yearly report older than this misses a year.
   if (!year || Date.parse(on) - Date.parse(year.period_end) > 500 * DAY_MS || year.eps === null) return null;
   if (year.eps <= 0) return "loss";
-  const eps = year.eps / splitSinceReport(splits, company.filings);
+  // The history can stand on the new shares already: then that split is not taken off again.
+  const eps = year.eps * (history.split_since_year ?? 1) / splitSinceReport(splits, company.filings);
   const times = price / eps;
   if (!Number.isFinite(times) || times < MIN_TIMES) return null;
   return { price, price_on: on, eps: round(eps, 4), fiscal_year: year.fiscal_year, times: round(times, 1) };

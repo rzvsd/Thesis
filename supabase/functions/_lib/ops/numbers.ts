@@ -4,6 +4,7 @@
 import type { Sql } from "../../_shared/db.ts";
 import { asRecord } from "../research/rows.ts";
 import { wouldPayCodes } from "../research/types.ts";
+import { NEW_DEVICES_KEY, newDeviceRules } from "../store/rate_limit.ts";
 
 // Log lines that a job writes about a person without the person doing anything. An ID with only such lines on a day
 // did not use the app that day. Three writers: the job's own steps (_lib/jobs/service.ts), what a finished Deep Dive
@@ -54,10 +55,13 @@ export interface Numbers {
   at: string;
   zone: string;
   ids: { total: number; today: number; days7: number; days30: number };
+  // New IDs since midnight UTC, as the daily limit counts them, and that limit.
+  newIds: { made: number; cap: number };
   // Hidden IDs whose phone asked the server for something. The app also refreshes in the background, so this is
   // "phones that are alive", a little more than "people who opened the app".
   active: { today: number; days7: number; days30: number };
-  // Of the hidden IDs that were new between 35 and 7 days ago: how many were active again a week or more after that.
+  // Of the hidden IDs that were new between 35 and 7 days ago: how many were active again a week or more after that,
+  // counted in days: a read is written down once a day (_lib/store/audit.ts), with the time of the first.
   cameBack: { back: number; of: number };
   // "Would you pay EUR 9.99?" in the last 30 days: the newest answer of each person, and the words some added.
   wouldPay: { yes: number; maybe: number; no: number; comments: OwnerMessage[] };
@@ -90,6 +94,8 @@ export interface NumbersOptions {
   // The day the Deep Dive cap counts (DEEP_DIVE_DAILY_CAP), as YYYY-MM-DD in the cap's own zone.
   capDay: string;
   cap: number;
+  // The most new IDs in one day (DEVICE_NEW_DAILY).
+  newIdsCap: number;
 }
 
 type Row = Record<string, unknown>;
@@ -149,8 +155,10 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
            where user_id is not null and event_type <> all($3::text[])
              and created_at >= ${today} - interval '29 days')::int as active_30,
          (select count(*) from user_devices where invalidated_at is null)::int as push_devices,
+         coalesce((select count from rate_limits
+                    where key = $4 and window_start = date_trunc('day', $1::timestamptz, 'UTC')), 0)::int as new_ids_made,
          pg_database_size(current_database())::bigint as db_bytes`,
-        [now, opts.zone, BACKGROUND_EVENTS],
+        [now, opts.zone, BACKGROUND_EVENTS, `${newDeviceRules().total.bucket}:${NEW_DEVICES_KEY}`],
       ),
       q(
         `with t as (select ${today} - interval '${DAYS_SHOWN - 1} days' as since,
@@ -223,11 +231,12 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
               count(*) filter (where exists (
                 select 1 from audit_events a
                  where a.user_id = u.id and a.event_type <> all($2::text[])
-                   and a.created_at >= u.created_at + interval '7 days'))::int as back
+                   and a.created_at >= (date_trunc('day', u.created_at at time zone $3) + interval '7 days')
+                                       at time zone $3))::int as back
          from users u
         where u.created_at >= $1::timestamptz - interval '35 days'
           and u.created_at < $1::timestamptz - interval '7 days'`,
-        [now, BACKGROUND_EVENTS],
+        [now, BACKGROUND_EVENTS, opts.zone],
       ),
       q(
         `select code, count(*)::int as n
@@ -256,6 +265,7 @@ export async function readNumbers(sql: Sql, opts: NumbersOptions): Promise<Numbe
     at: now,
     zone: opts.zone,
     ids: { total: int(p.ids_total), today: int(p.ids_today), days7: int(p.ids_7), days30: int(p.ids_30) },
+    newIds: { made: int(p.new_ids_made), cap: opts.newIdsCap },
     active: { today: int(p.active_today), days7: int(p.active_7), days30: int(p.active_30) },
     cameBack: { back: int(returned[0]?.back), of: int(returned[0]?.n) },
     wouldPay: {

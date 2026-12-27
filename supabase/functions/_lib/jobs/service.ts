@@ -57,6 +57,8 @@ export interface JobsDeps extends SweepDeps {
   sales: DeepDiveSales;
   // When the company's newest yearly or quarterly report reached the SEC; undefined when not known. Never throws.
   newestReportFiledAt: (ticker: string) => Promise<string | undefined>;
+  // Since when the symbol belongs to the company it has now; undefined when it was never another one's (sec/store.ts).
+  symbolMovedAt?: (ticker: string) => Promise<string | undefined>;
   // The periods of the company a Deep Dive can be made for, from the SEC. Never throws.
   periods: (ticker: string) => Promise<KnownPeriods>;
   // Whether the company's newest report is out and the SEC has no numbers of it yet. Never throws.
@@ -415,6 +417,8 @@ export async function findStored(
     ? await findReusableForPeriod(deps, ticker, period, now)
     : await findReusable(deps, ticker, input.newest, now);
   if (!report) return { outdated: false };
+  // The symbol went to another company: a Deep Dive from before that day is about the other one.
+  if (isBefore(generatedAt(deps, report), await deps.symbolMovedAt?.(ticker))) return { outdated: false };
   // ticker_coverage only learns about a new filing from the next Deep Dive, so the SEC is asked before an older one is
   // handed out. A company that may not be built keeps its older report, but it is never sold.
   const filedAt = await input.filedAt();

@@ -1,4 +1,5 @@
 // Dependencies of the auth and account handlers. Tests pass fakes (fake GoTrue fetch, memory store).
+import { parseJson } from "../../../_shared/http.ts";
 import { logError } from "../../../_shared/log.ts";
 import { type AuthConfig, authConfig } from "../../../_lib/auth/config.ts";
 import { type GoTrueClient, gotrueFromEnv } from "../../../_lib/auth/gotrue.ts";
@@ -10,7 +11,9 @@ import {
   checkRateLimit,
   clientIp,
   EMAIL_SEND_RULE,
+  limitAddress,
   type LimitRule,
+  NEW_DEVICES_KEY,
   newDeviceRules,
   underKeyedLimit,
 } from "../../../_lib/store/rate_limit.ts";
@@ -53,7 +56,8 @@ export function defaultAuthDeps(): AuthDeps {
       emailAllowed: async (email) => underKeyedLimit(EMAIL_SEND_RULE, await hashOpaqueToken(email)),
       newDeviceAllowed: async (req) => {
         const { perIp, total } = newDeviceRules();
-        return await underKeyedLimit(perIp, clientIp(req)) && await underKeyedLimit(total, "all");
+        return await underKeyedLimit(perIp, limitAddress(clientIp(req))) &&
+          await underKeyedLimit(total, NEW_DEVICES_KEY);
       },
       defer: edgeDefer,
       now: () => new Date(),
@@ -74,7 +78,7 @@ export async function readBody(req: Request): Promise<Record<string, unknown>> {
   try {
     const text = await req.text();
     if (!text.trim()) return {};
-    const parsed = JSON.parse(text);
+    const parsed = parseJson(text) as Record<string, unknown> | null;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};

@@ -1,6 +1,7 @@
 // SQL for auth and account deletion. Owner: M1. Copied from apps/product-api/src/store.ts (PostgresStore).
 // Supabase Auth owns passwords and sessions (D6), so app.sessions and app.verification_tokens are no longer written.
 import { db, newId, nowIso } from "./common.ts";
+import { writeAudit } from "./audit.ts";
 import {
   findUserByEmail,
   findUserById,
@@ -202,8 +203,6 @@ export const pgAuthStore: AuthStore = {
   },
 
   async appendAudit(eventType, payload, userId) {
-    await db()`
-      insert into audit_events (id, user_id, event_type, payload, created_at)
-      values (${newId()}, ${userId ?? null}, ${eventType}, ${db().json(payload as never)}, ${nowIso()})`;
+    await writeAudit({ eventType, payload, userId });
   },
 };

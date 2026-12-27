@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1.0.13";
 import { appPath, capBody, DeadlineExceeded, handle, requestDeadlineMs, withDeadline } from "./app.ts";
 import { DB_OPTIONS } from "../_shared/db.ts";
+import { parseJson } from "../_shared/http.ts";
 import { Router } from "./router.ts";
 import { features } from "./features/index.ts";
 import { healthHandler } from "./features/health/index.ts";
@@ -225,4 +226,19 @@ Deno.test("user routes get a request deadline, internal routes do not", () => {
 Deno.test("db client is set up for the transaction pooler", () => {
   assertEquals(DB_OPTIONS.prepare, false);
   assert(DB_OPTIONS.connect_timeout > 0 && DB_OPTIONS.connect_timeout <= 15);
+});
+
+Deno.test("an address that is no text is 400 in the usual form (F-17)", async () => {
+  for (const path of ["/jobs/%ff", "/jobs/a%00b", "/tickers/search?q=%00"]) {
+    const res = await handle(new Request(`http://x${path}`), noUser);
+    assertEquals([res.status, await res.json()], [400, {
+      error: "bad_request",
+      error_message: "This address is not valid.",
+    }]);
+  }
+});
+
+Deno.test("parseJson leaves zero characters out, and only those (F-17)", () => {
+  assertEquals(parseJson('{"a":"x\\u0000y","b":["\\u0000",1,null]}'), { a: "xy", b: ["", 1, null] });
+  assertEquals(parseJson('{"a":"x\\\\u0000y"}'), { a: "x\\u0000y" });
 });

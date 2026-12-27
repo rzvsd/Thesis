@@ -18,7 +18,7 @@ import { type OfferPreview, offerPreview } from "../../../_lib/billing/offer_pre
 import { alreadyPaid, judgePayment, notOffered } from "../../../_lib/jobs/number_check.ts";
 import { jobsDeps } from "../../../_lib/jobs/wiring.ts";
 import { type PlayStore, playStoreFromEnv } from "../../../_lib/billing/play.ts";
-import { clientIp, type LimitRule, underKeyedLimit } from "../../../_lib/store/rate_limit.ts";
+import { clientIp, limitAddress, type LimitRule, underKeyedLimit } from "../../../_lib/store/rate_limit.ts";
 import { parsePeriod } from "../../../_lib/reports/period.ts";
 import { normalizeTicker, registrySymbol } from "../../../_lib/store/tickers.ts";
 import { secClient, SecError } from "../../../_lib/sec/client.ts";
@@ -54,7 +54,7 @@ export const pgDeepDivePurchaseDeps: DeepDivePurchaseDeps = {
   limit: generalLimit,
   mayTryOrder: async (req, userId) =>
     await underKeyedLimit(ORDER_TRIES_PER_ID, userId) &&
-    await underKeyedLimit(ORDER_TRIES_PER_IP, clientIp(req)),
+    await underKeyedLimit(ORDER_TRIES_PER_IP, limitAddress(clientIp(req))),
   open: salesOpen,
   play: playStoreFromEnv,
   purchases: () => postgresPurchaseStore(db()),

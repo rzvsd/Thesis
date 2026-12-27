@@ -4,6 +4,7 @@
 // can use the in-memory fake in memory_store.ts.
 import type { Sql } from "../../_shared/db.ts";
 import { accessTier } from "../store/access.ts";
+import { writeAudit } from "../store/audit.ts";
 import type { FearGreedSnapshot } from "./macro_stress.ts";
 import {
   mapAlertLedgerRecord,
@@ -773,10 +774,7 @@ export class PostgresResearchStore implements ResearchStore {
   }
 
   async appendAuditEvent(input: AuditEventInput): Promise<void> {
-    await this.q(
-      `insert into audit_events (id, user_id, event_type, payload, created_at)
-       values ($1, $2, $3, $4::jsonb, $5)`,
-      [input.id, input.userId ?? null, input.eventType, JSON.stringify(input.payload), input.createdAt],
-    );
+    // A read is one line a day (_lib/store/audit.ts), so `input.id` is not used.
+    await writeAudit(input, this.sql());
   }
 }
