@@ -62,7 +62,7 @@ internal fun BeforeYouBuyBlock(view: BeforeYouBuyView, onSeeAnswers: () -> Unit,
             WarningLights(view.failed, view.unknown)
             LightsHeadline(BeforeBuyCopy.headline(view), ThesisType.title, Modifier.fillMaxWidth().semantics { heading() })
             Text(
-                BeforeBuyCopy.lede(view),
+                listOfNotNull(BeforeBuyCopy.lede(view), BeforeBuyCopy.colours(view)).joinToString(" "),
                 modifier = Modifier.fillMaxWidth(),
                 style = ThesisType.body,
                 color = p.ink2,
