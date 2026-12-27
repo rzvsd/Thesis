@@ -26,7 +26,7 @@ Deno.test({
     const b = `${tag}-b`;
     const capDay = "2099-01-05";
     const now = new Date();
-    const opts = { now, zone: "Europe/Bucharest", capDay, cap: 15 };
+    const opts = { now, zone: "Europe/Bucharest", capDay, cap: 15, newIdsCap: 100 };
     const at = new Date(now.getTime() - 1_000).toISOString();
     try {
       const before = await readNumbers(sql as unknown as Sql, opts);
@@ -93,6 +93,9 @@ Deno.test({
         (${tag + "-c1"}, ${c}, 'report.retrieved', '{}'::jsonb, ${ago(13)}),
         (${tag + "-d1"}, ${d}, 'report.retrieved', '{}'::jsonb, ${ago(20)}),
         (${tag + "-d2"}, ${d}, 'job.complete', '{}'::jsonb, ${ago(10)})`;
+      await sql`insert into rate_limits (key, window_start, count)
+        values ('device_new_all:all', date_trunc('day', ${now.toISOString()}::timestamptz, 'UTC'), 7)
+        on conflict (key, window_start) do update set count = rate_limits.count + 7`;
       for (
         const [id, user, code, text, when] of [
           ["w1", c, "would_pay_no", "", ago(2)],
@@ -107,6 +110,7 @@ Deno.test({
       }
 
       const after = await readNumbers(sql as unknown as Sql, opts);
+      assertEquals(after.newIds, { made: before.newIds.made + 7, cap: 100 });
       assertEquals(after.cameBack.of, before.cameBack.of + 2);
       assertEquals(after.cameBack.back, before.cameBack.back + 1);
       assertEquals(after.wouldPay.yes, before.wouldPay.yes + 1);

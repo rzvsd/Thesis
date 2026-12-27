@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { checkRateLimit, clientIp } from "./rate_limit.ts";
+import { checkRateLimit, clientIp, limitAddress, newDeviceRules, rules } from "./rate_limit.ts";
 
 Deno.test("clientIp trusts the Worker header only with the edge token, never x-forwarded-for (S1)", () => {
   Deno.env.set("EDGE_TOKEN", "edge-test-value");
@@ -41,4 +41,28 @@ Deno.test("rate limit fails open when the counter throws", async () => {
     () => Promise.reject(new Error("db down")),
   );
   assertEquals(res, null);
+});
+
+Deno.test("one IPv6 home counts as one caller, IPv4 stays whole (F-9)", () => {
+  const same = "2001:db8:1:2::/64";
+  for (
+    const ip of [
+      "2001:db8:1:2::1",
+      "2001:0DB8:0001:0002:ffff:1:2:3",
+      "2001:db8:1:2:a::",
+      "2001:db8:1:2::1%eth0",
+    ]
+  ) {
+    assertEquals(limitAddress(ip), same);
+  }
+  assertEquals(limitAddress("2001:db8:1:3::1"), "2001:db8:1:3::/64");
+  assertEquals(limitAddress("2001:db8::1"), "2001:db8:0:0::/64");
+  assertEquals(limitAddress("::1"), "0:0:0:0::/64");
+  assertEquals(limitAddress("64:ff9b::1.2.3.4"), "64:ff9b:0:0::/64");
+  assertEquals(["::ffff:1.2.3.4", "1.2.3.4", "direct"].map(limitAddress), ["1.2.3.4", "1.2.3.4", "direct"]);
+});
+
+Deno.test("a crowd behind one address gets in; password and owner key tries stay few (F-8, F-14)", () => {
+  assertEquals([rules().device.max, rules().refresh.max, newDeviceRules().perIp.max], [120, 120, 600]);
+  assertEquals([rules().login.max, rules().register.max, newDeviceRules().total.max], [10, 6, 20_000]);
 });

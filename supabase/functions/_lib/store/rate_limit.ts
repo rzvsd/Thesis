@@ -35,12 +35,30 @@ export function clientIp(req: Request): string {
   return "unknown";
 }
 
+// The same address as a limit counts it. One home has billions of IPv6 addresses, all with the same first four groups
+// (/64), so those four count as one caller (audit F-9). IPv4 stays whole, also when written as ::ffff:1.2.3.4.
+export function limitAddress(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const mapped = /^(?:0{0,4}:){0,5}:?ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [head, tail] = ip.toLowerCase().split("%")[0].split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const after = tail ? tail.split(":") : [];
+    // An IPv4 ending takes the place of two groups.
+    const used = groups.length + after.length + (after.at(-1)?.includes(".") ? 1 : 0);
+    for (let i = used; i < 8; i++) groups.push("0");
+    groups.push(...after);
+  }
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 function intEnv(name: string, fallback: number): number {
   const n = Number(env(name));
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
-// Defaults match apps/product-api/src/config.ts.
+// Defaults match apps/product-api/src/config.ts, except device and refresh.
 export function rules() {
   const general = intEnv("RATE_LIMIT_WINDOW_SECONDS", 60);
   const auth = intEnv("AUTH_RATE_LIMIT_WINDOW_SECONDS", general);
@@ -56,15 +74,16 @@ export function rules() {
       max: intEnv("AUTH_RATE_LIMIT_REGISTER_MAX_REQUESTS", 6),
       windowSeconds: auth,
     },
-    // One call per app start without a session. Phones on one mobile network share an IP, so this is roomier.
+    // One call per app start without a session. Many phones of one mobile network share an address, so this and
+    // `refresh` are roomy (audit F-8, F-14). A recovery code has 130 random bits: guessing stays hopeless.
     device: {
       bucket: "auth_device",
-      max: intEnv("AUTH_RATE_LIMIT_DEVICE_MAX_REQUESTS", 30),
+      max: intEnv("AUTH_RATE_LIMIT_DEVICE_MAX_REQUESTS", 120),
       windowSeconds: auth,
     },
     refresh: {
       bucket: "auth_refresh",
-      max: intEnv("AUTH_RATE_LIMIT_REFRESH_MAX_REQUESTS", 12),
+      max: intEnv("AUTH_RATE_LIMIT_REFRESH_MAX_REQUESTS", 120),
       windowSeconds: auth,
     },
   } satisfies Record<string, LimitRule>;
@@ -82,7 +101,7 @@ export async function checkRateLimit(
   if (env("RATE_LIMIT_DISABLED") === "1") return null;
   const windowMs = rule.windowSeconds * 1000;
   const start = Math.floor(nowMs / windowMs) * windowMs;
-  const key = `${rule.bucket}:${clientIp(req)}:${req.method}:${keyPart}`;
+  const key = `${rule.bucket}:${limitAddress(clientIp(req))}:${req.method}:${keyPart}`;
   let count: number;
   try {
     count = await counter(key, new Date(start).toISOString());
@@ -114,10 +133,12 @@ export async function underKeyedLimit(
   }
 }
 
-// New phones per IP per hour, and for the whole app per day (it protects the free database, 500 MB).
+// New phones per address per hour, and for the whole app per day (it protects the free database, 500 MB). At half of the
+// daily number the owner gets an alarm (_lib/ops/watch.ts).
+export const NEW_DEVICES_KEY = "all";
 export function newDeviceRules() {
   return {
-    perIp: { bucket: "device_new_ip", max: intEnv("DEVICE_NEW_PER_IP_HOURLY", 60), windowSeconds: 3600 },
+    perIp: { bucket: "device_new_ip", max: intEnv("DEVICE_NEW_PER_IP_HOURLY", 600), windowSeconds: 3600 },
     total: { bucket: "device_new_all", max: intEnv("DEVICE_NEW_DAILY", 20_000), windowSeconds: 86_400 },
   } satisfies Record<string, LimitRule>;
 }

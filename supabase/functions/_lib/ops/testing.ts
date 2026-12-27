@@ -6,6 +6,7 @@ export function quietNumbers(overrides: Partial<Numbers> = {}): Numbers {
     at: "2026-12-28T13:00:00.000Z",
     zone: "Europe/Bucharest",
     ids: { total: 40, today: 2, days7: 9, days30: 31 },
+    newIds: { made: 1, cap: 20_000 },
     active: { today: 12, days7: 25, days30: 33 },
     cameBack: { back: 4, of: 12 },
     wouldPay: { yes: 3, maybe: 2, no: 5, comments: [] },
