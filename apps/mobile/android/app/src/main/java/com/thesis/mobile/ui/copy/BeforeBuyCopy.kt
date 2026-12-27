@@ -26,6 +26,10 @@ object BeforeBuyCopy {
         else -> "Four tests on the company’s own numbers. ${DeepDiveOfferCopy.count(view.unknown)} of them can’t be done with what it reports."
     }
 
+    /** What the colours mean; null when all four lamps are dark. */
+    fun colours(view: BeforeYouBuyView): String? =
+        "Gold is a pass, red is a warning.".takeIf { view.unknown < OfferPreview.TESTS }
+
     const val FACT_KICKER = "One thing worth knowing"
     fun customer(company: String, percent: Int, before: Int?): String =
         "One customer brought in $percent% of the sales of $company." +
