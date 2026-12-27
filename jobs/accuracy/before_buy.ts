@@ -60,20 +60,20 @@ export function growth(json: CompanyFactsJson, names: string[], end: string): nu
   return null;
 }
 
+function documentOf(cik: number, one: Awaited<ReturnType<typeof yearlyReports>>[number]): Promise<string> {
+  const filer = Number(filerOf(String(cik).padStart(10, "0"), one.accession));
+  return read(
+    `https://www.sec.gov/Archives/edgar/data/${filer}/${one.accession.replaceAll("-", "")}/${one.document}`,
+  );
+}
+
 export async function look({ ticker, cik }: Listed): Promise<Found | null> {
   const [year, before] = await yearlyReports(cik);
   if (!year) return null;
-  const cik10 = String(cik).padStart(10, "0");
-  const open = (one: typeof year) =>
-    read(
-      `https://www.sec.gov/Archives/edgar/data/${Number(filerOf(cik10, one.accession))}/${
-        one.accession.replaceAll("-", "")
-      }/${one.document}`,
-    );
-  const html = await open(year);
+  const html = await documentOf(cik, year);
   const text = filingHtmlToText(html);
   const risks = riskPages(text, year.form);
-  const old = before ? riskPages(filingHtmlToText(await open(before)), before.form) : null;
+  const old = before ? riskPages(filingHtmlToText(await documentOf(cik, before)), before.form) : null;
   const json = await facts(cik);
   return {
     ticker,
@@ -85,6 +85,28 @@ export async function look({ ticker, cik }: Listed): Promise<Found | null> {
     goods: growth(json, NAMES.goods, year.reportDate),
     bills: growth(json, NAMES.bills, year.reportDate),
   };
+}
+
+/** What the reports of a company say in marks and headings, to see why a reader finds nothing (flag --marks). */
+export async function marksOf({ ticker, cik }: Listed): Promise<string[]> {
+  const lines = [ticker];
+  for (const one of await yearlyReports(cik)) {
+    const html = await documentOf(cik, one);
+    lines.push(`  ${one.form} ${one.reportDate} ${one.document}: ${html.length} characters`);
+    const seen = new Set<string>();
+    for (const [mark] of html.matchAll(/<ix:nonFraction\b[^>]*ConcentrationRiskPercentage[^>]*>[^<]*/gi)) {
+      const id = /contextRef="([^"]+)"/i.exec(mark)?.[1] ?? "";
+      const at = html.indexOf(`id="${id}"`);
+      const about = html.slice(at, at + 1_600).split(/<\/(?:xbrli:)?context>/i)[0]!;
+      seen.add(`${mark.replace(/^.*>/, "")} | ${about.replace(/<[^>]*dimension="([^"]+)"[^>]*>/g, " $1=")
+        .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 420)}`);
+    }
+    lines.push(...[...seen].slice(0, 25).map((line) => `    ${line}`));
+    const headings = filingHtmlToText(html).split("\n").map((line, k) => ({ line, k }))
+      .filter(({ line }) => line.length < 120 && /risk factors|^item 1[abc]|^item 2\b|unresolved staff/i.test(line));
+    lines.push(...headings.slice(0, 25).map(({ line, k }) => `    line ${k}: ${line}`));
+  }
+  return lines;
 }
 
 const percents = (list: Customers["shares"]) => list.map((one) => `${one.percent}% ${one.who}`).join(", ");

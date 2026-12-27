@@ -60,6 +60,8 @@ def mirror = "https://maven-central.storage-download.googleapis.com/maven2"
 beforeSettings { s -> s.pluginManagement.repositories { maven { url mirror }; gradlePluginPortal(); mavenCentral(); google() } }
 allprojects { buildscript.repositories { maven { url mirror } }; repositories { maven { url mirror } } }
 MIRROR' &
+step "Memory for the app preview" - "grep -q Xmx3g $HOME/.gradle/gradle.properties" \
+  "mkdir -p $HOME/.gradle && echo 'org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' >> $HOME/.gradle/gradle.properties" &
 # ---- end of project part ----
 wait
 if ls "$STATE"/*.missing >/dev/null 2>&1; then echo "cloud-setup: MISSING"; cat "$STATE"/*.missing | sed 's/^/  - /'

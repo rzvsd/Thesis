@@ -1,6 +1,6 @@
 // Checks the numbers of Thesis against the statements the companies filed. See README.md.
 import { hasContactAddress } from "../../supabase/functions/_lib/figure_check/reports.ts";
-import { type Found, lineOf, look, totals } from "./before_buy.ts";
+import { type Found, lineOf, look, marksOf, totals } from "./before_buy.ts";
 import { checkCompany, newTally, summary } from "./deep_dives.ts";
 import { checkFigures } from "./figures.ts";
 import { companiesFor } from "./list.ts";
@@ -44,6 +44,10 @@ const work = async () => {
     one = Date.now() < until ? waiting.shift() : undefined
   ) {
     try {
+      if (has("marks")) {
+        console.log((await marksOf(one)).join("\n"));
+        continue;
+      }
       if (asksBeforeBuy) {
         const answer = await look(one);
         if (!answer) throw new Error("no yearly report");
