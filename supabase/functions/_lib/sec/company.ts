@@ -7,6 +7,7 @@ import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
 import { carriesNumbers, companyNameFrom, filingsFrom, isPeriodic } from "./filings.ts";
 import type { CompanyFiling } from "./filings.ts";
+import { numberBefore } from "./fact_pack/successors.ts";
 import { historyFrom, quarterHistoryFrom } from "./history.ts";
 import { keyNumbersFrom } from "./key_numbers.ts";
 import { resultsDatesFrom } from "./results_dates.ts";
@@ -180,6 +181,8 @@ function numbersNeeded(
   const isOlderCopy = !row.quarters || row.stress === undefined || row.history === undefined ||
     row.quarterHistory === undefined || row.checks === undefined;
   if (row.keyNumbers && isOlderCopy) return true;
+  // Read before its older reports were known to stand under another number.
+  if (!row.keyNumbers && numberBefore(row.cik)) return true;
   if (!report) return false;
   if (report.accession !== row.numbersAccession) return true;
   const age = nowMs - Date.parse(report.accepted_at);

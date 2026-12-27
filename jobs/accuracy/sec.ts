@@ -12,6 +12,7 @@ import {
 import { loadReport } from "../../supabase/functions/_lib/figure_check/reports.ts";
 import type { CompanyFactsJson } from "../../supabase/functions/_lib/sec/fact_pack/companyfacts.ts";
 import {
+  filerOf,
   joinFacts,
   joinSubmissions,
   numberBefore,
@@ -157,7 +158,8 @@ export async function pagesAsRead(
   cik: number,
   accession: string,
 ): Promise<string[]> {
-  const base = `https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll("-", "")}`;
+  const filer = Number(filerOf(cik10(cik), accession));
+  const base = `https://www.sec.gov/Archives/edgar/data/${filer}/${accession.replaceAll("-", "")}`;
   const list = pageList(await read(`${base}/FilingSummary.xml`));
   const used = new Map(statementsIn(list).map((page) => [page.file, page.on]));
   const lines: string[] = [];

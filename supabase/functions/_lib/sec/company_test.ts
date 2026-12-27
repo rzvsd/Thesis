@@ -273,6 +273,21 @@ Deno.test("company: a copy from before the figures were corrected is read again 
   assertEquals(await read(), [120]);
 });
 
+Deno.test("company: a copy without numbers is read again once the number before is known (Exxon, 2026)", async () => {
+  const revenue = async (cik: string) => {
+    const t = setup();
+    t.deps.store.company = () => Promise.resolve({ name: "Exxon", exchange: "NYSE", cik });
+    t.advance(Date.parse(FIGURES_FIXED_AT) + HOUR - t.deps.now().getTime());
+    t.state.facts = { facts: {} };
+    await readCompany(t.deps, "XOM", HOUR);
+    t.advance(2 * HOUR);
+    t.state.facts = facts(100);
+    const res = await readCompany(t.deps, "XOM", HOUR);
+    return res.kind === "found" && res.row?.keyNumbers?.years.at(-1)?.revenue;
+  };
+  assertEquals([await revenue("2115436"), await revenue("320193")], [100, undefined]);
+});
+
 Deno.test("company: a corrected report is listed, read for its numbers, and not alerted", async () => {
   const t = setup();
   await readCompany(t.deps, "AAPL", HOUR);
