@@ -359,6 +359,40 @@ test("a year that ends in the first days of January belongs to the year before (
   assert.deepEqual(mapAnnualFacts(facts).annual.map((row) => row.fiscal_year), [2021, 2022, 2023, 2024, 2025]);
 });
 
+test("one odd year does not move the names of the years after it", () => {
+  const labels = (years: Array<[start: string, end: string, fy: number, report?: string]>) => {
+    const revenue = years.map(([start, end, fy, report = end]) =>
+      tenK({ start, end, val: fy, accn: `K${report}`, fy, filed: report })
+    );
+    const facts = { cik: 1, entityName: "Odd", facts: { "us-gaap": { Revenues: money(...revenue) } } };
+    return mapAnnualFacts(facts).annual.map((row) => `${row.fiscal_year} ${row.period_end}`);
+  };
+  // Tecnoglass: the year of the empty company it was merged into. The year 2025 was called 2026.
+  assert.deepEqual(
+    labels([
+      ["2012-01-01", "2012-12-31", 2013, "2013-12-31"], ["2012-03-01", "2013-02-28", 2012],
+      ["2013-01-01", "2013-12-31", 2013],
+      ["2014-01-01", "2014-12-31", 2014], ["2015-01-01", "2015-12-31", 2015]
+    ]),
+    ["2011 2012-12-31", "2012 2013-02-28", "2013 2013-12-31", "2014 2014-12-31", "2015 2015-12-31"]
+  );
+  // RBC Bearings: a report with the accounts of the company it had bought.
+  assert.deepEqual(
+    labels([["2021-04-04", "2022-04-02", 2022], ["2021-05-01", "2022-04-30", 2022], ["2022-04-03", "2023-04-01", 2023]]),
+    ["2022 2022-04-02", "2023 2023-04-01"]
+  );
+  // Constellation: one report has the wrong year, and the right one is free.
+  assert.deepEqual(
+    labels([
+      ["2017-03-01", "2018-02-28", 2018], ["2018-03-01", "2019-02-28", 2018], ["2019-03-01", "2020-02-29", 2020],
+      ["2016-03-01", "2017-02-28", 2016]
+    ]),
+    ["2016 2017-02-28", "2018 2018-02-28", "2019 2019-02-28", "2020 2020-02-29"]
+  );
+  // No company names its year after the next one.
+  assert.deepEqual(labels([["2024-01-01", "2024-12-31", 2025]]), ["2024 2024-12-31"]);
+});
+
 test("20-F cover share count dated at the period end is used", () => {
   const mapping = mapAnnualFacts({
     cik: 1,

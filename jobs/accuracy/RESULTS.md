@@ -34,10 +34,11 @@ shows as a large company without yearly numbers and with an 8-K12B in its list o
 | Sales counted what one part of the company sells to another              | Plexus 2022 3,927.6                           | 3,811.4      |
 | Sales held the tax on beer                                               | Molson Coors 2025 13,040.3                    | 11,140.8     |
 | Sales of a quarter were a single payment (company page only)             | Teva 2025-Q4 1,500                            | 4,711        |
+| The name of a year was one too high (six companies)                      | Take-Two, year to March 2026: 2027            | 2026         |
 | Profit per share left out the part of the company that was sold          | Dell, year to January 2022, 6.26              | empty        |
 
 - Known and refused: the sales of Republic Services, Equinor, Imperial Oil, Ares, Alcon and HDFC Bank, the profit per share of
-  Regency Centers, and the last quarter of 2025 of L3Harris.
+  Regency Centers, and the cash from operations of Becton Dickinson.
 - Four independent reviews tried to make the reader confirm a wrong number. What they found is closed, with tests
   (`supabase/functions/_lib/figure_check/*_test.ts`).
 

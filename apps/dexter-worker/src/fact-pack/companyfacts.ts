@@ -318,16 +318,18 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
     const original = own[0] ?? sorted[0]!;
     const year = yearOf(end);
     const fy = own[0]?.fy;
-    const plausible = typeof fy === "number" && Math.abs(fy - year) <= 1;
+    // No company names its year after the next one, but some reports do (Tecnoglass: 2026 for the year 2025).
+    const plausible = typeof fy === "number" && fy >= year - 1 && fy <= Number(end.slice(0, 4));
     periods.push({ end, original, anchorFy: plausible ? fy : undefined });
   }
   periods.sort((a, b) => (a.end < b.end ? -1 : 1));
 
-  // Two ends within 20 days are the same year reported two ways (a data slip); keep the one with an anchor.
+  // Two ends within six weeks are the same year reported two ways (a slip, or the accounts of a company that was bought:
+  // RBC Bearings, 2022); keep the one with an anchor.
   const merged: typeof periods = [];
   for (const period of periods) {
     const last = merged[merged.length - 1];
-    if (last && days(last.end, period.end) < 20) {
+    if (last && days(last.end, period.end) < 42) {
       if (last.anchorFy === undefined && period.anchorFy !== undefined) merged[merged.length - 1] = period;
       continue;
     }
@@ -384,13 +386,19 @@ function fiscalYears(index: FactIndex, anchors: string[], currency: string): Per
     return { end: period.end, fiscalYear, original: period.original };
   });
 
-  // Fiscal years always go up: two rows with one fiscal year would make two snapshots with one period.
+  // Fiscal years always go up: two rows with one fiscal year would make two snapshots with one period. The newer one
+  // takes the next year when that is free, else the older one gives way. Moving all the later ones up instead gave
+  // every year since a wrong name (Take-Two, Tecnoglass and Mirion, after one odd year long ago).
+  const between = (a: PeriodYear, b: PeriodYear) => Math.max(1, Math.round(days(a.end, b.end) / 365.25));
   for (let k = 1; k < rows.length; k += 1) {
-    const prev = rows[k - 1]!;
-    const row = rows[k]!;
-    if (row.fiscalYear <= prev.fiscalYear) {
-      row.fiscalYear = prev.fiscalYear + Math.max(1, Math.round(days(prev.end, row.end) / 365.25));
-    }
+    const [prev, row] = [rows[k - 1]!, rows[k]!];
+    const free = prev.fiscalYear + between(prev, row);
+    const isFree = free <= Number(row.end.slice(0, 4)) && free < (rows[k + 1]?.fiscalYear ?? Infinity);
+    if (row.fiscalYear <= prev.fiscalYear && isFree) row.fiscalYear = free;
+  }
+  for (let k = rows.length - 1; k > 0; k -= 1) {
+    const [prev, row] = [rows[k - 1]!, rows[k]!];
+    if (prev.fiscalYear >= row.fiscalYear) prev.fiscalYear = row.fiscalYear - between(prev, row);
     prev.nextFiled = row.original.filed;
   }
   return rows;
