@@ -5,7 +5,9 @@ import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.preview.fixtures.AutopsyFixtures
 import com.thesis.mobile.preview.fixtures.NamesFixtures
 import com.thesis.mobile.ui.copy.AppMessages
+import com.thesis.mobile.ui.screens.AutopsyFormMode
 import com.thesis.mobile.ui.screens.AutopsyScreen
+import java.time.LocalDate
 import org.junit.Test
 
 /** "What happened since I bought?". Run: render.sh '^autopsy-' */
@@ -17,12 +19,12 @@ class AutopsyRenders {
         fontScale: Float = 1f,
         widthDp: Int = PhoneSpec.WIDTH_DP,
         heightDp: Int = PhoneSpec.HEIGHT_DP,
-        editing: Boolean = false,
+        form: AutopsyFormMode = AutopsyFormMode.Closed,
     ) = renderScreen(name, widthDp = widthDp, heightDp = heightDp, fontScale = fontScale, settleMs = 2_500) {
         NamesFixtures.Clocked {
             AutopsyScreen(
-                ticker, page, onSave = { null }, onDelete = { null }, onRetry = {}, onBack = {},
-                companyName = "Nike", today = AutopsyFixtures.today, startEditing = editing,
+                ticker, page, onSave = { _, _ -> null }, onDelete = { null }, onDay = {}, onRetry = {}, onBack = {},
+                companyName = "Nike", today = AutopsyFixtures.today, startForm = form,
             )
         }
     }
@@ -45,7 +47,19 @@ class AutopsyRenders {
     @Test fun writing() { page("autopsy-writing", AutopsyFixtures.page(AutopsyFixtures.unitedHealth, isWriting = true), heightDp = 1_300) }
     @Test fun form() { page("autopsy-form", AutopsyFixtures.page(AutopsyFixtures.empty)) }
     @Test fun formLarge() { page("autopsy-form-2x", AutopsyFixtures.page(AutopsyFixtures.empty), fontScale = 2f, heightDp = 1_900) }
-    @Test fun edit() { page("autopsy-edit", nike, editing = true, heightDp = 1_100) }
+    @Test fun edit() { page("autopsy-edit", nike, form = AutopsyFormMode.Change, heightDp = 1_100) }
+
+    /** Bought three times: a page for each day. */
+    private val often get() = AutopsyFixtures.nike.copy(days = listOf("2024-06-14", "2025-01-02", "2025-08-20").map(LocalDate::parse))
+    @Test fun severalDays() { page("autopsy-days", AutopsyFixtures.page(often)) }
+    @Test fun severalDaysLarge() { page("autopsy-days-2x", AutopsyFixtures.page(often), fontScale = 2f, widthDp = PhoneSpec.NARROW_WIDTH_DP) }
+    @Test fun otherDay() {
+        page("autopsy-days-loading", AutopsyPage("NKE", often, CompanyLoad.Loading, day = often.days.last()))
+    }
+    @Test fun otherDayFailed() {
+        page("autopsy-days-failed", AutopsyPage("NKE", often, CompanyLoad.Failed, AppMessages.NO_CONNECTION, day = often.days.last()))
+    }
+    @Test fun addOne() { page("autopsy-add", AutopsyFixtures.page(often), form = AutopsyFormMode.Add) }
     @Test fun loading() { page("autopsy-loading", null) }
     @Test fun failed() { page("autopsy-failed", AutopsyPage("NKE", load = CompanyLoad.Failed, error = AppMessages.NO_CONNECTION)) }
     @Test fun secDown() {

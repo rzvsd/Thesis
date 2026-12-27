@@ -12,6 +12,8 @@ object AutopsyCopy {
 
     const val FORM_DECK = "Tell Thesis when you bought. It reads the company’s reports as they were on that day and " +
         "shows what changed since, and what nobody could know yet."
+    const val ADD_TITLE = "Another purchase"
+    const val ADD_DECK = "Each day gets its own page, because the company and its price were different on each of them."
     const val DAY = "Day"
     const val MONTH = "Month"
     const val YEAR = "Year"
@@ -31,6 +33,7 @@ object AutopsyCopy {
     const val CANCEL = "Cancel"
     const val PRIVATE = "Only you see this. You can delete it at any time."
     const val BAD_DAY = "This day does not exist."
+    const val TAKEN = "You already saved a purchase on this day."
     const val FUTURE = "This day has not come yet."
     const val TOO_EARLY = "Thesis can look back to 2010 at most."
     const val BAD_PRICE = "Type a price like 75.67, or leave it empty."
@@ -135,6 +138,8 @@ object AutopsyCopy {
     // ---- End
 
     const val LIMITS = "What this page cannot say"
+    const val ADD = "Add another purchase"
+    const val ADD_SHORT = "Add"
     const val CHANGE = "Change day, price or reason"
     const val NOT_ADVICE = "This page looks back. It does not say what to do next."
     const val SOURCE = "Source: reports and share prices from the SEC"

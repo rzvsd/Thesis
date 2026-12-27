@@ -182,9 +182,12 @@ interface ShellActions {
     /** The page is open on [ticker] but `UiState.autopsy` holds another company, or a failed load; [again]: read it anew. */
     fun onEnsureAutopsy(ticker: String, again: Boolean = false) {}
 
-    /** Null once the server has it, else what went wrong, in words. */
-    suspend fun onSavePurchase(ticker: String, draft: PurchaseDraft): String? = null
-    suspend fun onDeletePurchase(ticker: String): String? = null
+    /** The page of another [day] the person bought it. */
+    fun onAutopsyDay(ticker: String, day: LocalDate) {}
+
+    /** In place of the purchase of the day [replaces], or one more. Null once the server has it, else what went wrong, in words. */
+    suspend fun onSavePurchase(ticker: String, draft: PurchaseDraft, replaces: LocalDate?): String? = null
+    suspend fun onDeletePurchase(ticker: String, day: LocalDate): String? = null
 
     /** Pushes `CompareReports(older, newer)` and loads both reports. */
     fun onOpenCompareReports(reportIdA: String, reportIdB: String) {}

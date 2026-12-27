@@ -60,12 +60,14 @@ internal data class PurchaseInput(
     /** Null while it is not a day. */
     val boughtOn: LocalDate? get() = runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()) }.getOrNull()
 
-    fun dayProblem(today: LocalDate): String? {
+    /** [taken]: the days of the person's other purchases of this company. */
+    fun dayProblem(today: LocalDate, taken: Collection<LocalDate> = emptyList()): String? {
         if (!isDayTyped) return null
         val on = boughtOn ?: return AutopsyCopy.BAD_DAY
         return when {
             on > today -> AutopsyCopy.FUTURE
             on.year < FIRST_YEAR -> AutopsyCopy.TOO_EARLY
+            on in taken -> AutopsyCopy.TAKEN
             else -> null
         }
     }
@@ -75,8 +77,8 @@ internal data class PurchaseInput(
     val reasonProblem: String? get() = AutopsyCopy.tooLong(MAX_REASON).takeIf { reason.trim().length > MAX_REASON }
 
     /** Null while something is missing or wrong. */
-    fun draft(today: LocalDate): PurchaseDraft? {
-        if (!isDayTyped || listOfNotNull(dayProblem(today), paidProblem, nowProblem, reasonProblem).isNotEmpty()) return null
+    fun draft(today: LocalDate, taken: Collection<LocalDate> = emptyList()): PurchaseDraft? {
+        if (!isDayTyped || listOfNotNull(dayProblem(today, taken), paidProblem, nowProblem, reasonProblem).isNotEmpty()) return null
         return PurchaseDraft(boughtOn ?: return null, price(paid), reason.trim(), price(now))
     }
 
@@ -105,12 +107,13 @@ internal data class PurchaseInput(
     }
 }
 
-/** Day, price and reason of a purchase. What was typed stays when a save fails or the phone is turned. */
+/** Day, price and reason of a purchase; [purchase] null: a new one. What was typed stays when a save fails or the phone is turned. */
 @Composable
 internal fun PurchaseForm(
     purchase: SharePurchase?,
     /** The first day with a price from the SEC; null when it has none for this company. */
     pricesFrom: LocalDate?,
+    taken: Collection<LocalDate>,
     today: LocalDate,
     onSave: suspend (PurchaseDraft) -> String?,
     onSaved: () -> Unit,
@@ -130,7 +133,7 @@ internal fun PurchaseForm(
     var isAsking by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val input = PurchaseInput(day, month, year, paid, now, reason)
-    val draft = input.draft(today)
+    val draft = input.draft(today, taken)
     val run: (suspend () -> String?) -> Unit = { work ->
         if (!isBusy) {
             isBusy = true
@@ -158,7 +161,7 @@ internal fun PurchaseForm(
                     DigitsField(year, { year = it }, AutopsyCopy.YEAR, 4, Modifier.weight(YEAR_WEIGHT))
                 }
             }
-            val problem = input.dayProblem(today)
+            val problem = input.dayProblem(today, taken)
             Text(
                 problem ?: AutopsyCopy.WHEN_HOW,
                 Modifier.semantics { if (problem != null) liveRegion = LiveRegionMode.Polite },

@@ -684,7 +684,10 @@ Razvan: "building this : Investment Autopsy as well , with a very nice tempplate
   how far the price moved, never the person, the day, the price they typed or their reason. Money is taken from
   `app.ai_spend` before a question and settled after it, so many people at once cannot go over the month's limit. Secret
   `OPENROUTER_API_KEY` of the api; `AUTOPSY_AI=off` switches it off, `AUTOPSY_AI_MONTH_USD` changes the limit.
-- **Free for now**, one purchase per company. Private: `app.company_purchases`, deleted with the person.
+- **Free for now.** Private, deleted with the person.
+- **Several purchases of one company** (owner, 2026-12-27: "yes agreed"): each day has its own page, 20 for a company at most
+  (`app.company_purchase_days`). No page adds them up, because Thesis does not ask how many shares somebody has. The first
+  table, `app.company_purchases`, was never filled and is not used any more; dropping it needs the owner's yes.
 - **Left out on purpose:** what managers promised (it stands only in old press releases, and many companies promise nothing),
   what analysts expected (costs money), dividends and taxes.
 - After a change to what `snapshot.ts`, `states.ts` or `events.ts` read, raise `RULES` in `_lib/autopsy/read.ts`.

@@ -1,5 +1,5 @@
-// app.company_purchases: when a person bought a company's share, one row per person and company. Private to that person.
-import { db } from "../store/common.ts";
+// app.company_purchase_days: the days a person bought a company's share, one row for each. Private to that person.
+import { db, isUniqueViolation } from "../store/common.ts";
 import type { Events } from "./events.ts";
 import type { Snapshot } from "./snapshot.ts";
 import type { Story } from "./story.ts";
@@ -34,23 +34,42 @@ export interface PurchaseRow extends Purchase {
   story: SavedStory | null;
 }
 
+// "taken": there is another purchase on that day. "full": no more fit.
+export type Saved = "ok" | "taken" | "full";
+export const MAX_DAYS = 20;
+
 export interface PurchaseStore {
-  get(userId: string, ticker: string): Promise<PurchaseRow | undefined>;
-  save(userId: string, ticker: string, purchase: Purchase): Promise<void>;
-  remove(userId: string, ticker: string): Promise<void>;
-  // Only for the purchase it was made for: the person may have changed the day in the meantime.
+  // Oldest first.
+  days(userId: string, ticker: string): Promise<string[]>;
+  get(userId: string, ticker: string, boughtOn: string): Promise<PurchaseRow | undefined>;
+  // `replaces`: the day of the purchase that is changed. Without it this is one more.
+  save(userId: string, ticker: string, purchase: Purchase, replaces?: string): Promise<Saved>;
+  remove(userId: string, ticker: string, boughtOn: string): Promise<void>;
+  // Nothing happens when the person has changed the day in the meantime.
   saveWork(userId: string, ticker: string, boughtOn: string, work: Work): Promise<void>;
   saveStory(userId: string, ticker: string, boughtOn: string, story: SavedStory): Promise<void>;
 }
 
 const amount = (value: unknown) => value === null || value === undefined ? null : Number(value);
 
+// The same save sent twice, because its answer was lost on the way, is no second purchase.
+export const isSame = (a: Purchase, b: Purchase) =>
+  a.bought_on === b.bought_on && a.paid === b.paid && a.reason === b.reason && a.price_now === b.price_now;
+
 export const pgPurchaseStore: PurchaseStore = {
-  async get(userId, ticker) {
+  async days(userId, ticker) {
+    const rows = await db()`
+      select bought_on::text as day from company_purchase_days
+       where user_id = ${userId} and ticker = ${ticker} order by bought_on`;
+    return rows.map((r) => String(r.day));
+  },
+
+  async get(userId, ticker, boughtOn) {
     const [row] = await db()`
       select bought_on::text as bought_on, paid, reason, reason_on::text as reason_on, price_now,
              price_now_on::text as price_now_on, work, story
-        from company_purchases where user_id = ${userId} and ticker = ${ticker}`;
+        from company_purchase_days
+       where user_id = ${userId} and ticker = ${ticker} and bought_on = ${boughtOn}::text::date`;
     if (!row) return undefined;
     return {
       bought_on: String(row.bought_on),
@@ -64,31 +83,51 @@ export const pgPurchaseStore: PurchaseStore = {
     };
   },
 
-  async save(userId, ticker, p) {
-    await db()`
-      insert into company_purchases (user_id, ticker, bought_on, paid, reason, reason_on, price_now, price_now_on)
-      values (${userId}, ${ticker}, ${p.bought_on}::text::date, ${p.paid}::float8::numeric, ${p.reason},
-              ${p.reason_on}::text::date, ${p.price_now}::float8::numeric, ${p.price_now_on}::text::date)
-      on conflict (user_id, ticker) do update set
-        bought_on = excluded.bought_on, paid = excluded.paid, reason = excluded.reason,
-        reason_on = excluded.reason_on, price_now = excluded.price_now, price_now_on = excluded.price_now_on,
-        updated_at = now()`;
+  async save(userId, ticker, p, replaces) {
+    if (replaces) {
+      try {
+        const changed = await db()`
+          update company_purchase_days set
+            bought_on = ${p.bought_on}::text::date, paid = ${p.paid}::float8::numeric, reason = ${p.reason},
+            reason_on = ${p.reason_on}::text::date, price_now = ${p.price_now}::float8::numeric,
+            price_now_on = ${p.price_now_on}::text::date, updated_at = now()
+           where user_id = ${userId} and ticker = ${ticker} and bought_on = ${replaces}::text::date
+          returning 1`;
+        if (changed.length > 0) return "ok";
+      } catch (err) {
+        if (isUniqueViolation(err)) return "taken";
+        throw err;
+      }
+      // Deleted on another phone in the meantime: what was typed is still saved.
+    }
+    const made = await db()`
+      insert into company_purchase_days (user_id, ticker, bought_on, paid, reason, reason_on, price_now, price_now_on)
+      select ${userId}, ${ticker}, ${p.bought_on}::text::date, ${p.paid}::float8::numeric, ${p.reason},
+             ${p.reason_on}::text::date, ${p.price_now}::float8::numeric, ${p.price_now_on}::text::date
+       where (select count(*) from company_purchase_days where user_id = ${userId} and ticker = ${ticker}) < ${MAX_DAYS}
+      on conflict (user_id, ticker, bought_on) do nothing
+      returning 1`;
+    if (made.length > 0) return "ok";
+    const there = await pgPurchaseStore.get(userId, ticker, p.bought_on);
+    return !there ? "full" : isSame(there, p) ? "ok" : "taken";
   },
 
-  async remove(userId, ticker) {
-    await db()`delete from company_purchases where user_id = ${userId} and ticker = ${ticker}`;
+  async remove(userId, ticker, boughtOn) {
+    await db()`
+      delete from company_purchase_days
+       where user_id = ${userId} and ticker = ${ticker} and bought_on = ${boughtOn}::text::date`;
   },
 
   // JSON goes in as text cast to jsonb, as in sec/store.ts.
   async saveWork(userId, ticker, boughtOn, work) {
     await db()`
-      update company_purchases set work = ${JSON.stringify(work)}::text::jsonb
+      update company_purchase_days set work = ${JSON.stringify(work)}::text::jsonb
        where user_id = ${userId} and ticker = ${ticker} and bought_on = ${boughtOn}::text::date`;
   },
 
   async saveStory(userId, ticker, boughtOn, story) {
     await db()`
-      update company_purchases set story = ${JSON.stringify(story)}::text::jsonb
+      update company_purchase_days set story = ${JSON.stringify(story)}::text::jsonb
        where user_id = ${userId} and ticker = ${ticker} and bought_on = ${boughtOn}::text::date`;
   },
 };
