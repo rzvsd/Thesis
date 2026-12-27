@@ -11,6 +11,12 @@ ui/MainViewModel.kt:/delay(TICKER_SUGGEST_DEBOUNCE_MS)/ delay  # Search/Names ti
 ui/shell/ShellDestinations.kt:/delay(WAR_ROOM_REFRESH_MS)/ delay  # War Room live refresh poll
 ui/shell/DeepDiveCheckout.kt:/delay(it)/ delay  # Waits before a payment is sent to the server again
 
+# Without a connection: when to ask the server again, not animation timing.
+ui/shell/NoteKeeper.kt:/delay(wait)/ delay  # Before a note that waits is sent again
+ui/shell/PatientCall.kt:/delay(PATIENT_PAUSE_MS)/ delay  # Between two tries of a call that found no connection
+ui/MainViewModel.kt:/delay(wait)/ delay  # Setup tries again when too many phones start at once
+ui/MainViewModel.kt:/delay(1_000L)/ delay  # Waits for the first lists before an earlier code is offered
+
 # Today's clock: what is ahead is re-read once a minute while the page is composed, not animation timing.
 ui/screens/TodayParts.kt:/delay(wait)/ delay  # Today's minute tick
 

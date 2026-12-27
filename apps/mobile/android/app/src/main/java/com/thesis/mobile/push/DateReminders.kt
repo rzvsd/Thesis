@@ -3,6 +3,7 @@ package com.thesis.mobile.push
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -20,8 +21,6 @@ import com.thesis.mobile.model.TodayReminder
 import com.thesis.mobile.offline.TodayStore
 import com.thesis.mobile.ui.copy.TodayPageCopy
 import java.time.Duration
-import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -30,11 +29,10 @@ object DateReminders {
     private const val CHANNEL_ID = "date_reminders"
     private const val TAG = "date_reminder"
     internal const val KEY_ID = "id"
-    private val At: LocalTime = LocalTime.of(8, 0)
 
     /** Schedules [reminder], in place of an earlier one for the same date. */
     fun schedule(context: Context, reminder: TodayReminder, now: ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault())) {
-        val delay = Duration.between(now, reminder.day.atTime(At).atZone(now.zone)).coerceAtLeast(Duration.ZERO)
+        val delay = ReminderTime.waitFor(reminder.day, now) ?: Duration.ZERO
         val request = OneTimeWorkRequestBuilder<DateReminderWorker>()
             .setInitialDelay(delay)
             .setInputData(workDataOf(KEY_ID to reminder.id))
@@ -42,6 +40,9 @@ object DateReminders {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(workName(reminder.id), ExistingWorkPolicy.REPLACE, request)
     }
+
+    /** After a change of time zone or clock: every reminder waits for the morning where the phone is now. */
+    fun scheduleAll(context: Context) = TodayStore(context).loadReminders().forEach { schedule(context, it) }
 
     fun cancel(context: Context, id: String) {
         WorkManager.getInstance(context).cancelUniqueWork(workName(id))
@@ -83,13 +84,26 @@ object DateReminders {
     }
 }
 
+/** Android says that the time zone or the clock changed. */
+class ClockChangeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED) DateReminders.scheduleAll(context)
+    }
+}
+
 class DateReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         // The saved list decides: a reminder removed or changed since is not sent, or sent as it now reads.
-        val reminder = TodayStore(applicationContext).loadReminders().firstOrNull { it.id == inputData.getString(DateReminders.KEY_ID) }
+        val store = TodayStore(applicationContext)
+        val reminder = store.loadReminders().firstOrNull { it.id == inputData.getString(DateReminders.KEY_ID) }
         // A phone that was off on the day runs this later: "Today: ..." would then be wrong, so nothing is sent.
-        if (reminder != null && reminder.day == LocalDate.now() && DateReminders.canNotify(applicationContext)) {
-            DateReminders.show(applicationContext, reminder)
+        val wait = reminder?.let { ReminderTime.waitFor(it.day, ZonedDateTime.now(ZoneId.systemDefault())) }
+        when {
+            reminder == null || wait == null -> Unit
+            // The person travelled west since: the morning has not come here yet.
+            wait > Duration.ZERO -> DateReminders.schedule(applicationContext, reminder)
+            DateReminders.canNotify(applicationContext) && store.shownReminders.claim(reminder.id, reminder.day) ->
+                DateReminders.show(applicationContext, reminder)
         }
         return Result.success()
     }

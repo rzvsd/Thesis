@@ -41,6 +41,7 @@ import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
+import com.thesis.mobile.ui.shell.noteDraftAfter
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
@@ -60,6 +61,10 @@ internal fun companyNote(detail: NameDetailView): NameNote =
 
 /** The notes trail without the note on the company, which "Why this company?" shows. */
 internal fun reportNotes(detail: NameDetailView): List<NameNote> = nameNotes(detail).filterNot { it.onCompany }
+
+/** The notes that can be written on screen: on the company of [detail] and its newest Deep Dive, and on the open [reportId]. */
+internal fun openNoteKeys(detail: NameDetailView?, reportId: String?): Set<String> =
+    setOfNotNull(detail?.let { companyNote(it).reportId }, detail?.let { reportNotes(it).firstOrNull()?.reportId }, reportId)
 
 /**
  * Whether a link to your notes lands on "Why this company?": it names that note ([noteKey], a search hit), or it names
@@ -82,7 +87,8 @@ private class NoteDraft(state: MutableState<String>, val autosave: NoteAutosave)
 
 /**
  * The draft of [note]. It follows the stored note until the person types: a note that arrives (or changes on the
- * server) while the draft still equals the last stored text replaces it; an edit in progress is never overwritten.
+ * server) while the draft still equals the last stored text replaces it; an edit in progress is never overwritten, and
+ * only gets the words another phone added.
  */
 @Composable
 private fun rememberNoteDraft(
@@ -92,11 +98,17 @@ private fun rememberNoteDraft(
 ): NoteDraft {
     val draft = rememberSaveable(note.reportId) { mutableStateOf(note.text) }
     var stored by rememberSaveable(note.reportId) { mutableStateOf(note.text) }
+    val sent = remember(note.reportId) { ArrayDeque<String>() }
     // One autosave per note, seeded with the stored text, so showing a stored note never saves it again.
     val autosave = key(note.reportId) {
         rememberNoteAutosave(
+            noteKey = note.reportId,
             text = draft.value,
-            save = { text -> onSaveNote(note.reportId, text) },
+            save = { text ->
+                sent += text
+                if (sent.size > SENT_KEPT) sent.removeFirst()
+                onSaveNote(note.reportId, text)
+            },
             onLeave = { text -> onLeaveNote(note.reportId, text) },
         )
     }
@@ -104,15 +116,21 @@ private fun rememberNoteDraft(
     // autosave's baseline in the same snapshot, so it is not saved straight back.
     LaunchedEffect(note.reportId, note.text) {
         if (note.text != stored) {
-            if (draft.value == stored) {
-                autosave.lastSaved = note.text
-                draft.value = note.text
+            noteDraftAfter(draft.value, stored, note.text, sent)?.let { next ->
+                if (next == note.text) autosave.lastSaved = next
+                draft.value = next
             }
+            // Known once: when these words come back again later, another phone brought them back.
+            val back = sent.indexOfFirst { it.trim() == note.text.trim() }
+            if (back >= 0) repeat(back + 1) { sent.removeFirst() }
             stored = note.text
         }
     }
     return remember(draft, autosave) { NoteDraft(draft, autosave) }
 }
+
+/** How many of the texts given to be saved an editor remembers, to know them when they come back. */
+private const val SENT_KEPT = 5
 
 /**
  * "Why this company?": the person's own reason, always on the page, with or without a Deep Dive and whether the

@@ -35,6 +35,7 @@ import com.thesis.mobile.model.StoriesView
 import com.thesis.mobile.model.TodayView
 import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.model.WarRoomView
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.screens.AddFailure
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.shell.AppearancePrefs
@@ -43,6 +44,7 @@ import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferPreview
 import com.thesis.mobile.ui.shell.PeriodsState
 import com.thesis.mobile.ui.shell.SetupState
+import com.thesis.mobile.ui.shell.RefusedNote
 import com.thesis.mobile.ui.shell.RestoreTry
 import com.thesis.mobile.ui.shell.WouldPayAsk
 import com.thesis.mobile.ui.today.TodayMemory
@@ -208,6 +210,10 @@ data class UiState(
     val notesTrails: Map<String, List<NoteTrailEntry>> = emptyMap(),
     /** Every non-empty note, newest first, filled by `allNotes()`. */
     val allNotes: List<NoteTrailEntry> = emptyList(),
+    /** The notes that wait on this phone ([NoteKeeper]), by their key; [allNotes] and [notesTrails] show them too. */
+    val unsentNotes: Map<String, String> = emptyMap(),
+    /** Notes the server will never take, which stopped the change to another recovery code: they would be lost. */
+    val codeLeavesNotes: List<RefusedNote> = emptyList(),
     val compareReports: CompareReportsState? = null,
     val compareNames: CompareNamesState? = null,
     /** The years and quarters a company can be compared on, by ticker; filled for the companies ticked for Compare. */
@@ -240,6 +246,11 @@ data class UiState(
     val filingPeriods: Map<String, String>
         get() = reportSummaries.mapNotNull { (id, s) -> s.filingPeriod?.trim()?.ifBlank { null }?.let { id to it } }.toMap() +
             reportHistory.mapNotNull { item -> item.filingPeriod?.trim()?.ifBlank { null }?.let { item.reportId to it } }
+
+    /** Nothing is on this phone yet, and that is known: the lists have loaded. */
+    val isEmptyPhone: Boolean
+        get() = watchlistLoaded && reportHistoryLoaded && watchlist.isEmpty() && reportHistory.isEmpty() &&
+            allNotes.isEmpty() && unsentNotes.isEmpty()
 
     /** Report ids with a non-empty note ([allNotes]). */
     val notedReportIds: Set<String>
@@ -287,6 +298,21 @@ sealed interface MessageAction {
         val period: String? = null,
         override val label: String = "Start"
     ) : MessageAction
+
+    /**
+     * The phone's backup holds the code of what was here before a reinstall, and this phone started empty. [warned]: the
+     * message says that something is here by now, which would stay behind.
+     */
+    data class UseEarlierCode(
+        override val message: String = OfflineCopy.EARLIER_CODE_FOUND,
+        override val label: String = OfflineCopy.EARLIER_CODE_USE,
+        val warned: Boolean = false
+    ) : MessageAction {
+        /** What the person has to read before this is done, as the phone is not empty any more; null to do it. */
+        fun warningFor(state: UiState): UseEarlierCode? =
+            if (warned || state.isEmptyPhone) null
+            else UseEarlierCode(OfflineCopy.EARLIER_CODE_NOT_EMPTY, OfflineCopy.EARLIER_CODE_USE_ANYWAY, warned = true)
+    }
 }
 
 /** Epoch ms of an ISO-8601 instant or offset date-time; null when unreadable. */

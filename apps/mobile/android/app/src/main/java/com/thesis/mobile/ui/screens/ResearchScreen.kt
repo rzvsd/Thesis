@@ -67,6 +67,7 @@ import com.thesis.mobile.ui.components.LeadingRowDividerInset
 import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.DcfCopy
+import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
@@ -166,6 +167,8 @@ fun ResearchScreen(
     /** The tapped report row's window bounds, just before [onOpenReport] (4.5 container transform). */
     onReportBounds: ((reportId: String, bounds: Rect) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
+    /** The list of Deep Dives could not be loaded: an empty [history] then does not mean that there are none. */
+    loadFailed: Boolean = false,
 ) {
     val p = LocalThesisPalette.current
     val fmt = LocalFmt.current
@@ -267,8 +270,8 @@ fun ResearchScreen(
             Spacer(Modifier.height(ThesisSpace.m))
             if (recent.isEmpty() && continueItem == null) {
                 EmptyState(
-                    sentence = ResearchCopy.RECENT_EMPTY,
-                    how = ResearchCopy.RECENT_EMPTY_HOW,
+                    sentence = if (loadFailed) OfflineCopy.DIVES_NOT_LOADED else ResearchCopy.RECENT_EMPTY,
+                    how = if (loadFailed) OfflineCopy.DIVES_NOT_LOADED_HOW else ResearchCopy.RECENT_EMPTY_HOW,
                     modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                 )
             } else {

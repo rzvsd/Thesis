@@ -35,6 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.thesis.mobile.BuildConfig
 import com.thesis.mobile.LaunchTarget
 import com.thesis.mobile.network.AppVersionGate
+import com.thesis.mobile.ui.components.LocalUnsentNotes
 import com.thesis.mobile.ui.components.ProvidePageBackground
 import com.thesis.mobile.ui.components.pageBackground
 import com.thesis.mobile.ui.components.showThesisSnackbar
@@ -154,7 +155,7 @@ fun ThesisApp(
         statusBarOverHero = overHero
     ) {
         // One window-sized page background for every surface (2.7); the shell reuses it.
-        CompositionLocalProvider(LocalFmt provides fmt) {
+        CompositionLocalProvider(LocalFmt provides fmt, LocalUnsentNotes provides uiState.unsentNotes) {
             ProvidePageBackground {
                 Box(Modifier.fillMaxSize().pageBackground(LocalThesisPalette.current)) {
                     // Onboarding → Setup → App: 300 ms crossfade, no slide (4.5); 150 ms under reduced motion (4.8).

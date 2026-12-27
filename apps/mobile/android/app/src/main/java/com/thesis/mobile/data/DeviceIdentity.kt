@@ -46,9 +46,21 @@ class DeviceIdentity(
     /** An email account from an older version of the app is still waiting to become this phone's ID. */
     val needsLink: Boolean get() = code == null
 
-    /** A session for a phone that has none: its own code, else the one in its backup, else a new one. */
-    suspend fun signIn(): AuthTokens {
-        val code = store.loadCode() ?: (attempt { backup.load() }.getOrNull() ?: newCode()).also { store.saveCode(it, linked = false) }
+    /** Another code that the last [backUp] found in the phone's backup: the key to what was here before. */
+    var earlierCode: String? = null
+        private set
+
+    /**
+     * A session for a phone that has none: its own code, else the one in its backup, else a new one. [onGone] runs when
+     * the data behind its own code was deleted from another phone: that code is not used again.
+     */
+    suspend fun signIn(onGone: suspend () -> Unit = {}): AuthTokens {
+        code?.let { known ->
+            open(known)?.let { return it }
+            forget()
+            onGone()
+        }
+        val code = store.loadCode() ?: (backedUpCode() ?: newCode()).also { store.saveCode(it, linked = false) }
         val tokens = server.deviceSession(code, create = true)
         store.saveCode(code, linked = true)
         return tokens
@@ -81,13 +93,22 @@ class DeviceIdentity(
             if (error.code != HTTP_UNAUTHORIZED) throw error
         }
         val code = store.loadCode() ?: return null
-        return try {
-            server.deviceSession(code, create = false).also { store.saveCode(code, linked = true) }
-        } catch (error: ProductApiException) {
-            if (error.errorCode != CODE_UNKNOWN) throw error
-            null
-        }
+        open(code)?.let { return it }
+        // "Your recovery code stops working": a new start under it would be open to whoever else has it.
+        forget()
+        return null
     }
+
+    /** The session behind [code], or null when the server does not know it (any more). */
+    private suspend fun open(code: String): AuthTokens? = try {
+        server.deviceSession(code, create = false).also { store.saveCode(code, linked = true) }
+    } catch (error: ProductApiException) {
+        if (error.errorCode != CODE_UNKNOWN) throw error
+        null
+    }
+
+    /** Asked twice: Google can be slow right after an install, and a miss here opens an empty app. */
+    private suspend fun backedUpCode(): String? = attempt { backup.load() }.getOrElse { attempt { backup.load() }.getOrNull() }
 
     /**
      * Opens the data behind a code from another phone. Nothing on this phone changes when it does not work.
@@ -108,6 +129,7 @@ class DeviceIdentity(
         return attempt {
             val held = backup.load()
             if (held != code && (held == null || replace)) backup.save(code)
+            earlierCode = held?.takeIf { it != code && !replace }
             held == null || held == code || replace
         }.getOrDefault(false)
     }

@@ -79,6 +79,12 @@ class ProductApiClient {
             chain.proceed(request).also { AppVersionGate.onStatus(it.code) }
         }
         .build()
+    /**
+     * The phone's connection went or came back. The ones kept open for the next call are dead then, and each would cost
+     * a call its whole time limit. Not for the main thread.
+     */
+    fun forgetConnections() = client.connectionPool.evictAll()
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     /**
@@ -350,13 +356,15 @@ class ProductApiClient {
         }
     }
 
+    /** [baseUpdatedAt]: the `updated_at` of the note this text replaces, null for none; 409 `note_changed` when it is newer by now. */
     suspend fun saveReportNote(
         baseUrl: String,
         accessToken: String,
         reportId: String,
-        content: String
+        content: String,
+        baseUpdatedAt: String?
     ): ReportNoteView = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("content", content)
+        val body = noteBody(content, baseUpdatedAt)
         val json = requestJson(
             baseUrl,
             "PUT",
@@ -418,10 +426,13 @@ class ProductApiClient {
             companyNote(requestJson(baseUrl, "GET", "/v1/companies/$ticker/note", accessToken = accessToken))
         }
 
-    /** Saves the user's note on the company; an empty [content] removes it. */
-    suspend fun saveCompanyNote(baseUrl: String, accessToken: String, ticker: String, content: String): NoteTrailEntry =
+    private fun noteBody(content: String, baseUpdatedAt: String?): JSONObject =
+        JSONObject().put("content", content).put("base_updated_at", baseUpdatedAt ?: JSONObject.NULL)
+
+    /** Saves the user's note on the company; an empty [content] removes it. [baseUpdatedAt] as in [saveReportNote]. */
+    suspend fun saveCompanyNote(baseUrl: String, accessToken: String, ticker: String, content: String, baseUpdatedAt: String?): NoteTrailEntry =
         withContext(Dispatchers.IO) {
-            val body = JSONObject().put("content", content)
+            val body = noteBody(content, baseUpdatedAt)
             companyNote(requestJson(baseUrl, "PUT", "/v1/companies/$ticker/note", accessToken = accessToken, body = body))
         }
 
@@ -1570,15 +1581,7 @@ class ProductApiClient {
 
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            val payload = if (raw.isBlank()) JSONObject() else JSONObject(raw)
-            if (!response.isSuccessful) {
-                val message = payload.optString("error_message")
-                    .ifBlank { payload.optString("error").ifBlank { "Request failed." } }
-                val errorCode = payload.optNullableString("error")
-                val feature = payload.optNullableString("feature")
-                throw ProductApiException(response.code, message, errorCode, feature)
-            }
-            return payload
+            return ApiAnswer.json(response.code, raw)
         }
     }
 
@@ -1605,17 +1608,7 @@ class ProductApiClient {
 
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val message = if (raw.isBlank()) {
-                    "Request failed."
-                } else {
-                    val payload = JSONObject(raw)
-                    payload.optString("error_message")
-                        .ifBlank { payload.optString("error").ifBlank { "Request failed." } }
-                }
-                throw ProductApiException(response.code, message)
-            }
-            return if (raw.isBlank()) JSONArray() else JSONArray(raw)
+            return ApiAnswer.array(response.code, raw)
         }
     }
 
@@ -1631,19 +1624,7 @@ class ProductApiClient {
 
         client.newCall(builder.get().build()).execute().use { response ->
             val bytes = response.body?.bytes() ?: ByteArray(0)
-            if (!response.isSuccessful) {
-                val raw = bytes.toString(Charsets.UTF_8)
-                val message = if (raw.isBlank()) {
-                    "Request failed."
-                } else {
-                    runCatching {
-                        val payload = JSONObject(raw)
-                        payload.optString("error_message")
-                            .ifBlank { payload.optString("error").ifBlank { "Request failed." } }
-                    }.getOrDefault("Request failed.")
-                }
-                throw ProductApiException(response.code, message)
-            }
+            if (!response.isSuccessful) throw ApiAnswer.failure(response.code, bytes.toString(Charsets.UTF_8))
             return bytes
         }
     }

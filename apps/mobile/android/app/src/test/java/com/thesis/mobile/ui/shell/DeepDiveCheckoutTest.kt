@@ -157,6 +157,42 @@ class DeepDiveCheckoutTest {
     }
 
     @Test
+    fun anOfferSaysWhenThePaymentOnThisPhoneIsForAnotherCode() = runBlocking {
+        owned = listOf(purchase(user = "someone-else"))
+        val offer = checkout.open(MSFT, ME)
+        assertEquals(OfferStep.ForSale, offer?.step)
+        assertEquals(OfferNotice.OtherCode, offer?.notice)
+    }
+
+    @Test
+    fun aSecondPaymentIsNeitherTriedForeverNorSilent() = runBlocking {
+        owned = listOf(purchase())
+        answer = refused("already_paid")
+        val delivery = checkout.deliver(ME)
+        assertEquals("asked once", 1, sent.size)
+        assertFalse(delivery.open)
+        assertEquals(OfferNotice.SecondPayment, delivery.notice)
+        assertEquals("it was bought before: ask for the build", DeepDiveOffer.of(MSFT), checkout.open(MSFT, ME, asked = false))
+    }
+
+    @Test
+    fun googleIsOpenedOnlyWhenTheServerStillWantsAPayment() = runBlocking {
+        assertTrue(stillForSale { throw ProductApiException(402, "Pay", errorCode = PAYMENT_REQUIRED) })
+        assertFalse(stillForSale { })
+        try {
+            stillForSale { throw IOException("offline") }
+            org.junit.Assert.fail("nobody pays on a guess")
+        } catch (_: IOException) {
+        }
+    }
+
+    @Test
+    fun aStoreThatIsSilentWithAConnectionIsMissing() {
+        assertEquals(OfferNotice.NoGooglePlay, silentStore(online = true))
+        assertEquals(OfferNotice.Offline, silentStore(online = false))
+    }
+
+    @Test
     fun withoutGooglePlayThereIsNoPrice() = runBlocking {
         googleDown = OfferNotice.NoGooglePlay
         assertEquals(DeepDiveOffer("MSFT", OfferStep.Unavailable, notice = OfferNotice.NoGooglePlay), checkout.open(MSFT, ME))
@@ -165,5 +201,20 @@ class DeepDiveCheckoutTest {
     private companion object {
         const val ME = "user-1"
         val MSFT = DeepDiveKey("MSFT")
+    }
+
+    /** R-6 */
+    @Test
+    fun `a refusal at Buy is the server's sentence, and only a lost connection is one`() {
+        val offer = DeepDiveOffer("AAPL", OfferStep.ForSale, "€9.99")
+        for (code in listOf(403, 503)) {
+            val refused = offer.failedWith(com.thesis.mobile.network.ProductApiException(code, "Thesis is busy today."))
+            assertEquals("Thesis is busy today.", refused.refusal)
+            assertEquals(null, refused.notice)
+        }
+        val lost = offer.copy(refusal = "Thesis is busy today.").failedWith(java.io.IOException("reset"))
+        assertEquals(OfferNotice.Offline, lost.notice)
+        assertEquals(null, lost.refusal)
+        assertEquals(OfferNotice.NoGooglePlay, offer.failedWith(PlayStoreException(OfferNotice.NoGooglePlay)).notice)
     }
 }

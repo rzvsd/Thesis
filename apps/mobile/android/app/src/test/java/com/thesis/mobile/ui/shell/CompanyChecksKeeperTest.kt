@@ -146,6 +146,16 @@ class CompanyChecksKeeperTest {
     }
 
     @Test
+    fun aCheckAddedOnAnotherPhoneSurvivesASaveOfAnOlderList() = test { keeper ->
+        keeper.load("MSFT")
+        settle()
+        readAnswer = { list(CheckDraft("id-1", "net_margin", "above", 5.0)) }
+        clock += 60_000
+        assertNull(keeper.save("MSFT", add("gross_margin")))
+        assertEquals(listOf("net_margin", "gross_margin"), metrics(writes.last()))
+    }
+
+    @Test
     fun aSaveThatWaitedNeverReachesAnotherId() = test { keeper ->
         keeper.load("MSFT")
         settle()

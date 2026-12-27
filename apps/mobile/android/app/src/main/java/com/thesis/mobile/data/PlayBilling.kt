@@ -17,6 +17,7 @@ import com.thesis.mobile.ui.shell.OfferNotice
 import com.thesis.mobile.ui.shell.PlayPurchase
 import com.thesis.mobile.ui.shell.PlayPurchases
 import com.thesis.mobile.ui.shell.PlayStoreException
+import com.thesis.mobile.ui.shell.silentStore
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,11 @@ sealed interface PaymentResult {
  * connects to Google Play before the first call. The app never consumes or confirms a purchase: the server does, after
  * it has stored it (docs/rebuild/DECISIONS.md D9).
  */
-class PlayBilling(context: Context, private val onLatePurchase: () -> Unit) : PlayPurchases {
+class PlayBilling(
+    context: Context,
+    private val isOnline: () -> Boolean,
+    private val onLatePurchase: () -> Unit
+) : PlayPurchases {
     private val appContext = context.applicationContext
     private var payment: CompletableDeferred<PaymentResult>? = null
     private var details: ProductDetails? = null
@@ -139,7 +144,7 @@ class PlayBilling(context: Context, private val onLatePurchase: () -> Unit) : Pl
         )
     }
 
-    /** [block] on a connected client. Google not answering counts as offline, never as an endless wait. */
+    /** [block] on a connected client. Google not answering ends in a notice, never in an endless wait. */
     private suspend fun <T> onGoogle(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
         try {
             withTimeout(TIMEOUT_MS) {
@@ -147,7 +152,7 @@ class PlayBilling(context: Context, private val onLatePurchase: () -> Unit) : Pl
                 block()
             }
         } catch (_: TimeoutCancellationException) {
-            throw PlayStoreException(OfferNotice.Offline)
+            throw PlayStoreException(silentStore(isOnline()))
         }
     }
 
@@ -171,9 +176,9 @@ class PlayBilling(context: Context, private val onLatePurchase: () -> Unit) : Pl
     }
 
     private fun noticeOf(result: BillingResult): OfferNotice = when (result.responseCode) {
-        BillingResponseCode.NETWORK_ERROR,
+        BillingResponseCode.NETWORK_ERROR -> OfferNotice.Offline
         BillingResponseCode.SERVICE_UNAVAILABLE,
-        BillingResponseCode.SERVICE_DISCONNECTED -> OfferNotice.Offline
+        BillingResponseCode.SERVICE_DISCONNECTED -> silentStore(isOnline())
         else -> OfferNotice.NoGooglePlay
     }
 

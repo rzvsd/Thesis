@@ -104,6 +104,10 @@ class StressWarRoomSearchModelTest {
         assertEquals("No result for these companies", ResearchCopy.resultsHeadline(null, impacted = 0, total = 3, scored = 0))
         assertEquals("No clear effect on the company found", ResearchCopy.resultsHeadline(null, impacted = 0, total = 1, scored = 1))
         assertEquals("This could hit NVDA the hardest", ResearchCopy.resultsHeadline("NVDA", impacted = 2, total = 3, scored = 3))
+        // Companies without a score were not tested, so nothing is said about them.
+        assertEquals("No clear effect on the 1 company that could be tested", ResearchCopy.resultsHeadline(null, impacted = 0, total = 3, scored = 1))
+        assertEquals("No clear effect on the 2 companies that could be tested", ResearchCopy.resultsHeadline(null, impacted = 0, total = 3, scored = 2))
+        assertEquals("nothing to compare it with", "This could hit NVDA", ResearchCopy.resultsHeadline("NVDA", impacted = 1, total = 3, scored = 1))
     }
 
     @Test

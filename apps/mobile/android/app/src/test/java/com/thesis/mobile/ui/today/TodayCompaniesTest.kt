@@ -359,4 +359,51 @@ class TodayCompaniesTest {
     fun moneyIsSpokenInWords() {
         assertEquals(listOf("$1.23 trillion", "CHF 9.87 billion", "$640 million", "$950.00"), listOf("$1.23T", "CHF 9.87B", "$640M", "$950.00").map(TodayCardCopy::spokenMoney))
     }
+
+    // ---- A guess whose results came and went while you were away
+
+    private val may = day("2027-05-02")
+    private val spring = TodayQuarterView(
+        day("2027-01-01"), day("2027-03-31"), 101e9, 90e9, day("2026-01-01"), day("2026-03-31"), 12.2, day("2027-04-29"),
+    )
+    private val guessed = seen("MSFT").with(TodayGuess("MSFT", day("2026-12-31"), true, 18.8))
+    private fun springCompany(growth: List<Double?> = listOf(18.0, 21.0, 12.2), quarter: TodayQuarterView = spring) =
+        company(sales = sales(quarter, null, growth = growth), due = "2027-07-28", out = "2027-04-29T20:00:00Z")
+
+    @Test
+    fun aGuessIsStillSettledAfterAMissedQuarter() {
+        val outcome = card(springCompany(), may, guessed).outcome!!
+        assertEquals("From Oct to Dec you expected more than 19%. It was 21%.", outcome.title)
+        assertEquals("You were right. Your guesses stay on this phone.", outcome.text)
+    }
+
+    @Test
+    fun aGuessThatCanNoLongerBeCheckedSaysSo() {
+        val outcome = card(springCompany(growth = listOf(18.0, null, 12.2)), may, guessed).outcome!!
+        assertEquals("From Oct to Dec you expected more than 19%.", outcome.title)
+        assertTrue(outcome.text, outcome.text.startsWith("We can no longer check this guess here."))
+        // The eight numbers do not reach back to it.
+        assertEquals(outcome, card(springCompany(growth = listOf(12.2)), may, guessed).outcome)
+    }
+
+    /** Away for so long that the newest sales are old too: the card waits for the next ones, and still tells. */
+    @Test
+    fun aMissedGuessIsToldOnAWaitingCardToo() {
+        val card = card(springCompany(), day("2027-07-10"), guessed)
+        assertEquals(CardState.Waiting, card.state)
+        assertEquals("From Oct to Dec you expected more than 19%. It was 21%.", card.outcome?.title)
+    }
+
+    @Test
+    fun aGuessThatWasToldIsNotToldAgain() {
+        // You saw the winter's sales with your guess on them; then the spring's come.
+        val told = guessed.salesSeen("MSFT", day("2026-12-31"), day("2027-01-28"))
+        assertEquals("You made no guess this time.", card(springCompany(), may, told).outcome?.title)
+        val later = told.salesSeen("MSFT", day("2027-03-31"), may)
+        assertEquals("You made no guess this time.", card(springCompany(), may, later).outcome?.title)
+        // One that was missed stays while the card tells about the new sales.
+        val missed = guessed.salesSeen("MSFT", day("2027-03-31"), may)
+        assertEquals("From Oct to Dec you expected more than 19%. It was 21%.", card(springCompany(), may, missed).outcome?.title)
+        assertNull(card(springCompany(), may.plusDays(8), missed).outcome)
+    }
 }

@@ -38,7 +38,7 @@ internal enum class AmountUnit(val scale: Double, val word: String) {
  * Null when it is not a number.
  */
 internal fun parseAmount(raw: String): Double? {
-    val text = raw.trim().replace(Fmt.MINUS, "-").filterNot { it.isWhitespace() || it == '\u00A0' }
+    val text = plainDigits(raw).trim().replace(Fmt.MINUS, "-").filterNot { it.isWhitespace() || it == '\u00A0' }
     val comma = text.lastIndexOf(',')
     val point = text.lastIndexOf('.')
     val decimals = when {
@@ -50,6 +50,33 @@ internal fun parseAmount(raw: String): Double? {
     val plain = text.mapIndexedNotNull { i, c -> if (i == decimals) '.' else c.takeUnless { it == ',' || it == '.' } }.joinToString("")
     if (!Regex("^-?(\\d+\\.?\\d*|\\.\\d+)$").matches(plain)) return null
     return plain.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
+
+/** [raw] with the digits and number marks of other scripts as ours: "١٢٫٥" is "12.5". */
+internal fun plainDigits(raw: String): String = buildString {
+    raw.forEach { c ->
+        when {
+            c.isDigit() -> append(c.digitToInt())
+            c == '\u066B' -> append('.')
+            c == '\u066C' -> append(',')
+            else -> append(c)
+        }
+    }
+}
+
+/** One comma or point with exactly three digits after it. Not after a zero: "0.500" can only be a half. */
+private val OneMarkThreeDigits = Regex("^[-${Fmt.MINUS}]?\\s*[1-9]\\d{0,2}[.,]\\d{3}$")
+
+/** Whether "1.500" stands there, or the like: 1500 to one person and 1.5 to another. */
+internal fun hasTwoMeanings(typed: String): Boolean = OneMarkThreeDigits.matches(plainDigits(typed).trim())
+
+/** The two ways to write such a number clearly, "1500" and "1.5"; null when [typed] has one meaning. */
+internal fun twoMeanings(typed: String): Pair<String, String>? {
+    if (!hasTwoMeanings(typed)) return null
+    val text = plainDigits(typed).trim()
+    val decimal = text.replace(',', '.').trimEnd('0').trimEnd('.')
+    // "1.234" as a decimal keeps its three digits, so a zero after them says what it is.
+    return text.filterNot { it == ',' || it == '.' } to if (hasTwoMeanings(decimal)) decimal + "0" else decimal
 }
 
 private fun groupsThousands(text: String, comma: Int): Boolean {

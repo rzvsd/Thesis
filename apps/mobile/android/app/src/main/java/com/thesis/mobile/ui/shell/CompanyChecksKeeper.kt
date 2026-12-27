@@ -84,6 +84,11 @@ class CompanyChecksKeeper(
     }
 
     private suspend fun saveNow(mine: Held, symbol: String, change: CheckChange): Throwable? {
+        // The list is replaced whole on the server. One that is not fresh is read again first, or a check that another
+        // phone added meanwhile would be gone.
+        if (held === mine && now() - (mine.readAtMs[symbol] ?: 0L) > SAVE_AFTER_READ_MS) {
+            attempt { read(symbol) }.getOrNull()?.let { mine.checks[symbol] = it }
+        }
         val newest = mine.checks[symbol]
         // Its turn came after the phone moved to another ID: that one's checks are not touched.
         if (held !== mine || newest == null) return IllegalStateException(AppMessages.UNEXPECTED)
@@ -94,6 +99,10 @@ class CompanyChecksKeeper(
         if (mine.loads[symbol] == CompanyLoad.Failed) mine.loads[symbol] = CompanyLoad.Idle
         if (held === mine) onChange(symbol)
         return null
+    }
+
+    private companion object {
+        const val SAVE_AFTER_READ_MS = 30_000L
     }
 
     private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {

@@ -275,6 +275,7 @@ internal class TodayCompanies(
     private fun outcome(c: TodayCompanyView, state: CardState, out: LocalDate?, days: Long?): CardText? {
         val last = c.sales?.last
         val next = c.sales?.next
+        missed(c, state)?.let { return it }
         return when (state) {
             CardState.Awaiting -> {
                 val guess = next?.let { memory.guess(c.ticker, it.end) }
@@ -301,6 +302,24 @@ internal class TodayCompanies(
             }
             CardState.Reading, CardState.NoSales -> null
         }
+    }
+
+    /** How a guess turned out whose results came and went while you were away: newer sales are out by now. */
+    private fun missed(c: TodayCompanyView, state: CardState): CardText? {
+        val sales = c.sales ?: return null
+        val last = sales.last ?: return null
+        val toldNow = when (state) {
+            CardState.Arrived -> memory.guess(c.ticker, last.end) == null
+            // Told once with the newest sales already, unless those are not seen yet either.
+            CardState.Waiting -> memory.salesAreNew(c)
+            else -> false
+        }
+        val guess = memory.missedGuess(c.ticker, last.end)?.takeIf { toldNow } ?: return null
+        val growth = TodayGuesses.growthAt(sales, guess.quarterEnd)
+        return CardText(
+            TodayCardCopy.expected(guess.more, guess.baseline, growth, months(guess.quarterEnd.minusDays(QUARTER_DAYS), guess.quarterEnd)),
+            if (growth == null) TodayCardCopy.CANNOT_CHECK else TodayCardCopy.verdict(TodayGuesses.settle(guess, growth)),
+        )
     }
 
     /** The growth of the quarter before the newest one. */
@@ -342,6 +361,7 @@ internal class TodayCompanies(
         private const val NEWS_LEAD_DAYS = 2L
         /** Company quarters end up to two weeks away from a month's end ("27 December"). */
         private const val EDGE_DAYS = 14L
+        private const val QUARTER_DAYS = 90L
         /** Quarters this many days apart in length still compare (90 days against 92). */
         private const val SAME_LENGTH_DAYS = 3L
 

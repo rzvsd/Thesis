@@ -84,8 +84,9 @@ object TodayCardCopy {
         if (before == null) "Sales were ${than(growth)} a year earlier. You can make one for its next results."
         else "The time before, it was ${pct(before)}. It is ${pct(growth)} now. You can make one for its next results."
 
-    fun expected(more: Boolean, baseline: Double, growth: Double?): String {
-        val guess = youExpected(more, baseline)
+    /** [months] is only said when the guess was on an earlier quarter than the card is about. */
+    fun expected(more: Boolean, baseline: Double, growth: Double?, months: String? = null): String {
+        val guess = youExpected(more, baseline).let { if (months == null) it else "From $months ${it.replaceFirstChar { c -> c.lowercase() }}" }
         return when {
             growth == null -> guess
             whole(baseline) == 0 -> "$guess They were ${than(growth)} a year earlier."
@@ -108,6 +109,9 @@ object TodayCardCopy {
         GuessResult.NotComparable ->
             "The two years do not have the same number of weeks in these months, so we do not compare them."
     } + " Your guesses stay on this phone."
+
+    /** The quarter of the guess is over, and its growth is not among the numbers we have. */
+    const val CANNOT_CHECK = "We can no longer check this guess here. The company’s own reports have the number."
 
     fun note(day: String?) = if (day == null) "Your note" else "Your note, last changed on $day"
     fun quoted(note: String) = "“$note”"

@@ -56,6 +56,9 @@ object ResearchCopy {
             "Thesis reads the latest yearly report (10-K) and quarterly report (10-Q) of $ticker, then writes a Deep Dive."
         }
 
+    /** Search was pressed on a text that names no company exactly. */
+    const val TAP_ONE = "Tap the company you mean in the list above."
+
     /** The typed ticker is no listed company's (T-06): nothing to build, and a pointer to what will work. */
     fun noSuchTicker(ticker: String, hasSuggestions: Boolean): String =
         if (hasSuggestions) {
@@ -558,12 +561,17 @@ object ResearchCopy {
         "Test ‘$title’ on ${companies.singleOrNull() ?: companies(companies.size)}"
     const val RUN_NEEDS_NAMES = "Choose at least one company to test."
     const val RESULTS_KICKER = "Result"
-    /** [scored]: how many companies have a score at all. Without one there is no result, which is not "no effect". */
+    /**
+     * [scored]: how many companies have a score at all. One without a score was not tested, which is not "no effect":
+     * the headline speaks only of the others.
+     */
     fun resultsHeadline(topTicker: String?, impacted: Int, total: Int, scored: Int): String = when {
         scored == 0 -> if (total == 1) "No result for this company" else "No result for these companies"
+        (impacted == 0 || topTicker == null) && scored < total ->
+            "No clear effect on the ${Fmt.count(scored, "company", "companies")} that could be tested"
         impacted == 0 || topTicker == null ->
             if (total == 1) "No clear effect on the company found" else "No clear effect on these companies found"
-        total == 1 -> "This could hit $topTicker"
+        scored == 1 -> "This could hit $topTicker"
         else -> "This could hit $topTicker the hardest"
     }
     const val NO_RUN = "No result yet."
@@ -571,13 +579,16 @@ object ResearchCopy {
     const val RUN_FAILED = "The test didn’t finish"
     const val KPI_AFFECTED = "Touched at least a little"
     fun ofTotal(n: Int, total: Int): String = "${Fmt.number(n.toLong())} of ${Fmt.number(total.toLong())}"
+    /** Under the headline when some companies have no score. */
+    fun tested(scored: Int, total: Int): String =
+        "${ofTotal(scored, total)} companies could be tested. The rest have no score, so the test says nothing about them."
     const val KPI_CRITICAL = "Hit very hard"
     const val STRESS_SCALE = "From 0 to 100: how hard this could hit the company. Lower is better."
     fun stressSource(asOf: String): String = "Stress test of $asOf"
     const val BY_NAME = "Company by company"
     /** How many companies show some or high stress. The test looks at their numbers, not at a thesis. */
-    fun byNameHeadline(stressed: Int): String = when (stressed) {
-        0 -> "No company shows clear stress"
+    fun byNameHeadline(stressed: Int, allTested: Boolean = true): String = when (stressed) {
+        0 -> if (allTested) "No company shows clear stress" else "No tested company shows clear stress"
         1 -> "1 company shows clear stress"
         else -> "${companies(stressed)} show clear stress"
     }
