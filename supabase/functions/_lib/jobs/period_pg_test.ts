@@ -203,7 +203,10 @@ Deno.test({
         tickers.push(ticker);
         await sql`insert into ticker_registry (symbol, company_name, exchange, listing_status, source_feed,
             source_updated_at, last_synced_at) values (${ticker}, 'T', 'NYSE', 'active', 't', now(), now())`;
-        const t = fakeDeps({ store: postgresJobsStore(sql), sales: { priced: () => true, purchases } });
+        const t = fakeDeps({
+          store: postgresJobsStore(sql),
+          sales: { ...fakeDeps().deps.sales, priced: () => true, purchases },
+        });
         t.clock.now = new Date();
         t.deps.dailyCap = 1e6;
         t.deps.periods = () =>

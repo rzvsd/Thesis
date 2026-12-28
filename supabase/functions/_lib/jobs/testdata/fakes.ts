@@ -2,6 +2,7 @@
 import type { ArtifactStore } from "../artifacts.ts";
 import { toArtifactKey } from "../artifacts.ts";
 import type { Purchase, PurchaseStore, SameDeepDive } from "../../billing/deep_dive_sales.ts";
+import { periodOfFingerprint } from "../../reports/period.ts";
 import type { Runner, RunState } from "../dispatch.ts";
 import type { CompletionEffects, JobsDeps } from "../service.ts";
 import type { JobsStore, NewJob, ReusableQuery } from "../store.ts";
@@ -18,6 +19,11 @@ export class FakeStore implements JobsStore {
   tickers = new Set(["AAPL", "MSFT", "FAIL", "BRK.B"]);
   coverage = new Map<string, string>();
 
+  heldPeriods(userId: string, ticker: string): string[] {
+    return [...this.jobs.values()]
+      .filter((j) => j.userId === userId && j.ticker === ticker && j.status === "complete")
+      .flatMap((j) => periodOfFingerprint(this.reports.get(j.reportId ?? "")?.fingerprint) ?? []);
+  }
   getJob(id: string) {
     const j = this.jobs.get(id);
     return Promise.resolve(j ? { ...j } : undefined);
@@ -370,7 +376,12 @@ export function fakeDeps(overrides: Partial<JobsDeps> = {}) {
     newestReportFiledAt: () => Promise.resolve(undefined),
     periods: () => Promise.resolve({ has: () => true, stale: false }),
     numbersBehind: () => Promise.resolve(false),
-    sales: { priced: () => false, purchases: new FakePurchases(store) },
+    sales: {
+      priced: () => false,
+      purchases: new FakePurchases(store),
+      updatePrices: () => false,
+      held: (userId, ticker) => Promise.resolve(store.heldPeriods(userId, ticker)),
+    },
     ...overrides,
   };
   return { deps, store, runner, artifacts, effects, clock, pending };

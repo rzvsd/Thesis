@@ -33,6 +33,8 @@ data class TodayCompanyView(
     val sales: TodaySalesView? = null,
     /** Its last results announcement, to read. */
     val resultsUrl: String? = null,
+    /** A report that is newer than the person's last Deep Dive on it. */
+    val newerReport: TodayNewerReport? = null,
 ) {
     /** We know nothing about it yet: it is still to be read, or the SEC could not be read. Nobody can say it is quiet. */
     val isUnread: Boolean get() = pending || (stale && news.isEmpty() && lastResults == null)
@@ -87,6 +89,9 @@ data class TodayNewsView(
     /** The filing itself, at the SEC. */
     val url: String? = null,
 )
+
+/** [changes]: how many things changed since; null when that cannot be said. */
+data class TodayNewerReport(val period: String, val changes: Int?)
 
 data class TodayNextResults(val date: LocalDate, val confirmed: Boolean)
 
@@ -161,6 +166,10 @@ object TodayParser {
             stale = o.optBoolean("stale", false),
             sales = o.optJSONObject("sales")?.let(::sales),
             resultsUrl = link(o.text("results_url")),
+            newerReport = o.optJSONObject("newer_report")?.let { newer ->
+                val period = newer.text("period")?.takeIf { ReportPeriod.parse(it) != null } ?: return@let null
+                TodayNewerReport(period, newer.number("changes")?.toInt())
+            },
         )
     }
 

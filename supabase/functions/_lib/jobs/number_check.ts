@@ -7,6 +7,7 @@ import { parsePeriod, periodName } from "../reports/period.ts";
 import { readFactPack } from "../reports/deep_dive_v2/fact_pack.ts";
 import type { ArtifactStore } from "./artifacts.ts";
 import type { AnalysisReport, JobRecord, ReportRecord } from "./types.ts";
+import { DEEP_DIVE_PRODUCT_ID, productFor, type ProductId } from "../billing/products.ts";
 import type { SameDeepDive } from "../billing/deep_dive_sales.ts";
 import {
   analysedPeriod,
@@ -130,6 +131,18 @@ export async function notOffered(
   });
 }
 
+// What the Deep Dive on this period is sold as to a person with Deep Dives on the `held` ones. null: it costs nothing.
+export async function soldAs(
+  deps: JobsDeps,
+  ticker: string,
+  period: string,
+  held: string[],
+): Promise<ProductId | null | "refused"> {
+  if (!deps.sales.priced(ticker)) return null;
+  if (await notOffered(deps, ticker, period)) return "refused";
+  return deps.sales.updatePrices() ? productFor(period, held) : DEEP_DIVE_PRODUCT_ID;
+}
+
 // A new payment that has just been made at Google, before it is kept. `refused`: this person has the Deep Dive already, or
 // it is free or cannot be made. Such a payment is not kept, so Google gives it back. An SEC that does not answer is no
 // reason: then the payment is kept. Else what PurchaseStore.save looks at in the same moment.
@@ -138,6 +151,7 @@ export async function judgePayment(
   userId: string,
   ticker: string,
   period: string | undefined,
+  product: ProductId = DEEP_DIVE_PRODUCT_ID,
 ): Promise<{ refused: Response } | { same: SameDeepDive }> {
   const refused = (why: string) => ({ refused: notKept(why) });
   const now = (deps.now ?? (() => new Date()))();
@@ -150,6 +164,12 @@ export async function judgePayment(
   const { report } = await findStored(deps, { ticker, period, newest, priced: true, filedAt, now });
   const reading = { userId, ticker, period, known, newest, otherName, reusable: report, filedAt, now };
   if (await findPaidDeepDive(deps, reading)) return { refused: alreadyPaid() };
+  // The lower price is for newer results than the person has. Asked also while the update prices are switched off: the
+  // payment began when they were on.
+  if (product !== DEEP_DIVE_PRODUCT_ID) {
+    const due = productFor(period ?? parsePeriod(newest), await deps.sales.held(userId, ticker));
+    if (due !== product) return refused("This price is for an update of a Deep Dive you have.");
+  }
   if (!report) {
     const exists = !period || known.stale || known.has(period);
     if (!exists || !isBuildAllowed(deps.config.buildTickers, ticker)) {

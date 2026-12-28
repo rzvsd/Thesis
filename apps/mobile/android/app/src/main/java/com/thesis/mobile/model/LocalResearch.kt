@@ -144,7 +144,9 @@ data class NameDetailView(
     /** What its bosses bought and sold; null until it loads. */
     val insiders: CompanyInsidersView? = null,
     /** The warning lights and questions before a Deep Dive; null until they load, or without yearly numbers. */
-    val beforeBuy: BeforeYouBuyView? = null
+    val beforeBuy: BeforeYouBuyView? = null,
+    /** Their last Deep Dive on it against its newest report; null until it loads, or when nothing is newer. */
+    val whatChanged: WhatChangedView? = null
 )
 
 /** The load of [NameDetailView.company]: Idle also when it is done, or when Thesis does not know the company. */

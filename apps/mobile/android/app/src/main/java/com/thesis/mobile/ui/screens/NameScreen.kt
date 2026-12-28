@@ -669,6 +669,8 @@ fun NameScreen(
     onOpenReport: (reportId: String) -> Unit = {},
     onOpenReportChange: (reportId: String, change: Int) -> Unit = { id, _ -> onOpenReport(id) },
     onBuildReport: () -> Unit = {},
+    /** "What changed": the Deep Dive on that newer period. */
+    onUpdateReport: (period: String) -> Unit = {},
     onSaveNote: suspend (reportId: String, text: String) -> Boolean = { _, _ -> false },
     onLeaveNote: (reportId: String, text: String) -> Unit = { _, _ -> },
     onShareNote: ((String) -> Unit)? = null,
@@ -749,12 +751,13 @@ fun NameScreen(
         }
     }
 
-    // "Before you buy" can answer late, and it stands above the rest: it only comes in while the page is at its top, so
-    // it never pushes away what somebody opened, reads or writes.
+    // "Before you buy" and "What changed" can answer late, and they stand above the rest: they only come in while the page is at its top, so
+    // they never push away what somebody opened, reads or writes.
     var beforeBuyIn by rememberSaveable(symbol) { mutableStateOf(false) }
     val opened = scrollTo == null || anchored
-    LaunchedEffect(symbol, opened, detail?.beforeBuy != null) {
-        if (opened && detail?.beforeBuy != null) {
+    val hasTopBlock = detail?.beforeBuy != null || detail?.whatChanged != null
+    LaunchedEffect(symbol, opened, hasTopBlock) {
+        if (opened && hasTopBlock) {
             snapshotFlow { scroll.value == 0 && !scroll.isScrollInProgress }.first { it }
             beforeBuyIn = true
         }
@@ -812,6 +815,7 @@ fun NameScreen(
                     onOpenReport = onOpenReport,
                     onOpenReportChange = onOpenReportChange,
                     onBuildReport = onBuildReport,
+                    onUpdateReport = onUpdateReport,
                     beforeBuyIn = beforeBuyIn,
                     onSaveNote = onSaveNote,
                     onLeaveNote = onLeaveNote,
@@ -1108,6 +1112,7 @@ private fun NameBody(
     onOpenReport: (String) -> Unit,
     onOpenReportChange: (String, Int) -> Unit,
     onBuildReport: () -> Unit,
+    onUpdateReport: (period: String) -> Unit,
     beforeBuyIn: Boolean,
     onSaveNote: suspend (String, String) -> Boolean,
     onLeaveNote: (String, String) -> Unit,
@@ -1148,6 +1153,12 @@ private fun NameBody(
     detail.beforeBuy?.takeIf { beforeBuyIn && action == NameReportAction.Build }?.let {
         Spacer(Modifier.height(ThesisSpace.headerToSection))
         BeforeYouBuyBlock(it, onSeeAnswers = onBuildReport)
+    }
+
+    // ---- What changed: a newer report is out since this person's last Deep Dive.
+    detail.whatChanged?.takeIf { beforeBuyIn }?.let {
+        Spacer(Modifier.height(ThesisSpace.headerToSection))
+        WhatChangedBlock(it, onUpdate = { onUpdateReport(it.after) }, onOpen = onOpenReport, onCompare = onCompareReports)
     }
 
     // ---- Monitor KPIs. Without a snapshot the freshness tile goes; the score and the alert ledger's facts stay.
@@ -1416,7 +1427,8 @@ internal fun monitorTiles(
     // "Deep Dive on the 2026 filing · built 13 Nov".
     val reportSource = NamesCopy.reportSource(period)
     val reportBuilt = reportAt?.let { NamesCopy.builtOn(fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate())) }
-    val freshness = NamesCopy.freshnessWord(s.freshnessState)
+    val hasNewerReport = detail.whatChanged?.isTheirs == false
+    val freshness = if (hasNewerReport) NamesCopy.NEWER_REPORT else NamesCopy.freshnessWord(s.freshnessState)
 
     val freshnessTile = KpiSpec(
         label = NamesCopy.KPI_FRESHNESS,

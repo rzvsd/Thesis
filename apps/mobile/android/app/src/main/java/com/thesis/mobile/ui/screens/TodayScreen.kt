@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import com.thesis.mobile.ui.icons.ThesisIcons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +100,7 @@ import com.thesis.mobile.ui.theme.TodayPageTokens
 import com.thesis.mobile.ui.today.CompanyCard
 import com.thesis.mobile.ui.today.LetterPart
 import com.thesis.mobile.ui.today.LocalTodayClock
+import com.thesis.mobile.ui.today.NewerReport
 import com.thesis.mobile.ui.today.StoriesInvite
 import com.thesis.mobile.ui.today.TodayGuess
 import com.thesis.mobile.ui.today.TodayMemory
@@ -143,6 +146,8 @@ fun TodayScreen(
     stories: StoriesView? = null,
     storiesSeen: Set<String> = emptySet(),
     onOpenStories: (Rect?) -> Unit = {},
+    /** Companies whose newest report is newer than the person's last Deep Dive on them. */
+    newerReports: List<NewerReport> = emptyList(),
 ) {
     val page = rememberTodayPage(view, memory)
     val clock = LocalTodayClock.current
@@ -158,7 +163,7 @@ fun TodayScreen(
         when {
             page != null && view != null -> ThesisRefreshBox(refreshing = refreshing, onRefresh = onRefresh, indicatorTop = top) {
                 TodayList(
-                    page, view, failed, reminders, top, onOpenName, onOpenNames, onAddName, onOpenStory, invite, onOpenStories,
+                    page, view, failed, reminders, newerReports, top, onOpenName, onOpenNames, onAddName, onOpenStory, invite, onOpenStories,
                     onSetReminder, onGuess, onSalesSeen, setOpen,
                 ) {
                     EndPart(page) {
@@ -186,6 +191,7 @@ private fun TodayList(
     view: TodayView,
     failed: Boolean,
     reminders: Set<String>,
+    newerReports: List<NewerReport>,
     top: Dp,
     onOpenName: (String) -> Unit,
     onOpenNames: () -> Unit,
@@ -226,7 +232,7 @@ private fun TodayList(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item(key = PagePart.Letter) {
-                TodayLetterPart(page, if (failed) view.asOf else null, onOpenStory, invite, onOpenStories, onOpenDate, onAddName) { ticker ->
+                TodayLetterPart(page, if (failed) view.asOf else null, newerReports, onOpenName, onOpenStory, invite, onOpenStories, onOpenDate, onAddName) { ticker ->
                     if (cards.none { it.ticker == ticker }) {
                         onOpenName(ticker)
                     } else {
@@ -276,6 +282,8 @@ private fun column(): Modifier = Modifier.widthIn(max = ThesisSpace.contentMaxWi
 private fun TodayLetterPart(
     page: TodayPage,
     olderFrom: Instant?,
+    newerReports: List<NewerReport>,
+    onOpenName: (String) -> Unit,
     onOpenStory: (Rect?) -> Unit,
     invite: StoriesInvite?,
     onOpenStories: (Rect?) -> Unit,
@@ -299,6 +307,7 @@ private fun TodayLetterPart(
                 InlineBanner(TodayPageCopy.older(fmt.stamp(olderFrom)), Modifier.padding(top = ThesisSpace.m), tone = BannerTone.Neutral)
             }
             LetterText(letter.body, Modifier.padding(top = ThesisSpace.m), onOpenCompany) { id -> onOpenDate(OpenDate(id, null)) }
+            newerReports.forEach { NewerReportLine(it, Modifier.padding(top = ThesisSpace.l)) { onOpenName(it.ticker) } }
             val isNew = page.view.companies.isEmpty()
             if (isNew) PrimaryButton(TodayPageCopy.ADD_COMPANY, onAddName, Modifier.fillMaxWidth().padding(top = ThesisSpace.l))
             StoryButton(TodayPageCopy.STORY, onOpenStory, isQuiet = isNew, Modifier.padding(top = if (isNew) ThesisSpace.m else ThesisSpace.l), marks = TodayPageTokens.MARKS)
@@ -314,6 +323,31 @@ private fun TodayLetterPart(
                 null -> Unit
             }
         }
+    }
+}
+
+/** A newer report than your last Deep Dive is about; its company page says what changed. */
+@Composable
+private fun NewerReportLine(newer: NewerReport, modifier: Modifier, onOpen: () -> Unit) {
+    val p = LocalThesisPalette.current
+    val source = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .thesisPress(source, scale = true, shape = ThesisShape.card)
+            .clip(ThesisShape.card)
+            .background(p.surface)
+            .border(ThesisSpace.border, p.accent, ThesisShape.card)
+            .clickable(source, indication = null, role = Role.Button, onClick = onOpen)
+            .padding(ThesisSpace.l),
+        horizontalArrangement = Arrangement.spacedBy(ThesisSpace.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
+            Text(newer.title, style = ThesisType.rowTitle, color = p.ink)
+            Text(newer.says, style = ThesisType.bodySmall, color = p.ink2)
+        }
+        Icon(ThesisIcons.Small.Forward, contentDescription = null, tint = p.accent)
     }
 }
 

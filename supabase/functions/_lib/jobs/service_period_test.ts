@@ -1,6 +1,8 @@
 // A Deep Dive on one quarter or one year (DECISIONS D21).
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { claimJob, completeJob, createDeepDiveJob } from "./service.ts";
+import { judgePayment } from "./number_check.ts";
+import type { ProductId } from "../billing/products.ts";
 import { checkedPack, fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
@@ -13,7 +15,7 @@ const OUT_OF_REACH = () => Promise.resolve({ has: () => false, stale: true });
 function setup(priced = false) {
   const t = fakeDeps();
   const purchases = new FakePurchases(t.store);
-  t.deps.sales = { priced: () => priced, purchases };
+  t.deps.sales = { ...t.deps.sales, priced: () => priced, purchases };
   const pay = (userId: string, period?: string) =>
     purchases.save({
       id: crypto.randomUUID(),
@@ -302,4 +304,31 @@ Deno.test("no period asked: a report on the fourth quarter is not the newest one
   t.deps.periods = lists("2025-FY", "2025-Q4");
   assertEquals((await t.start("u2")).status, 202);
   assertEquals((await t.start("u2", "2025-Q4")).status, 200);
+});
+
+Deno.test("update prices: a newer period than the ones they have is an update, only while switched on", async () => {
+  const t = setup(true);
+  t.deps.periods = lists("2026-Q3", "2026-Q2", "2025-FY", "2024-FY");
+  const product = async (period?: string, user = "u1") => (await t.start(user, period)).body.product;
+  await t.pay("u1", "2025-FY");
+  await t.finish((await t.start("u1", "2025-FY")).body.job_id, "2025-FY", true);
+  assertEquals(await product("2026-Q2"), "deep_dive");
+  t.deps.sales.updatePrices = () => true;
+  assertEquals([await product("2026-Q2"), await product(), await product("2024-FY")], [
+    "deep_dive_update_quarter",
+    "deep_dive_update_quarter",
+    "deep_dive",
+  ]);
+  assertEquals(await product("2026-Q2", "u2"), "deep_dive");
+
+  // The payment itself is held against the same rule, also after the prices were switched off again.
+  t.deps.sales.updatePrices = () => false;
+  const judge = async (user: string, period: string | undefined, as: ProductId) =>
+    "same" in await judgePayment(t.deps, user, "MSFT", period, as);
+  assertEquals(await judge("u1", "2026-Q2", "deep_dive_update_quarter"), true);
+  assertEquals(await judge("u1", undefined, "deep_dive_update_quarter"), true);
+  assertEquals(await judge("u1", "2026-Q2", "deep_dive_update_year"), false);
+  assertEquals(await judge("u1", "2024-FY", "deep_dive_update_year"), false);
+  assertEquals(await judge("u2", "2026-Q2", "deep_dive_update_quarter"), false);
+  assertEquals(await judge("u1", "2026-Q2", "deep_dive"), true);
 });

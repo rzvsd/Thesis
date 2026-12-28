@@ -32,7 +32,7 @@ object ApiAnswer {
             return ProductApiException(status, AppMessages.UNEXPECTED, UNREADABLE)
         }
         fun text(key: String) = payload.optString(key, "").ifBlank { null }
-        return ProductApiException(status, text("error_message") ?: AppMessages.UNEXPECTED, text("error"), text("feature"))
+        return ProductApiException(status, text("error_message") ?: AppMessages.UNEXPECTED, text("error"), text("feature"), text("product"))
     }
 
     private fun <T> read(status: Int, parse: () -> T): T = try {

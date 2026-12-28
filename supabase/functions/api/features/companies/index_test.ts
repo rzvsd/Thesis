@@ -44,6 +44,9 @@ function setup() {
           ? { kind: "found", name: "Apple Inc.", exchange: "NASDAQ", row: undefined, stale: true }
           : { kind: "unknown" },
       ),
+    // Tested in what_changed_test.ts.
+    heldDives: () => Promise.resolve([]),
+    soldAs: () => Promise.resolve(null),
     // Tested in market_test.ts.
     insidersOn: () => false,
     insiders: () => Promise.resolve(undefined),

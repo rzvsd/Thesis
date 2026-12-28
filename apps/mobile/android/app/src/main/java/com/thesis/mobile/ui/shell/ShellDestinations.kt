@@ -65,6 +65,7 @@ import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.macroStressLabel
 import com.thesis.mobile.ui.today.ChapterKind
 import com.thesis.mobile.ui.today.todayNotes
+import com.thesis.mobile.ui.today.newerReports
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -578,6 +579,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         onFollowChange = { on -> if (on) actions.onAddName(ticker) else actions.onUnfollowName(ticker) },
         onOpenReport = { reportId -> actions.onOpenReport(reportId, ticker) },
         onBuildReport = { actions.onRunDeepDive(ticker) },
+        onUpdateReport = { period -> actions.onStartDeepDive(DeepDiveKey.of(ticker, period)) },
         onSaveNote = { reportId, text -> actions.onSaveNoteFor(reportId, text) },
         onLeaveNote = actions::onSaveNoteOnLeave,
         onShareNote = { text -> platform.shareText("$ticker note", text) },
@@ -686,6 +688,7 @@ private fun ShellContentScope.TodayHome(padding: PaddingValues) {
         pressure = state.sentimentCurrent?.score?.takeUnless { it.isNaN() }?.let(::macroStressLabel),
         onSetReminder = actions::onSetReminder,
         memory = memory,
+        newerReports = remember(state.today, state.reportHistory) { newerReports(state.today?.companies.orEmpty(), state.reportHistory) },
         onGuess = actions::onGuess,
         onSalesSeen = actions::onSalesSeen,
         stories = state.stories,

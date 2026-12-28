@@ -30,7 +30,9 @@ import com.thesis.mobile.model.ComparePeriods
 import com.thesis.mobile.model.ComparePick
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.DcfCompany
+import com.thesis.mobile.model.DeepDiveProduct
 import com.thesis.mobile.model.DeepDiveReportView
+import com.thesis.mobile.model.WhatChangedView
 import com.thesis.mobile.model.HoldingView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
@@ -95,6 +97,7 @@ import com.thesis.mobile.ui.screens.CompanyListCsv
 import com.thesis.mobile.ui.screens.DAILY_RANGE_MAX
 import com.thesis.mobile.ui.screens.MacroStressModels
 import com.thesis.mobile.ui.screens.RemoveFailure
+import com.thesis.mobile.ui.screens.deepDivesOf
 import com.thesis.mobile.ui.screens.deepDivesToFollow
 import com.thesis.mobile.ui.screens.openNoteKeys
 import com.thesis.mobile.ui.screens.stressCompanies
@@ -128,6 +131,7 @@ import com.thesis.mobile.ui.shell.WouldPayAnswer
 import com.thesis.mobile.ui.shell.WouldPayAsk
 import com.thesis.mobile.ui.shell.after
 import com.thesis.mobile.ui.shell.codeStop
+import com.thesis.mobile.ui.shell.WhatChangedKeeper
 import com.thesis.mobile.ui.shell.decideDeepDiveStart
 import com.thesis.mobile.ui.shell.dive
 import com.thesis.mobile.ui.shell.isPassing
@@ -264,6 +268,21 @@ class MainViewModel(
         onChange = ::publishMarket
     )
 
+    /** What changed since the person's last Deep Dive of each company (D33). */
+    private val whatChanged = WhatChangedKeeper(
+        scope = viewModelScope,
+        read = { symbol ->
+            // Nothing newer is an answer too, so not through [authorized].
+            var answer: WhatChangedView? = null
+            runAuthorizedWithRefresh {
+                answer = client.getWhatChanged(state.apiBaseUrl, requireTokens().accessToken, symbol)
+            }?.let { throw it }
+            answer
+        },
+        readPrice = { product -> playBilling.price(product) },
+        onChange = ::publishMarket
+    )
+
     /** "What happened since I bought?" of the company that is open. */
     private val autopsies = CompanyAutopsyKeeper(
         scope = viewModelScope,
@@ -358,10 +377,10 @@ class MainViewModel(
         .getSharedPreferences(PURCHASE_PREFS, Context.MODE_PRIVATE)
     private val playBilling by lazy { PlayBilling(application, ::isDeviceOnline) { deliverWaitingPurchases() } }
     private val checkout by lazy {
-        DeepDiveCheckout(playBilling, { dive, token ->
+        DeepDiveCheckout(playBilling, { dive, token, product ->
             var paid = false
             runAuthorizedWithRefresh {
-                paid = client.recordDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, dive, token)
+                paid = client.recordDeepDivePurchase(state.apiBaseUrl, requireTokens().accessToken, dive, token, product)
             }?.let { throw it }
             paid
         })
@@ -569,6 +588,7 @@ class MainViewModel(
                     // Nor may a check of the old ID be saved under the new one.
                     checks.clear()
                     autopsies.clear()
+                    whatChanged.clear()
                 }
             }
                 .onSuccess { tokens ->
@@ -1357,7 +1377,7 @@ class MainViewModel(
                 client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, dive)
             } catch (error: ProductApiException) {
                 if (error.errorCode != PAYMENT_REQUIRED) throw error
-                offerDeepDive(dive, justPaid, askedAgain)
+                offerDeepDive(dive, DeepDiveProduct.of(error.product), justPaid, askedAgain)
                 return@withAuthorizedCall
             }
             createdJobId = job.jobId
@@ -1388,14 +1408,14 @@ class MainViewModel(
     // ---- Buying a Deep Dive (DECISIONS D9)
 
     /** The server wants [dive] paid first: its entry shows the offer instead of a build. */
-    private fun offerDeepDive(dive: DeepDiveKey, justPaid: Boolean, askedAgain: Boolean) {
+    private fun offerDeepDive(dive: DeepDiveKey, product: DeepDiveProduct, justPaid: Boolean, askedAgain: Boolean) {
         // Deep Dives cost money now, so whether a person would pay is no question any more.
         endWouldPay()
-        publish(state.copy(isDeepDiveRunning = false, jobStatus = null, deepDiveOffer = DeepDiveOffer.of(dive)))
+        publish(state.copy(isDeepDiveRunning = false, jobStatus = null, deepDiveOffer = DeepDiveOffer.of(dive, product = product)))
         trackEvent("deep_dive_offered", mapOf("ticker" to dive.ticker))
         loadOfferPreview(dive)
         if (justPaid) {
-            showOffer(DeepDiveOffer.of(dive, OfferStep.Unconfirmed))
+            showOffer(DeepDiveOffer.of(dive, OfferStep.Unconfirmed, product = product))
         } else {
             refreshOffer(dive, askedAgain)
         }
@@ -1418,15 +1438,16 @@ class MainViewModel(
         // The end of that payment refreshes an offer that was opened meanwhile (buyDeepDive).
         if (isBuying) return
         val before = state.deepDiveOffer
-        showOffer(DeepDiveOffer.of(dive))
+        val product = before?.takeIf { it.dive == dive }?.product ?: DeepDiveProduct.Full
+        showOffer(DeepDiveOffer.of(dive, product = product))
         offerJob?.cancel()
         offerJob = viewModelScope.launch {
             val offer = try {
-                checkout.open(dive, userId(), newestPeriod(dive.ticker), askedAgain)
+                checkout.open(dive, userId(), newestPeriod(dive.ticker), askedAgain, product)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                DeepDiveOffer.of(dive, OfferStep.Unavailable, OfferNotice.Offline)
+                DeepDiveOffer.of(dive, OfferStep.Unavailable, OfferNotice.Offline, product)
             }
             // A payment found after a new install is followed from here on too.
             if (offer?.step?.isPaymentOpen == true) keepPurchaseWaiting(true)
@@ -1454,12 +1475,21 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 val userId = userId()
-                var forSale = false
+                var soldAs: DeepDiveProduct? = null
                 runAuthorizedWithRefresh {
-                    forSale = stillForSale { client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, offer.dive) }
+                    soldAs = stillForSale { client.createDeepDiveJob(state.apiBaseUrl, requireTokens().accessToken, offer.dive) }
                 }?.let { throw it }
                 // Not for sale: paid for on another phone since the price was shown. It opens, and nobody pays twice.
-                if (forSale) payFor(offer, userId, activity) else startPaidDeepDive(offer.dive)
+                when (soldAs) {
+                    null -> startPaidDeepDive(offer.dive)
+                    offer.product -> payFor(offer, userId, activity)
+                    // It has another price now: that one is shown first, and nothing is paid with this tap.
+                    else -> {
+                        isBuying = false
+                        showOffer(offer.copy(product = soldAs ?: offer.product))
+                        refreshOffer(offer.dive, askedAgain = true)
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1474,7 +1504,7 @@ class MainViewModel(
     /** Google's payment window for [offer], then what came of it. */
     private suspend fun payFor(offer: DeepDiveOffer, userId: String, activity: Activity) {
         keepPurchaseWaiting(true)
-        val result = playBilling.buy(activity, userId, offer.dive)
+        val result = playBilling.buy(activity, userId, offer)
         trackEvent("deep_dive_payment", mapOf("ticker" to offer.ticker, "result" to result.javaClass.simpleName))
         when (result) {
             is PaymentResult.Bought -> confirmPayment(offer, userId, result.purchases, OfferNotice.PaymentFailed)
@@ -1598,7 +1628,7 @@ class MainViewModel(
         val delivery = checkout.deliver(userId, fresh)
         keepPurchaseWaiting(delivery.open)
         sayPaid(delivery.paid - offer.dive)
-        val next = checkout.after(offer.dive, delivery, newestPeriod(offer.ticker), asked = false) {
+        val next = checkout.after(offer, delivery, newestPeriod(offer.ticker), asked = false) {
             offer.copy(notice = delivery.notice ?: otherwise)
         }
         when {
@@ -3120,6 +3150,7 @@ class MainViewModel(
         reportNotesAsked.clear()
         checks.clear()
         autopsies.clear()
+        whatChanged.clear()
         noteKeeper.clear()
         savedTrails.clear()
         savedNotes = emptyList()
@@ -3765,6 +3796,7 @@ class MainViewModel(
         } else {
             checks.loadIfOld(symbol)
             market.load(symbol)
+            loadWhatChanged(symbol)
             refreshHeldNameDetail()
         }
     }
@@ -4173,6 +4205,7 @@ class MainViewModel(
         loadCompany(symbol)
         checks.load(symbol)
         market.load(symbol)
+        loadWhatChanged(symbol)
         publish(state.copy(nameDetail = nameDetailFor(symbol, null, state.notesTrails[symbol].orEmpty(), loading = true)))
         viewModelScope.launch {
             val reportId = nameReportId(symbol)
@@ -4224,11 +4257,19 @@ class MainViewModel(
         checksLoad = checks.loadOf(symbol),
         prices = market.prices(symbol),
         insiders = market.insiders(symbol),
-        beforeBuy = beforeBuy(symbol)
+        beforeBuy = beforeBuy(symbol),
+        whatChanged = whatChangedOf(symbol)
     )
 
     /** Only once the Deep Dives of this person are known: who has one is not asked to get it. */
     private fun beforeBuy(symbol: String): BeforeYouBuyView? = market.beforeBuy(symbol)?.takeIf { state.reportHistoryLoaded }
+
+    /** Away once this person has the newer Deep Dive too, until the server has answered with that one. */
+    private fun whatChangedOf(symbol: String): WhatChangedView? =
+        whatChanged.of(symbol)?.takeIf { it.fits(deepDivesOf(state.reportHistory, symbol)) }
+
+    private fun loadWhatChanged(symbol: String) =
+        whatChanged.load(symbol, deepDivesOf(state.reportHistory, symbol).map { it.reportId }.toSet())
 
     /** Loads [symbol]'s key numbers and filings and puts them on its Name page. One load at a time per company. */
     private fun loadCompany(symbol: String) {
@@ -4274,7 +4315,8 @@ class MainViewModel(
                 nameDetail = held.copy(
                     prices = market.prices(symbol),
                     insiders = market.insiders(symbol),
-                    beforeBuy = beforeBuy(symbol)
+                    beforeBuy = beforeBuy(symbol),
+                    whatChanged = whatChangedOf(symbol)
                 )
             )
         )
@@ -4312,6 +4354,7 @@ class MainViewModel(
             openName(symbol)
             return
         }
+        loadWhatChanged(symbol)
         publish(state.copy(nameDetail = nameDetailFor(symbol, held.summary, held.notesTrail, held.isLoading)))
     }
 

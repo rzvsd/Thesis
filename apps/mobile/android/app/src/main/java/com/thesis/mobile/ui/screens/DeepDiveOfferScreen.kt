@@ -252,7 +252,7 @@ private fun Numbers(preview: OfferPreview, modifier: Modifier = Modifier) {
 
 @Composable
 private fun OfferButton(offer: DeepDiveOffer, onBuy: () -> Unit, onCheckAgain: () -> Unit) {
-    val buy = offer.price?.let(DeepDiveOfferCopy::buy) ?: DeepDiveOfferCopy.GETTING_PRICE
+    val buy = offer.price?.let { DeepDiveOfferCopy.buy(it, offer.product.isUpdate) } ?: DeepDiveOfferCopy.GETTING_PRICE
     when (offer.step) {
         OfferStep.Loading, OfferStep.Paying -> GoldButton(buy, onBuy, loading = true)
         OfferStep.ForSale -> GoldButton(buy, onBuy)

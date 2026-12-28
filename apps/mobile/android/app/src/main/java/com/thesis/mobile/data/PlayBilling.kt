@@ -12,7 +12,9 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.thesis.mobile.model.DeepDiveProduct
 import com.thesis.mobile.ui.shell.DeepDiveKey
+import com.thesis.mobile.ui.shell.DeepDiveOffer
 import com.thesis.mobile.ui.shell.OfferNotice
 import com.thesis.mobile.ui.shell.PlayPurchase
 import com.thesis.mobile.ui.shell.PlayPurchases
@@ -36,7 +38,7 @@ sealed interface PaymentResult {
 }
 
 /**
- * Google Play's payment window for the one product, a Deep Dive (`deep_dive`, bought again for each period of each company). Nothing
+ * Google Play's payment window for a Deep Dive (the products of [DeepDiveProduct], bought again for each period of each company). Nothing
  * connects to Google Play before the first call. The app never consumes or confirms a purchase: the server does, after
  * it has stored it (docs/rebuild/DECISIONS.md D9).
  */
@@ -47,7 +49,7 @@ class PlayBilling(
 ) : PlayPurchases {
     private val appContext = context.applicationContext
     private var payment: CompletableDeferred<PaymentResult>? = null
-    private var details: ProductDetails? = null
+    private val details = mutableMapOf<DeepDiveProduct, ProductDetails>()
 
     private val client: BillingClient by lazy {
         BillingClient.newBuilder(appContext)
@@ -57,11 +59,11 @@ class PlayBilling(
             .build()
     }
 
-    override suspend fun price(): String = onGoogle {
+    override suspend fun price(product: DeepDiveProduct): String = onGoogle {
         val query = QueryProductDetailsParams.newBuilder().setProductList(
             listOf(
                 QueryProductDetailsParams.Product.newBuilder()
-                    .setProductId(PRODUCT_ID)
+                    .setProductId(product.id)
                     .setProductType(BillingClient.ProductType.INAPP)
                     .build()
             )
@@ -72,10 +74,10 @@ class PlayBilling(
             }
         }
         check(result)
-        val product = found.firstOrNull { it.productId == PRODUCT_ID }
-        val price = product?.let(::offerOf)?.formattedPrice
+        val sold = found.firstOrNull { it.productId == product.id }
+        val price = sold?.let(::offerOf)?.formattedPrice
             ?: throw PlayStoreException(OfferNotice.NoGooglePlay)
-        details = product
+        details[product] = sold
         price
     }
 
@@ -94,8 +96,8 @@ class PlayBilling(
      * Opens Google's payment window over [activity] and waits until it closes. The purchase carries who bought it and
      * for which company and period; the server refuses one that carries anything else.
      */
-    suspend fun buy(activity: Activity, userId: String, dive: DeepDiveKey): PaymentResult = withContext(Dispatchers.Main.immediate) {
-        val product = details ?: return@withContext PaymentResult.Failed(OfferNotice.NoGooglePlay)
+    suspend fun buy(activity: Activity, userId: String, offered: DeepDiveOffer): PaymentResult = withContext(Dispatchers.Main.immediate) {
+        val product = details[offered.product] ?: return@withContext PaymentResult.Failed(OfferNotice.NoGooglePlay)
         val offer = offerOf(product)
         val item = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(product)
@@ -104,7 +106,7 @@ class PlayBilling(
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(item))
             .setObfuscatedAccountId(userId)
-            .setObfuscatedProfileId(dive.profileId)
+            .setObfuscatedProfileId(offered.dive.profileId)
             .build()
         payment?.cancel()
         val waiting = CompletableDeferred<PaymentResult>().also { payment = it }
@@ -134,13 +136,14 @@ class PlayBilling(
     }
 
     private fun read(purchase: Purchase): PlayPurchase? {
-        if (purchase.productsList.none { it.productId == PRODUCT_ID }) return null
+        val product = purchase.productsList.firstNotNullOfOrNull { DeepDiveProduct.find(it.productId) } ?: return null
         val ids = purchase.accountIdentifiers
         return PlayPurchase(
             token = purchase.purchaseToken,
             userId = ids?.obfuscatedAccountId,
             dive = DeepDiveKey.ofProfileId(ids?.obfuscatedProfileId),
-            paid = purchase.purchaseState == Purchase.PurchaseState.PURCHASED
+            paid = purchase.purchaseState == Purchase.PurchaseState.PURCHASED,
+            product = product
         )
     }
 
@@ -183,8 +186,6 @@ class PlayBilling(
     }
 
     private companion object {
-        /** The product in the Play Console; the server's DEEP_DIVE_PRODUCT_ID. */
-        const val PRODUCT_ID = "deep_dive"
         const val TIMEOUT_MS = 15_000L
     }
 }

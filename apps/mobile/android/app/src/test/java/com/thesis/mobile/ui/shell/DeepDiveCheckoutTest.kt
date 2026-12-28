@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.shell
 
+import com.thesis.mobile.model.DeepDiveProduct
 import com.thesis.mobile.network.ProductApiException
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
@@ -12,15 +13,17 @@ import org.junit.Test
 
 class DeepDiveCheckoutTest {
     private val sent = mutableListOf<Pair<DeepDiveKey, String>>()
+    private val soldAs = mutableListOf<DeepDiveProduct>()
     private var owned: List<PlayPurchase> = emptyList()
     private var googleDown: OfferNotice? = null
     private var answer: () -> Boolean = { true }
 
     private val play = object : PlayPurchases {
-        override suspend fun price(): String = googleDown?.let { throw PlayStoreException(it) } ?: "€9.99"
+        override suspend fun price(product: DeepDiveProduct): String =
+            googleDown?.let { throw PlayStoreException(it) } ?: if (product.isUpdate) "€4.99" else "€9.99"
         override suspend fun owned(): List<PlayPurchase> = googleDown?.let { throw PlayStoreException(it) } ?: owned
     }
-    private val checkout = DeepDiveCheckout(play, { dive, token -> sent += dive to token; answer() }, pause = {})
+    private val checkout = DeepDiveCheckout(play, { dive, token, product -> sent += dive to token; soldAs += product; answer() }, pause = {})
 
     private fun purchase(token: String = "t1", dive: DeepDiveKey? = MSFT, user: String? = ME, paid: Boolean = true) =
         PlayPurchase(token, user, dive, paid)
@@ -42,6 +45,19 @@ class DeepDiveCheckoutTest {
     fun nothingBoughtYetShowsGooglesPrice() = runBlocking {
         assertEquals(DeepDiveOffer("MSFT", OfferStep.ForSale, "€9.99"), checkout.open(MSFT, ME))
         assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun anUpdateHasItsOwnPriceAndIsHandedInAsWhatItWasBoughtAs() = runBlocking {
+        val update = DeepDiveProduct.QuarterUpdate
+        val offer = checkout.open(MSFT, ME, product = update)
+        assertEquals(listOf("€4.99", update), listOf(offer?.price, offer?.product))
+        owned = listOf(purchase().copy(product = update))
+        assertNull(checkout.open(MSFT, ME, product = update))
+        assertEquals(listOf(update), soldAs)
+        // Waiting for its money it stays the update, so the next look does not ask the whole price.
+        owned = listOf(purchase(paid = false).copy(product = update))
+        assertEquals(update, checkout.open(MSFT, ME, product = update)?.product)
     }
 
     @Test
@@ -177,8 +193,12 @@ class DeepDiveCheckoutTest {
 
     @Test
     fun googleIsOpenedOnlyWhenTheServerStillWantsAPayment() = runBlocking {
-        assertTrue(stillForSale { throw ProductApiException(402, "Pay", errorCode = PAYMENT_REQUIRED) })
-        assertFalse(stillForSale { })
+        assertEquals(DeepDiveProduct.Full, stillForSale { throw ProductApiException(402, "Pay", errorCode = PAYMENT_REQUIRED) })
+        assertEquals(
+            DeepDiveProduct.QuarterUpdate,
+            stillForSale { throw ProductApiException(402, "Pay", errorCode = PAYMENT_REQUIRED, product = "deep_dive_update_quarter") }
+        )
+        assertNull(stillForSale { })
         try {
             stillForSale { throw IOException("offline") }
             org.junit.Assert.fail("nobody pays on a guess")

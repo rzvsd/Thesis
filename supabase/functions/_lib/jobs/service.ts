@@ -4,6 +4,7 @@ import { dailyDeepDiveLimitForTier } from "../store/profile_limits.ts";
 import { apiError, json } from "../../_shared/http.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
 import type { ArtifactStore } from "./artifacts.ts";
+import { DEEP_DIVE_PRODUCT_ID, productFor, type ProductId } from "../billing/products.ts";
 import type { DeepDiveSales, PaidDeepDive } from "../billing/deep_dive_sales.ts";
 import { assertIncomingAnalysisReport } from "../reports/validation.ts";
 import type { JobsStore } from "./store.ts";
@@ -393,7 +394,11 @@ export async function createDeepDiveJob(
       filedAt,
       isStored: !!stored.report,
     });
-    return refused ?? paymentRequired(ticker, period);
+    if (refused) return refused;
+    const product = deps.sales.updatePrices()
+      ? productFor(period ?? parsePeriod(newest), await deps.sales.held(userId, ticker))
+      : DEEP_DIVE_PRODUCT_ID;
+    return paymentRequired(ticker, period, product);
   }
   return await provide({ purchaseId });
 }
@@ -661,9 +666,11 @@ function isPaidStillCurrent(
   return now.getTime() - since < deps.config.unknownCoverageReuseHours * 3_600_000;
 }
 
-function paymentRequired(ticker: string, period?: string): Response {
+function paymentRequired(ticker: string, period: string | undefined, product: ProductId): Response {
   const what = period ? `${ticker} ${periodName(period)}` : ticker;
-  return apiError(402, "payment_required", `The ${what} Deep Dive has not been paid for yet.`);
+  return apiError(402, "payment_required", `The ${what} Deep Dive has not been paid for yet.`, {
+    product,
+  });
 }
 
 // Undefined when an overlapping request was first. A paid job that fails later gives its payment back by itself

@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.shell
 
+import com.thesis.mobile.model.DeepDiveProduct
 import com.thesis.mobile.model.DeepDiveQuestion
 import com.thesis.mobile.network.ProductApiException
 import com.thesis.mobile.ui.RefreshFailure
@@ -49,7 +50,9 @@ data class DeepDiveOffer(
     val notice: OfferNotice? = null,
     val period: String? = null,
     /** The server's own sentence when it said no to the last try. */
-    val refusal: String? = null
+    val refusal: String? = null,
+    /** What it is sold as, as the server said (D33). */
+    val product: DeepDiveProduct = DeepDiveProduct.Full
 ) {
     val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)
 
@@ -64,8 +67,12 @@ data class DeepDiveOffer(
     }
 
     companion object {
-        fun of(dive: DeepDiveKey, step: OfferStep = OfferStep.Loading, notice: OfferNotice? = null) =
-            DeepDiveOffer(dive.ticker, step, notice = notice, period = dive.period)
+        fun of(
+            dive: DeepDiveKey,
+            step: OfferStep = OfferStep.Loading,
+            notice: OfferNotice? = null,
+            product: DeepDiveProduct = DeepDiveProduct.Full
+        ) = DeepDiveOffer(dive.ticker, step, notice = notice, period = dive.period, product = product)
     }
 }
 
@@ -120,31 +127,37 @@ fun silentStore(online: Boolean): OfferNotice = if (online) OfferNotice.NoGoogle
 
 /**
  * Whether the server still wants a payment, asked with [order] (`POST /jobs`) when Buy is tapped: the same Deep Dive may
- * have been paid for on another phone since the price was shown. False when it needs none. Any other failure is thrown.
+ * have been paid for on another phone since the price was shown. What it is sold as now; null when it needs no payment. Any other failure is thrown.
  */
-suspend fun stillForSale(order: suspend () -> Unit): Boolean = try {
+suspend fun stillForSale(order: suspend () -> Unit): DeepDiveProduct? = try {
     order()
-    false
+    null
 } catch (error: ProductApiException) {
     if (error.errorCode != PAYMENT_REQUIRED) throw error
-    true
+    DeepDiveProduct.of(error.product)
 }
 
 /** A purchase Google Play lists on this phone: not yet handed out by the server. [dive]: what it pays for. */
-data class PlayPurchase(val token: String, val userId: String?, val dive: DeepDiveKey?, val paid: Boolean)
+data class PlayPurchase(
+    val token: String,
+    val userId: String?,
+    val dive: DeepDiveKey?,
+    val paid: Boolean,
+    val product: DeepDiveProduct = DeepDiveProduct.Full
+)
 
 /** Google Play could not answer. */
 class PlayStoreException(val notice: OfferNotice) : Exception(notice.name)
 
 /** What the app asks Google Play (`PlayBilling`; a fake in tests). Every call may throw [PlayStoreException]. */
 interface PlayPurchases {
-    suspend fun price(): String
+    suspend fun price(product: DeepDiveProduct): String
     suspend fun owned(): List<PlayPurchase>
 }
 
 /** `POST /v1/purchases/deep-dive`: true when paid, false while Google waits for the money. */
 fun interface PurchaseRecorder {
-    suspend fun record(dive: DeepDiveKey, token: String): Boolean
+    suspend fun record(dive: DeepDiveKey, token: String, product: DeepDiveProduct): Boolean
 }
 
 /** What handing the phone's purchases to the server gave. */
@@ -198,7 +211,7 @@ class DeepDiveCheckout(
             when {
                 dive == null || purchase.userId != userId -> sum.copy(otherCode = true)
                 !purchase.paid -> sum.copy(pending = sum.pending + dive)
-                else -> when (record(dive, purchase.token)) {
+                else -> when (record(dive, purchase)) {
                     Answer.Paid -> sum.copy(paid = sum.paid + dive)
                     Answer.Pending -> sum.copy(pending = sum.pending + dive)
                     Answer.Unconfirmed -> sum.copy(unconfirmed = sum.unconfirmed + dive)
@@ -213,14 +226,20 @@ class DeepDiveCheckout(
 
     /**
      * The offer for [dive]: null when it turns out to be paid already, so the build can start. [newest] and [asked] as in
-     * [after].
+     * [after]; [product] is what the server sells it as.
      */
-    suspend fun open(dive: DeepDiveKey, userId: String, newest: String? = null, asked: Boolean = true): DeepDiveOffer? {
-        val offer = DeepDiveOffer.of(dive)
+    suspend fun open(
+        dive: DeepDiveKey,
+        userId: String,
+        newest: String? = null,
+        asked: Boolean = true,
+        product: DeepDiveProduct = DeepDiveProduct.Full
+    ): DeepDiveOffer? {
+        val offer = DeepDiveOffer.of(dive, product = product)
         return try {
             val delivery = deliver(userId)
-            after(dive, delivery, newest, asked) {
-                offer.copy(step = OfferStep.ForSale, price = play.price(), notice = delivery.notice)
+            after(offer, delivery, newest, asked) {
+                offer.copy(step = OfferStep.ForSale, price = play.price(product), notice = delivery.notice)
             }
         } catch (error: PlayStoreException) {
             offer.copy(step = OfferStep.Unavailable, notice = error.notice)
@@ -228,37 +247,39 @@ class DeepDiveCheckout(
     }
 
     /**
-     * What the offer for [dive] becomes after [delivery]; [otherwise] when nothing on this phone is for it. The newest
+     * What [offer] becomes after [delivery]; [otherwise] when nothing on this phone is for it. The newest
      * period is paid for with or without its name ([newest], when known), and only the server knows which period a payment
      * was used for. So a payment for this company that was handed in just now leaves the offer [OfferStep.Loading]: the build
      * has to be asked for again before a price is shown. [asked]: that was done, and the answer was "payment required".
      */
     suspend fun after(
-        dive: DeepDiveKey,
+        offer: DeepDiveOffer,
         delivery: Delivery,
         newest: String? = null,
         asked: Boolean = true,
         otherwise: suspend () -> DeepDiveOffer
     ): DeepDiveOffer? {
+        val dive = offer.dive
+        fun at(step: OfferStep) = DeepDiveOffer.of(dive, step, product = offer.product)
         fun Set<DeepDiveKey>.mayPayFor() = any { it.mayBe(dive, newest) }
         return when {
             dive in delivery.paid -> null
             // Bought before, mostly: asking for the build opens it, or says why not.
-            !asked && dive in delivery.alreadyPaid -> DeepDiveOffer.of(dive)
-            !asked && delivery.paysCompanyOf(dive) -> DeepDiveOffer.of(dive)
-            delivery.unconfirmed.mayPayFor() -> DeepDiveOffer.of(dive, OfferStep.Unconfirmed)
-            delivery.pending.mayPayFor() -> DeepDiveOffer.of(dive, OfferStep.Pending)
+            !asked && dive in delivery.alreadyPaid -> at(OfferStep.Loading)
+            !asked && delivery.paysCompanyOf(dive) -> at(OfferStep.Loading)
+            delivery.unconfirmed.mayPayFor() -> at(OfferStep.Unconfirmed)
+            delivery.pending.mayPayFor() -> at(OfferStep.Pending)
             else -> otherwise()
         }
     }
 
     private enum class Answer { Paid, Pending, Unconfirmed, OtherCode, AlreadyPaid, Void }
 
-    private suspend fun record(dive: DeepDiveKey, token: String): Answer {
+    private suspend fun record(dive: DeepDiveKey, purchase: PlayPurchase): Answer {
         var tries = 0
         while (true) {
             try {
-                return if (server.record(dive, token)) Answer.Paid else Answer.Pending
+                return if (server.record(dive, purchase.token, purchase.product)) Answer.Paid else Answer.Pending
             } catch (error: ProductApiException) {
                 when (error.errorCode) {
                     "purchase_not_valid" -> return Answer.Void
