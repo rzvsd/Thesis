@@ -408,8 +408,8 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
   if (isNum(r) && !isNum(n) && turned !== null) {
     return fromLoss(turned && r > 0, "net profit", d.netIncome, m);
   }
-  // The first sales after a year without any: no percent, but the two amounts say it.
-  const salesUp = isNum(r) ? r > 0 : outOfLoss(d.revenue);
+  // The first sales after a year without any: no percent, but the two amounts say it, if they are counted the same way.
+  const salesUp = isNum(r) ? r > 0 : outOfLoss(d.alike.revenue);
   const profitUp = isNum(n) ? n > 0 : turned;
   if (salesUp !== null && profitUp !== null && !isNum(r)) {
     return {

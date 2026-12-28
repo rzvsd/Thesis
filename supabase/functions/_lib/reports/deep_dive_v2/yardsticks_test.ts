@@ -160,3 +160,35 @@ Deno.test("the bottom line never gives a false reason why a year cannot be compa
     "Not yet known: the company moved the end of its year, so fiscal 2024 and fiscal 2025 cannot be compared.",
   );
 });
+
+Deno.test("the line announced for next year is the line that year is judged on, when the oldest year drops out", () => {
+  // No free cash flow and no sales for 2019, so the growth over all years counts.
+  const rows: AnnualFacts[] = Array.from({ length: 12 }, (_, i) => ({
+    fiscal_year: 2014 + i,
+    period_end: `${2014 + i}-12-31`,
+    ...(i === 5 ? {} : { revenue: i === 0 ? 40 : 100 + i * 5 }),
+  }));
+  const announced = derive(rows.slice(0, 11)).nextLines.find((line) => line.key === "revenue_growth")!.next;
+  const judged = derive(rows.slice(1)).checks.find((check) => check.key === "revenue_growth")!.threshold;
+  assertEquals(announced, judged);
+});
+
+Deno.test("the first sales are no growth when they are counted in another way", () => {
+  const pack = sampleApplePack();
+  const year = (fiscal_year: number, revenue: number, net_income: number, recounted_since: number) => ({
+    fiscal_year,
+    period_end: `${fiscal_year}-12-31`,
+    revenue,
+    net_income,
+    recounted_since,
+  });
+  const lead = (counted: number) =>
+    bottom(buildContext(sampleReport({
+      ...pack,
+      splits: undefined,
+      quarters: undefined,
+      annual: [year(2024, 0, -5, counted), year(2025, 50, 5, 0)],
+    }))).verdict.lead;
+  assert(lead(0).startsWith("Yes in fiscal 2025"), lead(0));
+  assert(lead(1).startsWith("Not yet known"), lead(1));
+});

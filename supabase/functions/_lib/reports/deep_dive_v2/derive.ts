@@ -360,7 +360,10 @@ const paceOf = (years: number[], revenue: Num[], fcf: Num[]) => ({
 });
 
 /** The growth that the line of the next year rests on, with nothing newer than the last of these rows. */
-function growthBaseOf(rows: AnnualFacts[]): GrowthBase | null {
+/** From ten years at most. A Deep Dive holds eleven, so the line that one announces for the next year is the line on which
+ *  the next one judges that year: the oldest year that has dropped out by then never counted. */
+function growthBaseOf(all: AnnualFacts[]): GrowthBase | null {
+  const rows = all.slice(-10);
   const [s, only] = [series(rows), alikeIn(rows)];
   return growthBase(paceOf(rows.map((r) => r.fiscal_year), only(s.revenue), only(s.fcf)));
 }
@@ -584,7 +587,7 @@ export function derive(
       latestYear,
       checks: judged,
       before: growthBefore,
-      after: growthBase(growth),
+      after: growthBaseOf(rows),
       margin: marginHistory(years, alike.opMargin, latestYear),
     }),
     runway,
