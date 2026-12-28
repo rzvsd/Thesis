@@ -300,7 +300,9 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
     return input.tapeEvidence.filter((item) => labels.some((label) => item.excerpt.startsWith(`${label}: `)));
   };
 
-  const before = previous ? PRESSURE[previous.macro_stress.state] : undefined;
+  // An issue from before the five parts (D32) measured something else: the difference to it is ours, not the economy's.
+  const comparable = previous?.macro_stress.inputs.some((i) => typeof i.points === "number");
+  const before = previous && comparable ? PRESSURE[previous.macro_stress.state] : undefined;
   const now = PRESSURE[macro.state];
   if (before && now && before !== now) {
     news.push({

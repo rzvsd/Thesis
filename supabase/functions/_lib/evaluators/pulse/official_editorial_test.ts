@@ -202,3 +202,14 @@ Deno.test("readings in words", () => {
   assertEquals(readingWords(61.2, "usd_per_barrel"), "$61.20 a barrel");
   assertEquals(readingWords(2.1, "annualized_percent"), "2.1% a year");
 });
+
+Deno.test("official issue: a change of pressure is news, a change of how it is worked out is not", () => {
+  const before = officialIssue();
+  before.macro_stress.state = "elevated";
+  const told = (report: ReturnType<typeof officialIssue>) =>
+    report.editorial_issue!.what_changed.some((item) => item.body.startsWith("Pressure from"));
+  assertEquals(told(officialIssue({ previous: before })), true);
+  // An issue from the first engine: the same numbers without points.
+  before.macro_stress.inputs = before.macro_stress.inputs.map(({ points: _points, ...input }) => input);
+  assertEquals(told(officialIssue({ previous: before })), false);
+});
