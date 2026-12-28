@@ -5,7 +5,7 @@ import { type Close, type Turn, turnsOf, typicalMove } from "./price_month.ts";
 
 const DAY_MS = 86_400_000;
 // The month of the report and the twelve before it.
-const MONTHS = 13;
+export const YEAR_MONTHS = 13;
 export const MIN_MONTHS_KNOWN = 11;
 // In days. An older last price says nothing about the time of the report.
 const MAX_AGE = 14;
@@ -34,7 +34,7 @@ const monthOf = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice
 
 /** `days`: every price we know; `end`: the last trading day before the report. */
 export function readYear(days: MonthPrice[], end: string): YearAnswer {
-  const first = monthOf(end) - MONTHS + 1;
+  const first = monthOf(end) - YEAR_MONTHS + 1;
   const last = new Map<number, Close>();
   for (const [on, price] of days) {
     const at = monthOf(on) - first;
@@ -52,7 +52,7 @@ export function readYear(days: MonthPrice[], end: string): YearAnswer {
     ok: true,
     read: {
       prices,
-      missing: MONTHS - prices.length,
+      missing: YEAR_MONTHS - prices.length,
       percent: percentOf(prices[0].price, now.price),
       typical,
       high: prices.reduce((a, b) => b.price > a.price ? b : a),

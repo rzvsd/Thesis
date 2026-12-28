@@ -40,7 +40,7 @@ function idsOf(name: string, html: string): string[] {
   return IDS.flatMap((id) => {
     if (id === "events" && old) return [];
     if (id === "owners" && html.includes('id="lk-names"')) return ["links", id];
-    return id === "forecasts" && name === "prices" ? ["action", id] : [id];
+    return id === "forecasts" && ["prices", "waiting"].includes(name) ? ["action", id] : [id];
   });
 }
 
@@ -63,6 +63,14 @@ function reports(): Array<[string, unknown]> {
       sampleReport(sampleApplePack(), {
         month_prices: { points: MONTH_PRICES },
         report_prices: REPORT_PRICES,
+        action_prices: { end: "2026-10-28", days: MONTH_PRICES.slice(-14) },
+      }),
+    ],
+    [
+      "waiting",
+      sampleReport(sampleApplePack(), {
+        month_prices: { points: MONTH_PRICES },
+        action_prices: { end: "2026-10-28", days: [], waiting: true },
       }),
     ],
     ["checked", sampleReport({ ...sampleApplePack(), check: sampleCheck(CHECKED) })],

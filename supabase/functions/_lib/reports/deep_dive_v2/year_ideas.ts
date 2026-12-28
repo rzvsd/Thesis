@@ -1,5 +1,5 @@
-// The words and the small drawings of the price action patterns in sec/price_ideas.ts. Part of the trial in
-// year_action.ts. Pure TS (no Deno APIs).
+// The words and the small drawings of the price action patterns in sec/price_ideas.ts. Part of the price
+// action card (year_action.ts). Pure TS (no Deno APIs).
 import type { Close } from "../../sec/price_month.ts";
 import { type Idea, ideasOf } from "../../sec/price_ideas.ts";
 import type { YearRead } from "../../sec/price_year.ts";
@@ -174,7 +174,7 @@ function ideaChart(y: YearRead, idea: Idea, W: number, H: number): string {
 }
 
 export const IDEAS_CSS = [
-  ".pi{display:grid;gap:22px}.pi h5{font:600 15px/1.3 var(--f-body);margin:0 0 4px}",
+  ".pi{display:grid;gap:22px}@media print{.pi{display:block}.pi>div{break-inside:avoid;margin:0 0 18px}}.pi h5{font:600 15px/1.3 var(--f-body);margin:0 0 4px}",
   ".pi p{font-size:14px;color:var(--ink-2);margin:0 0 10px}.pi .chart{margin:0 0 6px}.pi-all{opacity:.35}",
   ".pi-up,.pi-down{stroke-width:1.3;stroke-dasharray:5 4}.pi-up{stroke:var(--s4)}.pi-down{stroke:var(--s5)}",
 ].join("\n");

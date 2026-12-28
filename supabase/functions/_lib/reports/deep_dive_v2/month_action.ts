@@ -1,7 +1,7 @@
 // The month before the report, in three short parts: what we see, the prices that matter, and what would need to happen
-// (_lib/sec/price_month.ts reads the prices). It describes a chart and never says what to do. A TRIAL for the owner: the
-// Deep Dive does not use it yet. Pure TS (no Deno APIs).
-import type { Close, MonthAnswer, MonthRead } from "../../sec/price_month.ts";
+// (_lib/sec/price_month.ts reads the prices). It describes a chart and never says what to do. Part of the
+// price action card (year_action.ts). Pure TS (no Deno APIs).
+import type { Close, MonthRead } from "../../sec/price_month.ts";
 import { n1, niceTicks, svgOpen, textW, titleTag, wide } from "./charts.ts";
 import { esc } from "./format.ts";
 import { dateText, usd, word } from "./story.ts";
@@ -430,24 +430,21 @@ export const MONTH_CSS = [
   ".pm-gap{stroke:var(--s4);opacity:.55;stroke-dasharray:1.5 5}",
   ".pm-mk circle{fill:var(--surface);stroke:var(--ink);stroke-width:1.4}",
   ".pm-mk text{fill:var(--ink);font-size:10.5px;font-weight:700}.pm-now{fill:var(--s4)}",
-  ".pm h4{font:600 12.5px/1.3 var(--f-body);color:var(--accent);margin:6px 0 0}",
+  ".pm{display:grid;gap:10px}.pm h4{font:600 12.5px/1.3 var(--f-body);color:var(--accent);margin:6px 0 0}",
   ".pm-go{display:grid;gap:8px}.pm-go div{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:14px}",
   ".pm-go i{font-style:normal;font-weight:700;text-align:center}.pm-go .up i{color:var(--s4)}.pm-go .down i{color:var(--s5)}",
   ".pm-go b{display:block;font-weight:600}.pm-go span{color:var(--ink-2)}",
   ".pm-lv{display:grid;font-size:13.5px}.pm-lv div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;" +
   "border-bottom:1px solid var(--line)}.pm-lv div:last-child{border:0}.pm-lv b{font-variant-numeric:tabular-nums}",
   ".pm-lv .now{color:var(--s4);font-weight:600}.pm .marks div,.pm .pm-lead{font-size:14px}.pm .pm-lead{margin:0}",
+  // A grid that goes over the end of a printed page lays its parts on each other.
+  "@media print{#pa-action,.pm{display:block}#pa-action{break-inside:auto}#pa-action>*,.pm>*{margin:0 0 10px}" +
+  ".pm h4{break-after:avoid}}",
   ".pm-note{font-size:12.5px;color:var(--muted);margin:0}",
 ].join("\n");
 
 /** The card of the month, or the reason why there is none. */
-export function monthHtml(answer: MonthAnswer, session: string): string {
-  if (!answer.ok) {
-    return `<p class="pm-lead">There is no reading of this month. We know only ${answer.known} of its ${answer.days.length} closing prices${
-      answer.hole > 4 ? `, with ${answer.hole} days missing in a row` : ""
-    }. That is too few to say anything honest about it.</p>`;
-  }
-  const m = answer.read, t = monthText(m, session);
+export function monthHtml(m: MonthRead, t: MonthText): string {
   return readingHtml(t, wide(monthChart(m, t, 360, 250), monthChart(m, t, 800, 290)));
 }
 

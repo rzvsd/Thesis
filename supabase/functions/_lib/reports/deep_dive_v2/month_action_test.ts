@@ -27,7 +27,7 @@ Deno.test("every kind of month has both directions, its prices, and no advice", 
     const t = monthText(got.read, END);
     assertEquals(t.next.map((one) => one.dir), ["up", "down"], name);
     assertEquals(t.levels.filter((one) => one.now).length, 1, name);
-    const html = monthHtml(got, END);
+    const html = monthHtml(got.read, t);
     assert(
       !BANNED.test(html.replace(/<[^>]*>/g, " ")),
       `${name}: ${html.replace(/<[^>]*>/g, " ").match(BANNED)?.[0]}`,
@@ -47,10 +47,4 @@ Deno.test("a rise without a rest is a rise, not a month without direction", () =
     "The rise goes on.",
     "The whole rise of this month is undone.",
   ]);
-});
-
-Deno.test("too few prices: it says so and draws nothing", () => {
-  const html = monthHtml(readMonth([[DAYS[3], 10]], END), END);
-  assert(html.includes("only 1 of its 21 closing prices"));
-  assert(!html.includes("<svg"));
 });

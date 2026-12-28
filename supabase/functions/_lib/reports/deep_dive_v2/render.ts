@@ -17,6 +17,8 @@ import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { links } from "./chapter_links.ts";
 import { disagree } from "./chapter_disagree.ts";
 import { sharePrice } from "./chapters_price.ts";
+import { MONTH_CSS } from "./month_action.ts";
+import { IDEAS_CSS } from "./year_ideas.ts";
 import {
   quarter,
   quarterFigures,
@@ -548,7 +550,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   const html = `<!doctype html><html lang="en"${theme}${updown}><head><meta charset="utf-8" />` +
     `<meta name="viewport" content="width=device-width, initial-scale=1" />` +
     `<meta name="robots" content="noindex, nofollow" /><meta name="color-scheme" content="light dark" />` +
-    `<title>${esc(f.name)} Deep Dive</title><style>${FONT_CSS}\n${PAGE_CSS}${
+    `<title>${esc(f.name)} Deep Dive</title><style>${FONT_CSS}\n${PAGE_CSS}\n${MONTH_CSS}\n${IDEAS_CSS}${
       opts.embed ? EMBED_CSS : ""
     }</style></head><body>` +
     appbar +

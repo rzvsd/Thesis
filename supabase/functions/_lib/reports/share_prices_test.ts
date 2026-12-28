@@ -89,8 +89,9 @@ Deno.test("the report on the page has no price when the nearest is more than one
 Deno.test("a stored price of the very day is final, one of the day before is looked up again", async () => {
   let asked = 0;
   const answer = () => (asked++, Promise.resolve(STORED));
-  const kept = (on: string) =>
+  const kept = (on: string, waiting?: true) =>
     dive("2026-05-01", {
+      action_prices: { source: "SEC", end: "2026-04-30", days: [], waiting },
       month_prices: { points: [] },
       report_prices: { source: "SEC", days: [{ filed: "2026-05-01", on, price: 1 }] },
     });
@@ -102,6 +103,9 @@ Deno.test("a stored price of the very day is final, one of the day before is loo
   assertEquals(asked, 0);
   assertEquals((await added(kept("2026-04-30"), answer) as unknown[]).length, 2);
   assertEquals(asked, 1);
+  // The same while prices of the month before the report can still come.
+  await added(kept("2026-05-01", true), answer);
+  assertEquals(asked, 2);
 });
 
 Deno.test("a share split since the last yearly report is marked", async () => {
@@ -114,4 +118,20 @@ Deno.test("a share split since the last yearly report is marked", async () => {
   };
   assertEquals(await marked("2026-02-03"), true);
   assertEquals(await marked("2026-04-20"), undefined);
+});
+
+Deno.test("the prices of the time before the report are added, also to a Deep Dive made before", async () => {
+  const add = async (report: AnalysisReport, now: string) =>
+    (await sharePricesAdder(() => Promise.resolve(STORED), () => true, () => new Date(now))(report) as {
+      action_prices?: unknown;
+    }).action_prices;
+  const days = [["2026-01-30", 20], ["2026-02-02", 22]];
+  assertEquals(await add(dive("2026-05-01"), "2026-05-10"), {
+    source: "SEC",
+    end: "2026-04-30",
+    days,
+    waiting: true,
+  });
+  assertEquals(await add(dive("2026-05-01"), "2026-08-01"), { source: "SEC", end: "2026-04-30", days });
+  assertEquals(await add({ type: "deep_dive", ticker: "ZED" } as AnalysisReport, "2026-08-01"), undefined);
 });

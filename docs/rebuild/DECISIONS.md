@@ -719,3 +719,22 @@ report) not live."
   the price box by itself, so the page does not say on its own whether a share is above or below the model's value: that
   waits for a lawyer (D18, D24). The reader can type it.
 - Not possible from this source: daily candles, volume, a price of yesterday.
+
+## D28 Price action in every Deep Dive (owner, 2026-12-28)
+
+Razvan, on real examples: "yes full add and implement. will always difffer depending on context and chart ofc". Before that:
+"when no chart available we use one [...] where a line goes up or down as price goes", and "some 3,4 ideas with the analysis
+as per price action", beside what was already there.
+
+- **The card** "price action" opens the charts of the chapter "Share price": the month before the report when enough of its
+  days are known, else a line of one price a month over the year before it with up to four patterns, else one sentence.
+  Rules: `docs/deep-dive/SPEC.md` section 5.
+- **Source:** the closing prices of the SEC's files (D18, D27), free. Measured: about 20% of company months have enough
+  days, and about 80% of companies have enough months for the line.
+- **Added when the page is opened** (`_lib/sec/action_prices.ts`), also to Deep Dives made before. A new report first shows
+  that the prices still come, because the SEC publishes them two to five weeks late. The line can become the month later.
+- **Nothing from the report's own day or after it,** on the share count of then.
+- **It describes, it does not predict,** and never says what to do. The same rules find patterns in prices made by chance; the
+  card says so. The patterns are written in our own words; the book is not in this repository.
+- `SEC_PRICES=off` switches it off with the other prices.
+- Open: a price for every day needs a paid feed or IEX (his choice).

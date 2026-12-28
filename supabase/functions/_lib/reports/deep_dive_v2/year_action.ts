@@ -1,12 +1,13 @@
-// The fallback of month_action.ts: a line of one price a month over the year before the report, with the same three parts.
-// A line of thirteen prices shows direction, high, low and turns, and nothing finer. A TRIAL for the owner: the Deep Dive
-// does not use it yet. Pure TS (no Deno APIs).
-import type { MonthAnswer } from "../../sec/price_month.ts";
-import type { YearAnswer, YearRead } from "../../sec/price_year.ts";
+// The price action card of a Deep Dive (DECISIONS D28): the month before the report when enough of its days are known
+// (month_action.ts), else a line of one price a month over the year before it, with the same three parts and the patterns
+// of year_ideas.ts. Thirteen prices show direction, high, low and turns, and nothing finer. Pure TS (no Deno APIs).
+import { readMonth } from "../../sec/price_month.ts";
+import { readYear, type YearRead } from "../../sec/price_year.ts";
 import { n1, niceTicks, svgOpen, textW, titleTag, wide } from "./charts.ts";
 import { esc } from "./format.ts";
-import { monthHtml, type MonthText, readingHtml, type Seen } from "./month_action.ts";
-import { dateText, usd } from "./story.ts";
+import { monthHtml, type MonthText, monthText, readingHtml, type Seen } from "./month_action.ts";
+import type { ReportFacts } from "./adapter.ts";
+import { type Card, dateText, usd } from "./story.ts";
 import { ideasHtml } from "./year_ideas.ts";
 
 const day = (one: { on: string }) => dateText(one.on);
@@ -163,12 +164,41 @@ function yearChart(y: YearRead, t: MonthText, W: number, H: number): string {
 }
 
 /** The month when its days are known, else the year, else the reason why there is neither. */
-export function actionHtml(month: MonthAnswer, year: YearAnswer, session: string): string {
-  if (month.ok) return monthHtml(month, session);
-  if (!year.ok) {
-    return `<p class="pm-lead">There is no price chart here: we know too few of this share's prices to say anything honest.</p>`;
+export function actionCard({ end, days, waiting }: NonNullable<ReportFacts["actionPrices"]>): Card {
+  const card = (title: string, sub: string, html: string): Card => ({
+    id: "pa-action",
+    title,
+    sub,
+    span2: true,
+    html: `<div class="pm">${html}</div>`,
+    src: "SEC, fails-to-deliver files",
+  });
+  const month = readMonth(days, end);
+  if (month.ok) {
+    const t = monthText(month.read, end);
+    return card(
+      t.title,
+      `Price action in the month before the report, up to ${dateText(end)}`,
+      monthHtml(month.read, t),
+    );
   }
-  const t = yearText(year.read);
-  return readingHtml(t, wide(yearChart(year.read, t, 360, 250), yearChart(year.read, t, 800, 290))) +
-    ideasHtml(year.read);
+  const year = readYear(days, end);
+  if (year.ok) {
+    const t = yearText(year.read);
+    const chart = wide(yearChart(year.read, t, 360, 250), yearChart(year.read, t, 800, 290));
+    return card(
+      t.title,
+      `Price action in the year before the report, one price a month up to ${dateText(end)}`,
+      readingHtml(t, chart) + ideasHtml(year.read),
+    );
+  }
+  return card(
+    waiting ? "The price action is not known yet" : "No price action for this report",
+    `The time before the report, up to ${dateText(end)}`,
+    `<p class="pm-lead">${
+      waiting
+        ? "The SEC publishes share prices two to five weeks late. Open this page again in a few weeks."
+        : "We know too few of this share's prices before the report to say anything honest."
+    }</p>`,
+  );
 }

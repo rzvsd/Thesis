@@ -4,6 +4,7 @@
 import { type MonthPricePoint, priceAtReport, type ReportDayPrice, timesProfit } from "./adapter.ts";
 import { lines, wide } from "./charts.ts";
 import { esc } from "./format.ts";
+import { actionCard } from "./year_action.ts";
 import { type Card, type Chapter, type Ctx, dateText, p, ratioRows, ref, tbl, usd } from "./story.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -86,6 +87,7 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
   const at = priceAtReport(c.f);
   const paid = at && timesProfit(c.f, at.price);
   const cards: Card[] = [
+    ...(c.f.actionPrices ? [actionCard(c.f.actionPrices)] : []),
     {
       id: "pa-months",
       title: lead ? `The price ${moved(lead.percent)} in ${lead.text}` : `The price up to ${day}`,

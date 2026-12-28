@@ -1,9 +1,10 @@
-// Puts the share prices of the SEC's files into a Deep Dive (DECISIONS D18, D27): one a month (chapter "Share price"), and
-// the one of the day its report came out. Done when the Deep Dive is made, and again
+// Puts the share prices of the SEC's files into a Deep Dive (DECISIONS D18, D27, D28): one a month (chapter "Share price"),
+// the one of the day its report came out, and those of the time before it for the price action card. Done when the Deep Dive is made, and again
 // when its page is opened: the SEC publishes a price two to five weeks late, and older Deep Dives have none.
 import { logError } from "../../_shared/log.ts";
 import { monthPricesAt, type ReportDayPrice, reportDayPrices } from "../sec/day_prices.ts";
 import { isPeriodic } from "../sec/filings.ts";
+import { type ActionPrices, actionPrices } from "../sec/action_prices.ts";
 import { type DayPrices, monthPricesOn, monthPriceView } from "../sec/month_prices.ts";
 import type { AnalysisReport } from "./types.ts";
 
@@ -14,6 +15,7 @@ interface Priced {
   month_prices?: unknown;
   // split_since_year: the share count changed after the last yearly report, so its profit per share does not fit the price.
   report_prices?: { source: string; days: ReportDayPrice[]; split_since_year?: true };
+  action_prices?: ActionPrices;
 }
 
 interface Pack {
@@ -46,13 +48,14 @@ export function sharePricesAdder(
 ): (report: AnalysisReport) => Promise<AnalysisReport> {
   return async (report) => {
     if (report.type !== "deep_dive" || !report.ticker || !on()) return report;
-    const { month_prices, report_prices } = report as Priced;
+    const { month_prices, report_prices, action_prices } = report as Priced;
     const pack = (report as { fact_pack?: Pack }).fact_pack;
     const days = reportDays(pack);
     // The price of the very day cannot get any nearer.
     const isDone = days.length === 0 ||
       report_prices?.days.some((one) => one.filed === one.on && one.on === days[0]);
-    if (month_prices !== undefined && isDone) return report;
+    const isRead = days.length === 0 || (action_prices !== undefined && !action_prices.waiting);
+    if (month_prices !== undefined && isDone && isRead) return report;
     try {
       const stored = await prices(report.ticker);
       if (!stored) return report;
@@ -71,6 +74,7 @@ export function sharePricesAdder(
         const split = stored.splits.some(([on]) => on > known && on <= found[0].on);
         out.report_prices = { source: "SEC", days: found, ...(split ? { split_since_year: true } : {}) };
       }
+      if (!isRead) out.action_prices = actionPrices(stored, days[0], now());
       return out;
     } catch {
       logError("Share prices lookup failed", { ticker: report.ticker });
