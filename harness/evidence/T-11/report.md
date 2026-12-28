@@ -114,3 +114,27 @@ Notes
 - On a quarter page "32.3x the profit per share" does not say that it is the profit of the full year, while the tiles around it are of the quarter. The number is right.
 - Accepted leftover, not counted: the shown price is rounded to cents after "$1.234".
 - Company line, dates and customers on these pages come from the Apple sample. Scripts: `try-4-gen.ts.txt`, `try-4-use.js.txt`.
+
+## Try 5
+harness:verifier · 2026-12-28 23:17 UTC · branch claude/project-thread-rx15n5 · HEAD 67acb64 · changed: M harness/evidence/T-11/report.md, M harness/evidence/T-12/report.md
+
+After main (D34) was merged in. T-11 was called T-08 before; A-15 to A-18 are the old A-09 to A-12. The Deno suites were not run here.
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| The two pieces fit: Short version against the full report, warnings in the first line = points = tests | 45 real companies (8 money businesses), 1,440 pages by script; nine texts read: PNC, Chubb, Berkshire, JPMorgan quarter, Lucid, Microsoft, Amazon quarter, Boeing 2020, Intel | pass | `try-5-scan.log`: 1,320 warnings, 0 missing among the worries, 0 pages where the first line is not the first warning, 0 where the full report counts other warnings; `try-5-texts-read.log` |
+| A bank or insurer never speaks of its cash, debt or a DCF as if measured | 256 pages of 8 money businesses, 4 loss-making made-up ones | pass | `try-5-scan.log`: 0 hits besides the D34 texts; `try-5-jpmorgan-quarter-short.png`; `try-5-zero-dollars-and-cash-flow.log`: the question of a losing bank has no "before its cash runs down" |
+| A-18: the reason for no estimate is said once, at the top | 632 pages without an estimate | pass | the reason of each page is there once (four different reasons). `try-5-scan.log` lists 160 because the script knew two of the four; counted again by the page's own sentence: 632 of 632 once. No "n/a" in a Short version |
+| Nothing contradicts, inside the full report of a quarter | newest balance sheet against the Risks chapter, 90 quarter pages | fail | `try-5-misread.log`: expected the same direction or a date / saw at the top "Net debt $66.1B", and under Risks "Amazon.Com has $54.2B more in cash and short-term investments than it owes. Debt is not where this story would break." 3 of 90: Amazon Q2 and Q3, Meta Q3. The Risks text is of the last full year; its headline does not say so (at Meta it half does), the sentence after it does (`chapters_b.ts:589`). Older than this task and than the merge; the Short version is right |
+| A sentence that says something wrong | reading | fail | `try-5-misread.log`: expected "earnings per share moved" / saw "The cash paid to owners each year is in Chart 9. Last year it moved from $19.75 to $20.02." Those are the earnings per share. 82 of 180 pages (26 of 45 companies), among them the banks and insurers, Lucid, Boeing, Exxon and Pfizer (`chapters_fin.ts:213`). Older than this task |
+| A-15: at most 5 screens at 360x780 | 1,440 pages: year, five years old, two quarters; no price, 61.50, 191.20, 1234.56; number check on and off | pass | `try-5-lengths.log`: over 5: 0, longest 4.97 (Amazon and Tesla quarters) |
+| A-15 to A-17: `measure.js` on the sample pages | own drawing | pass | `try-5-measure.log`, exit 0: 85 ok, 0 FAIL; 3.56 to 4.60 screens. 9 fewer than in try 4, because the sample bank has no price box |
+| A-16: a price with two meanings on a bank's page | typed on JPMorgan | pass | `try-5-bank-price.log`: "Did you mean $1,250 or $1.25?"; 300 gives "15.0x the year's profit per share" |
+| Try 4: "It owes $0 more" | cash = debt, and both $0 | pass | `try-5-zero-dollars-and-cash-flow.log` (`m1`, `m2`): not in the Short version |
+| Try 4: free cash flow from minus to plus is a good point | -$5B to $98.8B | pass | same file (`f1`): "Free cash flow, the cash left over, was $98.8B, after −$5.0B." With three other good points (`f2`) it is cut, as the list holds three |
+
+Notes
+- With cash exactly equal to debt the full report still says "It has $0 more in cash and short-term investments than it owes". True, odd, very rare.
+- A quarter whose free cash flow goes from minus to plus does not say so in its points (`f3`); the full year does.
+- Lucid: "The net loss shrank from $2.7B to $2.7B" in the full report. Older than this task.
+- Company line, dates of the filings and customers on these pages come from the Apple sample. Scripts: `try-5-gen.ts.txt`, `try-5-scan.py.txt`.

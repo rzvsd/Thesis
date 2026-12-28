@@ -19,3 +19,20 @@ Notes
   only "Choose another reporting period" (`ResearchScreen.kt:267`, `CompanyDives.kt:154`, `try-1-company-dives.png`).
 - The picture of the form comes from a scratch copy of the app with one extra test file; nothing in the project was changed for it.
 - "our cash-flow model can't work with these numbers" also shows when a number, such as the debt, is only missing at the SEC.
+
+## Try 2
+harness:verifier · 2026-12-28 23:17 UTC · branch claude/project-thread-rx15n5 · HEAD 67acb64 · changed: M harness/evidence/T-11/report.md, M harness/evidence/T-12/report.md
+
+After main (D34) was merged in. T-12 was called T-09 before; A-16, A-18 and A-19 are the old A-10, A-12 and A-13.
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| T-12 check: Deno tests for `offer_preview` | `offer_preview_test.ts` | pass | `try-2-deno-offer.log`: `6 passed, 0 failed`, with "a bank gets no light for its cash" and "whether the Deep Dive can estimate what a share is worth" |
+| T-12 check: `AutopsyModelTest` | gradle, `-PappTestsOnly`, with the tests named Period | pass | `try-2-app-model.log`: 10 PASSED, BUILD SUCCESSFUL |
+| T-12 check: `DeepDiveOfferTest`, `AutopsyFormTest` | gradle, `-PrendersOnly`; `-PappTestsOnly` leaves these two out | pass | `try-2-app-screens.log`: 7 and 1 PASSED, BUILD SUCCESSFUL |
+| T-12 check: `tools/design-lint.sh` | run on HEAD | fail (older than this task) | `try-2-design-lint.log`: exit 1, "2 count(s) above the baseline", BeforeBuyCopy.kt and InboxCopy.kt, the same two as in try 1 |
+| A-16: the price question is still there | code and tests | pass | `AutopsyCopy.kt:44` "Did you mean"; `aPriceWithTwoMeaningsCannotBeSavedUntilItIsClear PASSED` |
+| A-18: the no-estimate line before the payment is still there | code and tests | pass | `DeepDiveOfferCopy.kt:53-60`; `aMissingValueEstimateIsSaidBeforeThePayment PASSED` |
+| A-19: the new period words are still there | code and tests | pass | `PeriodCopy.kt:14-15`: "Choose another reporting period", "See the latest results or explore an earlier year or quarter."; unchanged by the merge; NamesSemanticsTest 30 PASSED |
+
+No new pictures were made in this try.
