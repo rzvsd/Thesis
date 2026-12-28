@@ -337,7 +337,7 @@ def test_late_run_uses_due_day_dates(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(market_time, "now_utc", lambda: started)
     pulse_bodies: list[Any] = []
-    monkeypatch.setattr(run_pulse, "build_body", lambda now, _env: pulse_bodies.append(now) or 1 / 0)
+    monkeypatch.setattr(run_pulse, "build_body", lambda now, *_: pulse_bodies.append(now) or 1 / 0)
     with pytest.raises(ZeroDivisionError):
         run_pulse.main(make_client(lambda *_: (200, {}))[0], None, env)
     assert pulse_bodies == [utc(2026, 12, 1, 11, 30)]

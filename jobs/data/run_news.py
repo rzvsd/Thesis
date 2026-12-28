@@ -12,6 +12,7 @@ Fixture mode stores nothing: fixtures are test data. The step fails when no sour
 
 Run as a script (the news workflow's step), it first asks the api to look for new filings of followed companies
 (filings_sweep.py), so that needs no workflow change. A failure of either part fails the step; the other still runs.
+Early in the morning it then makes or updates the Pulse issue of the day (run_pulse.py), for the same reason.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
 import filings_sweep
+import run_pulse
 from api_client import ApiClient
 from company_filings import filings_reader
 from joblog import log
@@ -96,6 +98,15 @@ def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapp
     return EXIT_OK
 
 
+def early_pulse(now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
+    """The Pulse issue before the daily job, also when the news just failed: it reads the stored headlines."""
+    if fixture_mode(env) or not run_pulse.early_issue_due(now or datetime.now(timezone.utc)):
+        return EXIT_OK
+    return run("early-pulse", lambda: run_pulse.main(env=env, now=now, early=True))
+
+
 if __name__ == "__main__":
     filings_code = run("filings-sweep", filings_sweep.main)
-    sys.exit(run("news", main) or filings_code)
+    news_code = run("news", main)
+    pulse_code = early_pulse()
+    sys.exit(news_code or pulse_code or filings_code)

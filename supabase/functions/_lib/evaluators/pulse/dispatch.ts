@@ -2,6 +2,10 @@
 // Body: { cycle_start?, cycle_end?, force_fail?, inputs: { market_tape?, macro?, structural?, companies?,
 // first_party?, news?, calendar_events? } } (see inputs.ts). The daily job sends the inputs.
 //
+// One day has one issue, made early and updated later (DECISIONS D33). With `refresh: true` a cycle that already has an
+// issue is built again when the new cycle_end is later: same report id, newer body, and no second "is ready" alert.
+// With `early: true` the Morning briefing waits, because the checks it reads run with the daily job.
+//
 // Change from the old server: it answered 202 at once and built the issue later with setImmediate. An Edge
 // Function cannot keep working after its response, so the build now runs inside the request and the response
 // arrives after the build. Status codes stay: 202 { deduplicated: false, job } for a new job (already complete
@@ -81,6 +85,14 @@ function optionalText(value: unknown): string | undefined | false {
 // Edge Functions stop a request after 150 s, so an open build older than this can never finish.
 export const STALE_PULSE_JOB_MS = 5 * 60_000;
 
+// A start this close to the last build is the same start made twice, not an update.
+export const REFRESH_AFTER_MS = 10 * 60_000;
+
+function isUpdate(existing: PulseJobRecord, cycleEnd: string): boolean {
+  return existing.status === "complete" && existing.cycleEnd !== undefined &&
+    Date.parse(cycleEnd) - Date.parse(existing.cycleEnd) >= REFRESH_AFTER_MS;
+}
+
 export function isStalePulseJob(job: PulseJobRecord, now: Date): boolean {
   if (job.status !== "queued" && job.status !== "running") return false;
   const since = Date.parse(job.startedAt ?? job.createdAt);
@@ -110,7 +122,8 @@ export async function dispatchMarketPulse(
   }
 
   const existing = await deps.jobs.findJobByCycleStart(cycleStart);
-  if (existing && existing.status !== "failed") {
+  const update = existing !== undefined && body.refresh === true && isUpdate(existing, cycleEnd);
+  if (existing && existing.status !== "failed" && !update) {
     // A queued or running build older than the function's wall clock was cut off (no sweeper covers Pulse
     // jobs). Fail it and build again, so a retry of the daily step recovers the cycle.
     if (!isStalePulseJob(existing, now)) {
@@ -143,13 +156,17 @@ export async function dispatchMarketPulse(
   });
 
   // The response now waits for the build (see the note at the top).
-  const finished = await processMarketPulseJob(deps, job, parsePulseInputs(body.inputs));
+  const finished = await processMarketPulseJob(deps, job, parsePulseInputs(body.inputs), body.early === true);
   return ok({ deduplicated: false, job: jobStatusResponse(finished) }, 202);
 }
 
-async function previousPulseReport(deps: PulseDeps, jobId: string): Promise<MarketPulseReport | undefined> {
+async function previousPulseReport(
+  deps: PulseDeps,
+  jobId: string,
+  updatedId: string | undefined,
+): Promise<MarketPulseReport | undefined> {
   try {
-    const key = await deps.jobs.latestPulseArtifactKey();
+    const key = await deps.jobs.latestPulseArtifactKey(updatedId);
     if (!key) return undefined;
     const artifact = await deps.artifacts.read(key);
     return isMarketPulseReport(artifact) ? artifact as MarketPulseReport : undefined;
@@ -179,6 +196,7 @@ async function processMarketPulseJob(
   deps: PulseDeps,
   job: PulseJobRecord,
   inputs: PulseInputs,
+  early: boolean,
 ): Promise<PulseJobRecord> {
   const store = deps.evaluator.store;
   const nowIso = () => deps.evaluator.now().toISOString();
@@ -195,7 +213,8 @@ async function processMarketPulseJob(
       throw new Error("Forced market pulse failure");
     }
 
-    const previousReport = await previousPulseReport(deps, running.id);
+    const updatedId = await deps.jobs.findReportIdByCycleStart(cycleStart);
+    const previousReport = await previousPulseReport(deps, running.id, updatedId);
     const calendar = calendarFromInputs(inputs, nowIso());
     if (calendar.fetchState === "data_unavailable") {
       logInfo("Market Pulse earnings calendar unavailable", {
@@ -219,6 +238,7 @@ async function processMarketPulseJob(
       tickers: deps.tickers,
       inputs,
       previousReport,
+      reportId: updatedId,
       lastPressure: await lastPressureNumbers(deps.evaluator, cycleEnd.slice(0, 10)),
       calendarEvents: calendar.events,
       calendarFetchState: calendar.fetchState,
@@ -233,19 +253,25 @@ async function processMarketPulseJob(
     let stored = false;
     try {
       const artifactKey = await deps.artifacts.write(report);
-      await deps.jobs.createReport({
+      const row = {
         id: report.report_id,
         jobId: running.id,
         schemaVersion: report.schema_version,
         artifactKey,
         createdAt: report.cycle_end,
         isCurrent: true,
-      });
-      stored = true;
+      };
+      if (updatedId) {
+        await deps.jobs.updateReport(row);
+      } else {
+        await deps.jobs.createReport(row);
+        // Only a new row is taken back when a later step fails. An updated issue stays.
+        stored = true;
+      }
 
       const completed = await deps.jobs.markJobComplete(running.id, nowIso(), report.report_id);
       if (!completed) {
-        await cleanupStoredReport(deps, report.report_id);
+        if (stored) await cleanupStoredReport(deps, report.report_id);
         return await deps.jobs.markJobFailed(running.id, nowIso(), "Job was not found for completion.") ??
           running;
       }
@@ -265,7 +291,7 @@ async function processMarketPulseJob(
         });
       }
 
-      const push = await notifyPulseReady(deps.evaluator, report);
+      const push = await notifyPulseReady(deps.evaluator, report, { briefing: !early });
       logInfo("Market Pulse push delivery attempted", { job_id: completed.id, ...push });
       if (push.failed > 0) {
         logError("Push delivery partially failed", { job_id: completed.id, ...push });

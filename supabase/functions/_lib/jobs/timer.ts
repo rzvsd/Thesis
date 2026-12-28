@@ -1,7 +1,7 @@
 // Starts the morning jobs, and the Sunday stories, on time. GitHub's own timer starts them hours late (5 to 9 hours in December 2026), so
 // the Cloudflare Worker calls POST /internal/timer every 15 minutes in the morning, and this file starts each job
 // that is due and has not been started yet. The schedules in the workflow files stay as the reserve: every step of
-// these jobs is safe to run twice for one day, and one day has only one Pulse issue.
+// these jobs is safe to run twice for one day, and one day has only one Pulse issue, which later runs update.
 import { env } from "../../_shared/env.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
 import { fundPricesOn } from "../store/fund_prices.ts";
@@ -12,6 +12,9 @@ const MINUTE = 60_000;
 // A job that could not be started on time is tried again at every call for this long.
 const TRY_FOR_MS = 120 * MINUTE;
 const GITHUB_TIMEOUT_MS = 10_000;
+// Morning markets is ready before 07:00 in the owner's morning (DECISIONS D33).
+export const EARLY_ZONE = "Europe/Bucharest";
+export const EARLY_TIME = "06:30";
 
 interface TimedJob {
   workflow: string;
@@ -32,7 +35,19 @@ export const TIMED_JOBS: TimedJob[] = [
         : [],
   },
   {
-    // The Pulse and the rest of the daily pass: 06:30 in New York, Monday to Friday. Without force, so the
+    // The news, and with it the early Pulse (jobs/data/run_news.py). From Tuesday it runs again after the two first
+    // reads of the fund prices, and the same issue gets them. Monday has Friday's prices from the start.
+    workflow: "rebuild-news.yml",
+    times: (day, weekday) =>
+      weekday >= 1 && weekday <= 5
+        ? [
+          instantIn(EARLY_ZONE, day, EARLY_TIME),
+          ...(weekday >= 2 && fundPricesOn() ? [`${day}T08:00:00.000Z`, `${day}T09:30:00.000Z`] : []),
+        ]
+        : [],
+  },
+  {
+    // The last update of the Pulse and the rest of the daily pass: 06:30 in New York, Monday to Friday. Without force, so the
     // workflow's own guard still checks the New York time.
     workflow: "rebuild-daily.yml",
     inputs: { force: "false" },

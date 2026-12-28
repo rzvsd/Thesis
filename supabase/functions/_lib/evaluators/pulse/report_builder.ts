@@ -79,6 +79,8 @@ export interface BuildMarketPulseOptions {
   // Payloads the daily job fetched (was: dataOpenbbBaseUrl and newsIngestBaseUrl).
   inputs: PulseSourceInputs;
   previousReport?: MarketPulseReport;
+  /** The stored issue that this build updates. Without it the issue is new. */
+  reportId?: string;
   /** The last known numbers of Market pressure, newest first, for an office that does not answer. */
   lastPressure?: MarketPulseReport["macro_stress"]["inputs"];
   calendarEvents?: MarketPulseCalendarEvent[];
@@ -433,7 +435,7 @@ export function buildMarketPulseReport(
     omissions: toContextOmissions(macroStress.omissions, flags),
   };
 
-  const reportId = crypto.randomUUID();
+  const reportId = options.reportId ?? crypto.randomUUID();
   const pulseMacroStress = {
     ...macroStress,
     no_material_change: noMaterialChange,

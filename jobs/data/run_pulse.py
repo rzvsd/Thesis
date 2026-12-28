@@ -22,28 +22,31 @@ also has the headlines the earlier fetches of the day saw.
 A source that fails becomes an error envelope ({ok: false, error_message: "HTTP <status>"}), which is what the
 old fetchEnvelope saw for a failed call, so the api takes the same "data_unavailable" path. A failed calendar is
 left out (the api then marks the calendar unavailable, as before). The api builds and stores the issue inside the
-request, so the answer arrives after the build. A job that comes back "failed" fails this step.
+request, so the answer arrives after the build. Every call may update the stored issue of its day ("refresh"): the early
+issue of run_news.py ("early") gets the fund prices and the rest later in the morning. A job that comes back
+"failed" fails this step.
 """
 
 from __future__ import annotations
 
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "daily"))
 
 from api_client import ApiClient  # noqa: E402
 from company_filings import filings_reader  # noqa: E402
-from daily_steps import pulse_cycle_window  # noqa: E402
+from daily_steps import PULSE_DELIVERY_HOUR, PULSE_DELIVERY_MINUTE, pulse_cycle_window  # noqa: E402
 from earnings_calendar import calendar_earnings_response  # noqa: E402
 from first_party import FIRST_PARTY_CONTEXT_SOURCE_BY_TICKER, first_party_context_response  # noqa: E402
 from fund_tape import with_stored_funds  # noqa: E402
 from joblog import log  # noqa: E402
 from market_tape import market_tape_response  # noqa: E402
-from market_time import run_clock  # noqa: E402
+from market_time import NEW_YORK, run_clock  # noqa: E402
 from news_ingest import news_response, news_window  # noqa: E402
 from news_store import with_stored_news  # noqa: E402
 from official import official_company_response, official_macro_response  # noqa: E402
@@ -54,6 +57,8 @@ from structural import structural_response  # noqa: E402
 ROUTE = "/internal/pulse/dispatch"
 DEFAULT_TICKERS = ("AAPL", "MSFT", "TSLA")
 CALENDAR_WINDOW_DAYS = 7
+OWNER_ZONE = ZoneInfo("Europe/Bucharest")
+EARLY_FROM_HOUR = 6
 
 
 def pulse_tickers(env: Mapping[str, str] | None = None) -> list[str]:
@@ -135,15 +140,36 @@ def build_inputs(
     return inputs
 
 
-def build_body(now: datetime | None = None, env: Mapping[str, str] | None = None) -> dict[str, Any]:
-    window = pulse_cycle_window(now or datetime.now(timezone.utc))
+def last_update(day: date) -> datetime:
+    """06:30 in New York on `day`, when the daily job updates the issue of that day for the last time."""
+    return datetime.combine(day, time(PULSE_DELIVERY_HOUR, PULSE_DELIVERY_MINUTE), NEW_YORK).astimezone(timezone.utc)
+
+
+def early_issue_due(now: datetime) -> bool:
+    """Monday to Friday from 06:00 in the owner's morning until the daily job takes over (DECISIONS D33)."""
+    moment = now.astimezone(timezone.utc)
+    return (
+        moment.weekday() < 5
+        and moment.astimezone(OWNER_ZONE).hour >= EARLY_FROM_HOUR
+        and moment < last_update(moment.date())
+    )
+
+
+def build_body(now: datetime | None = None, env: Mapping[str, str] | None = None, early: bool = False) -> dict[str, Any]:
+    moment = now or datetime.now(timezone.utc)
+    window = pulse_cycle_window(moment)
+    if early:
+        # Still yesterday in New York. The issue belongs to the coming morning, so that the daily job finds and updates it.
+        window["cycle_start"] = pulse_cycle_window(last_update(moment.astimezone(timezone.utc).date()))["cycle_start"]
     as_of = window["cycle_end"][:10]
-    return {**window, "inputs": build_inputs(as_of, pulse_tickers(env), env, window)}
+    body = {**window, "refresh": True, "inputs": build_inputs(as_of, pulse_tickers(env), env, window)}
+    return {**body, "early": True} if early else body
 
 
-def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None) -> int:
+def main(client: ApiClient | None = None, now: datetime | None = None, env: Mapping[str, str] | None = None,
+         early: bool = False) -> int:
     api = client or ApiClient.from_env(env)
-    body = build_body(now or run_clock(env), env)
+    body = build_body(now or run_clock(env), env, early)
     inputs = body["inputs"]
     if not fixture_mode(env):
         if "market_tape" in inputs:
