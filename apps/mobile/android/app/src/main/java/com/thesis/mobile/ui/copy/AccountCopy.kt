@@ -201,8 +201,8 @@ object AccountCopy {
 
     /** Shown under the field once the message is close to the limit. */
     fun reportProblemLeft(left: Int): String = "${Fmt.count(left, "character", "characters")} left"
-    const val LICENCES = "Open-source licences"
-    const val LICENCES_SUB = "Libraries and the Newsreader typeface"
+    const val LICENCES = "Data and licences"
+    const val LICENCES_SUB = "Price data, libraries and the Newsreader typeface"
 
     const val SECTION_DATA = "Your data"
 
@@ -248,7 +248,7 @@ object AccountCopy {
     fun notificationFamilyHow(type: String): String? = when (type) {
         "earnings_preview" -> "The day before a company you follow shows its results"
         "contrarian_alert" -> "When the share price moves 5% or more against what your Deep Dive found"
-        "kill_switch" -> "When the thesis turns Weaker or Unclear"
+        "kill_switch" -> "When the thesis turns Weaker or can no longer be checked"
         "freshness_decay" -> "When a Deep Dive is missing, over 45 days old, or a lot has happened since"
         "morning_exception_briefing" -> "Which of your companies needs a look today"
         "earnings_war_room" -> "When the page for a company\u2019s results day opens or changes"

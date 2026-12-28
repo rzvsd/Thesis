@@ -142,8 +142,8 @@ This replaces the Free and Pro split and widens D3: the app changes this needs a
   - Fund prices from IEX (owner, 2026-12-23, "Go on without asking IEX"): SPY, QQQ, DIA, IWM, GLD, USO and the eleven
     sector funds stand in for the share indices, gold, oil and the sectors. They come from the free day files of the IEX
     exchange (HIST), read by a job on GitHub each night (`jobs/data/run_iex.py`) and kept in `app.fund_closes_daily`.
-    Always shown per fund, never as an index or a mix of our own, and always with "Data provided for free by IEX" and a
-    link to its terms. IEX could still object, so one switch takes them out: the api secret `IEX_FUNDS=off`
+    Always shown per fund, never as an index or a mix of our own, and always with a link to IEX's terms and its credit
+    line (where each stands: D29). IEX could still object, so one switch takes them out: the api secret `IEX_FUNDS=off`
     (`_lib/store/fund_prices.ts`) stops the job, new issues and the funds in stored issues at once. So a sentence that
     rests on a fund price must name its symbol, IEX or "US shares" (`_lib/reports/fund_rows.ts` finds them that way).
   - The daily job reads real numbers since 2026-12-23 (`THESIS_DATA_LIVE=true`). An issue made of them has its own words
@@ -738,6 +738,26 @@ as per price action", beside what was already there.
   card says so. The patterns are written in our own words; the book is not in this repository.
 - `SEC_PRICES=off` switches it off with the other prices.
 - Open: a price for every day needs a paid feed or IEX (his choice).
+
+## D29 The market page: news for everybody, no labels about ourselves (owner, 2026-12-28)
+
+His words: "No new headlines . How to do it ? Overall market not specific to companies", "What unlcear ? Label i dont want
+that", "some data is misisng . Customer cant see this", "We can say iex data but not free", "Also orher such labels must not
+be there . A customwr would not appreciate".
+
+- **Headlines are about the whole market**, from official sources only: the Fed, the ECB, the US offices for the economy,
+  energy and the markets. They publish on a few days a week, so the headlines reach back seven days, each with its day. The big
+  releases come first and get a plain title. Court cases, speeches and single companies stay out
+  (`_lib/evaluators/pulse/market_headlines.ts`). Prices and jobs come with their number on the days of `calendar_data.ts`.
+  Without news there is no Headlines chapter.
+- **Newspapers stay off** (D8) until there is a licence.
+- **No label about what is missing**: no "Some data missing", no "About the data", no filler for an empty part. A number that is
+  missing is left out.
+- **"Unclear" is gone.** A check without an answer (`unresolved`) shows no label and no reason ("The Deep Dive is too old ..."), in
+  Companies and on the company page. The server still sends the state, and a warning on it still arrives.
+- **"IEX data"** stands at the fund prices and opens IEX's terms. IEX asks for the words "Data provided for free by IEX", so
+  these stay in Settings under "Data and licences", and in the small print of the PDF. Whether
+  that is enough for IEX is not certain; `IEX_FUNDS=off` still takes the prices out.
 
 ## D30 Research by company, a DCF that always asks, and an open score (owner, 2026-12-28)
 

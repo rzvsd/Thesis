@@ -54,7 +54,7 @@ internal fun dayWord(at: Instant, clock: Clock, fmt: Fmt): String {
 data class NameRowModel(
     val ticker: String,
     val tone: Tone,
-    val stateLabel: String,
+    val stateLabel: String?,
     val line2: String,
     val figure: String?,
     val figureCaption: String?,
@@ -129,20 +129,23 @@ object HomeNames {
         val state = snapshot?.state ?: delta?.current?.state
         val tone = thesisStateTone(state)
         val previous = delta?.previous
-        val changed = delta?.stateChanged == true
+        // A change is told only between two states that have a word.
+        val before = previous?.takeIf { delta.stateChanged }?.let { TodayCopy.stateWord(it.state) }
+        val after = delta?.let { TodayCopy.stateWord(it.current.state) }
+        val changed = before != null && after != null
         val line2 = when {
-            changed && previous != null && delta != null ->
+            before != null && after != null && delta != null ->
                 TodayCopy.stateChange(
-                    TodayCopy.stateWord(previous.state),
-                    TodayCopy.stateWord(delta.current.state),
+                    before,
+                    after,
                     dayWord(Instant.ofEpochMilli(delta.current.takenAtMs), clock, fmt),
                 )
             snapshot != null && snapshot.reason.isNotBlank() -> reasonForms(snapshot.reason).first()
-            snapshot != null -> TodayCopy.stateWord(snapshot.state)
+            snapshot != null -> TodayCopy.stateWord(snapshot.state).orEmpty()
             else -> TodayCopy.NO_READING_YET
         }
         // A reason can be shortened at a clause; a state change or a state word cannot.
-        val isReason = !(changed && previous != null && delta != null) && snapshot != null && snapshot.reason.isNotBlank()
+        val isReason = !changed && snapshot != null && snapshot.reason.isNotBlank()
         val line2Forms = if (isReason && snapshot != null) reasonForms(snapshot.reason) else listOf(line2)
         val score = snapshot?.score ?: delta?.current?.score
         val scoreChange = delta?.scoreChange
@@ -286,10 +289,10 @@ object MacroModel {
 // ---- Weekly digest ------------------------------------------------------------------------------------------------
 
 @Immutable
-data class FilingRowModel(val ticker: String, val reportId: String?, val sub: String, val tone: Tone, val stateLabel: String)
+data class FilingRowModel(val ticker: String, val reportId: String?, val sub: String, val tone: Tone, val stateLabel: String?)
 
 @Immutable
-data class StateChangeRowModel(val ticker: String, val line2: String, val tone: Tone, val stateLabel: String)
+data class StateChangeRowModel(val ticker: String, val line2: String, val tone: Tone, val stateLabel: String?)
 
 @Immutable
 data class CategoryCount(val category: String, val label: String, val count: Int)
@@ -365,16 +368,18 @@ object DigestBuilder {
 
         val stateChanges = weeklyDeltas?.filter { it.stateChanged }?.mapNotNull { d ->
             val prev = d.previous?.takeIf { it.isReading() && d.current.isReading() } ?: return@mapNotNull null
+            val before = TodayCopy.stateWord(prev.state) ?: return@mapNotNull null
+            val after = TodayCopy.stateWord(d.current.state) ?: return@mapNotNull null
             StateChangeRowModel(
                 ticker = d.ticker.trim().uppercase(),
                 line2 = TodayCopy.stateChange(
-                    TodayCopy.stateWord(prev.state),
-                    TodayCopy.stateWord(d.current.state),
+                    before,
+                    after,
                     // Dated from the reading compared with: the refresh time is not when the state changed.
                     TodayCopy.since(fmt.marketDate(Instant.ofEpochMilli(prev.takenAtMs).atZone(zone).toLocalDate())),
                 ),
                 tone = thesisStateTone(d.current.state),
-                stateLabel = TodayCopy.stateWord(d.current.state),
+                stateLabel = after,
             )
         }
         // This phone's readings can start inside the week: the count then runs from the earliest one compared with.

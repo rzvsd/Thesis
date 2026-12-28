@@ -25,7 +25,8 @@ private fun isReading(state: String, reportId: String?, score: Double): Boolean 
 
 /**
  * The reason stored with a reading, in the app's words: the server's fixed sentences speak of "evidence" and "kill
- * switches". A sentence of its own about the company passes as it is; null for none.
+ * switches". A sentence of its own about the company passes as it is; null for none,
+ * and for a sentence that only says the check has no answer (owner, D29).
  */
 internal fun plainReason(raw: String?): String? {
     val text = raw?.trim()?.ifBlank { null } ?: return null
@@ -34,7 +35,7 @@ internal fun plainReason(raw: String?): String? {
         "New evidence weakens the thesis." -> Words.thesisStateMeans("weakened")
         "New evidence supports the thesis more strongly.", "Recent signals support the thesis." -> Words.thesisStateMeans("improved")
         "The evidence points both ways." -> NamesCopy.REASON_BOTH_WAYS
-        "The evidence is too old or too thin to confirm the thesis." -> NamesCopy.REASON_TOO_THIN
+        in NamesCopy.REASONS_WITHOUT_ANSWER -> null
         else -> text.replace("A kill switch fired recently", NamesCopy.REASON_WARNING_LINE)
     }
 }

@@ -24,7 +24,8 @@ export interface PulseSourceInputs {
 
 // Everything the route accepts in body.inputs.
 export interface PulseInputs extends PulseSourceInputs {
-  // GET news-ingest /v1/news?date=<cycle_end date> (envelope; data is the article list).
+  // GET news-ingest /v1/news?date=<cycle_end date> (envelope; data is the article list,
+  // week the official headlines of the last seven days, see jobs/data/news_store.py).
   news?: unknown;
   // data.events of POST data-openbb /internal/calendar/earnings { start_date: <cycle_end date>, end_date: +7 days }.
   calendar_events?: unknown;
@@ -121,4 +122,10 @@ export function newsFromInputs(inputs: PulseInputs): NewsInput {
     };
   }
   return { headlineItems: headlineItemsFromApprovedNews(approvedNews.data), fetchState: "complete" };
+}
+
+/** The official headlines of the week; those of the issue's own day when the job could not read the week. */
+export function weekHeadlinesFromInputs(inputs: PulseInputs): MarketPulseHeadlineItem[] {
+  const week = isRecord(inputs.news) ? inputs.news.week : undefined;
+  return Array.isArray(week) ? headlineItemsFromApprovedNews(week) : newsFromInputs(inputs).headlineItems;
 }

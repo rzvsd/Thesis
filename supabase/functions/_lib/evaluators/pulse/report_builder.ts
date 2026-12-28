@@ -18,6 +18,7 @@ import type {
   ReportSection,
   StructuralContextPack,
 } from "./contracts.ts";
+import { marketHeadlines } from "./market_headlines.ts";
 import { buildMacroStressSnapshot } from "../../research/macro_stress.ts";
 import { type MarketPulseCalendarEvent, section, toCanonicalEventEvidence, toEvidence } from "./common.ts";
 import { envelopeFrom, type PulseSourceInputs } from "./inputs.ts";
@@ -82,6 +83,8 @@ export interface BuildMarketPulseOptions {
   calendarFetchState?: "complete" | "data_unavailable";
   calendarUnavailableReason?: string;
   headlineItems?: MarketPulseHeadlineItem[];
+  /** The official headlines of the last seven days, for the Headlines section. */
+  weekHeadlineItems?: MarketPulseHeadlineItem[];
   portfolioRadarRows?: MarketPulsePortfolioRadarRow[];
   marketBoardCards?: MarketPulseMarketBoardCard[];
   sectorPulseItems?: MarketPulseSectorPulseItem[];
@@ -393,10 +396,18 @@ export function buildMarketPulseReport(
     toCanonicalEventEvidence(event)
   );
 
-  // The companies' own pages carry no date of their own, so official headlines go first when there are any.
-  const officialNews = official ? (options.headlineItems ?? []).slice(0, 5) : [];
+  // Headlines are about the whole market. The pages of single companies stand in only in an issue of test numbers.
+  const headlines = official
+    ? marketHeadlines({
+      items: options.weekHeadlineItems ?? options.headlineItems ?? [],
+      observations: macroObservations,
+      cycleEnd: options.cycleEnd,
+    })
+    : [];
   const newsSummaryStatus: ReportSection["status"] = official
-    ? options.macroNewsFetchState === "data_unavailable" ? "data_unavailable" : "complete"
+    ? headlines.length === 0 && options.macroNewsFetchState === "data_unavailable"
+      ? "data_unavailable"
+      : "complete"
     : boundedContextStatus === "data_unavailable"
     ? "data_unavailable"
     : filteredContextItems.length > 0
@@ -405,9 +416,9 @@ export function buildMarketPulseReport(
   if (newsSummaryStatus === "data_unavailable") {
     addFlag("data_unavailable:news_summary");
   }
-  const newsSummaryBody = officialNews.length > 0
-    ? officialNews.map((item, index) => `${index + 1}. ${item.headline} (${item.source_name})`).join(" ")
-    : filteredContextItems.length > 0
+  const newsSummaryBody = headlines.length > 0
+    ? headlines.map((item, index) => `${index + 1}. ${item.title} (${item.source})`).join(" ")
+    : !official && filteredContextItems.length > 0
     ? filteredContextItems
       .slice(0, 5)
       .map((item, index) => `${index + 1}. ${item.title} (${item.source_domain})`)
@@ -522,10 +533,8 @@ export function buildMarketPulseReport(
       newsSummaryBody,
       newsSummaryStatus,
       // The app shows each excerpt as the title of a headline.
-      officialNews.length > 0
-        ? officialNews.flatMap((item) =>
-          item.evidence.slice(0, 1).map((e) => ({ ...e, excerpt: item.headline }))
-        )
+      official
+        ? headlines.map((item) => toEvidence("article", item.source, item.title, item.publishedAt, item.url))
         : boundedContextEvidence,
     ),
   };

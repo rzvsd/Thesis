@@ -1,9 +1,10 @@
 package com.thesis.mobile.preview
 
 import com.thesis.mobile.preview.fixtures.PulseState
-import com.thesis.mobile.preview.fixtures.TodayDigest
 import com.thesis.mobile.preview.fixtures.TodayFixtures
+import com.thesis.mobile.preview.fixtures.TodayDigest
 import com.thesis.mobile.preview.fixtures.TodayPulse
+import com.thesis.mobile.ui.screens.PulseScreen
 import com.thesis.mobile.ui.today.ChapterKind
 import org.junit.Test
 
@@ -46,6 +47,13 @@ class TodayRenders {
     @Test fun pulseStagger250() { renderScreen("today-pulse-stagger-250", settleMs = 250, themes = listOf(PreviewTheme.DARK), glow = false) { TodayPulse() } }
     @Test fun pulseStagger400() { renderScreen("today-pulse-stagger-400", settleMs = 400, themes = listOf(PreviewTheme.DARK), glow = false) { TodayPulse() } }
     @Test fun pulseReduced() { renderScreen("today-pulse-reduced", settleMs = 150, reducedMotion = true, themes = listOf(PreviewTheme.LIGHT), glow = false) { TodayPulse() } }
+
+    // The issue of 24 December 2026 in numbers, with the official news of that week.
+    @Test fun pulseOfficialNews() {
+        renderScreen("today-pulse-official-news", heightDp = 2000, glow = false) {
+            PulseScreen(pulse = TodayFixtures.officialPulse, watchlist = emptyList(), onBack = {}, onRunDeepDive = {}, onExportPdf = {}, onRefresh = {})
+        }
+    }
 
     // ---- Weekly digest -----------------------------------------------------------------------------------------
 

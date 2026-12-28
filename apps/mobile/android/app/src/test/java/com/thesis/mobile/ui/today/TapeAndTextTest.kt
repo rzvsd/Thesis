@@ -43,9 +43,9 @@ class TapeAndTextTest {
         assertEquals("$728.62", line.level)
         assertEquals("+2.18 · +0.3%", line.delta)
         val credit = TapeModel.credit(TapeModel.lines(funds))
-        assertEquals("Data provided for free by IEX", credit?.label)
+        assertEquals("IEX data", credit?.label)
         assertEquals("https://www.iex.io/legal/hist-data-terms", credit?.url)
-        assertEquals("Data provided for free by IEX\thttps://www.iex.io/legal/hist-data-terms", TapeModel.tsv(funds).lines().last())
+        assertEquals("IEX data\thttps://www.iex.io/legal/hist-data-terms", TapeModel.tsv(funds).lines().last())
         // Without a price from IEX there is nobody to credit.
         assertEquals(null, TapeModel.credit(TapeModel.lines(tape)))
         assertEquals(7, TapeModel.tsv(tape).lines().size)
@@ -100,29 +100,6 @@ class TapeAndTextTest {
     }
 
     @Test
-    fun coverageNotesReadAsReaderCopy() {
-        val notes = PulseText.readerNotes(
-            listOf(
-                "Sector leadership was unavailable in the approved free live path for this run",
-                "Sector ETF leadership is not available in the approved free live path for this run.",
-                "IMF forecast inputs are optional in M6 and were not available in this run.",
-                "Issuer filing coverage this cycle: AAPL, MSFT.",
-                "Market tape incomplete",
-                "Market tape coverage is incomplete",
-            ),
-        )
-        assertEquals(
-            listOf(
-                "Sector leadership was not available for this issue.",
-                "IMF forecast inputs were not available for this issue.",
-                "Company reports in this issue: AAPL, MSFT.",
-                "Market tape data is incomplete.",
-            ),
-            notes,
-        )
-    }
-
-    @Test
     fun theHomeEyebrowWrapsOnlyBetweenItsParts() {
         val text = com.thesis.mobile.ui.copy.TodayCopy.eyebrow("Tue 24 Nov", com.thesis.mobile.ui.copy.TodayCopy.PHASE_PRE_MARKET)
         // The only ordinary spaces are around the separator; the hyphen is a non-breaking one.
@@ -170,16 +147,19 @@ class TapeAndTextTest {
     }
 
     @Test
-    fun coverageAndPipelineNotesAreSplitFromTheStory() {
-        val (story, notes) = PulseText.splitCoverage(
+    fun coverageAndPipelineNotesAreLeftOutOfTheStory() {
+        val story = PulseText.story(
             PulseText.clean(
                 "US risk assets were broadly higher on the day. Sector leadership was unavailable in the approved free " +
                     "live path for this run. Coverage note: Sector ETF leadership is not available.",
             ),
         )
         assertEquals(listOf("US risk assets were broadly higher on the day."), story)
-        assertEquals(2, notes.size)
-        assertEquals("Sector ETF leadership is not available.", notes.last())
+        // The filler of an issue with nothing to tell.
+        listOf(
+            "No news headlines came in for this issue.", "No new filings from the companies this issue reads.",
+            "Not in this issue: WTI Spot.",
+        ).forEach { assertEquals(emptyList<String>(), PulseText.story(it)) }
     }
 
     @Test
@@ -188,9 +168,7 @@ class TapeAndTextTest {
             "Market pressure is high: CPI-U All Items, Treasury 10Y.",
             PulseText.clean("Macro pressure is elevated: CPI-U All Items (high), Treasury 10Y (medium)."),
         )
-        val (story, notes) = PulseText.splitCoverage(PulseText.clean("Issuer filing coverage this cycle: AAPL, MSFT."))
-        assertEquals(emptyList<String>(), story)
-        assertEquals(listOf("Issuer filing coverage this cycle: AAPL, MSFT."), notes)
+        assertEquals(emptyList<String>(), PulseText.story(PulseText.clean("Issuer filing coverage this cycle: AAPL, MSFT.")))
     }
 
     @Test
@@ -223,13 +201,13 @@ class TapeAndTextTest {
     }
 
     @Test
-    fun aRateMovesInPointsAndAMissingChangeSaysSo() {
+    fun aRateMovesInPointsAndAMissingChangeStaysEmpty() {
         fun rate(change: Double) = TapeModel.lines(tape.copy(crossAsset = listOf(move("DGS10", "Treasury 10Y", MarketTapeFamily.Rates, 4.29, change, 0.1, "percent")))).last().change
         assertEquals("+0.10 points", rate(0.1))
         assertEquals("0.00 points", rate(0.001))
         assertEquals("0.00 points", rate(-0.001))
         val bare = tape.indices.first().copy(dailyChange = null, dailyChangePct = null)
-        assertEquals("Not available yet", TapeModel.lines(tape.copy(indices = listOf(bare))).first().change)
+        assertEquals("", TapeModel.lines(tape.copy(indices = listOf(bare))).first().change)
     }
 
     @Test

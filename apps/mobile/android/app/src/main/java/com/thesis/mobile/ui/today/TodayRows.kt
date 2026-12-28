@@ -19,52 +19,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import com.thesis.mobile.ui.components.StatusBadge
 import com.thesis.mobile.ui.components.StatusSquare
-import com.thesis.mobile.ui.copy.TodayCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.motion.thesisPress
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
-import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.tnum
 
 /*
- * Rows the Today screens share and the kit does not have: a Pulse chapter row (title, one sentence, a coverage
- * badge only when incomplete) and a category count row (category square, name, count). Built like the kit's
+ * Rows the Today screens share and the kit does not have: a category count row (category square, name, count). Built like the kit's
  * ActionRow: one tap target of at least 64 dp, the press tint, one merged TalkBack node with a button role.
  */
-
-/** A Pulse chapter on Home: "Markets" over its one-sentence headline; [partial] adds the coverage badge. */
-@Composable
-internal fun PulseChapterRow(
-    title: String,
-    sentence: String,
-    partial: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val p = LocalThesisPalette.current
-    val source = remember { MutableInteractionSource() }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { }
-            .thesisPress(source)
-            .heightIn(min = ThesisSpace.rowMinComfortableTwoLine)
-            .padding(horizontal = ThesisSpace.l, vertical = ThesisSpace.rowPaddingV),
-        verticalArrangement = Arrangement.spacedBy(ThesisSpace.xxs),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
-            Text(title, style = ThesisType.rowTitle, color = p.ink, modifier = Modifier.weight(1f, fill = false))
-            if (partial) StatusBadge(TodayCopy.PARTIAL_COVERAGE, Tone.Attention)
-        }
-        Text(sentence, style = ThesisType.bodySmall, color = p.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
 
 /**
  * An alert category with its count this week: the category square, the name and the count (tabular). Without

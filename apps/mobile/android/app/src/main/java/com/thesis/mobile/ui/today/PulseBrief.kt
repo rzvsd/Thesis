@@ -50,8 +50,6 @@ data class PulseChapter(
     val label: String,
     /** The headline: a sentence from the issue, or a generated one when the issue has only rows. */
     val title: String,
-    /** Coverage of this chapter's inputs is incomplete (a "Partial coverage" badge). */
-    val partial: Boolean = false,
     val paragraphs: List<Paragraph> = emptyList(),
     val tape: List<TapeLine> = emptyList(),
     /** The credit line the owner of the fund prices asks for, with a link to its terms (Markets chapter). */
@@ -62,8 +60,6 @@ data class PulseChapter(
     val headlines: List<Headline> = emptyList(),
     val leadHeadline: Headline? = null,
     val sources: List<SourceRef> = emptyList(),
-    /** Coverage notes in reader copy, each a sentence (Sources chapter), never mixed into the story. */
-    val notes: List<String> = emptyList(),
     val signal: String? = null,
     val noise: String? = null,
 ) {
@@ -121,16 +117,8 @@ data class PulseBrief(
     val dataDay: LocalDate?,
     val chapters: List<PulseChapter>,
     val upshot: String?,
-    /** Any input of the issue is incomplete. */
-    val partial: Boolean,
 ) {
     fun chapter(kind: ChapterKind): PulseChapter? = chapters.firstOrNull { it.kind == kind }
-
-    /**
-     * The hero carries the "Partial coverage" badge only when no chapter carries it: an incomplete chapter says so
-     * in its own header, and the same caveat twice within one screen is noise (rubric V3).
-     */
-    val heroPartial: Boolean get() = partial && chapters.none { it.partial }
 
     /** Plain text of the brief ("Copy as text"): the morning line, then each chapter's headline and content. */
     fun asText(heading: String): String = buildString {
@@ -151,8 +139,6 @@ data class PulseBrief(
             c.signal?.let { appendLine("${TodayCopy.SIGNAL}: $it") }
             c.noise?.let { appendLine("${TodayCopy.NOISE}: $it") }
             c.sources.forEach { appendLine("${it.title}: ${it.url}") }
-            if (c.notes.isNotEmpty()) appendLine(TodayCopy.COVERAGE)
-            c.notes.forEach { appendLine(it) }
         }
         upshot?.let {
             appendLine()
@@ -172,11 +158,6 @@ data class PulseBrief(
         private val NewsKeys = listOf("news summary", "news_summary", "headlines", "news")
         private val SignalKeys = listOf("signal vs noise", "signal_vs_noise")
         private val UpshotKeys = listOf("upshot", "bottom line", "bottom_line", "takeaway")
-        private val FlagKeys = listOf("uncertainty flags", "uncertainty_flags")
-
-        private val IncompleteStatus = setOf("data_incomplete", "data_unavailable", "partial", "failed", "incomplete")
-
-        fun isPartial(section: SectionView?): Boolean = section?.status?.trim()?.lowercase() in IncompleteStatus
 
         /** Builds the brief of [pulse] for a reader following [watchlist]. */
         fun from(pulse: PulseReportView, watchlist: List<String>): PulseBrief {
@@ -194,21 +175,17 @@ data class PulseBrief(
             val news = find(NewsKeys)
             val signalNoise = find(SignalKeys)
             val upshotSection = find(UpshotKeys)
-            val flags = find(FlagKeys)
 
-            val coverageNotes = mutableListOf<String>()
             val tapeLines = TapeModel.lines(pulse.tape)
 
             // ---- 01 Markets
-            val tapeStory = PulseText.splitCoverage(PulseText.clean(pulse.tape?.summary ?: tapeSection?.body))
-            coverageNotes += tapeStory.second
-            val markets = if (tapeLines.isNotEmpty() || tapeStory.first.isNotEmpty()) {
-                val story = tapeStory.first.filterNot { it.startsWith("Cross-asset context", ignoreCase = true) }
+            val tapeStory = PulseText.story(PulseText.clean(pulse.tape?.summary ?: tapeSection?.body))
+            val markets = if (tapeLines.isNotEmpty() || tapeStory.isNotEmpty()) {
+                val story = tapeStory.filterNot { it.startsWith("Cross-asset context", ignoreCase = true) }
                 PulseChapter(
                     kind = ChapterKind.Markets,
                     label = TodayCopy.CHAPTER_MARKETS,
                     title = story.firstOrNull() ?: TodayCopy.marketsFallback(tapeLines.size),
-                    partial = isPartial(tapeSection) || pulse.tape?.coverageState?.lowercase() == "partial",
                     // Funds, sectors, gold and oil, yields, the dollar and the stress index: one sentence each.
                     paragraphs = story.drop(1).take(5).map { Paragraph("", it) },
                     tape = tapeLines,
@@ -225,7 +202,6 @@ data class PulseBrief(
                     kind = ChapterKind.Names,
                     label = TodayCopy.CHAPTER_NAMES,
                     title = TodayCopy.namesInBrief(mentions.size),
-                    partial = isPartial(namesSection),
                     names = mentions,
                 )
             } else {
@@ -244,19 +220,17 @@ data class PulseBrief(
                 if (items != null) {
                     events += items
                 } else {
-                    val (story, notes) = PulseText.splitCoverage(PulseText.clean(section.body))
-                    coverageNotes += notes
+                    val story = PulseText.story(PulseText.clean(section.body))
                     if (story.isNotEmpty()) proseBlocks += story
                 }
             }
-            val macroLine = macro?.let { macroSentence(it, coverageNotes) }
+            val macroLine = macro?.let { macroSentence(it) }
             moves.forEach { section ->
                 val items = PulseText.listEvents(section.body)
                 if (items != null) {
                     events += items
                 } else {
-                    val (story, notes) = PulseText.splitCoverage(PulseText.clean(section.body))
-                    coverageNotes += notes
+                    val story = PulseText.story(PulseText.clean(section.body))
                     if (story.isNotEmpty()) proseBlocks += story
                 }
             }
@@ -296,7 +270,6 @@ data class PulseBrief(
                     kind = ChapterKind.Changed,
                     label = TodayCopy.CHAPTER_CHANGED,
                     title = title,
-                    partial = changedSections.any(::isPartial),
                     paragraphs = paragraphs,
                     items = shownEvents,
                     signal = signal,
@@ -314,8 +287,7 @@ data class PulseBrief(
                 if (items != null) {
                     watchItems += items
                 } else {
-                    val (story, notes) = PulseText.splitCoverage(PulseText.clean(section.body))
-                    coverageNotes += notes
+                    val story = PulseText.story(PulseText.clean(section.body))
                     if (watchTitle == null && story.size > 1) {
                         watchTitle = story.first()
                         watchItems += story.drop(1)
@@ -332,7 +304,6 @@ data class PulseBrief(
                     kind = ChapterKind.Watch,
                     label = TodayCopy.CHAPTER_WATCH,
                     title = watchTitle ?: TodayCopy.watchHeadline(items.size),
-                    partial = watch.any(::isPartial),
                     items = items,
                 )
             } else {
@@ -340,45 +311,35 @@ data class PulseBrief(
             }
 
             // ---- 05 Headlines: the top headline is the chapter headline (content, not a count); the rest are rows.
+            // An issue without news has no Headlines chapter.
             val headlines = news?.let(::headlinesOf).orEmpty()
             val headlinesChapter = headlines.firstOrNull()?.let { top ->
                 PulseChapter(
                     kind = ChapterKind.Headlines,
                     label = TodayCopy.CHAPTER_HEADLINES,
                     title = top.title,
-                    partial = isPartial(news),
                     leadHeadline = top,
                     headlines = headlines.drop(1),
                 )
             }
 
-            // ---- 06 Sources: every cited link, plus coverage notes and section statuses.
+            // ---- 06 Sources: every cited link. What an issue does without is not said (the owner, 2026-12-28).
             val sources = qualified(
                 buildList {
                     pulse.tape?.moves?.forEach { m ->
                         val url = m.sourceUrl?.trim()?.ifBlank { null } ?: return@forEach
-                        add(SourceRef(m.sourceName?.trim()?.ifBlank { null } ?: m.label, url, parseInstant(m.retrievedAt)) to null)
+                        val name = if (TapeModel.isIex(url)) TodayCopy.IEX else m.sourceName?.trim()?.ifBlank { null } ?: m.label
+                        add(SourceRef(name, url, parseInstant(m.retrievedAt)) to null)
                     }
                     sections.forEach { s -> s.evidence.forEach { e -> sourceOf(e)?.let { add(it to e.excerpt) } } }
                 }.distinctBy { it.first.url },
             )
-            flags?.body?.let { body ->
-                val cleaned = PulseText.clean(body)
-                val text = cleaned.substringAfter(":", cleaned).trim().trimEnd('.')
-                if (text.isNotBlank()) coverageNotes += text.replaceFirstChar { it.uppercase() }
-            }
-            // Section statuses only when the issue has no flags of its own (they say the same thing).
-            if (flags == null) {
-                sections.filter(::isPartial).forEach { s -> coverageNotes += TodayCopy.sectionStatus(s.title.trim(), statusUnavailable(s.status)) }
-            }
-            val notes = PulseText.readerNotes(coverageNotes)
-            val sourcesChapter = if (sources.isNotEmpty() || notes.isNotEmpty()) {
+            val sourcesChapter = if (sources.isNotEmpty()) {
                 PulseChapter(
                     kind = ChapterKind.Sources,
                     label = TodayCopy.CHAPTER_SOURCES,
-                    title = if (sources.isNotEmpty()) TodayCopy.sourcesHeadline(sources.size) else notes.first(),
+                    title = TodayCopy.sourcesHeadline(sources.size),
                     sources = sources,
-                    notes = if (sources.isNotEmpty()) notes else notes.drop(1),
                 )
             } else {
                 null
@@ -389,13 +350,13 @@ data class PulseBrief(
             // Morning line: the issue's own, else the first sentence of the tape or of what changed.
             val morningLine = listOf(
                 PulseText.firstSentence(morning?.body),
-                markets?.title?.takeIf { tapeStory.first.isNotEmpty() }.orEmpty(),
+                markets?.title?.takeIf { tapeStory.isNotEmpty() }.orEmpty(),
                 storySentences.firstOrNull().orEmpty(),
             ).firstOrNull { it.isNotBlank() } ?: ""
             val leadConclusion = listOf(
                 storySentences.firstOrNull().orEmpty(),
                 macroLine.orEmpty(),
-                markets?.title?.takeIf { tapeStory.first.isNotEmpty() }.orEmpty(),
+                markets?.title?.takeIf { tapeStory.isNotEmpty() }.orEmpty(),
             ).firstOrNull { it.isNotBlank() && it != morningLine } ?: TodayCopy.briefChapters(built.size)
 
             // A chapter whose headline became the morning line leads with its next sentence instead, so the hero and
@@ -421,7 +382,6 @@ data class PulseBrief(
                 dataDay = parseDay(pulse.tape?.asOf),
                 chapters = chapters,
                 upshot = upshot,
-                partial = sections.any(::isPartial) || pulse.tape?.coverageState?.lowercase() == "partial",
             )
         }
 
@@ -442,11 +402,6 @@ data class PulseBrief(
             }
         }
 
-        private fun statusUnavailable(status: String?): Boolean = when (status?.trim()?.lowercase()) {
-            "data_unavailable", "failed" -> true
-            else -> false
-        }
-
         // "Macro pressure is elevated: CPI-U All Items (high), Treasury 10Y (medium)."
         private val MacroPressure = Regex("^(?i)(market pressure is [a-z ]+?)\\s*:\\s*(.+?)\\.?$")
 
@@ -455,9 +410,8 @@ data class PulseBrief(
          * elevated, led by consumer prices and the 10-year Treasury yield."). When a label has no reader name, the
          * bare list is dropped and only the reading is kept ("Macro pressure is elevated."): no raw identifiers.
          */
-        private fun macroSentence(section: SectionView, coverageNotes: MutableList<String>): String? {
-            val (story, notes) = PulseText.splitCoverage(PulseText.clean(section.body))
-            coverageNotes += notes
+        private fun macroSentence(section: SectionView): String? {
+            val story = PulseText.story(PulseText.clean(section.body))
             val first = story.firstOrNull() ?: return null
             val m = MacroPressure.find(first) ?: return first
             val reading = m.groupValues[1].trim()
@@ -466,20 +420,24 @@ data class PulseBrief(
             return TodayCopy.macroPressure(reading, if (words.all { it != null }) words.filterNotNull() else emptyList())
         }
 
+        /** The longest headline the server sends (MAX_CHARS in market_headlines.ts); a longer excerpt is a passage. */
+        private const val MAX_TITLE = 140
+
         private val FilingDoc = Regex("\\b([A-Z]{1,5})\\b.*?\\b(8-K|10-K|10-Q|6-K|20-F|S-1|DEF 14A|Form 4)\\b")
 
         /**
-         * Qualifies sources that share a label: the ticker and form of a filing ("AAPL 8-K"), else the URL's last
-         * path segment, so two "SEC EDGAR" rows say which document each one opens.
+         * Qualifies sources that share a label: the ticker and form of a filing ("AAPL 8-K"), the headline
+         * it was read for, else the URL's last path segment, so two rows of one publisher say what each one opens.
          */
         private fun qualified(refs: List<Pair<SourceRef, String?>>): List<SourceRef> {
             val counts = refs.groupingBy { it.first.label.lowercase() }.eachCount()
             return refs.map { (ref, excerpt) ->
                 if ((counts[ref.label.lowercase()] ?: 0) < 2) return@map ref
                 val doc = excerpt?.let { FilingDoc.find(it) }?.let { "${it.groupValues[1]} ${it.groupValues[2]}" }
+                val title = excerpt?.let(PulseText::clean)?.takeIf { it.isNotBlank() && it.length <= MAX_TITLE }
                 val segment = runCatching { java.net.URI(ref.url).path }.getOrNull()
                     ?.trim('/')?.substringAfterLast('/')?.ifBlank { null }
-                ref.copy(detail = doc ?: segment)
+                ref.copy(detail = doc ?: title ?: segment)
             }
         }
 
@@ -501,7 +459,7 @@ data class PulseBrief(
                 Headline(title, e.sourceName.trim().ifBlank { null } ?: PulseText.host(e.url), null, e.url?.trim()?.ifBlank { null })
             }
             if (fromEvidence.isNotEmpty()) return fromEvidence.distinctBy { it.title }
-            val items = PulseText.listItems(news.body) ?: PulseText.splitCoverage(PulseText.clean(news.body)).first
+            val items = PulseText.listItems(news.body) ?: PulseText.story(PulseText.clean(news.body))
             return items.map { item ->
                 // "Apple investor update (investor.apple.com)." -> title and source.
                 val m = Regex("^(.*?)\\s*\\(([^()]+\\.[a-z]{2,})\\)\\.?$").find(item)
@@ -511,7 +469,7 @@ data class PulseBrief(
         }
 
         private fun candidatesIn(body: String?): List<String> =
-            PulseText.listItems(body) ?: PulseText.splitCoverage(PulseText.clean(body)).first
+            PulseText.listItems(body) ?: PulseText.story(PulseText.clean(body))
 
         /**
          * Followed names the issue mentions: the names section's line for the ticker first, else the first sentence

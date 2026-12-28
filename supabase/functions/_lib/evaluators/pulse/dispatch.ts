@@ -14,7 +14,13 @@ import type { EvaluatorDeps } from "../deps.ts";
 import { type EvalMeta, type EvalResult, ok, validation } from "../result.ts";
 import { createId } from "../util.ts";
 import type { MarketPulseReport } from "./contracts.ts";
-import { calendarFromInputs, newsFromInputs, parsePulseInputs, type PulseInputs } from "./inputs.ts";
+import {
+  calendarFromInputs,
+  newsFromInputs,
+  parsePulseInputs,
+  type PulseInputs,
+  weekHeadlinesFromInputs,
+} from "./inputs.ts";
 import { notifyPulseReady } from "./notify.ts";
 import { buildMarketPulseReport } from "./report_builder.ts";
 import type { PulseArtifacts, PulseJobRecord, PulseJobStore } from "./store.ts";
@@ -216,6 +222,7 @@ async function processMarketPulseJob(
       calendarFetchState: calendar.fetchState,
       calendarUnavailableReason: calendar.unavailableReason,
       headlineItems: news.headlineItems,
+      weekHeadlineItems: weekHeadlinesFromInputs(inputs),
       macroNewsFetchState: news.fetchState,
       macroNewsUnavailableReason: news.unavailableReason,
     });
