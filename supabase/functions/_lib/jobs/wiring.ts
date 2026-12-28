@@ -15,6 +15,7 @@ import type { CheckFigures } from "../checks/metrics.ts";
 import { FIGURES_FIXED_AT, newestReportFiledAt, numbersBehind } from "../sec/company.ts";
 import { isPeriodic } from "../sec/filings.ts";
 import { type CompanyPeriods, companyPeriods } from "../sec/periods.ts";
+import { type FinancialKind, financialKind } from "../sec/financial.ts";
 import { type CompanySecRow, pgCompanySecStore, symbolMovedAt } from "../sec/store.ts";
 import { appendAuditEvent, getSupportedTicker } from "../store/reports.ts";
 import {
@@ -109,6 +110,20 @@ export async function knownPeriods(
   }
 }
 
+// From the copy that the question for its periods has just made or renewed.
+export async function storedKind(
+  stored: (ticker: string) => Promise<Pick<CompanySecRow, "stress"> | undefined>,
+  ticker: string,
+): Promise<FinancialKind | "unknown" | null> {
+  try {
+    const row = await stored(ticker);
+    return row?.stress === undefined ? "unknown" : financialKind(row.stress?.sic);
+  } catch {
+    logError("Kind of company lookup failed", { ticker });
+    return "unknown";
+  }
+}
+
 // Whether the newest report is out before its numbers. What counts is the last day it is about: a report whose numbers are
 // there but make no period of their own (FedEx, after it moved its fiscal year) is not waited for.
 export async function newestNumbersMissing(
@@ -154,6 +169,7 @@ export function jobsDeps(): JobsDeps {
           return undefined;
         }),
     symbolMovedAt,
+    financialKind: (ticker) => storedKind(pgCompanySecStore.get, ticker),
     periods: (ticker) => knownPeriods(companyPeriods, ticker),
     numbersBehind: (ticker, known, filedAt) =>
       newestNumbersMissing(pgCompanySecStore.get, ticker, known, filedAt),

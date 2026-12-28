@@ -22,10 +22,13 @@ object DeepDiveOfferCopy {
         OfferStep.Loading, OfferStep.ForSale, OfferStep.Paying, OfferStep.Unavailable -> when {
             preview == null -> Headline("Four warning lights.", "Is one of them on?")
             preview.unknown == OfferPreview.TESTS -> Headline("${preview.company},", "opened up.")
-            preview.failed == 0 -> Headline("No warning lights are on.", "See why.")
+            preview.failed == 0 -> Headline(NONE_ON, "See why.")
             else -> lightsOn(preview.failed)
         }
     }
+
+    /** Of the four, not of everything that can go wrong. */
+    const val NONE_ON = "None of the four warning lights is on."
 
     /** How many lights are on, one or more; never which. */
     fun lightsOn(failed: Int): Headline = when (failed) {
@@ -39,10 +42,10 @@ object DeepDiveOfferCopy {
         OfferStep.Pending -> "Google Play hasn’t received the money yet. You can leave this screen and come back once it has."
         OfferStep.Unconfirmed -> "You don’t need to pay again. Check again in a moment, or open the app later."
         OfferStep.Loading, OfferStep.ForSale, OfferStep.Paying, OfferStep.Unavailable -> when (preview?.unknown ?: 0) {
-            0 -> "Every Deep Dive runs the same four tests on the company’s own numbers, and shows you why."
+            0 -> "Every Deep Dive runs the same four tests on the company’s own numbers, and shows you why. ${BeforeBuyCopy.LOOK_AT}"
             OfferPreview.TESTS -> "One Deep Dive, made from the company’s own reports, in plain words and charts."
-            1 -> "Every Deep Dive runs the same four tests. One of them can’t be done with what this company reports."
-            else -> "Every Deep Dive runs the same four tests. ${count(preview!!.unknown)} of them can’t be done with what this company reports."
+            1 -> "Every Deep Dive runs the same four tests. ${BeforeBuyCopy.LOOK_AT} One of them can’t be done with what this company reports."
+            else -> "Every Deep Dive runs the same four tests. ${BeforeBuyCopy.LOOK_AT} ${count(preview!!.unknown)} of them can’t be done with what this company reports."
         }
     }
 

@@ -134,7 +134,8 @@ export class FakeStore {
       numbers: async (userId) => {
         const followed = await this.watchlist(userId);
         return followed.map((t) =>
-          this.numbers.get(t) ?? { ticker: t, isRead: false, isDue: true, keyNumbers: null, history: null }
+          this.numbers.get(t) ??
+            { ticker: t, isRead: false, isDue: true, keyNumbers: null, history: null, sic: null }
         );
       },
     };

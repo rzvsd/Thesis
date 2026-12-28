@@ -13,18 +13,29 @@ object BeforeBuyCopy {
     fun headline(view: BeforeYouBuyView): DeepDiveOfferCopy.Headline = when {
         view.unknown == OfferPreview.TESTS -> DeepDiveOfferCopy.Headline("Our four tests can’t be done here.", null)
         view.failed == 0 -> DeepDiveOfferCopy.Headline(
-            "No warning lights are on.",
+            DeepDiveOfferCopy.NONE_ON,
             "So what could go wrong?".takeIf { DeepDiveQuestion.StrongestArgument in view.questions },
         )
         else -> DeepDiveOfferCopy.lightsOn(view.failed)
     }
 
-    fun lede(view: BeforeYouBuyView): String = when (view.unknown) {
-        0 -> "Four tests on the company’s own numbers, the same for every company."
-        OfferPreview.TESTS -> "What the company reports is not enough for them."
-        1 -> "Four tests on the company’s own numbers. One of them can’t be done with what it reports."
-        else -> "Four tests on the company’s own numbers. ${DeepDiveOfferCopy.count(view.unknown)} of them can’t be done with what it reports."
+    fun lede(view: BeforeYouBuyView): String = when {
+        view.unknown == OfferPreview.TESTS -> "What the company reports is not enough for them."
+        view.kind != null -> ledeOf(view.kind, view.unknown - 1)
+        view.unknown == 0 -> "Four tests on the company’s own numbers, the same for every company. $LOOK_AT"
+        view.unknown == 1 -> "Four tests on the company’s own numbers. $LOOK_AT One of them can’t be done with what it reports."
+        else -> "Four tests on the company’s own numbers. $LOOK_AT " +
+            "${DeepDiveOfferCopy.count(view.unknown)} of them can’t be done with what it reports."
     }
+
+    /** What the lights are about, so that nobody reads "none is on" as "nothing is wrong". */
+    const val LOOK_AT = "They look at sales, profit margin, cash and new shares, not at debt."
+
+    /** For a bank or the like: three tests, of which [missing] have no numbers. */
+    private fun ledeOf(kind: String, missing: Int): String =
+        "Three tests on the company’s own numbers. They look at sales, profit margin and new shares, not at debt. " +
+            "The fourth, on cash, is not used for ${KindCopy.name(kind)}." +
+            if (missing <= 0) "" else " ${DeepDiveOfferCopy.count(missing)} of the three can’t be done with what it reports."
 
     /** What the colours mean; null when all four lamps are dark. */
     fun colours(view: BeforeYouBuyView): String? =

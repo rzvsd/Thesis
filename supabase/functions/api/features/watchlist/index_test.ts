@@ -187,7 +187,7 @@ Deno.test("GET /watchlist/checks: the eight questions per company, and which are
     shares: null,
     eps: net_income / 10,
   });
-  const read = { isRead: true, isDue: false, keyNumbers: null };
+  const read = { sic: null, isRead: true, isDue: false, keyNumbers: null };
   store.numbers.set("AAPL", {
     ...read,
     ticker: "AAPL",

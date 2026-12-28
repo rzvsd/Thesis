@@ -50,13 +50,13 @@ file, change this file first, in its own PR.
    browser. Nothing is stored. The stored story quotes only `price_at_filing` ("at the $N close on 30 Oct 2025").
    Without a licensed price feed there is no `price_at_filing`. Then the box opens empty ("Type a price"), the
    price cards say "Not seen: type a price to compare", and the story uses its no-price wording.
-   **A price with two meanings is never guessed (D34).** "1.250" is 1,250 dollars to one reader and 1.25 to another: the
+   **A price with two meanings is never guessed (D35).** "1.250" is 1,250 dollars to one reader and 1.25 to another: the
    box asks "Did you mean $1,250 or $1.25?" with a button for each, and shows no result until one is picked.
    **Without a value estimate** the box is replaced by one short note: why there is none, and how long the cash lasts
    when the company uses more than it earns. No other place on the page says it again.
 4. **Same order for every company, nothing empty.** "Let us disagree" (section 3.0) and the 13 chapters always come in the same
    order. A card without data is left out with the words that point to it, and so are "Price & value" and "Forecasts" when
-   there is no value estimate (D29, D34). A single missing number inside a table or a sentence still says "Not disclosed".
+   there is no value estimate (D29, D35). A single missing number inside a table or a sentence still says "Not disclosed".
 5. **Every number has a source.** Each figure in a chart or a sentence comes from a fact-pack field (with its
    source and date) or from a derived field the template computed and stored under `derived.*`. Section 7 has
    the exact check.
@@ -117,7 +117,7 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 | 12 | `bottom` | Bottom line | Does the story hold? | What would prove this story wrong (four numbered items, one per kill switch) | 1 |
 | 13 | `sources` | Sources | Where does each number come from? | Source, licence, cost, phase and coverage for each part (table) | 1 |
 
-**3.00 The Short version (D34).** `short.ts` draws it from the chapters and values of the full report, so the two
+**3.00 The Short version (D35).** `short.ts` draws it from the chapters and values of the full report, so the two
 never disagree: the first chapter's answer, the big question with its answer, what is good and what is worrying (three
 and four points at most, but a loss, cash that runs out and every test that gives a warning come first and are never
 cut; on a quarter: the quarter against a year before, then the full year under its own name), what a share could be
@@ -470,11 +470,17 @@ Where the build differs from the sections above, this section records what the c
   in `missing` until their phases. Legacy reports without a fact pack map their `annual_history` through
   `adapter.ts`; their model-written prose is never shown.
 - **Kill switches as built:** four fixed tests on SEC figures, the same for every company:
-  1. sales growth stays above the base-case growth minus 4 points (never below 0%);
+  1. sales growth stays above the base-case growth minus 4 points (never below 0%), with the growth of the years
+     before the one that is judged (DECISIONS D34);
   2. operating margin stays above the average of the earlier years (up to five, not counting the latest) minus
-     3 points;
+     3 points (never below 0%);
   3. free cash flow stays at or above 80% of net profit, over the last 3 years;
   4. the share count rises less than 1% a year.
+
+  The lines of 1 and 2 for the next year are shown apart, under Risks. The report says that the tests do not look at debt.
+- **Banks, lenders, brokers and insurers as built** (`_lib/sec/financial.ts`, D34), until the variants of 3.1 exist: no test 3,
+  no score for cash against debt, no value model, no Forecasts chapter, no debt, cash or free cash flow figures. The
+  report says why, and is not sold.
 - **Value model:** base free cash flow is the 3-year average. Growth for years 1 to 5 is the 5-year free cash flow
   growth rate clamped to -5% to 15%, fading in a straight line to 2.5% by year 10, at a 9.5% discount rate. Bear and
   bull cases are the base growth minus and plus 4 points.
@@ -483,7 +489,8 @@ Where the build differs from the sections above, this section records what the c
   at the latest one.
 - **Currency:** money is shown in the fact pack's currency ($, €, £, else the ISO code). For a non-USD pack the price
   box and every price comparison are off, with a note, until the filing-date exchange rate and ADR ratio exist.
-- **Scorecard:** absolute bands for now; ranks against an index wait for the phase 2 peer data.
+- **Scorecard:** Profitability, Growth and Cash against debt, each 0 to 10, higher is better, with the year and what it
+  measures. Absolute bands for now; ranks against an index wait for the phase 2 peer data.
 - **Bottom line:** keeps a short story (the answer, what keeps it going, and the closest test to its line), then the
   four tests with the latest reading.
 - **Type:** Newsreader (SIL Open Font License) for titles, numbers and story text, embedded as a small subset; the

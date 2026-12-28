@@ -1,116 +1,73 @@
-## Try 1
-harness:verifier · 2026-12-28 22:35 UTC · branch claude/project-thread-rx15n5 · HEAD 3faa7bc · changed: ?? harness/evidence/T-08/
+## Try 0 (baseline)
+harness:verifier · 2026-12-28 22:04 UTC · branch detached worktree /tmp/thesis-old · HEAD 133a0fc6 · changed: harness/PRD.md harness/PROGRESS.md harness/TASKS.md harness/archive.md (no code)
+
+Scratch script on the sample data; its text is in `try-0-probe-script.log`. All results are in `try-0-probe.log`, by row number.
 
 | Check | How run | Result | Evidence |
 |---|---|---|---|
-| T-08 check: `deno test _lib/reports` | run in `supabase/functions`, plus billing and web tests, fmt, lint, check | pass | `try-1-static.log`: `243 passed, 0 failed`; `try-1-deno.log`: `302 passed, 0 failed, 11 ignored` |
-| T-08 check: `measure.js` on the three sample pages, 360x780 | own drawing, own run | pass | `try-1-measure.log`: apple 4.7, loss 4.3, bank 5.0 (4.97) screens, exit 0. Old code: 29.6 / 24.9 / 27.8 (`baseline.txt`) |
-| A-09: at most 5 phone screens for a Deep Dive about a quarter | sample pack with quarters, 360x780 | fail | `try-1-quarter.log`: expected at most 5 / saw 5.26 (Apple sample, Q2). Loss-maker quarter 4.88 |
-| A-09: at most 5 screens with a share price at filing | 8 real companies, SEC numbers, an invented price | fail | `try-1-priced-lengths.log`: expected at most 5 / saw Amazon 5.07, Disney 5.06, Tesla 5.01; the other five and the Apple sample 4.71-4.93 |
-| A-09: the answer, good, worrying, DCF, key numbers, charts; full one tap away; chip and link open the full one; PDF stays full | 15 real companies without a price, 3 samples, PDFs | pass | `try-1-own-lengths.log`: all real ones 3.63-4.93, `#sources` opens the full report; `try-1-pdf.log`: 18, 12 and 16 pages, no Short version in them; `try-1-apple-short.png` |
-| A-10: the page asks and shows no result until it is clear | `1.250`, `1,250`, `150,500` and five clear prices | pass | `try-1-measure.log`: "asks true, result false" for the three, "asks false, result true" for the five; `try-1-apple-ask.png`. The app part is in T-09 |
-| A-11: what happened first, then the limit; a passing test is no warning | first line of 15 real companies and 3 samples | pass | `try-1-real.log`: "Share count fell 1.7%. A rise of 1% or more would be a warning."; `try-1-loss-short.png`: "Share count rose 5.9%. Our limit is a rise of 1%." |
-| A-12: no value estimate is said once | text of the full page, 6 pages without one | fail | `try-1-no-value-mentions.log`: expected one place / saw the note at the top and "The estimate returns once ..." again in "Price & value" (JPMorgan, Boeing, Dropbox: profit, but no estimate). Said once for Moderna, Ford, the loss sample and the empty report |
-| A-12: no empty chart | 15 real, 3 samples, 6 odd, 2 quarter pages | pass | `try-1-own-lengths.log`, `try-1-quarter.log`: `"nd":0` on every page |
-| break: old, thin and empty report, euros | drawn and opened at 320 wide, double taps, back and forward | pass | `try-1-break.log`: no script errors, no sideways scroll |
-| break: a very long company name | 360x780 | fail | `try-1-quarter.log`: expected at most 5 screens / saw 5.46 and 5.17 (a name of 121 letters; rare) |
-| break: letters 1.6 times as large, 320 wide | same pages from the code before and from this commit | pass | `try-1-large-letters-before-after.log`: the theme button sticks out 24-53px, before as well; the long name got better (317px to 53-69px) |
-| break: no scripts | page opened without JavaScript | pass | `try-1-break.log`: "full report visible true" |
-| break: every test that gives a warning is among the worries | 18 real companies | fail | `try-1-failing-tests-vs-worries.log`: expected all / saw Intel's first line "Sales fell 0.5%. Any fall is a warning." with no worry about sales; Moderna and Tesla lose the margin warning to the limit of four. The "Warning tests" card does show them |
+| A-09: Apple 2025 is judged on the growth line set with the numbers up to 2024 | `derive` on Apple 2015 to 2025, and to 2024 | fail | row 1: expected 9.1% (the old rule on the years up to 2024) / saw 2.1% |
+| A-09: the judged year's cash flow does not move its line | 30 billion more cash flow in 2025 | fail | row 2: expected 2.1% to stay / saw 2.1% -> 7.9% |
+| A-09: `nextLines` holds the lines for the next year | keys of `derive()` | fail | row 3a: expected nextLines / saw no such key |
+| A-09: Risks shows the next lines with the reason | Risks chapter of the Apple sample | fail | row 3b: expected lines for the next year / saw only the four lines of 2025 |
+| The margin line is never below 0% | sample loss-maker | fail | row 4: expected 0% or more / saw -61.2%, and the test passes on it |
+| A-11: a loss the year before is compared | made-up company: loss in 2024, profit in 2025, all figures there | fail | row 5: expected a comparison / saw "Not yet known: fiscal 2025 cannot be compared with the year before." |
+| A-11: a missing figure is named | net profit of 2024 taken out | fail | row 6: expected "net profit" named / saw the same sentence, no figure named |
+| A-12: the score is "Cash against debt" | sample loss-maker | fail | row 7: expected "Cash against debt" / saw "Financial health", 10 out of 10 |
+| A-12: a company that burns cash shows the years its cash lasts next to the score | same | fail | row 7b: expected about 7.0 years at the score / saw "Cash and short-term investments exceed debt in FY2025." The 7.0 years stand only in the bottom line |
+| A-12: no "Cash returned" score | same | fail | row 8: expected none / saw "Cash returned" |
+| A-13: "all four tests pass" names the four and says debt is not one | Apple sample, all four pass | fail | row 9: expected that debt is not one of them / saw "All four tests pass on fiscal 2025 numbers." |
+| The existing tests of the folder pass | `deno test _lib/reports/deep_dive_v2` | pass | `try-0-folder-tests.log`: `193 passed, 0 failed` |
 
-Notes, texts that can mislead
-- A quarter: "What is good: Sales grew 6.4% to $416.2B" stands under "Apple's sales were 10.0% higher than a year before" and does not say that
-  it is the full year. The first line ("Share count fell 2.2%") does not say it either. `try-1-quarter-short-dark.png`.
-- A quarter: the tiles at the top still say "Not disclosed" for what the filing lacks (three in my sample); the tiles for a year leave those out.
-- Boeing and the bank sample: "Not yet known: fiscal 2025 cannot be compared with the year before", next to "Sales grew 34.5%". Only the profit per
-  share cannot be compared. The sentence is older than this change, but now it is the answer on the first screens.
-- JPMorgan: the reason names four things the model needs and not which one is missing.
-- Limits below zero read oddly: "Operating margin was −21.7%. −61.2% or less would be a warning." with a green OK.
-- `real.ts` ran as a copy with a neutral user-agent.
-- JPMorgan, full report, "Price & value": "Only the price to earnings can be compared here. It needs three straight years of positive free cash
-  flow, cash, debt and a share count." "It" now points to the price to earnings, which is wrong (`try-1-no-value-mentions.log`).
-- `try-1-wide-review.md` in this folder is not from this check.
+
+## Try 1
+harness:verifier · 2026-12-28 22:26 UTC · branch claude/project-thread-8s1tps · HEAD 133a0fc6 · changed: 56 files under apps/, docs/, harness/, supabase/, plus new yardsticks.ts, financial.ts and their tests (uncommitted)
+
+Own probes, script in `try-1-probe-script.log`.
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| A-09: Apple 2024 and 2025 are judged on lines from the years before | `derive`, against main's rule on the years before | pass | `try-1-probe.log` rows 1, 1b: 2025 sales line 9.1% (was 2.1%), 2024 5.2%; margin 26.1% and 24.7% |
+| A-09: no figure of the judged year moves its own line | the figures of 2025 times 0.3 and 3 | pass | row 2: none moved |
+| A-09: `nextLines` and Risks with the reason | Apple sample | pass | row 3; "goes from 9.1% to 2.1% for the next year: with FY2025, free cash flow grew 6.1% a year" |
+| Margin line never below 0% | loss-maker with a loss the year before, and 4,000 made-up companies | pass | row 5: line 0%, -10% does not pass; no case in `try-1-fuzz.log` |
+| A-11: a loss the year before is compared | loss 2024, profit 2025 | pass | `try-1-headline.log`: "net profit went from −$200M to $100M, while sales rose 20.0%" |
+| A-11: the missing figure is named | the same company, sales of 2025 (or 2024) missing | fail | `try-1-headline.log`: expected "the reports give no sales for fiscal 2025" / saw "the company counts its net profit in another way since fiscal 2024." 42 of 4,000 in `try-1-fuzz.log` |
+| A-11: never "not yet known" with all figures there | sales of zero in 2024, a loss, then a profit | fail | expected a comparison / saw "the company counts its net profit in another way since fiscal 2024." 9 of 4,000 |
+| A-12: "Cash against debt", the years of cash next to it, no "Cash returned" score | loss-makers | pass | "at the pace of FY2025 its cash lasts about 5.7 years", and "5 months". Row 8 in the log is a false match on the sentence "Cash returned to owners is not fully on record" |
+| A-13: all four pass names the four and says debt is not one | company with 15.7 years of debt | pass | "All four tests pass on fiscal 2025 numbers, and debt is not one of them." |
+| Tests of the folder | whole suite | pass | no failure in this folder; the one failure is in `_lib/sec`, see T-09 |
+
+Notes: with fiscal 2024 missing, the next line says "sales grew 21.0% a year, after 21.0% a year before" (the same number twice). With no yearly numbers at all: expected "the latest fiscal year" / saw "the yearly numbers of fiscal -1 are not on record".
+
 
 ## Try 2
-harness:verifier · 2026-12-28 22:45 UTC · branch claude/project-thread-rx15n5 · HEAD e95fe29 · changed: only this evidence folder
+harness:verifier · 2026-12-28 22:34 UTC · branch claude/project-thread-8s1tps · HEAD 133a0fc6 · changed: 57 files under apps/, docs/, harness/, supabase/, plus new financial.ts, yardsticks.ts, financial_test.ts and their tests (uncommitted)
+
+Scripts: `try-2-fuzz-script.log` (new, 30,000 made-up companies, each reason checked against the figures that were put in); the probes of try 1 run again.
 
 | Check | How run | Result | Evidence |
 |---|---|---|---|
-| T-08 check: `deno test _lib/reports` | run in `supabase/functions` | pass | `try-2-deno.log`: `247 passed | 0 failed` |
-| T-08 check: `measure.js` on the sample pages, 360x780 | own drawing, own run, 7 pages | pass | `try-2-measure.log`, exit 0: apple 4.65, loss 4.27, bank 4.86, priced 4.79, quarter 4.82, quarter-priced 4.96, quarter-loss 4.51 |
-| A-09: at most 5 screens, a Deep Dive about a year | 25 real companies, without a price and with 61.50 and 1234.56 | pass | `try-2-own.log`: 75 pages, longest 4.98 (Disney with a price) |
-| A-09: at most 5 screens, a Deep Dive about a quarter | the same 25 with their real quarters from the SEC, without a price and with 191.20 | fail | `try-2-own.log`: expected at most 5 / saw 22 of 50 pages over: 7 without a price (Abbott and Amazon 5.16, Disney 5.14, Walmart 5.12, Tesla 5.08) and 15 with one (Abbott 5.30, Amazon 5.29). Without the "Sample data" bar of the test report still 20 of 50, `try-2-lengths-without-sample-bar.log`; `try-2-disney-quarter-short.png` |
-| A-09: the parts, full one tap away, chip, link, Back, PDF full | samples and Apple with real numbers | pass | `try-2-measure.log`; `try-2-use.log`: Back returns to the Short version, also after a chip and after Forward. The PDF was looked at in print view only |
-| A-09: every warning is among the worries | 181 company-years of 23 companies, as a year and as a quarter page | pass | `try-2-warnings-vs-worries.log`: `354 warnings looked at, 0 problems` (none missing, none on the good side) |
-| A-10: the page asks and shows no result until it is clear | 21 typed prices on 3 real pages, with and without a value | pass | `try-2-use.log`: 1.250, 1,250, 150,500, 12.345 and "$1,250" ask and show no result, also in the full report; clear ones do not ask; `try-2-apple-ask.png`. The app part is in T-09 |
-| A-11: what happened first, then the limit; a passing test is no warning | first line of 25 real companies | pass | `try-2-real.log`: "Share count fell 1.7%. A rise of 1% or more would be a warning."; a quarter page names its year: "Fiscal 2025: sales fell 0.5%. Any fall is a warning." |
-| A-12: the reason for no value estimate is said once | full text of 9 real companies without one, year and quarter | pass | `try-2-no-value-mentions.log`: one note, one reason each; JPMorgan and Boeing now name the years |
-| A-12: nothing else about the missing value | Dropbox with a share price | fail | `try-2-na-with-price.png`: expected only the note / saw a bare "n/a" after "At $61.50", right above "No value estimate for Dropbox". Every company with a profit and no estimate gets it as soon as there is a price (typed too). Older than this task |
-| A-12: no empty chart | 125 real pages | pass | `try-2-own.log`: `nodata:0` on every page. The buying screen is in T-09 |
-| break: old, thin, empty report, euros, long name, double taps, no scripts | `break.js` | pass | `try-2-break.log`: no errors, no sideways scroll at 320 wide; letters 1.6 times as large still stick out 24-53px, as before the task |
+| A-09: Apple 2024 and 2025 on lines from the years before; no figure of the judged year moves its line; `nextLines` and Risks with the reason | probes of try 1 | pass | `try-2-probe.log` rows 1 to 3: 9.1% for 2025 (was 2.1%), 5.2% for 2024; margin 26.1% and 24.7%; "goes from 9.1% to 2.1% for the next year" |
+| Margin line never below 0% | loss-maker, and the made-up companies | pass | row 5: line 0%, −10% does not pass; no case in `try-2-fuzz.log` |
+| A-11: the defects of try 1 (loss, sales missing, zero sales, moved year, one year, no years) | made-up companies | pass | `try-2-headline.log`: all give a comparison or the true reason |
+| A-11: no false reason in the Bottom line headline | 30,000 made-up companies, 7,884 "not yet known" | fail | `try-2-fuzz.log`: expected "the reports give no sales for fiscal 2025" or fiscal 2024 named as left out / saw "our number for sales in fiscal 2025 differs from the printed report, so we left it out." 218 cases, all of one kind |
+| A-12: "Cash against debt", the years of cash next to it, no "Cash returned" score | loss-makers | pass | "at the pace of FY2025 its cash lasts about 5.7 years". Row 8 is the same false match as in try 1 |
+| A-13: all four pass names the four and says debt is not one | company with heavy debt | pass | `try-2-probe.log`: "Debt is not one of them." |
+| Tests of the folder | whole suite | pass | `../T-09/try-2-suite.log`: 1095 passed, 0 failed |
 
-Notes
-- The commit holds a folder `undefined/` in the top folder with six pictures (6.5 MB): `break.js` was run without its second argument. It should go.
-- What makes a real quarter page long: two groups of points under "What is good" and "What is worrying" that wrap, and three rows for the price.
-- For Apple, Disney and Starbucks my quarter is older than their newest full year, so those pages are less like real ones. The others are real pairs.
-- Boeing: "What counts more here is how long the cash lasts ... about 15.7 years", while its worry is the debt. True, but not what counts most.
-- A price far above the range (Tesla at 1,234.56): the white price line runs through the words "$39 to $55" (`try-2-tesla-price-short.png`).
-- Intel, "Sales and net profit": the labels of the axis nearly touch (`try-2-intel-quarter-short-dark.png`).
-- Company line, dates and customers on my pages come from the Apple sample; the numbers are real.
-- My scripts are kept as `try-2-gen.ts.txt` and `try-2-measure-own.js.txt`.
+The false reason: the figure is missing in both years, the latest year was never reported, and the check against the printed report took it out of the year before. `missingFigure` (`chapters_c.ts`) then names the latest year. Same for net profit and earnings per share. Rare: it needs both at once.
+Notes, not failures of a check: with no yearly numbers the question reads "from the the latest fiscal year level" (also in the old code). Sales of zero, then a year counted in another way: the headline compares the two ("sales went from $0 to $1.0B").
+With a moved year end, the headline says the two years cannot be compared, while the next line says sales grew "over the years that can be compared" from the same two years.
 
 ## Try 3
-harness:verifier · 2026-12-28 22:52 UTC · branch claude/project-thread-rx15n5 · HEAD 2b3f5ee · changed: this evidence folder; a merge is open in the checkout (`UU docs/rebuild/DECISIONS.md` and staged files outside `deep_dive_v2/`), not made by this check
+harness:verifier · 2026-12-28 22:38 UTC · branch claude/project-thread-8s1tps · HEAD 133a0fc6 · changed: 66 paths under apps/, docs/, harness/, supabase/ (uncommitted, same set of work as try 2)
+
+Only the defect left from try 2. The same script (`try-2-fuzz-script.log`), and once more with another seed (777123).
 
 | Check | How run | Result | Evidence |
 |---|---|---|---|
-| T-08 check: `deno test _lib/reports` | run in `supabase/functions` | pass | `try-3-deno.log`: `252 passed, 0 failed` |
-| T-08 check: `measure.js` on the 7 sample pages, 360x780 | own drawing, own run | pass | `try-3-measure.log`, second run in the file, exit 0: 94 ok, 0 FAIL; lengths 4.27 to 4.76 |
-| A-09: at most 5 screens, what failed in try 2 (real quarter pages with and without a price) | 40 real companies, 400 pages: year, three quarters, prices 61.50, 191.20, 1234.56 | pass | `try-3-own.log`: 0 of 400 over, longest 4.97 (GE, quarter with a price) |
-| A-09: at most 5 screens when the pack holds the number check | the same 40 with `pack.check`, no "Sample data" bar, 191.20 | fail | `try-3-lengths-with-number-check.log`: expected at most 5 / saw 27 of 240 over. All figures confirmed: 3 of 80 (Amazon quarter 5.06, GE 5.03, Micron 5.01). One figure not confirmed: 12 of 80 (Amazon 5.11, GE 5.08, UnitedHealth year 5.04). The builder of live packs sets no price today (`price_at_filing: null` in `build.ts`), and without one only Amazon's quarter with an unconfirmed figure is over, by the pixels at the end of the log; `try-3-amazon-quarter-number-check.png` |
-| A-09: chip, link, Back, full one tap away, print | samples and own taps | pass | `try-3-measure.log`, `try-3-use.log`: Back gives the Short version after two chapters; it stays full when the reader had chosen the full one. Print view only, no PDF made |
-| A-09: every warning is among the worries | 400 real pages | pass | `try-3-scan.log`: `warnings looked at 439, missing among the worries 0` |
-| A-10: the page asks and shows no result until it is clear | 23 typed prices on 5 real pages | pass | `try-3-prices.log`: 115 tries, 0 wrong; `try-3-ask-after-a-price.png`: the old price line goes away too. The app part is in T-09 |
-| A-11: what happened first, then the limit; a passing test is no warning | first line of 400 real pages | pass | `try-3-own.log`: "Fiscal 2025: share count fell 2.2%. A rise of 1% or more would be a warning."; `try-3-ask-after-a-price.png` |
-| A-12: no value estimate said once, no bare "n/a", no empty chart | 400 real pages, all visible text | pass | `try-3-scan.log`: `pages with n/a 0`, `with a repeated reason 0`; `try-3-own.log`: `nodata:0`; `try-3-dropbox-price.png`: "At $61.50" and the note. The buying screen is in T-09 |
-| Wide review items 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 | the same data drawn again | pass | `try-3-odd-packs.log`, `try-3-own.log`, `try-3-use.log`, `try-3-prices.log`: cash going out is a worry; the quarter's table is back with cash and debt; no years 0; no `undefined/` folder; "at our limit of 80%"; "Did you mean $1,234 or $1.234?"; "!" in the tests card |
-| Wide review item 14: a company that burns cash and has none left | loss-maker with cash $0 | fail | `try-3-odd-packs.log`: expected a worry that there is no cash / saw "More cash went out than came in" but not that none is left, and still "before its $0 of cash runs down?". Rare |
-| break: a profitable quarter in which more cash went out than came in | made-up pack and real quarters | fail | `try-3-odd-packs.log` (16), `try-3-own.log`, `try-3-quarters-with-cash-going-out.log`: expected it among the worries, as for a year / saw nothing. 13 of the drawn real quarters: Walmart Q1 (-1.95B, 0.42B a year before), Amazon Q3 (-34.84B), Oracle, Disney, Ford. Tesla Q2 (-1.09B) even has "Free cash flow grew 74% to $6.2B", of the year, as good. Only the tile shows it; `try-3-walmart-quarter-short.png` |
-| break: all four warnings, figures not confirmed, with a price | Apple sample | fail | `try-3-odd-packs.log`: expected at most 5 / saw 5.07 (year) and 5.03 (quarter). Item 15 of the wide review, rare |
-| break: old, thin, empty, euros, long name, double taps, no scripts | `break.js` | pass | `try-3-break.log`: no errors, no sideways scroll at 320 wide; letters 1.6 times as large stick out 24-53px, as before the task |
+| A-11: `missingFigure` names the right year for a figure the number check left out | 30,000 made-up companies, same seed as try 2 | pass | `try-3-fuzz.log`: 7,884 "not yet known", 0 false reasons (was 218) |
+| The same with other companies | 30,000 with seed 777123 | pass | `try-3-fuzz-seed2.log`: 7,901 "not yet known", 0 false reasons |
+| Tests of the folder | `deno test --allow-env --allow-net=127.0.0.1 _lib/reports/deep_dive_v2` | pass | `try-3-tests.log`: 205 passed, 0 failed |
 
-Notes
-- The quarter pages use the full years that were on record when the quarter came out, so they are closer to live ones than in try 2.
-- The empty report shows a bare "n/a" where the ticker goes ("This company n/a").
-- A quarter that goes from no sales to sales says nothing about it under "What is good" (`09b`).
-- No full year but quarters: "from the the latest fiscal year level?" (`21`). The empty report: "0 fiscal years on record. The charts below show that one year." Rare.
-- A price far above the range (Tesla at 1,234.56) still runs through "$39 to $55" (`try-3-tesla-price-dark.png`), as in try 2.
-- The first part of `try-3-measure.log`, `try-3-break.log` and `try-3-own.log` is a run with a wrong folder argument of the checker; the real run is below the line.
-- Company line, dates and customers on my pages come from the Apple sample. Scripts: `try-3-gen.ts.txt`, `try-3-packs.ts.txt`, `try-3-use.js.txt`.
-
-## Try 4
-harness:verifier · 2026-12-28 22:59 UTC · branch claude/project-thread-rx15n5 · HEAD 0bcab54 · changed: this report only (`harness/evidence/T-08/report.md`)
-
-Checked only: the findings of try 3, and a quick look at what the last fixes touched. The Deno suites were not run here.
-
-| Check | How run | Result | Evidence |
-|---|---|---|---|
-| A-09: a quarter with negative free cash flow is a worry | 23 real quarters with cash going out, made-up packs | pass | `try-4-quarters-with-cash-going-out.log`: `quarters with cash going out 23 missing 0`; Amazon: "More cash went out than came in: free cash flow was −$34.8B" |
-| A-12: a price typed on a quarter without a value estimate shows the price to earnings | typed 60 on 8 real quarter pages | pass | `try-4-fixes-and-first-line.log`: Dropbox "At $60.00 32.3x the profit per share", JPMorgan 3.0x, Boeing 24.2x; the same number as in the full report. No price box where the year has a loss or no profit per share is known (Ford, Intel, Lucid) |
-| A-09: at most 5 screens at 360x780, number check on | 40 real companies, 920 pages: year, up to 3 quarters, with and without a price, figures confirmed or not | pass | `try-4-lengths-with-number-check.log`: 0 of 920 over, longest 4.97 (Amazon quarter with a price). Little room: 0.03 of a screen |
-| A-09: `measure.js` on the 7 sample pages | own drawing, own run | pass | `try-4-measure.log`, exit 0: 94 ok, 0 FAIL; lengths 4.03 to 4.60 |
-| "!" marks equal in the first line, the points and the tests | 931 pages compared by script, one looked at | pass | `try-4-marks.log`: `first line with a mark 290, cash points 303, not the same as the tests card 0`; `try-4-all-marks.png` |
-| Very large growth in a full year | profit $1M to $112B, free cash flow $1B to $98.8B | pass | `try-4-zero-dollars-and-growth.log`, `try-4-fixes-and-first-line.log`: "Net profit went up from $1.0M to $112.0B", "Free cash flow, the cash left over, went up from $1.0B to $98.8B" |
-| The same finding, its last part: free cash flow from a minus to a plus | -$5B to $98.8B | fail | `try-4-zero-dollars-and-growth.log` (`m2`): expected a good point / saw none. The tile does show "$98.8B, −$5.0B a year earlier". Minor |
-| The quarter card with nothing to compare | no year before; no figure in both quarters | pass | `try-4-fixes-and-first-line.log` (`n4`, `n5`): "The figures of Q2 fiscal 2026. There is nothing to set the quarter against. Its own figures are in the table." |
-| "$0 more" gone | loss-maker with cash $0 and debt $0, and with cash equal to debt ($30M each) | fail | `try-4-zero-dollars-and-growth.log` (`m3`), `try-4-fixes-and-first-line.log` (`n3`): expected no such line / saw "It owes $0 more than it has, with no free cash flow to pay it down." It left "What is good" and now stands under "What is worrying": the last branch in `short.ts` (`free <= 0`, line 216) does not check that something is owed |
-| No "$0 of cash runs down" | loss-maker with cash $0 | pass | `try-4-odd-packs.log` (`14-no-cash`): "Can Example Loss Co turn sales of $83.0M into a profit?" |
-| A-11: first line layout | 320, 360 and 800 wide | pass | `try-4-fixes-and-first-line.log`: "Fiscal 2025: sales fell 3.0%!. Any fall is a warning."; the dot stays round and beside the text, no sideways scroll |
-| A-09: every warning is among the worries | 920 real pages | pass | `try-4-scan.log`: `warnings looked at 875, missing among the worries 0`, pages with n/a 0 |
-| A-09: print view and Back | samples, 2 real pages | pass | `try-4-measure.log`, `try-4-use.log`: Back gives the Short version, or the full one when the reader chose it. Print holds the full report and the footer sentence that the Short version hides. No PDF made |
-| A-10: the page asks and shows no result until it is clear | typed prices on 5 real pages | pass | `try-4-prices.log`: "Did you mean $1,250 or $1.25?" and no result. The app part is in T-09 |
-
-Notes
-- On a quarter page "32.3x the profit per share" does not say that it is the profit of the full year, while the tiles around it are of the quarter. The number is right.
-- Accepted leftover, not counted: the shown price is rounded to cents after "$1.234".
-- Company line, dates and customers on these pages come from the Apple sample. Scripts: `try-4-gen.ts.txt`, `try-4-use.js.txt`.
+The whole server suite was not run again after this fix. Still there, as in try 2 and not a failure of a check: "from the the latest fiscal year level" when a company has no yearly numbers.

@@ -9,6 +9,7 @@ import {
   parseBuildTickers,
 } from "./service.ts";
 import { judgePayment, notOffered } from "./number_check.ts";
+import { storedKind } from "./wiring.ts";
 import { checkedPack, fakeDeps, FakePurchases } from "./testdata/fakes.ts";
 import type { AnalysisReport } from "./types.ts";
 import fullReport from "./testdata/report-valid.json" with { type: "json" };
@@ -531,4 +532,36 @@ Deno.test("a new payment: kept only for what is sold and what the person does no
   // Newer results are out: that is another Deep Dive.
   t.deps.periods = () => Promise.resolve({ newest: "2026-Q3", has: () => true, stale: false });
   assertEquals(await judge("u1", "MSFT"), [undefined, "2026-Q3"]);
+});
+
+Deno.test("on sale: the Deep Dive of a bank is not sold, and a payment for one goes back (finding 07)", async () => {
+  const t = onSale();
+  t.deps.financialKind = (ticker) => Promise.resolve(ticker === "MSFT" ? "bank" : null);
+  const res = await t.start("u1", "MSFT");
+  assertEquals([res.status, res.body.error], [403, "deep_dive_not_available"]);
+  assertEquals((await notOffered(t.deps, "MSFT", undefined))?.status, 403);
+  const judged = await judgePayment(t.deps, "u1", "MSFT", undefined);
+  assertEquals("refused" in judged && judged.refused.status, 409);
+  // Paid before the rule: the person still gets it.
+  await t.pay("u2", "MSFT");
+  assertEquals((await t.start("u2", "MSFT")).status, 202);
+  // Not on sale: as before.
+  t.deps.financialKind = () => Promise.resolve("bank");
+  assertEquals((await t.start("u1", "AAPL")).status, 202);
+});
+
+Deno.test("on sale: nobody is asked to pay while the kind of company is not known", async () => {
+  const t = onSale();
+  t.deps.financialKind = () => Promise.resolve("unknown");
+  assertEquals((await t.start("u1", "MSFT")).status, 503);
+  // A payment that was made is not sent back for it, as for the periods.
+  assertEquals("same" in await judgePayment(t.deps, "u1", "MSFT", undefined), true);
+});
+
+Deno.test("the kind of company comes from the stored copy, and an unread copy is no ordinary company", async () => {
+  const kind = (row: unknown) => storedKind(() => Promise.resolve(row as never), "X");
+  assertEquals(await kind({ stress: { sic: 6021 } }), "bank");
+  assertEquals([await kind({ stress: { sic: 3571 } }), await kind({ stress: null })], [null, null]);
+  assertEquals([await kind(undefined), await kind({})], ["unknown", "unknown"]);
+  assertEquals(await storedKind(() => Promise.reject(new Error("down")), "X"), "unknown");
 });

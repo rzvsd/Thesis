@@ -34,6 +34,7 @@ import {
   tbl,
   usd,
 } from "./story.ts";
+import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
 import { CASH_FIELDS, marginColumns, markedYear, shareField } from "./number_check.ts";
 
 type Num = number | null;
@@ -54,10 +55,9 @@ function fullTable(c: Ctx): string {
     "Operating margin",
     "Net profit",
     "EPS",
-    "Free cash flow",
+    ...(d.financial ? [] : ["Free cash flow"]),
     "Shares",
-    "Cash",
-    "Debt",
+    ...(d.financial ? [] : ["Cash", "Debt"]),
   ];
   const mark = (i: number, shown: string, ...fields: string[]) => markedYear(c, i, shown, ...fields);
   const rows = rowsNewestFirst(c, [
@@ -66,10 +66,12 @@ function fullTable(c: Ctx): string {
     (i) => mark(i, p(d.opMargin[i]), "revenue", "operating_income"),
     (i) => mark(i, money(d.netIncome[i]), "net_income"),
     (i) => mark(i, fmt(d.eps[i], "usd_ps"), "eps_diluted"),
-    (i) => mark(i, money(d.fcf[i]), "free_cash_flow"),
+    ...(d.financial ? [] : [(i: number) => mark(i, money(d.fcf[i]), "free_cash_flow")]),
     (i) => mark(i, shareSeries(d.shares).text(d.shares[i]), shareField(c, i)),
-    (i) => mark(i, money(d.cash[i]), ...CASH_FIELDS),
-    (i) => mark(i, money(d.debt[i]), "debt_total"),
+    ...(d.financial ? [] : [
+      (i: number) => mark(i, money(d.cash[i]), ...CASH_FIELDS),
+      (i: number) => mark(i, money(d.debt[i]), "debt_total"),
+    ]),
   ]);
   return tbl(
     "All figures by fiscal year, newest first. n/a = not disclosed.",
@@ -231,7 +233,12 @@ export function financials(c: Ctx): Chapter {
     }
   }
   // Third: cash.
-  {
+  if (d.financial) {
+    story.push({
+      lead: `Third, cash flow and debt are left out for ${A_KIND[d.financial]}.`,
+      body: WHY_NOT_CASH[d.financial],
+    });
+  } else {
     const fa = d.fcfToNetIncomeAll;
     const bits: string[] = [];
     if (isNum(fa.fcf) && isNum(fa.netIncome)) {
@@ -468,6 +475,8 @@ export function financials(c: Ctx): Chapter {
       ),
     },
   ];
+  // Charts of cash flow and debt would show the daily work of a bank as if it were its health.
+  const shown = d.financial ? cards.filter((card) => !["fin-fcf", "fin-cash"].includes(card.id)) : cards;
   const conv = d.checks.find((x) => x.key === "fcf_conversion");
   const upBits: string[] = [];
   if (conv && isNum(conv.current)) {
@@ -478,6 +487,8 @@ export function financials(c: Ctx): Chapter {
         p(conv.threshold, 0)
       }.`,
     );
+  } else if (d.financial) {
+    upBits.push("Net profit and the share count are the figures to follow here.");
   } else {upBits.push(
       "The cash test in the Risks chapter needs three years of free cash flow and a positive net profit.",
     );}
@@ -495,7 +506,7 @@ export function financials(c: Ctx): Chapter {
     h2: n > 1 ? `${n === 11 ? "Eleven" : n} years of the numbers` : "The numbers",
     verdict,
     story,
-    cards,
+    cards: shown,
     upshot: upBits.join(" "),
   };
 }

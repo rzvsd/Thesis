@@ -34,6 +34,19 @@ class CompanyScoreModelTest {
     }
 
     @Test
+    fun `a question that is not asked of a bank says so`() {
+        val checks = listOf(
+            EightCheckView("profit", true, "money", 5.0e9, null),
+            EightCheckView("debt_down", null, "percent", null, null, asked = false),
+        )
+        val source = scoreSource(CompanyScore.Known(EightChecksView(1, 1, 2025, "USD", checks, kind = "bank")))
+        assertEquals("Not asked of a bank", source.inputs[1].second)
+        assertTrue(source.definition.orEmpty(), source.definition.orEmpty().contains("Money is what a bank works with"))
+        val ordinary = scoreSource(CompanyScore.Known(EightChecksView(1, 1, 2025, "USD", checks.take(1))))
+        assertTrue(ordinary.definition.orEmpty(), !ordinary.definition.orEmpty().contains("not asked"))
+    }
+
+    @Test
     fun `two numbers that read the same say which one is larger`() {
         val (up, same) = answers(
             EightCheckView("sales_up", true, "money", 8.2441e9, 8.2440e9),

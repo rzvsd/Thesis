@@ -7,6 +7,7 @@ import { derive } from "../reports/deep_dive_v2/derive.ts";
 import { checkCounts } from "../reports/deep_dive_v2/story.ts";
 import { cik10, type SecClient } from "../sec/client.ts";
 import { type CompanyFactsJson, mapAnnualFacts } from "../sec/fact_pack/companyfacts.ts";
+import type { FinancialKind } from "../sec/financial.ts";
 import { plainName } from "../today/company_words.ts";
 
 export interface OfferPreview {
@@ -34,6 +35,8 @@ export interface OfferPreview {
 export interface OfferPreviewDeps {
   company(ticker: string): Promise<{ name: string; cik?: string } | undefined>;
   sec: Pick<SecClient, "companyFacts">;
+  // A bank or the like: the test on cash is not used for it (D34).
+  kind?(ticker: string): Promise<FinancialKind | null>;
 }
 
 // undefined: nothing to say about this company. Throws SecError when the SEC cannot be read.
@@ -46,7 +49,9 @@ export async function offerPreview(
   const cik = cik10(known?.cik);
   if (!known || !cik) return undefined;
   const facts = await d.sec.companyFacts(cik);
-  return facts ? previewOf(ticker, known.name, facts as CompanyFactsJson, period) : undefined;
+  return facts
+    ? previewOf(ticker, known.name, facts as CompanyFactsJson, period, await d.kind?.(ticker))
+    : undefined;
 }
 
 // The company's numbers as they stood when it reported that year, as in the Deep Dive itself (DECISIONS D21).
@@ -74,11 +79,12 @@ export function previewOf(
   name: string,
   all: CompanyFactsJson,
   period?: string,
+  kind: FinancialKind | null = null,
 ): OfferPreview | undefined {
   const facts = period ? factsAt(all, period) : all;
   if (!facts) return undefined;
   const { annual, currency, splits } = mapAnnualFacts(facts);
-  const d = derive(annual, splits);
+  const d = derive(annual, splits, kind);
   const newest = d.years.length - 1;
   if (newest < 0) return undefined;
   const counts = checkCounts(d);

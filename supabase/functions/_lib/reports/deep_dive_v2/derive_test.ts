@@ -34,7 +34,7 @@ function assertShape(d: Derived) {
   ) assertEquals(a.length, n);
   assertEquals(d.checks.length, 4);
   assertEquals(d.checks.map((c) => c.key), ["revenue_growth", "op_margin", "fcf_conversion", "share_count"]);
-  assertEquals(d.scorecard.map((s) => s.key), ["profitability", "growth", "health", "returns"]);
+  assertEquals(d.scorecard.map((s) => s.key), ["profitability", "growth", "health"]);
   for (const s of d.scorecard) {
     if (s.score !== null) {
       assert(s.score >= 0 && s.score <= 10);
@@ -103,9 +103,9 @@ Deno.test("Apple-like 11-year series: growth, shares and fallbacks", () => {
   const growth = d.scorecard.find((s) => s.key === "growth");
   assertEquals(growth?.score, Math.round(((d.growth.revenueCagrAll as number) + 5) / 20 * 100) / 10);
   assertEquals(d.scorecard.find((s) => s.key === "profitability")?.score, null);
-  // Revenue check uses the revenue CAGR fallback for the base growth: 8.7 - 4.
+  // The line rests on the sales growth of the five years to 2024: 8.5 - 4.
   const rc = d.checks[0];
-  assertEquals(rc.threshold, 4.7);
+  assertEquals(rc.threshold, 4.5);
   assertEquals(rc.passes, true);
   assertEquals(d.checks[1].passes, null);
   assertEquals(d.checks[2].passes, null);
@@ -147,13 +147,14 @@ Deno.test("sample Apple facts: the full set of derived numbers", () => {
   const score = Object.fromEntries(d.scorecard.map((s) => [s.key, s.score]));
   assertEquals(score.profitability, Math.round(Math.min(10, (133.05 / 416.161 * 100) / 35 * 10) * 10) / 10);
   assertEquals(score.health, 10);
-  assertEquals(score.returns, 10);
-  assert(d.checks.every((c) => c.passes === true));
+  assertEquals(d.checks.map((c) => c.passes), [false, true, true, true]);
   assertEquals(d.checks[3].direction, "below");
   // DCF uses the 5-year FCF CAGR rounded to one decimal.
   assert(d.dcf);
   assertEquals(d.dcf.scenarios[1].growth, Math.round((d.growth.fcfCagr5 as number) * 10) / 10);
-  assertEquals(d.checks[0].threshold, Math.round((d.dcf.scenarios[1].growth - 4) * 10) / 10);
+  // This year set the line of the next one, not its own.
+  assertEquals(d.nextLines[0].next, Math.round((d.dcf.scenarios[1].growth - 4) * 10) / 10);
+  assertEquals(d.checks[0].threshold, 9.1);
   assertEquals(d.dcf.shares, d.shares[10]);
   assertAlmostEquals(
     d.dcf.baseFcf,
@@ -258,8 +259,9 @@ Deno.test("sparse two-year data", () => {
   assertEquals(d.scorecard.find((s) => s.key === "health")?.score, 10);
   assertEquals(d.scorecard.find((s) => s.key === "profitability")?.score, 2.9); // 10% margin
   assertEquals(d.scorecard.find((s) => s.key === "growth")?.score, 10); // 20% a year, capped
-  // Base growth falls back to the revenue CAGR (20, clamped to 15): line at 11.
-  assertEquals(d.checks[0].threshold, 11);
+  // One year before gives no growth, so the line is zero. The 20% of this year sets the next one (clamped to 15).
+  assertEquals(d.checks[0].threshold, 0);
+  assertEquals(d.nextLines[0].next, 11);
   assertEquals(d.checks[0].passes, true);
   // No earlier operating margin: the margin line cannot be set, so the check is not counted.
   assertEquals(d.checks[1].passes, null);

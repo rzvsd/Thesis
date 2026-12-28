@@ -23,15 +23,18 @@ Deno.test("bottom line: big question, answer, four ways to be wrong", () => {
   assertStringIncludes(ch.intro ?? "", "The big question");
   // The answer comes from the question (EPS against sales), the tests follow it.
   assertStringIncludes(ch.verdict.lead, "Yes in fiscal 2025: earnings per share rose");
-  assertStringIncludes(ch.verdict.body, "All four tests in the Risks chapter pass");
+  assertStringIncludes(ch.verdict.body, "three pass and one gives a warning");
   assertEquals((ch.cards[0].html.match(/<i>/g) ?? []).length, 4);
   assertStringIncludes(ch.cards[0].html, "Sales growth falls below");
   const loss = bottom(buildContext(sampleReport(sampleLossmakerPack())));
   assertStringIncludes(loss.verdict.lead, "Not yet");
-  assertStringIncludes(loss.verdict.body, "one gives a warning");
+  assertStringIncludes(loss.verdict.body, "two give a warning");
   // A test that gives a warning is never described as close to its line, nor as holding the answer in place.
   assertEquals((loss.upshot ?? "").includes("stays the same while"), false);
-  assertStringIncludes(loss.upshot ?? "", "goes away: share count rose 5.9%, and our limit is a rise of 1%");
+  assertStringIncludes(
+    loss.upshot ?? "",
+    "these warnings go away: operating margin was −21.7%, and our limit is 0%; share count rose 5.9%, and our limit is a rise of 1%",
+  );
   assertEquals(loss.story[2].body.includes("closest to its line"), false);
   assertRefsLocal(ch);
   assertRefsLocal(loss);

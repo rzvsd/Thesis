@@ -21,9 +21,9 @@ Deno.test("summary: verdict, three paragraphs, scorecard with absolute bands, ch
   assertStringIncludes(ch.verdict.body, "$416.2B");
   assertStringIncludes(ch.verdict.body, "model range of $101 to $157");
   const scores = ch.cards.find((c) => c.id === "scores");
-  assertStringIncludes(scores?.sub ?? "", "From 0 to 10");
+  assertStringIncludes(scores?.sub ?? "", "Fiscal 2025, from 0 to 10, higher is better");
   assertStringIncludes(scores?.table ?? "", "Scorecard inputs");
-  assertEquals((scores?.html.match(/class="mtr"/g) ?? []).length, 4);
+  assertEquals((scores?.html.match(/class="mtr"/g) ?? []).length, 3);
   assertStringIncludes(ch.cards.find((c) => c.id === "changes")?.html ?? "", "Sales up 6.4% to $416.2B");
   assertStringIncludes(ch.story[2].body, "So the big question is this. Can Apple");
   assertStringIncludes(ch.upshot ?? "", "6.1% a year");
@@ -34,7 +34,7 @@ Deno.test("summary words follow the data: loss-maker and dilution", () => {
   const ch = summary(buildContext(sampleReport(sampleLossmakerPack())));
   assertStringIncludes(ch.verdict.lead, "loss-making business with fast growth");
   assertEquals(/range|model/.test(ch.verdict.body), false);
-  assertStringIncludes(ch.upshot ?? "", "gives a warning");
+  assertStringIncludes(ch.upshot ?? "", "Two of the four tests in the Risks chapter give a warning.");
   assertRefsLocal(ch);
 });
 

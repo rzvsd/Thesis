@@ -42,6 +42,8 @@ function idsOf(name: string, html: string): string[] {
   return ["short", ...IDS].flatMap((id) => {
     // No value estimate: no chapter about it.
     if (["value", "forecasts"].includes(id) && NO_MODEL.includes(name)) return [];
+    // The model does not fit a bank (finding 07), and this one has no profit per share for a price to earnings.
+    if (["value", "forecasts"].includes(id) && name === "bank") return [];
     if (id === "events" && old) return [];
     if (id === "owners" && html.includes('id="lk-names"')) return ["links", id];
     return id === "forecasts" && ["prices", "waiting"].includes(name) ? ["action", id] : [id];

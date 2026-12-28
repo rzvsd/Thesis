@@ -28,7 +28,8 @@ Deno.test("value: model range with a hidden movable marker when no price is stor
 });
 
 Deno.test("value: a stored price is quoted with its date and the marker shows", () => {
-  const c = buildContext(sampleReport(sampleBankPack()));
+  // The figures of the bank sample, as an ordinary company: a bank itself gets no value (financial_test.ts).
+  const c = buildContext(sampleReport({ ...sampleBankPack(), sic: "7372" }));
   const ch = value(c);
   assertStringIncludes(ch.verdict.body, "At the $61.50 close on 27 Feb 2026");
   // Implied growth covers years 1 to 5, then the fade, never "ten years".
@@ -77,7 +78,8 @@ Deno.test("forecasts: base path labelled as a model", () => {
 
 Deno.test("risks: four kill switches with status", () => {
   const ch = risks(apple());
-  assertEquals(ch.verdict.lead, "All four tests pass on fiscal 2025 numbers.");
+  // Apple grew 6.4%, under the 9.1% that its own past had set before the year (finding 06).
+  assertEquals(ch.verdict.lead, "One of the four tests gives a warning.");
   const html = ch.cards[0].html;
   assertEquals((html.match(/class="k"/g) ?? []).length, 4);
   assertStringIncludes(html, "status ok");

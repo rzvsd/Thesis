@@ -161,7 +161,7 @@ function changes(f: ReportFacts, q: QuarterView): Change[] {
   return out;
 }
 
-function figuresTable(f: ReportFacts, q: QuarterView): string {
+function figuresTable(f: ReportFacts, q: QuarterView, isFinancial: boolean): string {
   const now = quarterFigures(q.now), before = quarterFigures(q.before);
   const percent = (a: Num, b: Num) => {
     const v = a !== null && a > 0 ? chg(b, a) : null;
@@ -191,9 +191,11 @@ function figuresTable(f: ReportFacts, q: QuarterView): string {
       row("Operating margin", ["revenue", "operating_income"], now.opMargin, before.opMargin, p, points),
       row("Profit", ["net_income"], now.profit, before.profit, m),
       row("Profit per share", ["eps_diluted"], now.eps, before.eps, usd),
-      row("Free cash flow", ["free_cash_flow"], now.fcf, before.fcf, m),
-      row("Cash and short-term investments", CASH_FIELDS, now.cash, before.cash, m),
-      row("Debt", ["debt_total"], now.debt, before.debt, m),
+      ...(isFinancial ? [] : [
+        row("Free cash flow", ["free_cash_flow"], now.fcf, before.fcf, m),
+        row("Cash and short-term investments", CASH_FIELDS, now.cash, before.cash, m),
+        row("Debt", ["debt_total"], now.debt, before.debt, m),
+      ]),
       row("Shares", ["shares_outstanding"], now.shares, before.shares, shares),
     ],
   );
@@ -349,7 +351,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
       ? changesHtml(list)
       : `<p class="note">There is nothing to set the quarter against. Its own figures are in the table.</p>`,
     src: `${f.latestFiling?.form ?? "Report"} filed ${dateText(q.now.filed)}`,
-    table: figuresTable(f, q),
+    table: figuresTable(f, q, c.d.financial !== null),
   }];
   const charts = [
     quarterChart(c, q, "q-sales", "Sales", "sales"),

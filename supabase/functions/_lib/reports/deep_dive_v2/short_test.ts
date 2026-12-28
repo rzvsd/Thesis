@@ -162,14 +162,14 @@ Deno.test("Short version of a quarter: the quarter speaks first, and the full ye
   };
   const html = buildDeepDiveV2Html(sampleReport(pack), OPTS), text = words(sectionOf(html));
   const [good, worry] = [text.indexOf("What is good"), text.indexOf("What is worrying")];
-  assertStringIncludes(text.slice(good, worry), "The full year fiscal 2025 + Sales grew 6.4%");
+  assertStringIncludes(text.slice(good, worry), "The full year fiscal 2025 + Net profit grew 19.5%");
   assertEquals(text.slice(good, worry).includes("Q2 fiscal 2026"), false);
   assertStringIncludes(
     text.slice(worry),
     "Q2 fiscal 2026, against a year before − It lost $3.0B, against a profit of $20.0B. − Sales fell 30.0% to $70.0B.",
   );
   assertStringIncludes(text, "Warning tests On the full year fiscal 2025");
-  assertStringIncludes(words(html), "Fiscal 2025: share count fell 2.2%.");
+  assertStringIncludes(words(html), "Fiscal 2025: sales grew 6.4%. Our limit is growth of 9.1%.");
   // What a quarter does not hold gets no tile.
   assertEquals(/<div class="kpis">.*?Not disclosed.*?<div class="readmode"/.test(html), false);
 });
@@ -299,4 +299,18 @@ Deno.test("a price without a value estimate is not set against nothing", () => {
   const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
   assertEquals(/<div class="pricebox[\s\S]*?class="kpis"/.exec(html)![0].includes("n/a"), false);
   assertStringIncludes(html, '<b data-dd="pe">25.6x</b> the year\'s profit per share');
+});
+
+Deno.test("a bank: one note says why there is no estimate, and nothing speaks of its cash or debt", () => {
+  const pack = sampleBankPack();
+  for (const row of pack.annual) row.eps_diluted = row.net_income! / 3e9;
+  const r = renderDeepDiveV2(sampleReport(pack), OPTS), text = words(r.html);
+  assertEquals(text.match(/No value estimate for/g)?.length, 1);
+  assertStringIncludes(text, "do not say what a bank is worth.");
+  const short = words(sectionOf(r.html));
+  assertEquals(/cash|debt|DCF/i.test(short), false, short);
+  assertStringIncludes(short, "The tests that fit a bank");
+  const ids = r.chapters.map((ch) => ch.id);
+  assertEquals([ids.includes("value"), ids.includes("forecasts")], [true, false]);
+  assertEquals(r.html.replace(/<style>[\s\S]*?<\/style>/g, "").includes('class="nodata"'), false);
 });

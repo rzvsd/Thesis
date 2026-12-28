@@ -198,3 +198,20 @@ Deno.test("events: a list that does not reach back says so", () => {
   assertEquals(eventsSince(null, "42", "2026-02-01"), { list: [], since: null });
   assert(eventsSince(list, "42", "2026-09-02").since === null);
 });
+
+Deno.test("autopsy: the debt and the cash of a bank are no sign and no comparison (finding 07)", () => {
+  const prices = pricesOf("2026-02", [12, 6.3]);
+  const bank = run(prices, { stress: { sic: 6021 } } as never);
+  assertEquals(bank.numbers.map((n) => n.key), ["sales", "profit", "eps", "margin"]);
+  assertEquals(bank.signs.some((s) => s.key === "cash" || s.key === "debt"), false);
+  assertEquals([bank.signs.length, bank.signs_then.known], [4, 4]);
+  // Everything else is what an ordinary company gets.
+  const shop = run(prices, { stress: { sic: 5331 } } as never);
+  assertEquals(shop, run(prices));
+  assertEquals({ ...bank, numbers: 0, signs: 0, signs_then: 0 }, {
+    ...shop,
+    numbers: 0,
+    signs: 0,
+    signs_then: 0,
+  });
+});

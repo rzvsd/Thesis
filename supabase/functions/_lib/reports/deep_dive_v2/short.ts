@@ -1,4 +1,4 @@
-// The Short version (SPEC section 3.00, DECISIONS D34): what opens first. The answer, what is good, what is worrying, the
+// The Short version (SPEC section 3.00, DECISIONS D35): what opens first. The answer, what is good, what is worrying, the
 // value estimate, the key numbers, a few charts and the four tests, all from the same values as the full chapters, so the
 // two never disagree. On screen only: the PDF always holds the full report. Pure TS (no Deno APIs).
 import { caseAgainst } from "../../before_buy/argument.ts";
@@ -14,6 +14,7 @@ import {
   quarterView,
 } from "./chapters_quarter.ts";
 import type { Check } from "./derive.ts";
+import { A_KIND } from "../../sec/financial.ts";
 import {
   bigQuestion,
   cashName,
@@ -427,7 +428,11 @@ export function shortHtml(c: Ctx, chapters: Chapter[]): string {
     c.d.checks.some((k) => k.current !== null)
       ? card(
         "Warning tests",
-        q ? `On the full year ${c.L}` : "The same for every company",
+        q
+          ? `On the full year ${c.L}`
+          : c.d.financial
+          ? `The tests that fit ${A_KIND[c.d.financial]}`
+          : "The same for every company",
         checksHtml(c, true),
       )
       : ""

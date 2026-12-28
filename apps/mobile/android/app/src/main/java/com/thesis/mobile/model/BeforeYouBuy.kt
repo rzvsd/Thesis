@@ -34,7 +34,12 @@ data class BeforeYouBuyView(
     val customerPercent: Int?,
     val customerPercentBefore: Int?,
     val questions: List<DeepDiveQuestion>,
+    /** "bank", "insurer"...: the test on cash is not used for it and counts as [unknown]. Null for an ordinary company. */
+    val kind: String? = null,
 )
+
+/** What the server calls a company whose raw material is money (DECISIONS D34); null for every other one, or an older server. */
+internal fun JSONObject.financialKind(): String? = if (isNull("kind")) null else optString("kind").ifBlank { null }
 
 object BeforeYouBuyParser {
     /** Null when the answer has no ticker or no tests. Never throws. */
@@ -54,6 +59,7 @@ object BeforeYouBuyParser {
             customerPercent = fact.percent("percent"),
             customerPercentBefore = fact.percent("percent_before"),
             questions = DeepDiveQuestion.listFrom(data),
+            kind = data.financialKind(),
         )
     }
 

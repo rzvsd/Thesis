@@ -12,6 +12,8 @@ export interface BeforeBuyDeps {
   limit: Limiter;
   companyBeforeBuy: (ticker: string) => Promise<CompanyResult>;
   unlisted?: (ticker: string) => ReturnType<typeof readUnlisted>;
+  // Whether its Deep Dive costs money now. That of a bank is not sold then (D34), so the page promises no answers.
+  isPriced?: (ticker: string) => boolean;
   // The share of the largest customer in that fiscal year, from a Deep Dive that was made. null: not known.
   customersOf: (ticker: string, fiscalYear: number, periodEnd: string) => Promise<PackCustomers | null>;
 }
@@ -47,8 +49,9 @@ export function beforeBuyRoutes(deps: () => BeforeBuyDeps): Route[] {
         ticker,
         company: plainName(ticker, result.name),
         ...free,
+        kind: free.kind ?? null,
         fact,
-        questions,
+        questions: free.kind && deps().isPriced?.(ticker) ? [] : questions,
         sec_unavailable: result.stale,
       },
     });

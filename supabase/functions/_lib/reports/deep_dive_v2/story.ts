@@ -9,6 +9,7 @@ import type { Check, Derived } from "./derive.ts";
 import type { ClientData, PriceTexts } from "./client.ts";
 import { esc, fmt, fmtMoney, pct } from "./format.ts";
 import { NODATA, table, wide } from "./charts.ts";
+import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
 import { plainName } from "../../today/company_words.ts";
 
 export interface Para {
@@ -483,6 +484,15 @@ function notPaying(d: Derived): string {
 
 /** Why there is no model range, and when there is one again. */
 export function noModel({ d }: Pick<Ctx, "d">): { why: string; back: string } {
+  if (d.financial) {
+    return {
+      why:
+        `our cash-flow model values a company by its free cash flow and its debt, and those do not say what ${
+          A_KIND[d.financial]
+        } is worth`,
+      back: "",
+    };
+  }
   if (d.belowZero) {
     const all = (baseOf(d.belowZero)?.value ?? 0) <= 0;
     return {
@@ -573,7 +583,7 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
       }, with an operating margin near ${p(om, 0)}?`,
     );
   }
-  return q("generic", `Can ${S} keep growing sales and profit from here?`);
+  return q("generic", `Can ${S} keep growing sales and profit from the level of ${L}?`);
 }
 
 /** Plain summary of the four tests: how many pass, are tripped, or cannot be checked. */
@@ -583,6 +593,45 @@ export function checkCounts(d: Derived): { pass: number; bad: number; none: numb
     bad: d.checks.filter((x) => x.passes === false).length,
     none: d.checks.filter((x) => x.passes === null).length,
   };
+}
+
+/** What the four tests look at. Said wherever they all pass, so that nobody reads it as "nothing is wrong". */
+export const testsScope = (d: Pick<Derived, "financial">): string =>
+  d.financial
+    ? `They look at sales growth, the operating margin and the number of shares. The one on cash is not used for ${
+      A_KIND[d.financial]
+    }.`
+    : "They look at sales growth, the operating margin, cash behind the profit and the number of shares. Debt is not one of them.";
+
+/** "one cannot be checked": how the tests without an answer are named. For a bank the one on cash is not asked. */
+export function unanswered(d: Derived): string[] {
+  const open =
+    d.checks.filter((x) => x.passes === null && !(d.financial && x.key === "fcf_conversion")).length;
+  return [
+    ...(open > 0 ? [`${word(open)} cannot be checked`] : []),
+    ...(d.financial ? [`one is not used for ${A_KIND[d.financial]}`] : []),
+  ];
+}
+
+/** What this Deep Dive does not show of a bank or the like, and why. */
+export function leftOutForFinancials(d: Derived): string {
+  return d.financial
+    ? `${
+      WHY_NOT_CASH[d.financial]
+    } So this Deep Dive shows no score for debt, no test on cash and no value from a cash-flow model.`
+    : "";
+}
+
+/** A debt that the four tests do not see, when it is as heavy as the score for it goes. */
+export function heavyDebt(c: Pick<Ctx, "d" | "L">): string {
+  const { d, L } = c;
+  const [net, fcf] = [last(d.netCash), last(d.fcf)];
+  if (d.scorecard.find((row) => row.key === "health")?.score !== 0 || !isNum(net)) return "";
+  return isNum(fcf) && fcf > 0
+    ? `The debt here is heavy: ${m(-net)} more than its cash, or ${
+      (-net / fcf).toFixed(1)
+    } years of ${L} free cash flow.`
+    : `The debt here is heavy: ${m(-net)} more than its cash, with no free cash flow in ${L} to pay it down.`;
 }
 
 export const NUM_WORDS = [

@@ -16,6 +16,7 @@ import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { links } from "./chapter_links.ts";
 import { disagree } from "./chapter_disagree.ts";
+import { financialKind, withoutDebtAndCash } from "../../sec/financial.ts";
 import { priceActionOnly, sharePrice } from "./chapters_price.ts";
 import { MONTH_CSS } from "./month_action.ts";
 import { IDEAS_CSS } from "./year_ideas.ts";
@@ -116,8 +117,12 @@ export const NOT_ADVICE_TEXT =
  * reported share, and comparing them with a price needs the exchange rate and the ADR ratio (SPEC section 3).
  */
 export function buildContext(report: unknown): Ctx {
-  const f = readReportFacts(report);
-  const d = derive(f.annual, f.splits);
+  const read = readReportFacts(report);
+  const kind = financialKind(read.sic);
+  const f = kind
+    ? { ...read, annual: withoutDebtAndCash(read.annual), quarters: withoutDebtAndCash(read.quarters) }
+    : read;
+  const d = derive(f.annual, f.splits, kind);
   const currency = currencyCode(f.currency);
   const priceOff = currency !== "USD";
   const price = f.price && !priceOff ? f.price.value : null;
