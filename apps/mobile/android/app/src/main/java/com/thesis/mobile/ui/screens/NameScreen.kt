@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.screens
 
+import com.thesis.mobile.model.CompanyScore
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.Animatable
@@ -112,6 +113,7 @@ import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
+import com.thesis.mobile.ui.copy.EightCopy
 import com.thesis.mobile.ui.copy.ScoreCopy
 import com.thesis.mobile.ui.copy.Words
 import com.thesis.mobile.ui.format.Fmt
@@ -651,6 +653,8 @@ fun NameScreen(
     following: Boolean,
     error: String? = null,
     companyName: String? = null,
+    /** The company's score, the same eight questions for each; null while it is not known yet. */
+    score: CompanyScore? = null,
     lastVisitAtMs: Long = 0L,
     warRoomId: String? = null,
     journal: List<ConvictionJournalEntryView> = emptyList(),
@@ -789,6 +793,7 @@ fun NameScreen(
                     onAnchorPlaced = { anchor, y -> if (anchorY[anchor] != y) anchorY[anchor] = y },
                     focusNoteKey = focusNoteKey,
                     onNoteEntryPlaced = { y -> if (noteEntryY != y) noteEntryY = y },
+                    score = score,
                     lastVisitAtMs = lastVisitAtMs,
                     warRoomId = warRoomId,
                     journal = journal,
@@ -1091,6 +1096,7 @@ private fun NameBody(
     onAnchorPlaced: (NameAnchor, Int) -> Unit,
     focusNoteKey: String?,
     onNoteEntryPlaced: (Int) -> Unit,
+    score: CompanyScore?,
     lastVisitAtMs: Long,
     warRoomId: String?,
     journal: List<ConvictionJournalEntryView>,
@@ -1144,15 +1150,11 @@ private fun NameBody(
         BeforeYouBuyBlock(it, onSeeAnswers = onBuildReport)
     }
 
-    // ---- Monitor KPIs. Without a snapshot the score and freshness tiles go, but the alert ledger's facts stay.
-    val tiles = remember(detail, lastVisitAtMs, now, fmt) { monitorTiles(detail, lastVisitAtMs, now, fmt, zone) }
+    // ---- Monitor KPIs. Without a snapshot the freshness tile goes; the score and the alert ledger's facts stay.
+    val tiles = remember(detail, score, lastVisitAtMs, now, fmt) { monitorTiles(detail, lastVisitAtMs, now, fmt, zone, score) }
     if (tiles.isNotEmpty()) {
         Spacer(Modifier.height(ThesisSpace.headerToSection))
         KpiGrid(items = tiles.map { it.first }, onItemClick = { onSource(tiles[it].second) })
-        if (snapshot != null) {
-            Spacer(Modifier.height(ThesisSpace.s))
-            Text(NamesCopy.SCORE_LINE, style = ThesisType.bodySmall, color = LocalThesisPalette.current.ink2)
-        }
         // With the Alerts tile it explains (5.11 item 3's Inbox link), not under the report-to-report block.
         if (onSeeAlerts != null && detail.alerts.any { it.concerns(ticker) }) {
             Spacer(Modifier.height(ThesisSpace.xs))
@@ -1364,10 +1366,10 @@ private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
     val snapshot = detail.snapshot?.takeIf { it.isReading() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s)) {
         if (snapshot == null) {
-            // A stored report with no monitor reading yet is "Not scored yet", never "No Deep Dive yet" beside an
+            // A stored report with no monitor reading yet is "Deep Dive ready", never "No Deep Dive yet" beside an
             // Open report card (phone test T-03).
             val hasReport = detail.summary != null || detail.reports.any { it.type == "deep_dive" }
-            StatusBadge(if (hasReport) NamesCopy.NOT_SCORED else NamesCopy.NO_REPORT, Tone.Unknown)
+            StatusBadge(if (hasReport) NamesCopy.REPORT_READY else NamesCopy.NO_REPORT, Tone.Unknown)
             return@Row
         }
         val word = stateWordOf(snapshot.state) ?: return@Row
@@ -1388,63 +1390,33 @@ private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
  * The monitor tiles with their SourceSheets (5.11 item 2): score, freshness, alerts, next earnings. Without a
  * date the earnings tile says so ("Not available yet", principle 11) rather than leave a blank cell in the 2-column grid
  * (a spec deviation, HANDOFF-B). The material and unreviewed event counts live in Freshness's SourceSheet: the user
- * cannot clear them until a new report lands (5.10 item 6, Q3), so no tile of their own. Without a monitor snapshot
- * (no report yet) the score and freshness tiles go; alerts and next earnings come from the alert ledger and the War
+ * cannot clear them until a new report lands (5.10 item 6, Q3), so no tile of their own. The score is there for
+ * every company, also without a Deep Dive. Without a monitor snapshot (no report yet) the freshness tile goes; alerts and next earnings come from the alert ledger and the War
  * Room, so they stay whenever the ledger has an alert or a date for the name. Muted alerts are not counted, as on
  * the board.
  */
-internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Instant, fmt: Fmt, zone: ZoneId): List<Pair<KpiSpec, SourceInfo>> {
+internal fun monitorTiles(
+    detail: NameDetailView,
+    lastVisitAtMs: Long,
+    now: Instant,
+    fmt: Fmt,
+    zone: ZoneId,
+    score: CompanyScore? = null,
+): List<Pair<KpiSpec, SourceInfo>> {
     val ticker = detail.ticker.trim().uppercase()
     val ledgerTiles = ledgerTiles(detail, ticker, lastVisitAtMs, now, fmt, zone)
-    val s = detail.snapshot?.takeIf { it.isReading() } ?: return if (ledgerTiles.hasFacts) ledgerTiles.tiles else emptyList()
-    val score = scoreOutOf100(s.score)
-    val previous = detail.delta?.previous?.takeIf { it.isReading() }
-    // Said as the board says it ("+4 since Sat"), so the row and the tile read the same.
-    val since = previous?.let { briefDay(Instant.ofEpochMilli(it.takenAtMs).atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate(), fmt) }
-    val change = if (previous != null && score != null) scoreOutOf100(previous.score)?.let { score - it } else null
-    val changeTone = when {
-        change == null || abs(change) < 0.5 -> Tone.Neutral
-        change > 0 -> Tone.Favourable
-        else -> Tone.Unfavourable
-    }
+    val scoreTile = listOfNotNull(score?.let(::scoreTile))
+    val s = detail.snapshot?.takeIf { it.isReading() } ?: return scoreTile + if (ledgerTiles.hasFacts) ledgerTiles.tiles else emptyList()
     val reportAt = parseMs(s.lastDeepDiveAt) ?: parseMs(s.reportGeneratedAt)
     val period = periodDisplay(detail.summary?.filingPeriod)
     val reportAge = reportAt?.let { fmt.reportAge(NamesCopy.DEEP_DIVE, Instant.ofEpochMilli(it), period) }
     // The SourceSheet row is already labelled "Report": its value is the period and age alone ("2026 · 23 days ago").
     val reportInput = reportAt?.let { listOfNotNull(period, fmt.relative(Instant.ofEpochMilli(it))).joinToString(" · ") }
-    // Both scores come from the Deep Dive, so the sheet's Source line names that document and when it was built:
+    // The sheet's Source line names the Deep Dive and when it was built:
     // "Deep Dive on the 2026 filing · built 13 Nov".
     val reportSource = NamesCopy.reportSource(period)
     val reportBuilt = reportAt?.let { NamesCopy.builtOn(fmt.shortDate(Instant.ofEpochMilli(it).atZone(zone).toLocalDate())) }
     val freshness = NamesCopy.freshnessWord(s.freshnessState)
-
-    val scoreTile = KpiSpec(
-        label = NamesCopy.KPI_SCORE,
-        value = Fmt.score(score),
-        // The board's wording ("+4 since Sat"): the same change reads the same on both screens.
-        delta = change?.takeIf { abs(it) >= 0.5 && Math.round(it) != 0L }?.let { signedPoints(it) },
-        deltaTone = changeTone,
-        reference = when {
-            since == null -> NamesCopy.SCALE_100
-            change != null && abs(change) >= 0.5 && Math.round(change) != 0L -> NamesCopy.since(since)
-            else -> NamesCopy.unchangedSince(since)
-        },
-        // The score's place on its 0 to 100 scale (5.11 item 2, principle 4): the page's one subject meter.
-        meter = score?.let { (it / 100.0).toFloat().coerceIn(0f, 1f) },
-    ) to SourceInfo(
-        metric = NamesCopy.KPI_SCORE,
-        definition = ScoreCopy.SCORE_DEFINITION,
-        form = reportSource,
-        period = reportBuilt,
-        derivation = ScoreCopy.SCORE_DERIVATION,
-        inputs = ScoreCopy.scoreInputs(
-            score = Fmt.score(score),
-            state = stateWordOf(s.state),
-            reason = plainReason(s.reason),
-            report = reportInput,
-            previous = previous?.let { "${Fmt.score(scoreOutOf100(it.score))}" + listOfNotNull(stateWordOf(it.state), since).joinToString("") { part -> ", $part" } },
-        ),
-    )
 
     val freshnessTile = KpiSpec(
         label = NamesCopy.KPI_FRESHNESS,
@@ -1466,8 +1438,20 @@ internal fun monitorTiles(detail: NameDetailView, lastVisitAtMs: Long, now: Inst
         ),
     )
 
-    return listOf(scoreTile, freshnessTile) + ledgerTiles.tiles
+    return scoreTile + freshnessTile + ledgerTiles.tiles
 }
+
+/** The company's score, "6 of 8", with the small "i"; a tap shows every question and its numbers. */
+private fun scoreTile(score: CompanyScore): Pair<KpiSpec, SourceInfo> = when (score) {
+    is CompanyScore.Known -> KpiSpec(
+        label = EightCopy.SCORE,
+        value = EightCopy.outOf(score.checks.passed, score.checks.known),
+        reference = EightCopy.yearlyReport(score.checks.fiscalYear),
+        meter = score.share()?.toFloat(),
+        info = true,
+    )
+    CompanyScore.TooFewNumbers -> KpiSpec(label = EightCopy.SCORE, value = Words.NOT_YET, reference = EightCopy.NOT_YET_WHY, info = true)
+} to scoreSource(score)
 
 /** The alerts and next-earnings tiles, and whether the ledger knows anything about the name (an alert or a date). */
 private class LedgerTiles(val tiles: List<Pair<KpiSpec, SourceInfo>>, val hasFacts: Boolean)

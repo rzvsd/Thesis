@@ -241,7 +241,7 @@ export function numbersBehind(row: Pick<CompanySecRow, "filings" | "checks">): b
     );
 }
 
-function isBeforeFix(row: Pick<CompanySecRow, "numbersFetchedAt">, nowMs: number): boolean {
+export function isBeforeFix(row: Pick<CompanySecRow, "numbersFetchedAt">, nowMs: number): boolean {
   const fixed = Date.parse(FIGURES_FIXED_AT);
   return nowMs >= fixed && !!row.numbersFetchedAt && Date.parse(row.numbersFetchedAt) < fixed;
 }

@@ -6,9 +6,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +49,39 @@ fun rememberHoldingsCsvPicker(onResult: (CsvPick) -> Unit): () -> Unit {
     }
     return remember(launcher) { { launcher.launch(CSV_MIME_TYPES) } }
 }
+
+/**
+ * The Android half of "Export my list": the system asks where to save the file, then the text is written there. The
+ * function it returns takes the file's name and text. [onResult] gets false when the file could not be written; closing
+ * the window says nothing.
+ */
+@Composable
+fun rememberCsvSaver(onResult: (Boolean) -> Unit): (fileName: String, text: String) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val latest by rememberUpdatedState(onResult)
+    // Survives the phone closing the app while the window for the place is open.
+    var waiting by rememberSaveable { mutableStateOf<String?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        val text = waiting
+        waiting = null
+        if (uri != null) {
+            scope.launch { latest(text != null && withContext(Dispatchers.IO) { writeText(context, uri, text) }) }
+        }
+    }
+    return remember(launcher) {
+        { fileName, text ->
+            waiting = text
+            // A phone without any app that can save files.
+            runCatching { launcher.launch(fileName) }.onFailure { latest(false) }
+        }
+    }
+}
+
+private fun writeText(context: Context, uri: Uri, text: String): Boolean = runCatching {
+    val stream = context.contentResolver.openOutputStream(uri, "wt") ?: return false
+    stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+}.isSuccess
 
 /** Reads at most [MAX_CSV_BYTES]; null when the file is unreadable or larger. readNBytes needs API 33 (minSdk 26). */
 private fun readCsv(context: Context, uri: Uri): String? = runCatching {

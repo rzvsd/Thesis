@@ -6,6 +6,7 @@ package com.thesis.mobile.ui
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.AuthTokens
 import com.thesis.mobile.model.AutopsyPage
+import com.thesis.mobile.model.CompanyScore
 import com.thesis.mobile.model.CompareNamesState
 import com.thesis.mobile.model.ComparePeriods
 import com.thesis.mobile.model.NamePriceView
@@ -169,6 +170,8 @@ data class UiState(
     val monitorSnapshots: List<ThesisMonitorSnapshotView> = emptyList(),
     /** Last close and day change per followed name (`/watchlist/prices`), for the Names board rows (N-03). */
     val namePrices: Map<String, NamePriceView> = emptyMap(),
+    /** The score per company (`/watchlist/checks`, and each company page that was opened); none yet: still being read. */
+    val companyScores: Map<String, CompanyScore> = emptyMap(),
     /** Company name per followed ticker from the ticker registry (`/watchlist/prices`), for names with no report yet. */
     val watchlistCompanies: Map<String, String> = emptyMap(),
     /** Watchlist or monitor snapshots refreshing (Names board). */

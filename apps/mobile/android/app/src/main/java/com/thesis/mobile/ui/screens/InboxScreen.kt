@@ -103,7 +103,7 @@ import java.time.ZoneId
  * Alerts (docs/app-redesign/DESIGN-DIRECTION.md 5.21), a bottom tab under the shell's root bar.
  *
  * 1. ScreenHeader "Alerts" with the lede "3 new since your last visit" and "Mark all as seen".
- * 2. ChipRow category filters with counts, keyed by the category key ("thesis_drift"), never the English label;
+ * 2. ChipRow category filters with counts and the colour square of their rows, keyed by the category key ("thesis_drift"), never the English label;
  *    a filter change fades the list in (150 ms).
  * 3. Day-grouped list: sticky DayHeaders (Today, Yesterday, then dates), AlertRows on rowGroupSegment cards.
  *    Swipe toward the start quiets the alert for 24 hours: the row collapses (DismissibleItem) and a snackbar
@@ -538,6 +538,7 @@ fun InboxScreen(
                                     label = f.label,
                                     selected = f.key == selected,
                                     onClick = { selectCategory(f.key) },
+                                    mark = f.key?.let { alertCategoryColor(it) },
                                     count = f.count,
                                 )
                             }
@@ -842,6 +843,8 @@ private fun InboxRow(
             isNew = isNew,
             expanded = expanded,
             categoryLabel = if (ticker != null) family else null,
+            // Says what the square's colour means, in the filter chip's own word.
+            categoryName = if (ticker != null) InboxCopy.category(categoryKey) else null,
         ) {
             AlertDetail(
                 alert = alert,

@@ -65,7 +65,7 @@ export async function importHoldingsCsv(
       continue;
     }
     const shares = parseAmount(cells[columns.shares], decimal);
-    if (shares === undefined || shares === null) {
+    if (shares === null) {
       errors.push({
         line,
         ticker,
@@ -122,14 +122,18 @@ export async function importHoldingsCsv(
       newlyFollowed.push(ticker);
     }
 
+    // No number of shares and no price paid: the company is only followed, and what is stored about it stays. The
+    // app's own export has such lines.
     const existing = existingByTicker.get(ticker);
-    await deps.upsert(userId, {
-      ticker,
-      quantity: shares,
-      costBasis: costBasis ?? existing?.costBasis,
-      label: existing?.label,
-      notes: existing?.notes,
-    });
+    if (shares !== undefined || costBasis !== undefined) {
+      await deps.upsert(userId, {
+        ticker,
+        quantity: shares ?? existing?.quantity,
+        costBasis: costBasis ?? existing?.costBasis,
+        label: existing?.label,
+        notes: existing?.notes,
+      });
+    }
     imported.push(ticker);
   }
 

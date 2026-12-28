@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -591,10 +593,11 @@ fun ActionRow(
 
 /**
  * Alert row (#38): a 24 dp category square ([categoryColor], from `alertCategoryColor`); line 1: the [ticker] as an
- * eyebrow (tappable, opens Name) and the relative [time] with an accent "new" dot before it; line 2: [title]
+ * eyebrow (tappable, opens Name), the square's meaning in words ([categoryName]) and the relative [time] with an accent "new" dot before it; line 2: [title]
  * (`rowTitle`); line 3: [body] (2 lines, ink2; all of it when [expanded]). Tap expands in place
  * (`animateContentSize(spatial)`); [detail] shows below when expanded.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AlertRow(
     categoryColor: Color,
@@ -608,6 +611,7 @@ fun AlertRow(
     isNew: Boolean = false,
     expanded: Boolean = false,
     categoryLabel: String? = null,
+    categoryName: String? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     detail: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -642,11 +646,15 @@ fun AlertRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ThesisSpace.xxs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The time is measured first and never cut; a long family name wraps in what is left (largest text).
-                Box(Modifier.weight(1f)) {
+                FlowRow(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
+                ) {
                     if (ticker != null) {
                         val tickerSource = remember { MutableInteractionSource() }
                         Box(
                             Modifier
+                                .align(Alignment.CenterVertically)
                                 .then(
                                     if (onTickerClick != null) {
                                         Modifier
@@ -662,6 +670,14 @@ fun AlertRow(
                         ) {
                             Eyebrow(ticker, color = if (onTickerClick != null) p.accent else p.muted)
                         }
+                    }
+                    if (categoryName != null) {
+                        Text(
+                            categoryName,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            style = ThesisType.caption,
+                            color = p.muted,
+                        )
                     }
                 }
                 Spacer(Modifier.width(ThesisSpace.s))

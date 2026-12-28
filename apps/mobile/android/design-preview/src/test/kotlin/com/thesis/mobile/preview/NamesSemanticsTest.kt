@@ -39,12 +39,14 @@ import com.thesis.mobile.ui.platform.HapticKind
 import com.thesis.mobile.ui.platform.PreviewBack
 import com.thesis.mobile.ui.platform.PreviewHaptics
 import com.thesis.mobile.ui.screens.BoardSeed
+import com.thesis.mobile.ui.screens.BoardSort
 import com.thesis.mobile.ui.screens.LocalBoardSeed
 import com.thesis.mobile.ui.screens.LocalNameSeed
 import com.thesis.mobile.ui.screens.NamePager
 import com.thesis.mobile.ui.screens.NameScreen
 import com.thesis.mobile.ui.screens.NameSeed
 import com.thesis.mobile.ui.screens.NamesScreen
+import com.thesis.mobile.ui.screens.SHEET_MORE
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
 import kotlinx.coroutines.awaitCancellation
@@ -75,6 +77,8 @@ class NamesSemanticsTest {
         onOpenCompare: (() -> Unit)? = {},
         onRunDeepDive: (String) -> Unit = {},
         liveWarRooms: Set<String> = emptySet(),
+        onExport: (suspend () -> Result<String>)? = null,
+        messages: MutableList<String> = mutableListOf(),
     ) {
         rule.setContent {
             ThesisTheme(mode = ThemeMode.Light) {
@@ -99,6 +103,9 @@ class NamesSemanticsTest {
                             onCompare = {},
                             onOpenCompare = onOpenCompare,
                             onCompareWith = { compared += it },
+                            companyScores = NamesFixtures.scores,
+                            onExportCompanies = onExport,
+                            onShowMessage = { messages += it },
                             onShowUndo = undo,
                         )
                     }
@@ -220,6 +227,23 @@ class NamesSemanticsTest {
         assertTrue("the dots never open the company", opened.isEmpty())
         rule.onNodeWithText(NamesCopy.COMPARE_WITH).performClick()
         assertEquals(listOf("NVDA"), compared)
+    }
+
+    @Test
+    fun everyCompanysScoreOpensHowItIsWorkedOut() {
+        board(seed = BoardSeed(sort = BoardSort.Ticker))
+        rule.onNodeWithContentDescription("Score 6 of 8 for Apple. How it is worked out").performClick()
+        rule.onNodeWithText("Did sales grow?", substring = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Yes: \$416B, was \$391B", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun aListThatCannotBeExportedSaysWhy() {
+        val messages = mutableListOf<String>()
+        board(seed = BoardSeed(sheet = SHEET_MORE), onExport = { Result.failure(IllegalStateException("No connection.")) }, messages = messages)
+        rule.onNodeWithText("Export my list (CSV file)").performClick()
+        rule.waitUntil(5_000) { messages.isNotEmpty() }
+        assertEquals(listOf("No connection."), messages)
     }
 
     @Test

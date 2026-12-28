@@ -51,6 +51,7 @@ object AppMessages {
 
     // ---- Companies
     const val NAMES_OFF = "Your companies are not available right now."
+    const val EXPORT_FAILED = "The list could not be made. Try again."
     const val IMPORT_FAILED = "The import did not finish."
 
     // ---- Errors with no better text from the API

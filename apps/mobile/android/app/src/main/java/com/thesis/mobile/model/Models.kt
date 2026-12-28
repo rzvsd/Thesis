@@ -795,6 +795,14 @@ data class HoldingsImportRowErrorView(
     val message: String
 )
 
+/** What a person holds of a company, from an imported list; both numbers are optional. */
+data class HoldingView(
+    val ticker: String,
+    val shares: Double?,
+    /** What they paid for one share, as the file gave it. */
+    val costBasis: Double?,
+)
+
 data class HoldingsImportResultView(
     val rows: Int,
     val imported: List<String>,

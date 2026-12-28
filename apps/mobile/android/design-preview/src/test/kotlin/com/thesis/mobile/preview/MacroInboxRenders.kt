@@ -130,6 +130,17 @@ class MacroInboxRenders {
         Inbox(expanded = "a1")
     }
 
+    // Worst case for line 1: a long ticker and a long kind, the largest text, a narrow phone. It wraps, never cuts.
+    @Test fun inboxNarrowFontScale2() = render(
+        "inbox-360-fs2",
+        widthDp = PhoneSpec.NARROW_WIDTH_DP,
+        fontScale = 2f,
+        themes = listOf(PreviewTheme.LIGHT),
+    ) {
+        val macro = MacroInboxFixtures.alerts.first { it.category == "macro" }
+        Inbox(alerts = listOf(macro.copy(ticker = "BRK.B")))
+    }
+
     @Test fun inboxExpandedDrift() = render("inbox-expanded-drift") { Inbox(expanded = "a1") }
 
     @Test fun inboxExpandedLocked() = render("inbox-expanded-locked", themes = listOf(PreviewTheme.LIGHT)) { Inbox(expanded = "a2") }

@@ -26,6 +26,8 @@ data class CompanyFactsView(
     val quarterHistory: List<FinancialHistoryRowView> = emptyList(),
     /** The currency of [quarterHistory]. */
     val quarterHistoryCurrency: String? = null,
+    /** Its score; null while it is not known (the SEC did not answer, or an older server). */
+    val score: CompanyScore? = null,
 ) {
     /** No quarters because the SEC did not answer: they are not loaded, which does not say that the company has none. */
     val quartersUnread: Boolean get() = secUnavailable && quarterHistory.isEmpty()
@@ -87,6 +89,9 @@ object CompanyFactsParser {
             quarterHistory = data.optJSONObject("quarter_history")?.optJSONArray("quarters").objects().mapNotNull(::quarterRow)
                 .sortedBy { it.fiscalYear * 4 + (it.fiscalQuarter ?: 0) },
             quarterHistoryCurrency = data.optJSONObject("quarter_history")?.text("currency"),
+            // Without numbers from a SEC that did not answer, "too few numbers" would be a guess.
+            score = data.takeIf { it.has("eight_checks") }?.let { EightChecksParser.score(it.optJSONObject("eight_checks")) }
+                ?.takeIf { it is CompanyScore.Known || !data.optBoolean("sec_unavailable", false) },
         )
     }
 

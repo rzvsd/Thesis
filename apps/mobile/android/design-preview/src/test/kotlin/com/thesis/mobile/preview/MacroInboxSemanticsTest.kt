@@ -125,6 +125,14 @@ class MacroInboxSemanticsTest {
     }
 
     @Test
+    fun `a company's alert says its kind in the filter chip's word`() {
+        setInbox(list = listOf(drift, earnings))
+        // The chips carry a count ("Thesis 1"), so an exact match is the word on the row.
+        rule.onNode(hasText(InboxCopy.category("thesis_drift")) and hasText(driftTitle)).assertExists()
+        rule.onNode(hasText(InboxCopy.category("earnings")) and hasText(earningsTitle)).assertExists()
+    }
+
+    @Test
     fun `category chips filter by key and show the selection`() {
         setInbox()
         val chip = earningsChip()

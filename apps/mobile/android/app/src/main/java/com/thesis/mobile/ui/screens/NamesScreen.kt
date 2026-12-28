@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.thesis.mobile.model.CompanyScore
 import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.HoldingsImportResultView
@@ -100,6 +101,7 @@ import com.thesis.mobile.ui.components.SecondaryButton
 import com.thesis.mobile.ui.components.SegmentedControl
 import com.thesis.mobile.ui.components.SheetActionRow
 import com.thesis.mobile.ui.components.SkeletonRow
+import com.thesis.mobile.ui.components.SourceSheet
 import com.thesis.mobile.ui.components.StatusSquare
 import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisCard
@@ -117,6 +119,7 @@ import com.thesis.mobile.ui.components.TickerSuggestion
 import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.CompanyCopy
 import com.thesis.mobile.ui.copy.KitCopy
+import com.thesis.mobile.ui.copy.EightCopy
 import com.thesis.mobile.ui.copy.NamesCopy
 import com.thesis.mobile.ui.copy.NoteCopy
 import com.thesis.mobile.ui.copy.Words
@@ -150,7 +153,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 /*
  * Names (docs/app-redesign/DESIGN-DIRECTION.md 5.10) and its Notes view (5.28): the board of followed tickers as
@@ -191,9 +193,6 @@ enum class BoardSort(val key: String, val label: String) {
 /** Earnings within this many days count as "Earnings soon" (5.10 item 5). */
 const val EARNINGS_SOON_DAYS = 14L
 
-/** A score change smaller than this (points on the 0-100 scale) is no change. */
-private const val SCORE_CHANGE_MIN = 0.5
-
 /** Everything the board reads, from `UiState` (5.5 client data layer). */
 @Immutable
 data class BoardInputs(
@@ -220,9 +219,11 @@ data class BoardInputs(
     val reports: Map<String, BoardReport> = emptyMap(),
     /**
      * Last close and day change per ticker (`/watchlist/prices`, phone test N-03). A row with one shows the price in its
-     * trailing block; without one (no price provider yet, or no recent close) the row keeps the score there.
+     * trailing block.
      */
     val prices: Map<String, NamePriceView> = emptyMap(),
+    /** The score per company, the same eight questions for each (`/watchlist/checks`). */
+    val scores: Map<String, CompanyScore> = emptyMap(),
 )
 
 /** A ticker's newest Deep Dive in the report history: its id, when it was built and its period ("2026-FY"). */
@@ -251,14 +252,14 @@ data class BoardRow(
     val stateWord: String?,
     val stateTone: Tone,
     val line2: String,
-    /** The last close, else the thesis score on the 0-100 scale with its label ("Score 78"); null without either. */
+    /** The last close; null without a recent one. */
     val figure: String?,
-    /** Comfortable caption: the score change since the last visit, or the report age with no earlier reading. */
+    /** Comfortable caption: the day's change, or the age of a Deep Dive that has no reading yet. */
     val figureCaption: String?,
     val figureTone: Tone,
-    /** Compact caption: the score change alone (aligned Δ column, #11); null when unchanged or no earlier reading. */
+    /** Compact caption: the day's change (aligned Δ column, #11). */
     val compactCaption: String?,
-    /** Source: `snapshotDeltas` (state changed, or score moved by half a point or more, since the last visit). */
+    /** Source: `snapshotDeltas` (state changed since the last visit). */
     val changed: Boolean,
     /** Source: the snapshot's thesis state (Unfavourable: weakened, at risk, broken). */
     val atRisk: Boolean,
@@ -271,7 +272,8 @@ data class BoardRow(
     val hasNote: Boolean,
     /** Source: the alert ledger (alerts for the ticker created after the last Names visit). */
     val newAlerts: Int,
-    val score: Double?,
+    /** Source: `/watchlist/checks`. Null while it is not known yet. */
+    val score: CompanyScore?,
     val reportAtMs: Long?,
     val reportId: String?,
     val warRoomId: String?,
@@ -344,16 +346,6 @@ internal fun briefDay(day: LocalDate, today: LocalDate, fmt: Fmt): String = when
 
 private const val BRIEF_WEEKDAY_DAYS = 6L
 
-/** A whole-point score change with its sign and no unit (#11 "+4 since Tue"): "+4", "−9". */
-internal fun signedPoints(change: Double): String {
-    val n = Math.round(change)
-    return when {
-        n > 0 -> "+" + Fmt.number(n)
-        n < 0 -> Fmt.MINUS + Fmt.number(-n)
-        else -> Fmt.number(0L)
-    }
-}
-
 /** Builds the board's rows from [inputs] in watchlist order (sorting is [sortBoard]'s job). */
 fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> {
     val zone = ZoneId.systemDefault()
@@ -366,21 +358,13 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
         val stored = inputs.reports[ticker].takeIf { snapshot == null }
         val delta = inputs.deltas[ticker]?.takeIf { snapshot != null && it.previous?.isReading() != false }
         val tone = if (snapshot == null) Tone.Unknown else thesisStateTone(snapshot.state)
-        val word = if (stored != null) NamesCopy.NOT_SCORED else stateWordOf(snapshot?.state)
-        val score = scoreOutOf100(snapshot?.score)
-        val previous = delta?.previous
-        val change = if (previous != null && score != null) {
-            scoreOutOf100(previous.score)?.let { score - it }
-        } else {
-            null
-        }
+        val word = if (stored != null) NamesCopy.reportEyebrow(periodDisplay(stored.period)) else stateWordOf(snapshot?.state)
         // A change is told only between two states that have a word.
         val wordBefore = delta?.takeIf { it.stateChanged }?.previous?.let { stateWordOf(it.state) }
-        val turned = wordBefore != null && word != null
-        val changed = turned || (change != null && abs(change) >= SCORE_CHANGE_MIN)
+        val changed = wordBefore != null && word != null
         val reportAtMs = parseMs(snapshot?.lastDeepDiveAt) ?: parseMs(snapshot?.reportGeneratedAt) ?: stored?.atMs
         val line2 = when {
-            stored != null -> NamesCopy.reportEyebrow(periodDisplay(stored.period))
+            stored != null -> word.orEmpty()
             snapshot == null -> NamesCopy.NO_REPORT
             wordBefore != null && word != null -> NamesCopy.stateChange(
                 wordBefore,
@@ -389,31 +373,10 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             )
             else -> plainReason(snapshot.reason) ?: word.orEmpty()
         }
-        // The #11 trailing block, in the short form so it leaves room for the company name and line 2 at 360 dp: a
-        // moved score says by how much since when ("+4 since Tue", as Name's tile says it); an unmoved one has no
-        // caption (#11, "none when unchanged"; Name's wider tile says "Unchanged since Tue"); with no earlier reading
-        // the Deep Dive's age is the reference ("from 4 days ago"). Compact rows show the change alone.
-        val moved = previous != null && change != null && abs(change) >= SCORE_CHANGE_MIN && Math.round(change) != 0L
-        val deltaCaption = if (moved && previous != null && change != null) {
-            NamesCopy.scoreSince(signedPoints(change), dayOf(previous.takenAtMs))
-        } else {
-            null
-        }
-        val captionTone = when {
-            !moved || change == null -> Tone.Neutral
-            change > 0 -> Tone.Favourable
-            else -> Tone.Unfavourable
-        }
-        val caption = when {
-            stored != null -> stored.atMs?.let { NamesCopy.reportOn(fmt.relative(Instant.ofEpochMilli(it))) }
-            snapshot == null -> null
-            deltaCaption != null -> deltaCaption
-            previous != null && change != null -> null
-            reportAtMs != null -> NamesCopy.reportOn(fmt.relative(Instant.ofEpochMilli(reportAtMs)))
-            else -> null
-        }
+        // A Deep Dive with no monitor reading yet says how old it is; every other caption belongs to the price.
+        val caption = stored?.atMs?.let { NamesCopy.reportOn(fmt.relative(Instant.ofEpochMilli(it))) }
         // The last close takes the trailing block when there is one (N-03): price, then the day's change and the
-        // close's trading day ("+1.2% · Mon"), coloured by direction. The score then moves into line 2 after the state.
+        // close's trading day ("+1.2% · Mon"), coloured by direction.
         val quote = inputs.prices[ticker]
         val quoteDay = quote?.let { parseDay(it.marketDate) }?.let { briefDay(it, today, fmt) }
         val price = quote?.let { "$" + Fmt.number(it.close, 2) }
@@ -427,13 +390,9 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             quote.changePct > 0 -> Tone.Favourable
             else -> Tone.Unfavourable
         }
-        val scoreText = score?.let { NamesCopy.scoreWord(Fmt.score(it)) }
-        // State in words first (N-03), then (with a price in the trailing block) the score, then the reason. A state
-        // change line already names both states.
+        // State in words first (N-03), then the reason. A state change line already names both states.
         val shownLine2 = when {
-            turned && snapshot != null && stored == null ->
-                if (price != null && scoreText != null) "$line2 · $scoreText" else line2
-            price != null && scoreText != null -> NamesCopy.stateLine(word, NamesCopy.stateLine(scoreText, line2.takeIf { it != word }))
+            changed && stored == null -> line2
             else -> NamesCopy.stateLine(word, line2)
         }
         val tickerAlerts = inputs.alerts.filter { it.concerns(ticker) }
@@ -454,17 +413,17 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
             stateWord = word,
             stateTone = tone,
             line2 = shownLine2,
-            figure = price ?: scoreText,
+            figure = price,
             figureCaption = if (price != null) priceCaption else caption,
-            figureTone = if (price != null) priceTone else captionTone,
+            figureTone = priceTone,
             // Compact rows keep the close's trading day too (a close may be up to 7 days old): "+1.22% · Tue".
-            compactCaption = if (price != null) priceCaption else deltaCaption.takeIf { snapshot != null },
+            compactCaption = priceCaption,
             changed = inputs.lastVisitAtMs > 0L && changed,
             atRisk = tone == Tone.Unfavourable,
             earningsSoon = earningsSoon,
             hasNote = ticker in inputs.notedTickers,
             newAlerts = newAlerts,
-            score = score,
+            score = inputs.scores[ticker],
             reportAtMs = reportAtMs,
             reportId = snapshot?.reportId?.trim()?.ifBlank { null } ?: stored?.reportId,
             warRoomId = inputs.warRooms[ticker],
@@ -493,7 +452,7 @@ fun sortBoard(rows: List<BoardRow>, sort: BoardSort): List<BoardRow> {
     val byTicker = compareBy<BoardRow> { it.ticker }
     val comparator: Comparator<BoardRow> = when (sort) {
         BoardSort.State -> compareBy<BoardRow> { it.severity }.thenBy { if (it.changed) 0 else 1 }.then(byTicker)
-        BoardSort.Score -> compareBy<BoardRow> { it.score == null }.thenBy { it.score ?: 0.0 }.then(byTicker)
+        BoardSort.Score -> compareBy<BoardRow> { it.score?.share() == null }.thenBy { it.score?.share() ?: 0.0 }.then(byTicker)
         BoardSort.ReportAge -> compareBy<BoardRow> { it.reportAtMs != null }.thenBy { it.reportAtMs ?: 0L }.then(byTicker)
         BoardSort.Ticker -> byTicker
     }
@@ -695,8 +654,10 @@ fun NamesScreen(
     latestReports: Map<String, BoardReport> = emptyMap(),
     /** Whether [latestReports] has arrived: until then no row can say that a company has no Deep Dive. */
     reportsLoaded: Boolean = true,
-    /** Last close and day change per ticker (`/watchlist/prices`, N-03); rows without one keep the score. */
+    /** Last close and day change per ticker (`/watchlist/prices`, N-03). */
     namePrices: Map<String, NamePriceView> = emptyMap(),
+    /** The score per company; one that is missing here is still being read. */
+    companyScores: Map<String, CompanyScore> = emptyMap(),
     tickerSuggestions: List<TickerSearchItem> = emptyList(),
     density: ListDensity = ListDensity.Comfortable,
     now: Instant? = null,
@@ -714,6 +675,9 @@ fun NamesScreen(
     onOpenCompare: (() -> Unit)? = null,
     onCompareWith: ((String) -> Unit)? = null,
     onExportNotes: (() -> Unit)? = null,
+    /** Your list as CSV text, for "Export my list"; the entry is hidden while it is null. */
+    onExportCompanies: (suspend () -> Result<String>)? = null,
+    onShowMessage: (String) -> Unit = {},
     onShowUndo: (suspend (message: String, action: String) -> Boolean)? = null,
     /** The last remove that failed: its row comes back on the board. */
     removeFailure: RemoveFailure? = null,
@@ -762,6 +726,7 @@ fun NamesScreen(
         focusTicker = focusTicker,
         reports = latestReports,
         prices = namePrices,
+        scores = companyScores,
     )
     val clock = rememberNow(now, Triple(monitorSnapshots, alerts, namePrices))
     val rows = remember(inputs, fmt, clock) { buildBoardRows(inputs, fmt, clock) }
@@ -820,6 +785,8 @@ fun NamesScreen(
                     onCompare = onCompare,
                     onOpenCompare = onOpenCompare,
                     onCompareWith = onCompareWith,
+                    onExportCompanies = onExportCompanies,
+                    onShowMessage = onShowMessage,
                     onShowUndo = onShowUndo,
                     removeFailure = removeFailure,
                     addFailure = addFailure,
@@ -950,6 +917,8 @@ private fun Board(
     onCompare: ((List<String>) -> Unit)?,
     onOpenCompare: (() -> Unit)?,
     onCompareWith: ((String) -> Unit)?,
+    onExportCompanies: (suspend () -> Result<String>)?,
+    onShowMessage: (String) -> Unit,
     onShowUndo: (suspend (String, String) -> Boolean)?,
     removeFailure: RemoveFailure? = null,
     addFailure: AddFailure? = null,
@@ -994,6 +963,8 @@ private fun Board(
     val undo by rememberUpdatedState(onShowUndo)
     val removeTicker by rememberUpdatedState(onRemoveTicker)
     val fieldFocus = remember { FocusRequester() }
+    var scoreOf by rememberSaveable { mutableStateOf(seed.scoreOf) }
+    val saveCsv = rememberCsvSaver { saved -> onShowMessage(if (saved) NamesCopy.EXPORT_SAVED else NamesCopy.EXPORT_NOT_SAVED) }
 
     // A ticker leaves the collapse set once the watchlist no longer has it (the remove reached the server).
     LaunchedEffect(watchlist) {
@@ -1277,6 +1248,7 @@ private fun Board(
                     },
                     onRemoved = { ticker -> if (undo == null) commitRemoval(ticker) },
                     onGetReport = onRunDeepDive.takeIf { reportsLoaded },
+                    onScore = { scoreOf = it },
                 )
             }
         }
@@ -1328,11 +1300,16 @@ private fun Board(
                         NameContextAction.WriteNote -> onWriteNote(row.ticker)
                         NameContextAction.CompareWith -> onCompareWith?.invoke(row.ticker)
                         NameContextAction.WarRoom -> row.warRoomId?.let(onOpenWarRoom)
+                        NameContextAction.Score -> scoreOf = row.ticker
                         NameContextAction.Remove -> confirmRemove = row.ticker
                     }
                 },
             )
         }
+    }
+
+    scoreOf?.let { ticker -> rows.firstOrNull { it.ticker == ticker }?.score }?.let { score ->
+        SourceSheet(info = scoreSource(score), onDismissRequest = { scoreOf = null })
     }
 
     confirmRemove?.let { ticker ->
@@ -1365,6 +1342,17 @@ private fun Board(
                 if (importState !is CsvImportState.Importing) onImportState(CsvImportState.Idle)
                 importOpen = true
             })
+            if (onExportCompanies != null && watchlist.isNotEmpty()) {
+                SheetActionRow(ThesisIcons.Small.Share, NamesCopy.EXPORT_CSV, {
+                    openSheet = null
+                    scope.launch {
+                        onExportCompanies().fold(
+                            onSuccess = { saveCsv(CompanyListCsv.fileName(LocalDate.now()), it) },
+                            onFailure = { onShowMessage(it.message?.takeIf(String::isNotBlank) ?: NamesCopy.EXPORT_NOT_SAVED) },
+                        )
+                    }
+                })
+            }
             SheetActionRow(ThesisIcons.Small.Retry, NamesCopy.REFRESH, {
                 openSheet = null
                 onRefresh()
@@ -1391,6 +1379,7 @@ internal data class BoardSeed(
     val confirmRemove: String? = null,
     val sheet: String? = null,
     val importState: CsvImportState? = null,
+    val scoreOf: String? = null,
 )
 
 internal val LocalBoardSeed = staticCompositionLocalOf { BoardSeed() }
@@ -1436,6 +1425,7 @@ private fun LazyListScope.boardBody(
     onSwipeRemove: (String) -> Unit,
     onRemoved: (String) -> Unit,
     onGetReport: ((String) -> Unit)?,
+    onScore: (String) -> Unit,
 ) {
     when {
         firstLoad -> item(key = "skeleton", contentType = "skeleton") {
@@ -1514,7 +1504,8 @@ private fun LazyListScope.boardBody(
                                     // A reason is a sentence and the row's meaning: the comfortable row wraps it whole at any
                                     // width and font size (rubric A4); REASON_MAX_LINES only bounds an unexpectedly long text.
                                     line2MaxLines = if (compact) 1 else REASON_MAX_LINES,
-                                    figure = row.figure,
+                                    // A compact row has no line for the score's own label: it stands where the price would.
+                                    figure = row.figure ?: row.score?.takeIf { compact }?.let(::scoreFigure),
                                     // Compact columns hold the change alone, so the Δ column keeps one width; a name without
                                     // a report says so in its empty figure columns (compact rows have no line 2).
                                     figureCaption = when {
@@ -1541,23 +1532,55 @@ private fun LazyListScope.boardBody(
                                     Modifier.align(Alignment.CenterEnd),
                                 )
                             }
-                            // Compact rows are one line high: there the menu has the same action.
-                            if (onGetReport != null && row.reportId == null && !compact) {
-                                ThesisChip(
-                                    label = NamesCopy.GET_REPORT,
-                                    selected = false,
-                                    onClick = { onGetReport(row.ticker) },
-                                    leadingIcon = ThesisIcons.Small.DeepDive,
-                                    role = Role.Button,
-                                    modifier = Modifier
-                                        .padding(start = ThesisSpace.l + ThesisSpace.leadingColumn + ThesisSpace.leadingGap, bottom = ThesisSpace.s)
-                                        .semantics { contentDescription = NamesCopy.getReportFor(short) },
+                            // Compact rows are one line high: there the menu has the same actions.
+                            if (!compact) {
+                                RowChips(
+                                    row = row,
+                                    company = short,
+                                    onScore = { onScore(row.ticker) },
+                                    onGetReport = onGetReport?.takeIf { row.reportId == null }?.let { { it(row.ticker) } },
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Under a comfortable row: the company's score, which opens how it is worked out, and "Get a Deep Dive" without one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RowChips(row: BoardRow, company: String, onScore: () -> Unit, onGetReport: (() -> Unit)?) {
+    if (row.score == null && onGetReport == null) return
+    FlowRow(
+        Modifier.padding(
+            start = ThesisSpace.l + ThesisSpace.leadingColumn + ThesisSpace.leadingGap,
+            end = ThesisSpace.l,
+            bottom = ThesisSpace.s,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
+    ) {
+        row.score?.let { score ->
+            ThesisChip(
+                label = scoreLabel(score),
+                selected = false,
+                onClick = onScore,
+                leadingIcon = ThesisIcons.Small.Info,
+                role = Role.Button,
+                modifier = Modifier.semantics { contentDescription = EightCopy.spoken(company, scoreLabel(score)) },
+            )
+        }
+        if (onGetReport != null) {
+            ThesisChip(
+                label = NamesCopy.GET_REPORT,
+                selected = false,
+                onClick = onGetReport,
+                leadingIcon = ThesisIcons.Small.DeepDive,
+                role = Role.Button,
+                modifier = Modifier.semantics { contentDescription = NamesCopy.getReportFor(company) },
+            )
         }
     }
 }
@@ -1673,7 +1696,7 @@ private fun SelectableNameRow(row: BoardRow, selected: Boolean, compact: Boolean
 }
 
 /** The menu of a board row, from its three dots or a long press (5.10 item 7). */
-enum class NameContextAction { OpenReport, BuildReport, WriteNote, CompareWith, WarRoom, Remove }
+enum class NameContextAction { OpenReport, BuildReport, WriteNote, CompareWith, WarRoom, Score, Remove }
 
 /** The context sheet's rows, labelled by the row's state: Open the Deep Dive when one is stored, else Get a Deep Dive. */
 @Composable
@@ -1683,6 +1706,7 @@ internal fun NameContextActions(row: BoardRow, canCompare: Boolean = true, onAct
     } else {
         SheetActionRow(ThesisIcons.Small.DeepDive, NamesCopy.BUILD_REPORT, { onAction(NameContextAction.BuildReport) })
     }
+    row.score?.let { SheetActionRow(ThesisIcons.Small.Info, scoreLabel(it), { onAction(NameContextAction.Score) }) }
     SheetActionRow(ThesisIcons.Small.Notes, NamesCopy.WRITE_NOTE, { onAction(NameContextAction.WriteNote) })
     if (canCompare) {
         SheetActionRow(ThesisIcons.Small.Compare, NamesCopy.COMPARE_WITH, { onAction(NameContextAction.CompareWith) })
