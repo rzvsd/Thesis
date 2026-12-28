@@ -4,8 +4,9 @@
 import { esc, moneyUnit } from "./format.ts";
 import { lines, NODATA, type Series } from "./charts.ts";
 import { heat, range } from "./charts_more.ts";
-import type { Dcf, Scenario } from "./dcf.ts";
-import { NA_TEXT } from "./client.ts";
+import type { Scenario } from "./dcf.ts";
+import type { Check } from "./derive.ts";
+import { markedYear, shareField } from "./number_check.ts";
 import {
   canCompare,
   type Card,
@@ -22,7 +23,6 @@ import {
   last,
   listText,
   m,
-  noModel,
   overYears,
   p,
   pair,
@@ -105,30 +105,6 @@ export function modelRange(c: Ctx, width: number, hero = false): string {
 
 // ---------------------------------------------------------------- 07 Price & value
 
-const isAllBelow = (dcf: Dcf) => dcf.scenarios.every((s) => s.key === "bull" || s.value <= 0);
-
-/** Why there is no model, from the data: a skipped year, a year without positive cash flow, or missing inputs. */
-function noModelLead(c: Ctx): string {
-  const { d } = c;
-  const n = d.years.length;
-  const ly = d.latest.fiscal_year;
-  if (n >= 1 && !d.belowZero) {
-    const need = [ly - 2, ly - 1, ly];
-    const absent = need.filter((y) => !d.years.includes(y));
-    if (n > 1 && absent.length) {
-      return `The model needs three straight years of free cash flow, and ${listText(absent.map(fyT))} ${
-        absent.length === 1 ? "is" : "are"
-      } not on record.`;
-    }
-    const recent = need.map((y) => d.fcf[d.years.indexOf(y)] ?? null);
-    if (recent.some((v) => isNum(v) && v <= 0)) {
-      return "Without positive cash flow, a cash-flow model has nothing to grow.";
-    }
-  }
-  const { why } = noModel(c);
-  return `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
-}
-
 /** Null when neither the model nor a profit per share gives a price anything to stand against. */
 export function value(c: Ctx): Chapter | null {
   const { d, L } = c;
@@ -139,7 +115,7 @@ export function value(c: Ctx): Chapter | null {
   const story: Para[] = [];
   let verdict: Para;
   // The growth the stored price assumes, or null when the price is outside what the model reaches.
-  const implied = c.price !== null && c.pt.implied !== NA_TEXT ? c.pt.implied : null;
+  const implied = c.price !== null && /^−?\d/.test(c.pt.implied) ? c.pt.implied : null;
   const outside =
     "The price is outside what the model reaches with growth between −20% and 40% a year for five years.";
   if (dcf && bear && base && bull) {
@@ -196,16 +172,11 @@ export function value(c: Ctx): Chapter | null {
       }`,
     });
   } else {
-    // The price box at the top says that there is no value. Here only what the price can still be set against.
+    // The note at the top says that there is no value estimate and why; here only what a price can still be set against.
     verdict = {
       lead: "Only the price to earnings can be compared here.",
-      body: d.belowZero
-        ? `The cash-flow model finds no value for the shares, because the debt comes first. Net debt of ${
-          m(-d.belowZero.netCash)
-        } is taken off the cash the business is expected to make, and ${
-          isAllBelow(d.belowZero) ? "nothing is left" : "in the bear case nothing is left"
-        }. It means this model does not fit a company with this much debt, not that the shares have no value.`
-        : noModelLead(c),
+      body:
+        "It is the share price divided by the profit per share: how many years of this profit the price equals.",
     };
   }
   if (c.price !== null && dcf) {
@@ -321,7 +292,7 @@ export function value(c: Ctx): Chapter | null {
       p(bear.growth)
     } a year, it is ${usd0(bear.value)}.`;
   } else {
-    upshot = noModel(c).back.replace(/^It/, "The model");
+    upshot = `One share earned ${usd(eps)} in ${L}.`;
   }
   return {
     id: "value",
@@ -561,13 +532,22 @@ const STATUS_MARK = { ok: "●", watch: "▲", bad: "■", none: "○" };
 
 /** The four tests: what happened, and the limit; `brief` leaves the reason, and a test without its numbers, to the
  *  Risks chapter. */
+/** The reported figures that a test rests on, for the sign of the number check. */
+const checkFields = (c: Ctx, k: Check): string[] =>
+  ({
+    revenue_growth: ["revenue"],
+    op_margin: ["revenue", "operating_income"],
+    fcf_conversion: ["free_cash_flow", "net_income"],
+    share_count: [shareField(c, c.d.years.length - 1)],
+  })[k.key];
+
 export function checksHtml(c: Ctx, brief = false): string {
   return `<div class="kill">${
     c.d.checks.filter((k) => !brief || k.current !== null).map((k) => {
       const st = checkStatus(k);
-      return `<div class="k"><span>${esc(checkResult(k))}</span><span class="status ${st}">${
-        STATUS_MARK[st]
-      } ${STATUS_TEXT[st]}</span><small>${
+      return `<div class="k"><span>${
+        esc(markedYear(c, c.d.years.length - 1, checkResult(k), ...checkFields(c, k)))
+      }</span><span class="status ${st}">${STATUS_MARK[st]} ${STATUS_TEXT[st]}</span><small>${
         esc(
           k.current === null
             ? k.why

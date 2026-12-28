@@ -31,7 +31,15 @@ import { financials } from "./chapters_fin.ts";
 import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
 import { SHORT_ID, shortHtml } from "./short.ts";
-import { CASH_FIELDS, drawMarks, hasMarks, marked, numberCheckLegend, shareField } from "./number_check.ts";
+import {
+  CASH_FIELDS,
+  drawMarks,
+  hasMarks,
+  marked,
+  markedYear,
+  numberCheckLegend,
+  shareField,
+} from "./number_check.ts";
 import {
   canCompare,
   type Card,
@@ -44,6 +52,7 @@ import {
   isNum,
   last,
   longDateText,
+  lower,
   m,
   monthOf,
   noModel,
@@ -57,6 +66,7 @@ import {
   shareText,
   shortName,
   tightest,
+  upper,
   usd,
   wholeAmounts,
 } from "./story.ts";
@@ -175,16 +185,24 @@ const present = (ch: Chapter | null): Chapter[] => (ch ? [ch] : []);
 export function withoutEmptyCards(ch: Chapter): Chapter {
   const empty = ch.cards.filter((cd) => cd.title && cd.html.includes('class="nodata"')).map((cd) => cd.id);
   if (!empty.length) return ch;
+  const ordinal = ["First", "Second", "Third"];
   const tidy = (text: string): string =>
     empty.reduce((t, id) => {
       const mark = `[[ref:${id}]]`;
       return t.replaceAll(` (${mark})`, "").split(/(?<=[.?]) (?=[A-Z])/).filter((s) => !s.includes(mark))
         .join(" ");
     }, text);
+  // A paragraph that only pointed to them goes too, and the others count on: "First", "Second".
+  const told = ch.story.map((s) => ({ lead: tidy(s.lead), body: tidy(s.body) })).filter((s) => s.body)
+    .map((s, i) =>
+      ch.id === "financials" ? { ...s, lead: s.lead.replace(/^(First|Second|Third)\b/, ordinal[i]) } : s
+    );
   return {
     ...ch,
     verdict: { lead: tidy(ch.verdict.lead), body: tidy(ch.verdict.body) },
-    story: ch.story.map((s) => ({ lead: tidy(s.lead), body: tidy(s.body) })),
+    story: told.length || !ch.story.length
+      ? told
+      : [{ lead: tidy(ch.story[0].lead), body: "The filings on record give no more than this." }],
     cards: ch.cards.filter((cd) => !empty.includes(cd.id)),
     upshot: ch.upshot && tidy(ch.upshot),
   };
@@ -283,9 +301,9 @@ function noChange(c: Ctx, series: Array<number | null>, show: (v: number) => str
 function quarterKpis(f: ReportFacts, q: QuarterView): string {
   const mark = (shown: string, ...fields: string[]) => esc(marked(f, q.now.label, shown, ...fields));
   const now = quarterFigures(q.now), before = quarterFigures(q.before);
-  const was = (v: number | null, show: (v: number) => string) =>
-    isNum(v) ? `${show(v)} a year before` : "Year before not disclosed";
+  const was = (v: number | null, show: (v: number) => string) => isNum(v) ? `${show(v)} a year before` : "";
   const money = (label: string, field: string, a: number | null, b: number | null, show = m) => {
+    if (!isNum(a)) return "";
     const grown = grew(b, a);
     return kpi(
       label,
@@ -299,23 +317,27 @@ function quarterKpis(f: ReportFacts, q: QuarterView): string {
   return `<div class="kpis">${
     [
       money(`Sales, ${quarterName(q.now)}`, "revenue", now.sales, before.sales),
-      kpi(
-        "Operating margin",
-        mark(p(now.opMargin), "revenue", "operating_income"),
-        isNum(margin) ? `${fmt(margin, "pp")} in a year` : was(before.opMargin, (v) => p(v)),
-        dirCls(margin),
-      ),
+      isNum(now.opMargin)
+        ? kpi(
+          "Operating margin",
+          mark(p(now.opMargin), "revenue", "operating_income"),
+          isNum(margin) ? `${fmt(margin, "pp")} in a year` : "",
+          dirCls(margin),
+        )
+        : "",
       money("Profit", "net_income", now.profit, before.profit),
       money("Profit per share", "eps_diluted", now.eps, before.eps, usd),
       money("Free cash flow", "free_cash_flow", now.fcf, before.fcf),
-      kpi(
-        isNum(net) && net < 0 ? "Net debt" : "Net cash",
-        mark(m(isNum(net) ? Math.abs(net) : null), ...CASH_FIELDS, "debt_total"),
-        isNum(before.netCash)
-          ? `${before.netCash < 0 ? "net debt" : "net cash"} ${m(Math.abs(before.netCash))} a year before`
-          : was(null, m),
-        "n",
-      ),
+      isNum(net)
+        ? kpi(
+          net < 0 ? "Net debt" : "Net cash",
+          mark(m(Math.abs(net)), ...CASH_FIELDS, "debt_total"),
+          isNum(before.netCash)
+            ? `${before.netCash < 0 ? "net debt" : "net cash"} ${m(Math.abs(before.netCash))} a year before`
+            : "",
+          "n",
+        )
+        : "",
     ].join("")
   }</div>`;
 }
@@ -450,8 +472,10 @@ function noValue(c: Ctx): string {
   const needs = /^it needs /.test(why);
   const text = needs
     ? `${why.replace(/^it/, "Our cash-flow model")}.`
-    : `${why.charAt(0).toUpperCase()}${why.slice(1)}. ${back}`;
-  const lasts = runway(c);
+    : `${why.charAt(0).toUpperCase()}${why.slice(1)}. ${back}${
+      c.d.belowZero ? " It does not mean that the shares have no value." : ""
+    }`;
+  const lasts = runway(c, (shown, ...fields) => markedYear(c, c.d.years.length - 1, shown, ...fields));
   return `<div class="novalue"><b>No value estimate for ${esc(c.short)}</b><p>${wholeAmounts(esc(text))}</p>${
     lasts ? `<p>${wholeAmounts(esc(`What counts more here is how long the cash lasts. ${lasts}`))}</p>` : ""
   }</div>`;
@@ -512,8 +536,8 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
     // What happened comes first and the limit after it: the rule alone read as if it had been broken.
     t
       ? `<span class="pill lead"><span class="dot ${t.passes ? "ok" : "bad"}"></span>${
-        esc(checkText(t))
-      }</span>`
+        // A quarter's page: the tests are on the full year, so the line says so.
+        esc(q ? `${upper(c.L)}: ${lower(checkText(t))}` : checkText(t))}</span>`
       : "",
     `<span class="pill evidence">Evidence: ${
       evidenceCount(f)
@@ -525,7 +549,7 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
   const note = has
     ? `Opens at the ${
       usd(c.price)
-    } close on ${c.priceDate}. Type another price and the range, the ratios and the growth the price assumes update. Nothing you type is stored.`
+    } close on ${c.priceDate}. Type another price to compare it. Nothing you type is stored.`
     : at
     ? `The share cost ${usd(at.price)} on ${dateText(at.on)}, ${
       at.on === at.filed
@@ -572,11 +596,13 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
       esc(value)
     }" aria-describedby="dd-price-note"></span><span class="atprice" data-dd-when="price"${
       hid("price")
-    }>At <b data-dd="price-text">${
-      esc(c.pt.price)
-    }</b></span><span class="updown ${c.pt.gapClass}" data-dd="gap" data-dd-when="price"${hid("price")}>${
-      esc(c.pt.gap)
-    }</span><span class="noprice" data-dd-when="noprice" aria-live="polite"${hid("noprice")}>${
+    }>At <b data-dd="price-text">${esc(c.pt.price)}</b></span>${
+      c.d.dcf
+        ? `<span class="updown ${c.pt.gapClass}" data-dd="gap" data-dd-when="price"${hid("price")}>${
+          esc(c.pt.gap)
+        }</span>`
+        : ""
+    }<span class="noprice" data-dd-when="noprice" aria-live="polite"${hid("noprice")}>${
       c.d.dcf
         ? "Type a price to compare it with the model range."
         : "Type a price to see the price to earnings."

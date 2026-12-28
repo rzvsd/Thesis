@@ -6,8 +6,10 @@ import {
   type ClientData,
   NA_TEXT,
   NO_PRICE_TEXT,
+  OVER_TEXT,
   priceTexts,
   SHARE_PAGE_CSP,
+  UNDER_TEXT,
 } from "./client.ts";
 import { type DcfInputs, impliedGrowth, valuePerShare } from "./dcf.ts";
 
@@ -364,7 +366,8 @@ Deno.test("priceTexts: wording", () => {
   assertEquals(priceTexts(DATA, 204.4).gapClass, "");
   assertEquals(priceTexts(DATA, 2500).pe, "334.7x");
   assertEquals(priceTexts({ ...DATA, eps: 0.01 }, 2500).pe, "250,000.0x");
-  assertEquals(priceTexts(DATA, 1e9).implied, NA_TEXT); // outside the -20..40 bisection range
+  assertEquals(priceTexts(DATA, 1e9).implied, OVER_TEXT); // outside the -20..40 bisection range
+  assertEquals(priceTexts(DATA, 0.5).implied, UNDER_TEXT);
   // So far above the base value that the gap would read -100%: said in words instead.
   assertEquals(priceTexts(DATA, 99999).gap, "The base value ($204) is under 1% of this price");
   assertEquals(priceTexts(DATA, 99999).gapClass, "dn");
@@ -556,7 +559,7 @@ Deno.test("fake DOM: a price with two meanings asks and shows no result until on
       ["1,250", "1250", "1.25", "Did you mean $1,250 or $1.25?"],
       ["150.500", "150500", "150.5", "Did you mean $150,500 or $150.50?"],
       ["$ 1.000", "1000", "1", "Did you mean $1,000 or $1.00?"],
-      ["1.234", "1234", "1.2340", "Did you mean $1,234 or $1.23?"],
+      ["1.234", "1234", "1.2340", "Did you mean $1,234 or $1.234?"],
     ]
   ) {
     for (const [i, value] of [whole, decimal].entries()) {

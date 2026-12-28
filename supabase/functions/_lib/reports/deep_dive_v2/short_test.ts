@@ -141,3 +141,154 @@ Deno.test("a chart without data leaves with the words that point to it, and noth
     assertEquals(r.html.replace(/<style>[\s\S]*?<\/style>/g, "").includes('class="nodata"'), false);
   }
 });
+
+const quarterRow = (year: number, sales: number, profit: number) => ({
+  label: `${year}-Q2`,
+  fiscal_year: year,
+  fiscal_quarter: 2 as const,
+  period_start: `${year}-04-01`,
+  period_end: `${year}-06-28`,
+  filed: `${year}-07-30`,
+  revenue: sales * 1e9,
+  net_income: profit * 1e9,
+});
+
+Deno.test("Short version of a quarter: the quarter speaks first, and the full year says that it is the year", () => {
+  const base = sampleApplePack();
+  const pack = {
+    ...base,
+    latest_filing: { ...base.latest_filing!, period_label: "2026-Q2" },
+    quarters: [quarterRow(2025, 100, 20), quarterRow(2026, 70, -3)],
+  };
+  const html = buildDeepDiveV2Html(sampleReport(pack), OPTS), text = words(sectionOf(html));
+  const [good, worry] = [text.indexOf("What is good"), text.indexOf("What is worrying")];
+  assertStringIncludes(text.slice(good, worry), "The full year fiscal 2025 + Sales grew 6.4%");
+  assertEquals(text.slice(good, worry).includes("Q2 fiscal 2026"), false);
+  assertStringIncludes(
+    text.slice(worry),
+    "Q2 fiscal 2026, against a year before − It lost $3.0B, against a profit of $20.0B. − Sales fell 30.0% to $70.0B.",
+  );
+  assertStringIncludes(text, "On the full year fiscal 2025. The same for every company");
+  assertStringIncludes(words(html), "Fiscal 2025: share count fell 2.2%.");
+  // What a quarter does not hold gets no tile.
+  assertEquals(/<div class="kpis">.*?Not disclosed.*?<div class="readmode"/.test(html), false);
+});
+
+Deno.test("Short version: every test that gives a warning is among the worries, however many there are", () => {
+  // A cut-down of everything at once: loss, cash, sales, cash from profit, shares, margin.
+  const all = sampleLossmakerPack(), now = all.annual.at(-1)!, before = all.annual.at(-2)!;
+  now.revenue = before.revenue! * 0.8;
+  now.operating_income = -now.revenue!;
+  now.net_income = before.net_income! * 2;
+  now.shares_outstanding = before.shares_outstanding! * 1.7;
+  // Sales that hardly move (Intel 2025), and three years of cash below zero with a good last one.
+  const level = sampleApplePack();
+  level.annual.at(-1)!.revenue = level.annual.at(-2)!.revenue! * 1.002;
+  level.annual.slice(-3).forEach((row, i) => row.free_cash_flow = [-60e9, -60e9, 5e9][i]);
+  const intel = sampleApplePack();
+  for (const row of intel.annual) row.revenue = 400e9;
+  intel.annual.at(-1)!.revenue = 398.4e9;
+  const says = {
+    revenue_growth: /Sales (grew|fell|stayed)/,
+    op_margin: /Operating margin was/,
+    fcf_conversion: /Over three years/,
+    share_count: /more shares/,
+  };
+  for (const [name, pack] of Object.entries({ all, level, intel })) {
+    const c = buildContext(sampleReport(pack));
+    const on = c.d.checks.filter((k) => k.passes === false);
+    assert(on.length > 0, name);
+    const { worry } = points(c);
+    for (const k of on) {
+      assert(worry.some((x) => says[k.key].test(x)), `${name}: ${k.key} in ${worry.join(" ")}`);
+    }
+  }
+  assertStringIncludes(
+    points(buildContext(sampleReport(intel))).worry.join(" "),
+    "Sales fell 0.4% to $398.4B.",
+  );
+});
+
+Deno.test("without a value estimate the reason stands once, also when the price to earnings is left", () => {
+  const pack = sampleApplePack();
+  Object.assign(pack.annual.at(-1)!, { free_cash_flow: -1e9, operating_cash_flow: 11e9, capex: 12e9 });
+  const text = words(
+    buildDeepDiveV2Html(sampleReport(pack), OPTS).replace(/<(style|script)[\s\S]*?<\/\1>/g, " "),
+  );
+  assertStringIncludes(
+    text,
+    "Only the price to earnings can be compared here. It is the share price divided by",
+  );
+  assertStringIncludes(text, "It was not positive for fiscal 2025.");
+  assertEquals(text.match(/three straight years/g)?.length, 1);
+  assertEquals(/estimate returns/.test(text), false);
+});
+
+Deno.test("Financials: no paragraph without words for an old report without shares", () => {
+  for (const report of [sampleSparseReport("a", "b"), sampleInstitutionalReport("a", "b")]) {
+    for (const ch of renderDeepDiveV2(report as never, OPTS).chapters) {
+      for (const para of ch.story) assert(para.body.trim(), `${ch.id}: ${para.lead}`);
+    }
+  }
+});
+
+Deno.test("Short version: cash going out is a worry also with a profit; a turn to profit is a good point", () => {
+  const pack = sampleApplePack();
+  pack.annual.slice(-3).forEach((row, i) => row.free_cash_flow = [130e9, 130e9, -5e9][i]);
+  pack.annual.at(-2)!.net_income = -5e9;
+  const { good, worry } = points(buildContext(sampleReport(pack)));
+  assertStringIncludes(worry[0], "More cash went out than came in: free cash flow was −$5.0B.");
+  assertStringIncludes(good.join(" "), "after a loss of $5.0B the year before");
+});
+
+Deno.test("Short version of a quarter: nothing to compare with, and growth too large for a percent", () => {
+  const base = sampleApplePack();
+  const page = (quarters: unknown[]) => {
+    const pack = { ...base, latest_filing: { ...base.latest_filing!, period_label: "2026-Q2" }, quarters };
+    return renderDeepDiveV2(sampleReport(pack as never), OPTS);
+  };
+  const alone = page([quarterRow(2026, 70, -3)]), text = words(sectionOf(alone.html));
+  assertStringIncludes(text, "What is worrying Q2 fiscal 2026 − It lost $3.0B.");
+  assertStringIncludes(alone.chapters[0].cards[0].table!, "$70.0B");
+  assertStringIncludes(alone.html, 'id="q-changes"');
+  const huge = words(sectionOf(page([quarterRow(2025, 1, 0.001), quarterRow(2026, 70, 30)]).html));
+  assertStringIncludes(huge, "Sales went up from $1.0B to $70.0B.");
+  assertStringIncludes(huge, "Net profit went up from $1.0M to $30.0B.");
+});
+
+Deno.test("exactly at a limit: the words say so", () => {
+  const pack = sampleApplePack();
+  for (const row of pack.annual) row.free_cash_flow = row.net_income! * 0.8;
+  const { worry } = points(buildContext(sampleReport(pack)));
+  assertStringIncludes(worry.join(" "), "only 80% of the profit arrived as free cash, at our limit of 80%.");
+});
+
+Deno.test("a report without any year names no year, and thin reports have no paragraph without words", () => {
+  const thin = sampleApplePack();
+  thin.annual = thin.annual.map((r) => ({
+    fiscal_year: r.fiscal_year,
+    period_end: r.period_end,
+    revenue: r.revenue,
+  })) as never;
+  for (const report of [{}, sampleReport(thin)]) {
+    const r = renderDeepDiveV2(report as never, OPTS), text = words(r.html);
+    assertEquals(/fiscal (-\d|0)\b/.test(text), false);
+    assertEquals(text.includes("stays empty"), false);
+    for (const ch of r.chapters) {
+      for (const para of ch.story) assert(para.body.trim(), `${ch.id}: ${para.lead}`);
+    }
+    const fin = r.chapters.find((ch) => ch.id === "financials");
+    const said = fin?.story.map((x) =>
+      x.lead.split(",")[0]
+    ).filter((x) => /^(First|Second|Third)$/.test(x)) ?? [];
+    assertEquals(said, ["First", "Second", "Third"].slice(0, said.length));
+  }
+});
+
+Deno.test("a price without a value estimate is not set against nothing", () => {
+  const pack = sampleApplePack();
+  delete pack.annual.at(-1)!.debt_total;
+  pack.price_at_filing = { value: 191, date: "2025-10-31", source: "test" };
+  const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
+  assertEquals(/<div class="pricebox[\s\S]*?class="kpis"/.exec(html)![0].includes("n/a"), false);
+});

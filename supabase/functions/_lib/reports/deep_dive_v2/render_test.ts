@@ -441,7 +441,10 @@ Deno.test("gapped history: no one-year claim and no model are built from the gap
     const hit = claim.exec(text);
     assertEquals(hit ? text.slice(Math.max(0, hit.index - 80), hit.index + 40) : null, null, String(claim));
   }
-  assertStringIncludes(text, "The model needs three straight years of free cash flow");
+  assertStringIncludes(
+    text,
+    "Our cash-flow model needs three straight years of positive free cash flow. It is not on record for fiscal 2023 and fiscal 2024.",
+  );
   assertStringIncludes(text, "No prior year");
   assertStringIncludes(r.html, '"scenarios":null');
 });

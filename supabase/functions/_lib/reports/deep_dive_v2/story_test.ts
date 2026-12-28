@@ -73,6 +73,21 @@ Deno.test("a test in words: what happened, then a limit that reads the right way
     checkText({ ...shares, current: 5.9, passes: false }),
     "Share count rose 5.9%. Our limit is a rise of 1%.",
   );
+  // Close to the limit: enough decimals to see on which side of it.
+  assertEquals(
+    checkText({ ...shares, current: 0.97, passes: true }),
+    "Share count rose 0.97%. A rise of 1% or more would be a warning.",
+  );
+  assertEquals(checkText(sales(2.12, 2.13)), "Sales grew 2.12%. Our limit is growth of 2.13%.");
+  const cash = { ...sales(79.6, 80), key: "fcf_conversion" } as Check;
+  assertEquals(
+    checkText(cash),
+    "Over three years 79.6% of the profit arrived as free cash. Our limit is 80% of the profit.",
+  );
+  assertEquals(
+    checkText({ ...cash, current: 111, passes: true }).startsWith("Over three years 111% of"),
+    true,
+  );
 });
 
 Deno.test("checkStatus and tightest", () => {

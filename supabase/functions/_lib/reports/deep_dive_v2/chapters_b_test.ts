@@ -109,7 +109,7 @@ Deno.test("no range below zero: the page says that the debt is larger, everywher
     assertEquals(c.d.dcf, null);
     assertEquals(c.data.scenarios, null);
     const ch = value(c), html = buildDeepDiveV2Html(sampleReport(packWith(debt + cash)), PAGE);
-    assertStringIncludes(ch.verdict.body, "the debt comes first");
+    assertStringIncludes(html, "It does not mean that the shares have no value.");
     assertEquals(forecastsOrNull(c), null);
     const why = `${words}the net debt is larger than what the model finds the business worth`;
     assertStringIncludes(html.toLowerCase(), why);
@@ -124,9 +124,8 @@ Deno.test("no model for want of the debt says that, not that the cash flow is sh
   const pack = sampleApplePack();
   delete pack.annual.at(-1)!.debt_total;
   const c = buildContext(sampleReport(pack));
-  assertStringIncludes(
-    buildDeepDiveV2Html(sampleReport(pack), PAGE),
-    "does not give its debt for fiscal 2025",
-  );
-  assertStringIncludes(value(c).upshot!, "once the debt is on record");
+  const html = buildDeepDiveV2Html(sampleReport(pack), PAGE);
+  assertStringIncludes(html, "does not give its debt for fiscal 2025");
+  assertEquals(html.match(/once the debt is on record/g)?.length, 1);
+  assertEquals(value(c).upshot, "One share earned $7.47 in fiscal 2025.");
 });

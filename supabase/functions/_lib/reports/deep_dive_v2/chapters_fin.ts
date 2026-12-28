@@ -216,16 +216,19 @@ export function financials(c: Ctx): Chapter {
         }).`,
       );
     }
-    story.push({
-      lead: isNum(shAll) && Math.abs(shAll) < 0.05
-        ? "Second, each share owns the same slice as before."
-        : isNum(shAll) && shAll < 0
-        ? "Second, each share now owns a bigger slice."
-        : isNum(shAll)
-        ? "Second, each share owns a smaller slice than before."
-        : "Second, earnings per share tell the owner's side.",
-      body: bits.join(" "),
-    });
+    // An old report without shares or profit per share has nothing to say here.
+    if (bits.length) {
+      story.push({
+        lead: isNum(shAll) && Math.abs(shAll) < 0.05
+          ? "Second, each share owns the same slice as before."
+          : isNum(shAll) && shAll < 0
+          ? "Second, each share now owns a bigger slice."
+          : isNum(shAll)
+          ? "Second, each share owns a smaller slice than before."
+          : "Second, earnings per share tell the owner's side.",
+        body: bits.join(" "),
+      });
+    }
   }
   // Third: cash.
   {

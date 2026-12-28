@@ -527,7 +527,7 @@ export function business(c: Ctx): Chapter {
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
         }).`
-        : `Operating profit is not reported either, so the margin chart stays empty (${ref("biz-margin")}).`,
+        : "Operating profit is not reported either.",
     });
   }
 

@@ -254,7 +254,7 @@ h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:
 /* the Short version and the full report take turns on screen; the PDF is always the full report */
 @media screen{body.short-view main section:not(#short),body:not(.short-view) #short,body.short-view .pill.evidence,body.short-view .thesis{display:none}}
 #short + section{border-top:0}
-main #short{padding-block:32px 40px}
+main #short{padding-block:20px 28px}
 h2,.bigq,.novalue,.pt{overflow-wrap:anywhere}
 #short h2{font-size:clamp(24px,4vw,34px);line-height:1.15}
 .ratios[hidden]{display:none}
@@ -262,6 +262,7 @@ h2,.bigq,.novalue,.pt{overflow-wrap:anywhere}
 .points{display:grid;gap:16px}
 @media (min-width:760px){.points{grid-template-columns:1fr 1fr}}
 .pt h3{font:600 15px/1.35 var(--f-body);margin:0 0 8px;color:var(--ink)}
+.pt .when{margin:0 0 6px;font-size:13px;color:var(--ink-2)} .pt ul + .when{margin-top:12px}
 .pt ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
 .pt li{display:grid;grid-template-columns:20px 1fr;gap:8px;font-size:14.5px;line-height:1.45;color:var(--ink-2)}
 .pt li i{font-style:normal;font-weight:700;text-align:center}

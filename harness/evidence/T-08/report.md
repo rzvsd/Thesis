@@ -1,0 +1,60 @@
+## Try 1
+harness:verifier · 2026-12-28 22:35 UTC · branch claude/project-thread-rx15n5 · HEAD 3faa7bc · changed: ?? harness/evidence/T-08/
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| T-08 check: `deno test _lib/reports` | run in `supabase/functions`, plus billing and web tests, fmt, lint, check | pass | `try-1-static.log`: `243 passed, 0 failed`; `try-1-deno.log`: `302 passed, 0 failed, 11 ignored` |
+| T-08 check: `measure.js` on the three sample pages, 360x780 | own drawing, own run | pass | `try-1-measure.log`: apple 4.7, loss 4.3, bank 5.0 (4.97) screens, exit 0. Old code: 29.6 / 24.9 / 27.8 (`baseline.txt`) |
+| A-09: at most 5 phone screens for a Deep Dive about a quarter | sample pack with quarters, 360x780 | fail | `try-1-quarter.log`: expected at most 5 / saw 5.26 (Apple sample, Q2). Loss-maker quarter 4.88 |
+| A-09: at most 5 screens with a share price at filing | 8 real companies, SEC numbers, an invented price | fail | `try-1-priced-lengths.log`: expected at most 5 / saw Amazon 5.07, Disney 5.06, Tesla 5.01; the other five and the Apple sample 4.71-4.93 |
+| A-09: the answer, good, worrying, DCF, key numbers, charts; full one tap away; chip and link open the full one; PDF stays full | 15 real companies without a price, 3 samples, PDFs | pass | `try-1-own-lengths.log`: all real ones 3.63-4.93, `#sources` opens the full report; `try-1-pdf.log`: 18, 12 and 16 pages, no Short version in them; `try-1-apple-short.png` |
+| A-10: the page asks and shows no result until it is clear | `1.250`, `1,250`, `150,500` and five clear prices | pass | `try-1-measure.log`: "asks true, result false" for the three, "asks false, result true" for the five; `try-1-apple-ask.png`. The app part is in T-09 |
+| A-11: what happened first, then the limit; a passing test is no warning | first line of 15 real companies and 3 samples | pass | `try-1-real.log`: "Share count fell 1.7%. A rise of 1% or more would be a warning."; `try-1-loss-short.png`: "Share count rose 5.9%. Our limit is a rise of 1%." |
+| A-12: no value estimate is said once | text of the full page, 6 pages without one | fail | `try-1-no-value-mentions.log`: expected one place / saw the note at the top and "The estimate returns once ..." again in "Price & value" (JPMorgan, Boeing, Dropbox: profit, but no estimate). Said once for Moderna, Ford, the loss sample and the empty report |
+| A-12: no empty chart | 15 real, 3 samples, 6 odd, 2 quarter pages | pass | `try-1-own-lengths.log`, `try-1-quarter.log`: `"nd":0` on every page |
+| break: old, thin and empty report, euros | drawn and opened at 320 wide, double taps, back and forward | pass | `try-1-break.log`: no script errors, no sideways scroll |
+| break: a very long company name | 360x780 | fail | `try-1-quarter.log`: expected at most 5 screens / saw 5.46 and 5.17 (a name of 121 letters; rare) |
+| break: letters 1.6 times as large, 320 wide | same pages from the code before and from this commit | pass | `try-1-large-letters-before-after.log`: the theme button sticks out 24-53px, before as well; the long name got better (317px to 53-69px) |
+| break: no scripts | page opened without JavaScript | pass | `try-1-break.log`: "full report visible true" |
+| break: every test that gives a warning is among the worries | 18 real companies | fail | `try-1-failing-tests-vs-worries.log`: expected all / saw Intel's first line "Sales fell 0.5%. Any fall is a warning." with no worry about sales; Moderna and Tesla lose the margin warning to the limit of four. The "Warning tests" card does show them |
+
+Notes, texts that can mislead
+- A quarter: "What is good: Sales grew 6.4% to $416.2B" stands under "Apple's sales were 10.0% higher than a year before" and does not say that
+  it is the full year. The first line ("Share count fell 2.2%") does not say it either. `try-1-quarter-short-dark.png`.
+- A quarter: the tiles at the top still say "Not disclosed" for what the filing lacks (three in my sample); the tiles for a year leave those out.
+- Boeing and the bank sample: "Not yet known: fiscal 2025 cannot be compared with the year before", next to "Sales grew 34.5%". Only the profit per
+  share cannot be compared. The sentence is older than this change, but now it is the answer on the first screens.
+- JPMorgan: the reason names four things the model needs and not which one is missing.
+- Limits below zero read oddly: "Operating margin was −21.7%. −61.2% or less would be a warning." with a green OK.
+- `real.ts` ran as a copy with a neutral user-agent.
+- JPMorgan, full report, "Price & value": "Only the price to earnings can be compared here. It needs three straight years of positive free cash
+  flow, cash, debt and a share count." "It" now points to the price to earnings, which is wrong (`try-1-no-value-mentions.log`).
+- `try-1-wide-review.md` in this folder is not from this check.
+
+## Try 2
+harness:verifier · 2026-12-28 22:45 UTC · branch claude/project-thread-rx15n5 · HEAD e95fe29 · changed: only this evidence folder
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| T-08 check: `deno test _lib/reports` | run in `supabase/functions` | pass | `try-2-deno.log`: `247 passed | 0 failed` |
+| T-08 check: `measure.js` on the sample pages, 360x780 | own drawing, own run, 7 pages | pass | `try-2-measure.log`, exit 0: apple 4.65, loss 4.27, bank 4.86, priced 4.79, quarter 4.82, quarter-priced 4.96, quarter-loss 4.51 |
+| A-09: at most 5 screens, a Deep Dive about a year | 25 real companies, without a price and with 61.50 and 1234.56 | pass | `try-2-own.log`: 75 pages, longest 4.98 (Disney with a price) |
+| A-09: at most 5 screens, a Deep Dive about a quarter | the same 25 with their real quarters from the SEC, without a price and with 191.20 | fail | `try-2-own.log`: expected at most 5 / saw 22 of 50 pages over: 7 without a price (Abbott and Amazon 5.16, Disney 5.14, Walmart 5.12, Tesla 5.08) and 15 with one (Abbott 5.30, Amazon 5.29). Without the "Sample data" bar of the test report still 20 of 50, `try-2-lengths-without-sample-bar.log`; `try-2-disney-quarter-short.png` |
+| A-09: the parts, full one tap away, chip, link, Back, PDF full | samples and Apple with real numbers | pass | `try-2-measure.log`; `try-2-use.log`: Back returns to the Short version, also after a chip and after Forward. The PDF was looked at in print view only |
+| A-09: every warning is among the worries | 181 company-years of 23 companies, as a year and as a quarter page | pass | `try-2-warnings-vs-worries.log`: `354 warnings looked at, 0 problems` (none missing, none on the good side) |
+| A-10: the page asks and shows no result until it is clear | 21 typed prices on 3 real pages, with and without a value | pass | `try-2-use.log`: 1.250, 1,250, 150,500, 12.345 and "$1,250" ask and show no result, also in the full report; clear ones do not ask; `try-2-apple-ask.png`. The app part is in T-09 |
+| A-11: what happened first, then the limit; a passing test is no warning | first line of 25 real companies | pass | `try-2-real.log`: "Share count fell 1.7%. A rise of 1% or more would be a warning."; a quarter page names its year: "Fiscal 2025: sales fell 0.5%. Any fall is a warning." |
+| A-12: the reason for no value estimate is said once | full text of 9 real companies without one, year and quarter | pass | `try-2-no-value-mentions.log`: one note, one reason each; JPMorgan and Boeing now name the years |
+| A-12: nothing else about the missing value | Dropbox with a share price | fail | `try-2-na-with-price.png`: expected only the note / saw a bare "n/a" after "At $61.50", right above "No value estimate for Dropbox". Every company with a profit and no estimate gets it as soon as there is a price (typed too). Older than this task |
+| A-12: no empty chart | 125 real pages | pass | `try-2-own.log`: `nodata:0` on every page. The buying screen is in T-09 |
+| break: old, thin, empty report, euros, long name, double taps, no scripts | `break.js` | pass | `try-2-break.log`: no errors, no sideways scroll at 320 wide; letters 1.6 times as large still stick out 24-53px, as before the task |
+
+Notes
+- The commit holds a folder `undefined/` in the top folder with six pictures (6.5 MB): `break.js` was run without its second argument. It should go.
+- What makes a real quarter page long: two groups of points under "What is good" and "What is worrying" that wrap, and three rows for the price.
+- For Apple, Disney and Starbucks my quarter is older than their newest full year, so those pages are less like real ones. The others are real pairs.
+- Boeing: "What counts more here is how long the cash lasts ... about 15.7 years", while its worry is the debt. True, but not what counts most.
+- A price far above the range (Tesla at 1,234.56): the white price line runs through the words "$39 to $55" (`try-2-tesla-price-short.png`).
+- Intel, "Sales and net profit": the labels of the axis nearly touch (`try-2-intel-quarter-short-dark.png`).
+- Company line, dates and customers on my pages come from the Apple sample; the numbers are real.
+- My scripts are kept as `try-2-gen.ts.txt` and `try-2-measure-own.js.txt`.

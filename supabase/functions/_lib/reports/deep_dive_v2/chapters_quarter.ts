@@ -199,12 +199,13 @@ function figuresTable(f: ReportFacts, q: QuarterView): string {
   );
 }
 
-function quarterChart(
+export function quarterChart(
   c: Ctx,
   q: QuarterView,
   id: string,
   name: string,
   pick: "sales" | "profit",
+  height?: number,
 ): Card | null {
   const values = q.all.map((x) => isCountedLike(x, q.now) ? quarterFigures(x)[pick] : null);
   if (values.filter(isNum).length < 2) return null;
@@ -225,6 +226,7 @@ function quarterChart(
     unit: "usd",
     stacked: true,
     labelLast: true,
+    height,
   });
   return {
     id,
@@ -343,7 +345,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
     id: "q-changes",
     title: then ? `What changed since ${then}` : `The figures of ${name}`,
     sub: then ? `${name} against the same quarter a year before` : undefined,
-    html: list.length ? changesHtml(list) : `<div class="nodata">${NOT_DISCLOSED}</div>`,
+    html: list.length ? changesHtml(list) : "",
     src: `${f.latestFiling?.form ?? "Report"} filed ${dateText(q.now.filed)}`,
     table: figuresTable(f, q),
   }];
