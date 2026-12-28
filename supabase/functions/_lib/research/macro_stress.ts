@@ -535,6 +535,7 @@ export function pressureDaySnapshot(day: PressureDay): FearGreedSnapshot {
  * Today's numbers, with the last known one in place of a number that could not be read today. An office that does not
  * answer for a day would otherwise move the score by ten points or more, and send alerts, without any news. The number
  * keeps the time it was read, so it stands only until its next one is due and is never passed on for longer.
+ * `last` is newest first: a day on which nothing could be read does not hide the numbers of the day before it.
  */
 export function fillFromLast(
   observations: OfficialMacroObservation[],
@@ -548,7 +549,7 @@ export function fillFromLast(
   );
   const filled = PRESSURE_NUMBERS.flatMap((number): OfficialMacroObservation[] => {
     if (read.get(number.id)) return [];
-    const old = last.find((input) => input.registry_id === number.id);
+    const old = last.find((input) => input.registry_id === number.id && isFiniteNumber(input.value));
     if (!isFiniteNumber(old?.value) || !old.retrieved_at) return [];
     const age = (Date.parse(asOf) - Date.parse(old.retrieved_at)) / 86_400_000;
     if (!(age <= number.standsDays)) return [];

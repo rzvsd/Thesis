@@ -69,25 +69,26 @@ interface PastPoint {
   score: number;
 }
 
-const scored = new WeakMap<PressureDay[], PastPoint[]>();
+// The built-in days never change, so each is scored once.
+const scored = new WeakMap<PressureDay, number>();
 
-function pointsOf(past: PressureDay[]): PastPoint[] {
-  let points = scored.get(past);
-  if (!points) {
-    points = past.map((day) => ({
-      market_date: day.date,
-      score: toAppMacroStress(pressureDaySnapshot(day)).score!,
-    }));
-    scored.set(past, points);
-  }
-  return points;
+function scoreOf(day: Day): number | null {
+  const known = day.built && scored.get(day.built);
+  if (known !== undefined) return known;
+  const score = toAppMacroStress(dayOf(day)).score;
+  if (day.built && score !== null) scored.set(day.built, score);
+  return score;
 }
 
-/** Where today stands in the years before it; undefined without a past or without a score today. */
-export function pastOf(past: PressureDay[], today: Day) {
-  const now = toAppMacroStress(dayOf(today)).score;
-  const points = pointsOf(past).filter((point) => point.market_date < today.market_date);
-  if (now === null || points.length === 0) return undefined;
+/** Where the newest of the days stands among the ones before it; undefined without a past or without a score that day. */
+export function pastOf(days: Day[]) {
+  const today = days.at(-1);
+  const now = today ? scoreOf(today) : null;
+  const points = days.slice(0, -1).flatMap((day): PastPoint[] => {
+    const score = scoreOf(day);
+    return score === null ? [] : [{ market_date: day.market_date, score }];
+  });
+  if (!today || now === null || points.length === 0) return undefined;
   // One day a week, so the years with every day do not count five times.
   const weeks = points.filter((p, i) =>
     i === points.length - 1 || week(p.market_date) !== week(points[i + 1].market_date)

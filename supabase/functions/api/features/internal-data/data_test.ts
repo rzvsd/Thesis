@@ -197,7 +197,32 @@ Deno.test("macro stress: an office that does not answer does not move the score"
   const day = store.fearGreed.get("2026-12-28")!;
   // The other five numbers are those of the last built-in day, the 24th.
   assertEquals(day.sub_scores.filter((s) => s.available).length, 7);
-  assertEquals(day.score, 38.44);
+  assertEquals(day.score, 38.46);
+});
+
+Deno.test("macro stress: a day without any answer does not lose the numbers of the day before", async () => {
+  const { store } = setup();
+  const send = (market_date: string, rows: [string, number][]) => {
+    const observations = rows.map(([registry_id, value]) => ({
+      registry_id,
+      value,
+      unit: "percent",
+      retrieval: { source: { source_name: "test" }, retrieved_at: `${market_date}T12:00:00.000Z` },
+    }));
+    return post("/internal/macro-stress/dispatch", {
+      market_date,
+      macro: { ok: true, data: { observations } },
+    });
+  };
+  const yields: [string, number][] = [["TREASURY_DAILY_10Y", 5.04], ["TREASURY_DAILY_2Y", 4.85]];
+  await send("2026-12-28", [...yields, ["BLS_UNEMPLOYMENT_RATE", 4.6]]);
+  await send("2026-12-29", []);
+  assertEquals(store.fearGreed.get("2026-12-29")!.sub_scores.filter((s) => s.available).length, 0);
+  await send("2026-12-30", yields);
+  const jobs = store.fearGreed.get("2026-12-30")!.sub_scores.find((s) =>
+    s.input_name === "BLS_UNEMPLOYMENT_RATE"
+  );
+  assertEquals(jobs?.raw_value, 4.6); // Not the 4 of the last built-in day.
 });
 
 Deno.test("calendar sync: keeps covered tickers, rerun keeps ids, 422 on bad range", async () => {

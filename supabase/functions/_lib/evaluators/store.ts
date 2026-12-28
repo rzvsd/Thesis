@@ -73,6 +73,8 @@ export interface EvaluatorStore {
     snapshot: FearGreedSnapshot,
   ): Promise<{ snapshot: FearGreedSnapshot; created: boolean }>;
   getLatestFearGreedSnapshot(): Promise<FearGreedSnapshot | undefined>;
+  /** The newest stored days, newest first. */
+  listRecentFearGreedSnapshots(limit: number): Promise<FearGreedSnapshot[]>;
   listTickerCoverageTickers(limit: number): Promise<string[]>;
   upsertCalendarEvents(events: CalendarEventRecord[]): Promise<{ upserted: number }>;
   listCalendarEvents(input: {

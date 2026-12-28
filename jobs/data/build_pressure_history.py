@@ -85,6 +85,13 @@ def _last(points: dict[str, float], days: list[str], when: date) -> float:
     return points[days[bisect_right(days, when.isoformat()) - 1]]
 
 
+def _a_year_before(day: date) -> date:
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year - 1, day=28)
+
+
 def build(folder: Path) -> list[str]:
     yields, stress, dollar = _yields(folder), _stress(folder), _dollar(folder)
     prices, jobs = _months(folder, CPI_SERIES), _months(folder, UNEMPLOYMENT_SERIES)
@@ -103,7 +110,7 @@ def build(folder: Path) -> list[str]:
         month = _newest_known_month(day, UNEMPLOYMENT_KNOWN_ON)
         known = {key: value for key, value in jobs.items() if key <= month}
         when = day - DOLLAR_DELAY
-        ago = _last(dollar, dollar_days, when.replace(year=when.year - 1, day=min(when.day, 28)))
+        ago = _last(dollar, dollar_days, _a_year_before(when))
         change = (_last(dollar, dollar_days, when) / ago - 1) * 100
         if cpi is None:
             raise ValueError(f"no consumer prices for {text}")

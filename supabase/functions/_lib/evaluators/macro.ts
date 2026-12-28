@@ -6,6 +6,7 @@ import {
   fillFromLast,
   isTestReading,
   legacySnapshotToMacroStress,
+  type MacroStressInput,
   macroStressToLegacySnapshot,
   pressureDaySnapshot,
 } from "../research/macro_stress.ts";
@@ -25,6 +26,20 @@ import {
 } from "./util.ts";
 
 type Observation = Parameters<typeof buildMacroStressSnapshot>[0]["observations"][number];
+
+// The longest a number stands is 45 days, which is at most 33 trading days.
+const DAYS_TO_LOOK_BACK = 35;
+
+/** What stands in for an office that does not answer: the numbers of the stored days, newest first, then the built-in one. */
+export async function lastPressureNumbers(
+  deps: EvaluatorDeps,
+  marketDate: string,
+): Promise<MacroStressInput[]> {
+  const stored = await deps.store.listRecentFearGreedSnapshots(DAYS_TO_LOOK_BACK);
+  return [...stored, pressureDaySnapshot(PRESSURE_HISTORY[PRESSURE_HISTORY.length - 1])]
+    .filter((day) => day.market_date <= marketDate && !isTestReading(day))
+    .flatMap((day) => legacySnapshotToMacroStress(day).inputs);
+}
 
 // body: { market_date?, macro }. macro is the body of the old GET /v1/official/macro?scope=daily.
 export async function dispatchMacroStress(
@@ -69,14 +84,11 @@ export async function dispatchMacroStress(
         reason_text: "Official macro payload returned no observations.",
       }]
       : [];
-    // The day before stands in for an office that did not answer: the last stored day, then the last built-in one.
-    const lastBuiltIn = pressureDaySnapshot(PRESSURE_HISTORY[PRESSURE_HISTORY.length - 1]);
-    const filled = [await deps.store.getLatestFearGreedSnapshot(), lastBuiltIn]
-      .filter((day) => day !== undefined && day.market_date <= marketDate && !isTestReading(day))
-      .reduce(
-        (known, day) => fillFromLast(known, legacySnapshotToMacroStress(day!).inputs, marketDate),
-        observations as Observation[],
-      );
+    const filled = fillFromLast(
+      observations as Observation[],
+      await lastPressureNumbers(deps, marketDate),
+      marketDate,
+    );
     const snapshot = buildMacroStressSnapshot({
       asOf: marketDate,
       generatedAt: deps.now().toISOString(),

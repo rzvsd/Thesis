@@ -79,6 +79,8 @@ export interface BuildMarketPulseOptions {
   // Payloads the daily job fetched (was: dataOpenbbBaseUrl and newsIngestBaseUrl).
   inputs: PulseSourceInputs;
   previousReport?: MarketPulseReport;
+  /** The last known numbers of Market pressure, newest first, for an office that does not answer. */
+  lastPressure?: MarketPulseReport["macro_stress"]["inputs"];
   calendarEvents?: MarketPulseCalendarEvent[];
   calendarFetchState?: "complete" | "data_unavailable";
   calendarUnavailableReason?: string;
@@ -263,7 +265,7 @@ export function buildMarketPulseReport(
   const macroStress = buildMacroStressSnapshot({
     asOf,
     generatedAt,
-    observations: fillFromLast(macroObservations, options.previousReport?.macro_stress.inputs ?? [], asOf),
+    observations: fillFromLast(macroObservations, options.lastPressure ?? [], asOf),
     omissions: macroOmissions,
     noMaterialChangeHint: undefined,
   });

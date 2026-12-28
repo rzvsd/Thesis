@@ -143,6 +143,16 @@ Deno.test("market pressure goes on from its built-in past to the stored days", a
   assert(all.every((day) => day.score >= 0 && day.score <= 100 && day.inputs === undefined));
 });
 
+Deno.test("market pressure compares with the stored days too, not only with the built-in past", async () => {
+  const deps = { ...memoryDeps(), pressurePast: PRESSURE_HISTORY };
+  const high = snapshot("2027-03-01", 1);
+  high.sub_scores = high.sub_scores.map((s) => ({ ...s, normalized_score: 99 }));
+  deps.store.fearGreed.push(high, snapshot("2027-12-20", 50), snapshot("2028-03-02", 40));
+  const { past } =
+    (await call(macroStressCurrentHandler(deps), { path: "/v1/macro-stress/current" })).body.data;
+  assertEquals([past.highest.market_date, past.year_ago.market_date], ["2027-03-01", "2027-03-01"]);
+});
+
 Deno.test("macro stress history leaves out the days of made-up test numbers", async () => {
   const deps = memoryDeps();
   const read = (date: string, at: string): FearGreedSnapshot => {

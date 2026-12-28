@@ -30,15 +30,15 @@ const MAX_PRESSURE_DAYS = 7300;
 export function macroStressCurrentHandler({ store, pressurePast }: ResearchDeps) {
   return async ({ req, path, auth }: RouteContext): Promise<Response> => {
     const userId = requireUserId(auth.userId);
-    const stored = await store.getLatestFearGreedSnapshot();
-    const legacy = pastDays(pressurePast, stored ? [stored] : []).at(-1);
+    const days = pastDays(pressurePast, await store.listFearGreedHistory(MAX_PRESSURE_DAYS));
+    const legacy = days.at(-1);
     if (!legacy) {
       return json({
         error: "macro_stress_not_found",
         error_message: "Market pressure is not available yet.",
       }, 404);
     }
-    const snapshot = { ...toAppMacroStress(dayOf(legacy)), past: pastOf(pressurePast, legacy) };
+    const snapshot = { ...toAppMacroStress(dayOf(legacy)), past: pastOf(days) };
     await appendAudit(store, "macro_stress.current_retrieved", {
       request_id: requestId(req),
       route: path,
