@@ -92,6 +92,10 @@ class DcfTest {
     fun `past growth falls back to sales and stays inside its limits`() {
         val sales = (2020..2025).map { year(it, null, revenue = 100e9 * Math.pow(1.4, (it - 2020).toDouble())) }
         assertEquals(15.0, dcfStart(sales)!!.growth!!, 0.0)
+        // The start is held back; what it is compared with is the real past.
+        assertEquals(40.0, dcfStart(sales)!!.past!!.rate, 1e-9)
+        assertFalse(dcfStart(sales)!!.past!!.ofCash)
+        assertEquals(1, dcfStart(sales.takeLast(2))!!.past!!.years)
         val young = listOf(year(2024, null, revenue = 100e9), year(2025, null, revenue = 104e9))
         assertEquals(4.0, dcfStart(young)!!.growth!!, 1e-9)
     }
@@ -123,6 +127,9 @@ class DcfTest {
         assertEquals(58.35, typedPrice.priceGap!!, 0.05)
         assertEquals(14.6086, typedPrice.growthInPrice!!, 1e-3)
         assertNull(DcfCase(start, DcfChoice()).priceGap)
+        assertNull(DcfCase(start, DcfChoice()).priceOverReach)
+        assertEquals(true, DcfCase(start, DcfChoice(price = 5000.0)).priceOverReach)
+        assertEquals(false, DcfCase(start, DcfChoice(price = 1.0)).priceOverReach)
     }
 
     @Test
