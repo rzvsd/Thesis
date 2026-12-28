@@ -5,6 +5,7 @@ import { type Refusal, REFUSAL_OPENING, refusalIn, STRICTNESS, verdict } from ".
 import { apiError } from "../../_shared/http.ts";
 import { parsePeriod, periodName } from "../reports/period.ts";
 import { readFactPack } from "../reports/deep_dive_v2/fact_pack.ts";
+import { A_KIND, type FinancialKind } from "../sec/financial.ts";
 import type { ArtifactStore } from "./artifacts.ts";
 import type { AnalysisReport, JobRecord, ReportRecord } from "./types.ts";
 import type { SameDeepDive } from "../billing/deep_dive_sales.ts";
@@ -87,6 +88,9 @@ export async function refusedBefore(
   return kind;
 }
 
+const notForSale = (kind: FinancialKind) =>
+  `This Deep Dive is not for sale: ours does not measure ${A_KIND[kind]} well enough yet.`;
+
 // Why nobody is asked to pay for this one now, as an answer. The newest one is not sold while a newer report is out whose
 // numbers the SEC does not have yet; the report before it can still be bought by its name.
 export async function refusedNow(
@@ -102,6 +106,12 @@ export async function refusedNow(
   },
 ): Promise<Response | undefined> {
   const { ticker, period, names, known } = input;
+  const financial = await deps.financialKind?.(ticker);
+  // Nobody pays for a company that we know nothing about.
+  if (financial === "unknown") {
+    return apiError(503, "sec_unavailable", "The SEC can't be reached. Try again.");
+  }
+  if (financial) return apiError(403, "deep_dive_not_available", notForSale(financial));
   const kind = !period && await deps.numbersBehind(ticker, known, await input.filedAt())
     ? "not_yet"
     : input.isStored
@@ -144,6 +154,8 @@ export async function judgePayment(
   if (!deps.sales.priced(ticker)) return refused("Deep Dives on this company are free.");
   if (!(await deps.store.isSupportedTicker(ticker))) return refused("Thesis does not know this ticker.");
   const known = await deps.periods(ticker);
+  const financial = await deps.financialKind?.(ticker);
+  if (financial && financial !== "unknown") return refused(notForSale(financial));
   const { newest, otherName, names } = await namesOf(deps, ticker, period, known);
   let newestFiled: Promise<string | undefined> | undefined;
   const filedAt = () => newestFiled ??= deps.newestReportFiledAt(ticker);

@@ -5,6 +5,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BeforeYouBuyParserTest {
@@ -39,6 +40,23 @@ class BeforeYouBuyParserTest {
         val view = BeforeYouBuyParser.parse(JSONObject(nvidia))!!
         assertEquals("So what could go wrong?", BeforeBuyCopy.headline(view).asks)
         assertNull(BeforeBuyCopy.headline(view.copy(questions = listOf(DeepDiveQuestion.LargestCustomer))).asks)
+    }
+
+    /** What the lights are about stands under them, so "none is on" is not read as "nothing is wrong". */
+    @Test fun theLightsSayWhatTheyLookAt() {
+        val view = BeforeYouBuyParser.parse(JSONObject(nvidia))!!
+        assertNull(view.kind)
+        for (unknown in 0..3) assertTrue(BeforeBuyCopy.lede(view.copy(unknown = unknown)).contains("not at debt"))
+        assertEquals("None of the four warning lights is on.", BeforeBuyCopy.headline(view).says)
+    }
+
+    @Test fun aBankHasThreeTests() {
+        val bank = """{"data":{"ticker":"JPM","kind":"bank","tests":{"on":0,"unknown":1},"fact":null,"questions":[]}}"""
+        val view = BeforeYouBuyParser.parse(JSONObject(bank))!!
+        assertEquals("bank", view.kind)
+        val lede = BeforeBuyCopy.lede(view)
+        assertTrue(lede, lede.startsWith("Three tests") && lede.endsWith("The fourth, on cash, is not used for a bank."))
+        assertTrue(BeforeBuyCopy.lede(view.copy(unknown = 2)).endsWith("One of the three can’t be done with what it reports."))
     }
 
     @Test fun theWordsAreNoAdvice() {

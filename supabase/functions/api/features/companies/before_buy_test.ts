@@ -22,9 +22,10 @@ const found = (beforeBuy: FreePart | null | undefined, stale = false) =>
     row: { beforeBuy },
   }) as unknown as CompanyResult;
 
-async function ask(ticker: string) {
+async function ask(ticker: string, isOnSale = false) {
   const answers: Record<string, CompanyResult> = {
     SMPL: found(free),
+    BANK: found({ ...free, kind: "bank" }),
     FUND: found(null),
     LATE: found(undefined, true),
     // The list of reports came, the numbers did not, and the copy is from before this was kept.
@@ -38,6 +39,7 @@ async function ask(ticker: string) {
   const deps: BeforeBuyDeps = {
     limit: noLimit,
     companyBeforeBuy: (one) => Promise.resolve(answers[one] ?? { kind: "unknown" }),
+    isPriced: (one) => one !== "SMPL" || isOnSale,
     customersOf: (_ticker, year, end) =>
       Promise.resolve({ status: "found", period_end: end, shares: [year === 2026 ? 22 : 99], before: 12 }),
   };
@@ -56,6 +58,7 @@ Deno.test("before you buy: how many lights, the fact and only the questions that
         ticker: "SMPL",
         company: "Sample",
         ...free,
+        kind: null,
         fact: { kind: "largest_customer", percent: 22, percent_before: 12, period_end: "2026-01-25" },
         questions: ["strongest_argument", "which_light", "largest_customer"],
         sec_unavailable: false,
@@ -78,4 +81,10 @@ Deno.test("before you buy: no company, no numbers, no connection to the SEC and 
   assertEquals(await code("NOCIK"), [404, "no_numbers"]);
   assertEquals(await code("GONE"), [404, "no_numbers"]);
   assertEquals((await ask("not a symbol")).status, 422);
+});
+
+Deno.test("before you buy: the page of a bank promises no answers while its Deep Dive is not sold (finding 07)", async () => {
+  const bank = (await ask("BANK")).body.data;
+  assertEquals([bank.kind, bank.questions], ["bank", []]);
+  assertEquals((await ask("SMPL", true)).body.data.questions.length, 3);
 });

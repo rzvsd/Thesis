@@ -59,8 +59,11 @@ Deno.test("checkStatus and tightest", () => {
   assertEquals(checkStatus({ ...base, current: 5, passes: false }), "bad");
   assertEquals(checkStatus({ ...base, current: null, passes: null }), "none");
   const c = buildContext(sampleReport(sampleApplePack()));
-  // The margin line is anchored to earlier years, so it no longer wins by a fixed 3 points.
-  assertEquals(tightest(c.d)?.key, "share_count");
+  // The one that does not hold comes first.
+  assertEquals(tightest(c.d)?.key, "revenue_growth");
+  // Among those that hold, the closest to its line.
+  const holding = { ...c.d, checks: c.d.checks.filter((check) => check.passes) };
+  assertEquals(tightest(holding)?.key, "share_count");
   // The share-count line is 1%, so its Watch band is half a point.
   assertEquals(
     checkStatus({ ...base, key: "share_count", current: 0, threshold: 1, direction: "below" }),

@@ -24,7 +24,7 @@ class WarningLightsTest {
     fun theHeadlineSaysTheCount() {
         fun says(preview: OfferPreview?) = DeepDiveOfferCopy.headline(OfferStep.ForSale, preview).says
         assertEquals("Four warning lights.", says(null))
-        assertEquals("No warning lights are on.", says(preview(0)))
+        assertEquals("None of the four warning lights is on.", says(preview(0)))
         assertEquals("One of four warning lights is on.", says(preview(1)))
         assertEquals("Two of four warning lights are on.", says(preview(2, 1)))
         assertEquals("All four warning lights are on.", says(preview(4)))

@@ -5,6 +5,8 @@ import { esc, moneyUnit } from "./format.ts";
 import { lines, NODATA, type Series } from "./charts.ts";
 import { heat, range } from "./charts_more.ts";
 import type { Dcf, Scenario } from "./dcf.ts";
+import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
+import type { NextLine } from "./derive.ts";
 import { NA_TEXT } from "./client.ts";
 import {
   canCompare,
@@ -20,6 +22,7 @@ import {
   fyT,
   isNum,
   last,
+  leftOutForFinancials,
   listText,
   m,
   noModel,
@@ -33,10 +36,11 @@ import {
   shareText,
   STATUS_TEXT,
   tbl,
+  testsScope,
   tightestSentence,
+  unanswered,
   usd,
   usd0,
-  word,
 } from "./story.ts";
 
 type Num = number | null;
@@ -112,7 +116,7 @@ function noModelLead(c: Ctx): string {
   const { d } = c;
   const n = d.years.length;
   const ly = d.latest.fiscal_year;
-  if (n >= 1 && !d.belowZero) {
+  if (n >= 1 && !d.belowZero && !d.financial) {
     const need = [ly - 2, ly - 1, ly];
     const absent = need.filter((y) => !d.years.includes(y));
     if (n > 1 && absent.length) {
@@ -126,6 +130,7 @@ function noModelLead(c: Ctx): string {
     }
   }
   const { why } = noModel(c);
+  if (d.financial) return `A cash-flow model does not fit ${A_KIND[d.financial]}.`;
   return `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
 }
 
@@ -195,10 +200,14 @@ export function value(c: Ctx): Chapter {
     });
   } else {
     verdict = {
-      lead: d.belowZero
+      lead: d.financial
+        ? `This Deep Dive puts no value on ${c.short}, because its model does not fit ${A_KIND[d.financial]}.`
+        : d.belowZero
         ? "The model finds no value for the shares, because the debt comes first."
         : "The value model cannot run on these filings.",
-      body: d.belowZero
+      body: d.financial
+        ? "That says nothing about whether the shares are worth their price."
+        : d.belowZero
         ? `Net debt of ${
           m(-d.belowZero.netCash)
         } is taken off the cash the business is expected to make, and ${
@@ -208,14 +217,23 @@ export function value(c: Ctx): Chapter {
     };
     story.push({
       lead: noModelLead(c),
-      body: `The model values a company by the cash it makes. ${
-        isNum(last(d.fcf))
-          ? `Free cash flow was ${m(last(d.fcf))} in ${L}.`
-          : "Free cash flow is not disclosed for the latest year."
-      } The range chart (${ref("val-range")}) stays empty.`,
+      body: d.financial
+        ? WHY_NOT_CASH[d.financial]
+        : `The model values a company by the cash it makes. ${
+          isNum(last(d.fcf))
+            ? `Free cash flow was ${m(last(d.fcf))} in ${L}.`
+            : "Free cash flow is not disclosed for the latest year."
+        } The range chart (${ref("val-range")}) stays empty.`,
     });
   }
-  if (c.price !== null) {
+  if (d.financial) {
+    if (c.price !== null && isNum(eps) && eps > 0) {
+      story.push({
+        lead: `At the ${usd(c.price)} close on ${c.priceDate}, the price is ${c.pt.pe} earnings per share.`,
+        body: `Earnings per share were ${usd(eps)} in ${L} (${ref("val-ratios")}).`,
+      });
+    }
+  } else if (c.price !== null) {
     story.push({
       lead: implied
         ? `At the ${usd(c.price)} close on ${c.priceDate}, the price asks for ${implied} of growth.`
@@ -260,16 +278,18 @@ export function value(c: Ctx): Chapter {
         eps > 0 ? `<span data-dd="pe">${esc(c.pt.pe)}</span>` : "n/a",
       ]
       : ["Price to earnings", `No ${L} EPS on record`],
-    [
-      "Gap to the base value",
-      dcf ? `<span data-dd="gap" class="${c.pt.gapClass}">${esc(c.pt.gap)}</span>` : "n/a",
-    ],
-    [
-      "Growth the price assumes, years 1 to 5",
-      dcf ? `<span data-dd="implied">${esc(c.pt.implied)}</span>` : "n/a",
-    ],
-    ["Base value per share", esc(base ? usd(base.value) : "n/a")],
-    ["Free cash flow, 3-year average", esc(dcf ? m(dcf.baseFcf) : "n/a")],
+    ...(d.financial ? [] : [
+      [
+        "Gap to the base value",
+        dcf ? `<span data-dd="gap" class="${c.pt.gapClass}">${esc(c.pt.gap)}</span>` : "n/a",
+      ],
+      [
+        "Growth the price assumes, years 1 to 5",
+        dcf ? `<span data-dd="implied">${esc(c.pt.implied)}</span>` : "n/a",
+      ],
+      ["Base value per share", esc(base ? usd(base.value) : "n/a")],
+      ["Free cash flow, 3-year average", esc(dcf ? m(dcf.baseFcf) : "n/a")],
+    ] as Array<[string, string]>),
   ]);
   const cards: Card[] = [
     {
@@ -304,8 +324,10 @@ export function value(c: Ctx): Chapter {
         html: `${
           ratioRows([
             [`Earnings per share, ${L}`, esc(usd(eps))],
-            ["Base value per share", esc(base ? usd(base.value) : "n/a")],
-            ["Free cash flow, 3-year average", esc(dcf ? m(dcf.baseFcf) : "n/a")],
+            ...(d.financial ? [] : [
+              ["Base value per share", esc(base ? usd(base.value) : "n/a")],
+              ["Free cash flow, 3-year average", esc(dcf ? m(dcf.baseFcf) : "n/a")],
+            ] as Array<[string, string]>),
           ])
         }<p class="note">${esc(priceOffNote(c))}</p>`,
       }
@@ -339,12 +361,15 @@ export function value(c: Ctx): Chapter {
   return {
     id: "value",
     chip: "Price & value",
-    src: "Thesis valuation model on SEC figures",
+    src: d.financial ? "SEC figures" : "Thesis valuation model on SEC figures",
     h2: "Is the price right?",
     verdict,
     story,
-    cards,
-    upshot,
+    // The other card is the range of the model.
+    cards: d.financial ? cards.filter((card) => card.id === "val-ratios") : cards,
+    upshot: d.financial
+      ? "This Deep Dive says what the company earns. It does not say what the shares are worth."
+      : upshot,
   };
 }
 
@@ -631,7 +656,7 @@ export function checksHtml(c: Ctx): string {
     c.d.checks.map((k) => {
       const st = checkStatus(k);
       return `<div class="k"><span>${esc(k.label)}</span><span class="status ${st}">${STATUS_MARK[st]} ${
-        STATUS_TEXT[st]
+        c.d.financial && k.key === "fcf_conversion" ? "Not used" : STATUS_TEXT[st]
       }</span><small>${
         esc(
           k.current === null
@@ -643,6 +668,21 @@ export function checksHtml(c: Ctx): string {
   }</div>`;
 }
 
+const LC = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const LINE_NAME = { revenue_growth: "Sales growth", op_margin: "Operating margin" };
+
+/** "The line for sales growth goes from 9.1% to 2.1%: with FY2025, free cash flow grew 6.1% a year ..." */
+const firstUp = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+function nextText(line: NextLine): string {
+  const name = LINE_NAME[line.key].toLowerCase();
+  const reason = line.why.charAt(0).toLowerCase() + line.why.slice(1);
+  if (line.now === null) return `For the next year the line for ${name} is ${p(line.next)}: ${reason}`;
+  return Math.abs(line.now - line.next) < 0.05
+    ? `The line for ${name} stays at ${p(line.next)} for the next year.`
+    : `The line for ${name} goes from ${p(line.now)} to ${p(line.next)} for the next year: ${reason}`;
+}
+
 export function risks(c: Ctx): Chapter {
   const { d, short: S, L } = c;
   const cn = checkCounts(d);
@@ -650,8 +690,10 @@ export function risks(c: Ctx): Chapter {
   const lead = cn.bad
     ? `${countOfFour(cn.bad, ["is tripped", "are tripped"])}.`
     : cn.none
-    ? `${countOfFour(cn.pass)}, and ${word(cn.none)} cannot be checked.`
-    : `All four tests pass on ${L} numbers.`;
+    ? cn.none === 4
+      ? "None of the four tests can be checked."
+      : `${countOfFour(cn.pass)}. ${firstUp(listText(unanswered(d)))}.`
+    : `All four tests pass on ${L} numbers, and debt is not one of them.`;
   let bs = "";
   if (isNum(nc) && nc >= 0) {
     bs = `${S} has ${m(nc)} more in ${cashName(c)} than it owes.`;
@@ -661,56 +703,97 @@ export function risks(c: Ctx): Chapter {
     bs = `Net debt is ${m(-nc)}, and free cash flow is not positive to pay it down.`;
   } else if (isNum(nc)) bs = `Net debt is ${m(-nc)}, and free cash flow is not on record for ${L}.`;
   const story: Para[] = [];
-  story.push({
-    lead: isNum(nc) && nc >= 0
-      ? "Debt is not where this story would break."
-      : isNum(nc)
-      ? "Debt is a real part of this story."
-      : "The balance sheet is only partly on record.",
-    body: `${
-      isNum(debt) && isNum(cash)
-        ? `${S} owed ${m(debt)} at the end of ${L}, against ${m(cash)} of ${cashName(c)}.`
-        : "Cash or debt is not on record for the latest year."
-    }${
-      isNum(fcf) && isNum(debt) && fcf > 0
-        ? fcf >= debt
-          ? ` One year of free cash flow, ${m(fcf)}, would cover all of the debt.`
-          : ` One year of free cash flow, ${m(fcf)}, would cover ${
-            (fcf / debt * 100).toFixed(0)
-          }% of the debt.`
-        : ""
-    }`,
-  });
+  if (d.financial) {
+    story.push({
+      lead: `What this Deep Dive leaves out for ${A_KIND[d.financial]}.`,
+      body: `${leftOutForFinancials(d)} What it owes and how safe that is stands in its own reports.`,
+    });
+  } else {story.push({
+      lead: isNum(nc) && nc >= 0
+        ? "Debt is not where this story would break."
+        : isNum(nc)
+        ? "Debt is a real part of this story."
+        : "The balance sheet is only partly on record.",
+      body: `${
+        isNum(debt) && isNum(cash)
+          ? `${S} owed ${m(debt)} at the end of ${L}, against ${m(cash)} of ${cashName(c)}.`
+          : "Cash or debt is not on record for the latest year."
+      }${
+        isNum(fcf) && isNum(debt) && fcf > 0
+          ? fcf >= debt
+            ? ` One year of free cash flow, ${m(fcf)}, would cover all of the debt.`
+            : ` One year of free cash flow, ${m(fcf)}, would cover ${
+              (fcf / debt * 100).toFixed(0)
+            }% of the debt.`
+          : ""
+      }`,
+    });}
   const short = (k: { label: string }) =>
     k.label.toLowerCase().replace(/^(sales growth|operating margin|free cash flow|share count).*$/, "$1");
   const parts = d.checks.map((k) =>
     k.current === null
-      ? `the ${short(k)} test cannot be checked`
+      ? `the ${short(k)} test ${
+        d.financial && k.key === "fcf_conversion" ? "is not used" : "cannot be checked"
+      }`
       : `${short(k)} reads ${checkNow(k)}${k.key === "fcf_conversion" ? " of net profit" : ""} against ${
         checkLine(k)
       }`
   );
   story.push({
-    lead: "Four fixed tests say when the story is breaking.",
-    body: `They are the warning lines, the same four for every company (${ref("risk-tests")}). In ${L} ${
-      listText(parts)
-    }.`,
+    lead: `${d.financial ? "Three" : "Four"} tests say when the story is breaking.`,
+    body: `${testsScope(d)} ${
+      d.financial ? "" : `They are the same four for every company (${ref("risk-tests")}). `
+    }In ${L} ${listText(parts)}${d.financial ? ` (${ref("risk-tests")})` : ""}.`,
   });
+  if (d.nextLines.length > 0) {
+    story.push({
+      lead: "Two of the lines are set anew every year, from the years before it.",
+      body: `${
+        d.nextLines.some((line) => line.now !== null)
+          ? `${
+            LC(L)
+          } was judged on lines set from the years before it, so a weak year cannot lower its own line.`
+          : `${LC(L)} has no line to be judged on.`
+      } ${d.nextLines.map(nextText).join(" ")} ${
+        d.financial
+          ? "The line for the number of shares never moves"
+          : "The lines for cash and for the number of shares never move"
+      } (${ref("risk-next")}).`,
+    });
+  }
   const cards: Card[] = [
     {
       id: "risk-tests",
       title: "Warning lines",
-      sub: "The same four tests for every company",
+      sub: d.financial
+        ? `Three tests, and one that is not used for ${A_KIND[d.financial]}`
+        : "The same four tests for every company",
       html: checksHtml(c),
       src: `Annual reports to ${L}`,
     },
+    ...(d.nextLines.length > 0
+      ? [{
+        id: "risk-next",
+        title: "The lines for next year",
+        sub: `Set with ${L}. They judge the next yearly report, not this one.`,
+        html: ratioRows(
+          d.nextLines.map((line) => [LINE_NAME[line.key], esc(`above ${p(line.next)}`)]),
+        ) + d.nextLines.map((line) =>
+          `<p class="note">${esc(`${LINE_NAME[line.key]}: ${line.why}`)}</p>`
+        ).join(""),
+        src: `Annual reports to ${L}`,
+      }]
+      : []),
   ];
   return {
     id: "risks",
     chip: "Risks",
     src: "Four tests on the company's own figures",
     h2: "What could break the thesis",
-    verdict: { lead, body: bs || "Cash and debt are not both on record for the latest year." },
+    verdict: {
+      lead,
+      body: d.financial ? testsScope(d) : bs || "Cash and debt are not both on record for the latest year.",
+    },
     story,
     cards,
     upshot: tightestSentence(c, true),

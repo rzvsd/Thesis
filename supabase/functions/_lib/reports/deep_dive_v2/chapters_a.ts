@@ -42,6 +42,8 @@ import {
   usd,
   usd0,
 } from "./story.ts";
+import { A_KIND } from "../../sec/financial.ts";
+import { yearsText } from "./yardsticks.ts";
 import { CASH_FIELDS, marginColumns, markedYear } from "./number_check.ts";
 
 type Num = number | null;
@@ -80,6 +82,11 @@ export function netCashSentence(c: Ctx): string {
 
 /** The price sentence: the stored filing-date close, else the no-price wording (SPEC rule 3). */
 export function priceSentence(c: Ctx): string {
+  if (c.d.financial) {
+    return `It gets no score for debt and no value per share here, because our ways to measure those do not fit ${
+      A_KIND[c.d.financial]
+    }.`;
+  }
   const base = baseCase(c);
   const bear = c.d.dcf?.scenarios.find((s) => s.key === "bear");
   const bull = c.d.dcf?.scenarios.find((s) => s.key === "bull");
@@ -254,7 +261,13 @@ export function summary(c: Ctx): Chapter {
           fmt(s.score, "plain", { digits: 1 })
         }${i === 0 ? " of 10" : ""}`
       ))
-    }. Every company is measured with the same yardstick.`
+    }. Each score measures one thing only, and higher is better.${
+      d.runway === null || !scores.some((s) => s.key === "health" && s.score !== 0)
+        ? ""
+        : ` The one for cash against debt does not say that ${S} makes money: it uses up cash, and at the pace of ${L} its cash lasts about ${
+          yearsText(d.runway)
+        }.`
+    }`
     : `The scorecard (${ref("scores")}) needs more years of data before it can score anything.`;
   if (sp && sp.j > sp.i && isNum(g)) {
     const nif = d.netIncome[sp.i], nil = d.netIncome[sp.j];
@@ -365,7 +378,7 @@ export function summary(c: Ctx): Chapter {
     meter({ label: s.label, value: s.score, max: 10, tone: "s1", note: s.basis })
   )
     .join("");
-  const priceRow = ratioRows([[
+  const priceRow = d.financial ? "" : ratioRows([[
     "Price against the model range",
     c.priceOff
       ? esc("Not compared")
@@ -377,7 +390,9 @@ export function summary(c: Ctx): Chapter {
     {
       id: "scores",
       title: "Scorecard",
-      sub: "From 0 to 10, the same yardstick for every company",
+      sub: `${
+        L.charAt(0).toUpperCase() + L.slice(1)
+      }, from 0 to 10, higher is better. Each score measures one thing only.`,
       html: `<div class="meters">${meters}</div>${priceRow}`,
       src: `Annual reports to ${L}`,
       table: tbl(
@@ -682,7 +697,16 @@ export function owners(c: Ctx): Chapter {
   }
   const cr = d.cashReturn5;
   const hasFive = isNum(cr.fcf);
-  if (hasFive && (isNum(cr.buybacks) || isNum(cr.dividends))) {
+  if (d.financial) {
+    if (isNum(cr.buybacks) && isNum(cr.dividends)) {
+      story.push({
+        lead: `Over five years, ${S} returned ${m(cr.buybacks + cr.dividends)} to owners.`,
+        body: `Buybacks were ${m(cr.buybacks)} and dividends ${
+          m(cr.dividends)
+        }. The yearly figures are in the Financials chapter.`,
+      });
+    }
+  } else if (hasFive && (isNum(cr.buybacks) || isNum(cr.dividends))) {
     const parts = [
       isNum(cr.buybacks) ? `Buybacks were ${m(cr.buybacks)}` : "Buybacks are not disclosed for every year",
       isNum(cr.dividends) ? `dividends ${m(cr.dividends)}` : "dividends are not disclosed for every year",

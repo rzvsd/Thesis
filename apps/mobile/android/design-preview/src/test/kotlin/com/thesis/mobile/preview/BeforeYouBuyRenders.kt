@@ -32,6 +32,7 @@ class BeforeYouBuyRenders {
     @Test fun allGood() { page("before-buy-all-good", NVIDIA) }
     @Test fun allGoodLarge() { page("before-buy-all-good-2x", NVIDIA, fontScale = 2f) }
     @Test fun oneOn() { page("before-buy-one-on", MICROSOFT) }
+    @Test fun bank() { page("before-buy-bank", BANK) }
     @Test fun missing() {
         page(
             "before-buy-missing",
@@ -51,5 +52,7 @@ class BeforeYouBuyRenders {
             "MSFT", "Microsoft", 2026, "2026-06-30", 1, 0, null, null,
             listOf(DeepDiveQuestion.StrongestArgument, DeepDiveQuestion.WhichLight, DeepDiveQuestion.GoodsAndBills),
         )
+        /** A bank: its test on cash is not used, so its lamp stays dark (finding 07). */
+        val BANK = BeforeYouBuyView("JPM", "JPMorgan Chase", 2025, "2025-12-31", 0, 1, null, null, emptyList(), kind = "bank")
     }
 }

@@ -38,6 +38,8 @@ const IDS = [
 function idsOf(name: string, html: string): string[] {
   const old = ["legacy", "sparse", "empty"].includes(name);
   return IDS.flatMap((id) => {
+    // The model behind it does not fit a bank (finding 07).
+    if (id === "forecasts" && name === "bank") return [];
     if (id === "events" && old) return [];
     if (id === "owners" && html.includes('id="lk-names"')) return ["links", id];
     return id === "forecasts" && ["prices", "waiting"].includes(name) ? ["action", id] : [id];
