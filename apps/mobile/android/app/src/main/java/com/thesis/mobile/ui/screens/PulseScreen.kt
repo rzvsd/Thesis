@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,7 +47,6 @@ import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.ui.RefreshFailureKind
 import com.thesis.mobile.ui.components.ActionRow
 import com.thesis.mobile.ui.components.ArcSpinner
-import com.thesis.mobile.ui.components.BadgeSpec
 import com.thesis.mobile.ui.components.BannerTone
 import com.thesis.mobile.ui.components.Callout
 import com.thesis.mobile.ui.components.ChapterDivider
@@ -70,7 +67,6 @@ import com.thesis.mobile.ui.components.RowGroup
 import com.thesis.mobile.ui.components.SkeletonRow
 import com.thesis.mobile.ui.components.SkeletonText
 import com.thesis.mobile.ui.components.StateCrossfade
-import com.thesis.mobile.ui.components.StatusBadge
 import com.thesis.mobile.ui.components.StatusSquare
 import com.thesis.mobile.ui.components.TextAction
 import com.thesis.mobile.ui.components.ThesisIconButton
@@ -94,7 +90,6 @@ import com.thesis.mobile.ui.theme.LocalReducedMotion
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
-import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.thesisStateTone
 import com.thesis.mobile.ui.today.ChapterKind
 import com.thesis.mobile.ui.today.Headline
@@ -305,7 +300,6 @@ fun PulseScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Brief(
     brief: PulseBrief,
@@ -398,17 +392,8 @@ private fun Brief(
                         style = ThesisType.capped(ThesisType.heroLine),
                         color = LocalThesisPalette.current.ink,
                     )
-                    if (generated != null || brief.heroPartial) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(ThesisSpace.s),
-                            verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs),
-                        ) {
-                            if (generated != null) {
-                                Text(generated, style = ThesisType.caption, color = LocalThesisPalette.current.muted)
-                            }
-                            // Only when no chapter says it in its own header (once per screen).
-                            if (brief.heroPartial) StatusBadge(TodayCopy.PARTIAL_COVERAGE, Tone.Attention)
-                        }
+                    if (generated != null) {
+                        Text(generated, style = ThesisType.caption, color = LocalThesisPalette.current.muted)
                     }
                     if (staleBanner != null) InlineBanner(staleBanner, tone = BannerTone.Neutral)
                 }
@@ -504,14 +489,13 @@ private fun Chapter(
             numeral = index,
             label = chapter.label,
             title = chapter.title,
-            badges = if (chapter.partial) listOf(BadgeSpec(TodayCopy.PARTIAL_COVERAGE, Tone.Attention)) else emptyList(),
         )
         when (chapter.kind) {
             ChapterKind.Markets -> {
                 if (chapter.tape.isNotEmpty()) {
                     RowGroup {
                         chapter.tape.forEach { line ->
-                            row { DataRow(label = line.name, value = line.level, delta = line.delta, deltaTone = line.tone) }
+                            row { DataRow(label = line.name, value = line.level, delta = line.delta.ifBlank { null }, deltaTone = line.tone) }
                         }
                     }
                     Column {
@@ -535,11 +519,10 @@ private fun Chapter(
                     chapter.names.forEach { mention ->
                         row(LeadingRowDividerInset) {
                             val state = states[mention.ticker]?.state
-                            val stateWord = TodayCopy.stateWord(state)
                             TickerRow(
                                 ticker = mention.ticker,
                                 stateTone = thesisStateTone(state),
-                                stateLabel = stateWord,
+                                stateLabel = TodayCopy.stateWord(state),
                                 line2 = mention.sentence,
                                 onClick = onOpenName?.let { open -> { open(mention.ticker) } },
                             )
@@ -589,13 +572,6 @@ private fun Chapter(
                                 )
                             }
                         }
-                    }
-                }
-                if (chapter.notes.isNotEmpty()) {
-                    // One label, then the notes as sentences (never "Coverage:" on every line).
-                    Column(verticalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
-                        Eyebrow(TodayCopy.COVERAGE)
-                        chapter.notes.forEach { Text(it, style = ThesisType.caption, color = p.muted) }
                     }
                 }
             }

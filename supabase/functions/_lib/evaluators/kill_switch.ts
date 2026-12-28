@@ -232,7 +232,7 @@ export async function evaluateKillSwitch(
         alertBody = unclearStory(rule.ticker);
         observedValue = snapshot.score;
       } else {
-        reasonText = "The thesis has not turned Weaker or Unclear.";
+        reasonText = "The thesis has not turned Weaker.";
         observedValue = snapshot.score;
       }
     } else if (fixture) {

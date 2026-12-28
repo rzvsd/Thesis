@@ -99,7 +99,8 @@ object NamesCopy {
      * Line 2 of a row says its state in words before the reason (phone test N-03: the coloured square alone did not
      * say it): "Holds up · Margins holding".
      */
-    fun stateLine(state: String, rest: String?): String = if (rest.isNullOrBlank() || rest == state) state else "$state · $rest"
+    fun stateLine(state: String?, rest: String?): String =
+        listOfNotNull(state, rest).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 
     /** The caption under a row's last close: the day's change and the close's trading day, "+1.2% · Mon". */
     fun dayChange(change: String, day: String): String = "$change · $day"
@@ -195,7 +196,14 @@ object NamesCopy {
 
     // The server's fixed reasons in the app's words (screens/NameReading.kt).
     const val REASON_BOTH_WAYS = "Some facts support the story and some speak against it."
-    const val REASON_TOO_THIN = "The Deep Dive is too old or has too little to go on."
+
+    /** Reasons that only say the check has no answer (`unclearReason` in _lib/words.ts, and its older wording). Never shown. */
+    val REASONS_WITHOUT_ANSWER = setOf(
+        "The evidence is too old or too thin to confirm the thesis.",
+        "The Deep Dive is too old to say if the story still holds up.",
+        "The numbers in the Deep Dive are too old to say if the story still holds up.",
+        "The Deep Dive has too little to go on to say if the story holds up.",
+    )
     const val REASON_WARNING_LINE = "A warning line was crossed recently"
 
     // KPI tiles.

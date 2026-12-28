@@ -1132,9 +1132,11 @@ private fun NameBody(
     val summary = detail.summary
     val action = nameReportAction(detail)
 
-    // ---- State line and reason (5.11 item 2)
-    Spacer(Modifier.height(ThesisSpace.m))
-    StateLine(detail, zone, now)
+    // ---- State line and reason (5.11 item 2). A check without an answer has no state line.
+    if (snapshot == null || stateWordOf(snapshot.state) != null) {
+        Spacer(Modifier.height(ThesisSpace.m))
+        StateLine(detail, zone, now)
+    }
     // The server's reason is about this company; the general meaning of the word only stands in when there is none.
     val why = plainReason(snapshot?.reason) ?: Words.thesisStateMeans(snapshot?.state)
     if (why != null) {
@@ -1370,11 +1372,13 @@ private fun StateLine(detail: NameDetailView, zone: ZoneId, now: Instant) {
             StatusBadge(if (hasReport) NamesCopy.REPORT_READY else NamesCopy.NO_REPORT, Tone.Unknown)
             return@Row
         }
-        StatusBadge(stateWordOf(snapshot.state), thesisStateTone(snapshot.state))
+        val word = stateWordOf(snapshot.state) ?: return@Row
+        StatusBadge(word, thesisStateTone(snapshot.state))
         val previous = detail.delta?.previous?.takeIf { it.isReading() }
         val caption = previous?.let {
+            val before = stateWordOf(it.state) ?: return@let null
             val on = briefDay(Instant.ofEpochMilli(it.takenAtMs).atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate(), fmt)
-            if (detail.delta.stateChanged) NamesCopy.wasState(stateWordOf(it.state), on) else NamesCopy.stateSteadySince(on)
+            if (detail.delta.stateChanged) NamesCopy.wasState(before, on) else NamesCopy.stateSteadySince(on)
         }
         if (caption != null) {
             Text(caption, style = ThesisType.caption, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1578,9 +1582,10 @@ internal fun journalConclusion(newestFirst: List<ConvictionJournalEntryView>, fm
             s == null || s.equals(state, ignoreCase = true)
         }
         val since = run.lastOrNull { it.thesisSnapshot?.monitorState != null }?.let(::day)
-        if (since != null) {
+        val word = stateWordOf(state)
+        if (since != null && word != null) {
             val latestWhen = parseMs(latest.eventAt)?.let { fmt.relative(Instant.ofEpochMilli(it)) } ?: since
-            return NamesCopy.journalHeld(stateWordOf(state), since) to NamesCopy.journalHeldDeck(newestFirst.size, latestWhen)
+            return NamesCopy.journalHeld(word, since) to NamesCopy.journalHeldDeck(newestFirst.size, latestWhen)
         }
     }
     val title = latest.title.ifBlank { NamesCopy.journalEvent(latest.eventType) }

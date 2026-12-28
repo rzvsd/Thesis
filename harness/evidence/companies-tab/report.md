@@ -10,3 +10,5 @@ Companies tab: one score for every company, export of the list (D31). 2026-12-28
 | Pictures, light and dark | list, one-line list, prices, 360 dp, text at 200%, the sheet behind the "i", "No score yet", company page with and without a Deep Dive |
 | Break: no yearly numbers, no connection at export, a question the app does not know, two numbers that round to the same | tests |
 | Not tried | saving the file on a real phone (Android's own window) |
+
+After joining main (#243): the tests of the changed screens pass again (Names*, Name*, FactPackScreens, CompanyScoreModel, EightChecks).

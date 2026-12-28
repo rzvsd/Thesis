@@ -248,8 +248,8 @@ fun latestBoardReports(history: List<ReportHistoryItem>, filingPeriods: Map<Stri
 data class BoardRow(
     val ticker: String,
     val company: String?,
-    /** "Holds up"; [NamesCopy.NO_REPORT] without a snapshot. */
-    val stateWord: String,
+    /** "Holds up"; [NamesCopy.NO_REPORT] without a snapshot; null when the check has no answer. */
+    val stateWord: String?,
     val stateTone: Tone,
     val line2: String,
     /** The last close; null without a recent one. */
@@ -293,8 +293,8 @@ data class BoardRow(
         }
 }
 
-/** The display word for a monitor state ("weakened" → "Weaker", "at_risk" → "At risk"). */
-fun stateWordOf(state: String?): String = Words.thesisState(state) ?: NamesCopy.NO_REPORT
+/** The display word for a monitor state ("weakened" → "Weaker", "at_risk" → "At risk"); null when it says nothing. */
+fun stateWordOf(state: String?): String? = if (state.isNullOrBlank()) NamesCopy.NO_REPORT else Words.thesisState(state)
 
 /** Monitor scores arrive as 0-1 (report confidence); the app shows 0-100. Values above 1 are already on that scale. */
 fun scoreOutOf100(raw: Double?): Double? = when {
@@ -359,17 +359,19 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
         val delta = inputs.deltas[ticker]?.takeIf { snapshot != null && it.previous?.isReading() != false }
         val tone = if (snapshot == null) Tone.Unknown else thesisStateTone(snapshot.state)
         val word = if (stored != null) NamesCopy.reportEyebrow(periodDisplay(stored.period)) else stateWordOf(snapshot?.state)
-        val changed = delta?.stateChanged == true
+        // A change is told only between two states that have a word.
+        val wordBefore = delta?.takeIf { it.stateChanged }?.previous?.let { stateWordOf(it.state) }
+        val changed = wordBefore != null && word != null
         val reportAtMs = parseMs(snapshot?.lastDeepDiveAt) ?: parseMs(snapshot?.reportGeneratedAt) ?: stored?.atMs
         val line2 = when {
-            stored != null -> word
+            stored != null -> word.orEmpty()
             snapshot == null -> NamesCopy.NO_REPORT
-            delta?.stateChanged == true -> NamesCopy.stateChange(
-                stateWordOf(delta.previous?.state),
+            wordBefore != null && word != null -> NamesCopy.stateChange(
+                wordBefore,
                 word,
                 parseMs(snapshot.updatedAt)?.let(::dayOf),
             )
-            else -> plainReason(snapshot.reason) ?: word
+            else -> plainReason(snapshot.reason) ?: word.orEmpty()
         }
         // A Deep Dive with no monitor reading yet says how old it is; every other caption belongs to the price.
         val caption = stored?.atMs?.let { NamesCopy.reportOn(fmt.relative(Instant.ofEpochMilli(it))) }
@@ -390,7 +392,7 @@ fun buildBoardRows(inputs: BoardInputs, fmt: Fmt, now: Instant): List<BoardRow> 
         }
         // State in words first (N-03), then the reason. A state change line already names both states.
         val shownLine2 = when {
-            delta?.stateChanged == true && snapshot != null && stored == null -> line2
+            changed && stored == null -> line2
             else -> NamesCopy.stateLine(word, line2)
         }
         val tickerAlerts = inputs.alerts.filter { it.concerns(ticker) }
@@ -1498,7 +1500,7 @@ private fun LazyListScope.boardBody(
                                     // Opaque, so the swipe's Remove background shows only where the row has moved away.
                                     modifier = Modifier.background(LocalThesisPalette.current.surface).padding(end = RowMoreInset),
                                     company = short.takeIf { it != row.ticker } ?: row.company,
-                                    line2 = if (narrow && newAlerts != null) NamesCopy.withNewAlerts(newAlerts, row.line2) else row.line2,
+                                    line2 = row.line2.ifBlank { null }.let { if (narrow && newAlerts != null) NamesCopy.withNewAlerts(newAlerts, it) else it },
                                     // A reason is a sentence and the row's meaning: the comfortable row wraps it whole at any
                                     // width and font size (rubric A4); REASON_MAX_LINES only bounds an unexpectedly long text.
                                     line2MaxLines = if (compact) 1 else REASON_MAX_LINES,
@@ -1685,9 +1687,11 @@ private fun SelectableNameRow(row: BoardRow, selected: Boolean, compact: Boolean
             }
         }
         Spacer(Modifier.width(ThesisSpace.m))
-        StatusSquare(row.stateTone)
-        Spacer(Modifier.width(ThesisSpace.s))
-        Text(row.stateWord, style = ThesisType.caption, color = p.ink2, maxLines = 1)
+        if (row.stateWord != null) {
+            StatusSquare(row.stateTone)
+            Spacer(Modifier.width(ThesisSpace.s))
+            Text(row.stateWord, style = ThesisType.caption, color = p.ink2, maxLines = 1)
+        }
     }
 }
 

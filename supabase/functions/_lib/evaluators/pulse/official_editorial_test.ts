@@ -107,6 +107,8 @@ Deno.test("official issue: the headlines are the ones official sources published
   const headline = {
     headline: "Personal Income and Outlays, November 2026",
     source_name: "BEA",
+    source_url: "https://www.bea.gov/news/1",
+    published_at: "2026-12-23T13:30:00.000Z",
     evidence: [{
       evidence_id: "e1",
       source_type: "article" as const,
@@ -117,14 +119,17 @@ Deno.test("official issue: the headlines are the ones official sources published
     }],
   };
   const report = officialIssue({ headlineItems: [headline] });
-  assertEquals(body(report, "news_summary"), "1. Personal Income and Outlays, November 2026 (BEA)");
+  assertEquals(
+    body(report, "news_summary"),
+    "1. What Americans earned and spent in November 2026 (US Bureau of Economic Analysis, 23 December)",
+  );
   assertEquals(
     report.sections.news_summary!.evidence[0].excerpt,
-    "Personal Income and Outlays, November 2026",
+    "What Americans earned and spent in November 2026",
   );
   assertStringIncludes(
     body(report, "what_changed"),
-    "BEA published: Personal Income and Outlays, November 2026.",
+    "BEA published: What Americans earned and spent in November 2026.",
   );
 });
 
