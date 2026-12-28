@@ -40,7 +40,7 @@ export interface TodayCompany {
   // null: it gives no total sales by quarter.
   sales: TodaySales | null;
   // A report that is newer than the person's last Deep Dive on the company, and how many things changed since
-  // (DECISIONS D33). null: there is none. `changes` null: that cannot be said.
+  // (DECISIONS D34). null: there is none. `changes` null: that cannot be said.
   newer_report: { period: string; changes: number | null } | null;
 }
 

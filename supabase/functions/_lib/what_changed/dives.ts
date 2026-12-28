@@ -1,4 +1,4 @@
-// The Deep Dives a person has, and which two reports of a company "What changed?" holds against each other (DECISIONS D33).
+// The Deep Dives a person has, and which two reports of a company "What changed?" holds against each other (DECISIONS D34).
 import { db, iso } from "../store/common.ts";
 import { comparePeriods, periodOfFingerprint } from "../reports/period.ts";
 import { type PeriodList, periodsFrom } from "../sec/periods.ts";

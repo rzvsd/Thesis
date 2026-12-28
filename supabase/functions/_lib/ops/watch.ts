@@ -5,12 +5,13 @@ import type { Sql } from "../../_shared/db.ts";
 import { logError, logInfo } from "../../_shared/log.ts";
 import { instantIn } from "../today/calendar.ts";
 import { CALENDAR_UNTIL } from "../today/calendar_data.ts";
+import { EARLY_TIME, EARLY_ZONE } from "../jobs/timer.ts";
 import { addressMark, alarmUrl, postAlarm, type Problem } from "./alarm.ts";
 import type { Numbers } from "./numbers.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-// Morning markets is due at 06:30 in New York, Monday to Friday, and is ready a minute or two later.
+// Morning markets is made early (timer.ts) and gets its last update at 06:30 in New York, Monday to Friday.
 const PULSE_DUE = "06:30";
 const PULSE_LATE_AFTER_MS = 60 * MINUTE;
 export const DEEP_DIVE_FAILURES = 3;
@@ -23,7 +24,7 @@ export const CALENDAR_WARN_DAYS = 60;
 
 const mb = (bytes: number): number => Math.round(bytes / (1024 * 1024));
 
-// When today's Morning markets was due, or undefined on a day without one.
+// When today's Morning markets has its last update, or undefined on a day without one.
 export function pulseDue(now: Date): string | undefined {
   const weekday = now.getUTCDay();
   if (weekday < 1 || weekday > 5) return undefined;
@@ -45,13 +46,25 @@ export function findProblems(numbers: Numbers, now: Date, timerFailed: string[] 
   }
 
   const due = pulseDue(now);
+  const last = numbers.data.lastPulseAt ? Date.parse(numbers.data.lastPulseAt) : 0;
+  const early = due && Date.parse(instantIn(EARLY_ZONE, day, EARLY_TIME));
+  const missing = early && last < early;
+  if (early && missing && now.getTime() >= early + PULSE_LATE_AFTER_MS && now.getTime() < Date.parse(due)) {
+    problems.push({
+      key: `pulse_early:${day}`,
+      title: "Thesis: Morning markets is late",
+      body:
+        "Today's Morning markets should be there at 07:00 and is not. The daily job makes it at 06:30 New York " +
+        "time. Look at the run of rebuild-news on GitHub.",
+    });
+  }
   if (due && now.getTime() >= Date.parse(due) + PULSE_LATE_AFTER_MS) {
-    const last = numbers.data.lastPulseAt ? Date.parse(numbers.data.lastPulseAt) : 0;
     if (last < Date.parse(due) - 30 * MINUTE) {
       problems.push({
         key: `pulse:${day}`,
-        title: "Thesis: Morning markets is late",
-        body: "Today's Morning markets was due at 06:30 New York time and is not there. " +
+        title: missing ? "Thesis: Morning markets is late" : "Thesis: Morning markets missed its last update",
+        body: "Today's Morning markets was due at 06:30 New York time and " +
+          (missing ? "is not there. " : "shows the version of early morning. ") +
           "Look at the run of rebuild-daily on GitHub.",
       });
     }

@@ -51,7 +51,7 @@ data class DeepDiveOffer(
     val period: String? = null,
     /** The server's own sentence when it said no to the last try. */
     val refusal: String? = null,
-    /** What it is sold as, as the server said (D33). */
+    /** What it is sold as, as the server said (D34). */
     val product: DeepDiveProduct = DeepDiveProduct.Full
 ) {
     val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)

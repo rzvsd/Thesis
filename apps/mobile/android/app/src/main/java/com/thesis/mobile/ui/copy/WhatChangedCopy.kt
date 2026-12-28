@@ -3,7 +3,7 @@ package com.thesis.mobile.ui.copy
 import com.thesis.mobile.model.ChangeTone
 import com.thesis.mobile.model.WhatChangedView
 
-/** Words of "What changed" on the company page and on Today (DECISIONS D33). What changed itself comes from the server. */
+/** Words of "What changed" on the company page and on Today (DECISIONS D34). What changed itself comes from the server. */
 object WhatChangedCopy {
     fun headline(changes: Int?): String = when (changes) {
         null -> "A newer report is out since your last Deep Dive."

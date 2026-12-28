@@ -1,4 +1,4 @@
-// What a Deep Dive is sold as in Google Play (DECISIONS D9, D33). The prices themselves are only in the Play Console.
+// What a Deep Dive is sold as in Google Play (DECISIONS D9, D34). The prices themselves are only in the Play Console.
 // The second and later Deep Dives on a company, each on newer results than the ones the person has, can have their own price
 // to try out: only while DEEP_DIVE_UPDATE_PRICES=on, which needs both products in the Play Console first.
 import { env } from "../../_shared/env.ts";

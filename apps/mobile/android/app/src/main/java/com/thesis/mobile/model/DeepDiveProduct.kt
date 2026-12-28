@@ -1,7 +1,7 @@
 package com.thesis.mobile.model
 
 /**
- * What a Deep Dive is sold as in Google Play; the server says which one (DECISIONS D33). The two updates are for a
+ * What a Deep Dive is sold as in Google Play; the server says which one (DECISIONS D34). The two updates are for a
  * person who has an older Deep Dive on the same company. The prices are only in the Play Console.
  */
 enum class DeepDiveProduct(val id: String) {

@@ -280,7 +280,7 @@ Deno.test("the morning trigger asks the api to start the jobs that are due", asy
   const waited: Promise<unknown>[] = [];
   const ctx: ExecutionContext = { waitUntil: (p) => void waited.push(p) };
   await createWorker(up.fn).scheduled(
-    { cron: "*/15 7-13 * * *", scheduledTime: 0 },
+    { cron: "*/15 3-13 * * *", scheduledTime: 0 },
     { ...env, EDGE_TOKEN: "edge-test-value" },
     ctx,
   );
@@ -291,7 +291,7 @@ Deno.test("the morning trigger asks the api to start the jobs that are due", asy
   assertEquals(up.seen[0].headers.get("x-thesis-timer"), "1");
   assertEquals(up.seen[0].headers.get("x-thesis-edge-token"), "edge-test-value");
   await createWorker(() => Promise.reject(new Error("down"))).scheduled(
-    { cron: "*/15 7-13 * * *", scheduledTime: 0 },
+    { cron: "*/15 3-13 * * *", scheduledTime: 0 },
     env,
     ctx,
   );
@@ -422,7 +422,7 @@ Deno.test("without a good alarm address nothing is posted, and a failing receive
 });
 
 Deno.test("the morning and keep-alive triggers never send an alarm", async () => {
-  for (const cron of ["*/15 7-13 * * *", "17 4 * * *"]) {
+  for (const cron of ["*/15 3-13 * * *", "17 4 * * *"]) {
     const seen: string[] = [];
     const ctx: ExecutionContext = { waitUntil: () => {} };
     await createWorker((req) => {

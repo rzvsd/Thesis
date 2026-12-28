@@ -47,6 +47,7 @@ async function* audiencePages(
 export async function notifyPulseReady(
   deps: EvaluatorDeps,
   report: MarketPulseReport,
+  options: { briefing: boolean } = { briefing: true },
 ): Promise<PulseNotifyResult> {
   const pulseDate = report.cycle_end.slice(0, 10);
   const cycleStartIso = report.cycle_start && Number.isFinite(Date.parse(report.cycle_start))
@@ -97,6 +98,8 @@ export async function notifyPulseReady(
     if (result.duplicate) out.free_deduped += 1;
     else out.free_sent += 1;
   }
+
+  if (!options.briefing) return { ...tally, provider: deps.push.mode, ...out };
 
   for await (const { userId, targets } of audiencePages(deps, "morning_exception_briefing", "PRO")) {
     const alerts = await recentAlerts(userId);

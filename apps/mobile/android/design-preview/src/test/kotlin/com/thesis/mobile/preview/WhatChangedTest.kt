@@ -15,7 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
-/** "What changed" on the company page (DECISIONS D33). */
+/** "What changed" on the company page (DECISIONS D34). */
 class WhatChangedTest {
     @get:Rule
     val rule = createComposeRule()

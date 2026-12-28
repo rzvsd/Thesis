@@ -1,4 +1,4 @@
-// "What changed?" (DECISIONS D33): what is different at a company between two of its reports, by fixed rules on the SEC's
+// "What changed?" (DECISIONS D34): what is different at a company between two of its reports, by fixed rules on the SEC's
 // figures. No AI. A change below its line is not told, and a figure that is missing gives no line: "nothing big changed" is
 // an answer too. The page with the numbers (`detail`) is for whoever has the Deep Dive on the newer report.
 import { read as readSign, type SignKey, SIGNS } from "../autopsy/signs.ts";

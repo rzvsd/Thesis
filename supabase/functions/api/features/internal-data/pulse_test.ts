@@ -87,6 +87,63 @@ Deno.test("pulse: the same cycle_start is deduplicated with 200 and no second bu
   assertEquals(store.alerts.length, 1);
 });
 
+Deno.test("pulse: a later run updates the issue of the day: same id, one row, no second alert", async () => {
+  const push = recordingPush();
+  const { store, jobs, artifacts } = pulseSetup({ push });
+  addUser(store, "free1", { device: true });
+  addUser(store, "pro1", { tier: "PRO", device: true, tickers: ["AAPL"] });
+  const day = { ...CYCLE, refresh: true, inputs };
+  const yesterday = await post(ROUTE, {
+    cycle_start: "2026-03-25T10:30:00.000Z",
+    cycle_end: "2026-03-26T10:30:00.000Z",
+    inputs,
+  });
+  store.alerts.length = 0;
+  push.sent.length = 0;
+
+  const early = await post(ROUTE, { ...day, cycle_end: "2026-03-27T04:30:00.000Z", early: true });
+  assertEquals([early.status, (early.body.job as Job).status], [202, "complete"]);
+  const id = (early.body.job as Job).report_id!;
+  // The Morning briefing waits for the checks of the daily job.
+  assertEquals(store.alerts.map((a) => a.userId), ["free1"]);
+
+  artifacts.reads.length = 0;
+  const later = await post(ROUTE, day);
+  assertEquals([later.status, later.body.deduplicated], [202, false]);
+  assertEquals((later.body.job as Job).report_id, id);
+  assertEquals(jobs.reports.length, 2);
+  const row = jobs.reports.find((r) => r.id === id)!;
+  assertEquals(row.createdAt, CYCLE.cycle_end);
+  assertEquals((artifacts.objects.get(row.artifactKey) as { cycle_end: string }).cycle_end, CYCLE.cycle_end);
+  // It is compared with yesterday's issue, not with its own early version.
+  const before = jobs.reports.find((r) => r.id === (yesterday.body.job as Job).report_id)!;
+  assertEquals(artifacts.reads, [before.artifactKey]);
+  assertEquals(store.alerts.map((a) => a.userId).sort(), ["free1", "pro1"]);
+  assertEquals(push.sent.length, 2);
+
+  // The same start made twice, and a caller that does not ask for an update, change nothing.
+  assertEquals((await post(ROUTE, day)).body.deduplicated, true);
+  const older = await post(ROUTE, { ...CYCLE, cycle_end: "2026-03-27T17:00:00.000Z", inputs });
+  assertEquals(older.body.deduplicated, true);
+});
+
+Deno.test("pulse: an update that fails leaves the issue as it was, and the next one updates it", async () => {
+  const { store, jobs, artifacts } = pulseSetup();
+  addUser(store, "free1");
+  const early = await post(ROUTE, { ...CYCLE, cycle_end: "2026-03-27T04:30:00.000Z", refresh: true, inputs });
+  const id = (early.body.job as Job).report_id!;
+  const stored = structuredClone(artifacts.objects.get(jobs.reports[0].artifactKey));
+  const failed = await post(ROUTE, { ...CYCLE, refresh: true, force_fail: true, inputs });
+  assertEquals((failed.body.job as Job).status, "failed");
+  assertEquals(jobs.reports.map((r) => r.id), [id]);
+  assertEquals(artifacts.objects.get(jobs.reports[0].artifactKey), stored);
+
+  const next = await post(ROUTE, { ...CYCLE, refresh: true, inputs });
+  assertEquals((next.body.job as Job).report_id, id);
+  assertEquals(jobs.reports.length, 1);
+  assertEquals(store.alerts.length, 1);
+});
+
 Deno.test("pulse: a build cut off mid-way is failed and rebuilt; a fresh open one is deduplicated", async () => {
   const { store, jobs } = pulseSetup();
   addUser(store, "free1");
