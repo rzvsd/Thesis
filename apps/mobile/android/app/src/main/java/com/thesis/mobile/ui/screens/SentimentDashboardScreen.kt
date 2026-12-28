@@ -198,6 +198,8 @@ internal data class MacroStressModel(
     val factors: List<MacroFactor>,
     val factorHeadline: String,
     val factorDeck: String?,
+    /** The score as a sum, "85 + 85 + 55 + 55, divided by 4, is 70."; null when the inputs do not count the same. */
+    val sum: String?,
     val sources: List<String>,
     val missing: List<MacroMissing>,
     val sheetInputs: List<Pair<String, String>>,
@@ -326,6 +328,7 @@ internal object MacroStressModels {
             factors = factors,
             factorHeadline = factorHeadline(factors, scoreDelta),
             factorDeck = if (factors.any { it.change != null } && previousDate != null) MacroStressCopy.changeSince(previousDate) else null,
+            sum = MacroStressCopy.sum(factors.map { it.score }, score),
             sources = inputs.mapNotNull { MacroStressCopy.sourceName(it.inputName, it.provider) }.distinct(),
             missing = missing,
             sheetInputs = factors.map { it.label to listOfNotNull(it.scoreText, pressureWord(it.score)).joinToString(", ") },
@@ -393,7 +396,8 @@ internal object MacroStressModels {
         val changeSpoken = change?.let { c -> previousDate?.let { "${Fmt.pts(c)} ${MacroStressCopy.since(it)}" } ?: Fmt.pts(c) }
         val reading = reading(s, fmt)
         val pressure = pressureWord(score)
-        val means = MacroStressCopy.inputMeans(s.inputName)
+        val means = listOfNotNull(MacroStressCopy.inputMeans(s.inputName), MacroStressCopy.inputLimits(s.inputName, s.rawValue))
+            .joinToString(" ").ifEmpty { null }
         val sub = listOfNotNull(reading, pressure).joinToString(" · ").ifEmpty { null }
         return MacroFactor(
             key = s.inputName.trim().uppercase(),
@@ -840,6 +844,10 @@ private fun FactorSection(model: MacroStressModel) {
             RowGroup {
                 model.factors.forEach { f -> row { FactorRow(f) } }
             }
+        }
+        if (model.sum != null) {
+            Spacer(Modifier.height(ThesisSpace.m))
+            Text(model.sum, style = ThesisType.bodySmall, color = p.ink2)
         }
         if (model.sources.isNotEmpty()) {
             Spacer(Modifier.height(ThesisSpace.s))

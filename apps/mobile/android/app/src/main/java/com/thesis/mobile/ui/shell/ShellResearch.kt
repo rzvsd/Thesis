@@ -33,7 +33,6 @@ import com.thesis.mobile.ui.screens.stressPick
 /** The Research root (5.12). */
 @Composable
 internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
-    val rowBounds = remember { RowBounds() }
     val settings = state.researchSettings
     ResearchScreen(
         ticker = state.selectedTicker.orEmpty(),
@@ -44,23 +43,18 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
             actions.onSearchTickers(typed)
         },
         onRunReport = { actions.onRunDeepDive(state.selectedTicker.orEmpty()) },
-        // A recent report grows from its row (4.5 container transform; PR-4b). A Pulse issue keeps the shared axis.
         // Opening a report leaves the root: the ticker field is cleared, so Back finds it empty (phone test D-12).
         onOpenReport = { reportId ->
             actions.onTickerChange("")
-            navigator.pushFrom(rowBounds.take()) { actions.onOpenReport(reportId) }
+            actions.onOpenReport(reportId)
         },
         // Asked for by name in the field, so the company belongs on Companies too, also after it was removed there.
         onAskFor = { ticker ->
             if (state.watchlist.none { tickerKey(it) == tickerKey(ticker) }) actions.onSetFollowing(ticker, true)
         },
-        onOpenPulse = { date ->
-            rowBounds.take()
-            actions.onOpenPulse(date)
-        },
-        onReportBounds = { _, bounds -> rowBounds.capture(bounds) },
+        onAnotherPeriod = actions::onRunDeepDive,
         padding = padding,
-        // History on the Research stack (5.12 "See all"); the root lists only the three latest.
+        // History on the Research stack (5.12 "See all"); the root lists only the companies opened last.
         onSeeAllHistory = actions::onOpenHistory,
         suggestions = state.tickers,
         suggestionsQuery = state.tickersQuery,
@@ -81,7 +75,8 @@ internal fun ShellContentScope.ResearchRoot(padding: PaddingValues) {
         },
         onOpenScenarioStress = { actions.onOpenScenarioStress() },
         onOpenMacroStress = actions::onOpenMacroStress,
-        onOpenDcf = { actions.onOpenDcf(settings.dcfTicker) },
+        // Always the page that picks the company, with the last one on top (owner, 2026-12-28).
+        onOpenDcf = { actions.onOpenDcf(null) },
         onOpenWeeklyDigest = { actions.onOpenWeeklyDigest(state.sentimentCurrent?.marketDate) }
     )
 }
@@ -221,6 +216,7 @@ internal fun ShellContentScope.DcfEntry(entry: NavEntry, destination: Destinatio
             search = tickerSearch(),
             watchlist = state.watchlist,
             companyNames = state.companyNames,
+            last = settings.dcfTicker,
             onPick = actions::onOpenDcf,
             onBack = { actions.onBack() },
             padding = padding,

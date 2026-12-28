@@ -25,6 +25,7 @@ import com.thesis.mobile.model.ThesisMonitorSnapshotView
 import com.thesis.mobile.ui.charts.kit.ChartMath
 import com.thesis.mobile.ui.charts.kit.Sparkline
 import com.thesis.mobile.ui.components.ActionRow
+import com.thesis.mobile.ui.components.DataRow
 import com.thesis.mobile.ui.components.EmptyState
 import com.thesis.mobile.ui.components.KpiGrid
 import com.thesis.mobile.ui.components.KpiSpec
@@ -39,6 +40,7 @@ import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.components.SectionHeader
 import com.thesis.mobile.ui.components.ThesisTopBar
 import com.thesis.mobile.ui.components.TickerRow
+import com.thesis.mobile.ui.copy.MacroStressCopy
 import com.thesis.mobile.ui.copy.TodayCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
@@ -116,6 +118,10 @@ fun WeeklyDigestScreen(
             pulseDate = pulse?.cycleEnd,
         )
     }
+    // What the newest score is made of, as the Market pressure page reads it.
+    val parts = remember(sentimentCurrent, sentimentHistory, fmt) {
+        MacroStressModels.build(sentimentCurrent, sentimentHistory, MacroStressRanges.first(), fmt)?.takeIf { it.factors.isNotEmpty() }
+    }
     // Nothing for the skeleton's grace period, then the skeleton while the cached state is still arriving.
     val showSkeleton = rememberShowSkeleton(loading = loading && model.isEmpty)
     val list = rememberLazyListState()
@@ -151,7 +157,7 @@ fun WeeklyDigestScreen(
                 )
             }
             when {
-                !model.isEmpty -> digest(model, onOpenDashboard, onOpenReport, onOpenName, onOpenInbox, onOpenPulse)
+                !model.isEmpty -> digest(model, parts, onOpenDashboard, onOpenReport, onOpenName, onOpenInbox, onOpenPulse)
                 showSkeleton -> item(key = "loading") { DigestSkeleton() }
                 loading -> Unit
                 else -> item(key = "empty") {
@@ -209,6 +215,7 @@ private fun DigestSkeleton() {
 
 private fun LazyListScope.digest(
     model: DigestModel,
+    parts: MacroStressModel?,
     onOpenDashboard: () -> Unit,
     onOpenReport: ((String, String) -> Unit)?,
     onOpenName: ((String) -> Unit)?,
@@ -306,6 +313,7 @@ private fun LazyListScope.digest(
                         Text(TodayCopy.macroOneReading(Fmt.score(macro.score)), style = ThesisType.bodySmall, color = p.ink2)
                     }
                 }
+                if (parts != null) MacroParts(parts, onOpenDashboard)
             }
         }
     }
@@ -371,6 +379,19 @@ private fun LazyListScope.digest(
             }
         }
     }
+}
+
+/** The numbers behind the score, their points and the sum; the page behind it has the limits and the sources. */
+@Composable
+private fun MacroParts(parts: MacroStressModel, onOpen: () -> Unit) {
+    Text(MacroStressCopy.PARTS_TITLE, style = ThesisType.subhead, color = LocalThesisPalette.current.ink)
+    RowGroup {
+        parts.factors.forEach { f -> row { DataRow(label = f.label, value = f.scoreText, sub = f.sub) } }
+        row {
+            ActionRow(icon = null, title = MacroStressCopy.HOW_TITLE, caption = MacroStressCopy.PARTS_MORE, onClick = onOpen)
+        }
+    }
+    parts.sum?.let { Text(it, style = ThesisType.caption, color = LocalThesisPalette.current.muted) }
 }
 
 @Composable

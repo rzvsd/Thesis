@@ -1,5 +1,6 @@
 package com.thesis.mobile.preview
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ import com.thesis.mobile.ui.copy.OfflineCopy
 import com.thesis.mobile.ui.copy.PeriodCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
 import com.thesis.mobile.ui.copy.StressTuneCopy
+import com.thesis.mobile.ui.screens.CompanyDivesList
 import com.thesis.mobile.ui.screens.CompareNamesScreen
 import com.thesis.mobile.ui.screens.CompareReportsScreen
 import com.thesis.mobile.ui.screens.HistoryScreen
@@ -40,6 +42,8 @@ import com.thesis.mobile.ui.screens.ResearchScreen
 import com.thesis.mobile.ui.screens.ScenarioStressScreen
 import com.thesis.mobile.ui.screens.SearchScreen
 import com.thesis.mobile.ui.screens.WarRoomScreen
+import com.thesis.mobile.ui.screens.builtAt
+import com.thesis.mobile.ui.screens.companyDives
 import com.thesis.mobile.ui.screens.historyYears
 import com.thesis.mobile.ui.theme.ThemeMode
 import com.thesis.mobile.ui.theme.ThesisTheme
@@ -68,8 +72,7 @@ class ResearchSemanticsTest {
     fun researchRootTargetsAreLargeEnough() {
         set {
             ResearchScreen(
-                ticker = "", history = F.history, onTickerChange = {}, onRunReport = {}, onOpenReport = {},
-                onOpenPulse = {}, padding = PaddingValues(), onSeeAllHistory = {}, watchlist = F.watchlist,
+                ticker = "", history = F.history, onTickerChange = {}, onRunReport = {}, onOpenReport = {}, padding = PaddingValues(), onSeeAllHistory = {}, watchlist = F.watchlist,
                 companyNames = F.companyNames, filingPeriods = F.filingPeriods, notedReportIds = F.noted,
                 continueReading = F.continueReading, onOpenCompareNames = {}, clock = F.clock,
             )
@@ -83,18 +86,34 @@ class ResearchSemanticsTest {
         var asked: String? = null
         set {
             ResearchScreen(
-                ticker = "AAPL", history = F.history, onTickerChange = {}, onRunReport = {}, onOpenReport = { opened = it },
-                onOpenPulse = {}, padding = PaddingValues(), onSeeAllHistory = {}, onAskFor = { asked = it },
+                ticker = "AAPL", history = F.history, onTickerChange = {}, onRunReport = {}, onOpenReport = { opened = it }, padding = PaddingValues(), onSeeAllHistory = {}, onAskFor = { asked = it },
                 watchlist = F.watchlist, companyNames = F.companyNames, filingPeriods = F.filingPeriods, clock = F.clock,
             )
         }
         // A Deep Dive the person already has is opened, never got again.
         rule.onAllNodesWithText(ResearchCopy.BUILD_REPORT).assertCountEquals(0)
         rule.onNodeWithText(ResearchCopy.HISTORY_TITLE).assertExists()
-        rule.onNodeWithText(ResearchCopy.OPEN_REPORT).performClick()
+        rule.onNodeWithText(ResearchCopy.openDive("2025")).performClick()
         rule.runOnIdle {
             assertEquals("aapl-25", opened)
             assertEquals("AAPL", asked)
+        }
+    }
+
+    @Test
+    fun aCompanyOpensTheListOfAllItsDeepDives() {
+        var opened: String? = null
+        var another = 0
+        set {
+            val apple = companyDives(F.history, F.filingPeriods).first { it.ticker == "AAPL" }
+            Column { CompanyDivesList(apple, F.filingPeriods, F.noted, ::builtAt, { opened = it.reportId }, { another++ }) }
+        }
+        rule.assertAllTouchTargetsAtLeast()
+        rule.onNodeWithText("Full year 2024", substring = true).performClick()
+        rule.onNodeWithText(PeriodCopy.ANOTHER).performClick()
+        rule.runOnIdle {
+            assertEquals("aapl-24", opened)
+            assertEquals(1, another)
         }
     }
 
@@ -104,8 +123,7 @@ class ResearchSemanticsTest {
         var asked = 0
         set {
             ResearchScreen(
-                ticker = ticker, history = F.history, onTickerChange = {}, onRunReport = { asked++ }, onOpenReport = {},
-                onOpenPulse = {}, padding = PaddingValues(), watchlist = F.watchlist, companyNames = F.companyNames,
+                ticker = ticker, history = F.history, onTickerChange = {}, onRunReport = { asked++ }, onOpenReport = {}, padding = PaddingValues(), watchlist = F.watchlist, companyNames = F.companyNames,
                 filingPeriods = F.filingPeriods, clock = F.clock,
             )
         }
@@ -123,7 +141,7 @@ class ResearchSemanticsTest {
         set {
             HistoryScreen(
                 historyItems = F.history, onBack = {}, onOpenReport = {}, companyNames = F.companyNames,
-                filingPeriods = F.filingPeriods, notedReportIds = F.noted, clock = F.clock,
+                filingPeriods = F.filingPeriods, notedReportIds = F.noted,
             )
         }
         rule.assertAllTouchTargetsAtLeast()
@@ -143,7 +161,7 @@ class ResearchSemanticsTest {
             HistoryScreen(
                 historyItems = F.history, onBack = {}, onOpenReport = {}, companyNames = F.companyNames,
                 filingPeriods = F.filingPeriods, notedReportIds = F.noted, onCompareReports = { _, _ -> },
-                initialCompareMode = true, initialPicked = listOf("aapl-25"), clock = F.clock,
+                initialCompareMode = true, initialPicked = listOf("aapl-25"),
             )
         }
         rule.assertAllTouchTargetsAtLeast()
@@ -155,7 +173,7 @@ class ResearchSemanticsTest {
 
     @Test
     fun historyLoadingShowsSkeletonNotEmptyState() {
-        set { HistoryScreen(historyItems = emptyList(), onBack = {}, onOpenReport = {}, loaded = false, clock = F.clock) }
+        set { HistoryScreen(historyItems = emptyList(), onBack = {}, onOpenReport = {}, loaded = false) }
         rule.onAllNodesWithText(ResearchCopy.HISTORY_EMPTY, substring = true).assertCountEquals(0)
     }
 
@@ -355,7 +373,7 @@ class ResearchSemanticsTest {
         set {
             HistoryScreen(
                 historyItems = F.history, onBack = {}, onOpenReport = {}, filingPeriods = F.filingPeriods,
-                onCompareReports = { _, _ -> }, initialCompareMode = true, clock = F.clock,
+                onCompareReports = { _, _ -> }, initialCompareMode = true,
             )
         }
         rule.onNodeWithText(ResearchCopy.COMPARE_BANNER).assertExists()
@@ -372,7 +390,7 @@ class ResearchSemanticsTest {
             HistoryScreen(
                 historyItems = F.history, onBack = {}, onOpenReport = {}, filingPeriods = F.filingPeriods,
                 notedReportIds = setOf("msft-25"), onCompareReports = { _, _ -> },
-                initialFilter = com.thesis.mobile.ui.screens.HistoryFilter.WithNotes, clock = F.clock,
+                initialFilter = com.thesis.mobile.ui.screens.HistoryFilter.WithNotes,
             )
         }
         rule.onAllNodesWithText("AAPL", substring = true).assertCountEquals(0)
@@ -400,8 +418,7 @@ class ResearchSemanticsTest {
     fun aListThatCouldNotLoadDoesNotSayThatThereIsNothing() {
         set {
             ResearchScreen(
-                ticker = "", history = emptyList(), onTickerChange = {}, onRunReport = {}, onOpenReport = {},
-                onOpenPulse = {}, padding = PaddingValues(), onSeeAllHistory = {}, clock = F.clock, loadFailed = true,
+                ticker = "", history = emptyList(), onTickerChange = {}, onRunReport = {}, onOpenReport = {}, padding = PaddingValues(), onSeeAllHistory = {}, clock = F.clock, loadFailed = true,
             )
         }
         rule.onNodeWithText(OfflineCopy.DIVES_NOT_LOADED).assertExists()

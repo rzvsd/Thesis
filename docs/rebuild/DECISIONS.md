@@ -758,3 +758,18 @@ be there . A customwr would not appreciate".
 - **"IEX data"** stands at the fund prices and opens IEX's terms. IEX asks for the words "Data provided for free by IEX", so
   these stay in Settings under "Data and licences", and in the small print of the PDF. Whether
   that is enough for IEX is not certain; `IEX_FUNDS=off` still takes the prices out.
+
+## D30 Research by company, a DCF that always asks, and an open score (owner, 2026-12-28)
+
+Razvan, going through the Research tab: "i d like to see them gatere as per one name . I press lly = I see ll the deep dives from
+all quartesrs and years"; "U shpuld be able to always pick company for dcf calculation"; "Market pressure . Calculated how and
+from where".
+
+- **Your Deep Dives** lists companies. A tap opens all Deep Dives of that company, the newest period first, with the button to
+  get another year or quarter. All Deep Dives is grouped by company too, no longer by the day it was opened.
+- **The company field** shows two full buttons for a company with a Deep Dive: open it, or pick another year or quarter.
+- **What is it worth? (DCF)** always starts with the page that picks the company; the last one is on top with its guesses.
+- **Market pressure** shows the numbers, their points, their limits and the sum. The limits are written in the app
+  (`MacroStressCopy.inputLimits`) and on the server (`_lib/research/macro_stress.ts`): change both.
+- **Test days are not history.** The days before 22 December 2026 hold made-up numbers. `/v1/macro-stress/history` leaves them
+  out (`isTestReading`); they stay in the table.
