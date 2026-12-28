@@ -606,7 +606,7 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
         }</span>`
         : `<span data-dd-when="price"${hid("price")}><b data-dd="pe">${
           esc(c.pt.pe)
-        }</b> the profit per share</span>`
+        }</b> the year's profit per share</span>`
     }<span class="noprice" data-dd-when="noprice" aria-live="polite"${hid("noprice")}>${
       c.d.dcf
         ? "Type a price to compare it with the model range."

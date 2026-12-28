@@ -204,8 +204,14 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     );
   }
 
-  const net = last(d.netCash);
-  if (isNum(net) && net >= 0 && m(net) !== m(0)) {
+  const was = prev(d, d.fcf);
+  if (isNum(free) && free > 0 && isNum(was) && was < 0) {
+    good.push(`Free cash flow, the cash left over, was ${mark(m(free), "free_cash_flow")}, after ${m(was)}.`);
+  }
+
+  // Cash and debt of the same size say nothing here.
+  const netNow = last(d.netCash), net = isNum(netNow) && m(netNow) !== m(0) ? netNow : null;
+  if (isNum(net) && net >= 0) {
     good.push(`It has ${mark(m(net), ...CASH_FIELDS, "debt_total")} more in ${cashName(c)} than it owes.`);
   } else if (isNum(net) && isNum(free) && free > 0 && -net / free > LONG_DEBT_YEARS) {
     worry.push(

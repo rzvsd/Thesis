@@ -87,3 +87,30 @@ Notes
 - A price far above the range (Tesla at 1,234.56) still runs through "$39 to $55" (`try-3-tesla-price-dark.png`), as in try 2.
 - The first part of `try-3-measure.log`, `try-3-break.log` and `try-3-own.log` is a run with a wrong folder argument of the checker; the real run is below the line.
 - Company line, dates and customers on my pages come from the Apple sample. Scripts: `try-3-gen.ts.txt`, `try-3-packs.ts.txt`, `try-3-use.js.txt`.
+
+## Try 4
+harness:verifier · 2026-12-28 22:59 UTC · branch claude/project-thread-rx15n5 · HEAD 0bcab54 · changed: this report only (`harness/evidence/T-08/report.md`)
+
+Checked only: the findings of try 3, and a quick look at what the last fixes touched. The Deno suites were not run here.
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| A-09: a quarter with negative free cash flow is a worry | 23 real quarters with cash going out, made-up packs | pass | `try-4-quarters-with-cash-going-out.log`: `quarters with cash going out 23 missing 0`; Amazon: "More cash went out than came in: free cash flow was −$34.8B" |
+| A-12: a price typed on a quarter without a value estimate shows the price to earnings | typed 60 on 8 real quarter pages | pass | `try-4-fixes-and-first-line.log`: Dropbox "At $60.00 32.3x the profit per share", JPMorgan 3.0x, Boeing 24.2x; the same number as in the full report. No price box where the year has a loss or no profit per share is known (Ford, Intel, Lucid) |
+| A-09: at most 5 screens at 360x780, number check on | 40 real companies, 920 pages: year, up to 3 quarters, with and without a price, figures confirmed or not | pass | `try-4-lengths-with-number-check.log`: 0 of 920 over, longest 4.97 (Amazon quarter with a price). Little room: 0.03 of a screen |
+| A-09: `measure.js` on the 7 sample pages | own drawing, own run | pass | `try-4-measure.log`, exit 0: 94 ok, 0 FAIL; lengths 4.03 to 4.60 |
+| "!" marks equal in the first line, the points and the tests | 931 pages compared by script, one looked at | pass | `try-4-marks.log`: `first line with a mark 290, cash points 303, not the same as the tests card 0`; `try-4-all-marks.png` |
+| Very large growth in a full year | profit $1M to $112B, free cash flow $1B to $98.8B | pass | `try-4-zero-dollars-and-growth.log`, `try-4-fixes-and-first-line.log`: "Net profit went up from $1.0M to $112.0B", "Free cash flow, the cash left over, went up from $1.0B to $98.8B" |
+| The same finding, its last part: free cash flow from a minus to a plus | -$5B to $98.8B | fail | `try-4-zero-dollars-and-growth.log` (`m2`): expected a good point / saw none. The tile does show "$98.8B, −$5.0B a year earlier". Minor |
+| The quarter card with nothing to compare | no year before; no figure in both quarters | pass | `try-4-fixes-and-first-line.log` (`n4`, `n5`): "The figures of Q2 fiscal 2026. There is nothing to set the quarter against. Its own figures are in the table." |
+| "$0 more" gone | loss-maker with cash $0 and debt $0, and with cash equal to debt ($30M each) | fail | `try-4-zero-dollars-and-growth.log` (`m3`), `try-4-fixes-and-first-line.log` (`n3`): expected no such line / saw "It owes $0 more than it has, with no free cash flow to pay it down." It left "What is good" and now stands under "What is worrying": the last branch in `short.ts` (`free <= 0`, line 216) does not check that something is owed |
+| No "$0 of cash runs down" | loss-maker with cash $0 | pass | `try-4-odd-packs.log` (`14-no-cash`): "Can Example Loss Co turn sales of $83.0M into a profit?" |
+| A-11: first line layout | 320, 360 and 800 wide | pass | `try-4-fixes-and-first-line.log`: "Fiscal 2025: sales fell 3.0%!. Any fall is a warning."; the dot stays round and beside the text, no sideways scroll |
+| A-09: every warning is among the worries | 920 real pages | pass | `try-4-scan.log`: `warnings looked at 875, missing among the worries 0`, pages with n/a 0 |
+| A-09: print view and Back | samples, 2 real pages | pass | `try-4-measure.log`, `try-4-use.log`: Back gives the Short version, or the full one when the reader chose it. Print holds the full report and the footer sentence that the Short version hides. No PDF made |
+| A-10: the page asks and shows no result until it is clear | typed prices on 5 real pages | pass | `try-4-prices.log`: "Did you mean $1,250 or $1.25?" and no result. The app part is in T-09 |
+
+Notes
+- On a quarter page "32.3x the profit per share" does not say that it is the profit of the full year, while the tiles around it are of the quarter. The number is right.
+- Accepted leftover, not counted: the shown price is rounded to cents after "$1.234".
+- Company line, dates and customers on these pages come from the Apple sample. Scripts: `try-4-gen.ts.txt`, `try-4-use.js.txt`.

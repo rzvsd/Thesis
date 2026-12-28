@@ -239,6 +239,11 @@ Deno.test("Short version: cash going out is a worry also with a profit; a turn t
   const { good, worry } = points(buildContext(sampleReport(pack)));
   assertStringIncludes(worry[0], "More cash went out than came in: free cash flow was −$5.0B.");
   assertStringIncludes(good.join(" "), "after a loss of $5.0B the year before");
+  // As much cash as debt: neither good nor a worry.
+  const even = sampleLossmakerPack();
+  Object.assign(even.annual.at(-1)!, { cash: 5e8, short_term_investments: 0, debt_total: 5e8 });
+  const said = points(buildContext(sampleReport(even)));
+  assertEquals([...said.good, ...said.worry].some((x) => x.includes("$0")), false);
 });
 
 Deno.test("Short version of a quarter: nothing to compare with, and growth too large for a percent", () => {
@@ -293,5 +298,5 @@ Deno.test("a price without a value estimate is not set against nothing", () => {
   pack.price_at_filing = { value: 191, date: "2025-10-31", source: "test" };
   const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
   assertEquals(/<div class="pricebox[\s\S]*?class="kpis"/.exec(html)![0].includes("n/a"), false);
-  assertStringIncludes(html, '<b data-dd="pe">25.6x</b> the profit per share');
+  assertStringIncludes(html, '<b data-dd="pe">25.6x</b> the year\'s profit per share');
 });
