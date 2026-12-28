@@ -6,3 +6,6 @@ import androidx.compose.runtime.Composable
 
 @Composable
 fun rememberHoldingsCsvPicker(onResult: (CsvPick) -> Unit): () -> Unit = {}
+
+@Composable
+fun rememberCsvSaver(onResult: (Boolean) -> Unit): (fileName: String, text: String) -> Unit = { _, _ -> }

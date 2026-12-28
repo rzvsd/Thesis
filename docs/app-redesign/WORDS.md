@@ -28,7 +28,7 @@ for the other.
 | Weekly digest | Your week |
 | Pulse, morning brief | Morning markets |
 | War Room | Results day |
-| Monitor score | Thesis score |
+| Monitor score, Thesis score | Score, always as "6 of 8", never a bare number (D31). Its eight are "questions", because "Your checks" are the person's own |
 | Intact, Improved, Weakened, Drifting, Unresolved, Watch | Holds up, Stronger, Weaker, Weaker, Unclear, Needs a look |
 | Thesis drift | The thesis changed |
 | Contrarian alert | Price against the story |
@@ -59,7 +59,7 @@ You set the numbers it depends on, and Thesis checks them against new results." 
 a person writes their own: "Your thesis is your reason to own a company. Write it here in your own words. Thesis does
 not check this text: it checks the numbers you set under “Your checks”."
 
-Thesis checks only the checks a person sets, never the free text. The score judges the story of the Deep Dive.
+Thesis checks only the checks a person sets, never the free text. The score has nothing to do with it: it counts eight fixed questions (D31).
 
 A check is one number and a line, such as "operating margin above 40%". It "holds", "no longer holds" (it did one
 period earlier), "does not hold" (it did not then either, or nothing is known of then) or is "not reported". A warning line comes from the Deep Dive; a check comes from the person.

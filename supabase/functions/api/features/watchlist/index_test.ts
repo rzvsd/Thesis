@@ -168,3 +168,37 @@ Deno.test("GET /watchlist/prices returns dated closes and the change for followe
     },
   });
 });
+
+Deno.test("GET /watchlist/checks: the eight questions per company, and which are still to be read", async () => {
+  const { store, routes } = setup();
+  for (const ticker of ["AAPL", "MSFT", "TSLA"]) await store.follow("u1", ticker);
+  const year = (fiscal_year: number, net_income: number) => ({
+    fiscal_year,
+    period_end: `${fiscal_year}-09-30`,
+    filed: null,
+    recounted_since: 0,
+    revenue: net_income * 4,
+    gross_margin: null,
+    operating_margin: null,
+    net_income,
+    free_cash_flow: net_income,
+    cash: null,
+    debt: null,
+    shares: null,
+    eps: net_income / 10,
+  });
+  const read = { isRead: true, isDue: false, keyNumbers: null };
+  store.numbers.set("AAPL", {
+    ...read,
+    ticker: "AAPL",
+    history: { currency: "USD", years: [year(2025, 100), year(2026, 120)] },
+  });
+  // Read, but the company has no yearly report yet.
+  store.numbers.set("TSLA", { ...read, ticker: "TSLA", history: null });
+  const res = await call(routes, "GET", "/watchlist/checks", { userId: "u1" });
+  assertEquals(res.status, 200);
+  assertEquals(res.body.pending, ["MSFT"]);
+  const data = res.body.data as Record<string, { passed: number; known: number; checks: unknown[] } | null>;
+  assertEquals(Object.keys(data), ["AAPL", "TSLA"]);
+  assertEquals([data.AAPL?.passed, data.AAPL?.known, data.AAPL?.checks.length, data.TSLA], [4, 4, 8, null]);
+});

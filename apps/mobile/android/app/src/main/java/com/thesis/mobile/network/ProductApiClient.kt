@@ -26,7 +26,10 @@ import com.thesis.mobile.model.ConvictionJournalEntryView
 import com.thesis.mobile.model.ConvictionThesisSnapshotView
 import com.thesis.mobile.model.DeepDiveReportView
 import com.thesis.mobile.model.EvidenceView
+import com.thesis.mobile.model.EightChecksParser
+import com.thesis.mobile.model.HoldingView
 import com.thesis.mobile.model.HoldingsImportResultView
+import com.thesis.mobile.model.ScoreBoard
 import com.thesis.mobile.model.HoldingsImportRowErrorView
 import com.thesis.mobile.model.JobStatus
 import com.thesis.mobile.model.NoteTrailEntry
@@ -929,6 +932,22 @@ class ProductApiClient {
             )
             val data = json.optJSONArray("data") ?: JSONArray()
             (0 until data.length()).mapNotNull { index -> data.optString(index) }
+        }
+
+    /** The number of shares and the price paid of each company, from imported lists. */
+    suspend fun getHoldings(baseUrl: String, accessToken: String): List<HoldingView> =
+        withContext(Dispatchers.IO) {
+            val data = requestJson(baseUrl, "GET", "/v1/user/holdings", accessToken = accessToken).optJSONArray("data") ?: JSONArray()
+            (0 until data.length()).mapNotNull { index ->
+                val row = data.optJSONObject(index) ?: return@mapNotNull null
+                HoldingView(row.optString("ticker"), row.optNullableDouble("quantity"), row.optNullableDouble("cost_basis"))
+            }
+        }
+
+    /** The score of every followed company (the eight yes/no questions), and the ones still to be read. */
+    suspend fun getWatchlistScores(baseUrl: String, accessToken: String): ScoreBoard =
+        withContext(Dispatchers.IO) {
+            EightChecksParser.parseBoard(requestJson(baseUrl, "GET", "/watchlist/checks", accessToken = accessToken))
         }
 
     suspend fun importHoldingsCsv(baseUrl: String, accessToken: String, csv: String): HoldingsImportResultView =

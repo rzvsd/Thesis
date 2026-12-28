@@ -39,6 +39,9 @@ object NamesCopy {
     /** TalkBack's name for a row's three dots and for its long press; both open the same sheet. */
     fun moreFor(company: String): String = "More for $company"
     const val IMPORT_CSV = "Import a list (CSV file)"
+    const val EXPORT_CSV = "Export my list (CSV file)"
+    const val EXPORT_SAVED = "Your list is saved. You can open it in Excel or import it again."
+    const val EXPORT_NOT_SAVED = "The file could not be saved."
     const val REFRESH = "Refresh"
 
     // Filters: each names its data source in NamesScreen.kt (boardFilterCounts).
@@ -51,7 +54,7 @@ object NamesCopy {
 
     // Sort options (5.10 item 6; the default is state severity).
     const val SORT_STATE = "State, weakest first"
-    const val SORT_SCORE = "${Words.THESIS_SCORE}, lowest first"
+    const val SORT_SCORE = "${EightCopy.SCORE}, lowest first"
     const val SORT_AGE = "Oldest Deep Dive first"
     const val SORT_TICKER = "Ticker, A to Z"
 
@@ -82,36 +85,27 @@ object NamesCopy {
     /** The small label on a row without one; a tap gets it. */
     const val GET_REPORT = Words.GET_DEEP_DIVE
     fun getReportFor(company: String): String = "$GET_REPORT of $company"
-    /** The state of a company that has a Deep Dive but no thesis score yet (phone test T-03, N-02). */
-    const val NOT_SCORED = "Not scored yet"
+    /** A company that has a Deep Dive whose story was not read yet (phone test T-03, N-02). */
+    const val REPORT_READY = "Deep Dive ready"
 
     /** Line 2 of a row whose state changed since the last visit: "Holds up → Weaker, Tue". */
     fun stateChange(from: String, to: String, whenText: String?): String =
         if (whenText.isNullOrBlank()) "$from → $to" else "$from → $to, $whenText"
 
-    /** Score caption since the last visit (#11): "+4 since Tue", "−9 since 12 Nov". */
-    fun scoreSince(change: String, since: String): String = "$change since $since"
-
-    /** The Deep Dive's age under the score when there is no earlier reading: "from 4 days ago", "from 30 Sep". */
+    /** The age of a Deep Dive that has no reading yet: "from 4 days ago", "from 30 Sep". */
     fun reportOn(age: String): String = "from $age"
 
     /**
      * Line 2 of a row says its state in words before the reason (phone test N-03: the coloured square alone did not
-     * say it): "Holds up · Margins holding", "Not scored yet · Deep Dive · 2026".
+     * say it): "Holds up · Margins holding".
      */
     fun stateLine(state: String, rest: String?): String = if (rest.isNullOrBlank() || rest == state) state else "$state · $rest"
-
-    /** The thesis score as a row says it, never a bare number: "Score 72". */
-    fun scoreWord(score: String): String = "Score $score"
 
     /** The caption under a row's last close: the day's change and the close's trading day, "+1.2% · Mon". */
     fun dayChange(change: String, day: String): String = "$change · $day"
 
     /** The caption under a last close with no earlier close to compare: "Close · Mon". */
     fun closeOn(day: String): String = "Close · $day"
-
-    /** Name's score tile when the score did not move since the last visit (rows show no caption then): "Unchanged since Sat". */
-    fun unchangedSince(on: String): String = "Unchanged since $on"
 
     /** A day said briefly in rows: "today", then the weekday within the week, then the date. */
     const val TODAY = "today"
@@ -205,17 +199,12 @@ object NamesCopy {
     const val REASON_WARNING_LINE = "A warning line was crossed recently"
 
     // KPI tiles.
-    const val KPI_SCORE = Words.THESIS_SCORE
-    /** Under the tiles: what the thesis score is, and which way is good. */
-    const val SCORE_LINE = "The thesis score comes from the latest Deep Dive and runs from 0 to 100. " + Words.THESIS_SCORE_MEANS
     const val KPI_FRESHNESS = "How recent"
     const val KPI_ALERTS = "Alerts since your last visit"
     const val KPI_ALERTS_ALL = "Alerts on this company"
     const val KPI_EARNINGS = "Next results"
     const val EARNINGS_UNDATED = Words.NOT_YET
     const val EARNINGS_UNDATED_WHY = "Today shows the expected date when there is one"
-    const val SCALE_100 = "on a scale of 0 to 100"
-    fun since(on: String): String = "since $on"
     fun vs(on: String): String = "vs $on"
     const val FROM_WAR_ROOM = "from ${Words.RESULTS_DAY}"
     const val FROM_ALERT = "from an alert"

@@ -6,7 +6,10 @@ import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.CompanyFilingView
 import com.thesis.mobile.model.CompanyKeyNumbersView
 import com.thesis.mobile.model.CompanyQuarterView
+import com.thesis.mobile.model.CompanyScore
 import com.thesis.mobile.model.CompanyYearView
+import com.thesis.mobile.model.EightCheckView
+import com.thesis.mobile.model.EightChecksView
 import com.thesis.mobile.model.companyNoteKey
 import com.thesis.mobile.model.AlertLedgerItemView
 import com.thesis.mobile.model.ConvictionJournalEntryView
@@ -58,6 +61,31 @@ object NamesFixtures {
         "TSLA" to "Tesla, Inc.",
         "JPM" to "JPMorgan Chase & Co.",
     )
+
+    /** Scores as the server sends them: one with every question, the rest without details. */
+    val scores: Map<String, CompanyScore> = run {
+        fun check(key: String, passed: Boolean?, unit: String, value: Double?, before: Double? = null) = EightCheckView(key, passed, unit, value, before)
+        fun short(passed: Int, known: Int) = CompanyScore.Known(EightChecksView(passed, known, 2026, "USD", emptyList()))
+        mapOf(
+            "AAPL" to CompanyScore.Known(
+                EightChecksView(
+                    6, 8, 2026, "USD",
+                    listOf(
+                        check("profit", true, "money", 112.0e9),
+                        check("cash_left", true, "money", 98.8e9),
+                        check("cash_backs_profit", false, "money", 111.5e9, 112.0e9),
+                        check("sales_up", true, "money", 416.2e9, 391.0e9),
+                        check("profit_per_share_up", true, "per_share", 7.46, 6.08),
+                        check("margin_up", true, "percent", 32.0, 31.5),
+                        check("debt_down", true, "percent", 27.5, 29.3),
+                        check("few_new_shares", false, "shares", 15.4e9, 15.0e9),
+                    ),
+                ),
+            ),
+            "MSFT" to short(8, 8), "NVDA" to short(6, 8), "AMZN" to short(5, 8), "GOOGL" to short(7, 8),
+            "COST" to short(8, 8), "TSLA" to short(4, 8), "JPM" to short(5, 6),
+        )
+    }
 
     private fun snap(
         ticker: String,

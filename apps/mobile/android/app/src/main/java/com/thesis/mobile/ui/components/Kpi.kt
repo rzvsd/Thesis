@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.SpanStyle
 import com.thesis.mobile.ui.motion.thesisPress
 import com.thesis.mobile.ui.theme.Kit
 import com.thesis.mobile.ui.theme.LocalThesisPalette
+import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.theme.ThesisShape
 import com.thesis.mobile.ui.theme.ThesisSpace
 import com.thesis.mobile.ui.theme.ThesisType
@@ -65,6 +69,8 @@ data class KpiSpec(
      * meter of a page (Name's Monitor score, 0 to 100). Null: no meter.
      */
     val meter: Float? = null,
+    /** A small "i" after the label: a tap explains how the value is worked out. */
+    val info: Boolean = false,
 )
 
 /**
@@ -110,7 +116,10 @@ fun KpiTile(
             .semantics(mergeDescendants = true) { contentDescription = spoken }
             .thesisPress(interactionSource, enabled = interactive),
     ) {
-        Text(spec.label, style = ThesisType.caption, color = p.ink2)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ThesisSpace.xs)) {
+            Text(spec.label, Modifier.weight(1f, fill = false), style = ThesisType.caption, color = p.ink2)
+            if (spec.info) Icon(ThesisIcons.Small.Info, contentDescription = null, Modifier.size(ThesisSpace.l), tint = p.ink2)
+        }
         FitFigure(spec.value, styles.subList(valueStep.coerceIn(0, styles.lastIndex), styles.size), color = p.ink)
         if (spec.meter != null) {
             Meter(spec.meter, Modifier.padding(vertical = ThesisSpace.xxs), subject = true)

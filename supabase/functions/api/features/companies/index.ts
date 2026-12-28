@@ -3,6 +3,7 @@
 import { pgCustomersOf } from "../../../_lib/before_buy/customers_store.ts";
 import { pgBudget } from "../../../_lib/autopsy/ai.ts";
 import { pgPurchaseStore } from "../../../_lib/autopsy/store.ts";
+import { eightChecksFrom } from "../../../_lib/checks/eight.ts";
 import { pgCheckStore } from "../../../_lib/checks/store_pg.ts";
 import { env } from "../../../_shared/env.ts";
 import { apiError, json } from "../../../_shared/http.ts";
@@ -160,6 +161,8 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
         history: row?.history ?? null,
         // Up to twelve quarters. null: the company gives none.
         quarter_history: row?.quarterHistory ?? null,
+        // The eight yes/no questions (D31). null: too few yearly figures.
+        eight_checks: eightChecksFrom(row?.keyNumbers, row?.history),
         filings: row?.filings ?? [],
         // The SEC could not be read just now: what is shown is older, or nothing yet.
         sec_unavailable: result.stale,

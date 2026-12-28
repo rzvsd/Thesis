@@ -9,27 +9,6 @@ import com.thesis.mobile.ui.format.Fmt
  */
 object ScoreCopy {
 
-    // ---- Thesis score (snapshot `score`: the latest Deep Dive's confidence in its own story, 0 to 1 on the wire)
-
-    const val SCORE_DEFINITION = "How well the facts in the latest Deep Dive support its story about the company, " +
-        "from 0 to 100. ${Words.THESIS_SCORE_MEANS} It does not say where the share price will go, and it does not " +
-        "judge the reason you wrote yourself. If it is low or it fell, open the Deep Dive and read what speaks " +
-        "against the story."
-    const val SCORE_DERIVATION = "The Deep Dive scores its own story. Missing facts and weak support bring the score " +
-        "down. The word next to it is a separate check. Unclear: the Deep Dive is more than 14 days old, has too " +
-        "little to go on, or its facts do not agree. Weaker: the facts speak against the story. Stronger: they " +
-        "support it more. Holds up: none of these."
-
-    /** Inputs of the thesis score: label to formatted value. */
-    fun scoreInputs(score: String, state: String, reason: String?, report: String?, previous: String?): List<Pair<String, String>> =
-        listOfNotNull(
-            Words.THESIS_SCORE to score,
-            "The story now" to state,
-            reason?.takeIf { it.isNotBlank() }?.let { "Why" to it },
-            report?.let { Words.DEEP_DIVE to it },
-            previous?.let { "Your last visit" to it },
-        )
-
     // ---- How recent (snapshot `freshness_score`, `freshness_state`)
 
     const val RECENT_DEFINITION = "How up to date the latest Deep Dive is, from 0 to 100. Higher means more recent. " +

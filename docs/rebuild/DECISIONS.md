@@ -738,3 +738,20 @@ as per price action", beside what was already there.
   card says so. The patterns are written in our own words; the book is not in this repository.
 - `SEC_PRICES=off` switches it off with the other prices.
 - Open: a price for every day needs a paid feed or IEX (his choice).
+
+## D31 One score for every company: eight yes/no questions (owner, 2026-12-28)
+
+Razvan, on "Score 35": "Based on what? How is it calculated? Why not all companies have it [...] should be every time.
+Small "i" that presents calculation." On the card he chose "8 yes/no checks, like '6 of 8'".
+
+- **What was wrong:** the old "Thesis score" was the confidence the AI gave its own Deep Dive. With the AI off it is always 35,
+  and a company without a Deep Dive had none. It is gone from the list and the company page. The server still stores it for
+  the monitor.
+- **The score** (`supabase/functions/_lib/checks/eight.ts`): did it make a profit, was cash left, did more cash come in than the
+  profit, did sales grow, did profit per share grow, does it keep more of each sale, is debt a smaller part of what it owns, are
+  there at most 1% more shares. One point for every yes, no weights, no AI, no price. From the newest yearly report at the SEC.
+- **A question without its numbers is left out** ("6 of 7"), never a no. With fewer than four answers: "No score yet".
+- **It describes the last year.** It is no forecast and no advice; the sheet behind the small "i" says so.
+- Worked out when it is asked for, from the numbers already stored; nothing new is saved.
+- **Export:** "Export my list (CSV file)" saves the followed companies with shares and cost in the columns the import reads.
+  A line without shares only follows the company, so an exported file can always be imported again.

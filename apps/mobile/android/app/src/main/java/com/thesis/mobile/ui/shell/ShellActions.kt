@@ -278,6 +278,9 @@ interface ShellActions {
     suspend fun onImportHoldingsCsv(csv: String): Result<HoldingsImportResultView> =
         Result.failure(UnsupportedOperationException("preview"))
 
+    /** The text of the CSV file with your companies. */
+    suspend fun onExportCompanies(): Result<String> = Result.failure(UnsupportedOperationException("preview"))
+
     // ---- Inbox
 
     fun onRefreshInbox() {}

@@ -21,7 +21,6 @@ object Words {
     const val WORTH = "What is it worth?"
     const val COMPARE_COMPANIES = "Compare companies"
     const val WHAT_CHANGED = "What changed"
-    const val THESIS_SCORE = "Thesis score"
     const val WARNING_LINES = "Warning lines"
     const val TIMELINE = "Timeline"
     const val YEARLY_REPORT = "Yearly report (10-K)"
@@ -40,9 +39,6 @@ object Words {
         "Your thesis is your reason to own a company. Write it here in your own words. Thesis does not check this text: " +
             "it checks the numbers you set under “Your checks”."
     const val WHY_THIS_COMPANY = "Why this company?"
-
-    /** Which way the thesis score is good, in the words that stand under it. */
-    const val THESIS_SCORE_MEANS = "Higher means the company’s numbers support the story better."
 
     /** The states of a thesis, whatever spelling the server sends; null when it sends none. */
     fun thesisState(raw: String?): String? {
