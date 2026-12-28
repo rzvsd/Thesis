@@ -7,6 +7,7 @@ import { n1, niceTicks, svgOpen, textW, titleTag, wide } from "./charts.ts";
 import { esc } from "./format.ts";
 import { monthHtml, type MonthText, readingHtml, type Seen } from "./month_action.ts";
 import { dateText, usd } from "./story.ts";
+import { ideasHtml } from "./year_ideas.ts";
 
 const day = (one: { on: string }) => dateText(one.on);
 const pct = (v: number) => `${Math.abs(v).toFixed(1)}%`;
@@ -168,5 +169,6 @@ export function actionHtml(month: MonthAnswer, year: YearAnswer, session: string
     return `<p class="pm-lead">There is no price chart here: we know too few of this share's prices to say anything honest.</p>`;
   }
   const t = yearText(year.read);
-  return readingHtml(t, wide(yearChart(year.read, t, 360, 250), yearChart(year.read, t, 800, 290)));
+  return readingHtml(t, wide(yearChart(year.read, t, 360, 250), yearChart(year.read, t, 800, 290))) +
+    ideasHtml(year.read);
 }

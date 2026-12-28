@@ -2,6 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import { readMonth } from "../../sec/price_month.ts";
 import type { MonthPrice } from "../../sec/month_prices.ts";
 import { readYear } from "../../sec/price_year.ts";
+import { ideasOf } from "../../sec/price_ideas.ts";
 import { actionHtml, yearText } from "./year_action.ts";
 
 const END = "2026-10-28";
@@ -35,4 +36,17 @@ Deno.test("a missing month of days gives the year, with both directions and no a
 Deno.test("neither days nor months: one honest sentence and no chart", () => {
   const html = actionHtml(readMonth([], END), readYear([], END), END);
   assert(html.includes("too few") && !html.includes("<svg"));
+});
+
+Deno.test("at most four ideas, with every one's prices on both sides of the last price", () => {
+  for (const [name, prices] of Object.entries(YEARS)) {
+    const got = readYear(year(prices), END);
+    assert(got.ok, name);
+    const ideas = ideasOf(got.read);
+    assert(
+      ideas.length <= 4 && ideas.every((one) => one.above >= prices[12] && one.below <= prices[12]),
+      name,
+    );
+    assertEquals(actionHtml(readMonth([], END), got, END).split("<h5>").length - 1, ideas.length, name);
+  }
 });
