@@ -221,7 +221,7 @@ def test_pulse_keeps_the_fresh_headlines_when_the_store_cannot_be_reached() -> N
 def test_pulse_main_goes_through_the_store_in_live_mode_only(monkeypatch: pytest.MonkeyPatch) -> None:
     fresh_item = article("https://example.test/a", "Fed holds rates", "2026-03-13T08:15:00Z")
 
-    def fake_build_body(now: Any = None, env: Any = None) -> dict[str, Any]:
+    def fake_build_body(now: Any = None, env: Any = None, early: bool = False) -> dict[str, Any]:
         return {"cycle_start": "2026-03-12T10:30:00.000Z", "cycle_end": "2026-03-13T10:31:00.000Z",
                 "inputs": {"companies": {}, "first_party": {},
                            "news": {"ok": True, "data": [fresh_item], "error_flag": False, "sources": []}}}
@@ -280,7 +280,7 @@ class StallingStore:
 def test_a_stalled_news_store_leaves_the_pulse_dispatch_its_full_time(monkeypatch: pytest.MonkeyPatch) -> None:
     fresh_item = article("https://example.test/a", "Fed holds rates", "2026-03-13T08:15:00Z")
 
-    def fake_build_body(now: Any = None, env: Any = None) -> dict[str, Any]:
+    def fake_build_body(now: Any = None, env: Any = None, early: bool = False) -> dict[str, Any]:
         return {"cycle_start": "2026-03-12T10:30:00.000Z", "cycle_end": "2026-03-13T10:31:00.000Z",
                 "inputs": {"companies": {}, "first_party": {},
                            "news": {"ok": True, "data": [fresh_item], "error_flag": False, "sources": []}}}
@@ -320,3 +320,14 @@ def test_run_news_stores_what_it_read_even_when_reading_used_up_the_step_time(mo
 
 def news_ingest_reader_none(keep: Any, retrieved_at: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     return [], {"source": "sec-edgar-filings", "ok": True, "article_count": 0}
+
+
+def test_the_news_job_makes_the_early_issue_only_in_the_morning_and_not_with_test_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[Any] = []
+    monkeypatch.setattr(run_pulse, "main", lambda **kwargs: calls.append(kwargs) or 0)
+    morning = datetime(2026, 12, 29, 4, 31, tzinfo=timezone.utc)
+    assert run_news.early_pulse(morning, LIVE_ENV) == 0
+    assert [call["early"] for call in calls] == [True]
+    run_news.early_pulse(datetime(2026, 12, 29, 16, 15, tzinfo=timezone.utc), LIVE_ENV)
+    run_news.early_pulse(morning, {**LIVE_ENV, "DATA_OPENBB_FIXTURE_MODE": "true"})
+    assert len(calls) == 1

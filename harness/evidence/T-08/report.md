@@ -58,3 +58,32 @@ Notes
 - Intel, "Sales and net profit": the labels of the axis nearly touch (`try-2-intel-quarter-short-dark.png`).
 - Company line, dates and customers on my pages come from the Apple sample; the numbers are real.
 - My scripts are kept as `try-2-gen.ts.txt` and `try-2-measure-own.js.txt`.
+
+## Try 3
+harness:verifier · 2026-12-28 22:52 UTC · branch claude/project-thread-rx15n5 · HEAD 2b3f5ee · changed: this evidence folder; a merge is open in the checkout (`UU docs/rebuild/DECISIONS.md` and staged files outside `deep_dive_v2/`), not made by this check
+
+| Check | How run | Result | Evidence |
+|---|---|---|---|
+| T-08 check: `deno test _lib/reports` | run in `supabase/functions` | pass | `try-3-deno.log`: `252 passed, 0 failed` |
+| T-08 check: `measure.js` on the 7 sample pages, 360x780 | own drawing, own run | pass | `try-3-measure.log`, second run in the file, exit 0: 94 ok, 0 FAIL; lengths 4.27 to 4.76 |
+| A-09: at most 5 screens, what failed in try 2 (real quarter pages with and without a price) | 40 real companies, 400 pages: year, three quarters, prices 61.50, 191.20, 1234.56 | pass | `try-3-own.log`: 0 of 400 over, longest 4.97 (GE, quarter with a price) |
+| A-09: at most 5 screens when the pack holds the number check | the same 40 with `pack.check`, no "Sample data" bar, 191.20 | fail | `try-3-lengths-with-number-check.log`: expected at most 5 / saw 27 of 240 over. All figures confirmed: 3 of 80 (Amazon quarter 5.06, GE 5.03, Micron 5.01). One figure not confirmed: 12 of 80 (Amazon 5.11, GE 5.08, UnitedHealth year 5.04). The builder of live packs sets no price today (`price_at_filing: null` in `build.ts`), and without one only Amazon's quarter with an unconfirmed figure is over, by the pixels at the end of the log; `try-3-amazon-quarter-number-check.png` |
+| A-09: chip, link, Back, full one tap away, print | samples and own taps | pass | `try-3-measure.log`, `try-3-use.log`: Back gives the Short version after two chapters; it stays full when the reader had chosen the full one. Print view only, no PDF made |
+| A-09: every warning is among the worries | 400 real pages | pass | `try-3-scan.log`: `warnings looked at 439, missing among the worries 0` |
+| A-10: the page asks and shows no result until it is clear | 23 typed prices on 5 real pages | pass | `try-3-prices.log`: 115 tries, 0 wrong; `try-3-ask-after-a-price.png`: the old price line goes away too. The app part is in T-09 |
+| A-11: what happened first, then the limit; a passing test is no warning | first line of 400 real pages | pass | `try-3-own.log`: "Fiscal 2025: share count fell 2.2%. A rise of 1% or more would be a warning."; `try-3-ask-after-a-price.png` |
+| A-12: no value estimate said once, no bare "n/a", no empty chart | 400 real pages, all visible text | pass | `try-3-scan.log`: `pages with n/a 0`, `with a repeated reason 0`; `try-3-own.log`: `nodata:0`; `try-3-dropbox-price.png`: "At $61.50" and the note. The buying screen is in T-09 |
+| Wide review items 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 | the same data drawn again | pass | `try-3-odd-packs.log`, `try-3-own.log`, `try-3-use.log`, `try-3-prices.log`: cash going out is a worry; the quarter's table is back with cash and debt; no years 0; no `undefined/` folder; "at our limit of 80%"; "Did you mean $1,234 or $1.234?"; "!" in the tests card |
+| Wide review item 14: a company that burns cash and has none left | loss-maker with cash $0 | fail | `try-3-odd-packs.log`: expected a worry that there is no cash / saw "More cash went out than came in" but not that none is left, and still "before its $0 of cash runs down?". Rare |
+| break: a profitable quarter in which more cash went out than came in | made-up pack and real quarters | fail | `try-3-odd-packs.log` (16), `try-3-own.log`, `try-3-quarters-with-cash-going-out.log`: expected it among the worries, as for a year / saw nothing. 13 of the drawn real quarters: Walmart Q1 (-1.95B, 0.42B a year before), Amazon Q3 (-34.84B), Oracle, Disney, Ford. Tesla Q2 (-1.09B) even has "Free cash flow grew 74% to $6.2B", of the year, as good. Only the tile shows it; `try-3-walmart-quarter-short.png` |
+| break: all four warnings, figures not confirmed, with a price | Apple sample | fail | `try-3-odd-packs.log`: expected at most 5 / saw 5.07 (year) and 5.03 (quarter). Item 15 of the wide review, rare |
+| break: old, thin, empty, euros, long name, double taps, no scripts | `break.js` | pass | `try-3-break.log`: no errors, no sideways scroll at 320 wide; letters 1.6 times as large stick out 24-53px, as before the task |
+
+Notes
+- The quarter pages use the full years that were on record when the quarter came out, so they are closer to live ones than in try 2.
+- The empty report shows a bare "n/a" where the ticker goes ("This company n/a").
+- A quarter that goes from no sales to sales says nothing about it under "What is good" (`09b`).
+- No full year but quarters: "from the the latest fiscal year level?" (`21`). The empty report: "0 fiscal years on record. The charts below show that one year." Rare.
+- A price far above the range (Tesla at 1,234.56) still runs through "$39 to $55" (`try-3-tesla-price-dark.png`), as in try 2.
+- The first part of `try-3-measure.log`, `try-3-break.log` and `try-3-own.log` is a run with a wrong folder argument of the checker; the real run is below the line.
+- Company line, dates and customers on my pages come from the Apple sample. Scripts: `try-3-gen.ts.txt`, `try-3-packs.ts.txt`, `try-3-use.js.txt`.

@@ -36,6 +36,7 @@ import {
   drawMarks,
   hasMarks,
   marked,
+  markedCheck,
   markedYear,
   numberCheckLegend,
   shareField,
@@ -44,7 +45,7 @@ import {
   canCompare,
   type Card,
   type Chapter,
-  checkText,
+  checkLimit,
   type Ctx,
   dateText,
   fyT,
@@ -535,9 +536,11 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
   const pills = [
     // What happened comes first and the limit after it: the rule alone read as if it had been broken.
     t
-      ? `<span class="pill lead"><span class="dot ${t.passes ? "ok" : "bad"}"></span>${
+      ? `<span class="pill lead"><span class="dot ${t.passes ? "ok" : "bad"}"></span><span>${
         // A quarter's page: the tests are on the full year, so the line says so.
-        esc(q ? `${upper(c.L)}: ${lower(checkText(t))}` : checkText(t))}</span>`
+        esc(
+          `${q ? `${upper(c.L)}: ${lower(markedCheck(c, t))}` : markedCheck(c, t)}. ${upper(checkLimit(t))}.`,
+        )}</span></span>`
       : "",
     `<span class="pill evidence">Evidence: ${
       evidenceCount(f)
@@ -601,7 +604,9 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
         ? `<span class="updown ${c.pt.gapClass}" data-dd="gap" data-dd-when="price"${hid("price")}>${
           esc(c.pt.gap)
         }</span>`
-        : ""
+        : `<span data-dd-when="price"${hid("price")}><b data-dd="pe">${
+          esc(c.pt.pe)
+        }</b> the profit per share</span>`
     }<span class="noprice" data-dd-when="noprice" aria-live="polite"${hid("noprice")}>${
       c.d.dcf
         ? "Type a price to compare it with the model range."
@@ -660,7 +665,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
     `<main><div class="wrap">${drawMarks(short)}${drawMarks(main)}</div></main>` +
     `<footer><div class="wrap">${numberCheckLegend(f, hasMarks(top + short + main))}<p><b>${
       f.sample ? "Sample report." : `As of ${esc(asOf || "the filing date")}.`
-    }</b> Figures from SEC filings, frozen at the filing date. Only the share price of that time can be added later, because the SEC publishes it some weeks after.</p><p class="notice">${
+    }</b> <span class="frozen">Figures from SEC filings, frozen at the filing date. Only the share price of that time can be added later, because the SEC publishes it some weeks after.</span></p><p class="notice">${
       esc(NOT_ADVICE_TEXT)
     }</p>${appLink}</div></footer>` +
     `<script type="application/json" id="dd-data">${data}</script>` +

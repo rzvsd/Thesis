@@ -178,10 +178,39 @@ def test_main_posts_once_and_fails_on_failed_job() -> None:
     )
     assert run_pulse.main(client, FRIDAY_MORNING, FIXTURE_ENV) == 0
     assert [call["path"] for call in transport.calls] == ["/internal/pulse/dispatch"]
-    assert set(transport.calls[0]["body"]) == {"cycle_start", "cycle_end", "inputs"}
+    assert set(transport.calls[0]["body"]) == {"cycle_start", "cycle_end", "refresh", "inputs"}
 
     failed, _ = make_client(lambda method, path, body: (202, {"job": {"job_id": "j2", "status": "failed"}}))
     assert run_pulse.main(failed, FRIDAY_MORNING, FIXTURE_ENV) == 1
 
     dedup, _ = make_client(lambda method, path, body: (200, {"deduplicated": True, "job": {"status": "complete"}}))
     assert run_pulse.main(dedup, FRIDAY_MORNING, FIXTURE_ENV) == 0
+
+
+def test_the_early_issue_belongs_to_the_cycle_that_the_daily_job_updates() -> None:
+    for early, daily in (
+        ("2026-12-29T04:31:00Z", "2026-12-29T11:31:00Z"),  # winter, still Monday evening in New York
+        ("2027-07-06T03:31:00Z", "2027-07-06T10:31:00Z"),  # summer
+        ("2026-12-28T04:31:00Z", "2026-12-28T11:31:00Z"),  # Monday
+        ("2027-03-15T04:31:00Z", "2027-03-15T10:31:00Z"),  # the clocks changed in New York the day before
+    ):
+        news_ingest._LIMITERS.clear()  # four mornings, not eight reads in one minute
+        first = run_pulse.build_body(datetime.fromisoformat(early), FIXTURE_ENV, early=True)
+        last = run_pulse.build_body(datetime.fromisoformat(daily), FIXTURE_ENV)
+        assert first["cycle_start"] == last["cycle_start"]
+        assert first["cycle_end"] < last["cycle_end"]
+        assert (first["early"], first["refresh"], last["refresh"], "early" in last) == (True, True, True, False)
+        assert first["inputs"]["market_tape"]["data"]["as_of"] == early[:10]
+
+
+@pytest.mark.parametrize(("moment", "due"), [
+    ("2026-12-29T03:59:00Z", False),  # 05:59 in Bucharest
+    ("2026-12-29T04:30:00Z", True),
+    ("2026-12-29T09:30:00Z", True),
+    ("2026-12-29T11:30:00Z", False),  # the daily job
+    ("2027-07-06T03:30:00Z", True),
+    ("2027-07-06T10:30:00Z", False),
+    ("2027-01-02T07:18:00Z", False),  # Saturday
+])
+def test_the_early_issue_is_made_between_six_in_the_morning_and_the_daily_job(moment: str, due: bool) -> None:
+    assert run_pulse.early_issue_due(datetime.fromisoformat(moment)) is due

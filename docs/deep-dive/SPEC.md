@@ -121,7 +121,7 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 never disagree: the first chapter's answer, the big question with its answer, what is good and what is worrying (three
 and four points at most, but a loss, cash that runs out and every test that gives a warning come first and are never
 cut; on a quarter: the quarter against a year before, then the full year under its own name), what a share could be
-worth (DCF, three cases), at most six more key numbers (four on a quarter), sales with net profit and free cash flow in small charts
+worth (DCF, three cases), at most six more key numbers (three on a quarter), sales with net profit and free cash flow in small charts
 (first the quarter, when the Deep Dive is about one), and the warning tests. A part without data is left out. The
 switch, a chapter chip and a link to a chapter open the full report. The choice is not kept: every Deep Dive opens
 short. The PDF always holds the full report without the Short version. Back from the full report leads to the Short

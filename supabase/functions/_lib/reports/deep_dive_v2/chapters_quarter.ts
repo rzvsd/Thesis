@@ -343,9 +343,11 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
 
   const cards: Card[] = [{
     id: "q-changes",
-    title: then ? `What changed since ${then}` : `The figures of ${name}`,
-    sub: then ? `${name} against the same quarter a year before` : undefined,
-    html: list.length ? changesHtml(list) : "",
+    title: then && list.length ? `What changed since ${then}` : `The figures of ${name}`,
+    sub: then && list.length ? `${name} against the same quarter a year before` : undefined,
+    html: list.length
+      ? changesHtml(list)
+      : `<p class="note">There is nothing to set the quarter against. Its own figures are in the table.</p>`,
     src: `${f.latestFiling?.form ?? "Report"} filed ${dateText(q.now.filed)}`,
     table: figuresTable(f, q),
   }];

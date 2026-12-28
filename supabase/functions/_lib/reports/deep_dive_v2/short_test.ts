@@ -168,7 +168,7 @@ Deno.test("Short version of a quarter: the quarter speaks first, and the full ye
     text.slice(worry),
     "Q2 fiscal 2026, against a year before − It lost $3.0B, against a profit of $20.0B. − Sales fell 30.0% to $70.0B.",
   );
-  assertStringIncludes(text, "On the full year fiscal 2025. The same for every company");
+  assertStringIncludes(text, "Warning tests On the full year fiscal 2025");
   assertStringIncludes(words(html), "Fiscal 2025: share count fell 2.2%.");
   // What a quarter does not hold gets no tile.
   assertEquals(/<div class="kpis">.*?Not disclosed.*?<div class="readmode"/.test(html), false);
@@ -247,6 +247,8 @@ Deno.test("Short version of a quarter: nothing to compare with, and growth too l
     const pack = { ...base, latest_filing: { ...base.latest_filing!, period_label: "2026-Q2" }, quarters };
     return renderDeepDiveV2(sampleReport(pack as never), OPTS);
   };
+  const out = words(sectionOf(page([{ ...quarterRow(2026, 70, 3), free_cash_flow: -35e9 }]).html));
+  assertStringIncludes(out, "Q2 fiscal 2026 − More cash went out than came in: free cash flow was −$35.0B");
   const alone = page([quarterRow(2026, 70, -3)]), text = words(sectionOf(alone.html));
   assertStringIncludes(text, "What is worrying Q2 fiscal 2026 − It lost $3.0B.");
   assertStringIncludes(alone.chapters[0].cards[0].table!, "$70.0B");
@@ -291,4 +293,5 @@ Deno.test("a price without a value estimate is not set against nothing", () => {
   pack.price_at_filing = { value: 191, date: "2025-10-31", source: "test" };
   const html = buildDeepDiveV2Html(sampleReport(pack), OPTS);
   assertEquals(/<div class="pricebox[\s\S]*?class="kpis"/.exec(html)![0].includes("n/a"), false);
+  assertStringIncludes(html, '<b data-dd="pe">25.6x</b> the profit per share');
 });

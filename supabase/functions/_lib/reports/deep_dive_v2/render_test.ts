@@ -189,7 +189,7 @@ Deno.test("CSP contract: one constant script, one JSON block, no handlers or ext
 Deno.test("a test that does not hold says so and gives the number, never as if it held", () => {
   let seen = 0;
   for (const [name, report] of reports()) {
-    const [, dot, pill] = /<span class="pill lead"><span class="dot (ok|bad)"><\/span>([^<]*)</.exec(
+    const [, dot, pill] = /<span class="pill lead"><span class="dot (ok|bad)"><\/span><span>([^<]*)</.exec(
       buildDeepDiveV2Html(report, OPTS),
     ) ?? [];
     if (!pill) continue;

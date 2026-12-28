@@ -5,7 +5,7 @@ import { caseAgainst } from "../../before_buy/argument.ts";
 import { columns, lines, NODATA } from "./charts.ts";
 import { checksHtml } from "./chapters_b.ts";
 import { esc, fmt } from "./format.ts";
-import { CASH_FIELDS, marked, markedYear, shareField } from "./number_check.ts";
+import { CASH_FIELDS, marked, markedCheck, markedYear, shareField } from "./number_check.ts";
 import {
   quarterChart,
   quarterFigures,
@@ -49,7 +49,7 @@ const MOST_GOOD = 3;
 const MOST_WORRIES = 4;
 /** The year's part on the page of a quarter, which has points of its own. */
 const MOST_WITH_QUARTER = { good: 1, worry: 1 };
-const ROWS_WITH_QUARTER = 4;
+const ROWS_WITH_QUARTER = 3;
 /** Cash for longer than this is not a worry of today. */
 const LONG_RUNWAY_YEARS = 10;
 /** Debt that takes longer than this to pay from free cash flow is a worry. */
@@ -60,15 +60,20 @@ export interface Points {
   worry: string[];
 }
 
+const cashOut = (free: string) => `More cash went out than came in: free cash flow was ${free}.`;
+/** In amounts, where a percent says nothing: more than six times as much. */
+const wentUp = (name: string, from: number, to: string) => `${name} went up from ${m(from)} to ${to}.`;
+const isLeap = (from: number | null, to: number | null): boolean =>
+  isNum(from) && from > 0 && isNum(to) && to > from && grew(from, to) === null;
+
 /** What the quarter says against the same quarter a year before. */
 export function quarterPoints(c: Ctx, q: QuarterView): Points {
   const now = quarterFigures(q.now), then = quarterFigures(q.before);
   const good: string[] = [], worry: string[] = [];
   const mark = (shown: string, field: string) => marked(c.f, q.now.label, shown, field);
   const sales = grew(then.sales, now.sales);
-  const up = (name: string, from: number, to: string) => `${name} went up from ${m(from)} to ${to}.`;
-  if (sales === null && isNum(then.sales) && then.sales > 0 && isNum(now.sales) && now.sales > then.sales) {
-    good.push(up("Sales", then.sales, mark(m(now.sales), "revenue")));
+  if (isLeap(then.sales, now.sales)) {
+    good.push(wentUp("Sales", then.sales!, mark(m(now.sales), "revenue")));
   }
   if (isNum(sales) && Math.abs(sales) >= 0.5) {
     (sales > 0 ? good : worry).push(
@@ -86,8 +91,8 @@ export function quarterPoints(c: Ctx, q: QuarterView): Points {
     good.push(`It made ${mark(m(profit), "net_income")}, against a loss of ${m(-was)}.`);
   } else {
     const earned = grew(was, profit);
-    if (earned === null && isNum(was) && was > 0 && isNum(profit) && profit > was) {
-      good.push(up("Net profit", was, mark(m(profit), "net_income")));
+    if (isLeap(was, profit)) {
+      good.push(wentUp("Net profit", was!, mark(m(profit), "net_income")));
     }
     if (isNum(earned) && Math.abs(earned) >= 0.5) {
       (earned > 0 ? good : worry).push(
@@ -95,6 +100,7 @@ export function quarterPoints(c: Ctx, q: QuarterView): Points {
       );
     }
   }
+  if (isNum(now.fcf) && now.fcf < 0) worry.push(cashOut(mark(m(now.fcf), "free_cash_flow")));
   return { good, worry };
 }
 
@@ -120,7 +126,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
   const out = last(d.fcf);
   if (cash) must.push(cash);
   else if (isNum(out) && out < 0) {
-    must.push(`More cash went out than came in: free cash flow was ${mark(m(out), "free_cash_flow")}.`);
+    must.push(cashOut(mark(m(out), "free_cash_flow")));
   }
 
   // A test that gives a warning is a worry, also when the number itself went up.
@@ -140,6 +146,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
   } else if (isNum(sales) && sales <= -0.5) worry.push(`Sales fell ${pa(sales)} to ${rev}.`);
 
   const earned = grew(before, profit);
+  if (isLeap(before, profit)) good.push(wentUp("Net profit", before!, mark(m(profit), "net_income")));
   if (isNum(profit) && profit > 0 && isNum(before) && before < 0) {
     good.push(`It made ${mark(m(profit), "net_income")}, after a loss of ${m(-before)} the year before.`);
   }
@@ -149,7 +156,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     else worry.push(`Net profit fell ${pa(earned)} to ${amount}.`);
   }
   if (unpaid) {
-    const text = checkResult(unpaid);
+    const text = markedCheck(c, unpaid);
     must.push(
       (unpaid.current ?? 0) < 0
         ? `${text}.`
@@ -191,8 +198,14 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     else worry.push(`Free cash flow, the cash left over, fell ${pa(moved, 0)} to ${amount}.`);
   }
 
+  if (isLeap(prev(d, d.fcf), free)) {
+    good.push(
+      wentUp("Free cash flow, the cash left over,", prev(d, d.fcf)!, mark(m(free), "free_cash_flow")),
+    );
+  }
+
   const net = last(d.netCash);
-  if (isNum(net) && net >= 0) {
+  if (isNum(net) && net >= 0 && m(net) !== m(0)) {
     good.push(`It has ${mark(m(net), ...CASH_FIELDS, "debt_total")} more in ${cashName(c)} than it owes.`);
   } else if (isNum(net) && isNum(free) && free > 0 && -net / free > LONG_DEBT_YEARS) {
     worry.push(
@@ -391,9 +404,9 @@ export function shortHtml(c: Ctx, chapters: Chapter[]): string {
   const of = (id: string) => chapters.find((ch) => ch.id === id);
   const quarter = of("quarter"), bottom = of("bottom");
   const first = quarter ?? of("summary");
-  const sales = q && quarterChart(c, q, "", "Sales", "sales", 135);
+  const sales = q && quarterChart(c, q, "", "Sales", "sales", 120);
   const quarterCard = sales
-    ? card(sales.title ?? "", sales.sub ?? "", `<div class="chart">${sales.html}</div>`)
+    ? card(sales.title ?? "", "With the same quarter a year before", `<div class="chart">${sales.html}</div>`)
     : "";
   const answer = bottom
     ? `<div class="bigq"><span class="k">${
@@ -408,14 +421,12 @@ export function shortHtml(c: Ctx, chapters: Chapter[]): string {
     c.d.checks.some((k) => k.current !== null)
       ? card(
         "Warning tests",
-        q ? `On the full year ${c.L}. The same for every company` : "The same for every company",
+        q ? `On the full year ${c.L}` : "The same for every company",
         checksHtml(c, true),
       )
       : ""
   }</div>` +
     `<div class="more"><a class="cta" href="#${
       esc(chapters[0].id)
-    }">Read the full Deep Dive</a><p class="note">${
-      esc(`Every chart, table and source, in ${chapters.length} chapters.`)
-    }</p></div></section>`;
+    }">Read the full Deep Dive</a></div></section>`;
 }

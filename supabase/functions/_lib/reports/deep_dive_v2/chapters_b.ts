@@ -5,8 +5,7 @@ import { esc, moneyUnit } from "./format.ts";
 import { lines, NODATA, type Series } from "./charts.ts";
 import { heat, range } from "./charts_more.ts";
 import type { Scenario } from "./dcf.ts";
-import type { Check } from "./derive.ts";
-import { markedYear, shareField } from "./number_check.ts";
+import { markedCheck } from "./number_check.ts";
 import {
   canCompare,
   type Card,
@@ -14,7 +13,6 @@ import {
   type Chapter,
   checkCounts,
   checkLimit,
-  checkResult,
   checkStatus,
   countOfFour,
   type Ctx,
@@ -532,22 +530,13 @@ const STATUS_MARK = { ok: "●", watch: "▲", bad: "■", none: "○" };
 
 /** The four tests: what happened, and the limit; `brief` leaves the reason, and a test without its numbers, to the
  *  Risks chapter. */
-/** The reported figures that a test rests on, for the sign of the number check. */
-const checkFields = (c: Ctx, k: Check): string[] =>
-  ({
-    revenue_growth: ["revenue"],
-    op_margin: ["revenue", "operating_income"],
-    fcf_conversion: ["free_cash_flow", "net_income"],
-    share_count: [shareField(c, c.d.years.length - 1)],
-  })[k.key];
-
 export function checksHtml(c: Ctx, brief = false): string {
   return `<div class="kill">${
     c.d.checks.filter((k) => !brief || k.current !== null).map((k) => {
       const st = checkStatus(k);
-      return `<div class="k"><span>${
-        esc(markedYear(c, c.d.years.length - 1, checkResult(k), ...checkFields(c, k)))
-      }</span><span class="status ${st}">${STATUS_MARK[st]} ${STATUS_TEXT[st]}</span><small>${
+      return `<div class="k"><span>${esc(markedCheck(c, k))}</span><span class="status ${st}">${
+        STATUS_MARK[st]
+      } ${STATUS_TEXT[st]}</span><small>${
         esc(
           k.current === null
             ? k.why

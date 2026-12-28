@@ -527,7 +527,7 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
   const ni = last(d.netIncome);
   const rev = last(d.revenue);
   // A company with a loss can still have cash left over (Ford): then the cash is not running down.
-  const cash = (last(d.fcf) ?? 0) > 0 ? null : last(d.cash);
+  const cash = (last(d.fcf) ?? 0) > 0 ? null : last(d.cash) || null;
   const g = d.growth.revenueCagr5 ?? d.growth.revenueCagrAll;
   const om = last(d.opMargin);
   const sh = d.sharesChange1y;
@@ -573,7 +573,7 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
       }, with an operating margin near ${p(om, 0)}?`,
     );
   }
-  return q("generic", `Can ${S} keep growing sales and profit from the ${L} level?`);
+  return q("generic", `Can ${S} keep growing sales and profit from here?`);
 }
 
 /** Plain summary of the four tests: how many pass, are tripped, or cannot be checked. */
