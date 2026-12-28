@@ -448,7 +448,12 @@ export function monthHtml(answer: MonthAnswer, session: string): string {
     }. That is too few to say anything honest about it.</p>`;
   }
   const m = answer.read, t = monthText(m, session);
-  return `<div class="chart">${wide(monthChart(m, t, 360, 250), monthChart(m, t, 800, 290))}</div>
+  return readingHtml(t, wide(monthChart(m, t, 360, 250), monthChart(m, t, 800, 290)));
+}
+
+/** A chart and its three parts, also for the year (year_action.ts). */
+export function readingHtml(t: MonthText, chart: string): string {
+  return `<div class="chart">${chart}</div>
 <h4>What we see</h4>
 <p class="pm-lead">${esc(t.lead)}</p>
 <div class="marks">${

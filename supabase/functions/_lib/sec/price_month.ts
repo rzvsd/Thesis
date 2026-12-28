@@ -119,8 +119,8 @@ const percentOf = (from: number, to: number) => (to / from - 1) * 100;
 const perDay = (from: Close, to: Close) =>
   Math.abs(Math.log(to.price / from.price)) * 100 / Math.sqrt(to.at - from.at);
 
-// The average daily move without the largest one, which would make itself look normal.
-function typicalMove(closes: Close[]): number {
+// The average move without the largest one, which would make itself look normal.
+export function typicalMove(closes: Close[]): number {
   const moves = closes.slice(1).map((one, i) => perDay(closes[i], one)).sort((a, b) => a - b).slice(0, -1);
   return Math.max(moves.reduce((sum, one) => sum + one, 0) / moves.length, LEAST_MOVE);
 }
