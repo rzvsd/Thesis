@@ -12,7 +12,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Clock
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -77,13 +76,31 @@ class ResearchHistoryModelTest {
     }
 
     @Test
-    fun yourDeepDivesListsEveryPeriodOfACompany() {
-        assertEquals(listOf("r1", "p1", "r3", "r4", "r2"), recentRows(history, null, periods).map { it.reportId })
-        // Continue reading holds r1: only that Deep Dive leaves the list.
-        assertEquals(listOf("p1", "r3", "r4", "r2"), recentRows(history, "r1", periods).map { it.reportId })
-        // Also when the list holds another copy of that filing, kept for its note.
-        val copy = history.map { if (it.reportId == "r1") it.copy(reportId = "r1n") else it }
-        assertEquals(listOf("p1", "r3", "r4", "r2"), recentRows(copy, "r1", periods + ("r1n" to "2026-FY"), all = history + copy).map { it.reportId })
+    fun aCompanyIsOneRowWithAllItsPeriods() {
+        val companies = companyDives(history, periods)
+        assertEquals(listOf("AAPL", "MSFT"), companies.map { it.ticker })
+        // The newest period first, and nothing of the company left out.
+        assertEquals(listOf("r1", "r4", "r2"), companies[0].dives.map { it.reportId })
+        assertEquals("BRK.B and BRK-B are one company", 1, companyDives(listOf(dd("a", "BRK.B", "2026-01-01T06:00:00Z"), dd("b", "brk-b ", "2026-01-02T06:00:00Z")), emptyMap()).size)
+        // The same report twice in the answer is one row, and one without a ticker still shows.
+        val odd = listOf(history[0], history[0], ReportHistoryItem("x", "job-x", TYPE_DEEP_DIVE, null, "2026-01-01T06:00:00Z"))
+        assertEquals(listOf(1, 1), companyDives(odd, periods).map { it.dives.size })
+    }
+
+    @Test
+    fun theCompanyRowSaysHowManyAndWhich() {
+        assertEquals("Deep Dive · 2025", ResearchCopy.divesLine(1, listOf("2025")))
+        assertEquals("2 Deep Dives · Q3 2026, 2025", ResearchCopy.divesLine(2, listOf("Q3 2026", "2025")))
+        assertEquals("5 Deep Dives · Q3 2026, Q2 2026, 2025 and 2 more", ResearchCopy.divesLine(5, listOf("Q3 2026", "Q2 2026", "2025", "2024", "2023")))
+        assertEquals("2 Deep Dives", ResearchCopy.divesLine(2, emptyList()))
+    }
+
+    @Test
+    fun theLastDcfCompanyComesFirst() {
+        val options = listOf(CompanyOption("AAPL", "Apple Inc.", "a"), CompanyOption("BKNG", "Booking", "b"))
+        assertEquals(listOf("AAPL", "BKNG"), dcfPicks(options, null, emptyMap()).map { it.ticker })
+        assertEquals(listOf("BKNG", "AAPL"), dcfPicks(options, "BKNG", emptyMap()).map { it.ticker })
+        assertEquals("Eli Lilly", dcfPicks(options, "LLY", mapOf("LLY" to "Eli Lilly")).first().name)
     }
 
     @Test
@@ -98,26 +115,13 @@ class ResearchHistoryModelTest {
     }
 
     @Test
-    fun daysGroupNewestFirstWithTodayAndYesterdayLabels() {
-        val days = historyDays(filterHistory(history, HistoryFilter.All, "", emptySet(), emptyMap()), zone)
-        assertEquals(LocalDate.of(2026, 11, 24), days[0].date)
-        assertEquals(listOf("r1", "p1"), days[0].items.map { it.reportId })
-        val today = now.toLocalDate()
-        assertEquals(ResearchCopy.TODAY, dayLabel(days[0].date, today, fmt))
-        assertEquals(ResearchCopy.YESTERDAY, dayLabel(days[1].date, today, fmt))
-        assertEquals(fmt.marketDate(LocalDate.of(2026, 8, 1)), dayLabel(LocalDate.of(2026, 8, 1), today, fmt))
-    }
-
-    @Test
     fun historyOrdersAndGroupsByTheLastOpen() {
         // Phone test RS-01: r3, built yesterday and opened just now, is listed first under today.
         val opens = mapOf("r3" to now.minusMinutes(2).toInstant().toEpochMilli())
         val openedAt = { item: ReportHistoryItem -> openedAtOf(item, opens, null) }
         val listed = filterHistory(history, HistoryFilter.All, "", emptySet(), emptyMap(), openedAt)
         assertEquals(listOf("r3", "r1", "p1", "r4", "r2"), listed.map { it.reportId })
-        val days = historyDays(listed, zone, openedAt)
-        assertEquals(LocalDate.of(2026, 11, 24), days[0].date)
-        assertEquals(listOf("r3", "r1", "p1"), days[0].items.map { it.reportId })
+        assertEquals(listOf("MSFT", "AAPL"), companyDives(listed, periods, openedAt).map { it.ticker })
     }
 
     @Test
@@ -143,9 +147,7 @@ class ResearchHistoryModelTest {
         assertTrue(rows.any { it.reportId == "r1a" } && rows.none { it.reportId == "r1" })
         val rowOpenedAt = filingOpenedAt(withNoted, notedPeriods, own)
         assertEquals(justNow, rowOpenedAt(noted))
-        val firstDay = historyDays(rows, zone, rowOpenedAt).first()
-        assertEquals(now.toLocalDate(), firstDay.date)
-        assertEquals("r1a", firstDay.items.first().reportId)
+        assertEquals(justNow, companyDives(rows, notedPeriods, rowOpenedAt).first().openedAt)
     }
 
     @Test
@@ -190,23 +192,6 @@ class ResearchHistoryModelTest {
     }
 
     @Test
-    fun recentRowsLeaveOutTheReportContinueReadingOffers() {
-        assertEquals(listOf("r1", "p1", "r3"), recentRows(history, null).map { it.reportId })
-        // r1 is in Continue reading: the other AAPL builds stay in History.
-        assertEquals(listOf("p1", "r3"), recentRows(history, "r1").map { it.reportId })
-    }
-
-    @Test
-    fun recentRowsListACompanysReportOnce() {
-        // Phone re-test R-3: two AAPL builds the same day were listed twice; the newest open stands for the company.
-        val twice = listOf(dd("a", "AAPL", "2026-11-24T17:55:00Z"), dd("b", "aapl ", "2026-11-24T14:50:00Z"), pulse("p", "2026-11-24T05:00:00Z"))
-        assertEquals(listOf("a", "p"), recentRows(twice, null).map { it.reportId })
-        // Pulse briefs carry no ticker: each stays its own row.
-        val pulses = listOf(pulse("p1", "2026-11-24T05:00:00Z"), pulse("p2", "2026-11-23T05:00:00Z"))
-        assertEquals(listOf("p1", "p2"), recentRows(pulses, null).map { it.reportId })
-    }
-
-    @Test
     fun historyMetaCountsReportsAndPulseBriefsApart() {
         // The time keeps together: no break inside "2 h ago" at 2.0x.
         assertEquals("9 Deep Dives · 2 Morning markets issues · latest 2\u00A0h\u00A0ago", ResearchCopy.historyMeta(9, 2, "2 h ago"))
@@ -230,9 +215,6 @@ class ResearchHistoryModelTest {
         val viewed = LastViewedReport("r1", "AAPL", "DEEP_DIVE", null, now.minusMinutes(13).toInstant().toEpochMilli())
         assertEquals("13 min ago", fmt.relative(openedAtOf(r1, opens, viewed)!!))
         assertEquals("2 min ago", fmt.relative(openedAtOf(r3, opens, viewed)!!))
-        // Rows follow the opens: r3, just opened, comes first.
-        val openedAt = { item: ReportHistoryItem -> openedAtOf(item, opens, null) }
-        assertEquals(listOf("r3", "r1", "p1"), recentRows(history, null, openedAt = openedAt).map { it.reportId })
     }
 
     @Test
