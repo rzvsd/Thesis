@@ -69,7 +69,8 @@ import kotlin.math.abs
 
 /**
  * A chip (#14): pill, 36 dp visual inside a 48 dp touch area, 1 dp `line2`, transparent, `label` text, optional
- * 16 dp [leadingIcon] or [count] ("At risk 2"). Selected = inverted. [role] is Tab for view switches and
+ * 16 dp [leadingIcon], [mark] (the small colour square its rows carry, so the chip explains the colour) or [count]
+ * ("At risk 2"). Selected = inverted. [role] is Tab for view switches and
  * chapter pills; filter chips may pass Role.Checkbox. No haptic (filter chips are operated many times).
  */
 @Composable
@@ -79,6 +80,7 @@ fun ThesisChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    mark: Color? = null,
     count: Int? = null,
     enabled: Boolean = true,
     role: Role = Role.Tab,
@@ -135,6 +137,10 @@ fun ThesisChip(
                     modifier = Modifier.size(ThesisSpace.iconS),
                     tint = lerp(p.ink2, p.onSelected, t),
                 )
+                Spacer(Modifier.width(Kit.chipGap))
+            }
+            if (mark != null) {
+                StatusSquare(mark)
                 Spacer(Modifier.width(Kit.chipGap))
             }
             BasicText(
