@@ -35,13 +35,24 @@ Deno.test("Morning markets is late one hour after it was due, on weekdays only",
   assertEquals(keys(findProblems(old, new Date("2026-12-28T12:30:00.000Z"))), ["pulse:2026-12-28"]);
   // Before it is due nothing is said, also with no issue at all.
   const none = quietNumbers({ data: { ...quietNumbers().data, lastPulseAt: null } });
-  assertEquals(findProblems(none, new Date("2026-12-28T08:00:00.000Z")), []);
+  assertEquals(findProblems(none, new Date("2026-12-28T05:00:00.000Z")), []);
   assertEquals(keys(findProblems(none, MONDAY_NOON)), ["pulse:2026-12-28"]);
   // The weekend has no issue and no alarm.
   assertEquals(findProblems(old, new Date("2026-12-26T13:00:00.000Z")), []);
   // An issue made a little early still counts as today's.
   const early = quietNumbers({ data: { ...quietNumbers().data, lastPulseAt: "2026-12-28T11:10:00.000Z" } });
   assertEquals(findProblems(early, MONDAY_NOON), []);
+});
+
+Deno.test("an early Morning markets that is missing gives an alarm, and so does one that missed its last update", () => {
+  const made = (at: string) => quietNumbers({ data: { ...quietNumbers().data, lastPulseAt: at } });
+  const friday = made("2026-12-25T11:31:00.000Z");
+  assertEquals(findProblems(friday, new Date("2026-12-28T05:15:00.000Z")), []);
+  assertEquals(keys(findProblems(friday, new Date("2026-12-28T05:30:00.000Z"))), ["pulse_early:2026-12-28"]);
+  const early = made("2026-12-28T04:31:00.000Z");
+  assertEquals(findProblems(early, new Date("2026-12-28T05:30:00.000Z")), []);
+  const [stale] = findProblems(early, MONDAY_NOON);
+  assertStringIncludes(stale.title, "missed its last update");
 });
 
 Deno.test("failed Deep Dives, the daily limit, a full database and a timer that could not start a job", () => {

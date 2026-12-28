@@ -11,7 +11,9 @@ export class MemoryPulseJobStore implements PulseJobStore {
   findJobByCycleStart(cycleStart: string) {
     const at = Date.parse(cycleStart);
     const rows = this.jobs.filter((j) => j.cycleStart && Date.parse(j.cycleStart) === at)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt) || (b.cycleEnd ?? "").localeCompare(a.cycleEnd ?? "")
+      );
     return Promise.resolve(rows[0] ? clone(rows[0]) : undefined);
   }
 
@@ -66,14 +68,28 @@ export class MemoryPulseJobStore implements PulseJobStore {
     });
   }
 
-  latestPulseArtifactKey() {
-    const latest = [...this.reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  findReportIdByCycleStart(cycleStart: string) {
+    const at = Date.parse(cycleStart);
+    const ids = this.jobs.filter((j) =>
+      j.status === "complete" && j.cycleStart && Date.parse(j.cycleStart) === at
+    ).map((j) => j.reportId);
+    return Promise.resolve(this.reports.find((r) => ids.includes(r.id))?.id);
+  }
+
+  latestPulseArtifactKey(exceptId?: string) {
+    const latest =
+      this.reports.filter((r) => r.id !== exceptId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return Promise.resolve(latest?.artifactKey);
   }
 
   createReport(input: PulseReportRow) {
     if (this.reports.some((r) => r.id === input.id)) throw new Error("duplicate report id");
     this.reports.push(clone(input));
+    return Promise.resolve();
+  }
+
+  updateReport(input: PulseReportRow) {
+    this.reports = this.reports.map((r) => r.id === input.id ? clone(input) : r);
     return Promise.resolve();
   }
 
