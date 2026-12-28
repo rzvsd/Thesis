@@ -4,6 +4,8 @@ import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { apiError, json } from "../../../_shared/http.ts";
 import { getUserTier, type Tier } from "../../../_lib/store/users.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
+import { type EightChecks, eightChecksFrom } from "../../../_lib/checks/eight.ts";
+import { type FollowedNumbers, pgFollowedNumbers } from "../../../_lib/checks/eight_pg.ts";
 import {
   addWatchlistTicker,
   listWatchlistCompanies,
@@ -31,6 +33,8 @@ export interface WatchlistDeps {
   prices(userId: string): Promise<WatchlistPrice[]>;
   /** Ticker to company name for each followed name the registry knows. */
   companies(userId: string): Promise<Record<string, string>>;
+  /** The yearly figures kept here for each followed company, without asking the SEC. */
+  numbers(userId: string): Promise<FollowedNumbers[]>;
 }
 
 export const pgWatchlistDeps: WatchlistDeps = {
@@ -42,6 +46,7 @@ export const pgWatchlistDeps: WatchlistDeps = {
   tier: getUserTier,
   prices: (userId) => listWatchlistPrices(userId),
   companies: listWatchlistCompanies,
+  numbers: pgFollowedNumbers,
 };
 
 const BAD_TICKER = "ticker must be a valid US symbol.";
@@ -63,6 +68,21 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
     const userId = auth.userId!;
     const [rows, companies] = await Promise.all([deps.prices(userId), deps.companies(userId)]);
     return json({ data: rows.map(priceView), companies });
+  };
+
+  // The eight yes/no questions for every followed company (D31), from the figures kept here. `pending`: not read from the
+  // SEC yet, or read before the figures were corrected or before a newer report. The app opens these one by one
+  // (GET /v1/companies/:ticker), which reads them and answers with the same `eight_checks`.
+  const checks = async ({ req, auth }: RouteContext) => {
+    const limited = await deps.limit(req, "/watchlist");
+    if (limited) return limited;
+    const data: Record<string, EightChecks | null> = {};
+    const pending: string[] = [];
+    for (const row of await deps.numbers(auth.userId!)) {
+      if (row.isDue) pending.push(row.ticker);
+      if (row.isRead) data[row.ticker] = eightChecksFrom(row.keyNumbers, row.history);
+    }
+    return json({ data, pending });
   };
 
   const add = async ({ req, auth }: RouteContext) => {
@@ -99,6 +119,7 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
   return [
     { method: "GET", path: "/watchlist", auth: "user", handler: list },
     { method: "GET", path: "/watchlist/prices", auth: "user", handler: prices },
+    { method: "GET", path: "/watchlist/checks", auth: "user", handler: checks },
     { method: "POST", path: "/watchlist", auth: "user", handler: add },
     { method: "DELETE", path: "/watchlist/:ticker", auth: "user", handler: remove },
   ];

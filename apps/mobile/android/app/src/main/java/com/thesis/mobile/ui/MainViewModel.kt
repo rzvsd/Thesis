@@ -31,6 +31,7 @@ import com.thesis.mobile.model.ComparePick
 import com.thesis.mobile.model.CompareReportsState
 import com.thesis.mobile.model.DcfCompany
 import com.thesis.mobile.model.DeepDiveReportView
+import com.thesis.mobile.model.HoldingView
 import com.thesis.mobile.model.HoldingsImportResultView
 import com.thesis.mobile.model.LastViewedReport
 import com.thesis.mobile.model.NameDetailView
@@ -90,6 +91,7 @@ import com.thesis.mobile.ui.navigation.NavRoute
 import com.thesis.mobile.ui.navigation.RouteAction
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AddFailure
+import com.thesis.mobile.ui.screens.CompanyListCsv
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.screens.deepDivesToFollow
 import com.thesis.mobile.ui.screens.openNoteKeys
@@ -209,6 +211,7 @@ class MainViewModel(
     private val deepDiveFollowTried = mutableSetOf<String>()
     private var deepDiveFollowJob: Job? = null
     private var searchJob: Job? = null
+    private var scoresJob: Job? = null
     private var summaryRefetchJob: Job? = null
     /** Reads the notes on Deep Dives this phone has not read ([syncReportNotes]), and the ones already asked for. */
     private var reportNotesJob: Job? = null
@@ -2610,6 +2613,19 @@ class MainViewModel(
         return Result.success(imported)
     }
 
+    /** Every followed company with its number of shares, as a CSV file. Fails when the shares cannot be read: a file without them would look complete. */
+    private suspend fun companyListCsv(): Result<String> {
+        var holdings: List<HoldingView>? = null
+        val error = runAuthorizedWithRefresh {
+            holdings = client.getHoldings(state.apiBaseUrl, requireTokens().accessToken)
+        }
+        val read = holdings
+        if (error != null || read == null) {
+            return Result.failure(IllegalStateException(error?.let(::toMessage) ?: AppMessages.EXPORT_FAILED))
+        }
+        return Result.success(CompanyListCsv.build(state.watchlist, state.companyNames, read))
+    }
+
     /** [announce]: say "Removed X from Names" once it is done (Name, the report bar); Names shows its own Undo. */
     fun removeWatchlistTicker(ticker: String, announce: Boolean = false) {
         val normalized = ticker.trim().uppercase()
@@ -2851,12 +2867,44 @@ class MainViewModel(
                     client.getWatchlistPrices(state.apiBaseUrl, requireTokens().accessToken)
                 }.getOrNull()
                 if (prices != null) publish(state.copy(namePrices = prices.prices, watchlistCompanies = prices.companies))
+                loadScores()
             }
             if (error != null) tabFreshness.invalidate(ShellTab.Today, ShellTab.Names)
           } finally {
             boardFinished()
           }
         }
+    }
+
+    /**
+     * The scores of the followed companies. One whose reports the server has not read yet is opened there, one after the
+     * other, which reads them; so a list imported today has all its scores a little later. A failure only leaves a row
+     * without its score until the next refresh.
+     */
+    private fun loadScores() {
+        if (scoresJob?.isActive == true) return
+        scoresJob = viewModelScope.launch {
+            var pending = emptyList<String>()
+            runAuthorizedWithRefresh {
+                val board = client.getWatchlistScores(state.apiBaseUrl, requireTokens().accessToken)
+                publish(state.copy(companyScores = state.companyScores + board.scores))
+                pending = board.pending
+            }
+            for (symbol in pending) {
+                // Tokens gone: the data of this phone was deleted meanwhile.
+                if (state.tokens == null) return@launch
+                if (state.watchlist.none { it.equals(symbol, ignoreCase = true) }) continue
+                val error = runAuthorizedWithRefresh {
+                    keepScore(symbol, client.getCompany(state.apiBaseUrl, requireTokens().accessToken, symbol))
+                }
+                if (error != null && (error as? ProductApiException)?.code != 404) return@launch
+            }
+        }
+    }
+
+    private fun keepScore(symbol: String, facts: CompanyFactsView) {
+        val score = facts.score ?: return
+        publish(state.copy(companyScores = state.companyScores + (symbol.uppercase() to score)))
     }
 
     private fun boardStarted() {
@@ -3137,6 +3185,7 @@ class MainViewModel(
                 inboxError = null,
                 monitorSnapshots = emptyList(),
                 namePrices = emptyMap(),
+                companyScores = emptyMap(),
                 watchlistCompanies = emptyMap(),
                 warRoom = null,
                 warRoomError = null,
@@ -4011,6 +4060,7 @@ class MainViewModel(
     override fun onUnfollowName(ticker: String) = removeWatchlistTicker(ticker, announce = true)
     override fun onSetFollowing(ticker: String, on: Boolean) = setFollowing(ticker, on)
     override suspend fun onImportHoldingsCsv(csv: String): Result<HoldingsImportResultView> = importHoldingsCsv(csv)
+    override suspend fun onExportCompanies(): Result<String> = companyListCsv()
 
     override fun onRefreshInbox() = refreshAlertLedger()
     override fun onSubmitAlertFeedback(alertId: String, feedback: String) = submitAlertFeedback(alertId, feedback)
@@ -4183,7 +4233,10 @@ class MainViewModel(
             val error = runAuthorizedWithRefresh {
                 facts = client.getCompany(state.apiBaseUrl, requireTokens().accessToken, symbol)
             }
-            facts?.let { companyFacts[symbol] = it }
+            facts?.let {
+                companyFacts[symbol] = it
+                keepScore(symbol, it)
+            }
             val unknown = error is ProductApiException && error.code == 404
             companyLoads[symbol] = if (error == null || unknown) CompanyLoad.Idle else CompanyLoad.Failed
             publishCompany(symbol)

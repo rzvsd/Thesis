@@ -1,6 +1,8 @@
 package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.CompanyScore
+import com.thesis.mobile.model.EightChecksView
 import com.thesis.mobile.model.NamePriceParser
 import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.NoteTrailEntry
@@ -65,55 +67,44 @@ class NamesModelTest {
 
     private val rows = buildBoardRows(inputs, fmt, now)
 
+    private fun score(passed: Int, known: Int) = CompanyScore.Known(EightChecksView(passed, known, 2026, "USD", emptyList()))
+
     @Test
-    fun `rows keep watchlist order, upper-case tickers and read the score out of 100`() {
+    fun `rows keep watchlist order and upper-case tickers`() {
         assertEquals(listOf("AAPL", "MSFT", "NVDA", "JPM", "COST"), rows.map { it.ticker })
-        assertEquals("Score 78", rows[0].figure)
+        assertNull(rows[0].figure)
         assertNull(rows.first { it.ticker == "JPM" }.figure)
         assertEquals(Tone.Unknown, rows.first { it.ticker == "JPM" }.stateTone)
     }
 
     @Test
-    fun `changed means a state change or a score move since the last visit`() {
+    fun `changed means a state change since the last visit`() {
         val changed = rows.filter { it.changed }.map { it.ticker }
-        assertEquals(listOf("AAPL", "MSFT"), changed)
+        assertEquals(listOf("MSFT"), changed)
         val msft = rows.first { it.ticker == "MSFT" }
         assertEquals("Holds up → Weaker, today", msft.line2)
-        // The short #11 form: no unit, the weekday within the week (21 Nov 2026 is a Saturday).
-        assertEquals("+4 since Sat", rows[0].figureCaption)
-        assertEquals(Tone.Favourable, rows[0].figureTone)
-        assertEquals("−1 since Sat", msft.figureCaption)
+        // Without a price there is nothing beside the row's text.
+        assertNull(msft.figureCaption)
+        assertNull(msft.compactCaption)
     }
 
     @Test
-    fun `an unchanged score has no caption and a name without a reading shows its report age`() {
-        val flat = inputs.copy(
-            deltas = mapOf(
-                "AAPL" to SnapshotDelta("AAPL", point("AAPL", "2026-11-25T14:00:00Z", "intact", 0.78), point("AAPL", "2026-11-21T08:00:00Z", "intact", 0.78)),
-            ),
-        )
-        val built = buildBoardRows(flat, fmt, now)
-        // #11: "none when unchanged" (Name's wider tile says "Unchanged since Sat").
-        assertNull(built.first { it.ticker == "AAPL" }.figureCaption)
-        assertNull(built.first { it.ticker == "AAPL" }.compactCaption)
-        assertEquals(Tone.Neutral, built.first { it.ticker == "AAPL" }.figureTone)
-        // Compact rows hold the change alone: no report age there, so the Δ column keeps one width.
-        assertNull(built.first { it.ticker == "NVDA" }.compactCaption)
-        assertEquals("+4 since Sat", rows[0].compactCaption)
-        // The report's age, relative within 30 days (#11 "10-K · 23 days ago"), then the date.
-        assertEquals("from 1 Oct", built.first { it.ticker == "COST" }.figureCaption)
-        assertEquals("from 5 days ago", built.first { it.ticker == "NVDA" }.figureCaption)
+    fun `the score sorts by the part answered with yes, companies without one last`() {
+        val scores = mapOf("AAPL" to score(8, 8), "MSFT" to score(6, 8), "NVDA" to score(5, 7), "COST" to CompanyScore.TooFewNumbers)
+        val scored = buildBoardRows(inputs.copy(scores = scores), fmt, now)
+        assertEquals(listOf("NVDA", "MSFT", "AAPL", "COST", "JPM"), sortBoard(scored, BoardSort.Score).map { it.ticker })
+        assertEquals("Score 6 of 8", scoreLabel(scored.first { it.ticker == "MSFT" }.score!!))
+        assertEquals("No score yet", scoreLabel(scored.first { it.ticker == "COST" }.score!!))
+        assertNull(scored.first { it.ticker == "JPM" }.score)
     }
 
     @Test
-    fun `brief days and signed points`() {
+    fun `brief days`() {
         val today = java.time.LocalDate.parse("2026-11-25")
         assertEquals("today", briefDay(today, today, fmt))
         assertEquals("Tue", briefDay(today.minusDays(1), today, fmt))
         assertEquals("Thu", briefDay(today.minusDays(6), today, fmt))
         assertEquals("18 Nov", briefDay(today.minusDays(7), today, fmt))
-        assertEquals("+4", signedPoints(3.6))
-        assertEquals("−9", signedPoints(-9.2))
     }
 
     @Test
@@ -167,9 +158,7 @@ class NamesModelTest {
     }
 
     @Test
-    fun `score sort is lowest first with no score last, age sort is oldest report first`() {
-        val byScore = sortBoard(rows, BoardSort.Score).map { it.ticker }
-        assertEquals(listOf("COST", "MSFT", "AAPL", "NVDA", "JPM"), byScore)
+    fun `age sort is oldest report first`() {
         val byAge = sortBoard(rows, BoardSort.ReportAge).map { it.ticker }
         assertEquals("JPM", byAge.first())
         assertEquals("MSFT", byAge[1])
@@ -181,7 +170,9 @@ class NamesModelTest {
         val scope = namesPagerScope(BoardFilter.Changed, BoardSort.Score)
         assertEquals(BoardFilter.Changed to BoardSort.Score, parseNamesPagerScope(scope))
         assertEquals(BoardFilter.All to BoardSort.State, parseNamesPagerScope("nonsense"))
-        assertEquals(listOf("MSFT", "AAPL"), namesBoardOrder(scope, inputs, now))
+        assertEquals(listOf("MSFT"), namesBoardOrder(scope, inputs, now))
+        val all = namesPagerScope(BoardFilter.All, BoardSort.Score)
+        assertEquals("NVDA", namesBoardOrder(all, inputs.copy(scores = mapOf("NVDA" to score(5, 8), "AAPL" to score(6, 8))), now).first())
     }
 
     @Test
@@ -233,7 +224,7 @@ class NamesModelTest {
     }
 
     @Test
-    fun `a last close takes the trailing block and the score moves into line 2`() {
+    fun `a last close takes the trailing block`() {
         val prices = mapOf(
             "AAPL" to NamePriceView("AAPL", 1234.5, "2026-11-24", 1219.6, 1.2217),
             "JPM" to NamePriceView("JPM", 301.0, "2026-11-25", null, null),
@@ -246,9 +237,7 @@ class NamesModelTest {
         assertEquals("+1.22% · Tue", aapl.figureCaption)
         assertEquals(Tone.Favourable, aapl.figureTone)
         assertEquals("+1.22% · Tue", aapl.compactCaption)
-        assertEquals("Holds up · Score 78 · AAPL reason", aapl.line2)
-        // The score still drives sorting and filters.
-        assertEquals(78.0, aapl.score!!, 0.01)
+        assertEquals("Holds up · AAPL reason", aapl.line2)
         val cost = built.first { it.ticker == "COST" }
         assertEquals("${Fmt.MINUS}1.32% · Tue", cost.figureCaption)
         assertEquals(Tone.Unfavourable, cost.figureTone)
@@ -257,8 +246,7 @@ class NamesModelTest {
         assertEquals("$301.00", jpm.figure)
         assertEquals("Close · today", jpm.figureCaption)
         assertEquals("Close · today", jpm.compactCaption)
-        // A name without a price keeps the score in the trailing block.
-        assertEquals("Score 84", built.first { it.ticker == "NVDA" }.figure)
+        assertNull(built.first { it.ticker == "NVDA" }.figure)
         assertNull(built.first { it.ticker == "NVDA" }.price)
     }
 

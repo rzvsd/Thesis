@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
+import com.thesis.mobile.model.CompanyScore
 import com.thesis.mobile.model.CompanyLoad
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.preview.fixtures.NamesFixtures
@@ -38,6 +39,7 @@ class NameRenders {
         warRoomLive: Boolean = false,
         pager: NamePager? = NamePager(4, 8),
         seed: NameSeed = NameSeed(),
+        score: CompanyScore? = NamesFixtures.scores[ticker],
     ) {
         NamesFixtures.Clocked {
             CompositionLocalProvider(LocalNameSeed provides seed) {
@@ -48,6 +50,7 @@ class NameRenders {
                     following = following,
                     error = error,
                     companyName = NamesFixtures.companyNames[ticker],
+                    score = score,
                     lastVisitAtMs = NamesFixtures.lastVisitAtMs,
                     warRoomId = warRoomId,
                     warRoomLive = warRoomLive,
@@ -170,8 +173,13 @@ class NameRenders {
     @Test fun error() { renderScreen("name-error") { Name(detail = null, error = "The server did not answer in 20 seconds.") } }
 
     @Test fun scoreSource() {
-        val info = monitorTiles(NamesFixtures.detail, NamesFixtures.lastVisitAtMs, NamesFixtures.now, NamesFixtures.fmt, ZoneOffset.UTC)[0].second
+        val score = NamesFixtures.scores["AAPL"]
+        val info = monitorTiles(NamesFixtures.detail, NamesFixtures.lastVisitAtMs, NamesFixtures.now, NamesFixtures.fmt, ZoneOffset.UTC, score)[0].second
         renderScreen("name-source-score") { Name(seed = NameSeed(source = info)) }
+    }
+
+    @Test fun noScore() {
+        renderScreen("name-no-score", fontScale = 2.0f) { Name(NamesFixtures.detailNoReport, score = CompanyScore.TooFewNumbers) }
     }
 
     @Test fun filingSource() {

@@ -146,6 +146,24 @@ Deno.test("CSV import: header, per-row errors, follows new names within the FREE
   assertEquals(store.holdings.get("u1")!.get("MSFT")!.costBasis, 300.1);
 });
 
+Deno.test("CSV import of the app's own export: a line without shares only follows the company", async () => {
+  for (
+    const csv of [
+      'ticker,company,shares,cost_basis\nAAPL,Apple Inc.,2.5,170.2\nMSFT,"Smith, Jones & Co",,\n',
+      'ticker;company;shares;cost_basis\nAAPL;Apple Inc.;2,5;170,2\nMSFT;"Smith; Jones & Co";;\n',
+      'ticker;company;shares;cost_basis\nAAPL;Apple Inc.;2,5000;170,2000\nMSFT;"Smith; Jones & Co";;\n',
+    ]
+  ) {
+    const { routes, store } = setup();
+    const res = await call(routes, "POST", "/v1/user/holdings/import", { userId: "u1", body: { csv } });
+    const data = res.body.data as Record<string, unknown>;
+    assertEquals([data.imported, data.errors, data.watchlist], [["AAPL", "MSFT"], [], ["AAPL", "MSFT"]]);
+    const kept = store.holdings.get("u1")!;
+    assertEquals([kept.get("AAPL")!.quantity, kept.get("AAPL")!.costBasis], [2.5, 170.2]);
+    assertEquals(kept.has("MSFT"), false);
+  }
+});
+
 Deno.test("CSV import without a header uses ticker, shares, cost_basis order", async () => {
   const { routes } = setup();
   const res = await call(routes, "POST", "/v1/user/holdings/import", {

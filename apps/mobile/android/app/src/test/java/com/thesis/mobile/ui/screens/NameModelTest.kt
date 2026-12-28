@@ -1,10 +1,12 @@
 package com.thesis.mobile.ui.screens
 
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.CompanyScore
 import com.thesis.mobile.model.ConvictionJournalEntryView
 import com.thesis.mobile.model.ConvictionThesisSnapshotView
 import com.thesis.mobile.model.DeepDiveChangeSummaryView
 import com.thesis.mobile.model.DeepDiveTopChangeView
+import com.thesis.mobile.model.EightChecksView
 import com.thesis.mobile.model.FinancialHistoryRowView
 import com.thesis.mobile.model.NameDetailView
 import com.thesis.mobile.model.NoteTrailEntry
@@ -301,11 +303,11 @@ class NameModelTest {
             ticker = "AAPL", state = "intact", reason = "Holds.", score = 0.78, reportId = "r2026",
             materialEventsCount = 1, unreviewedEventsCount = 0, freshnessState = "current", updatedAt = "2026-11-25T14:00:00Z",
         )
-        val tiles = monitorTiles(detail.copy(snapshot = snapshot), 0L, Instant.parse("2026-11-25T15:00:00Z"), fmt, ZoneOffset.UTC)
-        assertEquals(listOf("Thesis score", "How recent", "Alerts on this company", "Next results"), tiles.map { it.first.label })
+        val tiles = monitorTiles(detail.copy(snapshot = snapshot), 0L, Instant.parse("2026-11-25T15:00:00Z"), fmt, ZoneOffset.UTC, CompanyScore.TooFewNumbers)
+        assertEquals(listOf("Score", "How recent", "Alerts on this company", "Next results"), tiles.map { it.first.label })
         assertEquals("Not available yet", tiles[3].first.value)
-        // The score's Source line names the report it came from, not a bare period.
-        assertEquals("Deep Dive on the 2026 report", tiles[0].second.form)
+        // The age's Source line names the report it came from, not a bare period.
+        assertEquals("Deep Dive on the 2026 report", tiles[1].second.form)
     }
 
     @Test
@@ -319,6 +321,11 @@ class NameModelTest {
         val now = Instant.parse("2026-11-25T15:00:00Z")
         val visit = Instant.parse("2026-11-21T09:00:00Z").toEpochMilli()
         assertTrue(monitorTiles(none, visit, now, fmt, ZoneOffset.UTC).isEmpty())
+        // The score needs no Deep Dive.
+        val score = CompanyScore.Known(EightChecksView(6, 8, 2026, "USD", emptyList()))
+        val alone = monitorTiles(none, visit, now, fmt, ZoneOffset.UTC, score).single().first
+        assertEquals("6 of 8", alone.value)
+        assertEquals("yearly report 2026", alone.reference)
         val filed = none.copy(alerts = listOf(alert("f1", "2026-11-24T08:00:00Z"), alert("f2", "2026-11-23T08:00:00Z", muted = "2026-11-24T00:00:00Z")))
         val tiles = monitorTiles(filed, visit, now, fmt, ZoneOffset.UTC)
         assertEquals(listOf("Alerts since your last visit", "Next results"), tiles.map { it.first.label })

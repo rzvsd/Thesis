@@ -342,6 +342,7 @@ private fun ShellContentScope.DeepDivePickEntry(entry: NavEntry, ticker: String,
 /** The Companies root (5.10). Every Compare on it opens the page where any US company can be picked. */
 @Composable
 private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
+    val messages = rememberCoroutineScope()
     NamesScreen(
         padding = padding,
         watchlist = state.watchlist,
@@ -368,6 +369,7 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         latestReports = latestBoardReports(state.reportHistory, state.filingPeriods),
         reportsLoaded = state.reportHistoryLoaded,
         namePrices = state.namePrices,
+        companyScores = state.companyScores,
         tickerSuggestions = state.tickers,
         density = state.appearance.namesDensity,
         onDensityChange = { actions.onSetAppearance(state.appearance.copy(namesDensity = it)) },
@@ -390,6 +392,8 @@ private fun ShellContentScope.NamesRoot(padding: PaddingValues) {
         },
         onCompareWith = { ticker -> actions.onOpenResearchSetup(ResearchSetupFor.Compare.key, listOf(ticker)) },
         onExportNotes = { exportNotes() },
+        onExportCompanies = actions::onExportCompanies,
+        onShowMessage = { message -> messages.launch { snackbarHostState.showThesisSnackbar(message) } },
         onShowUndo = { message, action ->
             // The Undo answers the row the reader just removed: it replaces any snackbar on screen instead of
             // waiting behind it (as the Inbox's quiet and turn-off do).
@@ -528,7 +532,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
     val warRooms = warRoomsInEarningsWindow(state.alertLedger)
     val live = liveWarRoomTickers()
     val notedTickers = remember(state.allNotes) { notedCompanies(state.allNotes) }
-    val order = remember(destination.pagerScope, state.watchlist, state.monitorSnapshots, state.alertLedger, state.snapshotDeltas, notedTickers, state.reportHistory) {
+    val order = remember(destination.pagerScope, state.watchlist, state.monitorSnapshots, state.alertLedger, state.snapshotDeltas, notedTickers, state.reportHistory, state.companyScores) {
         namesBoardOrder(
             destination.pagerScope,
             BoardInputs(
@@ -541,7 +545,8 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
                 warRooms = warRooms,
                 liveWarRooms = live,
                 lastVisitAtMs = state.lastNamesVisitAtMs,
-                reports = latestBoardReports(state.reportHistory, emptyMap())
+                reports = latestBoardReports(state.reportHistory, emptyMap()),
+                scores = state.companyScores
             )
         )
     }
@@ -553,6 +558,7 @@ private fun ShellContentScope.NameEntry(entry: NavEntry, destination: Destinatio
         detail = state.nameDetail?.takeIf { it.ticker.equals(ticker, ignoreCase = true) },
         following = state.watchlist.any { it.equals(ticker, ignoreCase = true) },
         companyName = state.companyNames[ticker],
+        score = state.companyScores[ticker],
         lastVisitAtMs = state.lastNamesVisitAtMs,
         warRoomId = warRooms[ticker],
         journal = state.convictionTimeline,

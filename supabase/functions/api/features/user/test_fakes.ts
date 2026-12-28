@@ -1,4 +1,5 @@
 // In-memory fakes for the M1 user, watchlist, holdings, devices and tickers handlers (tests only).
+import type { FollowedNumbers } from "../../../_lib/checks/eight_pg.ts";
 import type { Tier } from "../../../_lib/store/users.ts";
 import type { HoldingInput, HoldingRecord } from "../../../_lib/store/holdings.ts";
 import type { NotificationPreference } from "../../../_lib/store/profile.ts";
@@ -38,6 +39,8 @@ export class FakeStore {
   watchlists = new Map<string, Set<string>>();
   /** Newest close per ticker, as listWatchlistPrices returns it for a followed name. */
   prices = new Map<string, WatchlistPrice>();
+  /** The yearly figures kept for a ticker, as pgFollowedNumbers returns them. */
+  numbers = new Map<string, FollowedNumbers>();
   holdings = new Map<string, Map<string, HoldingRecord>>();
   prefs = new Map<string, NotificationPreference[]>();
   optOut = new Map<string, boolean>();
@@ -126,6 +129,12 @@ export class FakeStore {
         const followed = new Set(await this.watchlist(userId));
         return Object.fromEntries(
           this.registry.filter((r) => followed.has(r.symbol)).map((r) => [r.symbol, r.company_name]),
+        );
+      },
+      numbers: async (userId) => {
+        const followed = await this.watchlist(userId);
+        return followed.map((t) =>
+          this.numbers.get(t) ?? { ticker: t, isRead: false, isDue: true, keyNumbers: null, history: null }
         );
       },
     };

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.CompanyScore
 import com.thesis.mobile.model.NamePriceView
 import com.thesis.mobile.model.NoteTrailEntry
 import com.thesis.mobile.model.SnapshotDelta
@@ -14,6 +15,7 @@ import com.thesis.mobile.ui.screens.BoardSeed
 import com.thesis.mobile.ui.screens.CsvImportState
 import com.thesis.mobile.ui.screens.LocalBoardSeed
 import com.thesis.mobile.ui.screens.NamesScreen
+import com.thesis.mobile.ui.screens.SHEET_MORE
 import com.thesis.mobile.ui.screens.SHEET_SORT
 import com.thesis.mobile.ui.shell.ListDensity
 import org.junit.Test
@@ -44,6 +46,7 @@ class NamesRenders {
         liveWarRooms: Set<String> = emptySet(),
         deltas: Map<String, SnapshotDelta> = NamesFixtures.deltas,
         prices: Map<String, NamePriceView> = emptyMap(),
+        scores: Map<String, CompanyScore> = NamesFixtures.scores,
     ) {
         NamesFixtures.Clocked {
             CompositionLocalProvider(LocalBoardSeed provides seed) {
@@ -64,6 +67,8 @@ class NamesRenders {
                     allNotes = notes,
                     companyNames = NamesFixtures.companyNames,
                     namePrices = prices,
+                    companyScores = scores,
+                    onExportCompanies = { Result.success("") },
                     tickerSuggestions = NamesFixtures.suggestions,
                     density = density,
                     now = NamesFixtures.now,
@@ -159,6 +164,14 @@ class NamesRenders {
     @Test fun contextSheet() { renderScreen("names-context-sheet") { Board(seed = BoardSeed(contextFor = "GOOGL")) } }
 
     @Test fun removeConfirm() { renderScreen("names-remove-confirm") { Board(seed = BoardSeed(confirmRemove = "TSLA")) } }
+
+    @Test fun scoreSheet() { renderScreen("names-score-sheet", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Board(seed = BoardSeed(scoreOf = "AAPL")) } }
+
+    @Test fun tooFewNumbers() {
+        renderScreen("names-no-score") { Board(prices = fixturePrices, scores = NamesFixtures.scores + ("AAPL" to CompanyScore.TooFewNumbers), seed = BoardSeed(scoreOf = "AAPL")) }
+    }
+
+    @Test fun moreSheet() { renderScreen("names-more-sheet") { Board(seed = BoardSeed(sheet = SHEET_MORE)) } }
 
     @Test fun sortSheet() { renderScreen("names-sort-sheet") { Board(seed = BoardSeed(sheet = SHEET_SORT)) } }
 
