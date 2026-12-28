@@ -811,6 +811,22 @@ score and years of real history, also for the alerts and Morning markets.
 - **What does the price expect?** is a part of What is it worth? (DCF), not a tool of its own: the growth a year that makes the
   value equal the typed price, next to what the company grew before.
 
+## D33 Morning markets is ready before 07:00, and one issue a day is updated (owner, 2026-12-28)
+
+Razvan, on the page that came at about 13:30 his time: "Maybe earlier? 07 am?"
+
+- **06:30 in Bucharest, Monday to Friday**, the timer starts `rebuild-news.yml`; `run_news.py` stores the news and makes the issue
+  of the day. The Worker therefore calls the timer from 03:00 UTC.
+- **What is new at that hour:** the headlines, and the numbers the offices published in the evening. **What is not:** the fund
+  prices of the evening before. IEX gives its file out between about 05:50 and 07:30 UTC. Until then the page shows the prices of
+  the trading day before, with their date. Monday has Friday's prices from the start.
+- **Updates**: 08:00 and 09:30 UTC from Tuesday, after the reads of the fund prices, and the daily job at 06:30 New York.
+- **One page a day.** `POST /internal/pulse/dispatch` with `refresh: true` builds the cycle again under the same report id. It is
+  compared with the issue of the day before, never with its own early version. An update that fails leaves the page as it was.
+- **One alert a day**, with the first version. The Morning briefing of Pro waits for the daily job, because it reads its checks.
+- **An alarm to the owner** comes at 07:30 when the page is not there, and later when the last update is missing.
+- Open: readers in the US get the alert in the middle of their night. Before the app opens to them, the alert needs their own time.
+
 ## D34 Every score, light and headline is true on its own (owner, 2026-12-28)
 
 Razvan sent the findings of a simulated experienced investor: "situations where the application works perfectly from a

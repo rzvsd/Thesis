@@ -4,7 +4,6 @@
 // through M1's artifacts module (_lib/reports/artifacts.ts).
 import type { Sql } from "../../../_shared/db.ts";
 import { readArtifact, writeArtifact } from "../../reports/artifacts.ts";
-import { getLatestReportByType } from "../../store/pulse.ts";
 
 export type JobStatus = "queued" | "running" | "complete" | "failed";
 
@@ -44,9 +43,13 @@ export interface PulseJobStore {
   markJobRunning(id: string, startedAt: string): Promise<PulseJobRecord | undefined>;
   markJobComplete(id: string, completedAt: string, reportId: string): Promise<PulseJobRecord | undefined>;
   markJobFailed(id: string, failedAt: string, errorMessage: string): Promise<PulseJobRecord | undefined>;
-  // Artifact key of the newest market_pulse report, for the editorial delta.
-  latestPulseArtifactKey(): Promise<string | undefined>;
+  // The stored issue of a cycle, when there is one.
+  findReportIdByCycleStart(cycleStart: string): Promise<string | undefined>;
+  // Artifact key of the newest market_pulse report, for the editorial delta. `exceptId`: the issue that is being updated.
+  latestPulseArtifactKey(exceptId?: string): Promise<string | undefined>;
   createReport(input: PulseReportRow): Promise<void>;
+  // A later version of a stored issue: same id, newer body.
+  updateReport(input: PulseReportRow): Promise<void>;
   deleteReport(id: string): Promise<void>;
 }
 
@@ -104,7 +107,7 @@ export class PostgresPulseJobStore implements PulseJobStore {
   findJobByCycleStart(cycleStart: string) {
     return this.one(
       `select * from jobs where type = 'market_pulse' and cycle_start = $1::timestamptz
-        order by created_at desc limit 1`,
+        order by created_at desc, cycle_end desc limit 1`,
       [cycleStart],
     );
   }
@@ -148,8 +151,23 @@ export class PostgresPulseJobStore implements PulseJobStore {
     );
   }
 
-  async latestPulseArtifactKey() {
-    return (await getLatestReportByType("market_pulse"))?.artifactKey;
+  async findReportIdByCycleStart(cycleStart: string) {
+    const rows = await this.q(
+      `select r.id from jobs j join reports r on r.id = j.report_id
+        where j.type = 'market_pulse' and j.status = 'complete' and j.cycle_start = $1::timestamptz
+        order by r.created_at desc limit 1`,
+      [cycleStart],
+    );
+    return rows[0] ? String(rows[0].id) : undefined;
+  }
+
+  async latestPulseArtifactKey(exceptId?: string) {
+    const rows = await this.q(
+      `select artifact_key from reports where type = 'market_pulse' and ($1::text is null or id <> $1::text)
+        order by created_at desc limit 1`,
+      [exceptId ?? null],
+    );
+    return rows[0] ? String(rows[0].artifact_key) : undefined;
   }
 
   async createReport(input: PulseReportRow) {
@@ -157,6 +175,14 @@ export class PostgresPulseJobStore implements PulseJobStore {
       `insert into reports (id, job_id, type, ticker, schema_version, artifact_key, fingerprint,
          freshness_expires_at, created_at, is_current, llm_usage)
        values ($1, $2, 'market_pulse', null, $3, $4, null, null, $5::timestamptz, $6, null)`,
+      [input.id, input.jobId, input.schemaVersion, input.artifactKey, input.createdAt, input.isCurrent],
+    );
+  }
+
+  async updateReport(input: PulseReportRow) {
+    await this.q(
+      `update reports set job_id = $2, schema_version = $3, artifact_key = $4, created_at = $5::timestamptz, is_current = $6
+        where id = $1 and type = 'market_pulse'`,
       [input.id, input.jobId, input.schemaVersion, input.artifactKey, input.createdAt, input.isCurrent],
     );
   }

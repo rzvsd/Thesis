@@ -31,7 +31,7 @@ export interface CompanyDeps {
 // Deep Dives from before then have no numbers by quarter (D21), no check against the printed reports (D22) and no
 // "Let us disagree" (D24), and the numbers no unsold goods and unpaid bills. The free lights from before then were judged
 // on lines that moved with the year itself, also for banks (D34).
-export const FIGURES_FIXED_AT = "2026-12-28T23:45:00Z";
+export const FIGURES_FIXED_AT = "2026-12-29T02:00:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;
