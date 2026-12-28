@@ -50,9 +50,13 @@ file, change this file first, in its own PR.
    browser. Nothing is stored. The stored story quotes only `price_at_filing` ("at the $N close on 30 Oct 2025").
    Without a licensed price feed there is no `price_at_filing`. Then the box opens empty ("Type a price"), the
    price cards say "Not seen: type a price to compare", and the story uses its no-price wording.
-4. **Same chapters for every company.** "Let us disagree" (section 3.0) and all 13 chapters appear in the same order for every company. Missing data
-   shows inside the chapter as "Not disclosed" or "Not seen", with the reason. A chapter is never dropped, a card
-   is never left empty, and the layout never breaks.
+   **A price with two meanings is never guessed (D36).** "1.250" is 1,250 dollars to one reader and 1.25 to another: the
+   box asks "Did you mean $1,250 or $1.25?" with a button for each, and shows no result until one is picked.
+   **Without a value estimate** the box is replaced by one short note: why there is none, and how long the cash lasts
+   when the company uses more than it earns. No other place on the page says it again.
+4. **Same order for every company, nothing empty.** "Let us disagree" (section 3.0) and the 13 chapters always come in the same
+   order. A card without data is left out with the words that point to it, and so are "Price & value" and "Forecasts" when
+   there is no value estimate (D29, D36). A single missing number inside a table or a sentence still says "Not disclosed".
 5. **Every number has a source.** Each figure in a chart or a sentence comes from a fact-pack field (with its
    source and date) or from a derived field the template computed and stored under `derived.*`. Section 7 has
    the exact check.
@@ -71,8 +75,9 @@ From top to bottom (see `mockup.html`):
 | Part | What it holds |
 | --- | --- |
 | App bar | Brand, ticker, sample pill (only on sample data), theme switch (auto, light, dark) |
-| Header (dark) | The filing in the eyebrow ("from the 10-K for fiscal 2025", or "from the 10-Q for Q2 fiscal 2026"), company name, exchange, sector, city, fiscal year end; confidence and evidence pills; a two-line thesis; the price box with the bear, base and bull range; six key numbers; the reading switch (Full story or Charts only) |
+| Header (dark) | The filing in the eyebrow ("from the 10-K for fiscal 2025", or "from the 10-Q for Q2 fiscal 2026"), company name, exchange, sector, city, fiscal year end; the test closest to its limit (what happened first, then the limit: "Share count fell 2.2%. A rise of 1% or more would be a warning."); evidence pill and a two-line thesis (full report only); the price box with the bear, base and bull range; six key numbers; the reading switch (Short version, which opens first, or Full report) |
 | Chapter chips | A sticky row with one chip per chapter. The chip for the chapter on screen is highlighted |
+| Short version (3.00) | What opens first, at most 5 phone screens |
 | Chapters | "Let us disagree" (3.0), then the 13 chapters below |
 | Footer | As-of date (or sample note) and the "not financial advice" line |
 
@@ -111,6 +116,16 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 | 11 | `events` | Events | What happened, in order? | Filings in the year to the filing date (timeline with 8-K item codes) | 2 |
 | 12 | `bottom` | Bottom line | Does the story hold? | What would prove this story wrong (four numbered items, one per kill switch) | 1 |
 | 13 | `sources` | Sources | Where does each number come from? | Source, licence, cost, phase and coverage for each part (table) | 1 |
+
+**3.00 The Short version (D36).** `short.ts` draws it from the chapters and values of the full report, so the two
+never disagree: the first chapter's answer, the big question with its answer, what is good and what is worrying (three
+and four points at most, but a loss, cash that runs out and every test that gives a warning come first and are never
+cut; on a quarter: the quarter against a year before, then the full year under its own name), what a share could be
+worth (DCF, three cases), at most six more key numbers (three on a quarter), sales with net profit and free cash flow in small charts
+(first the quarter, when the Deep Dive is about one), and the warning tests. A part without data is left out. The
+switch, a chapter chip and a link to a chapter open the full report. The choice is not kept: every Deep Dive opens
+short. The PDF always holds the full report without the Short version. Back from the full report leads to the Short
+version again. A number close to its limit gets enough decimals to see on which side it is.
 
 **3.0 "Let us disagree", before chapter 01 (D24).** It opens every Deep Dive made since 27 December 2026; older ones stay as
 they were. No AI. Its parts, in order:
@@ -435,7 +450,7 @@ Where the build differs from the sections above, this section records what the c
   PDF" button (`window.print()`). In the app, Export PDF used to draw its own one-page PDF (`createPdfExport` in
   `ReportExport.kt`); it now prints the loaded in-app page with Android's print framework (`DeepDivePagePrinter`,
   system dialog, "Save as PDF"). The classic view and an offline copy keep `createPdfExport`. The print always
-  holds the full story: "Charts only" applies on screen only. Print CSS: A4, light colours, no app chrome, the cover on page 1, chapters flowing with a thin rule
+  holds the full story: the Short version is for the screen only. Print CSS: A4, light colours, no app chrome, the cover on page 1, chapters flowing with a thin rule
   between them, the "Show table" tables closed as on screen, page numbers bottom right. A typed price is printed.
   The M4 route `GET /v1/reports/:id/export/pdf` (old institutional layout, no browser) is not called by the app
   (contract.md lists it under routes Kotlin does not call) and is unchanged.

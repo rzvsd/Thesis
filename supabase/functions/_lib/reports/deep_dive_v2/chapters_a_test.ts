@@ -33,8 +33,8 @@ Deno.test("summary: verdict, three paragraphs, scorecard with absolute bands, ch
 Deno.test("summary words follow the data: loss-maker and dilution", () => {
   const ch = summary(buildContext(sampleReport(sampleLossmakerPack())));
   assertStringIncludes(ch.verdict.lead, "loss-making business with fast growth");
-  assertStringIncludes(ch.verdict.body, "no range is shown");
-  assertStringIncludes(ch.upshot ?? "", "already tripped");
+  assertEquals(/range|model/.test(ch.verdict.body), false);
+  assertStringIncludes(ch.upshot ?? "", "Two of the four tests in the Risks chapter give a warning.");
   assertRefsLocal(ch);
 });
 

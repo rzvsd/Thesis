@@ -49,6 +49,15 @@ object DeepDiveOfferCopy {
         }
     }
 
+    /** Said before the payment, never after it. */
+    const val NO_VALUE =
+        "This one has no estimate of what a share is worth: our cash-flow model can’t work with these numbers."
+    fun noValue(step: OfferStep, preview: OfferPreview?): String? = when (step) {
+        OfferStep.Confirming, OfferStep.Pending, OfferStep.Unconfirmed -> null
+        OfferStep.Loading, OfferStep.ForSale, OfferStep.Paying, OfferStep.Unavailable ->
+            NO_VALUE.takeIf { preview?.hasValueEstimate == false }
+    }
+
     /** What TalkBack says for the four lamps. */
     fun lamps(failed: Int?, unknown: Int): String = when {
         failed == null -> "Four warning lights, still dark"

@@ -156,8 +156,8 @@ export function shortName(name: string, ticker = ""): string {
   return plain.replace(/ \(.*\)$/, "") || name;
 }
 
-/** "rose" / "fell" / "was flat" for a percent change. */
-export function moved(v: number, up = "rose", down = "fell", flat = "was flat"): string {
+/** "rose" / "fell" / "stayed flat" for a percent change. */
+export function moved(v: number, up = "rose", down = "fell", flat = "stayed flat"): string {
   return Math.abs(v) < 0.05 ? flat : v > 0 ? up : down;
 }
 
@@ -339,7 +339,7 @@ export function countOfFour(n: number, verb: [string, string] = ["passes", "pass
 export const STATUS_TEXT: Record<CheckStatus, string> = {
   ok: "OK",
   watch: "Watch",
-  bad: "Tripped",
+  bad: "Warning",
   none: "Not disclosed",
 };
 
@@ -347,6 +347,94 @@ export const STATUS_TEXT: Record<CheckStatus, string> = {
 export const checkNow = (c: Check): string => fmt(c.current, c.unit);
 /** A check's line as text ("6.0%"). */
 export const checkLine = (c: Check): string => fmt(c.threshold, c.unit);
+
+/** Decimals that keep a number on its own side of the limit: "80%" read as wrong next to "under our limit of 80%". */
+function checkDigits(k: Check): number {
+  const from = k.key === "fcf_conversion" ? 0 : 1, v = k.current ?? 0;
+  const at = (x: number, n: number) => Number(x.toFixed(n));
+  for (let n = from; n < 4; n++) {
+    if (
+      v === k.threshold ||
+      Math.sign(at(v, n) - at(k.threshold, Math.max(1, n))) === Math.sign(v - k.threshold)
+    ) {
+      return n;
+    }
+  }
+  return from;
+}
+
+/** The number and the limit are the same to three decimals: "under our limit" would not be seen. */
+export const isAtLimit = (k: Check): boolean => (k.current ?? NaN).toFixed(3) === k.threshold.toFixed(3);
+
+/** The limit alone, with as many decimals as the number beside it: "1%", "11.4%". */
+export const checkSize = (k: Check): string =>
+  fmt(k.threshold, k.unit, { digits: Math.max(1, checkDigits(k)) }).replace(/\.0+%$/, "%");
+
+/** What happened, in plain words: "Share count fell 2.2%". Never the rule itself, which reads like news. */
+export function checkResult(k: Check): string {
+  const v = k.current;
+  if (v === null) return k.label;
+  const n = checkDigits(k), isLevel = Number(v.toFixed(n)) === 0;
+  switch (k.key) {
+    case "revenue_growth":
+      return isLevel ? "Sales stayed level" : `Sales ${v > 0 ? "grew" : "fell"} ${pa(v, n)}`;
+    case "op_margin":
+      return `Operating margin was ${p(v, n)}`;
+    case "fcf_conversion":
+      return v < 0
+        ? "Over three years more cash went out than came in"
+        : `Over three years ${p(v, n)} of the profit arrived as free cash`;
+    case "share_count":
+      return isLevel ? "Share count stayed level" : `Share count ${v > 0 ? "rose" : "fell"} ${pa(v, n)}`;
+  }
+}
+
+/** Where the warning starts: "a rise of 1% or more would be a warning", or "our limit is a rise of 1%" once it is on. */
+export function checkLimit(k: Check): string {
+  const line = `${checkSize(k)}${k.key === "fcf_conversion" ? " of the profit" : ""}`;
+  const isShares = k.key === "share_count";
+  if (k.key === "revenue_growth") {
+    // "Sales fell 2.9%. Our limit is 11%." read as if a fall of 2.9% were well inside the limit.
+    const isOn = k.passes === false, size = line.replace(/^[−-]/, "");
+    if (Math.abs(k.threshold) < 0.05) return isOn ? "any fall is a warning" : "any fall would be a warning";
+    const way = k.threshold > 0 ? "growth" : "a fall";
+    return isOn
+      ? `our limit is ${way} of ${size}`
+      : `${way} of ${size} or ${k.threshold > 0 ? "less" : "more"} would be a warning`;
+  }
+  if (k.passes === false) return isShares ? `our limit is a rise of ${line}` : `our limit is ${line}`;
+  return isShares ? `a rise of ${line} or more would be a warning` : `${line} or less would be a warning`;
+}
+
+export const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+export const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
+/** "Share count fell 2.2%. A rise of 1% or more would be a warning." */
+export const checkText = (k: Check): string => `${checkResult(k)}. ${upper(checkLimit(k))}.`;
+/** The same inside a sentence: "share count fell 2.2%, and a rise of 1% or more would be a warning". */
+export const checkClause = (k: Check): string => `${lower(checkResult(k))}, and ${checkLimit(k)}`;
+
+/** Escaped text whose negative amounts keep their minus: "−$14.0M" broke after the sign on a phone. */
+export const wholeAmounts = (html: string): string =>
+  html.replace(/−\$[\d.,]*\d[A-Z]?/g, '<span class="whole">$&</span>');
+
+/** For how many years the cash lasts at the latest free cash flow; null when cash is coming in or not on record. */
+export function runwayYears(d: Derived): number | null {
+  const fcf = last(d.fcf), cash = last(d.cash);
+  return isNum(fcf) && fcf < 0 && isNum(cash) && cash > 0 ? cash / -fcf : null;
+}
+
+/** The same in a sentence, or "". `mark` adds the sign of the number check to an amount. */
+export function runway(
+  { d, L }: Pick<Ctx, "d" | "L">,
+  mark: (shown: string, ...fields: string[]) => string = (shown) => shown,
+): string {
+  const years = runwayYears(d);
+  return years === null
+    ? ""
+    : `At the ${L} free cash flow of ${mark(m(last(d.fcf)), "free_cash_flow")}, its ${
+      mark(m(last(d.cash)), "cash", "short_term_investments")
+    } of cash would last about ${years.toFixed(1)} years.`;
+}
 
 /** The first tripped check, else the passing check closest to its line, else null. */
 export function tightest(d: Derived): Check | null {
@@ -366,21 +454,13 @@ export function tightestSentence(c: Ctx, here = false): string {
   const t = tightest(c.d);
   const where = here ? "" : " in the Risks chapter";
   if (!t) return `None of the four tests${where} can be checked from these filings.`;
-  const label = checkLabel(t);
   const bad = c.d.checks.filter((x) => x.passes === false).length;
-  return t.passes === false
-    ? bad === 1
-      ? `One test${where} is already tripped: ${label}. It reads ${checkNow(t)} against a line of ${
-        checkLine(t)
-      }.`
-      : `${
-        word(bad).replace(/^./, (x) => x.toUpperCase())
-      } tests${where} are already tripped. The first: ${label}. It reads ${checkNow(t)} against a line of ${
-        checkLine(t)
-      }.`
-    : `The tightest of the four tests${where} is that ${label}: it reads ${checkNow(t)} against a line of ${
-      checkLine(t)
-    }.`;
+  if (t.passes !== false) {
+    return `Of the four tests${where}, this one is closest to its limit: ${checkClause(t)}.`;
+  }
+  return bad === 1
+    ? `One of the four tests${where} gives a warning: ${checkClause(t)}.`
+    : `${upper(word(bad))} of the four tests${where} give a warning. The first: ${checkClause(t)}.`;
 }
 
 const baseOf = (dcf: Derived["dcf"]) => dcf?.scenarios.find((s) => s.key === "base") ?? null;
@@ -390,14 +470,27 @@ export function baseCase(c: Ctx) {
   return baseOf(c.d.dcf);
 }
 
+/** Which of the three years is in the way: ". It was below zero in fiscal 2024". */
+function notPaying(d: Derived): string {
+  if (!d.years.length) return ", cash, debt and a share count";
+  const { fiscal_year: y } = d.latest;
+  const of = (x: number) => d.fcf[d.years.indexOf(x)] ?? null;
+  const years = [y - 2, y - 1, y];
+  const absent = years.filter((x) => of(x) === null), below = years.filter((x) => (of(x) ?? 1) <= 0);
+  const named = below.length ? below : absent;
+  if (!named.length) return ", cash, debt and a share count";
+  return `. ${below.length ? "It was not positive" : "It is not on record"} for ${listText(named.map(fyT))}`;
+}
+
 /** Why there is no model range, and when there is one again. */
 export function noModel({ d }: Pick<Ctx, "d">): { why: string; back: string } {
   if (d.financial) {
     return {
-      why: `it values a company by its free cash flow and its debt, and those do not say what ${
-        A_KIND[d.financial]
-      } is worth`,
-      back: `This model is not used for ${A_KIND[d.financial]}.`,
+      why:
+        `our cash-flow model values a company by its free cash flow and its debt, and those do not say what ${
+          A_KIND[d.financial]
+        } is worth`,
+      back: "",
     };
   }
   if (d.belowZero) {
@@ -406,7 +499,7 @@ export function noModel({ d }: Pick<Ctx, "d">): { why: string; back: string } {
       why: `${
         all ? "" : "in the bear case "
       }the net debt is larger than what the model finds the business worth`,
-      back: "It returns when the debt is smaller or the free cash flow larger.",
+      back: "The estimate returns when the debt is smaller or the free cash flow larger.",
     };
   }
   const { fiscal_year: y } = d.latest;
@@ -419,11 +512,13 @@ export function noModel({ d }: Pick<Ctx, "d">): { why: string; back: string } {
   return isPaying && missing.length
     ? {
       why: `the company's data at the SEC does not give its ${listText(missing)} for ${fyT(y)}`,
-      back: `It returns once the ${listText(missing)} ${missing.length > 1 ? "are" : "is"} on record.`,
+      back: `The estimate returns once the ${listText(missing)} ${
+        missing.length > 1 ? "are" : "is"
+      } on record.`,
     }
     : {
-      why: "it needs three straight years of positive free cash flow, cash, debt and a share count",
-      back: "It returns once three straight years of positive free cash flow are on record.",
+      why: `it needs three straight years of positive free cash flow${notPaying(d)}`,
+      back: "The estimate returns once three straight years of positive free cash flow are on record.",
     };
 }
 
@@ -441,7 +536,8 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
   const { d, short: S, L } = c;
   const ni = last(d.netIncome);
   const rev = last(d.revenue);
-  const cash = last(d.cash);
+  // A company with a loss can still have cash left over (Ford): then the cash is not running down.
+  const cash = (last(d.fcf) ?? 0) > 0 ? null : last(d.cash) || null;
   const g = d.growth.revenueCagr5 ?? d.growth.revenueCagrAll;
   const om = last(d.opMargin);
   const sh = d.sharesChange1y;

@@ -876,3 +876,20 @@ company €9.99, a later quarterly update €4.99, an annual one €6.99. Sales 
   The server says what a period is sold as and refuses an update bought when it is not one. An app from before this buys
   everything as `deep_dive`.
 - **Not built:** the extended Autopsy for €3.99. He wants it tested separately, and the Autopsy stays free.
+
+## D36 A Deep Dive that cannot be misread: Short version, clear warning, clear price (owner, 2026-12-28)
+
+Five findings of a "picky customer": every number was right, and the reader still left with a wrong idea. Razvan agreed to all
+five; "Short option mandatory. In the short option we should also throw dcf and other important numbers and few charts while
+keeping it short".
+
+- **Short version** (SPEC 3.00): opens first, 4 to 5 phone screens instead of 20 to 30, and replaces "Charts only", which was
+  still 21 screens. It takes every value from the full report's own code.
+- **The first warning** says what happened, then the limit. "Watch: share count rises 1% or more" stood over a company whose
+  share count had fallen. "Tripped" is now "gives a warning".
+- **A price with two meanings** ("1.250") is asked about, never guessed: on the Deep Dive page and in "What happened since I
+  bought?". The DCF calculator and Your checks asked already.
+- **No value estimate** is said once, at the top, with how long the cash lasts. Empty charts and chapters are gone, and the
+  buying screen says it before the payment (`value_estimate` of `GET /v1/purchases/deep-dive/:ticker`).
+- **"Pick another year or quarter"** is "Choose another reporting period: see the latest results or explore an earlier year or
+  quarter", because that button is also the way to the newest results.

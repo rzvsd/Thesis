@@ -5,7 +5,7 @@ Keep under 60 lines. Move old entries to `harness/archive.md`.
 - **Updated:** 2026-12-28
 - **Mode:** normal
 - **Current task:** none
-- **Done:** set-up of the harness; T-01 (customers known for 35 of 100 companies, unsold goods or unpaid bills for 78); T-02 (owner said yes); T-03, T-04, T-05, T-07 (server and first chapter, proven in try 3); T-06 (app); T-08, T-09, T-10 (findings 06 to 11, D34)
+- **Done:** set-up of the harness; T-01 (customers known for 35 of 100 companies, unsold goods or unpaid bills for 78); T-02 (owner said yes); T-03, T-04, T-05, T-07 (server and first chapter, proven in try 3); T-06 (app); T-08, T-09, T-10 (findings 06 to 11, D34); T-11, T-12 (findings 01 to 05: Short version, clear warning and price, D36)
 - **Broken / blocked:** nothing
 - **Decisions since last session:** see `Decisions` in `PRD.md`
 - **Security check:** 2026-12-27, 0 critical, 0 high (`pnpm audit`; GitHub's own list could not be read here)

@@ -17,6 +17,7 @@ import { markedYear } from "./number_check.ts";
 import {
   type Card,
   type Chapter,
+  checkClause,
   checkLabel,
   checkLine,
   checkNow,
@@ -395,11 +396,7 @@ export function disagree(c: Ctx): Chapter | null {
       : {
         lead: `We looked for a strong argument against ${S} in its numbers and found none.`,
         body: `That does not make it safe: numbers show the past, and we did not look at everything.${
-          close
-            ? ` The test closest to its line is that ${checkLabel(close)}. It is ${
-              checkNow(close)
-            }, and the line is ${checkLine(close)}.`
-            : ""
+          close ? ` Closest to its limit among the four tests: ${checkClause(close)}.` : ""
         }`,
       },
     ...(workDone(c) ? { intro: workDone(c) } : {}),

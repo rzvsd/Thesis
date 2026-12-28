@@ -82,8 +82,19 @@ export function quarterFigures(q: QuarterFacts | null) {
   };
 }
 
+/**
+ * On a page about a quarter: cash less debt at the end of it, when it points the other way than at the end of the
+ * year. "More cash than it owes" next to a quarter with net debt reads as a mistake.
+ */
+export function netCashTurned(c: Ctx): { net: number; name: string } | null {
+  const q = quarterView(c.f), year = c.d.netCash.at(-1) ?? null;
+  const net = q && quarterFigures(q.now).netCash;
+  if (!q || !isNum(net) || !isNum(year) || c.d.financial || (net < 0) === (year < 0)) return null;
+  return { net, name: quarterName(q.now) };
+}
+
 const profitText = (v: number) => (v < 0 ? `a loss of ${m(-v)}` : m(v));
-const netText = (v: number) => `${v < 0 ? "net debt" : "net cash"} of ${m(Math.abs(v))}`;
+export const netText = (v: number) => `${v < 0 ? "net debt" : "net cash"} of ${m(Math.abs(v))}`;
 const upDown = (v: number) => (Math.abs(v) < 0.05 ? "unchanged" : `${v > 0 ? "up" : "down"} ${pa(v)}`);
 const dirOf = (v: number): Change["dir"] => (Math.abs(v) < 0.05 ? "w" : v > 0 ? "up" : "dn");
 const weeks = (q: QuarterFacts) => Math.round(days(q.period_start, q.period_end) / 7);
@@ -201,12 +212,13 @@ function figuresTable(f: ReportFacts, q: QuarterView, isFinancial: boolean): str
   );
 }
 
-function quarterChart(
+export function quarterChart(
   c: Ctx,
   q: QuarterView,
   id: string,
   name: string,
   pick: "sales" | "profit",
+  height?: number,
 ): Card | null {
   const values = q.all.map((x) => isCountedLike(x, q.now) ? quarterFigures(x)[pick] : null);
   if (values.filter(isNum).length < 2) return null;
@@ -227,6 +239,7 @@ function quarterChart(
     unit: "usd",
     stacked: true,
     labelLast: true,
+    height,
   });
   return {
     id,
@@ -343,9 +356,11 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
 
   const cards: Card[] = [{
     id: "q-changes",
-    title: then ? `What changed since ${then}` : `The figures of ${name}`,
-    sub: then ? `${name} against the same quarter a year before` : undefined,
-    html: list.length ? changesHtml(list) : `<div class="nodata">${NOT_DISCLOSED}</div>`,
+    title: then && list.length ? `What changed since ${then}` : `The figures of ${name}`,
+    sub: then && list.length ? `${name} against the same quarter a year before` : undefined,
+    html: list.length
+      ? changesHtml(list)
+      : `<p class="note">There is nothing to set the quarter against. Its own figures are in the table.</p>`,
     src: `${f.latestFiling?.form ?? "Report"} filed ${dateText(q.now.filed)}`,
     table: figuresTable(f, q, c.d.financial !== null),
   }];

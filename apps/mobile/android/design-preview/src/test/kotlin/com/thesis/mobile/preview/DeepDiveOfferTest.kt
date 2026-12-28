@@ -100,6 +100,30 @@ class DeepDiveOfferTest {
     }
 
     @Test
+    fun aMissingValueEstimateIsSaidBeforeThePayment() {
+        offer = DeepDiveOffer("MSFT", OfferStep.ForSale, PRICE)
+        var preview by mutableStateOf<OfferPreview?>(null)
+        rule.setContent {
+            ThesisTheme(mode = ThemeMode.Light, reduceMotion = true) {
+                DeepDiveOfferScreen(offer, onBuy = {}, onCheckAgain = {}, preview = preview)
+            }
+        }
+        // Not known (still loading, or a server that does not say it) and known to be there: nothing is said.
+        for (quiet in listOf(null, MICROSOFT, MICROSOFT.copy(hasValueEstimate = true))) {
+            preview = quiet
+            rule.waitForIdle()
+            rule.onNodeWithText(DeepDiveOfferCopy.NO_VALUE).assertDoesNotExist()
+        }
+        preview = MICROSOFT.copy(hasValueEstimate = false)
+        rule.waitForIdle()
+        rule.onNodeWithText(DeepDiveOfferCopy.NO_VALUE).assertExists()
+        // Paid already: too late to say it.
+        offer = DeepDiveOffer("MSFT", OfferStep.Confirming, PRICE)
+        rule.waitForIdle()
+        rule.onNodeWithText(DeepDiveOfferCopy.NO_VALUE).assertDoesNotExist()
+    }
+
+    @Test
     fun theTestVersionShowsTheScreenAndItsButtonOnlyClosesIt() {
         var open by mutableStateOf(true)
         rule.setContent {

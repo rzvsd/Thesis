@@ -24,3 +24,9 @@ Done tasks (full entries in `harness/archive.md`):
 - [x] T-08 Report: lines from the year before, and scores that say what they cover
 - [x] T-09 Server: banks, lenders, brokers and insurers
 - [x] T-10 App: the scope of the lights, and the score of a bank
+
+## The picky customer (2026-12-29)
+
+Done tasks (full entries in `harness/archive.md`):
+- [x] T-11 The Deep Dive page: Short version, clear first warning, clear price, no repeated gaps
+- [x] T-12 The app and the buying screen

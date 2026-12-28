@@ -4,7 +4,8 @@
 import type { CheckedFigure, PackCheck } from "../../figure_check/types.ts";
 import type { ReportFacts } from "./adapter.ts";
 import { esc, NOT_DISCLOSED } from "./format.ts";
-import { type Ctx, listText, longDateText, m, p, shareText, usd } from "./story.ts";
+import type { Check } from "./derive.ts";
+import { checkResult, type Ctx, listText, longDateText, m, p, shareText, usd } from "./story.ts";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -102,6 +103,18 @@ export function shareField(c: Ctx, i: number): string {
   const row = c.f.annual.find((one) => one.fiscal_year === c.d.years[i]);
   return row?.shares_outstanding === undefined ? "shares_diluted" : "shares_outstanding";
 }
+
+/** What a test found ("Share count fell 2.2%"), with the mark when a figure of the newest year behind it is open. */
+export const markedCheck = (c: Ctx, k: Check): string => {
+  const at = c.d.years.length - 1;
+  const fields = {
+    revenue_growth: ["revenue"],
+    op_margin: ["revenue", "operating_income"],
+    fcf_conversion: ["free_cash_flow", "net_income"],
+    share_count: [shareField(c, at)],
+  }[k.key];
+  return markedYear(c, at, checkResult(k), ...fields);
+};
 
 const MARGIN_OF: Record<string, string> = {
   "Gross": "gross_profit",

@@ -79,6 +79,37 @@ class AutopsyModelTest {
         assertNull(typed.copy(reason = "x".repeat(MAX_REASON + 1)).draft(today))
     }
 
+    @Test fun aPriceWithTwoMeaningsIsAskedAboutAndNeverGuessed() {
+        val typed = PurchaseInput("2", "1", "2025")
+        val asks = mapOf(
+            "1.250" to "Did you mean \$1,250 or \$1.25? Write 1250 or 1.25.",
+            "1,250" to "Did you mean \$1,250 or \$1.25? Write 1250 or 1.25.",
+            "\$ 1.250" to "Did you mean \$1,250 or \$1.25? Write 1250 or 1.25.",
+            "150.500" to "Did you mean \$150,500 or \$150.50? Write 150500 or 150.5.",
+            "1.000" to "Did you mean \$1,000 or \$1.00? Write 1000 or 1.",
+            "1.234" to "Did you mean \$1,234 or \$1.234? Write 1234 or 1.2340."
+        )
+        asks.forEach { (text, question) ->
+            assertEquals(question, typed.copy(paid = text).paidProblem)
+            assertEquals(question, typed.copy(now = text).nowProblem)
+            assertNull(text, typed.copy(paid = text).draft(today))
+            assertNull(text, typed.copy(now = text).draft(today))
+        }
+        // What it asks for is taken, and so is every price with one meaning.
+        val clear = mapOf(
+            "1250" to 1250.0, "1.25" to 1.25, "1.2340" to 1.234, "1" to 1.0, "1,250.50" to 1250.5, "1.250,50" to 1250.5,
+            "150.50" to 150.5, "150,50" to 150.5, "0.500" to 0.5, "1,250,000" to 1_250_000.0
+        )
+        clear.forEach { (text, price) -> assertEquals(text, price, typed.copy(paid = text).draft(today)!!.paid!!, 0.0) }
+    }
+
+    @Test fun aSavedPriceIsNeverAskedAboutWhenThePurchaseIsOpenedAgain() {
+        for (price in listOf(1.234, 1250.0, 1.25, 150.5, 12.345, 0.125, 1234.567, 999_999.0)) {
+            val saved = SharePurchase(day("2025-01-02"), paid = price, reason = "", priceNow = price)
+            assertEquals("$price", PurchaseDraft(day("2025-01-02"), price, "", price), PurchaseInput.of(saved).draft(today))
+        }
+    }
+
     @Test fun aSavedPurchaseComesBackAsItCanBeTyped() {
         val saved = SharePurchase(day("2025-01-02"), paid = 1234.5, reason = "A", priceNow = 0.0125)
         val input = PurchaseInput.of(saved)

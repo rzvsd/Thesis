@@ -2,7 +2,7 @@
 // Each function returns a Chapter (story.ts) built only from Derived and fact values. Pure TS (no Deno APIs).
 
 import { esc, fmt } from "./format.ts";
-import { columns, hbars, lines, type Series } from "./charts.ts";
+import { columns, hbars, lines, NODATA, type Series } from "./charts.ts";
 import { meter } from "./charts_more.ts";
 import {
   baseCase,
@@ -22,7 +22,6 @@ import {
   m,
   moved,
   moveSentence,
-  noModel,
   overYears,
   p,
   pa,
@@ -44,6 +43,7 @@ import {
 } from "./story.ts";
 import { A_KIND } from "../../sec/financial.ts";
 import { yearsText } from "./yardsticks.ts";
+import { netCashTurned, netText } from "./chapters_quarter.ts";
 import { CASH_FIELDS, marginColumns, markedYear } from "./number_check.ts";
 
 type Num = number | null;
@@ -75,6 +75,12 @@ function pace(g: Num): string | null {
 export function netCashSentence(c: Ctx): string {
   const nc = last(c.d.netCash);
   if (!isNum(nc)) return "";
+  const turned = netCashTurned(c);
+  if (turned) {
+    return `At the end of ${c.L} it had ${netText(nc)}, and at the end of ${turned.name} ${
+      netText(turned.net)
+    }.`;
+  }
   return nc >= 0
     ? `It has ${m(nc)} more in ${cashName(c)} than it owes.`
     : `It owes ${m(-nc)} more than it has in ${cashName(c)}.`;
@@ -108,7 +114,7 @@ export function priceSentence(c: Ctx): string {
     }.`;
   }
   if (!base || !bear || !bull) {
-    return `For the value model no range is shown: ${noModel(c).why}.`;
+    return ""; // The price box says once why there is no value.
   }
   return c.price === null
     ? `Type a share price at the top to compare it with the model range of ${usd0(bear.value)} to ${
@@ -227,8 +233,12 @@ export function summary(c: Ctx): Chapter {
   const { d, short: S, L } = c;
   const om = last(d.opMargin), rev = last(d.revenue), g = d.growth.revenueCagrAll, yoy = d.growth.revenueYoY;
   const q = quality(om), gw = pace(g);
+  // The pace is that of many years; a last year that went the other way has to stand next to it.
+  const turned = isNum(g) && isNum(yoy) && Math.abs(yoy) >= 0.5 && (g > 0) !== (yoy > 0)
+    ? ` over the years, but sales ${yoy > 0 ? "grew" : "fell"} ${pa(yoy)} in ${L}`
+    : "";
   const claim = q && gw
-    ? `${S} is a ${q} business with ${gw}.`
+    ? `${S} is a ${q} business with ${gw}${turned}.`
     : q
     ? `${S} is a ${q} business.`
     : rev === 0
@@ -268,7 +278,7 @@ export function summary(c: Ctx): Chapter {
           yearsText(d.runway)
         }.`
     }`
-    : `The scorecard (${ref("scores")}) needs more years of data before it can score anything.`;
+    : "";
   if (sp && sp.j > sp.i && isNum(g)) {
     const nif = d.netIncome[sp.i], nil = d.netIncome[sp.j];
     let ni = "";
@@ -374,18 +384,17 @@ export function summary(c: Ctx): Chapter {
     body: `${bits.join(" ")} So the big question is this. ${bigQuestion(c)}`.trim(),
   });
 
-  const meters = d.scorecard.map((s) =>
+  // Only what can be scored: a row without a score tells the reader nothing.
+  const meters = scores.map((s) =>
     meter({ label: s.label, value: s.score, max: 10, tone: "s1", note: s.basis })
   )
     .join("");
-  const priceRow = d.financial ? "" : ratioRows([[
-    "Price against the model range",
-    c.priceOff
-      ? esc("Not compared")
-      : !d.dcf
-      ? "No model range"
-      : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
-  ]]);
+  const priceRow = d.dcf
+    ? ratioRows([[
+      "Price against the model range",
+      c.priceOff ? esc("Not compared") : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
+    ]])
+    : "";
   const cards: Card[] = [
     {
       id: "scores",
@@ -393,12 +402,12 @@ export function summary(c: Ctx): Chapter {
       sub: `${
         L.charAt(0).toUpperCase() + L.slice(1)
       }, from 0 to 10, higher is better. Each score measures one thing only.`,
-      html: `<div class="meters">${meters}</div>${priceRow}`,
+      html: scores.length ? `<div class="meters">${meters}</div>${priceRow}` : NODATA,
       src: `Annual reports to ${L}`,
       table: tbl(
         "Scorecard inputs",
         ["Score", "Out of 10", "Basis"],
-        d.scorecard.map((s) => [s.label, fmt(s.score, "plain", { digits: 1 }), s.basis]),
+        scores.map((s) => [s.label, fmt(s.score, "plain", { digits: 1 }), s.basis]),
       ).replace('<details class="tbl stack">', '<details class="tbl stack wrapcells">'),
     },
     ...(d.prior && list.length
@@ -540,7 +549,7 @@ export function business(c: Ctx): Chapter {
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
         }).`
-        : `Operating profit is not reported either, so the margin chart stays empty (${ref("biz-margin")}).`,
+        : "Operating profit is not reported either.",
     });
   }
 
@@ -628,7 +637,7 @@ export function business(c: Ctx): Chapter {
         p(om)
       } in ${L}. The test in the Risks chapter sets its line once an earlier year of operating margin is on record.`
       : isNum(om) && opCheck
-      ? `The margin to watch is operating margin. The test in the Risks chapter trips below ${
+      ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
       }, against ${p(om)} in ${L}.`
       : "Margins cannot be tracked until the company reports operating profit. The sales line is the measure to follow until then.",
@@ -764,7 +773,7 @@ export function owners(c: Ctx): Chapter {
     story,
     cards,
     upshot: shareCheck && isNum(one)
-      ? `The share count test in the Risks chapter trips if shares rise ${
+      ? `The share count test in the Risks chapter gives a warning if shares rise ${
         p(shareCheck.threshold, 0)
       } or more in a year. In ${L} they changed ${p(one)}.`
       : d.years.length > 1 && !d.prior

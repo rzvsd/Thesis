@@ -45,11 +45,45 @@ Deno.test("offer preview: counts the report's failing tests and gives three plai
     fiscal_year: 2026,
     tests: { on: 1, unknown: 1 },
     questions: ["strongest_argument", "which_light"],
+    value_estimate: false,
     currency: "USD",
     sales: 200,
     profit_per_100: 25,
     sales_before: { years: 3, value: 100 },
   });
+});
+
+Deno.test("offer preview: says whether the Deep Dive can estimate what a share is worth, as the report itself does", () => {
+  const rows = {
+    Revenues: [100, 120, 150, 200],
+    NetIncomeLoss: [20, 24, 30, 50],
+    NetCashProvidedByUsedInOperatingActivities: [25, 30, 36, 60],
+    PaymentsToAcquirePropertyPlantAndEquipment: [5, 5, 5, 5],
+    CashAndCashEquivalentsAtCarryingValue: [40, 40, 40, 40],
+    LongTermDebt: [10, 10, 10, 10],
+  };
+  // What a company has on one day carries no start.
+  const onTheDay = (json: CompanyFactsJson) => {
+    for (const concept of ["CashAndCashEquivalentsAtCarryingValue", "LongTermDebt"]) {
+      for (const fact of json.facts["us-gaap"][concept].units.USD) delete (fact as { start?: string }).start;
+    }
+    return json;
+  };
+  const all = onTheDay(facts(rows));
+  const shares = structuredClone(all.facts["us-gaap"].NetIncomeLoss.units.USD).map((f) => ({
+    ...f,
+    val: 10,
+  }));
+  (all.facts["us-gaap"] as Record<string, unknown>).WeightedAverageNumberOfDilutedSharesOutstanding = {
+    units: { shares },
+  };
+  assertEquals(previewOf("SMPL", "S", all)?.value_estimate, true);
+  // The same company without cash left over in one of the last three years: no estimate.
+  const burning = onTheDay(facts({ ...rows, NetCashProvidedByUsedInOperatingActivities: [25, 30, 2, 60] }));
+  (burning.facts["us-gaap"] as Record<string, unknown>).WeightedAverageNumberOfDilutedSharesOutstanding = {
+    units: { shares },
+  };
+  assertEquals(previewOf("SMPL", "S", burning)?.value_estimate, false);
 });
 
 Deno.test("offer preview: a loss stays a loss, and one year has nothing to compare with", () => {

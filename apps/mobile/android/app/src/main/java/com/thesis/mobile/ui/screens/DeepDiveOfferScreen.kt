@@ -196,6 +196,9 @@ private fun Pitch(offer: DeepDiveOffer, preview: OfferPreview?) {
         color = p.ink2,
         textAlign = TextAlign.Center,
     )
+    DeepDiveOfferCopy.noValue(offer.step, preview)?.let {
+        Text(it, Modifier.fillMaxWidth(), style = ThesisType.body, color = p.ink, textAlign = TextAlign.Center)
+    }
 }
 
 /** What the lights say, and under it, in gold italics, what makes people look further. */

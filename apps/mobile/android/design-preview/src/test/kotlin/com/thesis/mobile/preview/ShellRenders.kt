@@ -128,6 +128,9 @@ class ShellRenders {
     @Test fun deepDiveOffer() = offer("shell-deep-dive-offer", forSale)
     @Test fun deepDiveOfferQuiet() =
         offer("shell-deep-dive-offer-quiet", forSale, DeepDiveOfferTest.MICROSOFT.copy(failed = 0, unknown = 1, questions = listOf(DeepDiveQuestion.StrongestArgument)))
+    @Test fun deepDiveOfferNoValue() = offer("shell-deep-dive-offer-no-value", forSale, DeepDiveOfferTest.MICROSOFT.copy(hasValueEstimate = false))
+    @Test fun deepDiveOfferNoValueLarge() =
+        offer("shell-deep-dive-offer-no-value-2x", forSale, DeepDiveOfferTest.MICROSOFT.copy(hasValueEstimate = false), fontScale = 2f, heightDp = 1_600)
     @Test fun deepDiveOfferNoPreview() = offer("shell-deep-dive-offer-no-preview", forSale, preview = null)
     @Test fun deepDiveOfferFailed() =
         offer("shell-deep-dive-offer-failed", forSale.copy(notice = OfferNotice.PaymentFailed))

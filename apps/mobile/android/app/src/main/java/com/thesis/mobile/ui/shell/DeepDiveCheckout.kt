@@ -96,7 +96,9 @@ data class OfferPreview(
     /** The full year the numbers are of: for a quarter the last one before it. */
     val fiscalYear: Int? = null,
     /** What the report answers from these numbers. */
-    val questions: List<DeepDiveQuestion> = emptyList()
+    val questions: List<DeepDiveQuestion> = emptyList(),
+    /** Whether the report can say what a share could be worth; null when the server did not say. */
+    val hasValueEstimate: Boolean? = null
 ) {
     val dive: DeepDiveKey get() = DeepDiveKey(ticker, period)
 

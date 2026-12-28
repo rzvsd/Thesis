@@ -21,6 +21,8 @@ import { sampleInstitutionalReport } from "../testdata/editorial_institutional.t
 import { sampleSparseReport } from "../testdata/editorial_sparse.ts";
 
 const OPTS = { downloadUrl: "https://example.com/app?a=1&b=2" };
+/** Samples whose numbers our cash-flow model cannot work with. */
+const NO_MODEL = ["lossmaker", "legacy", "sparse", "empty"];
 const IDS = [
   "summary",
   "business",
@@ -37,9 +39,11 @@ const IDS = [
 /** The chapters of one sample: the share price needs prices, the events need the list of filings, the names need names. */
 function idsOf(name: string, html: string): string[] {
   const old = ["legacy", "sparse", "empty"].includes(name);
-  return IDS.flatMap((id) => {
-    // The model behind it does not fit a bank (finding 07).
-    if (id === "forecasts" && name === "bank") return [];
+  return ["short", ...IDS].flatMap((id) => {
+    // No value estimate: no chapter about it.
+    if (["value", "forecasts"].includes(id) && NO_MODEL.includes(name)) return [];
+    // The model does not fit a bank (finding 07), and this one has no profit per share for a price to earnings.
+    if (["value", "forecasts"].includes(id) && name === "bank") return [];
     if (id === "events" && old) return [];
     if (id === "owners" && html.includes('id="lk-names"')) return ["links", id];
     return id === "forecasts" && ["prices", "waiting"].includes(name) ? ["action", id] : [id];
@@ -117,7 +121,10 @@ Deno.test("every sample renders its chapters in SPEC order with resolved chart r
     assertEquals([...r.html.matchAll(/<nav class="chipnav"[\s\S]*?<\/nav>/g)].length, 1);
     for (const ch of r.chapters.filter((ch) => !["links", "sources"].includes(ch.id))) {
       assert(ch.verdict.lead && ch.story.length && ch.upshot, `${name} ${ch.id}`);
-      assert(ch.cards.length >= 1 || ch.id === "owners", `${name} ${ch.id} cards`);
+      assert(
+        ch.cards.length >= 1 || ch.id === "owners" || ["sparse", "empty"].includes(name),
+        `${name} ${ch.id} cards`,
+      );
     }
     // chart numbers run 1..N in page order
     const nums = [...r.html.matchAll(/<div class="fignum">Chart (\d+)<\/div>/g)].map((m) => Number(m[1]));
@@ -184,12 +191,16 @@ Deno.test("CSP contract: one constant script, one JSON block, no handlers or ext
 Deno.test("a test that does not hold says so and gives the number, never as if it held", () => {
   let seen = 0;
   for (const [name, report] of reports()) {
-    const pill = /<span class="pill"><span class="dot"><\/span>([^<]*)</.exec(
+    const [, dot, pill] = /<span class="pill lead"><span class="dot (ok|bad)"><\/span><span>([^<]*)</.exec(
       buildDeepDiveV2Html(report, OPTS),
-    )?.[1];
+    ) ?? [];
     if (!pill) continue;
-    assert(/^(Watch: .+|Not met: .+ \(now .+\))$/.test(pill), `${name}: ${pill}`);
-    if (pill.startsWith("Not met")) seen++;
+    // What happened comes first, the limit after it.
+    assert(/^[A-Z][^.]*\d.*\. .+\.$/.test(pill), `${name}: ${pill}`);
+    assertEquals(/^(Watch|Not met)/.test(pill), false, `${name}: ${pill}`);
+    assertEquals(pill.includes("would be a warning"), dot === "ok", `${name}: ${pill}`);
+    assertEquals(pill.includes("Our limit is"), dot === "bad", `${name}: ${pill}`);
+    if (dot === "bad") seen++;
   }
   assert(seen > 0);
 });
@@ -239,7 +250,9 @@ Deno.test("embed: no app bar, theme switch or app link; same chapters, notice an
     );
     assertStringIncludes(html, `${EMBED_CSS}</style>`);
     assertStringIncludes(html, '<nav class="chipnav"');
-    assertStringIncludes(html, 'data-dd-mode="charts"');
+    assertStringIncludes(html, '<body class="short-view">');
+    assertStringIncludes(html, 'data-dd-mode="short" aria-pressed="true"');
+    assertStringIncludes(html, 'data-dd-mode="full" aria-pressed="false"');
     assertStringIncludes(html, NOT_ADVICE_TEXT.slice(0, 60));
     const ids = [...html.matchAll(/<section id="([a-z]+)">/g)].map((m) => m[1]);
     assertEquals(ids, idsOf(name, html), name);
@@ -271,10 +284,12 @@ Deno.test("stored price: the box opens at the filing-date close", () => {
   assertStringIncludes(html, `<span data-dd="pe">${c.pt.pe}</span>`);
   assertMatch(html, /<span class="noprice" data-dd-when="noprice" aria-live="polite" hidden>/);
   assertStringIncludes(html, "Opens at the $61.50 close on 27 Feb 2026");
-  // No profit per share on record: the page says so, and never asks for a price to work with it.
+  // No profit per share on record: the tile shows the net profit, and never asks for a price or says "n/a".
   const without = buildDeepDiveV2Html(sampleReport(sampleBankPack()), OPTS);
   assertEquals(without.includes('data-dd="pe">'), false);
-  assertStringIncludes(without, "no earnings per share on record");
+  const tiles = visibleText(/<div class="kpis">[\s\S]*?<div class="readmode"/.exec(without)?.[0] ?? "");
+  assertStringIncludes(tiles.replace(/\s+/g, " "), "Net profit $15.2B");
+  assertEquals(tiles.includes("n/a") || tiles.includes("Price to earnings"), false);
 });
 
 Deno.test("filingEyebrow names the form and period", () => {
@@ -428,7 +443,10 @@ Deno.test("gapped history: no one-year claim and no model are built from the gap
     const hit = claim.exec(text);
     assertEquals(hit ? text.slice(Math.max(0, hit.index - 80), hit.index + 40) : null, null, String(claim));
   }
-  assertStringIncludes(text, "The model needs three straight years of free cash flow");
+  assertStringIncludes(
+    text,
+    "Our cash-flow model needs three straight years of positive free cash flow. It is not on record for fiscal 2023 and fiscal 2024.",
+  );
   assertStringIncludes(text, "No prior year");
   assertStringIncludes(r.html, '"scenarios":null');
 });
@@ -528,18 +546,29 @@ Deno.test("margin chart title counts rows on record, not calendar years, when th
   assertStringIncludes(title([2023, 2024, 2025]), "Gross margin at its lowest in 3 years");
 });
 
-Deno.test("KPI tiles say No prior year only when the year before is not on record", () => {
+Deno.test("KPI tiles: a number that is missing has no tile, and the next one takes its place", () => {
+  const tiles = (pack: ReturnType<typeof sampleApplePack>) => {
+    const html = renderDeepDiveV2(sampleReport(pack), OPTS).html;
+    return [...html.matchAll(/<div class="kpi"><div class="l">([^<]*)<\/div>/g)].map((x) => x[1]);
+  };
+  assertEquals(tiles(sampleApplePack()).length, 6);
+  const bank = sampleApplePack();
+  delete bank.annual.at(-1)!.operating_income;
+  delete bank.annual.at(-1)!.debt_total;
+  assertEquals(tiles(bank), [
+    "Sales, fiscal 2025",
+    "Free cash flow",
+    "Shares, change in the year",
+    "Price to earnings",
+    "Net profit",
+    "Profit per share",
+  ]);
   const pack = sampleLossmakerPack();
   const lastRow = pack.annual[pack.annual.length - 1] as unknown as Record<string, unknown>;
   for (const k of Object.keys(lastRow)) {
     if (!["fiscal_year", "period_end", "filing_date", "revenue"].includes(k)) delete lastRow[k];
   }
-  const html = renderDeepDiveV2(sampleReport(pack), OPTS).html;
-  const kpis = visibleText(html.slice(html.indexOf('<div class="kpis">'), html.indexOf("Price to earnings")))
-    .replace(/\s+/g, " ");
-  assertEquals(kpis.includes("No prior year"), false, kpis);
-  assertStringIncludes(kpis, "Operating margin Not disclosed −42.6% a year earlier");
-  assertStringIncludes(kpis, "Shares, change in the year Not disclosed 51.0 million shares a year earlier");
+  assertEquals(tiles(pack), ["Sales, fiscal 2025"]);
   const gapped = renderDeepDiveV2(sampleReport(applePackYears([2020, 2022, 2025])), OPTS).html;
   assertStringIncludes(gapped.slice(gapped.indexOf('<div class="kpis">')), "No prior year");
 });
