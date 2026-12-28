@@ -8,6 +8,9 @@ import { eightChecksFrom } from "../../../_lib/checks/eight.ts";
 import { financialKind } from "../../../_lib/sec/financial.ts";
 import { pgCheckStore } from "../../../_lib/checks/store_pg.ts";
 import { env } from "../../../_shared/env.ts";
+import { soldAs } from "../../../_lib/jobs/number_check.ts";
+import { jobsDeps } from "../../../_lib/jobs/wiring.ts";
+import { pgHeldDives } from "../../../_lib/what_changed/dives.ts";
 import { apiError, json } from "../../../_shared/http.ts";
 import { PostgresEvaluatorStore } from "../../../_lib/evaluators/store_pg.ts";
 import { makeDeps } from "../../../_lib/evaluators/deps.ts";
@@ -50,8 +53,9 @@ import { autopsyAi, type AutopsyDeps, autopsyRoutes } from "./autopsy.ts";
 import { type ChecksDeps, checksRoutes } from "./checks.ts";
 import { type InsidersDeps, insidersRoutes } from "./insiders.ts";
 import { type PricesDeps, pricesRoutes } from "./prices.ts";
+import { type WhatChangedDeps, whatChangedRoutes } from "./what_changed.ts";
 
-export interface CompaniesDeps extends BeforeBuyDeps, ChecksDeps, InsidersDeps, PricesDeps {
+export interface CompaniesDeps extends BeforeBuyDeps, ChecksDeps, InsidersDeps, PricesDeps, WhatChangedDeps {
   company: (ticker: string) => Promise<CompanyResult>;
   // A company that has left the list, from the kept copy.
   unlisted?: (ticker: string) => ReturnType<typeof readUnlisted>;
@@ -119,6 +123,8 @@ function pgDeps(): CompaniesDeps {
         ticker,
       ),
     pricesOn: monthPricesOn,
+    heldDives: pgHeldDives,
+    soldAs: (ticker, period, held) => soldAs(jobsDeps(), ticker, period, held.map((dive) => dive.period)),
     prices: pgMonthPriceStore,
     now: sec.now,
     isSupported: isSupportedTicker,
@@ -255,6 +261,7 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
     ...checksRoutes(deps),
     ...insidersRoutes(deps),
     ...pricesRoutes(deps),
+    ...whatChangedRoutes(deps),
     ...autopsyRoutes(() => {
       const { limit, company, unlisted, now, autopsy } = deps();
       return { limit, company, unlisted, now, ...autopsy };

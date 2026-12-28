@@ -44,7 +44,7 @@ async function setup() {
   const purchases = postgresPurchaseStore(sql);
   const { deps } = fakeDeps({
     store: postgresJobsStore(sql),
-    sales: { priced: () => true, purchases },
+    sales: { ...fakeDeps().deps.sales, priced: () => true, purchases },
     dailyCap: 1_000_000,
     now: () => new Date(),
   });
@@ -65,7 +65,7 @@ async function setup() {
     return id;
   };
   const start = async (userId: string, priced = true) => {
-    deps.sales = { priced: () => priced, purchases };
+    deps.sales = { ...deps.sales, priced: () => priced, purchases };
     const res = await createDeepDiveJob(deps, { userId, ticker, requestId: "r" });
     return { status: res.status, body: await res.json() };
   };

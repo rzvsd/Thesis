@@ -1,4 +1,4 @@
-// The Short version (SPEC section 3.00, DECISIONS D35): what opens first. The answer, what is good, what is worrying, the
+// The Short version (SPEC section 3.00, DECISIONS D36): what opens first. The answer, what is good, what is worrying, the
 // value estimate, the key numbers, a few charts and the four tests, all from the same values as the full chapters, so the
 // two never disagree. On screen only: the PDF always holds the full report. Pure TS (no Deno APIs).
 import { caseAgainst } from "../../before_buy/argument.ts";

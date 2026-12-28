@@ -101,3 +101,35 @@
 - proves: A-10, A-12, A-13
 - check: unit tests and saved pictures: no lights on with what the four tests look at, a bank's score with "Not asked of a
   bank", market pressure says it is about the whole market. An older server's reply without the new fields still opens.
+
+## Tries of T-11 (2026-12-28)
+  - try 1: one list of points for a year and a quarter, warnings cut at four -> saw a quarter with a loss under "Sales grew 6.4%", Intel's sales warning missing, 5.26 screens
+  - try 2: points per period, warnings first -> saw real quarter pages up to 5.30 screens, a negative cash year not named as a worry, a quarter without a year before losing its table
+  - try 3: points against a year before, shorter quarter pages -> saw a quarter with cash going out not named as a worry, 5.13 screens with the number check on
+  - try 4: cash going out in a quarter, shorter still -> saw "It owes $0 more than it has" for as much cash as debt
+  - try 5: after main was merged in -> saw "more cash than it owes" beside a quarter with net debt, and "it" for earnings per share; both fixed with a test, seen on 256 pages of 8 companies
+
+# Moved from TASKS.md on 2026-12-28
+
+## The picky customer (2026-12-29)
+
+## T-11 The Deep Dive page: Short version, clear first warning, clear price, no repeated gaps
+- status: done
+- depends: —
+- risk: wide (every Deep Dive is drawn by this code)
+- owns: supabase/functions/_lib/reports/deep_dive_v2/, docs/deep-dive/SPEC.md, docs/rebuild/DECISIONS.md
+- proves: A-15, A-16, A-17, A-18
+- check: `deno test --allow-env --allow-net=127.0.0.1 _lib/reports` in `supabase/functions` passes with tests for: the pill gives
+  the result before the limit; `1.250`, `1,250` and `150,500` ask and show no result until one is picked, `150,50` and
+  `1.250,50` do not ask; the page opens in the Short version and the full one opens from the switch, a chapter chip and a
+  link to a chapter; a report without a value says so in one place and has no empty chart. `harness/evidence/T-11/measure.js`
+  on the sample pages shows the Short version at 360x780 in at most 5 screens (the full one is about 30).
+
+## T-12 The app and the buying screen
+- status: done
+- depends: T-11 (one rule for "no value estimate")
+- risk: normal
+- owns: apps/mobile/android/, supabase/functions/_lib/billing/offer_preview.ts, supabase/functions/_lib/billing/offer_preview_test.ts, docs/rebuild/contract.md
+- proves: A-16, A-18, A-19
+- check: Deno tests for `offer_preview`, the app tests `AutopsyModelTest` and `DeepDiveOfferTest`, `tools/design-lint.sh`, and saved
+  pictures of the purchase form with "1.250", the buying screen without a value estimate, and the new words for periods.

@@ -210,7 +210,7 @@ export function financials(c: Ctx): Chapter {
           }.${big ? ` The largest part was ${big.label.toLowerCase()}.` : ""}`,
       );
     } else if (isNum(ep) && isNum(e1)) {
-      bits.push(`Last year it moved from ${usd(ep)} to ${usd(e1)}.`);
+      bits.push(`Last year earnings per share moved from ${usd(ep)} to ${usd(e1)}.`);
     } else if (n > 1 && !d.prior) {
       bits.push(
         `The split of the yearly change needs ${fyT(d.latest.fiscal_year - 1)}, which is not on record (${

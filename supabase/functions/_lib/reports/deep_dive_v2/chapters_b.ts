@@ -5,6 +5,7 @@ import { esc, moneyUnit } from "./format.ts";
 import { lines, NODATA, type Series } from "./charts.ts";
 import { heat, range } from "./charts_more.ts";
 import type { Scenario } from "./dcf.ts";
+import { netCashTurned, netText } from "./chapters_quarter.ts";
 import { markedCheck } from "./number_check.ts";
 import { A_KIND } from "../../sec/financial.ts";
 import type { NextLine } from "./derive.ts";
@@ -584,8 +585,15 @@ export function risks(c: Ctx): Chapter {
       ? "None of the four tests can be checked."
       : `${countOfFour(cn.pass)}. ${firstUp(listText(unanswered(d)))}.`
     : `All four tests pass on ${L} numbers, and debt is not one of them.`;
+  // A quarter after the year can tell the opposite: then both are said, and the newest one leads.
+  const turned = netCashTurned(c);
+  const debtNow = turned ? turned.net : nc;
   let bs = "";
-  if (isNum(nc) && nc >= 0) {
+  if (turned && isNum(nc)) {
+    bs = `At the end of ${L} ${S} had ${netText(nc)}, and at the end of ${turned.name} ${
+      netText(turned.net)
+    }.`;
+  } else if (isNum(nc) && nc >= 0) {
     bs = `${S} has ${m(nc)} more in ${cashName(c)} than it owes.`;
   } else if (isNum(nc) && isNum(fcf) && fcf > 0) {
     bs = `Net debt of ${m(-nc)} equals ${(-nc / fcf).toFixed(1)} years of ${L} free cash flow.`;
@@ -599,9 +607,9 @@ export function risks(c: Ctx): Chapter {
       body: `${leftOutForFinancials(d)} What it owes and how safe that is stands in its own reports.`,
     });
   } else {story.push({
-      lead: isNum(nc) && nc >= 0
+      lead: isNum(debtNow) && debtNow >= 0
         ? "Debt is not where this story would break."
-        : isNum(nc)
+        : isNum(debtNow)
         ? "Debt is a real part of this story."
         : "The balance sheet is only partly on record.",
       body: `${

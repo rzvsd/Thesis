@@ -50,13 +50,13 @@ file, change this file first, in its own PR.
    browser. Nothing is stored. The stored story quotes only `price_at_filing` ("at the $N close on 30 Oct 2025").
    Without a licensed price feed there is no `price_at_filing`. Then the box opens empty ("Type a price"), the
    price cards say "Not seen: type a price to compare", and the story uses its no-price wording.
-   **A price with two meanings is never guessed (D35).** "1.250" is 1,250 dollars to one reader and 1.25 to another: the
+   **A price with two meanings is never guessed (D36).** "1.250" is 1,250 dollars to one reader and 1.25 to another: the
    box asks "Did you mean $1,250 or $1.25?" with a button for each, and shows no result until one is picked.
    **Without a value estimate** the box is replaced by one short note: why there is none, and how long the cash lasts
    when the company uses more than it earns. No other place on the page says it again.
 4. **Same order for every company, nothing empty.** "Let us disagree" (section 3.0) and the 13 chapters always come in the same
    order. A card without data is left out with the words that point to it, and so are "Price & value" and "Forecasts" when
-   there is no value estimate (D29, D35). A single missing number inside a table or a sentence still says "Not disclosed".
+   there is no value estimate (D29, D36). A single missing number inside a table or a sentence still says "Not disclosed".
 5. **Every number has a source.** Each figure in a chart or a sentence comes from a fact-pack field (with its
    source and date) or from a derived field the template computed and stored under `derived.*`. Section 7 has
    the exact check.
@@ -117,7 +117,7 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 | 12 | `bottom` | Bottom line | Does the story hold? | What would prove this story wrong (four numbered items, one per kill switch) | 1 |
 | 13 | `sources` | Sources | Where does each number come from? | Source, licence, cost, phase and coverage for each part (table) | 1 |
 
-**3.00 The Short version (D35).** `short.ts` draws it from the chapters and values of the full report, so the two
+**3.00 The Short version (D36).** `short.ts` draws it from the chapters and values of the full report, so the two
 never disagree: the first chapter's answer, the big question with its answer, what is good and what is worrying (three
 and four points at most, but a loss, cash that runs out and every test that gives a warning come first and are never
 cut; on a quarter: the quarter against a year before, then the full year under its own name), what a share could be

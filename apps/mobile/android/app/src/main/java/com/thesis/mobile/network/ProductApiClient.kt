@@ -14,6 +14,7 @@ import com.thesis.mobile.model.CompanyFactsParser
 import com.thesis.mobile.model.CompanyFactsView
 import com.thesis.mobile.model.BeforeYouBuyParser
 import com.thesis.mobile.model.BeforeYouBuyView
+import com.thesis.mobile.model.DeepDiveProduct
 import com.thesis.mobile.model.DeepDiveQuestion
 import com.thesis.mobile.model.CompanyInsidersParser
 import com.thesis.mobile.model.CompanyInsidersView
@@ -66,6 +67,8 @@ import com.thesis.mobile.model.UserProfileView
 import com.thesis.mobile.model.WarRoomView
 import com.thesis.mobile.model.ReportViewMapper
 import com.thesis.mobile.model.WarRoomViewMapper
+import com.thesis.mobile.model.WhatChangedParser
+import com.thesis.mobile.model.WhatChangedView
 import com.thesis.mobile.ui.copy.ProductCopy
 import com.thesis.mobile.ui.shell.DeepDiveKey
 import com.thesis.mobile.ui.shell.OfferPreview
@@ -319,9 +322,16 @@ class ProductApiClient {
         }
 
     /** Hands a Google Play purchase to the server: true when it is paid, false while Google waits for the money. */
-    suspend fun recordDeepDivePurchase(baseUrl: String, accessToken: String, dive: DeepDiveKey, token: String): Boolean =
+    suspend fun recordDeepDivePurchase(
+        baseUrl: String,
+        accessToken: String,
+        dive: DeepDiveKey,
+        token: String,
+        product: DeepDiveProduct
+    ): Boolean =
         withContext(Dispatchers.IO) {
-            val body = JSONObject().put("ticker", dive.ticker).putOpt("period", dive.period).put("purchase_token", token)
+            val body = JSONObject().put("ticker", dive.ticker).putOpt("period", dive.period)
+                .put("purchase_token", token).put("product", product.id)
             val json = requestJson(baseUrl, "POST", "/v1/purchases/deep-dive", accessToken = accessToken, body = body)
             json.optJSONObject("data")?.optString("status") == "paid"
         }
@@ -413,6 +423,12 @@ class ProductApiClient {
                 if (error.code == 404) return@withContext null else throw error
             }
             BeforeYouBuyParser.parse(json) ?: throw ProductApiException(500, "Before you buy response was missing expected fields.")
+        }
+
+    /** The person's last Deep Dive on [ticker] against its newest report; null when nothing is newer. */
+    suspend fun getWhatChanged(baseUrl: String, accessToken: String, ticker: String): WhatChangedView? =
+        withContext(Dispatchers.IO) {
+            WhatChangedParser.parse(requestJson(baseUrl, "GET", "/v1/companies/${urlEncode(ticker)}/what-changed", accessToken = accessToken))
         }
 
     /** What the company's bosses bought and sold; ask again while it says that it is still reading. */

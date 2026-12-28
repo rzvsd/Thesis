@@ -42,11 +42,11 @@ Each check must be provable. "How to prove" names a command, a screenshot saved 
 | A-12 | No score is named "Financial health" or "Cash returned"; a company that burns cash shows how long its cash lasts next to the score; each score says what it measures, the year and which end is good (09, 11) | Deno tests, a saved report | pass |
 | A-13 | "All tests pass" and "No warning lights are on" say what the four tests look at, and that debt is not one of them (10) | Deno tests, app tests, a picture | pass |
 | A-14 | For ordinary companies nothing else changed: old and new compared over the real companies we have stored | A saved comparison table | pass |
-| A-15 | A Deep Dive opens in a Short version with the answer, what is good, what is worrying, the value estimate (DCF), the key numbers and a few charts, in at most 5 phone screens; the full report is one tap away, and the PDF stays full | Deno tests, a measured page, screenshots | open |
-| A-16 | A price that can be read in two ways is never guessed: the Deep Dive page and "What happened since I bought?" ask, and show no result until it is clear | Deno and app tests | open |
-| A-17 | The first line of a Deep Dive says what happened, then the limit; a test that passes does not read like a warning | Deno tests, a screenshot | open |
-| A-18 | A Deep Dive without a value estimate says so once and shows no empty chart; the buying screen says it before the payment | Deno and app tests, screenshots | open |
-| A-19 | Somebody with a Deep Dive reads that the same button leads to the newest results | App test, a screenshot | open |
+| A-15 | A Deep Dive opens in a Short version with the answer, what is good, what is worrying, the value estimate (DCF), the key numbers and a few charts, in at most 5 phone screens; the full report is one tap away, and the PDF stays full | Deno tests, a measured page, screenshots | pass (`harness/evidence/T-11`) |
+| A-16 | A price that can be read in two ways is never guessed: the Deep Dive page and "What happened since I bought?" ask, and show no result until it is clear | Deno and app tests | pass (`harness/evidence/T-11`) |
+| A-17 | The first line of a Deep Dive says what happened, then the limit; a test that passes does not read like a warning | Deno tests, a screenshot | pass (`harness/evidence/T-11`) |
+| A-18 | A Deep Dive without a value estimate says so once and shows no empty chart; the buying screen says it before the payment | Deno and app tests, screenshots | pass (`harness/evidence/T-11`) |
+| A-19 | Somebody with a Deep Dive reads that the same button leads to the newest results | App test, a screenshot | pass (`harness/evidence/T-12`) |
 
 ## Decisions
 | Date | Decision | Why |

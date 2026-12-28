@@ -823,6 +823,7 @@ Razvan, on the page that came at about 13:30 his time: "Maybe earlier? 07 am?"
 - **Updates**: 08:00 and 09:30 UTC from Tuesday, after the reads of the fund prices, and the daily job at 06:30 New York.
 - **One page a day.** `POST /internal/pulse/dispatch` with `refresh: true` builds the cycle again under the same report id. It is
   compared with the issue of the day before, never with its own early version. An update that fails leaves the page as it was.
+  Each update is stored as a file of its own, and the page moves to it only when the database row does.
 - **One alert a day**, with the first version. The Morning briefing of Pro waits for the daily job, because it reads its checks.
 - **An alarm to the owner** comes at 07:30 when the page is not there, and later when the last update is missing.
 - Open: readers in the US get the alert in the middle of their night. Before the app opens to them, the alert needs their own time.
@@ -854,7 +855,29 @@ programming perspective while leaving the customer with a misleading understandi
 - **Checked on 42 companies** (`harness/evidence/T-09/old-and-new.md`): for ordinary companies only the lights for sales growth
   and margin moved.
 
-## D35 A Deep Dive that cannot be misread: Short version, clear warning, clear price (owner, 2026-12-28)
+## D35 What changed since your last Deep Dive, and a lower price for the update (owner, 2026-12-28)
+
+Razvan: "Imagine I purchased Apple's Q2 Deep Dive for €9.99. Three months later, Apple publishes Q3. I open Thesis and see
+[...] Three things changed since your last Deep Dive [...] Update my analysis — €4.99." He would test: the first Deep Dive on a
+company €9.99, a later quarterly update €4.99, an annual one €6.99. Sales stay off (D9).
+
+- **What it compares:** the period of the person's newest Deep Dive with the newest report at the SEC, by fixed rules
+  (`supabase/functions/_lib/what_changed/changes.ts`), no AI. Cash (10%), sales growth (1 point), profit kept of the sales (1
+  point), debt less cash (5% of a year's sales), shares (1%) and the warning signs of the Autopsy. Small moves are no news, and
+  "Nothing big changed" is an answer. What cannot be compared is not told: a longer quarter, sales the company counted anew.
+  For a bank, lender, broker or insurer nothing is said about cash and debt (D34).
+- **Free is that something changed, not the numbers.** A new warning sign is announced, never named (D24). The numbers and the
+  name come once the person has the Deep Dive on the newer report; then their last two stand against each other.
+- **Where:** on the company page in the place of "Before you buy", and a line on Today for at most two companies.
+- **The lower price** (our reading, his to change): only for a period newer than everything the person has on that company; a
+  Deep Dive that was free counts too. An older period is a first one, €9.99. One payment still opens one period (D21).
+- **Prices are only in the Play Console**, products `deep_dive`, `deep_dive_update_quarter`, `deep_dive_update_year`. The updates
+  have their own switch, `DEEP_DIVE_UPDATE_PRICES=on` (off), next to `DEEP_DIVE_SALES`: the two products must exist before it.
+  The server says what a period is sold as and refuses an update bought when it is not one. An app from before this buys
+  everything as `deep_dive`.
+- **Not built:** the extended Autopsy for €3.99. He wants it tested separately, and the Autopsy stays free.
+
+## D36 A Deep Dive that cannot be misread: Short version, clear warning, clear price (owner, 2026-12-28)
 
 Five findings of a "picky customer": every number was right, and the reader still left with a wrong idea. Razvan agreed to all
 five; "Short option mandatory. In the short option we should also throw dcf and other important numbers and few charts while

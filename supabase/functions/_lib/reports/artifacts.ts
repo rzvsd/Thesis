@@ -22,9 +22,16 @@ export function artifactBucket(): string {
   return env("REPORT_ARTIFACT_BUCKET") ?? DEFAULT_ARTIFACT_BUCKET;
 }
 
-export function artifactKeyFor(report: { type?: unknown; generated_at: string; report_id: string }): string {
+// `revision` is for a later version of a stored report: it gets an object of its own, so the version people read
+// stays whole until app.reports.artifact_key points to the new one.
+export function artifactKeyFor(
+  report: { type?: unknown; generated_at: string; report_id: string },
+  revision?: string,
+): string {
   const reportType = typeof report.type === "string" ? report.type : "market_pulse";
-  return `${reportType}/${report.generated_at.slice(0, 10)}/${report.report_id}.json`;
+  return `${reportType}/${report.generated_at.slice(0, 10)}/${report.report_id}${
+    revision ? `-${revision}` : ""
+  }.json`;
 }
 
 function objectUrl(artifactKey: string): string {
@@ -68,8 +75,9 @@ export const readArtifact: ArtifactReader = (artifactKey) => storageArtifactRead
 export async function writeArtifact(
   report: { type?: unknown; generated_at: string; report_id: string },
   fetchFn: FetchLike = fetch,
+  revision?: string,
 ): Promise<string> {
-  const artifactKey = artifactKeyFor(report);
+  const artifactKey = artifactKeyFor(report, revision);
   const res = await fetchFn(objectUrl(artifactKey), {
     method: "POST",
     headers: { ...authHeaders(), "content-type": "application/json; charset=utf-8", "x-upsert": "true" },

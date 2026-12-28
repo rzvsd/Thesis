@@ -4,10 +4,9 @@ import type { Sql } from "../../_shared/db.ts";
 import { env } from "../../_shared/env.ts";
 import { type JobRecord } from "../jobs/types.ts";
 import { registrySymbol } from "../store/tickers.ts";
+import { pgHeldDives } from "../what_changed/dives.ts";
+import { updatePricesOpen } from "./products.ts";
 import { createJobIn, isOpenJobClash, mapJob, type NewJob } from "../jobs/store.ts";
-
-// The one product in Google Play. It can be bought again for another company.
-export const DEEP_DIVE_PRODUCT_ID = "deep_dive";
 
 export function salesOpen(): boolean {
   return env("DEEP_DIVE_SALES")?.trim().toLowerCase() === "on";
@@ -289,11 +288,17 @@ export function postgresPurchaseStore(sql: Sql): PurchaseStore {
 export interface DeepDiveSales {
   priced(ticker: string): boolean;
   purchases: PurchaseStore;
+  // Whether an update has its own price now (products.ts).
+  updatePrices(): boolean;
+  // The periods of the company this person has a finished Deep Dive on.
+  held(userId: string, ticker: string): Promise<string[]>;
 }
 
 export function deepDiveSales(sql: Sql): DeepDiveSales {
   return {
     priced: (ticker) => salesOpen() && !freeTickers().includes(ticker),
     purchases: postgresPurchaseStore(sql),
+    updatePrices: updatePricesOpen,
+    held: async (userId, ticker) => (await pgHeldDives(userId, ticker)).map((dive) => dive.period),
   };
 }

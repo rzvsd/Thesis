@@ -27,23 +27,6 @@ Done tasks (full entries in `harness/archive.md`):
 
 ## The picky customer (2026-12-29)
 
-## T-11 The Deep Dive page: Short version, clear first warning, clear price, no repeated gaps
-- status: doing
-- depends: —
-- risk: wide (every Deep Dive is drawn by this code)
-- owns: supabase/functions/_lib/reports/deep_dive_v2/, docs/deep-dive/SPEC.md, docs/rebuild/DECISIONS.md
-- proves: A-15, A-16, A-17, A-18
-- check: `deno test --allow-env --allow-net=127.0.0.1 _lib/reports` in `supabase/functions` passes with tests for: the pill gives
-  the result before the limit; `1.250`, `1,250` and `150,500` ask and show no result until one is picked, `150,50` and
-  `1.250,50` do not ask; the page opens in the Short version and the full one opens from the switch, a chapter chip and a
-  link to a chapter; a report without a value says so in one place and has no empty chart. `harness/evidence/T-11/measure.js`
-  on the sample pages shows the Short version at 360x780 in at most 5 screens (the full one is about 30).
-
-## T-12 The app and the buying screen
-- status: doing
-- depends: T-11 (one rule for "no value estimate")
-- risk: normal
-- owns: apps/mobile/android/, supabase/functions/_lib/billing/offer_preview.ts, supabase/functions/_lib/billing/offer_preview_test.ts, docs/rebuild/contract.md
-- proves: A-16, A-18, A-19
-- check: Deno tests for `offer_preview`, the app tests `AutopsyModelTest` and `DeepDiveOfferTest`, `tools/design-lint.sh`, and saved
-  pictures of the purchase form with "1.250", the buying screen without a value estimate, and the new words for periods.
+Done tasks (full entries in `harness/archive.md`):
+- [x] T-11 The Deep Dive page: Short version, clear first warning, clear price, no repeated gaps
+- [x] T-12 The app and the buying screen

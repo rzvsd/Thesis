@@ -43,6 +43,7 @@ import {
 } from "./story.ts";
 import { A_KIND } from "../../sec/financial.ts";
 import { yearsText } from "./yardsticks.ts";
+import { netCashTurned, netText } from "./chapters_quarter.ts";
 import { CASH_FIELDS, marginColumns, markedYear } from "./number_check.ts";
 
 type Num = number | null;
@@ -74,6 +75,12 @@ function pace(g: Num): string | null {
 export function netCashSentence(c: Ctx): string {
   const nc = last(c.d.netCash);
   if (!isNum(nc)) return "";
+  const turned = netCashTurned(c);
+  if (turned) {
+    return `At the end of ${c.L} it had ${netText(nc)}, and at the end of ${turned.name} ${
+      netText(turned.net)
+    }.`;
+  }
   return nc >= 0
     ? `It has ${m(nc)} more in ${cashName(c)} than it owes.`
     : `It owes ${m(-nc)} more than it has in ${cashName(c)}.`;

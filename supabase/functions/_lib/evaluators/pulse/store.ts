@@ -55,12 +55,13 @@ export interface PulseJobStore {
 
 // Storage for report bodies. Tests inject a memory version.
 export interface PulseArtifacts {
-  write(report: { generated_at: string; report_id: string }): Promise<string>;
+  // `revision`: set for an update of a stored issue, so its current body is not written over.
+  write(report: { generated_at: string; report_id: string }, revision?: string): Promise<string>;
   read(artifactKey: string): Promise<unknown | undefined>;
 }
 
 export const storageArtifacts: PulseArtifacts = {
-  write: (report) => writeArtifact(report),
+  write: (report, revision) => writeArtifact(report, fetch, revision),
   read: (artifactKey) => readArtifact(artifactKey),
 };
 

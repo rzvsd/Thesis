@@ -138,3 +138,22 @@ Deno.test("a quarter's number we could not confirm has the mark in the header, t
   // Older quarters without a mark, and none in the sentences.
   assertEquals(chapter.split(mark).length - 1, 5);
 });
+
+Deno.test("cash at the end of the year and debt at the end of the quarter: both are said with their dates", () => {
+  const now = { ...QUARTERS[4], cash: 5 * B, short_term_investments: 5 * B, debt_total: 60 * B };
+  const base = pack("2026-Q2", { quarters: [...QUARTERS.slice(0, 4), now] });
+  const last = base.annual.length - 1;
+  const annual = base.annual.map((row, i) =>
+    i === last ? { ...row, cash: 80 * B, short_term_investments: 20 * B, debt_total: 40 * B } : row
+  );
+  const r = renderDeepDiveV2(sampleReport({ ...base, annual }), OPTS);
+  assertEquals(r.problems, []);
+  const risk = r.chapters.find((ch) => ch.id === "risks")!;
+  assertStringIncludes(
+    risk.verdict.body,
+    "had net cash of $60.0B, and at the end of Q2 fiscal 2026 net debt of $50.0B.",
+  );
+  assertEquals(risk.story[0].lead, "Debt is a real part of this story.");
+  assert(!text(r.html).includes("than it owes"));
+  assert(!text(r.html).includes("Debt is not where this story would break"));
+});

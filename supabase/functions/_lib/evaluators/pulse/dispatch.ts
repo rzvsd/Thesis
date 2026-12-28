@@ -252,7 +252,11 @@ async function processMarketPulseJob(
 
     let stored = false;
     try {
-      const artifactKey = await deps.artifacts.write(report);
+      // An update goes to a new object. People read the old body until updateReport points the row to the new one.
+      const artifactKey = await deps.artifacts.write(
+        report,
+        updatedId ? running.id : undefined,
+      );
       const row = {
         id: report.report_id,
         jobId: running.id,

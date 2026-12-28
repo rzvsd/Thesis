@@ -17,7 +17,7 @@ import fullReport from "./testdata/report-valid.json" with { type: "json" };
 function onSale() {
   const t = fakeDeps();
   const purchases = new FakePurchases(t.store);
-  t.deps.sales = { priced: (ticker) => ticker !== "AAPL", purchases };
+  t.deps.sales = { ...t.deps.sales, priced: (ticker) => ticker !== "AAPL", purchases };
   const pay = (userId: string, ticker: string) =>
     purchases.save({
       id: crypto.randomUUID(),

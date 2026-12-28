@@ -4,6 +4,7 @@ import { json } from "../../../_shared/http.ts";
 import { secClient } from "../../../_lib/sec/client.ts";
 import { pgCompanySecStore } from "../../../_lib/sec/store.ts";
 import { listWatchlistTickers } from "../../../_lib/store/watchlist.ts";
+import { pgHeldDives } from "../../../_lib/what_changed/dives.ts";
 import { buildToday, type TodayDeps } from "../../../_lib/today/today.ts";
 import type { FeatureModule, Route, RouteContext } from "../../router.ts";
 import { generalLimit, type Limiter, validationFailed } from "../user/http.ts";
@@ -17,6 +18,7 @@ function pgDeps(): TodayDeps {
     sec: secClient(),
     now: () => new Date(),
     followed: listWatchlistTickers,
+    heldDives: pgHeldDives,
     maxAgeMs: (Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_REFRESH_HOURS) * 3600_000,
   };
 }
