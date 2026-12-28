@@ -23,7 +23,7 @@ object WhatChangedCopy {
         }
     }
 
-    const val NOTHING_HOW = "Sales, cash, profit, debt and shares are about where they were, and no new warning sign appeared."
+    const val NOTHING_HOW = "The numbers we compared are about where they were, and no new warning sign appeared."
 
     /** The word for a sign, for who does not see its colour. */
     fun tone(tone: ChangeTone): String = when (tone) {

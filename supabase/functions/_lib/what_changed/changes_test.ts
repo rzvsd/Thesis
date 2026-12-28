@@ -86,6 +86,21 @@ Deno.test("what changed: null without the figures of one of the two, or the wron
   assertEquals(changesBetween({ history: null, quarterHistory: null }, "2024-FY", "2025-FY"), null);
 });
 
+Deno.test("what changed: with too few figures it never says that nothing changed", () => {
+  const bare = { free_cash_flow: null, debt: null, cash: null, operating_margin: null };
+  const years = [fullYear(2023), fullYear(2024), fullYear(2025)];
+  const known = { history: yearsOf(years), quarterHistory: null };
+  assertEquals(changesBetween(known, "2024-FY", "2025-FY"), []);
+  const c = { history: yearsOf(years.map((y) => ({ ...y, ...bare }))), quarterHistory: null };
+  assertEquals(changesBetween(c, "2024-FY", "2025-FY"), null);
+  // What can be told is still told.
+  const more = {
+    history: yearsOf(years.map((y, i) => ({ ...y, ...bare, shares: 10 + i }))),
+    quarterHistory: null,
+  };
+  assertEquals(changesBetween(more, "2024-FY", "2025-FY")?.length, 1);
+});
+
 Deno.test("what changed: no old words", () => {
   const bad = { revenue: 80, operating_margin: 10, free_cash_flow: 2, cash: 10, debt: 300, shares: 130 };
   const all = [

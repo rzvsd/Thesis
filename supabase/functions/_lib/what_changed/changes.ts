@@ -63,7 +63,21 @@ const indexOf = (points: Point[], period: string): number => {
   return exact >= 0 || !isYear(period) ? exact : indexOf(points, period.replace("FY", "Q4"));
 };
 
-// null: Thesis has no figures of one of the two.
+// How many of the five figures are known at both points: growth, cash, margin, debt, shares.
+const ENOUGH = 3;
+function comparable(then: Point, now: Point): number {
+  const sameKind = isYear(then.state.period) === isYear(now.state.period);
+  const both = (read: (s: State) => Num) => read(then.state) !== null && read(now.state) !== null;
+  return [
+    sameKind && both((s) => s.versus?.sales_change ?? null),
+    both((s) => s.free_cash_flow),
+    then.recounts === now.recounts && both((s) => s.margin),
+    both((s) => less(s.debt, s.cash)),
+    both((s) => s.shares),
+  ].filter(Boolean).length;
+}
+
+// null: Thesis has no figures of one of the two, or too few to say that nothing changed.
 export function changesBetween(
   company: { history?: CompanyHistory | null; quarterHistory?: QuarterHistory | null },
   from: string,
@@ -125,6 +139,8 @@ export function changesBetween(
       detail: appeared.map((key) => reason(key, now.state)).join(" "),
     });
   }
+  // Too little was held against each other to say that nothing changed.
+  if (!changes.length && comparable(then, now) < ENOUGH) return null;
   return changes.sort((x, y) => ORDER.indexOf(x.tone) - ORDER.indexOf(y.tone));
 }
 
