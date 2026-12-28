@@ -2,6 +2,7 @@ package com.thesis.mobile.preview
 
 import com.thesis.mobile.preview.fixtures.PulseState
 import com.thesis.mobile.preview.fixtures.TodayDigest
+import com.thesis.mobile.preview.fixtures.TodayFixtures
 import com.thesis.mobile.preview.fixtures.TodayPulse
 import com.thesis.mobile.ui.today.ChapterKind
 import org.junit.Test
@@ -57,4 +58,5 @@ class TodayRenders {
     @Test fun digestScale20() { renderScreen("today-digest-2_0x", fontScale = 2.0f, glow = false) { TodayDigest() } }
     @Test fun digestNarrow() { renderScreen("today-digest-360", widthDp = PhoneSpec.NARROW_WIDTH_DP, glow = false) { TodayDigest() } }
     @Test fun digestFull() { renderScreen("today-digest-full", heightDp = full, glow = false) { TodayDigest() } }
+    @Test fun digestParts() { renderScreen("today-digest-parts", heightDp = full, glow = false) { TodayDigest(current = TodayFixtures.sentimentWithParts) } }
 }

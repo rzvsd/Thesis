@@ -20,8 +20,6 @@ object ResearchCopy {
     const val SHOW_ALL = "Show all"
     const val SHOW_LESS = "Show less"
     const val MORE_OPTIONS = "More options"
-    const val TODAY = "Today"
-    const val YESTERDAY = "Yesterday"
 
     /** "Deep Dive · 2025", or "Deep Dive" while the period is not known. */
     fun deepDiveLine(period: String?): String = if (period.isNullOrBlank()) DEEP_DIVE else "$DEEP_DIVE · $period"
@@ -51,7 +49,7 @@ object ResearchCopy {
     /** What the field's action will do for [ticker], said before the tap (principle 11). */
     fun fieldHelper(ticker: String, opens: Boolean, openedAgo: String?): String =
         if (opens) {
-            "You read $ticker ${openedAgo?.let(::keepTogether) ?: "before"}. “$OPEN_REPORT” shows the same one again."
+            "You opened it ${openedAgo?.let(::keepTogether) ?: "before"}."
         } else {
             "Thesis reads the latest yearly report (10-K) and quarterly report (10-Q) of $ticker, then writes a Deep Dive."
         }
@@ -72,6 +70,25 @@ object ResearchCopy {
     const val YOURS_KICKER = "Your Deep Dives"
     /** Under the kicker: how many there are, and that they stay. */
     fun yoursLine(n: Int): String = if (n == 1) "You have 1. It always stays here." else "You have ${Fmt.number(n.toLong())}. They always stay here."
+    /** Under a company: "Deep Dive · Q3 2026", or "3 Deep Dives · Q3 2026, 2025, Q2 2026". */
+    fun divesLine(n: Int, periods: List<String>): String {
+        if (n == 1) return deepDiveLine(periods.firstOrNull())
+        val count = Fmt.count(n, DEEP_DIVE, "${DEEP_DIVE}s")
+        if (periods.isEmpty()) return count
+        val more = periods.size - PERIODS_LISTED
+        return "$count · ${periods.take(PERIODS_LISTED).joinToString(", ")}${if (more > 0) " and $more more" else ""}"
+    }
+    private const val PERIODS_LISTED = 3
+
+    /** A Deep Dive under its company: "Full year 2025", "Q3 2026", or "Deep Dive" while the period is not known. */
+    fun diveTitle(period: String?, fullYear: Boolean): String = when {
+        period == null -> DEEP_DIVE
+        fullYear -> "Full year $period"
+        else -> period
+    }
+    fun lastOpened(ago: String): String = "Opened ${keepTogether(ago)}"
+    /** The button for the Deep Dive the field found: "Open the Deep Dive on Q3 2026". */
+    fun openDive(period: String?): String = if (period == null) OPEN_REPORT else "$OPEN_REPORT on $period"
     const val RECENT_EMPTY = "The Deep Dives you get will appear here."
     const val RECENT_EMPTY_HOW = "Type a company above to get your first one."
 
@@ -103,7 +120,7 @@ object ResearchCopy {
     // ---- All Deep Dives (5.18; "History" in the code). Morning markets is not in this list (owner decision B1).
 
     const val HISTORY_CAPTION = "Find one by company, year or quarter"
-    const val HISTORY_DECK = "Every Deep Dive you have, even for companies you removed. The last one you opened comes first."
+    const val HISTORY_DECK = "Every Deep Dive you have, company by company, even for companies you removed. The company you opened last comes first."
     /** "9 Deep Dives · latest 2 h ago". An issue of Morning markets is not a Deep Dive, so it is counted on its own. */
     fun historyMeta(reports: Int, briefs: Int, latestAgo: String?): String =
         listOfNotNull(
@@ -130,7 +147,6 @@ object ResearchCopy {
     const val HISTORY_REFRESH_FAILED = "The list couldn’t refresh. What you see may be out of date."
     const val HISTORY_LOAD_SUBJECT = "your Deep Dives"
     /** The day header of a Deep Dive whose date is not readable. */
-    const val HISTORY_NO_DATE = "Date not known"
     const val PULSE_LINE = "The market news of the morning"
 
     // ---- What changed (5.17; "Compare reports" in the code): one company's Deep Dive next to an earlier one

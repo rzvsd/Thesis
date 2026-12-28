@@ -15,6 +15,7 @@ import com.thesis.mobile.model.PulseReportView
 import com.thesis.mobile.model.ReportSummaryView
 import com.thesis.mobile.model.SectionView
 import com.thesis.mobile.model.SentimentSnapshotView
+import com.thesis.mobile.model.SentimentSubScoreView
 import com.thesis.mobile.model.SnapshotDelta
 import com.thesis.mobile.model.SnapshotPoint
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
@@ -220,6 +221,28 @@ object TodayFixtures {
     }
     val sentimentCurrent = SentimentSnapshotView("m-now", "2026-11-23", 52.0, "Balanced", calculatedAt = "2026-11-23T21:00:00Z")
 
+    /** The same day with the numbers behind the score, as the server sends them. */
+    val sentimentWithParts = sentimentCurrent.copy(
+        score = 70.0,
+        subScores = listOf(
+            part("TREASURY_DAILY_10Y", "treasury", 85.0, 5.04),
+            part("TREASURY_DAILY_2Y", "treasury", 85.0, 4.85),
+            part("BLS_CPI_U_ALL_ITEMS", "bls", 55.0, 3.7),
+            part("BLS_UNEMPLOYMENT_RATE", "bls", 55.0, 4.0),
+        ),
+    )
+
+    private fun part(id: String, provider: String, score: Double, raw: Double) = SentimentSubScoreView(
+        inputName = id,
+        provider = provider,
+        available = true,
+        weight = 1.0,
+        normalizedScore = score,
+        rawValue = raw,
+        retrievedAt = "2026-11-23T21:00:00Z",
+        notes = null,
+    )
+
     // ---- Names --------------------------------------------------------------------------------------------------
 
     val watchlist = listOf("AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "JPM", "XOM")
@@ -357,11 +380,16 @@ fun TodayPulse(
 }
 
 @Composable
-fun TodayDigest(empty: Boolean = false, loading: Boolean = false, wired: Boolean = true) = TodayLocals {
+fun TodayDigest(
+    empty: Boolean = false,
+    loading: Boolean = false,
+    wired: Boolean = true,
+    current: SentimentSnapshotView = TodayFixtures.sentimentCurrent,
+) = TodayLocals {
     val f = TodayFixtures
     WeeklyDigestScreen(
         digestDate = "2026-11-24",
-        sentimentCurrent = if (empty) null else f.sentimentCurrent,
+        sentimentCurrent = if (empty) null else current,
         watchlist = if (empty) emptyList() else f.watchlist,
         monitorSnapshots = if (empty) emptyList() else f.snapshots,
         pulse = if (empty) null else f.richPulse,

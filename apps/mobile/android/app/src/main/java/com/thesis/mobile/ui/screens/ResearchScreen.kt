@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +62,8 @@ import com.thesis.mobile.ui.components.SectionHeader
 import com.thesis.mobile.ui.components.ThesisCheckbox
 import com.thesis.mobile.ui.components.ThesisIconButton
 import com.thesis.mobile.ui.components.ThesisTopBar
-import com.thesis.mobile.ui.components.TertiaryButton
+import com.thesis.mobile.ui.components.PrimaryButton
+import com.thesis.mobile.ui.components.SecondaryButton
 import com.thesis.mobile.ui.components.TickerField
 import com.thesis.mobile.ui.components.TickerSuggestion
 import com.thesis.mobile.ui.components.LeadingRowDividerInset
@@ -86,8 +88,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-/** How many recent reports the root lists; History ("See all") has the rest. */
-internal const val RECENT_REPORTS_SHOWN = 5
+/** How many companies the root lists; History ("See all") has the rest. */
+internal const val RECENT_COMPANIES_SHOWN = 5
 
 /** Most suggestions under the ticker field (#44). */
 private const val SUGGESTIONS_SHOWN = 6
@@ -128,8 +130,8 @@ private fun pulseDateOf(item: LastViewedReport): LocalDate? =
  *
  * New parameters have defaults so the shell keeps compiling; WP-INT wires them (HANDOFF-E): [suggestions]
  * (`state.tickers`), [watchlist], [companyNames] and [filingPeriods] (from cached report summaries),
- * [notedReportIds] (the notes cache), [continueReading] (`state.lastViewedReport`) with [onDismissContinue], the
- * tool callbacks (a tool row shows only once its callback is set) and [onReportBounds] (container transform).
+ * [notedReportIds] (the notes cache), [continueReading] (`state.lastViewedReport`) with [onDismissContinue], and the
+ * tool callbacks (a tool row shows only once its callback is set).
  */
 @Composable
 fun ResearchScreen(
@@ -140,12 +142,13 @@ fun ResearchScreen(
     /** Asks which year or quarter of [ticker] to get a Deep Dive on; also offered when there is one on another period. */
     onRunReport: () -> Unit,
     onOpenReport: (reportId: String) -> Unit,
-    onOpenPulse: (date: String) -> Unit,
     padding: PaddingValues,
     /** Opens the full list of Deep Dives, from the row under the recent ones; null hides it. */
     onSeeAllHistory: (() -> Unit)? = null,
     /** The person typed a company that has a Deep Dive and opened it: called with its ticker, before [onOpenReport]. */
     onAskFor: (ticker: String) -> Unit = {},
+    /** Asks which other year or quarter of this company to get a Deep Dive on. */
+    onAnotherPeriod: (ticker: String) -> Unit = {},
     suggestions: List<TickerSearchItem> = emptyList(),
     /** The query [suggestions] answers (`state.tickersQuery`); null while no answer has come back. */
     suggestionsQuery: String? = null,
@@ -166,8 +169,6 @@ fun ResearchScreen(
     onOpenMacroStress: (() -> Unit)? = null,
     onOpenDcf: (() -> Unit)? = null,
     onOpenWeeklyDigest: (() -> Unit)? = null,
-    /** The tapped report row's window bounds, just before [onOpenReport] (4.5 container transform). */
-    onReportBounds: ((reportId: String, bounds: Rect) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
     /** The list of Deep Dives could not be loaded: an empty [history] then does not mean that there are none. */
     loadFailed: Boolean = false,
@@ -186,9 +187,11 @@ fun ResearchScreen(
     val dives = remember(history, filingPeriods, notedReportIds, openedAtMs, continueReading) {
         historyRows(history, filingPeriods, notedReportIds, openedAt)
     }
-    val recent = remember(dives, history, continueItem?.reportId, filingPeriods, openedAtMs, continueReading) {
-        recentRows(dives, continueItem?.reportId, filingPeriods, filingOpenedAt(history, filingPeriods, openedAt), all = history)
-    }
+    // One row per company (owner, 2026-12-28): a tap shows all its years and quarters.
+    val diveOpenedAt = remember(history, filingPeriods, openedAtMs, continueReading) { filingOpenedAt(history, filingPeriods, openedAt) }
+    val companies = remember(dives, filingPeriods, diveOpenedAt) { companyDives(dives, filingPeriods, diveOpenedAt) }
+    val recent = companies.filter { it.ticker.isNotEmpty() }.take(RECENT_COMPANIES_SHOWN)
+    var openCompany by rememberSaveable { mutableStateOf<String?>(null) }
     val picks = remember(symbol, suggestions, watchlist, companyNames) {
         tickerSuggestions(symbol, suggestions, watchlist, companyNames)
     }
@@ -199,7 +202,8 @@ fun ResearchScreen(
     }
     val action = when {
         symbol.isEmpty() -> null
-        stored != null -> ResearchCopy.OPEN_REPORT
+        // The two buttons under the field say what can be done.
+        stored != null -> null
         check == TickerCheck.Missing -> null
         else -> ResearchCopy.BUILD_REPORT
     }
@@ -249,7 +253,24 @@ fun ResearchScreen(
                 modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                 // The Deep Dive you have is on one period; the others are one tap away.
                 below = if (stored == null) null else {
-                    { TertiaryButton(PeriodCopy.ANOTHER, onRunReport, Modifier.fillMaxWidth()) }
+                    {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = ThesisSpace.s),
+                            verticalArrangement = Arrangement.spacedBy(ThesisSpace.s),
+                        ) {
+                            PrimaryButton(
+                                ResearchCopy.openDive(periodDisplay(stored.filingPeriod ?: filingPeriods[stored.reportId])),
+                                go,
+                                Modifier.fillMaxWidth(),
+                            )
+                            SecondaryButton(
+                                PeriodCopy.ANOTHER,
+                                onRunReport,
+                                Modifier.fillMaxWidth(),
+                                leadingIcon = ThesisIcons.Small.Scheduled,
+                            )
+                        }
+                    }
                 },
             )
             Text(
@@ -311,17 +332,13 @@ fun ResearchScreen(
                         }
                     }
                     val offset = if (continueItem != null) 1 else 0
-                    recent.forEachIndexed { i, item ->
-                        HistoryItemRow(
-                            item = item,
-                            company = item.ticker?.let { companyNames[it.uppercase()] },
-                            period = filingPeriods[item.reportId],
-                            hasNote = item.reportId in notedReportIds,
-                            trailing = openedAt(item)?.let(fmt::relative)?.let(ResearchCopy::keepTogether),
-                            onOpen = {
-                                if (item.type == TYPE_DEEP_DIVE) onOpenReport(item.reportId) else onOpenPulse(item.createdAt.take(10))
-                            },
-                            onBounds = onReportBounds?.let { cb -> { r: Rect -> cb(item.reportId, r) } },
+                    recent.forEachIndexed { i, company ->
+                        CompanyDivesRow(
+                            company = company,
+                            name = companyNames[company.ticker],
+                            periods = filingPeriods,
+                            hasNote = company.dives.any { it.reportId in notedReportIds },
+                            onOpen = { openCompany = company.ticker },
                             modifier = Modifier.rowGroupSegment(RowPosition.of(i + offset, count), LeadingRowDividerInset),
                         )
                     }
@@ -361,6 +378,25 @@ fun ResearchScreen(
             )
         }
     }
+
+    companies.firstOrNull { it.ticker == openCompany }?.let { company ->
+        CompanyDivesSheet(
+            company = company,
+            name = companyNames[company.ticker],
+            periods = filingPeriods,
+            noted = notedReportIds,
+            openedAt = diveOpenedAt,
+            onOpen = {
+                openCompany = null
+                onOpenReport(it.reportId)
+            },
+            onAnotherPeriod = {
+                openCompany = null
+                onAnotherPeriod(company.ticker)
+            },
+            onDismiss = { openCompany = null },
+        )
+    }
 }
 
 /** A heading over its tool rows; nothing without any. */
@@ -381,28 +417,6 @@ private fun ToolSection(kicker: String, headline: String, tools: List<ResearchTo
 
 /** One research tool row (5.12 item 5). */
 private class ResearchTool(val icon: ImageVector, val title: String, val caption: String, val onClick: () -> Unit)
-
-/**
- * The rows of "Your Deep Dives": the last opened first, up to [RECENT_REPORTS_SHOWN], one per company and period
- * ([historyRows]), without the one "Continue reading" already offers ([continueId]) or a copy of it.
- */
-internal fun recentRows(
-    history: List<ReportHistoryItem>,
-    continueId: String?,
-    periods: Map<String, String> = emptyMap(),
-    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
-    /** Where [continueId] is looked up: [history] may hold another copy of the same filing in its place. */
-    all: List<ReportHistoryItem> = history,
-): List<ReportHistoryItem> {
-    // Two of one company whose period is not known yet look the same, so they count as one (phone re-test R-3).
-    fun key(item: ReportHistoryItem) =
-        Triple(item.type.lowercase(), item.ticker?.let(::tickerKey)?.ifEmpty { null } ?: item.reportId, filingKeyOf(periods[item.reportId]))
-    val continueKey = all.firstOrNull { it.reportId == continueId }?.let(::key)
-    return history.filter { it.reportId != continueId && (continueKey == null || key(it) != continueKey) }
-        .sortedWith(compareByDescending<ReportHistoryItem> { openedAt(it) ?: Instant.MIN }.thenByDescending { it.createdAt })
-        .distinctBy(::key)
-        .take(RECENT_REPORTS_SHOWN)
-}
 
 /** When the report was built (the server's `created_at`); the fallback for a report never opened on this device. */
 internal fun builtAt(item: ReportHistoryItem): Instant? = parseInstant(item.createdAt)

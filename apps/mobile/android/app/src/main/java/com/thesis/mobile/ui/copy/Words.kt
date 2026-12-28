@@ -18,7 +18,7 @@ object Words {
     const val MARKET_PRESSURE = "Market pressure"
     const val YOUR_WEEK = "Your week"
     const val RESULTS_DAY = "Results day"
-    const val WORTH = "What is it worth?"
+    const val WORTH = "What is it worth? (DCF)"
     const val COMPARE_COMPANIES = "Compare companies"
     const val WHAT_CHANGED = "What changed"
     const val THESIS_SCORE = "Thesis score"

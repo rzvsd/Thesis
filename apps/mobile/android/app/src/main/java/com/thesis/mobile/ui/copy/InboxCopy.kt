@@ -303,6 +303,27 @@ object MacroStressCopy {
         else -> null
     }
 
+    /** From which number an input is normal and high pressure: the limits of the server (`_lib/research/macro_stress.ts`). */
+    fun inputLimits(registryId: String, value: Double?): String? = when (registryId.trim().uppercase()) {
+        "TREASURY_DAILY_10Y", "TREASURY_DAILY_2Y" -> "Normal from 3.75%, high from 4.75%."
+        // Days before 22 December 2026 hold the index itself, which these limits are not for.
+        "BLS_CPI_U_ALL_ITEMS" -> "Normal from 2.5%, high from 4%.".takeIf { value != null && value < 50 }
+        "BLS_UNEMPLOYMENT_RATE" -> "Normal from 4%, high from 5%."
+        "BEA_REAL_GDP" -> "Normal at 1.5% or less, high at 0.5% or less."
+        "EIA_WTI_SPOT" -> "Normal from \$80, high from \$95."
+        else -> null
+    }
+
+    /** The score written out; null when [points] do not average to [score] (the person's own mix, or a single input). */
+    fun sum(points: List<Double>, score: Double): String? {
+        if (points.size < 2 || kotlin.math.abs(points.average() - score) >= 0.5) return null
+        return "${points.joinToString(" + ") { Fmt.score(it) }}, divided by ${points.size}, is ${Fmt.score(score)}. " +
+            "Low pressure counts 25 points, normal 55 and high 85."
+    }
+
+    const val PARTS_TITLE = "What the score is made of"
+    const val PARTS_MORE = "Every number, its limits and where it comes from"
+
     fun sourceName(registryId: String, provider: String?): String? {
         val id = registryId.trim().uppercase()
         return when {
