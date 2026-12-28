@@ -130,7 +130,7 @@ function extras(m: MonthRead, said: Seen[]): Seen[] {
       title: `Three steps ${up ? "up" : "down"}`,
       text: `${
         m.pushes.map((x) => usd(x.price)).join(", then ")
-      }. After a third step the book expects a rest more often.`,
+      }. After a third step, chart readers expect a rest more often.`,
     });
   }
   if (m.oneWay && out.length < 2) {
@@ -140,7 +140,7 @@ function extras(m: MonthRead, said: Seen[]): Seen[] {
       title: "One way without a rest",
       text: `Every close we know from ${day(from)} to ${day(to)} was ${
         to.price > from.price ? "higher" : "lower"
-      } than the one before: ${days} trading days. The book says that such a run seldom goes on for long.`,
+      } than the one before: ${days} trading days. Chart readers say that such a run seldom goes on for long.`,
     });
   }
   return out.slice(0, 2);
@@ -254,8 +254,8 @@ function nextOf(m: MonthRead): MonthText["next"] {
       then: start
         ? `The whole ${up ? "rise" : "fall"} of this month is undone.`
         : up
-        ? "The rise is broken. One such day is not yet a fall: the book waits for a second, lower high."
-        : "The fall is broken. One such day is not yet a rise: the book waits for a second, higher low.",
+        ? "The rise is broken. One such day is not yet a fall: chart readers wait for a second, lower high."
+        : "The fall is broken. One such day is not yet a rise: chart readers wait for a second, higher low.",
     };
     return up
       ? [{ dir: "up", ...on }, { dir: "down", ...off }]

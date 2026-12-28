@@ -7,9 +7,9 @@ const END = "2026-10-21";
 const DAYS = sessionsTo(END);
 const BOX = [100, 102, 104, 102, 100, 101, 104, 103, 100, 102, 104, 102, 100, 102, 103];
 const answer = (prices: number[]) => readMonth(prices.map((price, i): MonthPrice => [DAYS[i], price]), END);
-// SPEC section 4.
+// SPEC section 4, and "the book": the reader does not know which one.
 const BANNED =
-  /\b(buy|sell|hold|target|cheap|expensive|upside|downside|entry|exit|stop|bullish|bearish)\b|[—!]/i;
+  /\b(buy|sell|hold|target|cheap|expensive|upside|downside|entry|exit|stop|bullish|bearish|the book)\b|[—!]/i;
 
 const MONTHS: Record<string, number[]> = {
   breakout: [...BOX, 107, 104.5, 106, 107, 107, 107.5],
