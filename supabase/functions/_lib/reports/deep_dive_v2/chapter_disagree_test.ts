@@ -50,8 +50,11 @@ Deno.test("Let us disagree: the argument, what weakens it, what settles it, and 
   assertStringIncludes(text, "look at two lines: unsold goods (inventories) and sales");
   // A fifth of 22% is 4.4%, and 4.4% of 1.6 billion is 70.4 million.
   assertStringIncludes(text, "A fifth of 22% is 4.4%, so about $70.4M of $1.6B in sales would be gone.");
-  // It is the first chapter, and the others follow in their order.
-  assertEquals(/<section id="([a-z]+)">/.exec(html)?.[1], "disagree");
+  // It is the first chapter after the Short version, and the others follow in their order.
+  assertEquals([...html.matchAll(/<section id="([a-z]+)">/g)].slice(0, 2).map((m) => m[1]), [
+    "short",
+    "disagree",
+  ]);
   assertEquals(html.match(/<section id="summary">/g)?.length, 1);
 });
 
@@ -134,7 +137,10 @@ Deno.test("Let us disagree: a number the check took out is said, and argues noth
 Deno.test("Let us disagree: a Deep Dive from before it has no such chapter", () => {
   const html = page({ inventory: [100, 210] }, undefined);
   assertEquals(chapter(html), null);
-  assertEquals(/<section id="([a-z]+)">/.exec(html)?.[1], "summary");
+  assertEquals([...html.matchAll(/<section id="([a-z]+)">/g)].slice(0, 2).map((m) => m[1]), [
+    "short",
+    "summary",
+  ]);
 });
 
 Deno.test("Let us disagree: no advice words, no exclamation marks, no em dashes, whatever the argument", () => {

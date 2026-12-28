@@ -149,6 +149,7 @@ function makePage(
     serverTheme?: string;
     /** A window without print(). */
     noPrint?: boolean;
+    hash?: string;
   } = {},
 ) {
   const reg = new Map<string, FakeEl[]>();
@@ -158,19 +159,21 @@ function makePage(
   };
   const html = el(opts.serverTheme ? { "data-theme": opts.serverTheme } : {});
   const body = el();
+  body.classes.add("short-view");
   const themeBtn = el({ "data-dd-theme": "" });
   if (!opts.noThemeButton) add("button[data-dd-theme]", themeBtn);
   const printBtn = el({ "data-dd-print": "" });
   if (!opts.noThemeButton) add("button[data-dd-print]", printBtn);
   const printed = { count: 0 };
-  const story = add("button[data-dd-mode]", el({ "data-dd-mode": "story", "aria-pressed": "true" }));
-  const charts = add("button[data-dd-mode]", el({ "data-dd-mode": "charts", "aria-pressed": "false" }));
+  const short = add("button[data-dd-mode]", el({ "data-dd-mode": "short", "aria-pressed": "true" }));
+  const full = add("button[data-dd-mode]", el({ "data-dd-mode": "full", "aria-pressed": "false" }));
   const navWrap = el();
   navWrap.scrollWidth = 1200;
   navWrap.clientWidth = 360;
   navWrap.rect = { left: 0, width: 360 };
   const chips = ["summary", "business", "value"].map((id, i) => {
     const a = navWrap.appendChild(add('nav.chipnav a[href^="#"]', el({ href: "#" + id })));
+    add('a[href^="#"]', a);
     a.rect = { left: 400 + i * 100, width: 80 };
     return a;
   });
@@ -179,6 +182,10 @@ function makePage(
     s.id = id;
     return [id, s];
   }));
+  const scrolledInto: string[] = [];
+  for (const [id, s] of sections) Object.assign(s, { scrollIntoView: () => void scrolledInto.push(id) });
+  const ask = add('[data-dd="ask"]', el({ hidden: "" }));
+  const picks = ["whole", "decimal"].map((x) => add("button[data-dd-pick]", el({ "data-dd-pick": x })));
   const script = add("script#dd-data", el());
   script.textContent = opts.raw ?? JSON.stringify(data);
   const input = add('input[data-dd="price"]', el());
@@ -225,6 +232,8 @@ function makePage(
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, v),
     },
+    location: { hash: opts.hash ?? "" },
+    addEventListener: () => {},
     matchMedia: () => ({ matches: false }),
     IntersectionObserver: class {
       constructor(cb: typeof ioCb) {
@@ -242,8 +251,11 @@ function makePage(
     themeBtn,
     printBtn,
     printed,
-    story,
-    charts,
+    short,
+    full,
+    ask,
+    picks,
+    scrolledInto,
     markerText,
     markerLine,
     navWrap,
@@ -382,7 +394,7 @@ Deno.test("fake DOM: price box on load and on input", () => {
   assertEquals(pg.whenPrice.getAttribute("hidden"), null);
   assertEquals(pg.whenNo.getAttribute("hidden"), "");
 
-  pg.input.value = "$1,000";
+  pg.input.value = "$1000";
   pg.input.fire("input");
   assertEquals(pg.pe.textContent, priceTexts(DATA, 1000).pe);
   assertEquals(pg.marker.getAttribute("transform"), "translate(340,0)"); // clamped to the axis end
@@ -435,7 +447,7 @@ Deno.test("fake DOM: a price is read like the app reads an amount, in every way 
     ["190.50", "$190.50"],
     ["190,50", "$190.50"],
     ["12,5", "$12.50"],
-    ["$1,234", "$1,234.00"],
+    ["$1234", "$1,234.00"],
     ["1,234.5", "$1,234.50"],
     ["1.234,56", "$1,234.56"],
     ["1.234.567", "$1,234,567.00"],
@@ -510,15 +522,79 @@ Deno.test("fake DOM: with nothing stored the theme button starts from the server
   assertEquals(stored.themeBtn.textContent, "Theme: Auto");
 });
 
-Deno.test("fake DOM: reading mode", () => {
+Deno.test("fake DOM: the switch between the Short version and the full report", () => {
+  // An old choice of "Charts only" is still stored on phones: it does nothing any more.
   const pg = makePage(DATA, { storage: { "dd-mode": "charts" } });
-  assert(pg.body.classes.has("charts-only"));
-  assertEquals(pg.charts.getAttribute("aria-pressed"), "true");
-  assertEquals(pg.story.getAttribute("aria-pressed"), "false");
-  pg.story.fire("click");
-  assert(!pg.body.classes.has("charts-only"));
-  assertEquals(pg.story.getAttribute("aria-pressed"), "true");
-  assertEquals(pg.store.get("dd-mode"), "story");
+  assert(pg.body.classes.has("short-view"));
+  pg.full.fire("click");
+  assert(!pg.body.classes.has("short-view"));
+  assertEquals([pg.short, pg.full].map((b) => b.getAttribute("aria-pressed")), ["false", "true"]);
+  pg.short.fire("click");
+  assert(pg.body.classes.has("short-view"));
+  assertEquals([pg.short, pg.full].map((b) => b.getAttribute("aria-pressed")), ["true", "false"]);
+  // Not kept: the next Deep Dive opens in the Short version again.
+  pg.full.fire("click");
+  assertEquals([...pg.store.keys()], ["dd-mode"]);
+});
+
+Deno.test("fake DOM: a chapter chip and a link to a chapter open the full report", () => {
+  const chip = makePage(DATA);
+  chip.chips[1].fire("click");
+  assert(!chip.body.classes.has("short-view"));
+  const link = makePage(DATA, { hash: "#value" });
+  assert(!link.body.classes.has("short-view"));
+  assertEquals(link.scrolledInto, ["value"]);
+  for (const hash of ["", "#", "#nothing"]) {
+    assert(makePage(DATA, { hash }).body.classes.has("short-view"), hash);
+  }
+});
+
+Deno.test("fake DOM: a price with two meanings asks and shows no result until one is picked", () => {
+  for (
+    const [typed, whole, decimal, asks] of [
+      ["1.250", "1250", "1.25", "Did you mean $1,250 or $1.25?"],
+      ["1,250", "1250", "1.25", "Did you mean $1,250 or $1.25?"],
+      ["150.500", "150500", "150.5", "Did you mean $150,500 or $150.50?"],
+      ["$ 1.000", "1000", "1", "Did you mean $1,000 or $1.00?"],
+      ["1.234", "1234", "1.2340", "Did you mean $1,234 or $1.23?"],
+    ]
+  ) {
+    for (const [i, value] of [whole, decimal].entries()) {
+      const pg = makePage(DATA);
+      assertEquals(pg.ask.getAttribute("hidden"), "");
+      pg.input.value = typed;
+      pg.input.fire("input");
+      assertEquals(pg.ask.getAttribute("hidden"), null, typed);
+      assertEquals(pg.whenNo.textContent, asks);
+      assertEquals(pg.gap.textContent, NO_PRICE_TEXT);
+      assertEquals(pg.marker.getAttribute("display"), "none");
+      assertEquals(pg.input.getAttribute("aria-invalid"), null);
+      pg.picks[i].fire("click");
+      assertEquals(pg.input.value, value);
+      assertEquals(pg.ask.getAttribute("hidden"), "");
+      assertEquals(pg.priceText.textContent, priceTexts(DATA, Number(value)).price);
+      assertEquals(pg.gap.textContent, priceTexts(DATA, Number(value)).gap);
+    }
+  }
+  for (
+    const typed of [
+      "150",
+      "150,50",
+      "150.50",
+      "0.500",
+      "1250",
+      "1250.500",
+      "1.250,50",
+      "1,250.50",
+      "1,250,000",
+    ]
+  ) {
+    const pg = makePage(DATA);
+    pg.input.value = typed;
+    pg.input.fire("input");
+    assertEquals(pg.ask.getAttribute("hidden"), "", typed);
+    assert(pg.gap.textContent !== NO_PRICE_TEXT, typed);
+  }
 });
 
 Deno.test("fake DOM: chip nav highlight", () => {

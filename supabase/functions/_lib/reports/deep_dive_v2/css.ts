@@ -102,7 +102,17 @@ button,input{font:inherit;color:inherit}
 .older{margin:0;padding:10px 14px;border-radius:10px;border:1px solid var(--hero-accent);font-size:14.5px;font-weight:600}
 .stance{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--hero-chip);border:1px solid var(--hero-line);color:var(--hero-ink)}
-.pill .dot{width:8px;height:8px;border-radius:50%;background:var(--hero-accent)}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:var(--hero-accent);flex:none}
+.pill .dot.ok{background:var(--hero-pos)} .pill .dot.bad{background:var(--hero-neg)}
+.pill.lead{border-radius:14px;line-height:1.4}
+.ask{display:inline-flex;flex-wrap:wrap;gap:8px}
+.ask[hidden]{display:none}
+.ask button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--hero-accent);background:transparent;color:var(--hero-ink);font:600 15px/1 var(--f-body);font-variant-numeric:tabular-nums;cursor:pointer}
+.atprice{font-size:15px;color:var(--hero-ink-2)}
+.atprice b{color:var(--hero-ink);font-variant-numeric:tabular-nums}
+.novalue{display:grid;gap:8px;font-size:14px;line-height:1.5;color:var(--hero-ink-2)}
+.novalue b{color:var(--hero-ink);font-size:15px}
+.novalue p{margin:0}
 .thesis{font:400 19px/1.45 var(--f-display);color:var(--hero-ink);max-width:62ch;margin:0}
 .pricebox{display:grid;gap:14px;border:1px solid var(--hero-line);border-radius:12px;padding:16px;background:var(--hero-chip)}
 .pricebox .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
@@ -232,7 +242,7 @@ h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:
 .tbl.wrapcells td,.tbl.wrapcells th{white-space:normal}
 .tbl.wrapcells td:nth-child(2),.tbl.wrapcells th:nth-child(2){text-align:left;overflow-wrap:anywhere}
 
-/* story layer: lede, narrative paragraphs, upshot. Hidden in "Charts only" mode. */
+/* story layer: lede, narrative paragraphs, upshot. Not in the Short version. */
 .chap{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-right:4px}
 .story{display:grid;gap:14px;max-width:68ch;font:400 17px/1.62 var(--f-display);color:var(--ink)}
 .story p{margin:0}
@@ -241,10 +251,27 @@ h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:
 .upshot{margin:0;max-width:68ch;padding:10px 0 10px 16px;border-left:3px solid var(--accent);font-size:15.5px;line-height:1.55;color:var(--ink-2)}
 .upshot b{color:var(--ink)}
 .fignum{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:-6px}
-@media screen{body.charts-only .story,body.charts-only .upshot,body.charts-only .bigq{display:none}}
+/* the Short version and the full report take turns on screen; the PDF is always the full report */
+@media screen{body.short-view main section:not(#short),body:not(.short-view) #short,body.short-view .pill.evidence,body.short-view .thesis{display:none}}
+#short + section{border-top:0}
+main #short{padding-block:32px 40px}
+h2,.bigq,.novalue,.pt{overflow-wrap:anywhere}
+#short h2{font-size:clamp(24px,4vw,34px);line-height:1.15}
+.ratios[hidden]{display:none}
+.whole{white-space:nowrap}
+.points{display:grid;gap:16px}
+@media (min-width:760px){.points{grid-template-columns:1fr 1fr}}
+.pt h3{font:600 15px/1.35 var(--f-body);margin:0 0 8px;color:var(--ink)}
+.pt ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.pt li{display:grid;grid-template-columns:20px 1fr;gap:8px;font-size:14.5px;line-height:1.45;color:var(--ink-2)}
+.pt li i{font-style:normal;font-weight:700;text-align:center}
+.pt.good li i{color:var(--pos)} .pt.worry li i{color:var(--neg)}
+.bigq .ans{font:400 16px/1.45 var(--f-body);color:var(--ink-2)}
+.more{display:grid;gap:10px;justify-items:start}
+.cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:600;font-size:15px;text-decoration:none}
 .readmode{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--hero-ink-2)}
 .readmode span{margin-right:4px}
-.readmode button{border:1px solid var(--hero-line);background:transparent;color:var(--hero-ink);border-radius:999px;height:32px;padding:0 14px;font-size:13px;font-weight:500;cursor:pointer}
+.readmode button{border:1px solid var(--hero-line);background:transparent;color:var(--hero-ink);border-radius:999px;height:40px;padding:0 14px;font-size:13px;font-weight:500;cursor:pointer}
 .readmode button[aria-pressed="true"]{background:var(--hero-ink);color:var(--hero-bg);border-color:var(--hero-ink)}
 .bigq{border-radius:14px;padding:16px 18px;background:var(--surface);border:1px solid var(--line);display:grid;gap:6px}
 .bigq .k{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
@@ -366,10 +393,10 @@ const PRINT_CSS = `
   html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{font-size:10.5pt;background:#fff}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .appbar,.chipnav,.readmode,.iconbtn,.priceinput-edit,.tbtn,body::before{display:none!important}
+  #short,.ask,.appbar,.chipnav,.readmode,.iconbtn,.priceinput-edit,.tbtn,body::before{display:none!important}
   main section{break-before:auto;padding-block:14px 12px;scroll-margin-top:0;display:block}
   main section>*+*{margin-top:18px}
-  main section:first-of-type{break-before:page}
+  #short + section{break-before:page}
   main section::before{display:none}
   main section + section{border-top:1px solid var(--line);margin-top:22px;padding-top:22px}
   .sec-head{break-inside:avoid;break-after:avoid}
@@ -385,7 +412,7 @@ const PRINT_CSS = `
   .hero,#bottom{--hero-bg:#fff;--hero-bg-2:#fff;--hero-ink:#1d1d1b;--hero-ink-2:#555;--hero-line:#ddd;--hero-chip:#f6f3ec;
     --hero-accent:#7E6337;--hero-pos:#2F6A4F;--hero-neg:#9B4A4A;background:#fff!important;box-shadow:none}
   .hero::after{display:none}
-  .pricebox.noprice-state .row{display:none}
+  .pricebox.noprice-state .row,.noprice-state #dd-price-note{display:none}
 }`;
 
 /** The page rules without the chart kit and print rules (tokens, layout, polish, states). */

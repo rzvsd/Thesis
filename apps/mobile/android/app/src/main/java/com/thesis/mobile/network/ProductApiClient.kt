@@ -313,7 +313,8 @@ class ProductApiClient {
                 salesBeforeYears = before?.getInt("years"),
                 period = dive.period,
                 fiscalYear = data.optInt("fiscal_year").takeIf { it > 0 },
-                questions = DeepDiveQuestion.listFrom(data)
+                questions = DeepDiveQuestion.listFrom(data),
+                hasValueEstimate = (data.opt("value_estimate") as? Boolean)
             )
         }
 

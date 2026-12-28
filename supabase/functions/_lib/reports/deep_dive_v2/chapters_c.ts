@@ -8,10 +8,9 @@ import {
   bigQuestionInfo,
   type Card,
   type Chapter,
+  checkClause,
   checkCounts,
-  checkLabel,
-  checkLine,
-  checkNow,
+  checkResult,
   type Ctx,
   dateText,
   grew,
@@ -28,6 +27,7 @@ import {
   pts,
   ratioRows,
   ref,
+  runway,
   tightest,
   usd,
   word,
@@ -216,7 +216,7 @@ export function events(c: Ctx): Chapter {
 
 // ---------------------------------------------------------------- 12 Bottom line
 
-/** "rose 6.4%" / "fell 12.0%" / "was flat". */
+/** "rose 6.4%" / "fell 12.0%" / "stayed flat". */
 const mv = (v: number): string => `${moved(v)}${Math.abs(v) >= 0.05 ? ` ${pa(v)}` : ""}`;
 
 /** The answer to the big question, from the same data the question was built from. */
@@ -239,15 +239,10 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     detail: "",
   };
   if (kind === "loss") {
-    const ni = last(d.netIncome) as number, fcf = last(d.fcf), cash = last(d.cash);
-    let detail = "";
-    if (isNum(fcf) && fcf < 0 && isNum(cash) && cash > 0) {
-      detail = `At the ${L} free cash flow of ${m(fcf)}, its ${m(cash)} of cash would last about ${
-        (cash / -fcf).toFixed(1)
-      } years.`;
-    } else if (isNum(fcf) && fcf >= 0) {
-      detail = `Free cash flow was ${m(fcf)}, so the cash is not running down.`;
-    }
+    const ni = last(d.netIncome) as number, fcf = last(d.fcf);
+    const detail = isNum(fcf) && fcf >= 0
+      ? `Free cash flow was ${m(fcf)}, so the cash is not running down.`
+      : runway(c);
     return {
       yes: false,
       lead: ni < 0 ? `Not yet: ${S} lost ${m(-ni)} in ${L}.` : `Not yet: ${S} broke even in ${L}.`,
@@ -327,7 +322,7 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     : { yes: false, lead: `Not in ${L}: sales ${mv(r)} and net profit ${went(d.netIncome, m)}.`, detail: "" };
 }
 
-/** "Of the four tests in the Risks chapter, three pass and one is tripped." */
+/** "Of the four tests in the Risks chapter, three pass and one gives a warning." */
 function testsSentence(c: Ctx): string {
   const cn = checkCounts(c.d);
   if (cn.pass === 4) return `All four tests in the Risks chapter pass on ${c.L} numbers.`;
@@ -336,7 +331,7 @@ function testsSentence(c: Ctx): string {
   }
   const parts = [
     cn.pass ? `${word(cn.pass)} ${cn.pass === 1 ? "passes" : "pass"}` : "",
-    cn.bad ? `${word(cn.bad)} ${cn.bad === 1 ? "is" : "are"} tripped` : "",
+    cn.bad ? `${word(cn.bad)} ${cn.bad === 1 ? "gives" : "give"} a warning` : "",
     cn.none ? `${word(cn.none)} cannot be checked from these filings` : "",
   ].filter(Boolean);
   return `Of the four tests in the Risks chapter, ${listText(parts)}.`;
@@ -421,38 +416,26 @@ export function bottom(c: Ctx): Chapter {
   });
   story.push({
     lead: "If the story fails, it will show first in four places.",
-    body: `Each test below has a fixed line and its ${L} reading (${ref("wrong")}). ${
-      t
-        ? t.passes === false
-          ? `The test that ${checkLabel(t)} is already past its line: ${checkNow(t)} against ${checkLine(t)}.`
-          : `The closest to its line is the test that ${checkLabel(t)}, at ${checkNow(t)} against ${
-            checkLine(t)
-          }.`
-        : ""
-    }`.trim(),
+    body: `They are the four tests of the Risks chapter, turned around (${ref("wrong")}).`,
   });
   const wrong = `<div class="wrong">${
     d.checks.map((k, i) =>
       `<div><i>${i + 1}</i><span><b>${esc(failText(k))}.</b> ${
-        esc(k.current === null ? k.why : `${k.why} In ${L} it reads ${checkNow(k)}.`)
+        esc(k.current === null ? k.why : `In ${L}: ${checkResult(k).replace(/^./, (x) => x.toLowerCase())}.`)
       }</span></div>`
     ).join("")
   }</div>`;
-  const tripped = d.checks.filter((k) => k.passes === false);
+  const warned = d.checks.filter((k) => k.passes === false);
   const passing = d.checks.filter((k) => k.passes === true);
   const pick = [t, ...passing.filter((k) => k !== t)].filter((k): k is Check => !!k && k.passes === true)
     .slice(0, 2);
   let upshot: string;
-  if (tripped.length) {
-    upshot = `The answer changes only when the tripped ${
-      tripped.length === 1 ? "test is back inside its line" : "tests are back inside their lines"
-    }: ${listText(tripped.map(checkLabel))}. In ${L} ${tripped.length === 1 ? "it read" : "they read"} ${
-      listText(tripped.map((k) => `${checkNow(k)} against ${checkLine(k)}`))
-    }.`;
+  if (warned.length) {
+    upshot = `The answer changes only when ${
+      warned.length === 1 ? "this warning goes" : "these warnings go"
+    } away: ${warned.map(checkClause).join("; ")}.`;
   } else if (pick.length) {
-    upshot = `The ${pick.length === 1 ? "test" : "tests"} to watch next: ${
-      listText(pick.map(checkLabel))
-    }. In ${L} ${pick.length === 1 ? "that read" : "those read"} ${listText(pick.map((k) => checkNow(k)))}.`;
+    upshot = `Watch ${pick.length === 1 ? "this" : "these"} next: ${pick.map(checkClause).join("; ")}.`;
   } else upshot = "The answer cannot be checked: the figures for the four tests are not on record.";
   return {
     id: "bottom",

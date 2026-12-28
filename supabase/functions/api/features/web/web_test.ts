@@ -221,12 +221,11 @@ Deno.test("/r/:token serves the Deep Dive 2.0 page: its chapters, one hashed scr
   assertEquals(body.includes(" onclick="), false);
   const ids = [...body.matchAll(/<section id="([a-z]+)">/g)].map((m) => m[1]);
   assertEquals(ids, [
+    "short",
     "summary",
     "business",
     "owners",
     "financials",
-    "value",
-    "forecasts",
     "risks",
     "bottom",
     "sources",

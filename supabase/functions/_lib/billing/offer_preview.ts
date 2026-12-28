@@ -20,6 +20,8 @@ export interface OfferPreview {
   tests: { on: number; unknown: number };
   // What the report answers from these numbers.
   questions: QuestionKey[];
+  // Whether the report can estimate what a share is worth. The buying screen says so before the payment when it cannot.
+  value_estimate: boolean;
   currency: string;
   // That full year. A number the company did not report is null.
   sales: number | null;
@@ -93,6 +95,7 @@ export function previewOf(
     fiscal_year: d.years[newest],
     tests: { on: counts.bad, unknown: counts.none },
     questions: questionsOf(d, caseAgainst(d, null)),
+    value_estimate: d.dcf !== null,
     currency,
     sales,
     profit_per_100: sales !== null && sales > 0 && profit !== null ? Math.round(profit / sales * 100) : null,

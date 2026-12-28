@@ -28,10 +28,10 @@ Deno.test("bottom line: big question, answer, four ways to be wrong", () => {
   assertStringIncludes(ch.cards[0].html, "Sales growth falls below");
   const loss = bottom(buildContext(sampleReport(sampleLossmakerPack())));
   assertStringIncludes(loss.verdict.lead, "Not yet");
-  assertStringIncludes(loss.verdict.body, "tripped");
-  // A tripped test is never described as close to its line, nor as holding the answer in place.
+  assertStringIncludes(loss.verdict.body, "one gives a warning");
+  // A test that gives a warning is never described as close to its line, nor as holding the answer in place.
   assertEquals((loss.upshot ?? "").includes("stays the same while"), false);
-  assertStringIncludes(loss.upshot ?? "", "back inside");
+  assertStringIncludes(loss.upshot ?? "", "goes away: share count rose 5.9%, and our limit is a rise of 1%");
   assertEquals(loss.story[2].body.includes("closest to its line"), false);
   assertRefsLocal(ch);
   assertRefsLocal(loss);

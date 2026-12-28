@@ -208,26 +208,13 @@ export function financials(c: Ctx): Chapter {
           }.${big ? ` The largest part was ${big.label.toLowerCase()}.` : ""}`,
       );
     } else if (isNum(ep) && isNum(e1)) {
-      const pt0 = d.prior?.pretax_income;
-      bits.push(
-        `Last year it moved from ${usd(ep)} to ${usd(e1)}. ${
-          isNum(pt0) && pt0 <= 0
-            ? "The split needs a pretax profit in the earlier year to set the tax rate"
-            : "The split of that change needs sales, operating and pretax profit, tax and shares for both years"
-        } (${ref("fin-bridge")}).`,
-      );
-    } else if (n > 1 && !isNum(e1)) {
-      bits.push(
-        `Earnings per share for ${L} are not on record, so their change is not split (${ref("fin-bridge")}).`,
-      );
+      bits.push(`Last year it moved from ${usd(ep)} to ${usd(e1)}.`);
     } else if (n > 1 && !d.prior) {
       bits.push(
         `The split of the yearly change needs ${fyT(d.latest.fiscal_year - 1)}, which is not on record (${
           ref("fin-bridge")
         }).`,
       );
-    } else {
-      bits.push(`The split of the yearly change needs two full years of figures (${ref("fin-bridge")}).`);
     }
     story.push({
       lead: isNum(shAll) && Math.abs(shAll) < 0.05
@@ -484,7 +471,7 @@ export function financials(c: Ctx): Chapter {
     upBits.push(
       `Free cash flow was ${
         p(conv.current, 0)
-      } of net profit over the last three years. The test in the Risks chapter trips under ${
+      } of net profit over the last three years. The test in the Risks chapter gives a warning under ${
         p(conv.threshold, 0)
       }.`,
     );

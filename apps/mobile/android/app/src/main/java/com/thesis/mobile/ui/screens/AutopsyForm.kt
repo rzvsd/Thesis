@@ -95,13 +95,20 @@ internal data class PurchaseInput(
         /** "75.67", "1,234.50" and "0.0125": as the person can type it again. */
         private fun typed(value: Double): String {
             val two = Fmt.number(value, 2)
-            return if (parseAmount(two) == value) two else value.toBigDecimal().stripTrailingZeros().toPlainString()
+            if (parseAmount(two) == value) return two
+            val exact = value.toBigDecimal().stripTrailingZeros().toPlainString()
+            // "1.234" would be asked about: a zero after it says what it is.
+            return if (hasTwoMeanings(exact)) exact + "0" else exact
         }
 
-        private fun price(text: String): Double? = parseAmount(text.trim().removePrefix("\$"))
+        private fun number(text: String): String = text.trim().removePrefix("\$").trim()
+
+        private fun price(text: String): Double? = parseAmount(number(text))
 
         private fun priceProblem(text: String): String? {
             if (text.isBlank()) return null
+            // "1.250" is 1,250 dollars to one person and 1.25 to another: ask, never guess.
+            twoMeanings(number(text))?.let { (whole, decimal) -> return AutopsyCopy.unclearPrice(whole, decimal) }
             return AutopsyCopy.BAD_PRICE.takeIf { price(text)?.let { it >= 0.0001 && it <= MAX_PRICE } != true }
         }
     }

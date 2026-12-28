@@ -2,6 +2,7 @@ import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import {
   bigQuestion,
   checkStatus,
+  checkText,
   dateText,
   monthOf,
   payoutText,
@@ -41,6 +42,37 @@ Deno.test("small text helpers", () => {
   assertEquals(shareSeries([15e9]).unit, "shares_b");
   assertEquals(shareSeries([48e6]).values, [48]);
   assertEquals(shareSeries([48e6]).text(48e6), "48.0M");
+});
+
+Deno.test("a test in words: what happened, then a limit that reads the right way round", () => {
+  const sales = (current: number, threshold: number): Check => ({
+    key: "revenue_growth",
+    label: "",
+    current,
+    threshold,
+    unit: "pct",
+    direction: "above",
+    passes: current > threshold,
+    why: "",
+  });
+  for (
+    const [current, threshold, says] of [
+      [6.4, 2.1, "Sales grew 6.4%. Growth of 2.1% or less would be a warning."],
+      [2.8, 4.7, "Sales grew 2.8%. Our limit is growth of 4.7%."],
+      // Real cases: Tesla 2025 ("Our limit is 11%" read as if a fall of 2.9% were inside it) and Charter 2025.
+      [-2.9, 11, "Sales fell 2.9%. Our limit is growth of 11%."],
+      [-0.6, 0, "Sales fell 0.6%. Any fall is a warning."],
+      [3, 0, "Sales grew 3.0%. Any fall would be a warning."],
+      [-1, -3, "Sales fell 1.0%. A fall of 3% or more would be a warning."],
+      [-5, -3, "Sales fell 5.0%. Our limit is a fall of 3%."],
+    ] as const
+  ) assertEquals(checkText(sales(current, threshold)), says);
+  const shares = { ...sales(-2.2, 1), key: "share_count", direction: "below", passes: true } as Check;
+  assertEquals(checkText(shares), "Share count fell 2.2%. A rise of 1% or more would be a warning.");
+  assertEquals(
+    checkText({ ...shares, current: 5.9, passes: false }),
+    "Share count rose 5.9%. Our limit is a rise of 1%.",
+  );
 });
 
 Deno.test("checkStatus and tightest", () => {

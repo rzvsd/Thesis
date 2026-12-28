@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.copy
 
+import com.thesis.mobile.ui.format.Fmt
 import kotlin.math.abs
 
 /** Words of "What happened since I bought?" (Investment Autopsy). The sentences about the company come from the server. */
@@ -37,6 +38,11 @@ object AutopsyCopy {
     const val FUTURE = "This day has not come yet."
     const val TOO_EARLY = "Thesis can look back to 2010 at most."
     const val BAD_PRICE = "Type a price like 75.67, or leave it empty."
+    /** For "1.250": [whole] "1250" and [decimal] "1.25" are the two ways to write it clearly. */
+    fun unclearPrice(whole: String, decimal: String): String {
+        val cents = decimal.toBigDecimal().stripTrailingZeros().let { if (it.scale() < 2) it.setScale(2) else it }
+        return "Did you mean \$${Fmt.number(whole.toLong())} or \$${cents.toPlainString()}? Write $whole or $decimal."
+    }
     fun tooLong(max: Int): String = "This can have $max characters at most."
     const val DELETE = "Delete this purchase"
     const val DELETE_TITLE = "Delete this purchase?"

@@ -8,7 +8,7 @@
 import type { AnalysisReport } from "../types.ts";
 import { asOfDate, madeOn, priceAtReport, readReportFacts, type ReportFacts } from "./adapter.ts";
 import { derive } from "./derive.ts";
-import { CLIENT_JS, type ClientData, NA_TEXT, priceTexts } from "./client.ts";
+import { CLIENT_JS, type ClientData, priceTexts } from "./client.ts";
 import { PAGE_CSS } from "./css.ts";
 import { FONT_CSS } from "./fonts.ts";
 import { currencyCode, esc, fmt, withCurrency } from "./format.ts";
@@ -30,12 +30,13 @@ import {
 import { financials } from "./chapters_fin.ts";
 import { forecasts, risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
+import { SHORT_ID, shortHtml } from "./short.ts";
 import { CASH_FIELDS, drawMarks, hasMarks, marked, numberCheckLegend, shareField } from "./number_check.ts";
 import {
   canCompare,
   type Card,
   type Chapter,
-  checkNow,
+  checkText,
   type Ctx,
   dateText,
   fyT,
@@ -51,11 +52,13 @@ import {
   pair,
   prev,
   priceOffNote,
+  runway,
   salesSince,
   shareText,
   shortName,
   tightest,
   usd,
+  wholeAmounts,
 } from "./story.ts";
 
 export interface RenderOptions {
@@ -84,6 +87,9 @@ export const EMBED_CSS = "\n.chipnav{top:env(safe-area-inset-top,0px);background
   // Room under the last card for the app's floating dock (Notes, Compare, Stress, Conviction), which sat over it.
   "\nfooter{padding-bottom:96px}" +
   "\n.embed-sample{padding-block:10px;background:var(--surface);border-bottom:1px solid var(--line)}";
+
+/** Without scripts the switch does nothing, so both versions show. */
+const NO_SCRIPT_CSS = `body.short-view main section:not(#${SHORT_ID}){display:grid!important}`;
 
 const SAMPLE_PILL =
   `<span class="sample-pill"><span class="l">Sample report · approximate figures</span><span class="s">Sample data</span></span>`;
@@ -151,15 +157,37 @@ export function buildChapters(c: Ctx): Chapter[] {
     ...(network ? [network] : []),
     owners(c),
     financials(c),
-    value(c),
+    ...present(value(c)),
     // These prices are in dollars, whatever currency the company reports in.
     ...(prices ? [prices] : []),
-    forecasts(c),
+    ...present(forecasts(c)),
     risks(c),
     ...(c.f.mode === "fact_pack" ? [events(c)] : []),
     bottom(c),
     sources(c),
-  ];
+  ].map(withoutEmptyCards);
+}
+
+const present = (ch: Chapter | null): Chapter[] => (ch ? [ch] : []);
+
+/** A chapter without its empty charts, and without the words that point to them: a box that says "Not disclosed"
+ *  tells the reader nothing. */
+export function withoutEmptyCards(ch: Chapter): Chapter {
+  const empty = ch.cards.filter((cd) => cd.title && cd.html.includes('class="nodata"')).map((cd) => cd.id);
+  if (!empty.length) return ch;
+  const tidy = (text: string): string =>
+    empty.reduce((t, id) => {
+      const mark = `[[ref:${id}]]`;
+      return t.replaceAll(` (${mark})`, "").split(/(?<=[.?]) (?=[A-Z])/).filter((s) => !s.includes(mark))
+        .join(" ");
+    }, text);
+  return {
+    ...ch,
+    verdict: { lead: tidy(ch.verdict.lead), body: tidy(ch.verdict.body) },
+    story: ch.story.map((s) => ({ lead: tidy(s.lead), body: tidy(s.body) })),
+    cards: ch.cards.filter((cd) => !empty.includes(cd.id)),
+    upshot: ch.upshot && tidy(ch.upshot),
+  };
 }
 
 const REF = /\[\[ref:([A-Za-z0-9_-]+)\]\]/g;
@@ -292,6 +320,8 @@ function quarterKpis(f: ReportFacts, q: QuarterView): string {
   }</div>`;
 }
 
+const KPI_TILES = 6;
+
 function kpis(c: Ctx): string {
   const { d, L } = c;
   const yoy = d.growth.revenueYoY, omc = d.marginChange1y.op, sh = d.sharesChange1y;
@@ -299,26 +329,45 @@ function kpis(c: Ctx): string {
   const nc = last(d.netCash), ncp = prev(d, d.netCash);
   const mark = (shown: string, ...fields: string[]) =>
     esc(marked(c.f, `${d.latest.fiscal_year}-FY`, shown, ...fields));
-  return `<div class="kpis">${
+  const year = (
+    label: string,
+    v: number | null,
+    show: (v: number | null) => string,
+    series: Array<number | null>,
+    ...fields: string[]
+  ) => [v, kpi(label, mark(show(v), ...fields), noChange(c, series, show), "n")] as const;
+  const profit = year("Net profit", last(d.netIncome), m, d.netIncome, "net_income");
+  const hasPe = !c.priceOff && (last(d.eps) ?? 0) > 0;
+  const tiles: Array<readonly [number | null, string]> = [
     [
+      last(d.revenue),
       kpi(
         `Sales, ${L}`,
         mark(m(last(d.revenue)), "revenue"),
         isNum(yoy) ? `${fmt(yoy, "pct", { sign: true })} on the year` : noChange(c, d.revenue, m),
         dirCls(yoy),
       ),
+    ],
+    [
+      last(d.opMargin),
       kpi(
         "Operating margin",
         mark(p(last(d.opMargin)), "revenue", "operating_income"),
         isNum(omc) ? fmt(omc, "pp") : noChange(c, d.opMargin, (v) => p(v)),
         dirCls(omc),
       ),
+    ],
+    [
+      last(d.fcf),
       kpi(
         "Free cash flow",
         mark(m(last(d.fcf)), "free_cash_flow"),
         isNum(fy) ? `${fmt(fy, "pct", { sign: true, digits: 0 })} on the year` : noChange(c, d.fcf, m),
         dirCls(fy ?? (isNum(prev(d, d.fcf)) && isNum(last(d.fcf)) ? last(d.fcf)! - prev(d, d.fcf)! : null)),
       ),
+    ],
+    [
+      nc,
       kpi(
         isNum(nc) && nc < 0 ? "Net debt" : "Net cash",
         mark(isNum(nc) ? m(Math.abs(nc)) : m(null), ...CASH_FIELDS, "debt_total"),
@@ -327,6 +376,9 @@ function kpis(c: Ctx): string {
           : noChange(c, d.netCash, m),
         "n",
       ),
+    ],
+    [
+      sh,
       kpi(
         "Shares, change in the year",
         mark(isNum(sh) ? fmt(sh, "pct", { sign: true }) : m(null), shareField(c, d.years.length - 1)),
@@ -335,18 +387,23 @@ function kpis(c: Ctx): string {
           : noChange(c, d.shares, (v) => `${shareText(v)} shares`),
         isNum(sh) ? (sh < 0 ? "up" : sh > 0 ? "dn" : "n") : "n",
       ),
-      c.priceOff
-        ? kpi("Price to earnings", esc(NA_TEXT), `figures in ${c.currency}`, "n")
-        : !((last(d.eps) ?? 0) > 0)
-        ? kpi(
-          "Price to earnings",
-          esc(NA_TEXT),
-          isNum(last(d.eps)) ? "there was no profit" : "no earnings per share on record",
-          "n",
-        )
-        : kpi("Price to earnings", `<span data-dd="pe">${esc(c.pt.pe)}</span>`, "at your price", "n"),
-    ].join("")
-  }</div>`;
+    ],
+    // No price or no profit per share, so no price to earnings: the profit itself says more than an empty tile.
+    hasPe
+      ? [
+        last(d.eps),
+        kpi("Price to earnings", `<span data-dd="pe">${esc(c.pt.pe)}</span>`, "at your price", "n"),
+      ]
+      : profit,
+    // These only stand in for one the company does not report.
+    ...(hasPe ? [profit] : []),
+    year("Profit per share", last(d.eps), usd, d.eps, "eps_diluted"),
+    year("Cash", last(d.cash), m, d.cash, ...CASH_FIELDS),
+    year("Debt", last(d.debt), m, d.debt, "debt_total"),
+    year("Gross margin", last(d.grossMargin), (v) => p(v), d.grossMargin, "revenue", "gross_profit"),
+  ];
+  const known = tiles.filter(([v]) => isNum(v)).slice(0, KPI_TILES).map(([, html]) => html);
+  return known.length ? `<div class="kpis">${known.join("")}</div>` : "";
 }
 
 function heroThesis(c: Ctx): string {
@@ -387,12 +444,23 @@ function evidenceCount(f: ReportFacts): number {
   return n;
 }
 
+/** The one place that says there is no value estimate, why, and what matters more for such a company. */
+function noValue(c: Ctx): string {
+  const { why, back } = noModel(c);
+  const needs = /^it needs /.test(why);
+  const text = needs
+    ? `${why.replace(/^it/, "Our cash-flow model")}.`
+    : `${why.charAt(0).toUpperCase()}${why.slice(1)}. ${back}`;
+  const lasts = runway(c);
+  return `<div class="novalue"><b>No value estimate for ${esc(c.short)}</b><p>${wholeAmounts(esc(text))}</p>${
+    lasts ? `<p>${wholeAmounts(esc(`What counts more here is how long the cash lasts. ${lasts}`))}</p>` : ""
+  }</div>`;
+}
+
 /** The price box for a report not in dollars: no input, the model range (no price line) and the honest note. */
 function offBox(c: Ctx): string {
   return `<div class="pricebox noprice-state"><div class="row"><span class="noprice">These values are not compared with a share price.</span></div>` +
-    (c.d.dcf
-      ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>`
-      : `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div>`) +
+    (c.d.dcf ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>` : noValue(c)) +
     `<div class="small-note">${esc(priceOffNote(c))}</div></div>`;
 }
 
@@ -441,14 +509,15 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
   ].filter(Boolean).join(" · ");
   const t = tightest(c.d);
   const pills = [
+    // What happened comes first and the limit after it: the rule alone read as if it had been broken.
     t
-      ? `<span class="pill"><span class="dot"></span>${
-        // "Tripped: free cash flow stays above 80%" would read as if it did.
-        t.passes === false
-          ? `Not met: ${esc(t.label.toLowerCase())} (now ${esc(checkNow(t))})`
-          : `Watch: ${esc(t.label.toLowerCase())}`}</span>`
+      ? `<span class="pill lead"><span class="dot ${t.passes ? "ok" : "bad"}"></span>${
+        esc(checkText(t))
+      }</span>`
       : "",
-    `<span class="pill">Evidence: ${evidenceCount(f)} figures from ${f.annual.length} annual reports</span>`,
+    `<span class="pill evidence">Evidence: ${
+      evidenceCount(f)
+    } figures from ${f.annual.length} annual reports</span>`,
   ].filter(Boolean).join("");
   const has = c.price !== null;
   const at = priceAtReport(f);
@@ -472,6 +541,15 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
       longDateText(f.asOf.filed)
     }, so type a share price of that time, not today's. The range, the ratios and the growth the price assumes then update. Nothing you type is stored.`
     : "Type the price you see at your broker, and the range, the ratios and the growth the price assumes follow it. Nothing you type is stored.";
+  // Without a value estimate only the price to earnings follows a price.
+  const shown = c.d.dcf ? note : note.replace(
+    "The range, the ratios and the growth the price assumes then update.",
+    "The price to earnings then updates.",
+  )
+    .replace(
+      "the range, the ratios and the growth the price assumes follow it",
+      "the price to earnings follows it",
+    );
   const value = has ? (c.price as number).toFixed(2) : "";
   const head = `<header class="hero"><div class="wrap">${
     olderNote(f, newer)
@@ -481,38 +559,30 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
     esc(q ? quarterThesis(c, q) : heroThesis(c))
   }</p>`;
   const tail = (q ? quarterKpis(f, q) : kpis(c)) +
-    `<div class="readmode" role="group" aria-label="Reading mode"><span>Read as</span><button type="button" data-dd-mode="story" aria-pressed="true">Full story</button><button type="button" data-dd-mode="charts" aria-pressed="false">Charts only</button></div>` +
+    `<div class="readmode" role="group" aria-label="Reading mode"><span>Read as</span><button type="button" data-dd-mode="short" aria-pressed="true">Short version</button><button type="button" data-dd-mode="full" aria-pressed="false">Full report</button></div>` +
     `</div></header>`;
   if (c.priceOff) return head + offBox(c) + tail;
   if (!canCompare(c)) {
-    return head +
-      `<div class="pricebox noprice-state"><div class="row"><span class="noprice">There is nothing to compare a share price with.</span></div>` +
-      `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div><div class="small-note">${
-        esc(
-          isNum(last(c.d.eps))
-            ? `No price to earnings: there was no profit in ${c.L}.`
-            : `No price to earnings: no earnings per share on record for ${c.L}.`,
-        )
-      }</div></div>` + tail;
+    return head + `<div class="pricebox noprice-state">${noValue(c)}</div>` + tail;
   }
   return head +
     `<div class="pricebox${
       has ? "" : " noprice-state"
     }"><div class="row"><label for="dd-price">Price</label><span class="priceinput priceinput-edit"><span>$</span><input id="dd-price" data-dd="price" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Price" value="${
       esc(value)
-    }" aria-describedby="dd-price-note"></span><span class="updown ${c.pt.gapClass}" data-dd="gap" data-dd-when="price"${
+    }" aria-describedby="dd-price-note"></span><span class="atprice" data-dd-when="price"${
       hid("price")
-    }>${esc(c.pt.gap)}</span><span class="noprice" data-dd-when="noprice" aria-live="polite"${
-      hid("noprice")
-    }>${
+    }>At <b data-dd="price-text">${
+      esc(c.pt.price)
+    }</b></span><span class="updown ${c.pt.gapClass}" data-dd="gap" data-dd-when="price"${hid("price")}>${
+      esc(c.pt.gap)
+    }</span><span class="noprice" data-dd-when="noprice" aria-live="polite"${hid("noprice")}>${
       c.d.dcf
         ? "Type a price to compare it with the model range."
         : "Type a price to see the price to earnings."
-    }</span></div>` +
-    (c.d.dcf
-      ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>`
-      : `<div class="small-note">${esc(`No model range: ${noModel(c).why}.`)}</div>`) +
-    `<div class="small-note" id="dd-price-note">${esc(note)}</div></div>` +
+    }</span><span class="ask" data-dd="ask" hidden><button type="button" data-dd-pick="whole"></button><button type="button" data-dd-pick="decimal"></button></span></div>` +
+    (c.d.dcf ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>` : noValue(c)) +
+    `<div class="small-note" id="dd-price-note">${esc(shown)}</div></div>` +
     tail;
 }
 
@@ -537,6 +607,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   for (const ch of chapters) for (const cd of ch.cards) if (cd.title) nums.set(cd.id, ++n);
   const problems: string[] = [];
   const main = chapters.map((ch, i) => chapterHtml(ch, i, nums, problems)).join("");
+  const short = shortHtml(c, chapters);
   const chips = chapters.map((ch) => `<a href="#${esc(ch.id)}">${esc(ch.chip)}</a>`).join("");
   const asOf = dateText(asOfDate(f));
   const data = JSON.stringify(c.data).replace(/</g, "\\u003c");
@@ -556,12 +627,12 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
     `<meta name="robots" content="noindex, nofollow" /><meta name="color-scheme" content="light dark" />` +
     `<title>${esc(f.name)} Deep Dive</title><style>${FONT_CSS}\n${PAGE_CSS}\n${MONTH_CSS}\n${IDEAS_CSS}${
       opts.embed ? EMBED_CSS : ""
-    }</style></head><body>` +
+    }</style><noscript><style>${NO_SCRIPT_CSS}</style></noscript></head><body class="short-view">` +
     appbar +
     drawMarks(top) +
     `<nav class="chipnav" aria-label="Report sections"><div class="wrap">${chips}</div></nav>` +
-    `<main><div class="wrap">${drawMarks(main)}</div></main>` +
-    `<footer><div class="wrap">${numberCheckLegend(f, hasMarks(top + main))}<p><b>${
+    `<main><div class="wrap">${drawMarks(short)}${drawMarks(main)}</div></main>` +
+    `<footer><div class="wrap">${numberCheckLegend(f, hasMarks(top + short + main))}<p><b>${
       f.sample ? "Sample report." : `As of ${esc(asOf || "the filing date")}.`
     }</b> Figures from SEC filings, frozen at the filing date. Only the share price of that time can be added later, because the SEC publishes it some weeks after.</p><p class="notice">${
       esc(NOT_ADVICE_TEXT)

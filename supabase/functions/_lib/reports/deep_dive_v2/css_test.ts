@@ -68,7 +68,7 @@ Deno.test("PAGE_CSS: layout, story layer, polish and states from the mockup", ()
       ".card{",
       ".story>p:first-child::first-letter{",
       ".upshot b{",
-      "body.charts-only .story",
+      "body.short-view ",
       '.readmode button[aria-pressed="true"]',
       "main section::before{",
       "--glow-a:",
@@ -87,17 +87,15 @@ Deno.test("PAGE_CSS: print rules", () => {
   assertStringIncludes(PRINT_RULES, ".appbar,.chipnav,.readmode,.iconbtn,.priceinput-edit");
   // chapters flow after the cover page, with a rule between them and headings kept with their text
   assertStringIncludes(PRINT_RULES, "main section{break-before:auto");
-  assertStringIncludes(PRINT_RULES, "main section:first-of-type{break-before:page}");
+  assertStringIncludes(PRINT_RULES, "#short + section{break-before:page}");
   assertStringIncludes(PRINT_RULES, "main section + section{border-top:1px solid var(--line)");
   assertStringIncludes(PRINT_RULES, ".sec-head{break-inside:avoid;break-after:avoid}");
   assertStringIncludes(PRINT_RULES, "@bottom-right{content:counter(page)");
   assertStringIncludes(PRINT_RULES, ".card,.kpis,.upshot");
   assertStringIncludes(PRINT_RULES, "break-inside:avoid");
-  // "Charts only" is a screen mode: the PDF always keeps the story, upshots and the big question
-  assertStringIncludes(
-    PAGE_CSS,
-    "@media screen{body.charts-only .story,body.charts-only .upshot,body.charts-only .bigq{display:none}}",
-  );
+  // The Short version is a screen mode: the PDF is always the full report, without the Short version.
+  assertEquals(PAGE_CSS.includes("charts-only"), false);
+  assertStringIncludes(PRINT_RULES, "#short");
   // short app bar labels up to 600px, so a sample page's bar (pill + Save PDF + theme) never scrolls sideways
   assertStringIncludes(PAGE_CSS, "@media (max-width:600px){.sample-pill .l,.iconbtn .l{display:none}");
   // the "Show table" tables stay closed in the PDF, as on screen
