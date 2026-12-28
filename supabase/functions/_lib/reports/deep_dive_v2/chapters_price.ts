@@ -4,10 +4,14 @@
 import { type MonthPricePoint, priceAtReport, type ReportDayPrice, timesProfit } from "./adapter.ts";
 import { lines, wide } from "./charts.ts";
 import { esc } from "./format.ts";
+import { actionCard, hasAction } from "./year_action.ts";
 import { type Card, type Chapter, type Ctx, dateText, p, ratioRows, ref, tbl, usd } from "./story.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const TIMES = [[1, "one year"], [5, "five years"], [10, "ten years"]] as const;
+
+const UPSHOT =
+  "A past price says what people paid then, and nothing about what comes next. The reasons to own the company are in the other chapters.";
 
 const whole = (v: number) => p(Math.abs(v), 0);
 const change = (from: number, to: number) => (to / from - 1) * 100;
@@ -52,6 +56,25 @@ function reportsCard(reports: ReportDayPrice[]): Card {
   };
 }
 
+/** A company with less than a year of monthly prices can still have the price action of its report. */
+export function priceActionOnly(c: Ctx): Chapter | undefined {
+  const known = c.f.actionPrices;
+  if (!known || !hasAction(known)) return undefined;
+  return {
+    id: "action",
+    chip: "Share price",
+    src: "SEC, closing prices",
+    h2: "What the share price did",
+    verdict: {
+      lead: `${c.short}'s share price before the report, up to ${dateText(known.end)}.`,
+      body: "There is less than a year of monthly prices here, so there is no chart of the long run.",
+    },
+    story: [],
+    cards: [actionCard(known)],
+    upshot: UPSHOT,
+  };
+}
+
 export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
   const { short: S } = c;
   const first = points[0], end = points[points.length - 1];
@@ -86,6 +109,7 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
   const at = priceAtReport(c.f);
   const paid = at && timesProfit(c.f, at.price);
   const cards: Card[] = [
+    ...(c.f.actionPrices ? [actionCard(c.f.actionPrices)] : []),
     {
       id: "pa-months",
       title: lead ? `The price ${moved(lead.percent)} in ${lead.text}` : `The price up to ${day}`,
@@ -170,7 +194,6 @@ export function sharePrice(c: Ctx, points: MonthPricePoint[]): Chapter {
       },
     ],
     cards,
-    upshot:
-      "A past price says what people paid then, and nothing about what comes next. The reasons to own the company are in the other chapters.",
+    upshot: UPSHOT,
   };
 }

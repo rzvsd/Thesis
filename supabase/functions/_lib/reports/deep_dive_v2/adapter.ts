@@ -80,6 +80,8 @@ export interface ReportFacts {
   monthPrices: MonthPricePoint[];
   /** The price at this report, if there is one, and at those of the year before it; newest first. */
   reportPrices: ReportDayPrice[];
+  /** The prices of the time before the report, oldest first, for the price action card; null when none were looked up. */
+  actionPrices: { end: string; days: Array<[string, number]>; waiting: boolean } | null;
   /** No share split lies between the last yearly report and this one. */
   profitFitsPrice: boolean;
   /** Parts the pack could not fill ("segments", "regions", ...). */
@@ -285,6 +287,18 @@ function reportPrices(report: Rec): ReportDayPrice[] {
   }).sort((a, b) => (a.filed < b.filed ? 1 : -1));
 }
 
+function actionPrices(report: Rec): ReportFacts["actionPrices"] {
+  const raw = isRec(report.action_prices) ? report.action_prices : {};
+  const end = date(raw.end);
+  if (!end || !Array.isArray(raw.days)) return null;
+  const days = raw.days.flatMap((pair): Array<[string, number]> => {
+    const on = Array.isArray(pair) ? date(pair[0]) : null,
+      price = Array.isArray(pair) ? num(pair[1]) : undefined;
+    return on && on <= end && price !== undefined && price > 0 ? [[on, price]] : [];
+  }).sort(([a], [b]) => (a < b ? -1 : 1));
+  return { end, days, waiting: raw.waiting === true };
+}
+
 /** Below this the profit belongs to another class of share (Berkshire Hathaway reports it for the A share). */
 const MIN_TIMES = 2;
 
@@ -328,6 +342,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     relationships: relationships(r),
     monthPrices: monthPrices(r, asOf?.filed),
     reportPrices: reportPrices(r),
+    actionPrices: actionPrices(r),
     profitFitsPrice: isRec(r.report_prices) && r.report_prices.split_since_year !== true,
     asOf,
     newerReport: isRec(pack?.newer_report) ? date(pack.newer_report.filing_date) : null,

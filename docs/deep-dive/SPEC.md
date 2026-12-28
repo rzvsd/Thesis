@@ -105,7 +105,7 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 | 05 | `owners` | Owners & people | Who owns it, what do insiders do? | Ownership mix (segment bar); top holders with change on the quarter (ranked bars); insider sales by month (columns); board, pay and gatekeepers (chips) | 2 |
 | 06 | `financials` | Financials | What happened over 11 years? | Sales and net profit (columns); EPS bridge from last year to this year (waterfall); margins (lines); free cash flow against profit (lines); buybacks and dividends (stacked columns); share count (line); cash against debt (columns) | 1 |
 | 07 | `value` | Price & value | Is the price right? | Value range from five methods (range chart with the price line); what the price implies (table); P/E over time (line, phase 3); growth and margin against peers (scatter) | 1, then 3 |
-| 08 | `action` | Price action | What did the price do in the month to the filing date? | Daily candles with drawings; volume; the month in numbers (stat grid); pattern scan; prices the chart marked; rules of thumb | 3 |
+| 08 | `action` | Price action (built with closing prices only, section 5) | What did the price do in the month to the filing date? | Daily candles with drawings; volume; the month in numbers (stat grid); pattern scan; prices the chart marked; rules of thumb | 3 |
 | 09 | `forecasts` | Forecasts | What could happen next? | History and three scenarios (fan); the three cases (table plus what each needs); fair value if inputs move (heat grid); what management said (callout) | 1, 2, then 4 |
 | 10 | `risks` | Risks | What could break the thesis? | Debt coming due (columns); kill switches with status; risk factor changes (chips) | 1, then 4 |
 | 11 | `events` | Events | What happened, in order? | Filings in the year to the filing date (timeline with 8-K item codes) | 2 |
@@ -192,6 +192,24 @@ model may reword the filled text. The output is rejected if it contains a number
 drops one that is.
 
 ## 5. Price action chapter (rules)
+
+**What is built (D28, 2026-12-28).** One card, `pa-action`, first in the chapter "Share price". It uses only the closing
+prices of the SEC's files, so there are no candles and no volume. Code picks everything from the company's own prices, with
+no language model. The rules for daily candles further down stay as the plan for the day there is a feed for them.
+
+1. **The month** (`_lib/sec/price_month.ts`, `month_action.ts`): the 21 trading days that end the day before the report.
+   Needs 12 of the 21 prices, no hole of more than 4 days, and a last price at most 2 trading days old.
+2. **Else the year** (`_lib/sec/price_year.ts`, `year_action.ts`): the last known price of each month, 13 months. Needs 11
+   of them and a last price at most 14 days old.
+3. **Else one sentence:** the prices may still come (up to 45 days after the report), or too few are known.
+
+Both show the chart, "What we see", "The prices that matter" and "What would need to happen", with one price above and one
+below. Under the year come up to four **price action ideas** (`_lib/sec/price_ideas.ts`, `year_ideas.ts`), each with its
+drawing: breakout, double top or bottom, second try that fell short, failed breakout, steps, three pushes, a price it keeps
+coming back to, first and second move, one very large month. An idea is shown only when the prices have it. The card says
+that these patterns describe the past and that prices moved by chance show them too. Section 4 holds for every word.
+
+**The plan for daily candles**
 
 Razvan asked for a one-month price action section that uses "some (not all)" of the details from Al Brooks's
 "10 Best Price Action Trading Patterns", with the patterns drawn on the chart. The rules below are the chosen

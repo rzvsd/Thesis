@@ -16,7 +16,9 @@ import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { links } from "./chapter_links.ts";
 import { disagree } from "./chapter_disagree.ts";
-import { sharePrice } from "./chapters_price.ts";
+import { priceActionOnly, sharePrice } from "./chapters_price.ts";
+import { MONTH_CSS } from "./month_action.ts";
+import { IDEAS_CSS } from "./year_ideas.ts";
 import {
   quarter,
   quarterFigures,
@@ -136,6 +138,10 @@ export function buildChapters(c: Ctx): Chapter[] {
       esc(`The newest one is ${c.L}, to ${dateText(c.d.latest.period_end)}.`)
     }</p>`;
   }
+  const prices = withCurrency(
+    "USD",
+    () => c.f.monthPrices.length ? sharePrice(c, c.f.monthPrices) : priceActionOnly(c),
+  );
   const against = disagree(c), network = links(c);
   return [
     ...(against ? [against] : []),
@@ -147,7 +153,7 @@ export function buildChapters(c: Ctx): Chapter[] {
     financials(c),
     value(c),
     // These prices are in dollars, whatever currency the company reports in.
-    ...(c.f.monthPrices.length ? [withCurrency("USD", () => sharePrice(c, c.f.monthPrices))] : []),
+    ...(prices ? [prices] : []),
     forecasts(c),
     risks(c),
     ...(c.f.mode === "fact_pack" ? [events(c)] : []),
@@ -548,7 +554,7 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   const html = `<!doctype html><html lang="en"${theme}${updown}><head><meta charset="utf-8" />` +
     `<meta name="viewport" content="width=device-width, initial-scale=1" />` +
     `<meta name="robots" content="noindex, nofollow" /><meta name="color-scheme" content="light dark" />` +
-    `<title>${esc(f.name)} Deep Dive</title><style>${FONT_CSS}\n${PAGE_CSS}${
+    `<title>${esc(f.name)} Deep Dive</title><style>${FONT_CSS}\n${PAGE_CSS}\n${MONTH_CSS}\n${IDEAS_CSS}${
       opts.embed ? EMBED_CSS : ""
     }</style></head><body>` +
     appbar +

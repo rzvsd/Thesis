@@ -1,4 +1,5 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
+import { sessionsTo } from "../../sec/price_month.ts";
 import { priceAtReport } from "./adapter.ts";
 import { sharePrice, yearEnds } from "./chapters_price.ts";
 import { buildChapters, buildContext, buildDeepDiveV2Html } from "./render.ts";
@@ -119,4 +120,35 @@ Deno.test("share price: the box at the top names the price of the report and nev
   for (const broken of [undefined, 5, "x", [{ filed: "x" }], [{ ...REPORTS[0], price: -1 }]]) {
     assertEquals(priceAtReport(buildContext(withReports(broken)).f), undefined);
   }
+});
+
+Deno.test("share price: price action leads the charts; without its prices the card is left out", () => {
+  const cards = (action_prices: unknown) => {
+    const base = report(24, (i) => 100 + i) as unknown as { month_prices: unknown };
+    const c = buildContext(
+      sampleReport(sampleApplePack(), { month_prices: base.month_prices, action_prices }),
+    );
+    return sharePrice(c, c.f.monthPrices).cards;
+  };
+  const year = Array.from(
+    { length: 13 },
+    (_, i) => [`${2025 + Math.floor((9 + i) / 12)}-${String((9 + i) % 12 + 1).padStart(2, "0")}-26`, 100 + i],
+  );
+  const [first] = cards({ end: "2026-10-28", days: year });
+  assertEquals([first.id, first.title], ["pa-action", "It rose 12.0% in a year"]);
+  // Nothing from the report's own day or later.
+  assertEquals(cards({ end: "2026-10-28", days: [...year, ["2026-10-29", 900]] })[0].html, first.html);
+  for (const broken of [undefined, 5, { days: year }, { end: "2026-10-28", days: "x" }]) {
+    assertEquals(cards(broken).some((one) => one.id === "pa-action"), false);
+  }
+});
+
+Deno.test("share price: a company listed for less than a year still gets its price action, never an empty chapter", () => {
+  const action = (days: unknown[]) =>
+    buildChapters(buildContext(
+      sampleReport(sampleApplePack(), { action_prices: { end: "2026-10-28", days, waiting: true } }),
+    )).find((ch) => ch.id === "action");
+  const month = sessionsTo("2026-10-28").map((on, i) => [on, 100 + i]);
+  assertEquals(action(month)?.cards.map((one) => one.id), ["pa-action"]);
+  assertEquals(action(month.slice(0, 3)), undefined);
 });

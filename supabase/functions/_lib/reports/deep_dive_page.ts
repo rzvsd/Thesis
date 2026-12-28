@@ -103,8 +103,8 @@ export async function renderDeepDivePage(
     enrichAnalysisReportIssuer(deps.issuer, report).catch(() => report),
     inTime(() => (deps.withPrices ?? storedPrices)(report), report),
   ]);
-  const { month_prices, report_prices } = priced as Record<string, unknown>;
-  const enriched = { ...issued, month_prices, report_prices } as AnalysisReport;
+  const { month_prices, report_prices, action_prices } = priced as Record<string, unknown>;
+  const enriched = { ...issued, month_prices, report_prices, action_prices } as AnalysisReport;
   try {
     const newer = await newerReport(deps, enriched);
     const body = (deps.renderV2 ?? buildDeepDiveV2Html)(enriched, { ...opts, newer });

@@ -534,13 +534,15 @@ export function sources(c: Ctx): Chapter {
       urlOf("SEC EDGAR submissions", "https://www.sec.gov/cgi-bin/browse-edgar"),
       f.filings.length === 1 ? "The latest filing" : `${f.filings.length} filings`,
     ],
-    ...(f.monthPrices.length || f.reportPrices.length
+    ...(f.monthPrices.length || f.reportPrices.length || f.actionPrices?.days.length
       ? [[
         "Share prices in the SEC's files",
         "https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data",
         f.monthPrices.length
           ? f.reportPrices.length ? "One price a month, and those at the reports" : "One price a month"
-          : "The price at the report",
+          : f.reportPrices.length
+          ? "The price at the report"
+          : "Closing prices before the report",
       ]]
       : []),
   ];
