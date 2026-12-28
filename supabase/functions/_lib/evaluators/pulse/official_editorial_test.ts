@@ -39,7 +39,8 @@ Deno.test("official issue: whole, with nothing in it about share indices", () =>
     body(report, "official_macro_pressure"),
     "CPI-U All Items: up 3.7% over 12 months (2026-11).",
   );
-  assertStringIncludes(body(report, "official_macro_pressure"), "Not in this issue: WTI Spot.");
+  // The dollar and market stress have their own rows, and what did not come in is not talked about.
+  assertEquals(/not in this issue|WTI|Stress Index/i.test(body(report, "official_macro_pressure")), false);
   assertEquals(
     body(report, "uncertainty_flags"),
     "Share indices are left out, because Thesis has no licence to show them.",

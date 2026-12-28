@@ -16,7 +16,9 @@ from official_live import (
     DOLLAR_URL,
     consumer_prices,
     dollar_index,
+    dollar_over_a_year,
     official_readings,
+    rise_from_low,
     stress_index,
     treasury_yields,
     unemployment,
@@ -115,8 +117,25 @@ def test_consumer_prices_are_the_change_over_a_year() -> None:
 
 def test_unemployment_ignores_months_after_the_date() -> None:
     newest, earlier = unemployment("2026-12-22", fetch), unemployment("2026-10-31", fetch)
-    assert newest is not None and earlier is not None
-    assert (newest.value, newest.period, earlier.value) == (4.4, "2026-11", 4.3)
+    rate = newest["BLS_UNEMPLOYMENT_RATE"]
+    assert (rate.value, rate.period, earlier["BLS_UNEMPLOYMENT_RATE"].value) == (4.4, "2026-11", 4.3)
+    assert newest["UNEMPLOYMENT_RISE"].value == 0.1
+    assert set(earlier) == {"BLS_UNEMPLOYMENT_RATE"}  # one month: nothing to compare it with
+
+
+def test_unemployment_rise_looks_at_twelve_months_and_no_further() -> None:
+    months = {"2025-10": 3.0, "2025-11": 3.9, "2026-05": 4.2, "2026-10": 4.3, "2026-11": 4.4}
+    assert rise_from_low(months) == 0.5
+    assert rise_from_low({"2026-10": 4.3, "2026-11": 4.1}) == -0.2
+    assert rise_from_low({"2026-11": 4.1}) is None
+
+
+def test_dollar_over_a_year_compares_the_same_day() -> None:
+    page = h10([("7-NOV-25", "120.0000"), ("10-NOV-25", "ND"), ("13-NOV-25", "999.0"), ("10-NOV-26", "126.0000")])
+    reading = dollar_over_a_year("2026-11-20", lambda _url: page)
+    assert reading is not None
+    assert (reading.value, reading.period, reading.unit) == (5.0, "2026-11-10", "percent_yoy")
+    assert dollar_over_a_year("2026-11-20", fetch) is None  # no day a year earlier on the page
 
 
 def test_one_source_failing_does_not_cost_the_others() -> None:
@@ -125,7 +144,7 @@ def test_one_source_failing_does_not_cost_the_others() -> None:
             raise OSError("down")
         return bls([], status="REQUEST_NOT_PROCESSED") if "CUUR" in url else fetch(url)
 
-    assert set(official_readings("2026-11-20", flaky)) == {"BLS_UNEMPLOYMENT_RATE"}
+    assert set(official_readings("2026-11-20", flaky)) == {"BLS_UNEMPLOYMENT_RATE", "UNEMPLOYMENT_RISE", "MARKET_STRESS"}
 
 
 def test_live_macro_is_real_or_missing_never_the_test_numbers() -> None:
@@ -136,8 +155,9 @@ def test_live_macro_is_real_or_missing_never_the_test_numbers() -> None:
         "TREASURY_DAILY_2Y": 3.55,
         "BLS_CPI_U_ALL_ITEMS": 2.8,
         "BLS_UNEMPLOYMENT_RATE": 4.4,
-        "BEA_REAL_GDP": None,
-        "EIA_WTI_SPOT": None,
+        "UNEMPLOYMENT_RISE": 0.1,
+        "MARKET_STRESS": -2.015,
+        "DOLLAR_OVER_A_YEAR": None,
     }
     assert all(event["metadata"]["fixture"] is False for event in macro["canonical_events"])
     # Nothing was published for a number that is missing.
@@ -147,7 +167,7 @@ def test_live_macro_is_real_or_missing_never_the_test_numbers() -> None:
         raise OSError("down")
 
     dark = official_macro_response(as_of="2026-11-20", env=LIVE_ENV, fetch=down)["data"]
-    assert [item["value"] for item in dark["observations"]] == [None] * 6
+    assert [item["value"] for item in dark["observations"]] == [None] * 7
 
 
 def test_stress_index_is_the_newest_day_up_to_the_date() -> None:

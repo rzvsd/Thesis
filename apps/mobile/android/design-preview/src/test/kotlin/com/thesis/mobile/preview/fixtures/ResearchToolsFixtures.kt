@@ -48,11 +48,11 @@ object ResearchToolsFixtures {
         DcfCompany(ticker, it.companyName, it.history, it.historyCurrency ?: "USD", isLoading = false)
     }
 
-    /** 90 days in the live shape: every day carries its inputs, each rated 25, 55 or 85, and scores their average. */
+    /** 90 days in the live shape: every day carries its numbers with their points, and scores the average of the five parts. */
     val macroHistory: List<SentimentSnapshotView> = MacroInboxFixtures.macroHistory.mapIndexed { i, day ->
-        val ratings = listOf(if (i < 40) 55.0 else 85.0, if (i < 70) 55.0 else 85.0, 55.0, 25.0, if (i in 30..60) 85.0 else if (i > 80) 25.0 else 55.0)
-        val inputs = MacroInboxFixtures.macroCurrent.subScores.filter { it.available }.zip(ratings) { input, rating -> input.copy(normalizedScore = rating) }
-        day.copy(score = ratings.average(), subScores = inputs, missingInputs = emptyList())
+        val moved = listOf(i * 0.2, i * 0.15, if (i > 60) 6.0 else 0.0, 0.0, 0.0, if (i in 30..60) 40.0 else 0.0, i * -0.1)
+        val inputs = MacroInboxFixtures.macroCurrent.subScores.zip(moved) { input, by -> input.copy(normalizedScore = input.normalizedScore!! - 18 + by) }
+        day.copy(score = inputs.sumOf { it.weight * it.normalizedScore!! }, subScores = inputs)
     }
 
     /** As `_lib/research/scenario_shocks.ts` sends them. */

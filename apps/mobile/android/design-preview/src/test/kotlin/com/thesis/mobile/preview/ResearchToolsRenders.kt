@@ -118,7 +118,7 @@ class ResearchToolsRenders {
 
     // ---- Macro Stress
 
-    private val weights = mapOf("EIA_WTI_SPOT" to 3.0, "BLS_UNEMPLOYMENT_RATE" to 0.0)
+    private val weights = mapOf("MARKET_STRESS" to 3.0, "BLS_UNEMPLOYMENT_RATE" to 0.0)
 
     @Composable
     private fun Macro(weights: Map<String, Double>) = MacroInboxFixtures.run {

@@ -247,8 +247,8 @@ object MacroWeightCopy {
     fun share(pct: Double, pressure: String?): String =
         listOfNotNull("${Fmt.pct(pct, dp = 0)} of the score", pressure).joinToString(" · ")
     const val LEFT_OUT = "Not in your score"
-    const val DERIVATION = "Each official number gets 25 points for low pressure, 55 for normal or 85 for high, by " +
-        "limits that do not change. The score is their average in your own mix. Numbers you turned off and missing ones are left out."
+    const val DERIVATION = "Each official number gets points for how high it is against every week from 2007 to 2025. " +
+        "The score is their average in your own mix. Numbers you turned off are left out."
     const val EMPTY = "None of the numbers you kept is available right now."
     const val KEEP_ONE = "One number has to stay on."
     const val RESET = "Back to usual"

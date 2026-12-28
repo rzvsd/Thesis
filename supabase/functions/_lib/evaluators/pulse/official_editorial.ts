@@ -100,16 +100,18 @@ export function readingWords(value: number, unit: string | undefined): string {
   }
 }
 
-/** One line for every official reading that came in. The ones that did not are named at the end. */
+/** One line for every official reading that came in. The dollar and market stress have their own rows in the issue. */
 export function macroReadingLines(inputs: MacroStressInput[]): string {
-  const known = inputs.filter((input) => typeof input.value === "number");
-  const missing = inputs.filter((input) => typeof input.value !== "number").map((input) => input.label);
-  const lines = known.slice(0, 6).map((input) => {
-    const period = input.period?.trim() ? ` (${input.period.trim()})` : "";
-    return `${input.label}: ${readingWords(input.value as number, input.unit)}${period}.`;
-  });
-  if (missing.length > 0) lines.push(`Not in this issue: ${missing.join(", ")}.`);
-  return lines.join(" ");
+  return inputs
+    .filter((input) =>
+      typeof input.value === "number" && input.category !== "stress" && input.category !== "dollar" &&
+      input.registry_id !== "UNEMPLOYMENT_RISE"
+    )
+    .map((input) => {
+      const period = input.period?.trim() ? ` (${input.period.trim()})` : "";
+      return `${input.label}: ${readingWords(input.value as number, input.unit)}${period}.`;
+    })
+    .join(" ");
 }
 
 export interface Change {
@@ -251,6 +253,7 @@ function smallSteps(small: Change[]): string {
   ).join(", ");
 }
 
+const PRESSURE_FROM = "yields, prices, jobs, market stress and the dollar";
 const PRESSURE: Record<string, string> = { elevated: "high", mixed: "normal", stable: "low" };
 
 function economyWords(macro: MacroStressSnapshot): string {
@@ -266,7 +269,7 @@ function economyWords(macro: MacroStressSnapshot): string {
   ].filter((fact) => fact !== undefined);
   const level = PRESSURE[macro.state];
   const reading = level
-    ? `Thesis reads the pressure from yields, prices and jobs as ${level}.`
+    ? `Thesis reads the pressure from ${PRESSURE_FROM} as ${level}.`
     : "Too few numbers came in to say how much pressure the economy puts on companies.";
   return facts.length > 0 ? `In the US, ${facts.join(" and ")}. ${reading}` : reading;
 }
@@ -304,7 +307,7 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
       kind: "macro",
       title: "The economy",
       headline: `Pressure from the economy is now ${now}`,
-      body: `Pressure from yields, prices and jobs went from ${before} to ${now}.`,
+      body: `Pressure from ${PRESSURE_FROM} went from ${before} to ${now}.`,
       importance: "high",
       ids: [],
     });

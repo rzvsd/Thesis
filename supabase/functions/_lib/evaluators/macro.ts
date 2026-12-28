@@ -3,9 +3,13 @@
 import { logError, logInfo } from "../../_shared/log.ts";
 import {
   buildMacroStressSnapshot,
+  fillFromLast,
+  isTestReading,
   legacySnapshotToMacroStress,
   macroStressToLegacySnapshot,
+  pressureDaySnapshot,
 } from "../research/macro_stress.ts";
+import { PRESSURE_HISTORY } from "../research/pressure.ts";
 import { appendAudit } from "./audit.ts";
 import type { EvaluatorDeps } from "./deps.ts";
 import { normalizeEarningsSourceState, normalizeEarningsTimingState } from "./earnings_state.ts";
@@ -65,10 +69,18 @@ export async function dispatchMacroStress(
         reason_text: "Official macro payload returned no observations.",
       }]
       : [];
+    // The day before stands in for an office that did not answer: the last stored day, then the last built-in one.
+    const lastBuiltIn = pressureDaySnapshot(PRESSURE_HISTORY[PRESSURE_HISTORY.length - 1]);
+    const filled = [await deps.store.getLatestFearGreedSnapshot(), lastBuiltIn]
+      .filter((day) => day !== undefined && day.market_date <= marketDate && !isTestReading(day))
+      .reduce(
+        (known, day) => fillFromLast(known, legacySnapshotToMacroStress(day!).inputs, marketDate),
+        observations as Observation[],
+      );
     const snapshot = buildMacroStressSnapshot({
       asOf: marketDate,
       generatedAt: deps.now().toISOString(),
-      observations: observations as Observation[],
+      observations: filled,
       omissions,
     });
     const persisted = await deps.store.upsertFearGreedSnapshot(macroStressToLegacySnapshot(snapshot));

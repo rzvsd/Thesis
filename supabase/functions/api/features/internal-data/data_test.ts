@@ -186,6 +186,20 @@ Deno.test("macro stress: stores the snapshot, rerun updates, skips weekends, 422
   assertEquals(down.body.error, "macro_stress_unavailable");
 });
 
+Deno.test("macro stress: an office that does not answer does not move the score", async () => {
+  const { store } = setup();
+  const yields = [
+    { registry_id: "TREASURY_DAILY_10Y", value: 5.04, unit: "percent" },
+    { registry_id: "TREASURY_DAILY_2Y", value: 4.85, unit: "percent" },
+  ];
+  const macro = { ok: true, data: { observations: yields } };
+  await post("/internal/macro-stress/dispatch", { market_date: "2026-12-28", macro });
+  const day = store.fearGreed.get("2026-12-28")!;
+  // The other five numbers are those of the last built-in day, the 24th.
+  assertEquals(day.sub_scores.filter((s) => s.available).length, 7);
+  assertEquals(day.score, 38.44);
+});
+
 Deno.test("calendar sync: keeps covered tickers, rerun keeps ids, 422 on bad range", async () => {
   const { store } = setup();
   store.coverage.push("AAPL");

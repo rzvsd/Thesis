@@ -114,6 +114,7 @@ internal fun ShellContentScope.MacroStressEntry(padding: PaddingValues) {
     MacroStressScreen(
         current = state.sentimentCurrent,
         history = state.sentimentHistory,
+        longHistory = state.sentimentLongHistory,
         selectedRangeDays = state.sentimentRangeDays,
         sentimentError = state.sentimentError,
         onSelectRange = actions::onSelectMacroRange,

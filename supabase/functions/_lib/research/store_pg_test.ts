@@ -27,6 +27,7 @@ Deno.test({
       store: new PostgresResearchStore(() => sql),
       readReportBody: () => Promise.resolve(undefined),
       readStressCompanies: testStressReader,
+      pressurePast: [],
     };
     const routes = [...researchRoutes(deps), ...alertRoutes(deps)];
     const route = (method: string, path: string): Route =>

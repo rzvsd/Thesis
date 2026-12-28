@@ -66,14 +66,6 @@ class MacroInboxRenders {
 
     @Test fun macroNarrow() = render("macro-360", widthDp = PhoneSpec.NARROW_WIDTH_DP, heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) { Macro() }
 
-    /**
-     * 7D as production holds it: the ViewModel fetches only the selected range, so 7 readings and no reading a
-     * week back; the header compares with the previous reading by date (HANDOFF-F item 12 asks for 14 days).
-     */
-    @Test fun macroSevenDays() = render("macro-7d", themes = listOf(PreviewTheme.LIGHT)) {
-        Macro(range = 7, history = MacroInboxFixtures.macroRange(7))
-    }
-
     @Test fun macroLoading() = render("macro-loading", glow = false) {
         Macro(current = null, history = emptyList(), refreshing = true)
     }
@@ -92,6 +84,11 @@ class MacroInboxRenders {
 
     /** The 90 day range, settled: the x axis and the title after a range change. */
     @Test fun macroNinetyDays() = render("macro-90d", themes = listOf(PreviewTheme.DARK)) { Macro(range = 90) }
+
+    /** "Max": one real score a month since February 2007. */
+    @Test fun macroSince2007() = render("macro-max", heightDp = PhoneSpec.FULL_PAGE_HEIGHT_DP) {
+        Macro(range = 7300, long = MacroInboxFixtures.macroSince2007)
+    }
 
     /**
      * The chart drawing on, part way (first paint of a reading date). A registry of its own: the process-wide one
@@ -203,6 +200,7 @@ class MacroInboxRenders {
         range: Int = 30,
         current: SentimentSnapshotView? = MacroInboxFixtures.macroCurrent,
         history: List<SentimentSnapshotView> = MacroInboxFixtures.macroHistory,
+        long: List<SentimentSnapshotView> = emptyList(),
         error: String? = null,
         refreshing: Boolean = false,
     ) = Fixed {
@@ -213,6 +211,7 @@ class MacroInboxRenders {
             sentimentError = error,
             onSelectRange = {},
             onBack = {},
+            longHistory = long,
             refreshing = refreshing,
             onRefresh = {},
         )

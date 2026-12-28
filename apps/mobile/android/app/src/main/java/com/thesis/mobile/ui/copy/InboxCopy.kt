@@ -197,11 +197,11 @@ object MacroStressCopy {
     const val INFO = "What the score measures"
 
     /** Under the score: what it is, which way it goes, and that it is not about the person's companies. */
-    const val SCORE_LINE = "How much pressure interest rates, prices, jobs, growth and oil put on the US economy. " +
-        "Higher means more pressure. It is not about your companies."
+    const val SCORE_LINE = "How much pressure interest rates, prices, jobs, nervous markets and a strong dollar put on the US " +
+        "economy. Higher means more pressure. It is not about your companies."
 
-    /** The range segments (7D · 14D · 30D · 90D). */
-    val RANGES: List<String> = listOf("7D", "14D", "30D", "90D")
+    /** The range segments; "Max" starts in February 2007. */
+    val RANGES: List<String> = listOf("30D", "90D", "1Y", "Max")
     fun rangeSpoken(days: Int): String = "Last $days days"
 
     /** The history starts inside the range: "since 20 Nov, 4 scores" (scores, not days: there can be gaps). */
@@ -215,6 +215,12 @@ object MacroStressCopy {
     /** "Market pressure stayed at 55 since 20 Nov, 4 scores". */
     fun chartTitleSince(from: Double, to: Double, date: String, readings: Int): String =
         chartTitleOver(from, to, dataSince(date, readings))
+
+    /** The long ranges name their first day: "Market pressure rose from 44 to 62 since Feb 2007". */
+    fun chartTitleFrom(from: Double, to: Double, date: String): String = chartTitleOver(from, to, "since $date")
+    const val ONE_A_WEEK = "one score a week"
+    const val ONE_A_MONTH = "one score a month"
+    fun chartSubtitleFrom(date: String, pace: String): String = "Score 0 to 100, higher is more pressure, since $date, $pace"
 
     private fun chartTitleOver(from: Double, to: Double, span: String): String {
         val a = Fmt.score(from)
@@ -249,13 +255,13 @@ object MacroStressCopy {
     const val FACTORS_KICKER = "What drives it"
     fun didMostOfTheRise(label: String): String = "$label did most of the rise"
     fun didMostOfTheFall(label: String): String = "$label did most of the fall"
-    fun carriesMost(label: String): String = "$label carries the most pressure"
-    fun carryMost(labels: String): String = "$labels carry the most pressure"
+    fun carriesMost(label: String): String = if (label.endsWith("dollar")) "$label presses the most" else "$label press the most"
+    fun carryMost(labels: String): String = "$labels press the most"
 
-    /** Inputs that tie: "Treasury 2-year yield and Consumer prices, CPI-U", or "3 numbers" for more than two. */
+    /** Parts that tie: "Interest rates and Prices", or "3 parts" for more than two. */
     fun jointly(labels: List<String>): String =
-        if (labels.size == 2) "${labels[0]} and ${labels[1]}" else Fmt.count(labels.size, "number", "numbers")
-    const val EVEN_PRESSURE = "All the numbers show the same pressure"
+        if (labels.size == 2) "${labels[0]} and ${labels[1]}" else Fmt.count(labels.size, "part", "parts")
+    const val EVEN_PRESSURE = "All parts show the same pressure"
     const val NO_FACTORS = "No official numbers yet"
     fun changeSince(date: String): String = "Change since $date"
     fun sources(names: List<String>): String = "Source: ${names.joinToString(", ")}"
@@ -264,21 +270,10 @@ object MacroStressCopy {
     const val PRESSURE_MEDIUM = "normal pressure"
     const val PRESSURE_LOW = "low pressure"
 
-    /** Spoken factor row: "Treasury 10-year yield. The interest the … 85 of 100, high pressure, +30 points since Sun 23 Nov". */
+    /** Spoken row: "Interest rates. What the US government pays to borrow. … 98 of 100, high pressure, +1 point since Thu 17 Dec". */
     fun factorSpoken(label: String, score: String, pressure: String?, change: String?, means: String? = null): String =
         listOfNotNull(if (means == null) label else "$label. $means $score $OF_100", "$score $OF_100".takeIf { means == null }, pressure, change)
             .joinToString(", ")
-
-    const val MISSING_TAG = "Left out"
-    const val MISSING_TITLE = "Not counted this time"
-
-    /** Why an input is missing, from the server's reason code ("stale_period"). */
-    fun missingReason(code: String?): String = when (code?.trim()?.lowercase()) {
-        "stale_period", "stale" -> "The latest number is too old to count."
-        "provider_error", "fetch_failed", "unavailable" -> "The source did not answer when Thesis last asked."
-        "not_released", "pending" -> "Not released yet for this period."
-        else -> "Thesis could not get this number the last time it asked."
-    }
 
     // ---- Inputs (registry ids from the server's macro model)
 
@@ -287,48 +282,110 @@ object MacroStressCopy {
         "TREASURY_DAILY_2Y" -> "Treasury 2-year yield"
         "BLS_CPI_U_ALL_ITEMS" -> "Consumer prices, CPI-U"
         "BLS_UNEMPLOYMENT_RATE" -> "Unemployment rate"
+        "UNEMPLOYMENT_RISE" -> "Unemployment, rise from its low"
+        "MARKET_STRESS" -> "Stress in financial markets"
+        "DOLLAR_OVER_A_YEAR" -> "US dollar over a year"
         "BEA_REAL_GDP" -> "Real GDP growth"
         "EIA_WTI_SPOT" -> "WTI crude oil, spot"
         else -> InboxCopy.humanize(registryId)
     }
 
-    /** What an input is, in one plain line under its official name; null for one without an explanation. */
-    fun inputMeans(registryId: String): String? = when (registryId.trim().uppercase()) {
-        "TREASURY_DAILY_10Y" -> "The interest the US government pays to borrow for ten years."
-        "TREASURY_DAILY_2Y" -> "The interest the US government pays to borrow for two years."
-        "BLS_CPI_U_ALL_ITEMS" -> "How much prices for US households rose in a year."
-        "BLS_UNEMPLOYMENT_RATE" -> "How many US workers look for a job and have none."
-        "BEA_REAL_GDP" -> "How fast the US economy grows, with price rises taken out."
-        "EIA_WTI_SPOT" -> "The price of a barrel of US oil."
+    // ---- The five parts of the score
+
+    /** The part of the score a number belongs to; a number of the first score (growth, oil) is a part of its own. */
+    fun partOf(registryId: String): String {
+        val id = registryId.trim().uppercase()
+        return when {
+            id.startsWith("TREASURY") -> "RATES"
+            id.startsWith("BLS_CPI") -> "PRICES"
+            id.contains("UNEMPLOYMENT") -> "JOBS"
+            id == "MARKET_STRESS" -> "STRESS"
+            id.startsWith("DOLLAR") -> "DOLLAR"
+            else -> id
+        }
+    }
+
+    fun partLabel(part: String): String = when (part) {
+        "RATES" -> "Interest rates"
+        "PRICES" -> "Prices"
+        "JOBS" -> "Jobs"
+        "STRESS" -> "Nervous markets"
+        "DOLLAR" -> "Strong dollar"
+        else -> inputLabel(part)
+    }
+
+    /** What a part is and why it presses, in one plain line; null for one without an explanation. */
+    fun partMeans(part: String): String? = when (part) {
+        "RATES" -> "What the US government pays to borrow. Loans for everybody follow it."
+        "PRICES" -> "How much prices for US households rose in a year."
+        "JOBS" -> "US workers without a job, and how that changed from the lowest month of the year before."
+        "STRESS" -> "How nervous the markets for shares, loans and currencies are. 0 is normal."
+        "DOLLAR" -> "The dollar against other currencies. A rise makes US goods dearer abroad."
         else -> null
     }
 
-    /** From which number an input is normal and high pressure: the limits of the server (`_lib/research/macro_stress.ts`). */
-    fun inputLimits(registryId: String, value: Double?): String? = when (registryId.trim().uppercase()) {
-        "TREASURY_DAILY_10Y", "TREASURY_DAILY_2Y" -> "Normal from 3.75%, high from 4.75%."
-        // Days before 22 December 2026 hold the index itself, which these limits are not for.
-        "BLS_CPI_U_ALL_ITEMS" -> "Normal from 2.5%, high from 4%.".takeIf { value != null && value < 50 }
-        "BLS_UNEMPLOYMENT_RATE" -> "Normal from 4%, high from 5%."
-        "BEA_REAL_GDP" -> "Normal at 1.5% or less, high at 0.5% or less."
-        "EIA_WTI_SPOT" -> "Normal from \$80, high from \$95."
-        else -> null
+    /** A number inside its part: "10-year 5.04%"; the only number of a part needs no name. */
+    fun numberIn(registryId: String, reading: String, alone: Boolean): String = when (registryId.trim().uppercase()) {
+        "TREASURY_DAILY_10Y" -> "10-year $reading"
+        "TREASURY_DAILY_2Y" -> "2-year $reading"
+        "BLS_UNEMPLOYMENT_RATE" -> "$reading without a job"
+        "UNEMPLOYMENT_RISE" -> "$reading points against its low"
+        else -> if (alone || registryId.trim().uppercase().startsWith("BLS_")) reading else "${inputLabel(registryId)} $reading"
+    }
+    fun inAYear(change: String): String = "$change in a year"
+    fun stressIndex(value: String): String = "index $value"
+
+    /** Where the numbers of a part stand: the points of a number are the share of weeks in which it was lower. */
+    fun standing(points: List<Pair<String, Double>>): String? {
+        val known = points.filter { isRanked(it.first) }
+        return when {
+            known.isEmpty() || known.size != points.size -> null
+            known.size == 1 -> "It was lower in ${Fmt.score(known.single().second)} of 100 weeks, 2007 to 2025."
+            else -> known.withIndex().joinToString(", ", postfix = ".") { (i, number) ->
+                val times = Fmt.score(number.second)
+                if (i == 0) "${shortName(number.first)} was lower in $times of 100 weeks, 2007 to 2025" else "${shortName(number.first).lowercase()} in $times"
+            }
+        }
     }
 
-    /** The score written out; null when [points] do not average to [score] (the person's own mix, or a single input). */
+    private fun isRanked(registryId: String): Boolean = partOf(registryId) != registryId.trim().uppercase() || registryId.uppercase() == "MARKET_STRESS"
+    private fun shortName(registryId: String): String = when (registryId.trim().uppercase()) {
+        "TREASURY_DAILY_10Y" -> "The 10-year"
+        "TREASURY_DAILY_2Y" -> "The 2-year"
+        "BLS_UNEMPLOYMENT_RATE" -> "The rate"
+        "UNEMPLOYMENT_RISE" -> "The rise"
+        else -> inputLabel(registryId)
+    }
+
+    /** The score written out; null when [points] do not average to [score] (the person's own mix, or a single part). */
     fun sum(points: List<Double>, score: Double): String? {
         if (points.size < 2 || kotlin.math.abs(points.average() - score) >= 0.5) return null
         return "${points.joinToString(" + ") { Fmt.score(it) }}, divided by ${points.size}, is ${Fmt.score(score)}. " +
-            "Low pressure counts 25 points, normal 55 and high 85."
+            "Every part counts the same."
     }
 
+    // ---- The years before
+
+    const val PAST_KICKER = "Compared with the past"
+    fun pastHeadline(higherThan: Int, since: String): String = when {
+        higherThan >= 50 -> "Higher than in $higherThan of 100 weeks since $since"
+        else -> "Lower than in ${100 - higherThan} of 100 weeks since $since"
+    }
+    const val PAST_DECK = "The years before are scored the same way, from the same official numbers."
+    const val PAST_YEAR_AGO = "A year ago"
+    const val PAST_HIGHEST = "Highest"
+    const val PAST_LOWEST = "Lowest"
+
     const val PARTS_TITLE = "What the score is made of"
-    const val PARTS_MORE = "Every number, its limits and where it comes from"
+    const val PARTS_MORE = "Every number, what it means and where it comes from"
 
     fun sourceName(registryId: String, provider: String?): String? {
         val id = registryId.trim().uppercase()
         return when {
             id.startsWith("TREASURY") -> "U.S. Treasury"
-            id.startsWith("BLS") -> "BLS"
+            id.startsWith("BLS") || id.startsWith("UNEMPLOYMENT") -> "BLS"
+            id == "MARKET_STRESS" -> "Office of Financial Research"
+            id.startsWith("DOLLAR") -> "Federal Reserve"
             id.startsWith("BEA") -> "BEA"
             id.startsWith("EIA") -> "EIA"
             provider.isNullOrBlank() -> null
@@ -346,25 +403,26 @@ object MacroStressCopy {
     const val COLLAPSED = "Collapsed"
     const val HOW_BODY = "The score runs from 0 to 100, and higher means more pressure. Up to 35 is " +
         "${Words.PRESSURE_LOW}, 36 to 69 is ${Words.PRESSURE_NORMAL} and 70 or more is ${Words.PRESSURE_HIGH}.\n\n" +
-        "Each official number gets 25 points for low pressure, 55 for normal or 85 for high, by limits that do not " +
-        "change. For example, unemployment of 5% or more is high pressure. The score is the average of the numbers " +
-        "Thesis has that day. If you set your own mix, some numbers count more than others.\n\n" +
+        "The score has five parts: interest rates, prices, jobs, nervous markets and the dollar. Each official number is " +
+        "held against every week from 2007 to 2025. If it was lower in 80 of 100 weeks, it gets 80 points. Those years " +
+        "hold two recessions, very low interest rates and high ones. The score is the average of the five parts. If you " +
+        "set your own mix, some numbers count more than others.\n\n" +
         "It says how things are now. It does not predict what comes next."
 
     // ---- Source sheet
 
     const val SHEET_METRIC = TITLE
-    const val SHEET_DEFINITION = "How much pressure interest rates, prices, jobs, growth and oil put on the US economy, from 0 to 100. " +
+    const val SHEET_DEFINITION = "How much pressure interest rates, prices, jobs, nervous markets and a strong dollar put on the US economy, from 0 to 100. " +
         "Higher means more pressure."
     const val SHEET_FORM = "Official numbers"
-    const val SHEET_DERIVATION = "Each official number gets 25 points for low pressure, 55 for normal or 85 for high, " +
-        "by limits that do not change. The score is their average. Missing numbers are left out."
+    const val SHEET_DERIVATION = "Each official number gets points for how high it is against every week from 2007 to 2025. " +
+        "The score is the average of its five parts."
     fun sheetPeriod(asOf: String): String = "as of $asOf"
 
     // ---- States
 
     const val EMPTY = "No market pressure score yet."
-    const val EMPTY_HOW = "The score appears once Thesis has at least three of the official numbers."
+    const val EMPTY_HOW = "The score appears once Thesis has at least three of its five parts."
     const val LOAD_SUBJECT = "market pressure"
     const val REFRESH_FAILED = "Couldn’t refresh market pressure. This is the last score."
 }

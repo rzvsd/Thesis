@@ -45,7 +45,7 @@
             "source_id": { "type": "string" },
             "source_family": {
               "type": "string",
-              "enum": ["sec_edgar", "treasury", "bls", "bea", "eia"]
+              "enum": ["sec_edgar", "treasury", "bls", "bea", "eia", "ofr", "federal_reserve"]
             },
             "source_name": { "type": "string" },
             "source_url": { "type": "string" },

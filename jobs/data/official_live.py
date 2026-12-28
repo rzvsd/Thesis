@@ -5,8 +5,7 @@
 - Office of Financial Research (OFR): the Financial Stress Index, daily, about two business days behind. 0 is normal.
 - Federal Reserve Board, release H.10: the broad dollar index, a value per day, published once a week on Monday.
 
-A number that cannot be read is None and the caller reports it as missing. Nothing is ever made up. Real GDP (BEA)
-and the oil price (EIA) need a free key each, so they are missing until the owner adds one.
+A number that cannot be read is None and the caller reports it as missing. Nothing is ever made up.
 """
 
 from __future__ import annotations
@@ -142,8 +141,7 @@ def stress_index(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
 _DOLLAR_ROW = re.compile(r"<th[^>]*>\s*(\d{1,2}-[A-Z]{3}-\d{2})\s*</th>\s*<td[^>]*>\s*([\d.]+|ND)\s*</td>", re.IGNORECASE)
 
 
-def dollar_index(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
-    """The Federal Reserve's broad dollar index (January 2006 = 100). Holidays read "ND"."""
+def _dollar_days(fetch: FetchText) -> dict[str, float]:
     page = fetch(DOLLAR_URL)
     if "Nominal Broad Dollar Index" not in page:
         raise ValueError("the H.10 page is not the broad dollar index")
@@ -151,7 +149,22 @@ def dollar_index(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
     for day, value in _DOLLAR_ROW.findall(page):
         if value.upper() != "ND":
             points[datetime.strptime(day.title(), "%d-%b-%y").date().isoformat()] = float(value)
-    return _newest(points, as_of, MAX_DOLLAR_AGE_DAYS, "index")
+    return points
+
+
+def dollar_index(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
+    """The Federal Reserve's broad dollar index (January 2006 = 100). Holidays read "ND"."""
+    return _newest(_dollar_days(fetch), as_of, MAX_DOLLAR_AGE_DAYS, "index")
+
+
+def dollar_over_a_year(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
+    """The broad dollar index against the same day a year earlier, in percent. Up means a stronger dollar."""
+    points = _dollar_days(fetch)
+    now = _newest(points, as_of, MAX_DOLLAR_AGE_DAYS, "index")
+    if now is None:
+        return None
+    then = _newest(points, f"{int(now.period[:4]) - 1}{now.period[4:].replace('02-29', '02-28')}", MAX_DOLLAR_AGE_DAYS, "index")
+    return Reading(round((now.value / then.value - 1) * 100, 1), now.period, "percent_yoy") if then else None
 
 
 def _bls_months(series: str, as_of: str, fetch: FetchText) -> dict[str, float]:
@@ -176,20 +189,37 @@ def _bls_months(series: str, as_of: str, fetch: FetchText) -> dict[str, float]:
 
 def consumer_prices(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
     """Consumer prices against the same month a year earlier, in percent, as the BLS itself reports it."""
-    months = _bls_months(CPI_SERIES, as_of, fetch)
+    found = change_over_a_year(_bls_months(CPI_SERIES, as_of, fetch))
+    return Reading(found[1], found[0], "percent_yoy") if found else None
+
+
+def change_over_a_year(months: dict[str, float]) -> tuple[str, float] | None:
+    """The newest month that has a number a year earlier too, and the change between them in percent."""
     for key in sorted(months, reverse=True):
         year_ago = months.get(f"{int(key[:4]) - 1}{key[4:]}")
         if year_ago:
-            return Reading(round((months[key] / year_ago - 1) * 100, 1), key, "percent_yoy")
+            return key, round((months[key] / year_ago - 1) * 100, 1)
     return None
 
 
-def unemployment(as_of: str, fetch: FetchText = fetch_text) -> Reading | None:
+def unemployment(as_of: str, fetch: FetchText = fetch_text) -> dict[str, Reading]:
+    """The newest unemployment rate, and how far it is above its lowest month of the year before it."""
     months = _bls_months(UNEMPLOYMENT_SERIES, as_of, fetch)
     if not months:
-        return None
+        return {}
     newest = max(months)
-    return Reading(months[newest], newest, "percent")
+    out = {"BLS_UNEMPLOYMENT_RATE": Reading(months[newest], newest, "percent")}
+    rise = rise_from_low(months)
+    if rise is not None:
+        out["UNEMPLOYMENT_RISE"] = Reading(rise, newest, "percentage_points")
+    return out
+
+
+def rise_from_low(months: dict[str, float]) -> float | None:
+    """The newest month against the lowest of the 12 months before it, in points; below 0 is a new low."""
+    newest = max(months)
+    earlier = [value for key, value in months.items() if f"{int(newest[:4]) - 1}{newest[4:]}" <= key < newest]
+    return round(months[newest] - min(earlier), 1) if earlier else None
 
 
 def official_readings(as_of: str, fetch: FetchText = fetch_text) -> dict[str, Reading]:
@@ -208,5 +238,7 @@ def official_readings(as_of: str, fetch: FetchText = fetch_text) -> dict[str, Re
 
     attempt("treasury", lambda: out.update(treasury_yields(as_of, fetch)))
     attempt("bls_cpi", lambda: keep("BLS_CPI_U_ALL_ITEMS", consumer_prices(as_of, fetch)))
-    attempt("bls_unemployment", lambda: keep("BLS_UNEMPLOYMENT_RATE", unemployment(as_of, fetch)))
+    attempt("bls_unemployment", lambda: out.update(unemployment(as_of, fetch)))
+    attempt("ofr_stress", lambda: keep("MARKET_STRESS", stress_index(as_of, fetch)))
+    attempt("fed_dollar", lambda: keep("DOLLAR_OVER_A_YEAR", dollar_over_a_year(as_of, fetch)))
     return out

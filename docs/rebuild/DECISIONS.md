@@ -769,7 +769,27 @@ from where".
   get another year or quarter. All Deep Dives is grouped by company too, no longer by the day it was opened.
 - **The company field** shows two full buttons for a company with a Deep Dive: open it, or pick another year or quarter.
 - **What is it worth? (DCF)** always starts with the page that picks the company; the last one is on top with its guesses.
-- **Market pressure** shows the numbers, their points, their limits and the sum. The limits are written in the app
-  (`MacroStressCopy.inputLimits`) and on the server (`_lib/research/macro_stress.ts`): change both.
+- **Market pressure** shows the numbers, their points and the sum. The points of 25, 55 and 85 are replaced by D32.
 - **Test days are not history.** The days before 22 December 2026 hold made-up numbers. `/v1/macro-stress/history` leaves them
   out (`isTestReading`); they stay in the table.
+
+## D32 Market pressure: five parts, points against the years since 2007 (owner, 2026-12-28)
+
+Razvan: "Calculated how and from where . Lets add more details . Maybe anothe small engine here"; "yes" to five parts, a smooth
+score and years of real history, also for the alerts and Morning markets.
+
+- **Five parts, each a fifth**: interest rates (2 and 10-year yield), prices (CPI over a year), jobs (unemployment, and its rise
+  above the low of the 12 months before), stress in the markets (OFR index), the dollar (broad index over a year). Growth and oil
+  are out: they need a key each and never came in.
+- **Points** are the share of weeks from February 2007 to the end of 2025 in which the number was lower. No limits written by us,
+  no jumps, and these years do not move, so a day keeps its points. The bands stay 0-35 low, 36-69 normal, 70-100 high.
+- **The past is a file**, not rows: `_lib/research/pressure_history.ts`, made by `jobs/data/build_pressure_history.py` from the
+  offices' own files. It goes up to 24 December 2026; stored rows count only after that day. The numbers are today's versions,
+  with later corrections in them. Nothing in the table was changed or deleted.
+- **An office that does not answer** does not move the score: the last number stands until its next one is due
+  (`fillFromLast`; the BLS refuses often, since its free quota is shared). When nothing came in there is no reading.
+- **The app** gets days up to 90, then one score a week for a year, one a month since 2007, and `past` (a year ago, highest,
+  lowest). Older apps read the same fields as before.
+- It says how things are. It is not a forecast and not tested as one.
+- **What does the price expect?** is a part of What is it worth? (DCF), not a tool of its own: the growth a year that makes the
+  value equal the typed price, next to what the company grew before.

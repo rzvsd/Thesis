@@ -90,6 +90,8 @@ import com.thesis.mobile.ui.navigation.NavRoute
 import com.thesis.mobile.ui.navigation.RouteAction
 import com.thesis.mobile.ui.navigation.ShellTab
 import com.thesis.mobile.ui.screens.AddFailure
+import com.thesis.mobile.ui.screens.DAILY_RANGE_MAX
+import com.thesis.mobile.ui.screens.MacroStressModels
 import com.thesis.mobile.ui.screens.RemoveFailure
 import com.thesis.mobile.ui.screens.deepDivesToFollow
 import com.thesis.mobile.ui.screens.openNoteKeys
@@ -2277,7 +2279,7 @@ class MainViewModel(
         val normalizedDays = normalizeMacroStressRange(days)
         // Update selection immediately so the chosen range is always the one displayed/requested.
         if (state.sentimentRangeDays != normalizedDays) {
-            publish(state.copy(sentimentRangeDays = normalizedDays))
+            publish(state.copy(sentimentRangeDays = normalizedDays, sentimentLongHistory = emptyList()))
         }
         macroStressRefreshJob?.cancel()
         val generation = ++macroGeneration
@@ -2294,13 +2296,20 @@ class MainViewModel(
                 val history = client.getMacroStressHistory(
                     state.apiBaseUrl,
                     requireTokens().accessToken,
-                    maxOf(normalizedDays, MACRO_HISTORY_MIN_DAYS)
+                    normalizedDays.coerceIn(MACRO_HISTORY_MIN_DAYS, DAILY_RANGE_MAX)
                 ).sortedByDescending { it.marketDate }
+                // One score a week or a month: only the chart reads it, so it stays out of the days above.
+                val long = if (normalizedDays > DAILY_RANGE_MAX) {
+                    client.getMacroStressHistory(state.apiBaseUrl, requireTokens().accessToken, normalizedDays)
+                } else {
+                    emptyList()
+                }
                 cacheStore.cacheSentiment(current, history)
                 publish(
                     state.copy(
                         sentimentCurrent = current,
                         sentimentHistory = history,
+                        sentimentLongHistory = long,
                         sentimentRangeDays = normalizedDays,
                         sentimentError = null
                     )
@@ -3354,10 +3363,7 @@ class MainViewModel(
     }
 
     private fun normalizeMacroStressRange(days: Int): Int =
-        when (days) {
-            7, 14, 30, 90 -> days
-            else -> 30
-        }
+        MacroStressModels.normalizeRange(days)
 
     private fun trackApiError(error: Throwable) {
         val apiError = error as? ProductApiException

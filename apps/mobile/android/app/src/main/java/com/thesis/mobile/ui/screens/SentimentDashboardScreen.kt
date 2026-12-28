@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import com.thesis.mobile.model.MacroPast
 import com.thesis.mobile.model.SentimentSnapshotView
 import com.thesis.mobile.model.SentimentSubScoreView
 import com.thesis.mobile.ui.charts.kit.ChartCard
@@ -112,22 +113,27 @@ import kotlin.math.abs
  * 2. Header: eyebrow with the reading date, the sentence first ("Market pressure is Normal and rose 6 points this week"),
  *    then the score (final on first paint, RollingNumber on refresh) with an info target opening the SourceSheet,
  *    the regime badge, the change against a week ago (rising stress is Unfavourable), the 0 to 100 ScaleBar and one line on what the score is.
- * 3. Range: SegmentedControl 7D · 14D · 30D · 90D.
+ * 3. Range: SegmentedControl 30D · 90D · 1Y · Max (since February 2007).
  * 4. Trend: the kit LineChart, featured height, y pinned 0 to 100, regime bands, dates on the x axis, scrub
  *    rewriting the card's readout, morph on a range change, draw-on once per reading date; "Show table" opens the
  *    readings (date, score, change). The top bar's copy action puts them on the clipboard as tab-separated text
  *    (until the kit's ChartCard offers "Copy as table" by its table, HANDOFF-F 9b).
- * 5. What drives it: a generated headline, one row per official input (what it is, meter 0 to 100, change since the previous
- *    reading), the source caption, and the missing inputs as a "Not seen yet" card with their reasons.
+ * 5. What drives it: a generated headline, one row per part of the score (its numbers, what they mean against every week
+ *    since 2007, meter 0 to 100, change on the same basis as the header), the sum and the source caption.
+ *    Then where today stands in the years before: a year ago, the highest and the lowest score.
  * 6. How is this worked out: a collapsible explanation of the scale and the levels.
  *
  * Hero motion: the chart draw-on, then scrub. Refresh: ThesisRefreshBox bound to the ViewModel's isMacroRefreshing.
  */
 
 /** The range segments in days (5.9: default 30). */
-internal val MacroStressRanges: List<Int> = listOf(7, 14, 30, 90)
+internal val MacroStressRanges: List<Int> = listOf(30, 90, 365, 7300)
 
 private const val DEFAULT_RANGE = 30
+
+/** Ranges above this come as one score a week, and above [WEEKLY_RANGE_MAX] as one a month, in their own list. */
+internal const val DAILY_RANGE_MAX = 90
+private const val WEEKLY_RANGE_MAX = 400
 private const val WEEK_DAYS = 7L
 
 /** Days a range's first reading may miss its start (a weekend) and still read as the whole range. */
@@ -136,9 +142,9 @@ private const val WINDOW_SLACK_DAYS = 3
 /** A reading counts as "a week ago" when it is 7 to 9 days old (weekends and holidays have no reading). */
 private const val WEEK_DAYS_MAX = 9L
 
-/** Pressure levels of the server's macro model (inputs are rated 25 / 55 / 85). */
-private const val PRESSURE_HIGH_FROM = 75.0
-private const val PRESSURE_MEDIUM_FROM = 45.0
+/** From these points on a part is at high, or normal, pressure: the bands of the score itself (Semantic.kt, the server). */
+private const val PRESSURE_HIGH_FROM = 70.0
+private const val PRESSURE_MEDIUM_FROM = 36.0
 
 /** Scores closer than this read as unchanged ("held steady"), matching macroStressDeltaTone's Neutral. */
 private const val FLAT = 0.5
@@ -149,25 +155,22 @@ private const val SCORE_MAX = 100.0
 @Immutable
 internal data class MacroReading(val date: LocalDate, val score: Double, val snapshot: SentimentSnapshotView)
 
-/** One official input of the score ("What drives it"). */
+/** One part of the score ("What drives it"): one or two official numbers that count together. */
 @Immutable
 internal data class MacroFactor(
     val key: String,
     val label: String,
     val score: Double,
     val scoreText: String,
+    /** Its numbers and the pressure they mean: "10-year 5.04%, 2-year 4.85% · high pressure". */
     val sub: String?,
     val change: Double?,
     val changeText: String?,
     val changeTone: Tone,
-    /** What the input is, in one plain line. */
+    /** What the part is, and where its numbers stand against the weeks since 2007. */
     val means: String?,
     val spoken: String,
 )
-
-/** An input the reading does not have, and why. */
-@Immutable
-internal data class MacroMissing(val label: String, val reason: String)
 
 /** Everything the screen shows, built from the ViewModel's snapshots (pure; see MacroStressModelTest). */
 @Immutable
@@ -198,10 +201,11 @@ internal data class MacroStressModel(
     val factors: List<MacroFactor>,
     val factorHeadline: String,
     val factorDeck: String?,
-    /** The score as a sum, "85 + 85 + 55 + 55, divided by 4, is 70."; null when the inputs do not count the same. */
+    /** The score as a sum, "98 + 82 + 75 + 33 + 20, divided by 5, is 62."; null when the parts do not count the same. */
     val sum: String?,
     val sources: List<String>,
-    val missing: List<MacroMissing>,
+    /** Today against the years before; null without them, or with the person's own mix. */
+    val past: MacroPast?,
     val sheetInputs: List<Pair<String, String>>,
 )
 
@@ -241,6 +245,8 @@ internal object MacroStressModels {
         history: List<SentimentSnapshotView>,
         rangeDays: Int,
         fmt: Fmt,
+        /** The scores of a long range, one a week or a month; the daily [history] still says what changed this week. */
+        long: List<SentimentSnapshotView> = emptyList(),
     ): MacroStressModel? {
         val all = readings(current, history)
         val latest = all.lastOrNull() ?: return null
@@ -265,11 +271,20 @@ internal object MacroStressModels {
         }
 
         // Trend: the last [days] calendar days up to the latest reading.
-        val window = all.filter { ChronoUnit.DAYS.between(it.date, latest.date) < days }
+        val far = days > DAILY_RANGE_MAX
+        val line = if (far && long.isNotEmpty()) readings(latest.snapshot, long) else all
+        val window = line.filter { ChronoUnit.DAYS.between(it.date, latest.date) < days }
+        fun dayLabel(date: LocalDate): String = nb(
+            when {
+                !far -> fmt.shortDate(date)
+                days <= WEEKLY_RANGE_MAX -> Fmt.dateWithYear(date)
+                else -> date.format(MonthOfYear)
+            },
+        )
         val chart = LineChartData(
             series = listOf(ChartSeries(MacroStressCopy.SERIES, window.map { it.score }, subject = true)),
             // Non-breaking, so the readout's date never splits into "24" over "Nov" at large font sizes.
-            xLabels = window.map { nb(fmt.shortDate(it.date)) },
+            xLabels = window.map { dayLabel(it.date) },
             dates = window.map { it.date },
         )
         val first = window.first().score
@@ -277,9 +292,11 @@ internal object MacroStressModels {
         // names the first date and the number of readings, never the range's days it does not have. A few days of
         // slack keep a weekend at the start of an ordinary range in the normal form.
         val short = ChronoUnit.DAYS.between(window.first().date, latest.date) + 1 < days - WINDOW_SLACK_DAYS
-        val startDate = nb(fmt.shortDate(window.first().date))
+        val startDate = dayLabel(window.first().date)
+        val pace = if (days <= WEEKLY_RANGE_MAX) MacroStressCopy.ONE_A_WEEK else MacroStressCopy.ONE_A_MONTH
         val chartTitle = when {
             window.size < 2 -> MacroStressCopy.chartTitleOne(latest.score)
+            far && long.isNotEmpty() -> MacroStressCopy.chartTitleFrom(shown(first), shown(latest.score), startDate)
             short -> MacroStressCopy.chartTitleSince(shown(first), shown(latest.score), startDate, window.size)
             else -> MacroStressCopy.chartTitle(shown(first), shown(latest.score), days)
         }
@@ -287,22 +304,24 @@ internal object MacroStressModels {
             MacroStressCopy.SERIES,
             window.map { it.score },
             { Fmt.score(it) },
-            if (short) MacroStressCopy.rangeSpokenSince(startDate, window.size) else MacroStressCopy.rangeSpoken(days),
+            when {
+                far && long.isNotEmpty() -> "Since $startDate, $pace"
+                short -> MacroStressCopy.rangeSpokenSince(startDate, window.size)
+                else -> MacroStressCopy.rangeSpoken(days)
+            },
             label,
         )
 
-        // Factors: change since the previous reading that carries inputs.
-        val previous = all.dropLast(1).lastOrNull { it.snapshot.subScores.isNotEmpty() }
+        // The parts of the score, their change on the same basis as the header's.
+        val previous = comparison?.first?.takeIf { it.snapshot.subScores.isNotEmpty() }
+            ?: all.dropLast(1).lastOrNull { it.snapshot.subScores.isNotEmpty() }
         val previousDate = previous?.date?.let { nb(fmt.marketDate(it)) }
-        val prevScores = previous?.snapshot?.subScores.orEmpty()
-            .filter { it.available }
-            .associate { it.inputName.trim().uppercase() to it.normalizedScore }
+        val before = previous?.let { parts(it.snapshot) }.orEmpty()
         val inputs = latest.snapshot.subScores
         // Heaviest pressure first; the sort is stable, so ties keep the server's order.
-        val factors = inputs.filter { it.available && it.normalizedScore?.isFinite() == true }.map { s ->
-            factor(s, prevScores[s.inputName.trim().uppercase()], previousDate, fmt)
+        val factors = parts(latest.snapshot).map { (part, numbers) ->
+            factor(part, numbers, before[part]?.let(::points), previousDate, fmt)
         }.sortedByDescending { it.score }
-        val missing = missing(latest.snapshot)
         val scoreDelta = previous?.let { shownChange(it.score, latest.score) }
 
         return MacroStressModel(
@@ -320,20 +339,35 @@ internal object MacroStressModels {
             rangeDays = days,
             chart = chart,
             chartTitle = chartTitle,
-            chartSubtitle = if (short) MacroStressCopy.chartSubtitleSince(startDate, window.size) else MacroStressCopy.chartSubtitle(days),
+            chartSubtitle = when {
+                far && long.isNotEmpty() -> MacroStressCopy.chartSubtitleFrom(startDate, pace)
+                short -> MacroStressCopy.chartSubtitleSince(startDate, window.size)
+                else -> MacroStressCopy.chartSubtitle(days)
+            },
             chartSummary = chartSummary,
-            windowStartText = window.takeIf { it.size > 1 }?.first()?.date?.let { nb(fmt.shortDate(it)) },
-            table = table(window, fmt),
+            windowStartText = window.takeIf { it.size > 1 }?.first()?.date?.let(::dayLabel),
+            table = table(window) { if (far) Fmt.dateWithYear(it) else fmt.marketDate(it) },
             tsv = tsv(window),
             factors = factors,
             factorHeadline = factorHeadline(factors, scoreDelta),
             factorDeck = if (factors.any { it.change != null } && previousDate != null) MacroStressCopy.changeSince(previousDate) else null,
             sum = MacroStressCopy.sum(factors.map { it.score }, score),
             sources = inputs.mapNotNull { MacroStressCopy.sourceName(it.inputName, it.provider) }.distinct(),
-            missing = missing,
+            past = latest.snapshot.past,
             sheetInputs = factors.map { it.label to listOfNotNull(it.scoreText, pressureWord(it.score)).joinToString(", ") },
         )
     }
+
+    /** The numbers that have points, by the part of the score they belong to, in the server's order. */
+    private fun parts(snapshot: SentimentSnapshotView): Map<String, List<SentimentSubScoreView>> =
+        snapshot.subScores.filter { it.available && it.normalizedScore?.isFinite() == true }
+            .groupBy { MacroStressCopy.partOf(it.inputName) }
+
+    /** The points of one part: the average of its numbers. */
+    private fun points(numbers: List<SentimentSubScoreView>): Double =
+        numbers.map { it.normalizedScore!!.coerceIn(0.0, SCORE_MAX) }.average()
+
+    private val MonthOfYear = java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", java.util.Locale.US)
 
     /** [s] with non-breaking spaces: a date ("24 Nov") that wraps as one word. */
     fun nb(s: String): String = s.replace(' ', '\u00A0')
@@ -350,10 +384,9 @@ internal object MacroStressModels {
     /** "high pressure" / "normal pressure" / "low pressure" for an input's 0 to 100 rating. */
     fun pressureWord(score: Double?): String? = when {
         score == null || !score.isFinite() -> null
-        score >= PRESSURE_HIGH_FROM -> MacroStressCopy.PRESSURE_HIGH
-        score >= PRESSURE_MEDIUM_FROM -> MacroStressCopy.PRESSURE_MEDIUM
-        score > 0.0 -> MacroStressCopy.PRESSURE_LOW
-        else -> null
+        shown(score) >= PRESSURE_HIGH_FROM -> MacroStressCopy.PRESSURE_HIGH
+        shown(score) >= PRESSURE_MEDIUM_FROM -> MacroStressCopy.PRESSURE_MEDIUM
+        else -> MacroStressCopy.PRESSURE_LOW
     }
 
     /**
@@ -387,29 +420,29 @@ internal object MacroStressModels {
         return if (tied.size == 1) tied.single().label else MacroStressCopy.jointly(tied.map { it.label })
     }
 
-    private fun factor(s: SentimentSubScoreView, previous: Double?, previousDate: String?, fmt: Fmt): MacroFactor {
-        val score = s.normalizedScore!!.coerceIn(0.0, SCORE_MAX)
-        val label = MacroStressCopy.inputLabel(s.inputName)
-        val change = previous?.takeIf { it.isFinite() }?.let { shownChange(it, score) }
+    private fun factor(part: String, numbers: List<SentimentSubScoreView>, previous: Double?, previousDate: String?, fmt: Fmt): MacroFactor {
+        val score = points(numbers)
+        val label = MacroStressCopy.partLabel(part)
+        val change = previous?.let { shownChange(it, score) }
         // The rows show the change alone (the section deck names the date); TalkBack hears the date too.
         val changeText = change?.let { Fmt.pts(it) }
         val changeSpoken = change?.let { c -> previousDate?.let { "${Fmt.pts(c)} ${MacroStressCopy.since(it)}" } ?: Fmt.pts(c) }
-        val reading = reading(s, fmt)
         val pressure = pressureWord(score)
-        val means = listOfNotNull(MacroStressCopy.inputMeans(s.inputName), MacroStressCopy.inputLimits(s.inputName, s.rawValue))
-            .joinToString(" ").ifEmpty { null }
-        val sub = listOfNotNull(reading, pressure).joinToString(" · ").ifEmpty { null }
+        // Next to another number the month would read as one more number.
+        val readings = numbers.mapNotNull { n -> reading(if (numbers.size > 1) n.copy(notes = null) else n, fmt)?.let { MacroStressCopy.numberIn(n.inputName, it, alone = numbers.size == 1) } }
+        val means = listOfNotNull(MacroStressCopy.partMeans(part), MacroStressCopy.standing(numbers.map { it.inputName to it.normalizedScore!! }))
+            .joinToString("\n").ifEmpty { null }
         return MacroFactor(
-            key = s.inputName.trim().uppercase(),
+            key = part,
             label = label,
             score = score,
             scoreText = Fmt.score(score),
-            sub = sub,
+            sub = listOfNotNull(readings.joinToString(", ").ifEmpty { null }, pressure).joinToString(" · ").ifEmpty { null },
             change = change,
             changeText = changeText,
             changeTone = change?.let(::macroStressDeltaTone) ?: Tone.Neutral,
             means = means,
-            spoken = MacroStressCopy.factorSpoken(label, Fmt.score(score), pressure, changeSpoken, means),
+            spoken = MacroStressCopy.factorSpoken(label, Fmt.score(score), pressure, changeSpoken, means?.replace("\n", " ")),
         )
     }
 
@@ -420,12 +453,16 @@ internal object MacroStressModels {
         val value = when {
             id.startsWith("TREASURY") -> Fmt.pct(raw, dp = 2)
             // Since 2026-12-22 the change over a year in percent; older days hold the index itself (about 300).
-            id.startsWith("BLS_CPI") -> if (raw < CPI_INDEX_MIN) Fmt.pct(raw, dp = 1) else "index ${Fmt.number(raw, 1)}"
+            id.startsWith("BLS_CPI") -> if (raw < CPI_INDEX_MIN) MacroStressCopy.inAYear(Fmt.signedPct(raw, dp = 1)) else "index ${Fmt.number(raw, 1)}"
+            id.startsWith("DOLLAR") -> MacroStressCopy.inAYear(Fmt.signedPct(raw, dp = 1))
+            id == "UNEMPLOYMENT_RISE" -> Fmt.number(raw, 1).let { if (raw > 0) "+$it" else it }
+            id == "MARKET_STRESS" -> MacroStressCopy.stressIndex(Fmt.number(raw, 1))
             id.startsWith("BLS_UNEMPLOYMENT") || id.startsWith("BEA_") -> Fmt.pct(raw, dp = 1)
             id.startsWith("EIA") -> Fmt.money(raw)
             else -> Fmt.number(raw, 2)
         }
-        val period = period(s.notes, fmt)
+        // A monthly number says its month; the others are of the last days.
+        val period = period(s.notes, fmt)?.takeIf { id.startsWith("BLS_") || id.startsWith("BEA_") }
         return if (period == null) value else "$value, $period"
     }
 
@@ -449,28 +486,14 @@ internal object MacroStressModels {
         return null
     }
 
-    /** Missing inputs ("BEA_REAL_GDP:stale_period") and unavailable sub-scores, each once, with the reason. */
-    fun missing(snapshot: SentimentSnapshotView): List<MacroMissing> {
-        val listed = snapshot.missingInputs.mapNotNull { entry ->
-            val id = entry.substringBefore(':').trim().ifBlank { null } ?: return@mapNotNull null
-            val code = entry.substringAfter(':', "").ifBlank { null }
-            id.uppercase() to MacroStressCopy.missingReason(code)
-        }
-        val unavailable = snapshot.subScores.filter { !it.available || it.normalizedScore?.isFinite() != true }
-            .map { it.inputName.trim().uppercase() to MacroStressCopy.missingReason(null) }
-        return (listed + unavailable)
-            .distinctBy { it.first }
-            .map { (id, reason) -> MacroMissing(MacroStressCopy.inputLabel(id), reason) }
-    }
-
     /** "Show table": the readings in the window, newest first, with the change from the reading before. */
-    fun table(window: List<MacroReading>, fmt: Fmt): CompareTableModel? {
+    fun table(window: List<MacroReading>, day: (LocalDate) -> String): CompareTableModel? {
         if (window.isEmpty()) return null
         val rows = window.indices.reversed().map { i ->
             val r = window[i]
             val change = window.getOrNull(i - 1)?.let { shownChange(it.score, r.score) }
             CompareRow(
-                label = fmt.marketDate(r.date),
+                label = day(r.date),
                 values = listOf(Fmt.score(r.score)),
                 delta = change?.let { Fmt.number(it, 0).let { n -> if (it >= FLAT) "+$n" else n } },
                 deltaTone = change?.let(::macroStressDeltaTone) ?: Tone.Neutral,
@@ -518,6 +541,8 @@ fun MacroStressScreen(
     sentimentError: String?,
     onSelectRange: (Int) -> Unit,
     onBack: () -> Unit,
+    /** The scores of a range over 90 days, one a week or a month (any order); [history] stays the last days. */
+    longHistory: List<SentimentSnapshotView> = emptyList(),
     padding: PaddingValues = PaddingValues(),
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
@@ -529,8 +554,14 @@ fun MacroStressScreen(
 ) {
     val fmt = LocalFmt.current
     val range = MacroStressModels.normalizeRange(selectedRangeDays)
-    val model = remember(current, history, range, fmt, weights) {
-        MacroStressModels.build(current?.let { MacroWeights.apply(it, weights) }, history.mapNotNull { MacroWeights.apply(it, weights) }, range, fmt)
+    val model = remember(current, history, longHistory, range, fmt, weights) {
+        MacroStressModels.build(
+            current?.let { MacroWeights.apply(it, weights) },
+            history.mapNotNull { MacroWeights.apply(it, weights) },
+            range,
+            fmt,
+            longHistory.mapNotNull { MacroWeights.apply(it, weights) },
+        )
     }
     // The newest day as the server scored it: what the weights work on, and "the usual score".
     val official = remember(current, history) { MacroStressModels.readings(current, history).lastOrNull()?.snapshot }
@@ -676,6 +707,10 @@ private fun MacroBody(
         TrendSection(model, onSelectRange)
         Spacer(Modifier.height(ThesisSpace.sectionGapReading))
         FactorSection(model)
+        model.past?.let {
+            Spacer(Modifier.height(ThesisSpace.sectionGapReading))
+            PastSection(it)
+        }
         Spacer(Modifier.height(ThesisSpace.sectionGapReading))
         HowToRead()
     }
@@ -853,21 +888,39 @@ private fun FactorSection(model: MacroStressModel) {
             Spacer(Modifier.height(ThesisSpace.s))
             Text(MacroStressCopy.sources(model.sources), style = ThesisType.caption, color = p.muted)
         }
-        if (model.missing.isNotEmpty()) {
-            Spacer(Modifier.height(ThesisSpace.cardGap))
-            ThesisCard(variant = CardVariant.NotSeen, title = MacroStressCopy.MISSING_TITLE, notSeenTag = MacroStressCopy.MISSING_TAG) {
-                model.missing.forEach { m ->
-                    Column(Modifier.semantics(mergeDescendants = true) { }) {
-                        Text(m.label, style = ThesisType.rowTitle, color = p.ink2)
-                        Text(m.reason, style = ThesisType.bodySmall, color = p.muted)
-                    }
+    }
+}
+
+/** Where today stands in the years before it: the share of weeks with a lower score, a year ago, the highest and the lowest. */
+@Composable
+private fun PastSection(past: MacroPast) {
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(
+            kicker = MacroStressCopy.PAST_KICKER,
+            headline = MacroStressCopy.pastHeadline(past.higherThan, past.since.take(4)),
+            deck = MacroStressCopy.PAST_DECK,
+        )
+        Spacer(Modifier.height(ThesisSpace.m))
+        RowGroup {
+            val points = listOfNotNull(
+                past.yearAgo?.let { MacroStressCopy.PAST_YEAR_AGO to it },
+                past.highest?.let { MacroStressCopy.PAST_HIGHEST to it },
+                past.lowest?.let { MacroStressCopy.PAST_LOWEST to it },
+            )
+            points.forEach { (label, point) ->
+                row {
+                    DataRow(
+                        label = label,
+                        value = Fmt.score(point.score),
+                        sub = MacroStressModels.parseDate(point.date)?.let { MacroStressModels.nb(Fmt.dateWithYear(it)) },
+                        )
                 }
             }
         }
     }
 }
 
-/** One input: the kit DataRow (label and reading; its 0 to 100 rating over the change), what it is, a list meter below. */
+/** One part of the score: the kit DataRow (label and its numbers; its points over the change), what it is, a list meter below. */
 @Composable
 private fun FactorRow(f: MacroFactor) {
     // One stop for TalkBack: the label, the rating, its pressure word and the change with its date.

@@ -930,7 +930,7 @@ A briefing, not a dashboard: **five blocks**, and "Your names" above the fold on
    week", `lede`), then the `figure` score (final on first paint, `RollingNumber` on refresh) with an `info` tap
    target opening `SourceSheet` (what the score measures, its inputs and how they combine, from `ScoreCopy`),
    `StatusBadge` regime, delta line (rise = Unfavourable), `ScaleBar` 0–100 with regime segments and marker.
-3. `SegmentedControl` 7D · 14D · 30D · 90D (default 30D).
+3. `SegmentedControl` 30D · 90D · 1Y · Max (default 30D).
 4. `LineChart` featured (240 dp): y pinned 0–100, regime bands, date x-axis, scrub rewrites the header readout
    (value, date, change from window start), morph on range change, "Show table" reveals readings (`CompareTable`
    date, score, change, with "Copy as table") instead of the old Recent History list.

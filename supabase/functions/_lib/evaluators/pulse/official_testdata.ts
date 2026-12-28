@@ -150,7 +150,9 @@ export const MACRO = {
     observation("TREASURY_DAILY_2Y", 4.85, "percent", "2026-12-22"),
     observation("BLS_CPI_U_ALL_ITEMS", 3.7, "percent_yoy", "2026-11"),
     observation("BLS_UNEMPLOYMENT_RATE", 4, "percent", "2026-11"),
-    observation("EIA_WTI_SPOT", undefined, "usd_per_barrel", "2026-12-23"),
+    observation("UNEMPLOYMENT_RISE", -0.1, "percentage_points", "2026-11"),
+    observation("MARKET_STRESS", -2.015, "index", "2026-12-21"),
+    observation("DOLLAR_OVER_A_YEAR", undefined, "percent_yoy", "2026-12-18"),
   ],
 };
 

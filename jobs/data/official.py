@@ -71,7 +71,7 @@ OFFICIAL_MACRO_REGISTRY: list[dict[str, str]] = [
         "source_name": "CPI-U All Items",
         "source_url": "https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0",
         "agency_series_id": "CUUR0000SA0",
-        "unit": "index",
+        "unit": "percent_yoy",
         "category": "inflation",
     },
     {
@@ -85,24 +85,34 @@ OFFICIAL_MACRO_REGISTRY: list[dict[str, str]] = [
         "category": "labor",
     },
     {
-        "registry_id": "BEA_REAL_GDP",
-        "source_family": "bea",
-        "agency": "BEA",
-        "source_name": "Real Gross Domestic Product",
-        "source_url": "https://apps.bea.gov/api/data/",
-        "agency_series_id": "NIPA:REAL_GDP",
-        "unit": "annualized_percent",
-        "category": "growth",
+        "registry_id": "UNEMPLOYMENT_RISE",
+        "source_family": "bls",
+        "agency": "BLS",
+        "source_name": "Unemployment above its low of the year before",
+        "source_url": "https://api.bls.gov/publicAPI/v2/timeseries/data/LNS14000000",
+        "agency_series_id": "LNS14000000",
+        "unit": "percentage_points",
+        "category": "labor",
     },
     {
-        "registry_id": "EIA_WTI_SPOT",
-        "source_family": "eia",
-        "agency": "EIA",
-        "source_name": "WTI Spot Price",
-        "source_url": "https://api.eia.gov/v2/seriesid/PET.RWTC.D",
-        "agency_series_id": "PET.RWTC.D",
-        "unit": "usd_per_barrel",
-        "category": "energy",
+        "registry_id": "MARKET_STRESS",
+        "source_family": "ofr",
+        "agency": "Office of Financial Research",
+        "source_name": "OFR Financial Stress Index",
+        "source_url": "https://www.financialresearch.gov/financial-stress-index/",
+        "agency_series_id": "OFR FSI",
+        "unit": "index",
+        "category": "stress",
+    },
+    {
+        "registry_id": "DOLLAR_OVER_A_YEAR",
+        "source_family": "federal_reserve",
+        "agency": "Federal Reserve Board",
+        "source_name": "Broad Dollar Index, change over a year",
+        "source_url": "https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm",
+        "agency_series_id": "H.10 JRXWTFB_N.B",
+        "unit": "percent_yoy",
+        "category": "dollar",
     },
 ]
 
@@ -283,13 +293,13 @@ def official_macro_default_fixture(*, as_of: str | None = None) -> dict[str, Any
     values_by_key = {
         "TREASURY_DAILY_10Y": 4.18,
         "TREASURY_DAILY_2Y": 4.83,
-        "BLS_CPI_U_ALL_ITEMS": 312.23,
+        "BLS_CPI_U_ALL_ITEMS": 2.9,
         "BLS_UNEMPLOYMENT_RATE": 4.0,
-        "BEA_REAL_GDP": 2.1,
-        "EIA_WTI_SPOT": 79.42,
+        "UNEMPLOYMENT_RISE": 0.2,
+        "MARKET_STRESS": -1.2,
+        "DOLLAR_OVER_A_YEAR": 3.1,
     }
-    period_by_key = {"BEA_REAL_GDP": _quarter_period_for_iso_date(replay_as_of)}
-    return _macro_payload(replay_as_of, values_by_key, period_by_key, {}, fixture=True)
+    return _macro_payload(replay_as_of, values_by_key, {}, {}, fixture=True)
 
 
 def live_official_macro(*, as_of: str | None = None, fetch: Callable[[str], str] = fetch_official_text) -> dict[str, Any]:

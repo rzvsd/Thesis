@@ -53,6 +53,8 @@ import com.thesis.mobile.model.ScenarioStressRunView
 import com.thesis.mobile.model.ScenarioStressTemplateView
 import com.thesis.mobile.model.ScenarioResultView
 import com.thesis.mobile.model.SectionView
+import com.thesis.mobile.model.MacroPast
+import com.thesis.mobile.model.MacroPastPoint
 import com.thesis.mobile.model.SentimentSnapshotView
 import com.thesis.mobile.model.SentimentSubScoreView
 import com.thesis.mobile.model.ThesisMonitorSnapshotView
@@ -1560,8 +1562,19 @@ class ProductApiClient {
             label = label,
             subScores = subScores,
             missingInputs = missingInputs,
-            calculatedAt = calculatedAt
+            calculatedAt = calculatedAt,
+            past = row.optJSONObject("past")?.let(::mapMacroPast)
         )
+    }
+
+    private fun mapMacroPast(row: JSONObject): MacroPast? {
+        fun point(key: String): MacroPastPoint? = row.optJSONObject(key)?.let { p ->
+            val date = p.optString("market_date").ifBlank { null } ?: return@let null
+            p.optDouble("score").takeIf { it.isFinite() }?.let { MacroPastPoint(date, it) }
+        }
+        val since = row.optString("since").ifBlank { null } ?: return null
+        val higherThan = row.optInt("higher_than", -1).takeIf { it in 0..100 } ?: return null
+        return MacroPast(since, higherThan, point("year_ago"), point("highest"), point("lowest"))
     }
 
     private fun mapSentimentSubScore(row: JSONObject?): SentimentSubScoreView? {

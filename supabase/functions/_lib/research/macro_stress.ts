@@ -1,6 +1,7 @@
 // Macro Stress logic, copied from apps/product-api/src/macro-stress.ts (AGENTS rule 3) plus the types from
 // packages/contracts. Owner: M3. toAppMacroStress() adds the fields the Android app parses (see M3 report).
 import { createHash } from "node:crypto";
+import { PRESSURE_NUMBERS, type PressureDay, pressureNumber, pressurePoints } from "./pressure.ts";
 
 export type FearGreedLabel =
   | "extreme_fear"
@@ -52,6 +53,8 @@ export const macroStressCategories = [
   "rates",
   "inflation",
   "labor",
+  "stress",
+  "dollar",
   "growth",
   "energy",
 ] as const;
@@ -71,6 +74,8 @@ export interface MacroStressInput {
   label: string;
   category: MacroStressCategory;
   pressure: MacroStressPressureLevel;
+  /** 0 to 100, see pressurePoints; missing on a number that could not be read. */
+  points?: number;
   source_state: MacroStressSourceState;
   value?: number;
   unit?: string;
@@ -97,11 +102,8 @@ export interface MacroStressSnapshot {
   omissions: MacroStressOmission[];
 }
 
+/** The numbers of the first engine that have no part in the score any more; old rows still name them. */
 const macroRegistryLabels: Record<string, string> = {
-  TREASURY_DAILY_10Y: "Treasury 10Y",
-  TREASURY_DAILY_2Y: "Treasury 2Y",
-  BLS_CPI_U_ALL_ITEMS: "CPI-U All Items",
-  BLS_UNEMPLOYMENT_RATE: "Unemployment Rate",
   BEA_REAL_GDP: "Real GDP",
   EIA_WTI_SPOT: "WTI Spot",
 };
@@ -110,6 +112,8 @@ const categoryOrder: MacroStressCategory[] = [
   "rates",
   "inflation",
   "labor",
+  "stress",
+  "dollar",
   "growth",
   "energy",
 ];
@@ -145,108 +149,9 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function normalizeCategory(
-  rawCategory: string | undefined,
-  registryId: string,
-): MacroStressCategory {
-  const normalized = rawCategory?.trim().toLowerCase();
-  if (normalized === "rates") {
-    return "rates";
-  }
-  if (normalized === "inflation") {
-    return "inflation";
-  }
-  if (normalized === "labor") {
-    return "labor";
-  }
-  if (normalized === "growth") {
-    return "growth";
-  }
-  if (normalized === "energy") {
-    return "energy";
-  }
-  if (registryId.startsWith("TREASURY_")) {
-    return "rates";
-  }
-  if (registryId.startsWith("BLS_CPI")) {
-    return "inflation";
-  }
-  if (registryId.startsWith("BLS_UNEMPLOYMENT")) {
-    return "labor";
-  }
-  if (registryId.startsWith("BEA_")) {
-    return "growth";
-  }
-  return "energy";
-}
-
-function pressureFromValue(
-  category: MacroStressCategory,
-  value: number | undefined,
-  unit?: string,
-): MacroStressPressureLevel {
-  if (!isFiniteNumber(value)) {
-    return "unknown";
-  }
-
-  if (category === "rates") {
-    if (value >= 4.75) {
-      return "high";
-    }
-    if (value >= 3.75) {
-      return "medium";
-    }
-    return "low";
-  }
-
-  // Live readings are the change over 12 months; the index level below is only in old and test snapshots.
-  if (category === "inflation" && unit === "percent_yoy") {
-    if (value >= 4) {
-      return "high";
-    }
-    if (value >= 2.5) {
-      return "medium";
-    }
-    return "low";
-  }
-
-  if (category === "inflation") {
-    if (value >= 310) {
-      return "high";
-    }
-    if (value >= 300) {
-      return "medium";
-    }
-    return "low";
-  }
-
-  if (category === "labor") {
-    if (value >= 5.0) {
-      return "high";
-    }
-    if (value >= 4.0) {
-      return "medium";
-    }
-    return "low";
-  }
-
-  if (category === "growth") {
-    if (value <= 0.5) {
-      return "high";
-    }
-    if (value <= 1.5) {
-      return "medium";
-    }
-    return "low";
-  }
-
-  if (value >= 95) {
-    return "high";
-  }
-  if (value >= 80) {
-    return "medium";
-  }
-  return "low";
+function normalizeCategory(rawCategory: string | undefined, registryId: string): MacroStressCategory {
+  const known = categoryOrder.find((category) => category === rawCategory?.trim().toLowerCase());
+  return known ?? pressureNumber(registryId)?.part ?? (registryId.startsWith("BEA_") ? "growth" : "energy");
 }
 
 function sourceStateFromObservation(observation: OfficialMacroObservation): MacroStressInput["source_state"] {
@@ -264,46 +169,14 @@ function sourceStateFromObservation(observation: OfficialMacroObservation): Macr
   return "official";
 }
 
-function pressureRank(level: MacroStressPressureLevel): number {
-  switch (level) {
-    case "high":
-      return 3;
-    case "medium":
-      return 2;
-    case "low":
-      return 1;
-    default:
-      return 0;
-  }
-}
+/** From these scores on, the pressure is high, or normal; the app's bands are the same (ui/theme/Semantic.kt). */
+const HIGH_FROM = 70;
+const NORMAL_FROM = 36;
 
-function pressureToScore(level: MacroStressPressureLevel): number {
-  switch (level) {
-    case "high":
-      return 85;
-    case "medium":
-      return 55;
-    case "low":
-      return 25;
-    default:
-      return 65;
-  }
-}
-
-function pressureFromScore(score: number | undefined): MacroStressPressureLevel {
-  if (!isFiniteNumber(score)) {
-    return "unknown";
-  }
-  if (score >= 75) {
-    return "high";
-  }
-  if (score >= 45) {
-    return "medium";
-  }
-  if (score > 0) {
-    return "low";
-  }
-  return "unknown";
+function pressureFromPoints(points: number | undefined): MacroStressPressureLevel {
+  if (!isFiniteNumber(points)) return "unknown";
+  const shown = Math.round(points);
+  return shown >= HIGH_FROM ? "high" : shown >= NORMAL_FROM ? "medium" : "low";
 }
 
 /**
@@ -318,22 +191,39 @@ function stateFromInputs(inputs: MacroStressInput[]): MacroStressState {
     return "insufficient_data";
   }
   const score = Math.round(average);
-  if (score >= 70) {
+  if (score >= HIGH_FROM) {
     return "elevated";
   }
-  if (score >= 36) {
+  if (score >= NORMAL_FROM) {
     return "mixed";
   }
   return "stable";
 }
 
-/** Average pressure score (0-100) of the known inputs, or null with fewer than three. */
+type Scored = MacroStressInput & { points: number };
+
+const scoredInputs = (inputs: MacroStressInput[]): Scored[] =>
+  inputs.filter((i): i is Scored => i.source_state !== "missing" && isFiniteNumber(i.points));
+
+/**
+ * The share of each number in the score, by registry id: every part counts the same, and so do the numbers inside a
+ * part. A part with two numbers therefore does not count twice.
+ */
+function sharesOf(inputs: MacroStressInput[]): Map<string, number> {
+  const scored = scoredInputs(inputs);
+  const inPart = new Map<MacroStressCategory, number>();
+  for (const i of scored) inPart.set(i.category, (inPart.get(i.category) ?? 0) + 1);
+  return new Map(scored.map((i) => [i.registry_id, 1 / inPart.size / inPart.get(i.category)!]));
+}
+
+/** The average of the parts (0-100), or null with fewer than three of them. */
 function averagePressure(inputs: MacroStressInput[]): number | null {
-  const known = inputs.filter((i) => i.source_state !== "missing" && i.pressure !== "unknown");
-  if (known.length < 3) {
+  const scored = scoredInputs(inputs);
+  if (new Set(scored.map((i) => i.category)).size < 3) {
     return null;
   }
-  return known.reduce((sum, i) => sum + pressureToScore(i.pressure), 0) / known.length;
+  const shares = sharesOf(inputs);
+  return scored.reduce((sum, i) => sum + i.points * shares.get(i.registry_id)!, 0);
 }
 
 function summaryFromSnapshot(
@@ -341,8 +231,8 @@ function summaryFromSnapshot(
   inputs: MacroStressInput[],
   omissions: MacroStressOmission[],
 ): string {
-  const topPressure = [...inputs]
-    .sort((left, right) => pressureRank(right.pressure) - pressureRank(left.pressure))
+  const topPressure = scoredInputs(inputs)
+    .sort((left, right) => right.points - left.points)
     .slice(0, 2)
     .map((input) => `${input.label} (${input.pressure})`);
 
@@ -380,12 +270,8 @@ function macroLabelFromScore(score: number): FearGreedLabel {
   return "extreme_greed";
 }
 
-function categoryFromRegistry(registryId: string): MacroStressCategory {
-  return normalizeCategory(undefined, registryId);
-}
-
 function labelFromRegistry(registryId: string): string {
-  return macroRegistryLabels[registryId] ?? registryId;
+  return pressureNumber(registryId)?.label ?? macroRegistryLabels[registryId] ?? registryId;
 }
 
 function normalizeLegacyOmissions(
@@ -424,7 +310,7 @@ export function buildMacroStressSnapshot(
     }
     const category = normalizeCategory(observation.category, registryId);
     const sourceState = sourceStateFromObservation(observation);
-    const pressure = pressureFromValue(category, observation.value, observation.unit?.trim());
+    const points = pressurePoints(registryId, observation.value, observation.unit?.trim()) ?? undefined;
     const sourceName = observation.retrieval?.source?.source_name;
     const reason = isFiniteNumber(observation.value)
       ? `${labelFromRegistry(registryId)} is ${observation.value} ${observation.unit ?? "value"} (${
@@ -435,7 +321,8 @@ export function buildMacroStressSnapshot(
       registry_id: registryId,
       label: labelFromRegistry(registryId),
       category,
-      pressure,
+      pressure: pressureFromPoints(points),
+      ...(points !== undefined ? { points } : {}),
       source_state: sourceState,
       ...(isFiniteNumber(observation.value) ? { value: observation.value } : {}),
       ...(observation.unit?.trim() ? { unit: observation.unit.trim() } : {}),
@@ -479,21 +366,17 @@ export function buildMacroStressSnapshot(
 }
 
 export function macroStressToLegacySnapshot(snapshot: MacroStressSnapshot): FearGreedSnapshot {
-  const pressureScores = snapshot.inputs.map((entry) => pressureToScore(entry.pressure));
-  const averagePressure = pressureScores.length > 0
-    ? pressureScores.reduce((sum, score) => sum + score, 0) / pressureScores.length
-    : 65;
-  const score = snapshot.state === "insufficient_data"
-    ? 35
-    : Math.max(0, Math.min(100, Number((100 - averagePressure).toFixed(2))));
+  const average = averagePressure(snapshot.inputs);
+  const shares = sharesOf(snapshot.inputs);
+  const score = average === null ? 35 : Number((100 - average).toFixed(2));
   const label = macroLabelFromScore(score);
 
   const subScores = snapshot.inputs.map((entry) => ({
     input_name: entry.registry_id,
     provider: entry.source_name ?? "official_macro",
     available: entry.source_state !== "missing",
-    weight: Number((1 / Math.max(snapshot.inputs.length, 1)).toFixed(8)),
-    normalized_score: pressureToScore(entry.pressure),
+    weight: Number((shares.get(entry.registry_id) ?? 0).toFixed(8)),
+    ...(entry.points !== undefined ? { normalized_score: entry.points } : {}),
     raw_value: entry.value,
     retrieved_at: entry.retrieved_at,
     notes: `${entry.category}|${entry.source_state}|${entry.reason}`,
@@ -525,19 +408,23 @@ export function legacySnapshotToMacroStress(
     const category = noteParts[0] as MacroStressCategory | undefined;
     const sourceState = noteParts[1] as MacroStressInput["source_state"] | undefined;
     const reason = noteParts.slice(2).join("|").trim();
+    // The stored row keeps the period only in its sentence: "Treasury 10Y is 4.18 percent (2026-12-24)."
+    const period = /\((\d{4}-[\d-]+)\)\.$/.exec(reason)?.[1];
     const input: MacroStressInput = {
       registry_id: registryId,
       label: labelFromRegistry(registryId),
       category: categoryOrder.includes(category as MacroStressCategory)
         ? (category as MacroStressCategory)
-        : categoryFromRegistry(registryId),
-      pressure: pressureFromScore(subScore.normalized_score),
+        : normalizeCategory(undefined, registryId),
+      pressure: pressureFromPoints(subScore.normalized_score),
+      ...(isFiniteNumber(subScore.normalized_score) ? { points: subScore.normalized_score } : {}),
       source_state: sourceState === "official" || sourceState === "partial" || sourceState === "missing"
         ? sourceState
         : subScore.available
         ? "official"
         : "missing",
       ...(isFiniteNumber(subScore.raw_value) ? { value: subScore.raw_value } : {}),
+      ...(period ? { period } : {}),
       reason: reason.length > 0 ? reason : "Derived from stored macro compatibility snapshot.",
       ...(subScore.provider?.trim() ? { source_name: subScore.provider.trim() } : {}),
       ...(subScore.retrieved_at ? { retrieved_at: subScore.retrieved_at } : {}),
@@ -624,4 +511,59 @@ export function toAppMacroStress(legacy: FearGreedSnapshot): AppMacroStressSnaps
     sub_scores: legacy.sub_scores.filter((s) => !s.input_name.startsWith("__")),
     missing_inputs: legacy.missing_inputs,
   };
+}
+
+/** One day of the real past as a stored row would hold it. */
+export function pressureDaySnapshot(day: PressureDay): FearGreedSnapshot {
+  const at = `${day.date}T22:00:00.000Z`;
+  return macroStressToLegacySnapshot(buildMacroStressSnapshot({
+    asOf: day.date,
+    generatedAt: at,
+    observations: PRESSURE_NUMBERS.map((number) => ({
+      registry_id: number.id,
+      value: day.values[number.id],
+      unit: number.unit,
+      // The built-in past keeps the day a yield is for; of the others only that they were known on this day.
+      ...(number.part === "rates" ? { period: day.date } : {}),
+      category: number.part,
+      retrieval: { source: { source_name: number.source }, retrieved_at: at },
+    })),
+  }));
+}
+
+/**
+ * Today's numbers, with the last known one in place of a number that could not be read today. An office that does not
+ * answer for a day would otherwise move the score by ten points or more, and send alerts, without any news. The number
+ * keeps the time it was read, so it stands only until its next one is due and is never passed on for longer.
+ */
+export function fillFromLast(
+  observations: OfficialMacroObservation[],
+  last: MacroStressInput[],
+  asOf: string,
+): OfficialMacroObservation[] {
+  // Nothing came in at all: that is a day without a reading, not yesterday once more.
+  if (!observations.some((o) => isFiniteNumber(o.value))) return observations;
+  const read = new Map(
+    observations.map((o) => [o.registry_id?.trim().toUpperCase(), isFiniteNumber(o.value)]),
+  );
+  const filled = PRESSURE_NUMBERS.flatMap((number): OfficialMacroObservation[] => {
+    if (read.get(number.id)) return [];
+    const old = last.find((input) => input.registry_id === number.id);
+    if (!isFiniteNumber(old?.value) || !old.retrieved_at) return [];
+    const age = (Date.parse(asOf) - Date.parse(old.retrieved_at)) / 86_400_000;
+    if (!(age <= number.standsDays)) return [];
+    return [{
+      registry_id: number.id,
+      value: old.value,
+      unit: number.unit,
+      ...(old.period ? { period: old.period } : {}),
+      category: number.part,
+      retrieval: {
+        source: { source_name: old.source_name ?? number.source },
+        retrieved_at: old.retrieved_at,
+      },
+    }];
+  });
+  const ids = new Set(filled.map((o) => o.registry_id));
+  return [...observations.filter((o) => !ids.has(o.registry_id?.trim().toUpperCase())), ...filled];
 }
