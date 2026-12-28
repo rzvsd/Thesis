@@ -739,7 +739,7 @@ as per price action", beside what was already there.
 - `SEC_PRICES=off` switches it off with the other prices.
 - Open: a price for every day needs a paid feed or IEX (his choice).
 
-## D29 Research by company, a DCF that always asks, and an open score (owner, 2026-12-28)
+## D30 Research by company, a DCF that always asks, and an open score (owner, 2026-12-28)
 
 Razvan, going through the Research tab: "i d like to see them gatere as per one name . I press lly = I see ll the deep dives from
 all quartesrs and years"; "U shpuld be able to always pick company for dcf calculation"; "Market pressure . Calculated how and
