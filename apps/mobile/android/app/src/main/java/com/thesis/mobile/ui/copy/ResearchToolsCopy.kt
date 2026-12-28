@@ -75,7 +75,8 @@ object DcfCopy {
     const val PICK_OPEN = "Open"
     const val PICK_KICKER = "Your companies"
     const val PICK_HEADLINE = "Start with one you know"
-    const val OTHER_COMPANY = "Other company"
+    const val OTHER_COMPANY = "Pick another company"
+    const val PICK_LAST = "Your last one. Your guesses are still there."
 
     // ---- Result
 

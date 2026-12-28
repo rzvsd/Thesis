@@ -602,6 +602,16 @@ export function stressScore(snapshot: MacroStressSnapshot): number | null {
   return Math.max(0, Math.min(100, Number(average.toFixed(2))));
 }
 
+/**
+ * A day of the made-up numbers the job sent before it read the real ones (until 21 December 2026): they carry a fixed
+ * time from long before the day they are for, and a real number is never read before its day. Such a day is not history:
+ * next to the first real days it looked like a jump of 15 points.
+ */
+export function isTestReading(snapshot: FearGreedSnapshot): boolean {
+  const read = snapshot.sub_scores.map((s) => s.retrieved_at?.slice(0, 10)).filter((d): d is string => !!d);
+  return read.length > 0 && read.every((day) => day < snapshot.market_date);
+}
+
 export function toAppMacroStress(legacy: FearGreedSnapshot): AppMacroStressSnapshot {
   const snapshot = legacySnapshotToMacroStress(legacy);
   return {

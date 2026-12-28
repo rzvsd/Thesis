@@ -50,16 +50,12 @@ import com.thesis.mobile.ui.components.rememberTopBarCollapsed
 import com.thesis.mobile.ui.components.rowGroupSegment
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.copy.ResearchCopy
-import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.format.LocalFmt
 import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.platform.ThesisBackHandler
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
-import java.time.Clock
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** History's filter chips (5.18 item 2). The Pulse is not listed in History (phone test RS-02), so it has no chip. */
 enum class HistoryFilter { All, DeepDives, WithNotes }
@@ -70,10 +66,6 @@ internal data class YearPart(val quarter: Int?) {
     val label: String get() = quarter?.let(ResearchCopy::quarter) ?: ResearchCopy.FULL_YEAR
 }
 
-/** One day of History: its header label and its items, newest first. */
-@Immutable
-internal data class HistoryDay(val date: LocalDate?, val items: List<ReportHistoryItem>)
-
 /** Skeleton rows while History loads for the first time. */
 private const val SKELETON_ROWS = 6
 
@@ -82,7 +74,7 @@ private const val COMPARE_PICKS = 2
 
 /**
  * All Deep Dives (DESIGN-DIRECTION 5.18, "History" in the code): every Deep Dive you have opened (your job history), one row per filing, grouped by
- * the day you last opened it under sticky day headers, with filters (All, With notes) and a local ticker
+ * company under sticky headers (owner, 2026-12-28), with filters (All, With notes) and a local ticker
  * filter. Rows open the report (they capture their bounds for the container transform). Pulse briefs are not listed.
  *
  * Compare mode (the top bar's `compare_arrows`): pick two Deep Dives of one company, like for like
@@ -119,7 +111,6 @@ fun HistoryScreen(
     initialQuarter: Int? = null,
     initialCompareMode: Boolean = false,
     initialPicked: List<String> = emptyList(),
-    clock: Clock = Clock.systemDefaultZone(),
     /** Opens a ticker's Name page (5.25), from a Deep Dive row's long-press sheet; the row tap opens the report. */
     onOpenName: ((ticker: String) -> Unit)? = null,
     openedAtMs: Map<String, Long> = emptyMap(),
@@ -161,8 +152,7 @@ fun HistoryScreen(
         year = null
         partKey = null
     }
-    val days = remember(visible, clock, openedAt) { historyDays(visible, clock.zone, openedAt) }
-    val today = remember(clock) { LocalDate.now(clock) }
+    val companies = remember(visible, filingPeriods, openedAt) { companyDives(visible, filingPeriods, openedAt) }
     val byId = remember(historyItems) { historyItems.associateBy { it.reportId } }
     val picks = picked.mapNotNull { byId[it] }
     // Compare mode only when a pair can run: not while loading, empty or failed, nor with no like-for-like pair.
@@ -230,7 +220,7 @@ fun HistoryScreen(
             enabled = loaded && !compareMode,
             modifier = Modifier.padding(top = inner.calculateTopPadding()),
         ) {
-            // Padded below the bar instead of scrolling under it, so the sticky day headers stick under the bar.
+            // Padded below the bar instead of scrolling under it, so the sticky headers stick under the bar.
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().researchWidth(data = true),
@@ -330,7 +320,7 @@ fun HistoryScreen(
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
                     }
-                    days.isEmpty() -> item(key = "no-match") {
+                    companies.isEmpty() -> item(key = "no-match") {
                         EmptyState(
                             // The sentence follows the filter that left no rows (phone test RS-02).
                             sentence = when {
@@ -344,30 +334,22 @@ fun HistoryScreen(
                             modifier = Modifier.padding(horizontal = ThesisSpace.gutter),
                         )
                     }
-                    else -> days.forEach { day ->
-                        val label = dayLabel(day.date, today, fmt)
-                        stickyHeader(key = "day-${day.date}", contentType = "day") { DayHeader(label) }
-                        item(key = "gap-${day.date}", contentType = "gap") { Spacer(Modifier.height(ThesisSpace.s)) }
-                        val seen = HashMap<String, Int>()
-                        day.items.forEachIndexed { i, item ->
-                            // Keyed by report and day, not by position, so keys hold when a new item lands on top;
-                            // the occurrence count only matters if the payload ever repeats an id within a day.
-                            val n = seen.merge(item.reportId, 1, Int::plus)!! - 1
-                            item(key = "row-${item.reportId}-${day.date}-$n", contentType = "row") {
-                                val instant = openedAt(item)
-                                HistoryItemRow(
+                    else -> companies.forEach { company ->
+                        val name = companyNames[company.ticker]
+                        stickyHeader(key = "company-${company.ticker}", contentType = "company") {
+                            DayHeader(name?.let { "${company.ticker} · $it" } ?: company.ticker.ifEmpty { ResearchCopy.DEEP_DIVE })
+                        }
+                        item(key = "gap-${company.ticker}", contentType = "gap") { Spacer(Modifier.height(ThesisSpace.s)) }
+                        company.dives.forEachIndexed { i, item ->
+                            item(key = "row-${item.reportId}", contentType = "row") {
+                                DiveRow(
                                     item = item,
-                                    company = item.ticker?.let { companyNames[it.uppercase()] },
                                     period = filingPeriods[item.reportId],
+                                    openedAt = openedAt(item),
                                     hasNote = item.reportId in notedReportIds,
-                                    trailing = instant?.let(fmt::time),
                                     onOpen = { onOpenReport(item) },
                                     onBounds = onReportBounds?.let { cb -> { r: Rect -> cb(item, r) } },
-                                    onLongClick = if (!compareMode && onOpenName != null && item.type == TYPE_DEEP_DIVE && !item.ticker.isNullOrBlank()) {
-                                        { contextFor = item.reportId }
-                                    } else {
-                                        null
-                                    },
+                                    onLongClick = if (!compareMode && onOpenName != null && company.ticker.isNotEmpty()) ({ contextFor = item.reportId }) else null,
                                     selection = if (compareMode) {
                                         RowSelection(
                                             checked = item.reportId in picked,
@@ -382,11 +364,11 @@ fun HistoryScreen(
                                     },
                                     modifier = Modifier
                                         .padding(horizontal = ThesisSpace.gutter)
-                                        .rowGroupSegment(RowPosition.of(i, day.items.size), LeadingRowDividerInset),
+                                        .rowGroupSegment(RowPosition.of(i, company.dives.size), LeadingRowDividerInset),
                                 )
                             }
                         }
-                        item(key = "end-${day.date}", contentType = "gap") { Spacer(Modifier.height(ThesisSpace.sectionGapData)) }
+                        item(key = "end-${company.ticker}", contentType = "gap") { Spacer(Modifier.height(ThesisSpace.sectionGapData)) }
                     }
                 }
             }
@@ -497,14 +479,6 @@ private fun filterLabel(f: HistoryFilter): String = when (f) {
     HistoryFilter.WithNotes -> ResearchCopy.FILTER_NOTES
 }
 
-/** "Today", "Yesterday", "Mon 17 Nov", "24 Nov 2024" (the DayHeader caps it). */
-internal fun dayLabel(date: LocalDate?, today: LocalDate, fmt: Fmt): String = when (date) {
-    null -> ResearchCopy.HISTORY_NO_DATE
-    today -> ResearchCopy.TODAY
-    today.minusDays(1) -> ResearchCopy.YESTERDAY
-    else -> fmt.marketDate(date)
-}
-
 /**
  * The items [filter] and [query] keep, newest [openedAt] first. [query] matches the ticker or the company name (case
  * insensitive); an issue of Morning markets matches its own name.
@@ -534,17 +508,6 @@ internal fun filterHistory(
         }
         .sortedWith(newestOpenedFirst(openedAt))
 }
-
-/** Groups [items] (newest first) by the day of [openedAt] in [zone]; unreadable dates go last under one group. */
-internal fun historyDays(
-    items: List<ReportHistoryItem>,
-    zone: ZoneId,
-    openedAt: (ReportHistoryItem) -> Instant? = ::builtAt,
-): List<HistoryDay> =
-    items
-        .groupBy { item -> openedAt(item)?.atZone(zone)?.toLocalDate() }
-        .map { (date, list) -> HistoryDay(date, list.sortedWith(newestOpenedFirst(openedAt))) }
-        .sortedWith(compareByDescending<HistoryDay> { it.date != null }.thenByDescending { it.date })
 
 private fun newestOpenedFirst(openedAt: (ReportHistoryItem) -> Instant?): Comparator<ReportHistoryItem> =
     compareByDescending<ReportHistoryItem> { openedAt(it) ?: Instant.MIN }.thenByDescending { it.createdAt }

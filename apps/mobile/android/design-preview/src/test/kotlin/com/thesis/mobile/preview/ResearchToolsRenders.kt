@@ -103,7 +103,7 @@ class ResearchToolsRenders {
             ResearchFixtures.Fixed {
                 DcfPickScreen(
                     options = companyOptions(F.history, F.watchlist, emptyList(), F.names, F.periods),
-                    search = search, watchlist = F.watchlist, companyNames = F.names, onPick = {}, onBack = {},
+                    search = search, watchlist = F.watchlist, companyNames = F.names, onPick = {}, onBack = {}, last = "BKNG",
                 )
             }
         }

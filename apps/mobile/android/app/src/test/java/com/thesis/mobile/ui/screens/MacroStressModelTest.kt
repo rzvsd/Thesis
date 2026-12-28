@@ -181,8 +181,8 @@ class MacroStressModelTest {
         assertEquals(30.0, treasury.change!!, 1e-9)
         assertEquals(Tone.Unfavourable, treasury.changeTone)
         assertEquals("+30 points", treasury.changeText)
-        assertEquals("The interest the US government pays to borrow for ten years.", treasury.means)
-        assertTrue(treasury.spoken.startsWith("Treasury 10-year yield. The interest the US government pays to borrow for ten years. 85 of 100"))
+        assertEquals("The interest the US government pays to borrow for ten years. Normal from 3.75%, high from 4.75%.", treasury.means)
+        assertTrue(treasury.spoken.startsWith("Treasury 10-year yield. The interest the US government pays to borrow for ten years. Normal from 3.75%, high from 4.75%. 85 of 100"))
         assertTrue(treasury.spoken.endsWith("+30 points since ${MacroStressModels.nb("Fri 21 Nov")}"))
         assertEquals(MacroStressCopy.changeSince(MacroStressModels.nb("Fri 21 Nov")), m.factorDeck)
     }
@@ -271,5 +271,23 @@ class MacroStressModelTest {
     @Test
     fun `no readings builds nothing`() {
         assertNull(MacroStressModels.build(null, emptyList(), 30, fmt))
+    }
+
+    @Test
+    fun theScoreIsWrittenOutAsASum() {
+        // The real numbers of 24 December 2026.
+        assertEquals(
+            "85 + 85 + 55 + 55, divided by 4, is 70. Low pressure counts 25 points, normal 55 and high 85.",
+            MacroStressCopy.sum(listOf(85.0, 85.0, 55.0, 55.0), 70.0),
+        )
+        // The person's own mix is not a plain average, so no sum is claimed.
+        assertNull(MacroStressCopy.sum(listOf(85.0, 85.0, 55.0, 55.0), 62.0))
+        assertNull(MacroStressCopy.sum(listOf(85.0), 85.0))
+    }
+
+    @Test
+    fun priceLimitsAreOnlyForTheChangeInAYear() {
+        assertEquals("Normal from 2.5%, high from 4%.", MacroStressCopy.inputLimits("BLS_CPI_U_ALL_ITEMS", 3.7))
+        assertNull(MacroStressCopy.inputLimits("BLS_CPI_U_ALL_ITEMS", 312.23))
     }
 }

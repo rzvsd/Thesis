@@ -61,6 +61,7 @@ import com.thesis.mobile.ui.copy.ChecksCopy
 import com.thesis.mobile.ui.copy.DcfCopy
 import com.thesis.mobile.ui.copy.KitCopy
 import com.thesis.mobile.ui.format.Fmt
+import com.thesis.mobile.ui.icons.ThesisIcons
 import com.thesis.mobile.ui.motion.RollingNumber
 import com.thesis.mobile.ui.theme.LocalThesisPalette
 import com.thesis.mobile.ui.theme.ThesisSpace
@@ -75,8 +76,11 @@ fun DcfPickScreen(
     companyNames: Map<String, String>,
     onPick: (ticker: String) -> Unit,
     onBack: () -> Unit,
+    /** The company of the last sum: first in the list. */
+    last: String? = null,
     padding: PaddingValues = PaddingValues(),
 ) {
+    val rows = remember(options, last, companyNames) { dcfPicks(options, last, companyNames) }
     val scroll = rememberScrollState()
     val collapsed by rememberTopBarCollapsed(scroll)
     ResearchBarPage(title = DcfCopy.TITLE, onBack = onBack, padding = padding, collapsed = collapsed) { inner ->
@@ -92,12 +96,12 @@ fun DcfPickScreen(
                 companyNames = companyNames,
                 onPick = { ticker, _ -> onPick(ticker) },
             )
-            if (options.isNotEmpty()) {
+            if (rows.isNotEmpty()) {
                 Spacer(Modifier.height(ThesisSpace.sectionGapData))
                 SectionHeader(kicker = DcfCopy.PICK_KICKER, headline = DcfCopy.PICK_HEADLINE)
                 Spacer(Modifier.height(ThesisSpace.m))
                 RowGroup {
-                    options.forEach { option ->
+                    rows.forEach { option ->
                         row {
                             ActionRow(
                                 icon = null,
@@ -111,6 +115,13 @@ fun DcfPickScreen(
             }
         }
     }
+}
+
+/** [options] with the company of the [last] sum first, also when the person neither follows it nor has a Deep Dive on it. */
+internal fun dcfPicks(options: List<CompanyOption>, last: String?, companyNames: Map<String, String>): List<CompanyOption> {
+    if (last == null) return options
+    val name = options.firstOrNull { it.ticker == last }?.name ?: companyNames[last]
+    return listOf(CompanyOption(last, name, DcfCopy.PICK_LAST)) + options.filter { it.ticker != last }
 }
 
 /**
@@ -167,8 +178,9 @@ fun DcfScreen(
                 title = name ?: ticker,
                 deck = DcfCopy.DECK,
             )
-            TextAction(DcfCopy.OTHER_COMPANY, onOtherCompany)
-            Spacer(Modifier.height(ThesisSpace.s))
+            Spacer(Modifier.height(ThesisSpace.m))
+            SecondaryButton(DcfCopy.OTHER_COMPANY, onOtherCompany, leadingIcon = ThesisIcons.Small.Search)
+            Spacer(Modifier.height(ThesisSpace.l))
             when {
                 held == null || held.isLoading -> {
                     SkeletonCard(bodyLines = 3)

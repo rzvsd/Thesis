@@ -5,7 +5,7 @@
 import { json } from "../../../_shared/http.ts";
 import { appendAudit, requestId } from "../../../_lib/research/audit.ts";
 import { requireUserId, type ResearchDeps } from "../../../_lib/research/deps.ts";
-import { toAppMacroStress } from "../../../_lib/research/macro_stress.ts";
+import { isTestReading, toAppMacroStress } from "../../../_lib/research/macro_stress.ts";
 import { parsePositiveInteger } from "../../../_lib/research/util.ts";
 import type { RouteContext } from "../../router.ts";
 
@@ -42,7 +42,9 @@ export function macroStressHistoryHandler({ store }: ResearchDeps) {
     const userId = requireUserId(auth.userId);
     const days = parseDays(url);
     if (days === undefined) return badDays();
-    const history = (await store.listFearGreedHistory(days)).map(toAppMacroStress);
+    const history = (await store.listFearGreedHistory(days)).filter((day) => !isTestReading(day)).map(
+      toAppMacroStress,
+    );
     await appendAudit(store, "macro_stress.history_retrieved", {
       request_id: requestId(req),
       route: path,

@@ -9,7 +9,11 @@ import com.thesis.mobile.ui.screens.CompareReportsScreen
 import com.thesis.mobile.ui.screens.HistoryFilter
 import com.thesis.mobile.ui.screens.HistoryScreen
 import com.thesis.mobile.ui.screens.NameMetric
+import com.thesis.mobile.ui.components.ThesisSheetContent
+import com.thesis.mobile.ui.screens.CompanyDivesList
 import com.thesis.mobile.ui.screens.ResearchScreen
+import com.thesis.mobile.ui.screens.builtAt
+import com.thesis.mobile.ui.screens.companyDives
 import com.thesis.mobile.ui.screens.ScenarioStressScreen
 import com.thesis.mobile.ui.screens.SearchScreen
 import com.thesis.mobile.ui.screens.WarRoomScreen
@@ -29,7 +33,7 @@ class ResearchRenders {
         ResearchScreen(
             ticker = ticker,
             history = if (empty) emptyList() else F.history,
-            onTickerChange = {}, onRunReport = {}, onOpenReport = {}, onOpenPulse = {},
+            onTickerChange = {}, onRunReport = {}, onOpenReport = {},
             padding = PaddingValues(),
             onSeeAllHistory = {},
             suggestions = if (ticker.isNotEmpty()) F.suggestions else emptyList(),
@@ -57,6 +61,15 @@ class ResearchRenders {
     @Test fun rootReduced() { renderScreen("research-root-reduced", reducedMotion = true, settleMs = 100, glow = false) { Root() } }
     @Test fun rootFont20Light() { renderScreen("research-root-font20-360", fontScale = 2.0f, widthDp = 360, glow = false) { Root() } }
 
+    @Test fun companyDives() {
+        renderScreen("research-company-dives", heightDp = 520, glow = false) {
+            F.Fixed {
+                val apple = companyDives(F.history, F.filingPeriods).first { it.ticker == "AAPL" }
+                ThesisSheetContent(title = "AAPL · Apple Inc.") { CompanyDivesList(apple, F.filingPeriods, F.noted, ::builtAt, {}, {}) }
+            }
+        }
+    }
+
     // ---- History (5.18)
 
     @Composable
@@ -75,7 +88,6 @@ class ResearchRenders {
             companyNames = F.companyNames, filingPeriods = F.filingPeriods, notedReportIds = F.noted,
             onCompareReports = { _, _ -> },
             initialFilter = filter, initialCompareMode = compare, initialPicked = picked,
-            clock = F.clock,
         )
     }
 

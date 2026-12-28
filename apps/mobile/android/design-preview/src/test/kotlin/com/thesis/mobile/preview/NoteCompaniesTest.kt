@@ -100,7 +100,7 @@ class NoteCompaniesTest {
                 HistoryScreen(
                     historyItems = ResearchFixtures.history, onBack = {}, onOpenReport = {},
                     companyNames = ResearchFixtures.companyNames, filingPeriods = ResearchFixtures.filingPeriods,
-                    notedReportIds = ResearchFixtures.noted, initialYear = 2026, clock = ResearchFixtures.clock,
+                    notedReportIds = ResearchFixtures.noted, initialYear = 2026,
                 )
             }
         }

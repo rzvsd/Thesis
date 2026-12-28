@@ -112,6 +112,21 @@ Deno.test("history routes return oldest first and validate days", async () => {
   }
 });
 
+Deno.test("macro stress history leaves out the days of made-up test numbers", async () => {
+  const deps = memoryDeps();
+  const read = (date: string, at: string): FearGreedSnapshot => {
+    const day = snapshot(date, 55);
+    return { ...day, sub_scores: day.sub_scores.map((s) => ({ ...s, retrieved_at: at })) };
+  };
+  deps.store.fearGreed.push(
+    read("2026-12-21", "2026-04-17T00:00:00.000Z"),
+    read("2026-12-22", "2026-12-23T19:18:33.365878Z"),
+    read("2026-12-23", "2026-12-23T22:00:00.000Z"),
+  );
+  const macro = await call(macroStressHistoryHandler(deps), { path: "/v1/macro-stress/history" });
+  assertEquals(macro.body.data.map((s: { as_of: string }) => s.as_of), ["2026-12-22", "2026-12-23"]);
+});
+
 Deno.test("sentiment current returns the raw snapshot", async () => {
   const deps = memoryDeps();
   deps.store.fearGreed.push(snapshot("2026-11-20", 55));

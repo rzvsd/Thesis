@@ -39,20 +39,20 @@ object MacroInboxFixtures {
 
     /** The latest inputs: rates high, prices and oil medium, jobs low; GDP missing (stale period). */
     private val latestInputs = listOf(
-        sub("TREASURY_DAILY_10Y", "treasury", 85.0, 4.42, "rates|fresh|10-year above 4.25% (2025-11-21)."),
-        sub("TREASURY_DAILY_2Y", "treasury", 55.0, 3.98, "rates|fresh|2-year between 3.5% and 4.25% (2025-11-21)."),
-        sub("BLS_CPI_U_ALL_ITEMS", "bls", 55.0, 324.4, "inflation|fresh|CPI-U rising moderately (2025-10)."),
-        sub("BLS_UNEMPLOYMENT_RATE", "bls", 25.0, 4.1, "labor|fresh|unemployment steady (2025-10)."),
-        sub("EIA_WTI_SPOT", "eia", 55.0, 71.2, "energy|fresh|WTI between 60 and 80 (2025-11-21)."),
+        sub("TREASURY_DAILY_10Y", "treasury", 85.0, 4.92, "rates|fresh|10-year above 4.75% (2025-11-21)."),
+        sub("TREASURY_DAILY_2Y", "treasury", 55.0, 3.98, "rates|fresh|2-year between 3.75% and 4.75% (2025-11-21)."),
+        sub("BLS_CPI_U_ALL_ITEMS", "bls", 55.0, 3.1, "inflation|fresh|CPI-U rising moderately (2025-10)."),
+        sub("BLS_UNEMPLOYMENT_RATE", "bls", 25.0, 3.9, "labor|fresh|unemployment steady (2025-10)."),
+        sub("EIA_WTI_SPOT", "eia", 55.0, 84.2, "energy|fresh|WTI between 80 and 95 (2025-11-21)."),
         sub("BEA_REAL_GDP", "bea", null, null, null, available = false),
     )
 
     private val previousInputs = listOf(
-        sub("TREASURY_DAILY_10Y", "treasury", 55.0, 4.21, "rates|fresh|10-year between 3.5% and 4.25% (2025-11-20)."),
-        sub("TREASURY_DAILY_2Y", "treasury", 55.0, 3.95, "rates|fresh|2-year between 3.5% and 4.25% (2025-11-20)."),
-        sub("BLS_CPI_U_ALL_ITEMS", "bls", 55.0, 324.4, "inflation|fresh|CPI-U rising moderately (2025-10)."),
-        sub("BLS_UNEMPLOYMENT_RATE", "bls", 25.0, 4.1, "labor|fresh|unemployment steady (2025-10)."),
-        sub("EIA_WTI_SPOT", "eia", 55.0, 69.8, "energy|fresh|WTI between 60 and 80 (2025-11-20)."),
+        sub("TREASURY_DAILY_10Y", "treasury", 55.0, 4.71, "rates|fresh|10-year between 3.75% and 4.75% (2025-11-20)."),
+        sub("TREASURY_DAILY_2Y", "treasury", 55.0, 3.95, "rates|fresh|2-year between 3.75% and 4.75% (2025-11-20)."),
+        sub("BLS_CPI_U_ALL_ITEMS", "bls", 55.0, 3.1, "inflation|fresh|CPI-U rising moderately (2025-10)."),
+        sub("BLS_UNEMPLOYMENT_RATE", "bls", 25.0, 3.9, "labor|fresh|unemployment steady (2025-10)."),
+        sub("EIA_WTI_SPOT", "eia", 55.0, 83.1, "energy|fresh|WTI between 80 and 95 (2025-11-20)."),
     )
 
     /** 90 daily readings ending Mon 24 Nov 2025 (ChartFixtures.stress90), the last two with inputs. */
