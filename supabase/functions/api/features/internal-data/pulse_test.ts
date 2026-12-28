@@ -288,3 +288,25 @@ Deno.test("pulse: bad bodies are 422 and the route needs the internal token", as
   );
   assertEquals((await call("POST", ROUTE, CYCLE, null)).status, 401);
 });
+
+Deno.test("pulse: an update that fails after its body is stored leaves the page people read as it was", async () => {
+  const { jobs, artifacts } = pulseSetup();
+  await post(ROUTE, { ...CYCLE, cycle_end: "2026-03-27T04:30:00.000Z", refresh: true, inputs });
+  const row = structuredClone(jobs.reports[0]);
+  const body = structuredClone(artifacts.objects.get(row.artifactKey));
+
+  const update = jobs.updateReport.bind(jobs);
+  jobs.updateReport = () => Promise.reject(new Error("database away"));
+  const failed = await post(ROUTE, { ...CYCLE, refresh: true, inputs });
+  assertEquals((failed.body.job as Job).status, "failed");
+  assertEquals(jobs.reports, [row]);
+  assertEquals(artifacts.objects.get(row.artifactKey), body);
+
+  jobs.updateReport = update;
+  const next = await post(ROUTE, { ...CYCLE, refresh: true, inputs });
+  assertEquals((next.body.job as Job).report_id, row.id);
+  assertEquals(jobs.reports.length, 1);
+  assertEquals(jobs.reports[0].createdAt, CYCLE.cycle_end);
+  const newBody = artifacts.objects.get(jobs.reports[0].artifactKey) as Record<string, unknown>;
+  assertEquals(newBody.cycle_end, CYCLE.cycle_end);
+});

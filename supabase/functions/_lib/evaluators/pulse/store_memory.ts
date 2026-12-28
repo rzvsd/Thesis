@@ -105,8 +105,8 @@ export class MemoryPulseArtifacts implements PulseArtifacts {
   objects = new Map<string, unknown>();
   reads: string[] = [];
 
-  write(report: { generated_at: string; report_id: string }) {
-    const key = artifactKeyFor(report);
+  write(report: { generated_at: string; report_id: string }, revision?: string) {
+    const key = artifactKeyFor(report, revision);
     this.objects.set(key, clone(report));
     return Promise.resolve(key);
   }

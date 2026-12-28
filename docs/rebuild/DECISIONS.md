@@ -823,6 +823,7 @@ Razvan, on the page that came at about 13:30 his time: "Maybe earlier? 07 am?"
 - **Updates**: 08:00 and 09:30 UTC from Tuesday, after the reads of the fund prices, and the daily job at 06:30 New York.
 - **One page a day.** `POST /internal/pulse/dispatch` with `refresh: true` builds the cycle again under the same report id. It is
   compared with the issue of the day before, never with its own early version. An update that fails leaves the page as it was.
+  Each update is stored as a file of its own, and the page moves to it only when the database row does.
 - **One alert a day**, with the first version. The Morning briefing of Pro waits for the daily job, because it reads its checks.
 - **An alarm to the owner** comes at 07:30 when the page is not there, and later when the last update is missing.
 - Open: readers in the US get the alert in the middle of their night. Before the app opens to them, the alert needs their own time.
