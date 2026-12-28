@@ -1,4 +1,5 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
+import { sessionsTo } from "../../sec/price_month.ts";
 import { priceAtReport } from "./adapter.ts";
 import { sharePrice, yearEnds } from "./chapters_price.ts";
 import { buildChapters, buildContext, buildDeepDiveV2Html } from "./render.ts";
@@ -140,4 +141,14 @@ Deno.test("share price: price action leads the charts; without its prices the ca
   for (const broken of [undefined, 5, { days: year }, { end: "2026-10-28", days: "x" }]) {
     assertEquals(cards(broken).some((one) => one.id === "pa-action"), false);
   }
+});
+
+Deno.test("share price: a company listed for less than a year still gets its price action, never an empty chapter", () => {
+  const action = (days: unknown[]) =>
+    buildChapters(buildContext(
+      sampleReport(sampleApplePack(), { action_prices: { end: "2026-10-28", days, waiting: true } }),
+    )).find((ch) => ch.id === "action");
+  const month = sessionsTo("2026-10-28").map((on, i) => [on, 100 + i]);
+  assertEquals(action(month)?.cards.map((one) => one.id), ["pa-action"]);
+  assertEquals(action(month.slice(0, 3)), undefined);
 });

@@ -28,7 +28,9 @@ export function actionPrices(prices: DayPrices, report: string, now: Date): Acti
   const first = new Date(Date.UTC(Number(end.slice(0, 4)), Number(end.slice(5, 7)) - YEAR_MONTHS, 1))
     .toISOString().slice(0, 10);
   const later = splitsAfter(prices, end);
-  const known = readDays(prices.days).filter(([on]) => on >= first && on <= end);
+  // The monthly prices go back further than the days.
+  const all = new Map([...prices.points, ...readDays(prices.days)]);
+  const known = [...all].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([on]) => on >= first && on <= end);
   const days = known
     .filter(([on], i) => on >= month[0] || known[i + 1]?.[0].slice(0, 7) !== on.slice(0, 7))
     .map(([on, price]): MonthPrice => [on, Number((price * later).toFixed(2))]);

@@ -46,3 +46,9 @@ Deno.test("waiting only while prices can still come and the month is not known",
   assertEquals(actionPrices(stored(month.slice(0, 5)), "2026-10-29", soon).waiting, true);
   assertEquals(actionPrices(stored(month.slice(0, 5)), "2026-10-29", LATER).waiting, undefined);
 });
+
+Deno.test("a report from before the stored days is read from the monthly prices", () => {
+  const points: MonthPrice[] = [["2017-12-29", 5], ["2018-01-31", 6], ["2018-02-28", 7], ["2018-03-29", 8]];
+  const got = actionPrices({ ...stored([["2020-06-01", 9]]), points }, "2018-03-05", LATER);
+  assertEquals(got.days, points.slice(0, 3));
+});

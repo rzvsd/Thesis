@@ -163,8 +163,13 @@ function yearChart(y: YearRead, t: MonthText, W: number, H: number): string {
   return s + "</svg>";
 }
 
+type Known = NonNullable<ReportFacts["actionPrices"]>;
+
+/** Whether there is a chart, not only a sentence. */
+export const hasAction = ({ end, days }: Known): boolean => readMonth(days, end).ok || readYear(days, end).ok;
+
 /** The month when its days are known, else the year, else the reason why there is neither. */
-export function actionCard({ end, days, waiting }: NonNullable<ReportFacts["actionPrices"]>): Card {
+export function actionCard({ end, days, waiting }: Known): Card {
   const card = (title: string, sub: string, html: string): Card => ({
     id: "pa-action",
     title,
