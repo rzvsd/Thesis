@@ -32,7 +32,9 @@ object CompanyListCsv {
         val separator = if (isDecimalComma) ";" else ","
         val held = holdings.associateBy { it.ticker.trim().uppercase() }
         fun number(value: Double?): String =
-            value?.let { BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() }.orEmpty()
+            value?.let { BigDecimal.valueOf(it).stripTrailingZeros() }
+                // 1.234 can also be read as 1234, and the import refuses such a file: 1.2340 is clear.
+                ?.let { if (it.scale() == 3) it.setScale(4) else it }?.toPlainString().orEmpty()
                 .let { if (isDecimalComma) it.replace('.', ',') else it }
         val rows = tickers.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().sorted().map { ticker ->
             listOf(ticker, quoted(companyNames[ticker].orEmpty()), number(held[ticker]?.shares), number(held[ticker]?.costBasis))

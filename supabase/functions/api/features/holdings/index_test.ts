@@ -151,6 +151,7 @@ Deno.test("CSV import of the app's own export: a line without shares only follow
     const csv of [
       'ticker,company,shares,cost_basis\nAAPL,Apple Inc.,2.5,170.2\nMSFT,"Smith, Jones & Co",,\n',
       'ticker;company;shares;cost_basis\nAAPL;Apple Inc.;2,5;170,2\nMSFT;"Smith; Jones & Co";;\n',
+      'ticker;company;shares;cost_basis\nAAPL;Apple Inc.;2,5000;170,2000\nMSFT;"Smith; Jones & Co";;\n',
     ]
   ) {
     const { routes, store } = setup();

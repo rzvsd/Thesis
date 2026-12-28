@@ -60,6 +60,10 @@ class CompanyScoreModelTest {
             "\uFEFFticker;company;shares;cost_basis\r\nAAPL;Apple Inc.;10,5;1500\r\n",
             CompanyListCsv.build(listOf("AAPL"), names, holdings, Locale("ro", "RO")),
         )
+        assertEquals(
+            "\uFEFFticker;company;shares;cost_basis\r\nAAPL;;1,2340;1000\r\n",
+            CompanyListCsv.build(listOf("AAPL"), emptyMap(), listOf(HoldingView("AAPL", 1.234, 1000.0)), Locale("ro", "RO")),
+        )
         assertEquals("thesis-companies-2026-12-28.csv", CompanyListCsv.fileName(LocalDate.parse("2026-12-28")))
     }
 }
