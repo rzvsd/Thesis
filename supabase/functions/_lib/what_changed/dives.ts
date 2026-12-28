@@ -1,9 +1,8 @@
-// The Deep Dives a person has, and which two reports of a company "What changed?" holds against each other (DECISIONS D34).
+// The Deep Dives a person has, and which two reports of a company "What changed?" holds against each other (DECISIONS D35).
 import { db, iso } from "../store/common.ts";
 import { comparePeriods, periodOfFingerprint } from "../reports/period.ts";
 import { type PeriodList, periodsFrom } from "../sec/periods.ts";
-import type { CompanyHistory, QuarterHistory } from "../sec/history.ts";
-import { type Change, changesBetween } from "./changes.ts";
+import { type Change, type ChangedCompany, changesBetween } from "./changes.ts";
 
 export interface HeldDive {
   ticker: string;
@@ -73,7 +72,7 @@ export interface Update extends Pair {
 
 export function updateOf(
   dives: HeldDive[],
-  company: { history?: CompanyHistory | null; quarterHistory?: QuarterHistory | null },
+  company: ChangedCompany,
 ): Update | null {
   const pair = pairOf(dives, periodsFrom(company.history, company.quarterHistory));
   return pair && { ...pair, changes: changesBetween(company, pair.before.period, pair.after.period) };

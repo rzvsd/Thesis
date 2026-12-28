@@ -1,5 +1,5 @@
 // GET /v1/companies/:ticker/what-changed: the company at the person's last Deep Dive against its newest report
-// (_lib/what_changed, DECISIONS D34). Which warning sign is new, and the numbers, come with the Deep Dive on that report.
+// (_lib/what_changed, DECISIONS D35). Which warning sign is new, and the numbers, come with the Deep Dive on that report.
 import { type HeldDive, updateOf } from "../../../_lib/what_changed/dives.ts";
 import type { CompanyResult, readUnlisted } from "../../../_lib/sec/company.ts";
 import { normalizeTicker } from "../../../_lib/store/tickers.ts";
@@ -35,6 +35,7 @@ export function whatChangedRoutes(deps: () => WhatChangedDeps): Route[] {
     const update = updateOf(dives, {
       history: result.row?.history,
       quarterHistory: result.row?.quarterHistory,
+      stress: result.row?.stress,
     });
     if (!update) return nothing();
     const { before, after, changes } = update;

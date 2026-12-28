@@ -827,7 +827,34 @@ Razvan, on the page that came at about 13:30 his time: "Maybe earlier? 07 am?"
 - **An alarm to the owner** comes at 07:30 when the page is not there, and later when the last update is missing.
 - Open: readers in the US get the alert in the middle of their night. Before the app opens to them, the alert needs their own time.
 
-## D34 What changed since your last Deep Dive, and a lower price for the update (owner, 2026-12-28)
+## D34 Every score, light and headline is true on its own (owner, 2026-12-28)
+
+Razvan sent the findings of a simulated experienced investor: "situations where the application works perfectly from a
+programming perspective while leaving the customer with a misleading understanding". On the plan: "Yes start all points".
+
+- **A year is judged on the line set the year before.** The lines for sales growth and margin come from the years before the
+  year that is judged. The lines for next year stand apart, under Risks. Before, a weak year lowered its own line. Neither
+  line goes below zero, so a company that loses money cannot pass the margin test.
+- **Money businesses.** Banks, lenders, brokers and insurers get no score for debt, no test on cash, no value per share and
+  no Forecasts chapter; the Deep Dive says why. Company score: three of the eight questions are not asked. Autopsy: no signs
+  or lines on debt and cash. Who they are is decided in one place, `_lib/sec/financial.ts`, from the SEC's industry code.
+  Exchanges, card networks, asset managers, health plans (UnitedHealth) and real estate funds stay ordinary companies.
+  The code has limits: it puts StoneX (6200, exchanges) with the ordinary ones, and an asset manager that files as an
+  investment firm (6211) with the money businesses.
+- **Their Deep Dives are not sold** until they have measures of their own. While sales are closed they can be made for free
+  as before; a Deep Dive that somebody paid for stays theirs.
+- **A missing figure is named** ("cash is not on record for fiscal 2025"), instead of "cannot be compared with the year before".
+- **"Financial health" is "Cash against debt"**, because that is all it measures. A company that burns cash also reads how long
+  the cash lasts at the pace of the last year. The burn is not mixed into the score.
+- **The four tests say what they look at**: sales, margin, cash and new shares, not debt. This stands in the Deep Dive and
+  under the free lights. "No warning lights are on" is "None of the four warning lights is on".
+- **Every score says** what it measures, for which year, and that high is good. For market pressure high means more pressure,
+  on the economy and the whole market. The "Cash returned" score is gone: paying cash out to
+  shareholders is neither good nor bad in itself.
+- **Checked on 42 companies** (`harness/evidence/T-09/old-and-new.md`): for ordinary companies only the lights for sales growth
+  and margin moved.
+
+## D35 What changed since your last Deep Dive, and a lower price for the update (owner, 2026-12-28)
 
 Razvan: "Imagine I purchased Apple's Q2 Deep Dive for €9.99. Three months later, Apple publishes Q3. I open Thesis and see
 [...] Three things changed since your last Deep Dive [...] Update my analysis — €4.99." He would test: the first Deep Dive on a
@@ -837,6 +864,7 @@ company €9.99, a later quarterly update €4.99, an annual one €6.99. Sales 
   (`supabase/functions/_lib/what_changed/changes.ts`), no AI. Cash (10%), sales growth (1 point), profit kept of the sales (1
   point), debt less cash (5% of a year's sales), shares (1%) and the warning signs of the Autopsy. Small moves are no news, and
   "Nothing big changed" is an answer. What cannot be compared is not told: a longer quarter, sales the company counted anew.
+  For a bank, lender, broker or insurer nothing is said about cash and debt (D34).
 - **Free is that something changed, not the numbers.** A new warning sign is announced, never named (D24). The numbers and the
   name come once the person has the Deep Dive on the newer report; then their last two stand against each other.
 - **Where:** on the company page in the place of "Before you buy", and a line on Today for at most two companies.

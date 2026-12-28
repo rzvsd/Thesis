@@ -134,3 +134,16 @@ Deno.test("pair: the last one they have against a newer report, else their last 
   assertEquals(pairOf([dive("2025-Q4")], { newest: "2025-FY", years: [], quarters: [] }), null);
   assertEquals(updateOf([dive("2019-Q1")], { history, quarterHistory })?.changes, null);
 });
+
+Deno.test("what changed: a bank gets no line and no warning about its cash and its debt", () => {
+  const parts = { "2026-Q3": { free_cash_flow: -40, debt: 900, cash: 5, net_income: -3 } };
+  const keys = (sic: number) =>
+    changesBetween({ ...company(parts), stress: { sic } }, "2026-Q2", "2026-Q3")!
+      .map((c) => `${c.key}: ${c.detail}`).join(" ");
+  assertEquals(/cash|debt/i.test(keys(3571)), true);
+  assertEquals(/cash|debt/i.test(keys(6021)), false);
+  // The rest is told as for everybody.
+  assertEquals(keys(6021), "new_warnings: It made a loss.");
+  // Steady is an answer there too, from the figures that count.
+  assertEquals(changesBetween({ ...company(), stress: { sic: 6021 } }, "2026-Q1", "2026-Q3"), []);
+});

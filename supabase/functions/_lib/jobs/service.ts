@@ -12,6 +12,7 @@ import { attachReportCopy, pollJob, settleFollowers } from "./follow.ts";
 import { maySell, reasonToRefuse, refusedBefore, refusedNow } from "./number_check.ts";
 import { dispatchJob, type SweepDeps } from "./sweeper.ts";
 import type { AnalysisReport, AnalysisRequest, JobRecord, JobStatusResponse, ReportRecord } from "./types.ts";
+import type { FinancialKind } from "../sec/financial.ts";
 import { normalizeTicker, registrySymbol } from "../store/tickers.ts";
 import { comparePeriods, parsePeriod, periodName } from "../reports/period.ts";
 import { unknownTicker } from "../words.ts";
@@ -60,6 +61,9 @@ export interface JobsDeps extends SweepDeps {
   newestReportFiledAt: (ticker: string) => Promise<string | undefined>;
   // Since when the symbol belongs to the company it has now; undefined when it was never another one's (sec/store.ts).
   symbolMovedAt?: (ticker: string) => Promise<string | undefined>;
+  // A bank or the like: its Deep Dive is not sold until it has its own measures (DECISIONS D34). Null: an ordinary company.
+  // "unknown": its numbers could not be read. Never throws.
+  financialKind?: (ticker: string) => Promise<FinancialKind | "unknown" | null>;
   // The periods of the company a Deep Dive can be made for, from the SEC. Never throws.
   periods: (ticker: string) => Promise<KnownPeriods>;
   // Whether the company's newest report is out and the SEC has no numbers of it yet. Never throws.

@@ -11,7 +11,7 @@ data class CompanyChange(val tone: ChangeTone, val text: String, val detail: Str
 
 /**
  * A company at the person's last Deep Dive against its newest report (`GET /v1/companies/:ticker/what-changed`,
- * DECISIONS D34).
+ * DECISIONS D35).
  */
 data class WhatChangedView(
     val ticker: String,

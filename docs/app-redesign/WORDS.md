@@ -34,6 +34,8 @@ for the other.
 | Contrarian alert | Price against the story |
 | Your thesis, for what a Deep Dive found | The story of the company ("your thesis" is only what the person wrote) |
 | Kill switch | Warning line |
+| Financial health, balance sheet strength | Cash against debt (D34) |
+| No warning lights are on | None of the four warning lights is on, with what the four look at (D34) |
 | Freshness | How recent |
 | Value discipline | Value checks |
 | Conviction journal | Timeline |

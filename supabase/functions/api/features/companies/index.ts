@@ -1,9 +1,11 @@
 // Feature "companies": what the free app shows for any US company without a Deep Dive (DECISIONS D8).
 // Key numbers and filings come straight from the SEC (_lib/sec), the note and the checks (checks.ts) are the user's own.
+import { freeTickers, salesOpen } from "../../../_lib/billing/deep_dive_sales.ts";
 import { pgCustomersOf } from "../../../_lib/before_buy/customers_store.ts";
 import { pgBudget } from "../../../_lib/autopsy/ai.ts";
 import { pgPurchaseStore } from "../../../_lib/autopsy/store.ts";
 import { eightChecksFrom } from "../../../_lib/checks/eight.ts";
+import { financialKind } from "../../../_lib/sec/financial.ts";
 import { pgCheckStore } from "../../../_lib/checks/store_pg.ts";
 import { env } from "../../../_shared/env.ts";
 import { soldAs } from "../../../_lib/jobs/number_check.ts";
@@ -101,6 +103,7 @@ function pgDeps(): CompaniesDeps {
     },
     companyBeforeBuy: (ticker) => readCompany(sec, ticker, refreshMs(), { withBeforeBuy: true }),
     customersOf: pgCustomersOf,
+    isPriced: (ticker) => salesOpen() && !freeTickers().includes(ticker),
     checks: pgCheckStore,
     alertsOn: async (userId) => {
       const saved = await getNotificationPreferences(userId);
@@ -168,7 +171,7 @@ export function companiesRoutes(given?: CompaniesDeps): Route[] {
         // Up to twelve quarters. null: the company gives none.
         quarter_history: row?.quarterHistory ?? null,
         // The eight yes/no questions (D31). null: too few yearly figures.
-        eight_checks: eightChecksFrom(row?.keyNumbers, row?.history),
+        eight_checks: eightChecksFrom(row?.keyNumbers, row?.history, financialKind(row?.stress?.sic)),
         filings: row?.filings ?? [],
         // The SEC could not be read just now: what is shown is older, or nothing yet.
         sec_unavailable: result.stale,

@@ -83,7 +83,24 @@ object NamesFixtures {
                 ),
             ),
             "MSFT" to short(8, 8), "NVDA" to short(6, 8), "AMZN" to short(5, 8), "GOOGL" to short(7, 8),
-            "COST" to short(8, 8), "TSLA" to short(4, 8), "JPM" to short(5, 6),
+            "COST" to short(8, 8), "TSLA" to short(4, 8),
+            // A bank: three questions are not asked, and it reports no margin (finding 07).
+            "JPM" to CompanyScore.Known(
+                EightChecksView(
+                    4, 4, 2025, "USD",
+                    listOf(
+                        check("profit", true, "money", 57.0e9),
+                        check("cash_left", null, "money", null).copy(asked = false),
+                        check("cash_backs_profit", null, "money", null).copy(asked = false),
+                        check("sales_up", true, "money", 182.4e9, 177.6e9),
+                        check("profit_per_share_up", true, "per_share", 20.02, 19.75),
+                        check("margin_up", null, "percent", null),
+                        check("debt_down", null, "percent", null).copy(asked = false),
+                        check("few_new_shares", true, "shares", 2.78e9, 2.88e9),
+                    ),
+                    kind = "bank",
+                ),
+            ),
         )
     }
 

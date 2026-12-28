@@ -1,12 +1,20 @@
-// "What changed?" (DECISIONS D34): what is different at a company between two of its reports, by fixed rules on the SEC's
+// "What changed?" (DECISIONS D35): what is different at a company between two of its reports, by fixed rules on the SEC's
 // figures. No AI. A change below its line is not told, and a figure that is missing gives no line: "nothing big changed" is
 // an answer too. The page with the numbers (`detail`) is for whoever has the Deep Dive on the newer report.
 import { read as readSign, type SignKey, SIGNS } from "../autopsy/signs.ts";
 import { type State, statesOf } from "../autopsy/states.ts";
 import { percent } from "../autopsy/words.ts";
+import { financialKind } from "../sec/financial.ts";
 import type { CompanyHistory, HistoryQuarter, QuarterHistory } from "../sec/history.ts";
 
 export type ChangeKey = "cash" | "growth" | "margin" | "debt" | "shares" | "new_warnings" | "gone_warnings";
+
+export interface ChangedCompany {
+  history?: CompanyHistory | null;
+  quarterHistory?: QuarterHistory | null;
+  // With the industry code of the SEC.
+  stress?: { sic: number | null } | null;
+}
 
 export interface Change {
   key: ChangeKey;
@@ -63,23 +71,22 @@ const indexOf = (points: Point[], period: string): number => {
   return exact >= 0 || !isYear(period) ? exact : indexOf(points, period.replace("FY", "Q4"));
 };
 
-// How many of the five figures are known at both points: growth, cash, margin, debt, shares.
-const ENOUGH = 3;
-function comparable(then: Point, now: Point): number {
+// Whether most of the figures are known at both points: growth, margin and shares, and for an ordinary company cash and debt.
+function isEnough(then: Point, now: Point, isOrdinary: boolean): boolean {
   const sameKind = isYear(then.state.period) === isYear(now.state.period);
   const both = (read: (s: State) => Num) => read(then.state) !== null && read(now.state) !== null;
-  return [
+  const known = [
     sameKind && both((s) => s.versus?.sales_change ?? null),
-    both((s) => s.free_cash_flow),
     then.recounts === now.recounts && both((s) => s.margin),
-    both((s) => less(s.debt, s.cash)),
     both((s) => s.shares),
-  ].filter(Boolean).length;
+    ...(isOrdinary ? [both((s) => s.free_cash_flow), both((s) => less(s.debt, s.cash))] : []),
+  ];
+  return known.filter(Boolean).length > known.length / 2;
 }
 
 // null: Thesis has no figures of one of the two, or too few to say that nothing changed.
 export function changesBetween(
-  company: { history?: CompanyHistory | null; quarterHistory?: QuarterHistory | null },
+  company: ChangedCompany,
   from: string,
   to: string,
 ): Change[] | null {
@@ -91,9 +98,13 @@ export function changesBetween(
   const [then, now] = [points[a], points[b]];
   const currency = history?.currency ?? company.quarterHistory?.currency ?? "USD";
 
+  // The debt and the cash of a bank are its daily work: they are no change to tell and no warning (DECISIONS D34).
+  const isOrdinary = !financialKind(company.stress?.sic);
+  const says = (key: SignKey) => isOrdinary || (key !== "cash" && key !== "debt");
+
   const appeared: SignKey[] = [];
   const gone: SignKey[] = [];
-  for (const key of SIGNS) {
+  for (const key of SIGNS.filter(says)) {
     const [before, after] = [readSign(key, then.state).on, readSign(key, now.state).on];
     if (before === false && after === true) appeared.push(key);
     if (before === true && after === false) gone.push(key);
@@ -113,7 +124,7 @@ export function changesBetween(
   ];
   // One change is told once: a figure that got so much worse that it is a warning now is only a warning.
   const changes = told.flatMap(([sign, change]) =>
-    change && !(change.tone === "worse" && appeared.includes(sign)) ? [change] : []
+    change && says(sign) && !(change.tone === "worse" && appeared.includes(sign)) ? [change] : []
   );
   const isTold = (sign: SignKey) => told.some(([key, c]) => key === sign && c?.tone === "better");
   const left = gone.filter((sign) => !isTold(sign));
@@ -140,7 +151,7 @@ export function changesBetween(
     });
   }
   // Too little was held against each other to say that nothing changed.
-  if (!changes.length && comparable(then, now) < ENOUGH) return null;
+  if (!changes.length && !isEnough(then, now, isOrdinary)) return null;
   return changes.sort((x, y) => ORDER.indexOf(x.tone) - ORDER.indexOf(y.tone));
 }
 

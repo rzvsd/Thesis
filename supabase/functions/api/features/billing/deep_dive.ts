@@ -16,7 +16,7 @@ import {
 import { type ProductId, productOf } from "../../../_lib/billing/products.ts";
 import { type OfferPreview, offerPreview } from "../../../_lib/billing/offer_preview.ts";
 import { alreadyPaid, judgePayment, notOffered } from "../../../_lib/jobs/number_check.ts";
-import { jobsDeps } from "../../../_lib/jobs/wiring.ts";
+import { jobsDeps, storedKind } from "../../../_lib/jobs/wiring.ts";
 import { type PlayStore, playStoreFromEnv } from "../../../_lib/billing/play.ts";
 import { clientIp, limitAddress, type LimitRule, underKeyedLimit } from "../../../_lib/store/rate_limit.ts";
 import { parsePeriod } from "../../../_lib/reports/period.ts";
@@ -60,7 +60,18 @@ export const pgDeepDivePurchaseDeps: DeepDivePurchaseDeps = {
   play: playStoreFromEnv,
   purchases: () => postgresPurchaseStore(db()),
   preview: (ticker, period) =>
-    offerPreview({ company: pgCompanySecStore.company, sec: secClient() }, ticker, period),
+    offerPreview(
+      {
+        company: pgCompanySecStore.company,
+        sec: secClient(),
+        kind: async (one) => {
+          const kind = await storedKind(pgCompanySecStore.get, one);
+          return kind === "unknown" ? null : kind;
+        },
+      },
+      ticker,
+      period,
+    ),
   judge: (userId, ticker, period, product) => judgePayment(jobsDeps(), userId, ticker, period, product),
   notOffered: (ticker, period) => notOffered(jobsDeps(), ticker, period),
 };

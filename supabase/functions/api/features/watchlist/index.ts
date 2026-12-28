@@ -5,6 +5,7 @@ import { apiError, json } from "../../../_shared/http.ts";
 import { getUserTier, type Tier } from "../../../_lib/store/users.ts";
 import { isSupportedTicker, normalizeTicker } from "../../../_lib/store/tickers.ts";
 import { type EightChecks, eightChecksFrom } from "../../../_lib/checks/eight.ts";
+import { financialKind } from "../../../_lib/sec/financial.ts";
 import { type FollowedNumbers, pgFollowedNumbers } from "../../../_lib/checks/eight_pg.ts";
 import {
   addWatchlistTicker,
@@ -80,7 +81,9 @@ export function watchlistRoutes(deps: WatchlistDeps = pgWatchlistDeps): Route[] 
     const pending: string[] = [];
     for (const row of await deps.numbers(auth.userId!)) {
       if (row.isDue) pending.push(row.ticker);
-      if (row.isRead) data[row.ticker] = eightChecksFrom(row.keyNumbers, row.history);
+      if (row.isRead) {
+        data[row.ticker] = eightChecksFrom(row.keyNumbers, row.history, financialKind(row.sic));
+      }
     }
     return json({ data, pending });
   };

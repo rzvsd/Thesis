@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import type { CompanyHistory, HistoryYear } from "../sec/history.ts";
+import type { FinancialKind } from "../sec/financial.ts";
 import type { YearNumbers } from "../sec/key_numbers.ts";
 import { type EightChecks, eightChecksFrom, type EightKey } from "./eight.ts";
 import { isDue } from "./eight_pg.ts";
@@ -30,6 +31,7 @@ function company(
   [before, now]: [Partial<HistoryYear>, Partial<HistoryYear>] = tesla,
   assets: [number, number] = [122070, 137806],
   cashIn = 14747,
+  kind: FinancialKind | null = null,
 ) {
   const year = (fiscal_year: number, figures: Partial<HistoryYear>): HistoryYear => ({
     fiscal_year,
@@ -53,7 +55,7 @@ function company(
     total_assets: assets[i],
     operating_cash_flow: cashIn,
   } as YearNumbers));
-  return eightChecksFrom({ years }, history);
+  return eightChecksFrom({ years }, history, kind);
 }
 
 const answer = (result: EightChecks | null, key: EightKey) =>
@@ -82,6 +84,7 @@ Deno.test("a missing figure leaves its question out, and too few answers give no
   assertEquals(count(result), [4, 7]);
   assertEquals(result?.checks[5], {
     key: "margin_up",
+    asked: true,
     unit: "percent",
     passed: null,
     value: null,
@@ -122,4 +125,16 @@ Deno.test("which copies are read again", () => {
   assertEquals(isDue({ ...kept, numbersFetchedAt: undefined }, now), true);
   assertEquals(isDue({ ...kept, numbersFetchedAt: "2026-12-01T00:00:00Z" }, now), true);
   assertEquals(isDue({ ...kept, numbersAccession: "older" }, now), true);
+});
+
+Deno.test("a bank is not asked about debt and cash, so a shop's yardstick gives it no no (finding 07)", () => {
+  const shop = company();
+  const bank = company(tesla, [122070, 137806], 14747, "bank");
+  assertEquals([shop?.kind, bank?.kind], [null, "bank"]);
+  assertEquals(shop?.checks.every((check) => check.asked), true);
+  const left = bank?.checks.filter((check) => !check.asked) ?? [];
+  assertEquals(left.map((check) => check.key), ["cash_left", "cash_backs_profit", "debt_down"]);
+  assertEquals(left.every((c) => c.passed === null && c.value === null && c.before === null), true);
+  assertEquals(bank?.known, 5);
+  assertEquals(shop?.known, 8);
 });

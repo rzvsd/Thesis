@@ -14,9 +14,12 @@ import {
   checkNow,
   type Ctx,
   dateText,
+  fyT,
   grew,
+  heavyDebt,
   isNum,
   last,
+  leftOutForFinancials,
   listText,
   m,
   moved,
@@ -28,10 +31,13 @@ import {
   pts,
   ratioRows,
   ref,
+  testsScope,
   tightest,
+  unanswered,
   usd,
   word,
 } from "./story.ts";
+import { A_KIND, NOT_FOR_FINANCIALS } from "../../sec/financial.ts";
 import type { Check } from "./derive.ts";
 
 // ---------------------------------------------------------------- 11 Events
@@ -219,6 +225,39 @@ export function events(c: Ctx): Chapter {
 /** "rose 6.4%" / "fell 12.0%" / "was flat". */
 const mv = (v: number): string => `${moved(v)}${Math.abs(v) >= 0.05 ? ` ${pa(v)}` : ""}`;
 
+/** The first figure that a comparison needs and does not have, as the reason for it: "the reports give no earnings per
+ *  share for fiscal 2025". */
+function missingFigure(
+  { d, L }: Ctx,
+  asked: Array<{ name: string; field: string; values: Array<number | null>; change: number | null }>,
+): string {
+  if (d.years.length === 0) return "the reports give no yearly numbers";
+  const before = fyT(d.latest.fiscal_year - 1);
+  if (!d.prior) {
+    return d.years.includes(d.latest.fiscal_year - 1)
+      ? `the company moved the end of its year, so ${before} and ${L} cannot be compared`
+      : `the yearly numbers of ${before} are not on record`;
+  }
+  const isGone = (x: { values: Array<number | null> }) => !isNum(last(x.values)) || !isNum(prev(d, x.values));
+  // No percent can be worked out from zero or from a loss, and that is not a missing figure.
+  const isFromZero = (x: { values: Array<number | null> }) => (prev(d, x.values) ?? 1) <= 0;
+  const open = asked.filter((x) => !isNum(x.change));
+  const one = open.find(isGone) ?? open.find((x) => !isFromZero(x)) ?? open[0];
+  if (!one) return "there are too few years to compare";
+  const gone = [
+    ...(isNum(last(one.values)) ? [] : [{ row: d.latest, year: L }]),
+    ...(isNum(prev(d, one.values)) ? [] : [{ row: d.prior, year: before }]),
+  ];
+  if (gone.length === 0 && isFromZero(one)) {
+    return `the company had no ${one.name} in ${before} to compare with`;
+  }
+  if (gone.length === 0) return `the company counts its ${one.name} in another way since ${before}`;
+  const leftOut = gone.find((x) => isLeftOut(x.row, one.field));
+  return leftOut
+    ? `our number for ${one.name} in ${leftOut.year} differs from the printed report, so we left it out`
+    : `the reports give no ${one.name} for ${listText(gone.map((x) => x.year).reverse())}`;
+}
+
 /** The answer to the big question, from the same data the question was built from. */
 function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
   yes: boolean | null;
@@ -233,11 +272,36 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     const now = last(a), before = prev(d, a), v = grew(before, now);
     return v === null ? `went from ${show(before)} to ${show(now)}` : mv(v);
   };
-  const unknown = {
+  type Asked = Parameters<typeof missingFigure>[1];
+  const unknown = (...asked: Asked) => ({
     yes: null,
-    lead: `Not yet known: ${L} cannot be compared with the year before.`,
+    lead: `Not yet known: ${missingFigure(c, asked)}.`,
     detail: "",
+  });
+  const sales: Asked[number] = { name: "sales", field: "revenue", values: d.revenue, change: r };
+  const profit: Asked[number] = {
+    name: "net profit",
+    field: "net_income",
+    values: d.netIncome,
+    change: g.netIncomeYoY,
   };
+  // A loss the year before gives no percent, and the two amounts still answer the question.
+  const outOfLoss = (a: Array<number | null>) => {
+    const now = last(a), before = prev(d, a);
+    return isNum(now) && isNum(before) && before <= 0 ? now > before : null;
+  };
+  const fromLoss = (
+    yes: boolean,
+    name: string,
+    a: Array<number | null>,
+    show: (v: number | null) => string,
+  ) => ({
+    yes,
+    lead: `${yes ? "Yes" : "Not"} in ${L}: ${name} went from ${show(prev(d, a))} to ${show(last(a))}${
+      isNum(r) ? `, while sales ${mv(r)}` : ""
+    }.`,
+    detail: "",
+  });
   if (kind === "loss") {
     const ni = last(d.netIncome) as number, fcf = last(d.fcf), cash = last(d.cash);
     let detail = "";
@@ -255,7 +319,7 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     };
   }
   if (kind === "shrink") {
-    if (!isNum(r)) return unknown;
+    if (!isNum(r)) return unknown(sales);
     const omc = d.marginChange1y.op;
     const detail = isNum(omc)
       ? `Operating margin ${moved(omc, "rose", "fell", "held level")}${
@@ -268,7 +332,17 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
   }
   if (kind === "eps_vs_sales") {
     const e = g.epsYoY;
-    if (!isNum(e) || !isNum(r)) return unknown;
+    const turned = outOfLoss(d.eps);
+    // "Faster than sales" needs the sales too; "no" does not.
+    if (!isNum(e) && turned !== null && (isNum(r) || !turned)) {
+      return fromLoss(turned, "earnings per share", d.eps, usd);
+    }
+    if (!isNum(e) || !isNum(r)) {
+      return unknown(
+        { name: "earnings per share", field: "eps_diluted", values: d.eps, change: e },
+        sales,
+      );
+    }
     return e > r
       ? {
         yes: true,
@@ -283,7 +357,16 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
   }
   if (kind === "dilution") {
     const n = g.netIncomeYoY, sh = d.sharesChange1y;
-    if (!isNum(n) || !isNum(sh)) return unknown;
+    const turned = outOfLoss(d.netIncome);
+    if (!isNum(n) && turned !== null) return fromLoss(turned, "net profit", d.netIncome, m);
+    if (!isNum(n) || !isNum(sh)) {
+      return unknown(profit, {
+        name: "number of shares",
+        field: d.latest.shares_diluted === undefined ? "shares_outstanding" : "shares_diluted",
+        values: d.shares,
+        change: sh,
+      });
+    }
     return n > sh
       ? {
         yes: true,
@@ -299,7 +382,7 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
   if (kind === "pace") {
     const pace = g.revenueCagr5 ?? g.revenueCagrAll;
     const omc = d.marginChange1y.op;
-    if (!isNum(r) || !isNum(pace)) return unknown;
+    if (!isNum(r) || !isNum(pace)) return unknown(sales);
     const marginText = isNum(omc)
       ? ` Operating margin ${moved(omc, "rose", "fell", "held level")}${
         Math.abs(omc) >= 0.05 ? ` by ${pts(omc)}` : ""
@@ -321,7 +404,23 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     };
   }
   const n = g.netIncomeYoY;
-  if (!isNum(r) || !isNum(n)) return unknown;
+  const turned = outOfLoss(d.netIncome);
+  if (isNum(r) && !isNum(n) && turned !== null) {
+    return fromLoss(turned && r > 0, "net profit", d.netIncome, m);
+  }
+  // The first sales after a year without any: no percent, but the two amounts say it, if they are counted the same way.
+  const salesUp = isNum(r) ? r > 0 : outOfLoss(d.alike.revenue);
+  const profitUp = isNum(n) ? n > 0 : turned;
+  if (salesUp !== null && profitUp !== null && !isNum(r)) {
+    return {
+      yes: salesUp && profitUp,
+      lead: `${salesUp && profitUp ? "Yes" : "Not"} in ${L}: sales ${went(d.revenue, m)} and net profit ${
+        went(d.netIncome, m)
+      }.`,
+      detail: "",
+    };
+  }
+  if (!isNum(r) || !isNum(n)) return unknown(profit, sales);
   return r > 0 && n > 0
     ? { yes: true, lead: `Yes in ${L}: sales ${mv(r)} and net profit ${went(d.netIncome, m)}.`, detail: "" }
     : { yes: false, lead: `Not in ${L}: sales ${mv(r)} and net profit ${went(d.netIncome, m)}.`, detail: "" };
@@ -330,14 +429,16 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
 /** "Of the four tests in the Risks chapter, three pass and one is tripped." */
 function testsSentence(c: Ctx): string {
   const cn = checkCounts(c.d);
-  if (cn.pass === 4) return `All four tests in the Risks chapter pass on ${c.L} numbers.`;
+  if (cn.pass === 4) {
+    return `All four tests in the Risks chapter pass on ${c.L} numbers. ${testsScope(c.d)}`;
+  }
   if (cn.none === 4) {
     return "None of the four tests in the Risks chapter can be checked from these filings.";
   }
   const parts = [
     cn.pass ? `${word(cn.pass)} ${cn.pass === 1 ? "passes" : "pass"}` : "",
     cn.bad ? `${word(cn.bad)} ${cn.bad === 1 ? "is" : "are"} tripped` : "",
-    cn.none ? `${word(cn.none)} cannot be checked from these filings` : "",
+    ...unanswered(c.d).map((part) => c.d.financial ? part : `${part} from these filings`),
   ].filter(Boolean);
   return `Of the four tests in the Risks chapter, ${listText(parts)}.`;
 }
@@ -360,6 +461,8 @@ export function bottom(c: Ctx): Chapter {
   const q = bigQuestionInfo(c);
   const a = answer(c, q.kind);
   const t = tightest(d);
+  // The test on cash is not asked of a bank.
+  const asked = d.checks.filter((k) => !(d.financial && k.key === "fcf_conversion"));
   const story: Para[] = [];
   const bits: string[] = [];
   if (a.detail) bits.push(a.detail);
@@ -379,7 +482,9 @@ export function bottom(c: Ctx): Chapter {
   } else if (isNum(last(d.eps)) && isNum(prev(d, d.eps))) {
     bits.push(`Earnings per share went from ${usd(prev(d, d.eps))} to ${usd(last(d.eps))}.`);
   }
-  if (isNum(d.growth.revenueYoY) && q.kind !== "eps_vs_sales" && q.kind !== "shrink" && q.kind !== "pace") {
+  if (
+    isNum(d.growth.revenueYoY) && (a.yes === null || !["eps_vs_sales", "shrink", "pace"].includes(q.kind))
+  ) {
     bits.push(`Sales ${d.growth.revenueYoY >= 0 ? "grew" : "shrank"} ${pa(d.growth.revenueYoY)} in ${L}.`);
   }
   if (isNum(d.sharesChange1y)) {
@@ -394,7 +499,7 @@ export function bottom(c: Ctx): Chapter {
       ? "The first answer is yes, and the latest year shows how."
       : a.yes === false
       ? `The first answer is no, on ${L} numbers.`
-      : "The first answer cannot be given.",
+      : "The first answer needs a figure that is not there.",
     body: bits.join(" ") || "The filings on record are too thin to say more.",
   });
   const cr = d.cashReturn5, nc = last(d.netCash), ncp = prev(d, d.netCash), fcf = last(d.fcf);
@@ -415,24 +520,29 @@ export function bottom(c: Ctx): Chapter {
     );
   }
   story.push({
-    lead: "Second, the cost of keeping it going.",
-    body: cost.join(" ") ||
+    lead: d.financial ? "Second, what is left out here." : "Second, the cost of keeping it going.",
+    body: cost.join(" ") || leftOutForFinancials(d) ||
       "Cash returns and the balance sheet are not fully on record, so the cost cannot be measured.",
   });
   story.push({
-    lead: "If the story fails, it will show first in four places.",
-    body: `Each test below has a fixed line and its ${L} reading (${ref("wrong")}). ${
-      t
-        ? t.passes === false
-          ? `The test that ${checkLabel(t)} is already past its line: ${checkNow(t)} against ${checkLine(t)}.`
-          : `The closest to its line is the test that ${checkLabel(t)}, at ${checkNow(t)} against ${
-            checkLine(t)
-          }.`
-        : ""
-    }`.trim(),
+    lead: `If the story fails, it will show first in ${word(asked.length)} places.`,
+    body:
+      `Each test below has a line set from the years before, or one that never moves, and its ${L} reading (${
+        ref("wrong")
+      }). ${
+        t
+          ? t.passes === false
+            ? `The test that ${checkLabel(t)} is already past its line: ${checkNow(t)} against ${
+              checkLine(t)
+            }.`
+            : `The closest to its line is the test that ${checkLabel(t)}, at ${checkNow(t)} against ${
+              checkLine(t)
+            }.`
+          : ""
+      }`.trim(),
   });
   const wrong = `<div class="wrong">${
-    d.checks.map((k, i) =>
+    asked.map((k, i) =>
       `<div><i>${i + 1}</i><span><b>${esc(failText(k))}.</b> ${
         esc(k.current === null ? k.why : `${k.why} In ${L} it reads ${checkNow(k)}.`)
       }</span></div>`
@@ -462,15 +572,15 @@ export function bottom(c: Ctx): Chapter {
     verdict: {
       lead: a.lead,
       body: `${testsSentence(c)}${
-        cn.pass + cn.bad ? ` They are repeated below with their ${L} readings.` : ""
-      }`,
+        cn.pass + cn.bad ? ` The tests are repeated below with their ${L} readings.` : ""
+      }${cn.pass === 4 && heavyDebt(c) ? ` ${heavyDebt(c)}` : ""}`,
     },
     intro: `<div class="bigq"><span class="k">The big question</span><p>${esc(q.text)}</p></div>`,
     story,
     cards: [{
       id: "wrong",
       title: "What would prove this story wrong",
-      sub: `The four warning lines, with the ${L} reading`,
+      sub: `The ${word(asked.length)} warning lines, with the ${L} reading`,
       span2: true,
       html: wrong,
     }],
@@ -511,7 +621,9 @@ export function sources(c: Ctx): Chapter {
   const { f, d, L } = c;
   const latest = d.latest as unknown as Record<string, unknown>;
   const filled = FIELD_NAMES.filter(([k]) => isNum(latest[k]));
-  const empty = FIELD_NAMES.filter(([k]) => !isNum(latest[k]));
+  const isAsked = (k: string) => !d.financial || !(NOT_FOR_FINANCIALS as readonly string[]).includes(k);
+  const asked = FIELD_NAMES.filter(([k]) => isAsked(k));
+  const empty = asked.filter(([k]) => !isNum(latest[k]));
   const gaps = empty.filter(([k]) => !isLeftOut(d.latest, k)).map(([, n]) => n);
   const out = empty.filter(([k]) => isLeftOut(d.latest, k)).map(([, n]) => n);
   // The company's own page of a general source, so a reader can trace the figures.
@@ -558,7 +670,7 @@ export function sources(c: Ctx): Chapter {
   }</tbody></table></div>`;
   const missing = [...new Set(f.missing)].flatMap((k) => MISSING_NAMES[k] ?? []);
   const coverage = `<p class="note">${
-    esc(`${filled.length} of the ${FIELD_NAMES.length} yearly figures are on record for ${L}.`)
+    esc(`${filled.length} of the ${asked.length} yearly figures are on record for ${L}.`)
   }${gaps.length ? ` ${esc(`Not reported for ${L}: ${listText(gaps)}.`)}` : ""}${
     out.length
       ? ` ${esc(`Left out for ${L}, because a number differs from the report: ${listText(out)}.`)}`
@@ -577,23 +689,37 @@ export function sources(c: Ctx): Chapter {
     ])
   }`;
   const dcf = d.dcf;
-  const method = `<p class="note">${
-    esc(
-      `Cash-flow model: base free cash flow is the average of the last three years and needs all three to be positive. Growth for years 1 to ${DCF_FADE} is the scenario rate, then it slows in a straight line to the long-run rate by year ${
-        dcf?.years ?? 10
-      }. Long-run growth ${p(dcf?.terminal ?? 2.5)}, discount rate ${
-        p(dcf?.wacc ?? 9.5)
-      }. Value is the discounted cash plus the discounted value after the last year, plus net cash, divided by the latest share count. Base growth is the 5-year free cash flow growth rate, else sales growth, kept between ${
-        p(DCF_GROWTH_MIN, 0)
-      } and ${p(DCF_GROWTH_MAX, 0)}. Bear and bull cases are ${DCF_SPREAD} points below and above.`,
-    )
-  }</p><p class="note">${
-    esc(
-      `Scorecard bands are absolute, not ranks: profitability from operating margin (0% scores 0, 35% scores 10), growth from sales growth a year over the years on record (${
-        p(-5, 0)
-      } scores 0, 15% scores 10), financial health from net cash against free cash flow (net debt of four years of free cash flow scores 0, net cash scores 10), cash returned from five years of buybacks and dividends against free cash flow (0% scores 0, 100% scores 10).`,
-    )
-  }</p>`;
+  const method = d.financial
+    ? `<p class="note">${esc(leftOutForFinancials(d))}</p><p class="note">${
+      esc(
+        `The scores for ${
+          A_KIND[d.financial]
+        }: profitability from operating margin (0% scores 0, 35% scores 10) and growth from sales growth a year over the years on record (${
+          p(-5, 0)
+        } scores 0, 15% scores 10). Higher is better. The warning lines for sales growth and the operating margin are set from the years before the one they judge.`,
+      )
+    }</p>`
+    : `<p class="note">${
+      esc(
+        `Cash-flow model: base free cash flow is the average of the last three years and needs all three to be positive. Growth for years 1 to ${DCF_FADE} is the scenario rate, then it slows in a straight line to the long-run rate by year ${
+          dcf?.years ?? 10
+        }. Long-run growth ${p(dcf?.terminal ?? 2.5)}, discount rate ${
+          p(dcf?.wacc ?? 9.5)
+        }. Value is the discounted cash plus the discounted value after the last year, plus net cash, divided by the latest share count. Base growth is the 5-year free cash flow growth rate, else sales growth, kept between ${
+          p(DCF_GROWTH_MIN, 0)
+        } and ${p(DCF_GROWTH_MAX, 0)}. Bear and bull cases are ${DCF_SPREAD} points below and above.`,
+      )
+    }</p><p class="note">${
+      esc(
+        `Scorecard bands are absolute, not ranks: profitability from operating margin (0% scores 0, 35% scores 10), growth from sales growth a year over the years on record (${
+          p(-5, 0)
+        } scores 0, 15% scores 10), cash against debt from net cash against free cash flow (net debt of four years of free cash flow scores 0, net cash scores 10). Higher is better. Each score measures one thing only: cash against debt does not say whether the business makes money.`,
+      )
+    }</p><p class="note">${
+      esc(
+        `Warning lines: a year is judged on lines set from the years before it. For sales growth the line sits 4 points below the base growth as it was before that year, for the operating margin 3 points below the average of up to five years before, and neither goes below zero. The lines for cash behind the profit (80%) and the number of shares (1%) never move.`,
+      )
+    }</p>`;
   const cards: Card[] = [
     {
       id: "src-table",
@@ -611,7 +737,7 @@ export function sources(c: Ctx): Chapter {
     {
       id: "src-method",
       title: "How the model and the scores work",
-      sub: "The same rules for every company",
+      sub: c.d.financial ? `The rules for ${A_KIND[c.d.financial]}` : "The same rules for every company",
       html: method,
     },
   ];

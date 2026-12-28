@@ -178,6 +178,12 @@ class NameRenders {
         renderScreen("name-source-score") { Name(seed = NameSeed(source = info)) }
     }
 
+    @Test fun scoreSourceOfABank() {
+        val score = NamesFixtures.scores.getValue("JPM")
+        val info = monitorTiles(NamesFixtures.detail, NamesFixtures.lastVisitAtMs, NamesFixtures.now, NamesFixtures.fmt, ZoneOffset.UTC, score)[0].second
+        renderScreen("name-source-score-bank") { Name(seed = NameSeed(source = info)) }
+    }
+
     @Test fun noScore() {
         renderScreen("name-no-score", fontScale = 2.0f) { Name(NamesFixtures.detailNoReport, score = CompanyScore.TooFewNumbers) }
     }

@@ -15,6 +15,8 @@ export interface FollowedNumbers {
   isDue: boolean;
   keyNumbers: { years: YearNumbers[] } | null;
   history: CompanyHistory | null;
+  // The industry code that the SEC gives the company.
+  sic: number | null;
 }
 
 interface Kept {
@@ -40,6 +42,7 @@ export async function pgFollowedNumbers(userId: string, now = new Date()): Promi
            jsonb_typeof(c.key_numbers) = 'object' as has_numbers,
            c.key_numbers ? 'history' as has_history,
            c.key_numbers->'history'->>'currency' as currency,
+           c.key_numbers->'stress'->>'sic' as sic,
            jsonb_path_query_array(c.key_numbers, '$.history.years[last - 1 to last]') as history_years,
            jsonb_path_query_array(c.key_numbers, '$.years[last - 1 to last]') as years
       from watchlists w
@@ -52,7 +55,7 @@ export async function pgFollowedNumbers(userId: string, now = new Date()): Promi
     // Never the copy of another company that had this symbol before.
     if (!row.cik || !sameCompany(row.cik, row.listed_cik)) {
       // A company that is not at the SEC (no number) has nothing to read.
-      return { ticker, isRead: false, isDue: !!row.listed_cik, keyNumbers: null, history: null };
+      return { ticker, isRead: false, isDue: !!row.listed_cik, keyNumbers: null, history: null, sic: null };
     }
     const historyYears = Array.isArray(row.history_years) ? row.history_years : [];
     const numbersFetchedAt = iso(row.numbers_fetched_at) ?? undefined;
@@ -66,6 +69,7 @@ export async function pgFollowedNumbers(userId: string, now = new Date()): Promi
         numbersAccession: row.numbers_accession ? String(row.numbers_accession) : null,
         filings: Array.isArray(row.filings) ? row.filings as CompanyFiling[] : [],
       }, now.getTime()),
+      sic: Number(row.sic) || null,
       keyNumbers: Array.isArray(row.years) ? { years: row.years as YearNumbers[] } : null,
       history: historyYears.length
         ? { currency: String(row.currency ?? "USD"), years: historyYears as CompanyHistory["years"] }

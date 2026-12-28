@@ -89,3 +89,14 @@ Deno.test("offer preview: an older year as it stood then, a quarter with the las
   assertEquals(ask(), [null, 2026, 200, 2]);
   assertEquals(ask("2024-FY"), ["2024-FY", 2024, 120, 1]);
 });
+
+Deno.test("offer preview: a bank gets no light for its cash (finding 07)", () => {
+  const all = facts({
+    Revenues: [100, 120, 150, 200],
+    NetIncomeLoss: [20, 24, 30, 50],
+    NetCashProvidedByUsedInOperatingActivities: [15, 17, 20, 30],
+    PaymentsToAcquirePropertyPlantAndEquipment: [5, 5, 5, 5],
+  });
+  assertEquals(previewOf("SMPL", "S", all)?.tests, { on: 1, unknown: 2 });
+  assertEquals(previewOf("SMPL", "S", all, undefined, "bank")?.tests, { on: 0, unknown: 3 });
+});

@@ -5,7 +5,7 @@ import com.thesis.mobile.model.TodayCompanyView
 import com.thesis.mobile.ui.copy.WhatChangedCopy
 import com.thesis.mobile.ui.screens.deepDivesOf
 
-/** A company with a report that is newer than the person's last Deep Dive on it (DECISIONS D34). */
+/** A company with a report that is newer than the person's last Deep Dive on it (DECISIONS D35). */
 data class NewerReport(val ticker: String, val title: String, val says: String)
 
 /** Lines under the letter; the others are told on their own pages. */

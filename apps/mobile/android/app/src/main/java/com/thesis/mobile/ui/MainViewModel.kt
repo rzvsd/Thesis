@@ -268,7 +268,7 @@ class MainViewModel(
         onChange = ::publishMarket
     )
 
-    /** What changed since the person's last Deep Dive of each company (D34). */
+    /** What changed since the person's last Deep Dive of each company (D35). */
     private val whatChanged = WhatChangedKeeper(
         scope = viewModelScope,
         read = { symbol ->

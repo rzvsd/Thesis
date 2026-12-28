@@ -198,7 +198,7 @@ object MacroStressCopy {
 
     /** Under the score: what it is, which way it goes, and that it is not about the person's companies. */
     const val SCORE_LINE = "How much pressure interest rates, prices, jobs, nervous markets and a strong dollar put on the US " +
-        "economy. Higher means more pressure. It is not about your companies."
+        "economy and the whole market. Higher means more pressure. It is not about your companies."
 
     /** The range segments; "Max" starts in February 2007. */
     val RANGES: List<String> = listOf("30D", "90D", "1Y", "Max")

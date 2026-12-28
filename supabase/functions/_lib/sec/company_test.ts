@@ -470,6 +470,8 @@ function sweepSetup() {
 
 Deno.test("company: numbers that reach the SEC's file weeks late are looked for once a day, not for ever", async () => {
   const t = setup();
+  // After the moment from which older copies are read anew, whenever that is.
+  t.advance(Math.max(0, Date.parse(FIGURES_FIXED_AT) + HOUR - Date.parse("2026-12-22T12:00:00Z")));
   const file = (sales: number[]) => factsFile({ Revenues: reportsOf(calendarQuarters(2025, sales)) });
   t.state.facts = file([10, 10, 10, 10, 11, 11]); // to 30 June 2026
   t.state.submissions = submissions([["0000320193-26-000020", "10-Q", "", "2026-12-21T14:00:00.000Z"]]); // to 26 September
