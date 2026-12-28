@@ -26,7 +26,7 @@ internal fun scoreSource(score: CompanyScore): SourceInfo = when (score) {
     CompanyScore.TooFewNumbers -> SourceInfo(metric = EightCopy.NO_SCORE, definition = EightCopy.NO_SCORE_WHY)
     is CompanyScore.Known -> SourceInfo(
         metric = scoreLabel(score),
-        definition = EightCopy.DEFINITION,
+        definition = EightCopy.definition(score.checks.kind),
         form = EightCopy.SOURCE,
         period = score.checks.fiscalYear.toString(),
         derivation = EightCopy.DERIVATION,
@@ -39,6 +39,7 @@ internal fun scoreSource(score: CompanyScore): SourceInfo = when (score) {
 private fun answerOf(check: EightCheckView, all: EightChecksView): String {
     val passed = check.passed
     val value = check.value
+    if (!check.asked) return EightCopy.notAsked(all.kind)
     if (passed == null || value == null) return EightCopy.NO_ANSWER
     val number = numberOf(check, value, all.currency)
     val now = if (check.key == "debt_down") EightCopy.ofWhatItOwns(number) else number

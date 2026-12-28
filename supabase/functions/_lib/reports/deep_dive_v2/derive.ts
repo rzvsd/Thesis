@@ -7,8 +7,17 @@
 // earlier years are rescaled to the latest year's basis, so a split never reads as dilution or an EPS collapse.
 
 import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
-import { baseGrowth, buildDcf, isBelowZero } from "./dcf.ts";
+import { type FinancialKind, withoutDebtAndCash } from "../../sec/financial.ts";
+import { buildDcf, isBelowZero } from "./dcf.ts";
 import type { Dcf } from "./dcf.ts";
+import {
+  type GrowthBase,
+  growthBase,
+  marginHistory,
+  nextLines,
+  scorecard,
+  yearChecks,
+} from "./yardsticks.ts";
 
 /** Same union as format.ts `Unit` (kept local so this file has no dependency on the formatter). */
 export type CheckUnit = "usd" | "usd_b" | "usd_ps" | "pct" | "pp" | "x" | "shares_b" | "plain";
@@ -22,11 +31,21 @@ export interface EpsBridgeStep {
 }
 
 export interface ScoreRow {
-  key: "profitability" | "growth" | "health" | "returns";
+  key: "profitability" | "growth" | "health";
   label: string;
   /** 0 to 10, one decimal. */
   score: Num;
   basis: string;
+}
+
+/** Where next year's report will be judged, and where this one was. */
+export interface NextLine {
+  key: "revenue_growth" | "op_margin";
+  /** Null when this year had no line of its own. */
+  now: Num;
+  next: number;
+  /** Why it moves. */
+  why: string;
 }
 
 export interface Check {
@@ -51,6 +70,8 @@ export interface SplitAdjustment {
 }
 
 export interface Derived {
+  /** Null for an ordinary company. */
+  financial: FinancialKind | null;
   /** Stock splits the per-share values and share counts are adjusted for, oldest first (empty when none). */
   splits: SplitAdjustment[];
   years: number[];
@@ -105,6 +126,10 @@ export interface Derived {
   taxRate: Num[];
   scorecard: ScoreRow[];
   checks: Check[];
+  /** The two lines that are set anew every year, for the year after the latest. */
+  nextLines: NextLine[];
+  /** Years the cash lasts at the pace of the latest year; null when the business does not use up cash. */
+  runway: Num;
   dcf: Dcf | null;
   /** The model without a range: its debt is larger than what it finds the business worth, at least in the bear case. */
   belowZero: Dcf | null;
@@ -119,14 +144,6 @@ const round = (v: number, digits: number): number => {
   const r = Math.round(v * f) / f;
   return r === 0 ? 0 : r;
 };
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-const fyLabel = (year: number): string => `FY${year}`;
-
-/** "6.4%", with U+2212 for negatives. */
-function pctText(v: number, digits = 1): string {
-  const r = round(v, digits);
-  return `${r < 0 ? "−" : ""}${Math.abs(r).toFixed(digits)}%`;
-}
 
 function ratioPct(num: Num, den: Num): Num {
   return num !== null && den !== null && den > 0 ? (num / den) * 100 : null;
@@ -332,6 +349,25 @@ function cagrAll(years: number[], a: Num[]): Num {
   return cagr(a[i], a[n - 1], years[n - 1] - years[i]);
 }
 
+/** Only the years counted like the last one of these rows. */
+const alikeIn = (rows: AnnualFacts[]) => (a: Num[]): Num[] =>
+  a.map((v, i) => (rows[i].recounted_since ?? 0) === (rows[rows.length - 1].recounted_since ?? 0) ? v : null);
+
+const paceOf = (years: number[], revenue: Num[], fcf: Num[]) => ({
+  revenueCagr5: cagrSpan(years, revenue, 5),
+  revenueCagrAll: cagrAll(years, revenue),
+  fcfCagr5: cagrSpan(years, fcf, 5),
+});
+
+/** The growth that the line of the next year rests on, with nothing newer than the last of these rows. */
+/** From ten years at most. A Deep Dive holds eleven, so the line that one announces for the next year is the line on which
+ *  the next one judges that year: the oldest year that has dropped out by then never counted. */
+function growthBaseOf(all: AnnualFacts[]): GrowthBase | null {
+  const rows = all.slice(-10);
+  const [s, only] = [series(rows), alikeIn(rows)];
+  return growthBase(paceOf(rows.map((r) => r.fiscal_year), only(s.revenue), only(s.fcf)));
+}
+
 function sumOrNull(a: Num[]): Num {
   if (!a.length || a.some((v) => v === null)) return null;
   return (a as number[]).reduce((s, v) => s + v, 0);
@@ -383,173 +419,6 @@ function epsBridge(prior: AnnualFacts | null, latest: AnnualFacts, from: Num, to
   return { from, to, steps };
 }
 
-function scorecard(
-  latestLabel: string,
-  firstLabel: string | null,
-  opMargin: Num,
-  revenueCagrAll: Num,
-  netCash: Num,
-  fcfLatest: Num,
-  returnRatio: Num,
-): ScoreRow[] {
-  const band = (v: number, lo: number, hi: number) => round(clamp(((v - lo) / (hi - lo)) * 10, 0, 10), 1);
-  const rows: ScoreRow[] = [];
-  rows.push({
-    key: "profitability",
-    label: "Profitability",
-    score: opMargin === null ? null : band(opMargin, 0, 35),
-    basis: opMargin === null
-      ? "This needs operating income and sales for the latest year."
-      : `Operating margin of ${
-        pctText(opMargin)
-      } in ${latestLabel}. Scale: 0% scores 0, 35% or more scores 10.`,
-  });
-  rows.push({
-    key: "growth",
-    label: "Growth",
-    score: revenueCagrAll === null ? null : band(revenueCagrAll, -5, 15),
-    basis: revenueCagrAll === null
-      ? "This needs positive sales in at least two years."
-      : `Sales grew ${pctText(revenueCagrAll)} a year from ${firstLabel} to ${latestLabel}. ` +
-        "Scale: −5% scores 0, 15% or more scores 10.",
-  });
-  let health: Num = null;
-  let healthBasis = "This needs cash, debt and free cash flow for the latest year.";
-  const healthScale = "Scale: net debt of 4 years of free cash flow or more scores 0, net cash scores 10.";
-  if (netCash !== null && netCash >= 0) {
-    health = 10;
-    healthBasis = `Cash and short-term investments exceed debt in ${latestLabel}. ${healthScale}`;
-  } else if (netCash !== null && fcfLatest !== null) {
-    if (fcfLatest <= 0) {
-      health = 0;
-      healthBasis =
-        `Net debt with no positive free cash flow in ${latestLabel} to pay it down. ${healthScale}`;
-    } else {
-      const yearsOfFcf = -netCash / fcfLatest;
-      health = band(-yearsOfFcf, -4, 0);
-      healthBasis =
-        `Net debt equals ${round(yearsOfFcf, 1).toFixed(1)} years of free cash flow in ${latestLabel}. ` +
-        healthScale;
-    }
-  }
-  rows.push({ key: "health", label: "Financial health", score: health, basis: healthBasis });
-  rows.push({
-    key: "returns",
-    label: "Cash returned",
-    score: returnRatio === null ? null : band(returnRatio, 0, 1),
-    basis: returnRatio === null
-      ? "This needs 5 years of free cash flow, buybacks and dividends."
-      : `Buybacks and dividends were ${pctText(returnRatio * 100, 0)} of free cash flow over 5 years. ` +
-        "Scale: 0% scores 0, 100% or more scores 10.",
-  });
-  return rows;
-}
-
-/** Where the base growth rate came from when there is no cash-flow model (mirrors dcf.ts baseGrowth). */
-function baseSourceText(growth: Derived["growth"], base: number): string {
-  const kept = `Kept between ${pctText(-5, 0)} and ${pctText(15, 0)}, that gives a base rate of ${
-    pctText(base)
-  }, and the line sits 4 points below it.`;
-  if (isNum(growth.fcfCagr5)) {
-    return `Free cash flow grew ${pctText(growth.fcfCagr5)} a year over five years. ${kept}`;
-  }
-  const g = isNum(growth.revenueCagr5) ? growth.revenueCagr5 : growth.revenueCagrAll;
-  const over = isNum(growth.revenueCagr5) ? "over five years" : "over the years that can be compared";
-  return `Sales grew ${pctText(g ?? base)} a year ${over}. ${kept}`;
-}
-
-function checks(
-  latestLabel: string,
-  base: Num,
-  hasModel: boolean,
-  growth: Derived["growth"],
-  opMargin: Num,
-  opHistory: { avg: number; from: string; to: string } | null,
-  fcfConv3: Num,
-  sharesChange1y: Num,
-): Check[] {
-  const revenueYoY = growth.revenueYoY;
-  const growthLine = round(Math.max(0, base === null ? 0 : base - 4), 1);
-  // The margin line is anchored to the years before the latest, so the latest year can trip it.
-  const marginLine = opHistory === null ? 0 : round(opHistory.avg - 3, 1);
-  const opCurrent = opHistory === null ? null : opMargin;
-  const pass = (cur: Num, line: number, dir: "above" | "below"): boolean | null =>
-    cur === null ? null : dir === "above" ? cur > line : cur < line;
-  return [
-    {
-      key: "revenue_growth",
-      label: `Sales growth stays above ${pctText(growthLine)}`,
-      current: revenueYoY,
-      threshold: growthLine,
-      unit: "pct",
-      direction: "above",
-      passes: pass(revenueYoY, growthLine, "above"),
-      why:
-        (revenueYoY === null ? `This needs sales for ${latestLabel} and the fiscal year before it. ` : "") +
-        (base === null
-          ? "No growth rate is on record for the base case, so the line is zero: sales that shrink break the story."
-          : hasModel
-          ? `The base case has free cash flow growing ${
-            pctText(base)
-          } a year. Sales growth under this line ` +
-            "would mean the business is growing too slowly to carry it."
-          : baseSourceText(growth, base)),
-    },
-    {
-      key: "op_margin",
-      label: opHistory === null
-        ? "Operating margin stays near its past level"
-        : `Operating margin stays above ${pctText(marginLine)}`,
-      current: opCurrent,
-      threshold: marginLine,
-      unit: "pct",
-      direction: "above",
-      passes: pass(opCurrent, marginLine, "above"),
-      why: opMargin === null
-        ? "This needs operating income and sales for the latest year."
-        : opHistory === null
-        ? `It was ${
-          pctText(opMargin)
-        } in ${latestLabel}. The line needs an earlier year of operating margin to compare against.`
-        : `${
-          opHistory.from === opHistory.to
-            ? `It was ${pctText(opHistory.avg)} in ${opHistory.from}`
-            : `It averaged ${pctText(opHistory.avg)} from ${opHistory.from} to ${opHistory.to}`
-        }. A fall of more than 3 points below that would mean costs or prices are moving against the business.`,
-    },
-    {
-      key: "fcf_conversion",
-      label: "Free cash flow stays above 80% of net profit",
-      current: fcfConv3,
-      threshold: 80,
-      unit: "pct",
-      direction: "above",
-      passes: pass(fcfConv3, 80, "above"),
-      why: fcfConv3 === null
-        ? "This needs 3 years of free cash flow and a positive net profit."
-        : `Over the last 3 years free cash flow was ${
-          pctText(fcfConv3, 0)
-        } of net profit. Under 80% would mean ` +
-          "reported profit is not turning into cash.",
-    },
-    {
-      key: "share_count",
-      label: "Share count rises less than 1% a year",
-      current: sharesChange1y,
-      threshold: 1,
-      unit: "pct",
-      direction: "below",
-      passes: pass(sharesChange1y, 1, "below"),
-      why: sharesChange1y === null
-        ? "This needs the share count for the latest year and the year before."
-        : `The share count changed ${
-          pctText(sharesChange1y)
-        } in ${latestLabel}. A rise of 1% or more would ` +
-          "mean new shares are diluting owners.",
-    },
-  ];
-}
-
 // ---------- main ----------
 
 const EMPTY_ROW: AnnualFacts = { fiscal_year: 0, period_end: "" };
@@ -557,18 +426,22 @@ const EMPTY_ROW: AnnualFacts = { fiscal_year: 0, period_end: "" };
 /**
  * Derived metrics for the page. `facts` should be oldest first; rows are sorted and de-duplicated anyway.
  * `splits` are the fact pack's listed splits (its rows are then already adjusted).
+ * `financial`: a bank or the like. Its debt and cash are left out, so no score, test or value can rest on them.
  */
-export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
-  const adjusted = splitAdjust(normalise(facts), splits);
+export function derive(
+  facts: AnnualFacts[],
+  splits?: StockSplit[],
+  financial: FinancialKind | null = null,
+): Derived {
+  const adjusted = splitAdjust(normalise(financial ? withoutDebtAndCash(facts) : facts), splits);
   const rows = adjusted.rows;
   const n = rows.length;
   const years = rows.map((r) => r.fiscal_year);
-  const labels = years.map(fyLabel);
+  const labels = years.map((year) => `FY${year}`);
   const latest = n ? rows[n - 1] : EMPTY_ROW;
   const first = n ? rows[0] : EMPTY_ROW;
   const s = series(rows);
   const latestYear = n ? years[n - 1] : 0;
-  const latestLabel = n ? fyLabel(latestYear) : "the latest year";
   // A one-year change needs the fiscal year right before the latest. When the history skips it (FY2022 then
   // FY2025), the preceding row is not "the year before", so every one-year change is null. Nor is it when the company
   // moved the end of its year and the two end 14 months apart.
@@ -580,8 +453,7 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
       : null;
   const prior = priorIndex === null ? null : rows[priorIndex];
   const prevOf = (a: Num[]): Num => (priorIndex === null ? null : a[priorIndex] ?? null);
-  const onlyAlike = (a: Num[]): Num[] =>
-    a.map((v, i) => (rows[i].recounted_since ?? 0) === (latest.recounted_since ?? 0) ? v : null);
+  const onlyAlike = alikeIn(rows);
   const alike = {
     revenue: onlyAlike(s.revenue),
     grossMargin: onlyAlike(s.grossMargin),
@@ -594,9 +466,7 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     netIncomeYoY: change(prevOf(s.netIncome), lastOf(s.netIncome)),
     epsYoY: change(prevOf(s.eps), lastOf(s.eps)),
     fcfYoY: change(prevOf(fcfAlike), lastOf(s.fcf)),
-    revenueCagr5: cagrSpan(years, alike.revenue, 5),
-    revenueCagrAll: cagrAll(years, alike.revenue),
-    fcfCagr5: cagrSpan(years, fcfAlike, 5),
+    ...paceOf(years, alike.revenue, fcfAlike),
     epsCagrAll: cagrAll(years, s.eps),
   };
 
@@ -644,25 +514,29 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
   const model = buildDcf(partial);
   const belowZero = model && isBelowZero(model) ? model : null;
   const dcf = belowZero ? null : model;
-  const base = dcf ? dcf.scenarios.find((x) => x.key === "base")?.growth ?? null : baseGrowth(growth);
   const sharesChange1y = change(prevOf(s.shares), lastOf(s.shares));
   const opLatest = lastOf(s.opMargin);
-  // Average operating margin of the up to five fiscal years before the latest (by year, so a gap shortens it).
-  const opHistory = (() => {
-    const xs: Array<[number, number]> = [];
-    for (let i = 0; i < n - 1; i++) {
-      const v = alike.opMargin[i];
-      if (v !== null && years[i] >= latestYear - 5) xs.push([years[i], v]);
-    }
-    if (!xs.length) return null;
-    return {
-      avg: xs.reduce((t, [, v]) => t + v, 0) / xs.length,
-      from: fyLabel(xs[0][0]),
-      to: fyLabel(xs[xs.length - 1][0]),
-    };
-  })();
+  // The latest year is judged on lines set from the years before it, so it cannot move the line it is judged on.
+  const growthBefore = growthBaseOf(rows.slice(0, priorIndex === null ? -1 : priorIndex + 1));
+  const marginBefore = marginHistory(years, alike.opMargin, latestYear - 1);
+  const [cashLeft, fcfLatest] = [lastOf(s.cash), lastOf(s.fcf)];
+  const runway = cashLeft !== null && cashLeft > 0 && fcfLatest !== null && fcfLatest < 0
+    ? cashLeft / -fcfLatest
+    : null;
+  const judged = yearChecks({
+    financial,
+    latestYear,
+    hasPrior: prior !== null,
+    growth: growthBefore,
+    margin: marginBefore,
+    salesGrowth: growth.revenueYoY,
+    opMargin: opLatest,
+    fcfConv3: conv3,
+    sharesChange1y,
+  });
 
   return {
+    financial,
     splits: adjusted.splits,
     years,
     labels,
@@ -698,19 +572,25 @@ export function derive(facts: AnnualFacts[], splits?: StockSplit[]): Derived {
     },
     epsBridge: prevOf(alike.revenue) === null ? null : epsBridge(prior, latest, prevOf(s.eps), lastOf(s.eps)),
     taxRate: s.taxRate,
-    scorecard: scorecard(
-      latestLabel,
-      (() => {
-        const i = alike.revenue.findIndex((v) => v !== null);
-        return i >= 0 ? labels[i] : null;
-      })(),
-      opLatest,
-      growth.revenueCagrAll,
-      lastOf(s.netCash),
-      lastOf(s.fcf),
-      ratio5,
-    ),
-    checks: checks(latestLabel, base, dcf !== null, growth, opLatest, opHistory, conv3, sharesChange1y),
+    scorecard: scorecard({
+      financial,
+      latestYear,
+      firstYear: years[alike.revenue.findIndex((v) => v !== null)] ?? null,
+      opMargin: opLatest,
+      revenueCagrAll: growth.revenueCagrAll,
+      netCash: lastOf(s.netCash),
+      fcf: fcfLatest,
+      runway,
+    }),
+    checks: judged,
+    nextLines: nextLines({
+      latestYear,
+      checks: judged,
+      before: growthBefore,
+      after: growthBaseOf(rows),
+      margin: marginHistory(years, alike.opMargin, latestYear),
+    }),
+    runway,
     dcf,
     belowZero,
   };

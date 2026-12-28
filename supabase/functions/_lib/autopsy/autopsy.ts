@@ -14,6 +14,7 @@ import {
   splitsAfter,
   whatMoved,
 } from "./price.ts";
+import { financialKind } from "../sec/financial.ts";
 import { type Sign, signsOf } from "./signs.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { change, type State, statesOf } from "./states.ts";
@@ -66,7 +67,7 @@ const RECOUNTED = 0.02;
 
 export function autopsyOf(
   company: string,
-  row: Pick<CompanySecRow, "history" | "quarterHistory" | "filings">,
+  row: Pick<CompanySecRow, "history" | "quarterHistory" | "filings" | "stress">,
   prices: MonthPrices | undefined,
   bought: Bought,
   snapshot: Snapshot,
@@ -97,7 +98,10 @@ export function autopsyOf(
 
   const canSplit = path && then && now && currency === "USD" && !isForeign && isSplitClear;
   const moved = canSplit ? whatMoved(path, then, now, splits, !isRecounted) : null;
-  const signs = signsOf(then, since);
+  // The debt and the cash of a bank are its daily work, so they are no warning and no comparison (DECISIONS D34).
+  const isOrdinary = !financialKind(row.stress?.sic);
+  const says = (key: string) => isOrdinary || !["cash", "debt", "free_cash_flow"].includes(key);
+  const signs = signsOf(then, since).filter((sign) => says(sign.key));
   const perShare = isSplitClear ? splitRatio : null;
   return {
     verdict: verdictOf(company, path, moved, since.length > 0),
@@ -106,7 +110,9 @@ export function autopsyOf(
     currency,
     known_then: then ? { period: then.period, period_end: then.period_end, filed: then.filed } : null,
     known_now: now ? { period: now.period, period_end: now.period_end, filed: now.filed } : null,
-    numbers: then && now && since.length > 0 ? numbersOf(then, now, perShare) : [],
+    numbers: then && now && since.length > 0
+      ? numbersOf(then, now, perShare).filter((line) => says(line.key))
+      : [],
     signs,
     signs_then: {
       on: signs.filter((s) => s.then.on).length,

@@ -146,7 +146,9 @@ export function isBelowZero(dcf: Dcf): boolean {
 }
 
 /** Base scenario growth, percent with 1 decimal, or null when no growth rate is known. */
-export function baseGrowth(growth: Derived["growth"]): number | null {
+export function baseGrowth(
+  growth: Pick<Derived["growth"], "fcfCagr5" | "revenueCagr5" | "revenueCagrAll">,
+): number | null {
   const g = isNum(growth?.fcfCagr5)
     ? growth.fcfCagr5
     : isNum(growth?.revenueCagr5)

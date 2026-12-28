@@ -23,7 +23,7 @@ Deno.test("bottom line: big question, answer, four ways to be wrong", () => {
   assertStringIncludes(ch.intro ?? "", "The big question");
   // The answer comes from the question (EPS against sales), the tests follow it.
   assertStringIncludes(ch.verdict.lead, "Yes in fiscal 2025: earnings per share rose");
-  assertStringIncludes(ch.verdict.body, "All four tests in the Risks chapter pass");
+  assertStringIncludes(ch.verdict.body, "three pass and one is tripped");
   assertEquals((ch.cards[0].html.match(/<i>/g) ?? []).length, 4);
   assertStringIncludes(ch.cards[0].html, "Sales growth falls below");
   const loss = bottom(buildContext(sampleReport(sampleLossmakerPack())));

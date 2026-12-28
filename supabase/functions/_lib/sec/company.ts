@@ -2,6 +2,7 @@
 // (a large file) only when a new or corrected annual or quarterly report is out, or once more when the copy is from
 // before the sales by quarter, the stress figures, the histories or the check figures were kept, or from before the rules
 // for reading the figures last changed.
+import { financialKind } from "./financial.ts";
 import { freePartFrom } from "../before_buy/free.ts";
 import { checkFiguresFrom } from "../checks/figures.ts";
 import { logInfo } from "../../_shared/log.ts";
@@ -28,8 +29,9 @@ export interface CompanyDeps {
 // live: copies of a company's numbers and Deep Dives from before it can hold wrong or missing figures (cash, equity,
 // debt, profit with the part of other owners in it, money spent on plants), so they are made again and not handed out.
 // Deep Dives from before then have no numbers by quarter (D21), no check against the printed reports (D22) and no
-// "Let us disagree" (D24), and the numbers no unsold goods and unpaid bills.
-export const FIGURES_FIXED_AT = "2026-12-27T19:30:00Z";
+// "Let us disagree" (D24), and the numbers no unsold goods and unpaid bills. The free lights from before then were judged
+// on lines that moved with the year itself, also for banks (D34).
+export const FIGURES_FIXED_AT = "2026-12-29T02:00:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;
@@ -145,7 +147,7 @@ export async function readCompany(
         row.history = numbers ? historyFrom(facts) : row.history ?? null;
         row.quarterHistory = numbers ? quarterHistoryFrom(facts) : row.quarterHistory ?? null;
         row.checks = numbers ? checkFiguresFrom(facts, row.history) : row.checks ?? null;
-        row.beforeBuy = numbers ? freePartFrom(facts) : row.beforeBuy ?? null;
+        row.beforeBuy = numbers ? freePartFrom(facts, financialKind(row.stress?.sic)) : row.beforeBuy ?? null;
         row.numbersAccession = report?.accession ?? null;
         row.numbersFetchedAt = fetchedAt;
       } catch (err) {

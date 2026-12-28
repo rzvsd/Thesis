@@ -14,6 +14,8 @@ data class EightCheckView(
     val value: Double?,
     /** The year before; for "cash_backs_profit" the profit of the same year. Null for a question on one number. */
     val before: Double?,
+    /** False: a question about debt or cash that would mislead here, because money is what this company works with. */
+    val asked: Boolean = true,
 )
 
 /**
@@ -26,6 +28,8 @@ data class EightChecksView(
     val fiscalYear: Int,
     val currency: String,
     val checks: List<EightCheckView>,
+    /** "bank", "insurer"...; null for an ordinary company. */
+    val kind: String? = null,
 )
 
 /** The score of a company as far as this phone knows it. */
@@ -72,8 +76,10 @@ object EightChecksParser {
                     unit = row.optString("unit"),
                     value = row.number("value"),
                     before = row.number("before"),
+                    asked = row.optBoolean("asked", true),
                 )
             },
+            kind = json.financialKind(),
         )
     }
 

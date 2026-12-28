@@ -94,7 +94,10 @@ function why(c: Ctx, key: Check["key"]): string {
 
 const LIGHT_LEAD: Record<Check["key"], (c: Ctx) => string> = {
   revenue_growth: ({ short }) => `${short} grows more slowly than its story needs.`,
-  op_margin: ({ short }) => `${short} keeps less of every sale than it used to.`,
+  op_margin: ({ short, d }) =>
+    (last(d.opMargin) ?? 0) <= 0
+      ? `${short} makes a loss on its sales.`
+      : `${short} keeps less of every sale than it used to.`,
   fcf_conversion: ({ short }) => `Much of the profit of ${short} does not arrive as cash.`,
   share_count: ({ short }) => `Every share of ${short} is a smaller part of the company than a year ago.`,
 };
@@ -104,9 +107,13 @@ function lightText(c: Ctx, key: Check["key"]): string {
   const [now, line] = [checkNow(check), checkLine(check)];
   switch (key) {
     case "revenue_growth":
-      return `Sales changed by ${now} in ${c.L}. Our line is ${line}: below it, the past growth no longer carries the story.`;
+      return `Sales changed by ${now} in ${c.L}. Our line is ${line}, set on the years before: below it, the past growth no longer carries the story.`;
     case "op_margin":
-      return `The operating margin was ${now} in ${c.L}, and our line is ${line}, three points under its own average.`;
+      return `The operating margin was ${now} in ${c.L}, and our line is ${line}${
+        check.threshold > 0
+          ? ", three points under its own average of the years before."
+          : ": a business has to keep something of its sales."
+      }`;
     case "fcf_conversion":
       return `Over three years, ${now} of the profit arrived as free cash. Our line is ${line}.`;
     case "share_count":

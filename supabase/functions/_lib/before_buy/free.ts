@@ -2,6 +2,7 @@
 // numbers at the SEC and kept with them. The customer's share comes from a Deep Dive that was made, so it is added later.
 import { derive } from "../reports/deep_dive_v2/derive.ts";
 import type { PackCustomers } from "../reports/deep_dive_v2/fact_pack.ts";
+import type { FinancialKind } from "../sec/financial.ts";
 import { checkCounts } from "../reports/deep_dive_v2/story.ts";
 import { type CompanyFactsJson, mapAnnualFacts } from "../sec/fact_pack/companyfacts.ts";
 import { caseAgainst, LARGE_CUSTOMER, type QuestionKey, questionsOf } from "./argument.ts";
@@ -12,6 +13,8 @@ export interface FreePart {
   period_end: string;
   /** Of the four tests: how many warning lights are on, and how many have no numbers. Never which (D9, D24). */
   tests: { on: number; unknown: number };
+  /** A bank or the like: the test on cash is not used for it, and counts as unknown (D34). Null: an ordinary company. */
+  kind?: FinancialKind | null;
   questions: QuestionKey[];
 }
 
@@ -23,9 +26,9 @@ export interface CustomerFact {
 }
 
 /** null: the company gives no yearly numbers. */
-export function freePartFrom(companyFacts: unknown): FreePart | null {
+export function freePartFrom(companyFacts: unknown, kind: FinancialKind | null = null): FreePart | null {
   const { annual, currency, splits } = mapAnnualFacts(companyFacts as CompanyFactsJson);
-  const d = derive(annual, splits);
+  const d = derive(annual, splits, kind);
   if (d.years.length === 0) return null;
   const counts = checkCounts(d);
   return {
@@ -33,6 +36,7 @@ export function freePartFrom(companyFacts: unknown): FreePart | null {
     fiscal_year: d.latest.fiscal_year,
     period_end: d.latest.period_end,
     tests: { on: counts.bad, unknown: counts.none },
+    kind,
     questions: questionsOf(d, caseAgainst(d, null)),
   };
 }

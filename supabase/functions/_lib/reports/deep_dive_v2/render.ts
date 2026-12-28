@@ -16,6 +16,7 @@ import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { links } from "./chapter_links.ts";
 import { disagree } from "./chapter_disagree.ts";
+import { financialKind, withoutDebtAndCash } from "../../sec/financial.ts";
 import { priceActionOnly, sharePrice } from "./chapters_price.ts";
 import { MONTH_CSS } from "./month_action.ts";
 import { IDEAS_CSS } from "./year_ideas.ts";
@@ -99,8 +100,12 @@ export const NOT_ADVICE_TEXT =
  * reported share, and comparing them with a price needs the exchange rate and the ADR ratio (SPEC section 3).
  */
 export function buildContext(report: unknown): Ctx {
-  const f = readReportFacts(report);
-  const d = derive(f.annual, f.splits);
+  const read = readReportFacts(report);
+  const kind = financialKind(read.sic);
+  const f = kind
+    ? { ...read, annual: withoutDebtAndCash(read.annual), quarters: withoutDebtAndCash(read.quarters) }
+    : read;
+  const d = derive(f.annual, f.splits, kind);
   const currency = currencyCode(f.currency);
   const priceOff = currency !== "USD";
   const price = f.price && !priceOff ? f.price.value : null;
@@ -154,7 +159,8 @@ export function buildChapters(c: Ctx): Chapter[] {
     value(c),
     // These prices are in dollars, whatever currency the company reports in.
     ...(prices ? [prices] : []),
-    forecasts(c),
+    // It holds the cases of the cash-flow model and nothing else.
+    ...(c.d.financial ? [] : [forecasts(c)]),
     risks(c),
     ...(c.f.mode === "fact_pack" ? [events(c)] : []),
     bottom(c),
@@ -252,7 +258,7 @@ function noChange(c: Ctx, series: Array<number | null>, show: (v: number) => str
 }
 
 /** The header figures of a Deep Dive on a quarter, each against the same quarter a year before. */
-function quarterKpis(f: ReportFacts, q: QuarterView): string {
+function quarterKpis(f: ReportFacts, q: QuarterView, isFinancial: boolean): string {
   const mark = (shown: string, ...fields: string[]) => esc(marked(f, q.now.label, shown, ...fields));
   const now = quarterFigures(q.now), before = quarterFigures(q.before);
   const was = (v: number | null, show: (v: number) => string) =>
@@ -279,17 +285,36 @@ function quarterKpis(f: ReportFacts, q: QuarterView): string {
       ),
       money("Profit", "net_income", now.profit, before.profit),
       money("Profit per share", "eps_diluted", now.eps, before.eps, usd),
-      money("Free cash flow", "free_cash_flow", now.fcf, before.fcf),
-      kpi(
-        isNum(net) && net < 0 ? "Net debt" : "Net cash",
-        mark(m(isNum(net) ? Math.abs(net) : null), ...CASH_FIELDS, "debt_total"),
-        isNum(before.netCash)
-          ? `${before.netCash < 0 ? "net debt" : "net cash"} ${m(Math.abs(before.netCash))} a year before`
-          : was(null, m),
-        "n",
-      ),
+      ...(isFinancial ? [] : [
+        money("Free cash flow", "free_cash_flow", now.fcf, before.fcf),
+        kpi(
+          isNum(net) && net < 0 ? "Net debt" : "Net cash",
+          mark(m(isNum(net) ? Math.abs(net) : null), ...CASH_FIELDS, "debt_total"),
+          isNum(before.netCash)
+            ? `${before.netCash < 0 ? "net debt" : "net cash"} ${m(Math.abs(before.netCash))} a year before`
+            : was(null, m),
+          "n",
+        ),
+      ]),
     ].join("")
   }</div>`;
+}
+
+/** What stands in the place of cash flow and debt. */
+function financialKpis(c: Ctx, mark: (shown: string, ...fields: string[]) => string): string[] {
+  const { d } = c;
+  const [profit, eps] = [grew(prev(d, d.netIncome), last(d.netIncome)), grew(prev(d, d.eps), last(d.eps))];
+  const inYear = (v: number | null, series: Array<number | null>, show: (v: number | null) => string) =>
+    isNum(v) ? `${fmt(v, "pct", { sign: true })} on the year` : noChange(c, series, show);
+  return [
+    kpi(
+      "Net profit",
+      mark(m(last(d.netIncome)), "net_income"),
+      inYear(profit, d.netIncome, m),
+      dirCls(profit),
+    ),
+    kpi("Earnings per share", mark(usd(last(d.eps)), "eps_diluted"), inYear(eps, d.eps, usd), dirCls(eps)),
+  ];
 }
 
 function kpis(c: Ctx): string {
@@ -313,20 +338,22 @@ function kpis(c: Ctx): string {
         isNum(omc) ? fmt(omc, "pp") : noChange(c, d.opMargin, (v) => p(v)),
         dirCls(omc),
       ),
-      kpi(
-        "Free cash flow",
-        mark(m(last(d.fcf)), "free_cash_flow"),
-        isNum(fy) ? `${fmt(fy, "pct", { sign: true, digits: 0 })} on the year` : noChange(c, d.fcf, m),
-        dirCls(fy ?? (isNum(prev(d, d.fcf)) && isNum(last(d.fcf)) ? last(d.fcf)! - prev(d, d.fcf)! : null)),
-      ),
-      kpi(
-        isNum(nc) && nc < 0 ? "Net debt" : "Net cash",
-        mark(isNum(nc) ? m(Math.abs(nc)) : m(null), ...CASH_FIELDS, "debt_total"),
-        isNum(ncp)
-          ? `${ncp >= 0 ? "net cash" : "net debt"} ${m(Math.abs(ncp))} a year earlier`
-          : noChange(c, d.netCash, m),
-        "n",
-      ),
+      ...(d.financial ? financialKpis(c, mark) : [
+        kpi(
+          "Free cash flow",
+          mark(m(last(d.fcf)), "free_cash_flow"),
+          isNum(fy) ? `${fmt(fy, "pct", { sign: true, digits: 0 })} on the year` : noChange(c, d.fcf, m),
+          dirCls(fy ?? (isNum(prev(d, d.fcf)) && isNum(last(d.fcf)) ? last(d.fcf)! - prev(d, d.fcf)! : null)),
+        ),
+        kpi(
+          isNum(nc) && nc < 0 ? "Net debt" : "Net cash",
+          mark(isNum(nc) ? m(Math.abs(nc)) : m(null), ...CASH_FIELDS, "debt_total"),
+          isNum(ncp)
+            ? `${ncp >= 0 ? "net cash" : "net debt"} ${m(Math.abs(ncp))} a year earlier`
+            : noChange(c, d.netCash, m),
+          "n",
+        ),
+      ]),
       kpi(
         "Shares, change in the year",
         mark(isNum(sh) ? fmt(sh, "pct", { sign: true }) : m(null), shareField(c, d.years.length - 1)),
@@ -480,7 +507,7 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
   }</h1><div class="meta">${meta}</div></div><div class="stance">${pills}</div><p class="thesis">${
     esc(q ? quarterThesis(c, q) : heroThesis(c))
   }</p>`;
-  const tail = (q ? quarterKpis(f, q) : kpis(c)) +
+  const tail = (q ? quarterKpis(f, q, c.d.financial !== null) : kpis(c)) +
     `<div class="readmode" role="group" aria-label="Reading mode"><span>Read as</span><button type="button" data-dd-mode="story" aria-pressed="true">Full story</button><button type="button" data-dd-mode="charts" aria-pressed="false">Charts only</button></div>` +
     `</div></header>`;
   if (c.priceOff) return head + offBox(c) + tail;
