@@ -87,7 +87,7 @@ object NamesFixtures {
         ),
         snap("NVDA", "improved", "Data-centre margins widened as supply caught up with orders.", 0.84, "2026-11-20T13:00:00Z"),
         snap(
-            "AMZN", "unresolved", "The latest filing and the report disagree on retail margins.", 0.48,
+            "AMZN", "unresolved", "The Deep Dive is too old to say if the story still holds up.", 0.48,
             "2026-09-30T13:00:00Z", freshness = "stale", freshnessScore = 0.32, material = 4, unreviewed = 4,
             freshnessReason = "The report is 56 days old and four events are not reviewed.",
         ),

@@ -152,7 +152,7 @@ fun macroStressDeltaTone(delta: Double): Tone = when {
 /** intact = Favourable; watch / drifting = Attention; at risk / broken = Unfavourable; anything else Unknown. */
 fun thesisStateTone(state: String?): Tone = when (state?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_')) {
     "intact", "improved", "strengthening" -> Tone.Favourable
-    "watch", "drifting", "drift", "weakening", "unresolved" -> Tone.Attention
+    "watch", "drifting", "drift", "weakening" -> Tone.Attention
     "at_risk", "broken", "weakened" -> Tone.Unfavourable
     else -> Tone.Unknown
 }

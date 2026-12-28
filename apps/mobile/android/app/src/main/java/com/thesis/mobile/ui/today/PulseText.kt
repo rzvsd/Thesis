@@ -31,8 +31,10 @@ object PulseText {
     private val CoverageNote = Regex("^(coverage note|coverage)\\s*:\\s*", RegexOption.IGNORE_CASE)
     // Sentences about the pipeline's run rather than the markets ("... in the approved free live path for this run").
     // "Issuer filing coverage this cycle: AAPL, MSFT." is a note about what the run read, not news.
-    private val PipelineNote =
-        Regex("(?i)\\b(live path|for this run|in this run|this cycle's run|coverage this cycle|optional in M\\d+)\\b")
+    private val PipelineNote = Regex(
+        "(?i)\\b(live path|for this run|in this run|this cycle's run|coverage this cycle|optional in M\\d+|this issue reads|" +
+            "unavailable|not in this issue|came in for this issue|no earlier issue to compare with|the next one will say)\\b",
+    )
     private val UpperPrefix = Regex("^([A-Z][A-Z0-9_.]{0,30})\\s+[-–]\\s+")
 
     private val DayMonth = DateTimeFormatter.ofPattern("d MMM", Locale.US)
@@ -130,27 +132,13 @@ object PulseText {
     /** One item of an issue's event list and its pipeline kind ("filing_posted"), when tagged. */
     data class ListEvent(val text: String, val kind: String?)
 
-    /**
-     * Splits a cleaned body into story sentences and coverage notes ("Coverage note: ..."), so notes about the
-     * pipeline go to the Sources chapter instead of reading as news.
-     */
-    fun splitCoverage(text: String): Pair<List<String>, List<String>> {
-        val story = mutableListOf<String>()
-        val notes = mutableListOf<String>()
-        sentences(text).forEach { s ->
-            when {
-                CoverageNote.containsMatchIn(s) -> notes += s.replace(CoverageNote, "").trim()
-                PipelineNote.containsMatchIn(s) -> notes += s
-                else -> story += s
-            }
-        }
-        return story to notes.distinct()
-    }
+    /** The sentences of a cleaned body for the reader: notes about the pipeline, and about what is missing, are left out. */
+    fun story(text: String): List<String> =
+        sentences(text).filterNot { CoverageNote.containsMatchIn(it) || PipelineNote.containsMatchIn(it) }
 
     // An event's kind, as the pipeline tags it in parentheses: "(filing_posted)", "(macro_release_published)".
     private val EventKind = Regex("\\(([a-z]+(?:_[a-z]+)+)\\)")
 
-    // Pipeline wording in coverage notes, read as reader copy (principle 11: honest, but in the reader's terms).
     // "AAPL: AAPL moved": a ticker of two or more capitals, a colon, then the same ticker as the first word.
     private val DoubledTicker = Regex("\\b([A-Z][A-Z0-9.]{1,6}): \\1 ")
 
@@ -176,42 +164,6 @@ object PulseText {
     )
 
     private val BoundedContextNone = Regex("(?i)no bounded context headlines were available for this (?:cycle|run|issue)\\.?")
-
-    private val NoteRewrites = listOf(
-        Regex("(?i)^issuer filing coverage (?:this cycle|for this run|in this run)\\s*:") to "Company reports in this issue:",
-        Regex("(?i)\\s+(?:are|is) optional in M\\d+ and\\b") to "",
-        Regex("(?i)\\s+in the approved free live path(?: for this run)?") to " for this issue",
-        Regex("(?i)\\b(?:in|for|during) (?:this|the) (?:run|cycle)\\b") to "for this issue",
-        Regex("(?i)\\bthis (?:run|cycle)\\b") to "this issue",
-        Regex("(?i)\\b(is|was|were|are) unavailable\\b") to "$1 not available",
-        // A bare flag with no verb ("Market tape incomplete", from the issue's uncertainty flags).
-        Regex("(?i)^(?!.*\\b(?:is|are|was|were)\\b)(.+?) incomplete$") to "$1 data is incomplete",
-        Regex("(?i)^(?!.*\\b(?:is|are|was|were)\\b)(.+?) unavailable$") to "$1 was not available for this issue",
-        Regex("(?i)\\bfor this issue for this issue\\b") to "for this issue",
-    )
-
-    // Words a note's subject is compared on: near-duplicates ("Sector leadership was not available" and "Sector ETF
-    // leadership is not available") share the rest.
-    private val NoteFiller = setOf(
-        "a", "an", "the", "is", "was", "were", "are", "not", "available", "unavailable", "for", "this", "issue", "in",
-        "of", "data", "coverage", "incomplete", "etf", "and",
-    )
-
-    /**
-     * Coverage notes as the reader reads them: pipeline phrases rewritten ("in the approved free live path for this
-     * run" -> "for this issue"), each a sentence with a capital and a full stop, near-duplicates dropped.
-     */
-    fun readerNotes(raw: List<String>): List<String> {
-        val seen = mutableSetOf<Set<String>>()
-        return raw.mapNotNull { note ->
-            var s = note.replace(Whitespace, " ").trim().trimEnd('.').trim()
-            if (s.isEmpty()) return@mapNotNull null
-            NoteRewrites.forEach { (re, to) -> s = s.replace(re, to) }
-            s = s.replace(Whitespace, " ").trim().trimEnd('.').replaceFirstChar { it.uppercase() } + "."
-            val key = s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() && it !in NoteFiller }.toSet()
-            if (!seen.add(key)) null else s
-        }
-    }
 
     /**
      * A paragraph's lead phrase (the DD marker): the first sentence when the paragraph has more than one, else

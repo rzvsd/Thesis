@@ -9,6 +9,12 @@ package com.thesis.mobile.ui.screens
  * dependency to app/build.gradle.kts, add it here.
  */
 internal object Licences {
+    const val IEX_TITLE = "Share prices of funds"
+
+    /** The words and the link IEX asks for (its historical data terms). Keep them exactly as they are. */
+    const val IEX_CREDIT = "Data provided for free by IEX.\nhttps://www.iex.io/legal/hist-data-terms\n" +
+        "By accessing or using IEX Historical Data, you agree to the IEX Historical Data Terms of Use."
+
     const val NEWSREADER_TITLE = "Newsreader"
 
     val NEWSREADER_OFL: String = """

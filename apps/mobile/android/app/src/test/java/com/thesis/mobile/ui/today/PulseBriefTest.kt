@@ -29,8 +29,6 @@ class PulseBriefTest {
             listOf(ChapterKind.Markets, ChapterKind.Changed, ChapterKind.Names, ChapterKind.Headlines, ChapterKind.Sources),
             brief.chapters.map { it.kind },
         )
-        assertTrue(brief.partial)
-        assertTrue(brief.chapter(ChapterKind.Markets)!!.partial)
     }
 
     @Test
@@ -54,9 +52,21 @@ class PulseBriefTest {
     }
 
     @Test
-    fun partialCoverageIsSaidOnceOnTheIncompleteChapter() {
-        assertTrue(brief.chapter(ChapterKind.Markets)!!.partial)
-        assertFalse(brief.heroPartial)
+    fun whatTheIssueDoesWithoutIsNotSaid() {
+        // This issue is incomplete and carries notes about it: a customer sees none of them.
+        val text = brief.asText("Morning markets")
+        listOf("missing", "unavailable", "not available", "incomplete", "Coverage", "this cycle", "live path").forEach {
+            assertFalse("$it in: $text", text.contains(it, ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun anIssueWithoutNewsHasNoHeadlinesChapter() {
+        val none = pulse.copy(
+            sections = pulse.sections.filterNot { it.sectionId == "news_summary" } +
+                SectionView("news_summary", "News Summary", "No news headlines came in for this issue.", "complete"),
+        )
+        assertEquals(null, PulseBrief.from(none, emptyList()).chapter(ChapterKind.Headlines))
     }
 
     @Test
@@ -169,24 +179,22 @@ class PulseBriefTest {
     }
 
     @Test
+    fun twoReleasesOfOnePublisherAreToldApartByTheirHeadline() {
+        val titles = listOf("What Americans earned and spent in November 2026", "How much the US economy grew from July to September 2026")
+        val news = SectionView(
+            "news_summary", "News Summary", "See the evidence.", status = "complete",
+            evidence = titles.mapIndexed { i, title -> EvidenceView("Statistics office", title, "https://www.bea.gov/news/2026/page-$i") },
+        )
+        val sources = PulseBrief.from(PulseReportView(reportId = "r", generatedAt = "2026-12-28T11:30:00Z", cycleEnd = "2026-12-28", sections = listOf(news)), emptyList())
+            .chapter(ChapterKind.Sources)!!
+        assertEquals(titles.map { "Statistics office · $it" }, sources.sources.map { it.title })
+    }
+
+    @Test
     fun theSourcesHeadlineIsAPlainCount() {
         val sources = brief.chapter(ChapterKind.Sources)!!
         assertEquals("${sources.sources.size} sources behind this page", sources.title)
         assertFalse(sources.title.contains("every", ignoreCase = true))
-    }
-
-    @Test
-    fun coverageNotesAreReaderSentencesWithoutRepeats() {
-        val notes = brief.chapter(ChapterKind.Sources)!!.notes
-        // "Sector leadership was unavailable" and "Sector ETF leadership is not available" say the same thing.
-        assertEquals(1, notes.count { it.contains("leadership") })
-        assertTrue(notes.toString(), "Sector leadership was not available for this issue." in notes)
-        assertTrue(notes.toString(), "Market tape data is incomplete." in notes)
-        notes.forEach { note ->
-            assertTrue(note, note.endsWith("."))
-            assertTrue(note, note.first().isUpperCase())
-            listOf("live path", "this run", "this cycle", "Coverage", "optional in M").forEach { assertFalse(note, note.contains(it)) }
-        }
     }
 
     @Test
