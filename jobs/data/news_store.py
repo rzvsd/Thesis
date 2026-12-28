@@ -19,6 +19,8 @@ INGEST_ROUTE = "/internal/news/ingest"
 LIST_ROUTE = "/internal/news"
 CHUNK_SIZE = 500
 LIST_LIMIT = 500
+# A busy week of company filings can fill more than one page and would push the official news out of the first one.
+MAX_PAGES = 5
 # How far the Headlines of an issue reach back (HEADLINE_DAYS in market_headlines.ts).
 WEEK_DAYS = 7
 # The store is optional for a Pulse issue. Its two calls together get this much time and no more, so a store
@@ -40,10 +42,19 @@ def post_news(api: ApiClient, items: list[dict[str, Any]], sources: list[dict[st
 
 
 def read_news(api: ApiClient, since: str, until: str) -> list[dict[str, Any]]:
-    """Stored headlines published in [since, until], newest first."""
-    query = urlencode({"since": since, "until": until, "limit": LIST_LIMIT})
-    items = api.get(f"{LIST_ROUTE}?{query}").body.get("items")
-    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+    """Stored headlines published in [since, until], newest first. A full page is followed by the older ones."""
+    found: dict[str, dict[str, Any]] = {}
+    for _ in range(MAX_PAGES):
+        query = urlencode({"since": since, "until": until, "limit": LIST_LIMIT})
+        items = api.get(f"{LIST_ROUTE}?{query}").body.get("items")
+        page = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+        for item in page:
+            found.setdefault(str(item.get("article_id") or len(found)), item)
+        oldest = str(page[-1].get("published_at") or "") if page else ""
+        if len(page) < LIST_LIMIT or not oldest or oldest == until:
+            break
+        until = oldest
+    return list(found.values())
 
 
 def without_unlicensed(items: list[dict[str, Any]], env: Mapping[str, str] | None = None) -> list[dict[str, Any]]:

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import json
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request
 
 import pytest
@@ -156,6 +157,26 @@ def test_the_week_has_the_official_headlines_before_the_window_and_no_filings() 
     assert result["data"] == []
     assert [item["title"] for item in result["week"]] == ["Fed news of Monday"]
     assert "since=2026-03-06T10%3A31%3A00Z" in transport.calls[-1]["path"]
+
+
+def test_a_busy_week_of_filings_does_not_push_the_official_headlines_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(news_store, "LIST_LIMIT", 3)
+    filings = [
+        {**article(f"https://example.test/f{hour}", f"Filing {hour}", f"2026-03-12T{hour:02d}:00:00Z"), "source_key": "sec-edgar-filings"}
+        for hour in range(9, 16)
+    ]
+    release = article("https://example.test/fed", "Fed holds rates", "2026-03-10T18:00:00Z")
+    stored = sorted([*filings, release], key=lambda item: item["published_at"], reverse=True)
+
+    def handler(method: str, path: str, body: Any) -> tuple[int, Any]:
+        query = {key: values[0] for key, values in parse_qs(urlsplit(path).query).items()}
+        rows = [item for item in stored if query["since"] <= item["published_at"] <= query["until"]]
+        return 200, {"items": rows[: int(query["limit"])]}
+
+    client, transport = make_client(handler)
+    items = news_store.read_news(client, "2026-03-06T12:00:00Z", "2026-03-13T12:00:00Z")
+    assert items == stored
+    assert len(transport.calls) == 4
 
 
 def test_stored_publisher_headlines_stay_out_of_the_pulse_without_a_licence() -> None:
