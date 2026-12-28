@@ -7,13 +7,13 @@ import { apiError, json } from "../../../_shared/http.ts";
 import { db } from "../../../_shared/db.ts";
 import { logError, logInfo } from "../../../_shared/log.ts";
 import {
-  DEEP_DIVE_PRODUCT_ID,
   postgresPurchaseStore,
   type PurchaseStore,
   salesOpen,
   type SameDeepDive,
   sha256,
 } from "../../../_lib/billing/deep_dive_sales.ts";
+import { type ProductId, productOf } from "../../../_lib/billing/products.ts";
 import { type OfferPreview, offerPreview } from "../../../_lib/billing/offer_preview.ts";
 import { alreadyPaid, judgePayment, notOffered } from "../../../_lib/jobs/number_check.ts";
 import { jobsDeps, storedKind } from "../../../_lib/jobs/wiring.ts";
@@ -37,7 +37,8 @@ export interface DeepDivePurchaseDeps {
   judge(
     userId: string,
     ticker: string,
-    period?: string,
+    period: string | undefined,
+    product: ProductId,
   ): Promise<{ refused: Response } | { same: SameDeepDive }>;
   // The answer to give instead when this Deep Dive must not be offered.
   notOffered(ticker: string, period?: string): Promise<Response | undefined>;
@@ -71,7 +72,7 @@ export const pgDeepDivePurchaseDeps: DeepDivePurchaseDeps = {
       ticker,
       period,
     ),
-  judge: (userId, ticker, period) => judgePayment(jobsDeps(), userId, ticker, period),
+  judge: (userId, ticker, period, product) => judgePayment(jobsDeps(), userId, ticker, period, product),
   notOffered: (ticker, period) => notOffered(jobsDeps(), ticker, period),
 };
 
@@ -101,6 +102,9 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     if (period === null) return validationFailed(PERIOD_INVALID);
     if (!token || token.length > 2000) return validationFailed("purchase_token is required.");
 
+    const product = productOf(read.body.product);
+    if (!product) return validationFailed("product must be one that Thesis sells.");
+
     const play = deps.play();
     const tokenHash = await sha256(token);
     const holder = await deps.purchases().holder(tokenHash);
@@ -116,7 +120,7 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
       );
     let purchase;
     try {
-      purchase = await play.find(DEEP_DIVE_PRODUCT_ID, token);
+      purchase = await play.find(product, token);
     } catch (err) {
       logError("Purchase check failed", {
         user_id: userId,
@@ -143,7 +147,7 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
 
     let saved: Awaited<ReturnType<PurchaseStore["save"]>> = holder === userId ? "known" : "other_user";
     if (!holder) {
-      const judged = await deps.judge(userId, ticker, period);
+      const judged = await deps.judge(userId, ticker, period, product);
       if ("refused" in judged) return judged.refused;
       saved = await deps.purchases().save({
         id: crypto.randomUUID(),
@@ -162,7 +166,7 @@ export function deepDivePurchaseRoutes(deps: DeepDivePurchaseDeps = pgDeepDivePu
     if (!purchase.consumed) {
       try {
         // Only after the payment is stored: a purchase Google has let go of cannot be found on the phone again.
-        await play.consume(DEEP_DIVE_PRODUCT_ID, token);
+        await play.consume(product, token);
       } catch {
         logError("Purchase could not be confirmed", { user_id: userId, ticker });
         return unavailable();

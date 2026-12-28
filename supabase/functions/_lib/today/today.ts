@@ -7,6 +7,7 @@ import type { CompanySecRow } from "../sec/store.ts";
 import { resultsEvents, sharedEvents, type TodayEvent } from "./calendar.ts";
 import { CALENDAR_UNTIL } from "./calendar_data.ts";
 import { filingWords, type NewsKind, plainName } from "./company_words.ts";
+import { type HeldDive, updateOf } from "../what_changed/dives.ts";
 import { salesOf, type TodaySales } from "./sales.ts";
 
 const DAY = 86_400_000;
@@ -38,6 +39,9 @@ export interface TodayCompany {
   key_numbers: KeyNumbers | null;
   // null: it gives no total sales by quarter.
   sales: TodaySales | null;
+  // A report that is newer than the person's last Deep Dive on the company, and how many things changed since
+  // (DECISIONS D35). null: there is none. `changes` null: that cannot be said.
+  newer_report: { period: string; changes: number | null } | null;
 }
 
 export interface TodayAnswer {
@@ -52,11 +56,14 @@ export interface TodayAnswer {
 export interface TodayDeps extends CompanyDeps {
   followed(userId: string): Promise<string[]>;
   maxAgeMs: number;
+  // Every Deep Dive the person has.
+  heldDives(userId: string): Promise<HeldDive[]>;
 }
 
 export async function buildToday(d: TodayDeps, userId: string, part = 0): Promise<TodayAnswer> {
   const now = d.now();
-  const tickers = (await d.followed(userId)).slice(0, MAX_COMPANIES);
+  const [followed, dives] = await Promise.all([d.followed(userId), d.heldDives(userId)]);
+  const tickers = followed.slice(0, MAX_COMPANIES);
   const held = await Promise.all(tickers.map((ticker) => d.store.get(ticker)));
   const isDue = (row?: CompanySecRow) =>
     !row?.resultsDates || now.getTime() - Date.parse(row.filingsFetchedAt) >= d.maxAgeMs;
@@ -103,6 +110,7 @@ export async function buildToday(d: TodayDeps, userId: string, part = 0): Promis
       next_results: nextResults(ticker, dates, now),
       key_numbers: row ? honestNumbers(row) : null,
       sales: salesOf(row),
+      newer_report: row ? newerReport(dives.filter((dive) => dive.ticker === ticker), row) : null,
     };
   });
   events.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
@@ -113,6 +121,13 @@ export async function buildToday(d: TodayDeps, userId: string, part = 0): Promis
     companies,
     events,
   };
+}
+
+function newerReport(dives: HeldDive[], row: CompanySecRow): TodayCompany["newer_report"] {
+  const update = dives.length ? updateOf(dives, row) : null;
+  // Two that they have already are no news.
+  if (!update || update.after.report_id !== null) return null;
+  return { period: update.after.period, changes: update.changes?.length ?? null };
 }
 
 // A company in the US reports its sales every quarter. When none of them could be its total (a bank tags only its fees),

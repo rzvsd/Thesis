@@ -208,6 +208,8 @@ object NamesCopy {
 
     // KPI tiles.
     const val KPI_FRESHNESS = "How recent"
+    /** Whatever the age of the Deep Dive: "What changed" stands over it (D35). */
+    const val NEWER_REPORT = "A newer report is out"
     const val KPI_ALERTS = "Alerts since your last visit"
     const val KPI_ALERTS_ALL = "Alerts on this company"
     const val KPI_EARNINGS = "Next results"

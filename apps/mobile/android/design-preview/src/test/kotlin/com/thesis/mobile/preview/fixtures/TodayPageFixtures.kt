@@ -16,6 +16,7 @@ import com.thesis.mobile.ui.screens.TodayScreen
 import com.thesis.mobile.ui.screens.TodayStoryScreen
 import com.thesis.mobile.ui.today.LocalTodayClock
 import com.thesis.mobile.ui.today.SeenSales
+import com.thesis.mobile.ui.today.NewerReport
 import com.thesis.mobile.ui.today.TodayGuess
 import com.thesis.mobile.ui.today.TodayMemory
 import com.thesis.mobile.ui.today.TodayNote
@@ -211,10 +212,11 @@ fun TodayPagePreview(
     stories: StoriesView? = null,
     storiesSeen: Set<String> = emptySet(),
     onOpenStories: (Rect?) -> Unit = {},
+    newerReports: List<NewerReport> = emptyList(),
 ) = TodayPageLocals(clock) {
     TodayScreen(
         view, refreshing, failed, reminders, PaddingValues(), onRefresh, onOpenName, {}, onAddName, onOpenCalendar, onOpenStory, onOpenPulse,
-        onOpenWeek, onOpenPressure, onSetReminder, pressure, memory, onGuess, onSalesSeen, stories, storiesSeen, onOpenStories,
+        onOpenWeek, onOpenPressure, onSetReminder, pressure, memory, onGuess, onSalesSeen, stories, storiesSeen, onOpenStories, newerReports,
     )
 }
 

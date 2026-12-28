@@ -1,4 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
+import { fallingCompany } from "../autopsy/testing.ts";
 import type { CompanyFiling } from "../sec/filings.ts";
 import { nextResults, resultsDatesFrom } from "../sec/results_dates.ts";
 import { calendarQuarters, CONTRACTS, factsFile, reportsOf } from "../sec/sales_testdata.ts";
@@ -143,6 +144,7 @@ function setup(tickers: string[]) {
     now: () => NOW,
     maxAgeMs: 6 * 3600_000,
     followed: () => Promise.resolve(tickers),
+    heldDives: () => Promise.resolve([]),
     sec: {
       submissions: () => {
         reads += 1;
@@ -210,6 +212,31 @@ Deno.test("today: companies the SEC does not know never keep the others waiting"
   assertEquals((await buildToday(t.deps, "u1")).next_part, 1);
   const second = await buildToday(t.deps, "u1", 1);
   assertEquals([second.next_part, second.companies[4].next_results?.date], [null, "2027-01-27"]);
+});
+
+Deno.test("today: a report that is newer than their Deep Dive, and nothing once they have that one too", async () => {
+  const t = setup(["SMPL", "KO"]);
+  const get = t.deps.store.get;
+  const falling = { ...fallingCompany(), resultsDates: [], filingsFetchedAt: NOW.toISOString() };
+  t.deps.store.get = async (ticker) =>
+    ticker === "SMPL"
+      ? { ticker, cik: "1", companyName: "Sample", keyNumbers: null, ...falling } as never
+      : await get(ticker);
+  const of = async (...periods: string[]) => {
+    const dives = periods.map((period) => ({
+      ticker: "SMPL",
+      period,
+      report_id: period,
+      got_at: "",
+      paid: true,
+    }));
+    const out = await buildToday({ ...t.deps, heldDives: () => Promise.resolve(dives) }, "u1");
+    return out.companies.map((c) => c.newer_report);
+  };
+  assertEquals(await of("2025-FY"), [{ period: "2026-Q3", changes: 1 }, null]);
+  assertEquals(await of("2025-FY", "2026-Q3"), [null, null]);
+  assertEquals(await of("2019-FY"), [{ period: "2026-Q3", changes: null }, null]);
+  assertEquals(await of(), [null, null]);
 });
 
 Deno.test("today: with nothing followed there are still dates", async () => {

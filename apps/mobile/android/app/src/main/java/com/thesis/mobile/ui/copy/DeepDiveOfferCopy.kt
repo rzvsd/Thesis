@@ -72,7 +72,8 @@ object DeepDiveOfferCopy {
     const val CHECK_AGAIN = "Check again"
     const val TRY_AGAIN = "Try again"
 
-    fun buy(price: String): String = "${Words.GET_DEEP_DIVE} · $price"
+    fun buy(price: String, isUpdate: Boolean = false): String =
+        if (isUpdate) WhatChangedCopy.update(price) else "${Words.GET_DEEP_DIVE} · $price"
     const val LOADING = "Loading"
     const val PAY_ONCE = "Pay once, no subscription"
     fun payOnce(period: String?): String =
