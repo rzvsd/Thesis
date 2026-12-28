@@ -16,15 +16,14 @@ object ScoreCopy {
         "judge the reason you wrote yourself. If it is low or it fell, open the Deep Dive and read what speaks " +
         "against the story."
     const val SCORE_DERIVATION = "The Deep Dive scores its own story. Missing facts and weak support bring the score " +
-        "down. The word next to it is a separate check. Unclear: the Deep Dive is more than 14 days old, has too " +
-        "little to go on, or its facts do not agree. Weaker: the facts speak against the story. Stronger: they " +
-        "support it more. Holds up: none of these."
+        "down. The word next to it is a separate check. Weaker: the facts speak against the story. Stronger: they " +
+        "support it more. Holds up: neither of these."
 
     /** Inputs of the thesis score: label to formatted value. */
-    fun scoreInputs(score: String, state: String, reason: String?, report: String?, previous: String?): List<Pair<String, String>> =
+    fun scoreInputs(score: String, state: String?, reason: String?, report: String?, previous: String?): List<Pair<String, String>> =
         listOfNotNull(
             Words.THESIS_SCORE to score,
-            "The story now" to state,
+            state?.let { "The story now" to it },
             reason?.takeIf { it.isNotBlank() }?.let { "Why" to it },
             report?.let { Words.DEEP_DIVE to it },
             previous?.let { "Your last visit" to it },

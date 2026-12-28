@@ -6,18 +6,21 @@ POST /internal/news/ingest {items, sources} and GET /internal/news?since=...&unt
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any, Mapping
 from urllib.parse import urlencode
 
 from api_client import ApiClient, ApiError
 from joblog import log
-from news_ingest import APPROVED_SOURCES, active_sources
+from news_ingest import APPROVED_SOURCES, RIGHTS_OFFICIAL, active_sources, parse_utc, within_window
 from retry import DeadlineExceeded, RetryableError
 
 INGEST_ROUTE = "/internal/news/ingest"
 LIST_ROUTE = "/internal/news"
 CHUNK_SIZE = 500
 LIST_LIMIT = 500
+# How far the Headlines of an issue reach back (HEADLINE_DAYS in market_headlines.ts).
+WEEK_DAYS = 7
 # The store is optional for a Pulse issue. Its two calls together get this much time and no more, so a store
 # that hangs cannot use up the time the Pulse dispatch needs.
 STORE_BUDGET_SECONDS = 45.0
@@ -59,6 +62,8 @@ def with_stored_news(
     first, then the whole window is read back. If the store cannot be reached the fresh envelope is used as is.
     If the fresh read was an outage but the store holds headlines for the window, those are used.
     A stored headline of a publisher we have no licence for (now) stays out, as in the fresh read.
+    "week" holds the headlines of the official feeds of the last seven days: they publish on a few days a week, so
+    the window of one issue is often empty.
 
     The store calls run on their own short time budget (STORE_BUDGET_SECONDS). The caller's step budget starts
     again afterwards, whatever happened here.
@@ -71,7 +76,10 @@ def with_stored_news(
     try:
         if fresh_ok or sources:
             post_news(api, fresh_items, sources)
-        stored_items = without_unlicensed(read_news(api, window_start, window_end), env)
+        start, end = parse_utc(window_start), parse_utc(window_end)
+        since = min(start, end - timedelta(days=WEEK_DAYS))
+        week = without_unlicensed(read_news(api, since.isoformat().replace("+00:00", "Z"), window_end), env)
+        stored_items = [item for item in week if within_window(str(item.get("published_at", "")), start, end)]
     except (ApiError, RetryableError, DeadlineExceeded) as error:
         log("WARN", "News store unavailable; using the fresh headlines only", error_type=type(error).__name__)
         return envelope
@@ -86,8 +94,10 @@ def with_stored_news(
     data = sorted(merged.values(), key=lambda item: str(item.get("published_at", "")), reverse=True)
     log("INFO", "News window read from the store", fresh=len(fresh_items), stored=len(stored_items),
         merged=len(data), fresh_ok=fresh_ok)
-    if not fresh_ok and not data:
+    if not fresh_ok and not week:
         return envelope  # an outage with nothing stored stays an outage
     result = {key: value for key, value in envelope.items() if key not in {"error_code", "error_message"}}
-    result.update({"ok": True, "error_flag": False, "data": data})
+    official = {source.key for source in APPROVED_SOURCES if source.rights == RIGHTS_OFFICIAL}
+    result.update({"ok": True, "error_flag": False, "data": data,
+                   "week": [item for item in week if item.get("source_key") in official]})
     return result

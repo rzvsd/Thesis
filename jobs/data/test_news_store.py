@@ -141,9 +141,21 @@ def test_pulse_window_is_fresh_headlines_plus_what_the_store_holds() -> None:
     assert merged["ok"] is True and [item["title"] for item in merged["data"]] == ["Fed holds rates", "Seen at noon yesterday"]
     assert transport.calls[0]["body"] == {"items": [fresh_item], "sources": fresh["sources"]}
     assert transport.calls[1]["path"] == (
-        "/internal/news?since=2026-03-12T10%3A30%3A00.000Z&until=2026-03-13T10%3A31%3A00.000Z&limit=500"
+        "/internal/news?since=2026-03-06T10%3A31%3A00Z&until=2026-03-13T10%3A31%3A00.000Z&limit=500"
     )
+    merged.pop("week")  # ours, beside the service response
     news_ingest.validate_response(merged)
+
+
+def test_the_week_has_the_official_headlines_before_the_window_and_no_filings() -> None:
+    on_monday = article("https://example.test/mon", "Fed news of Monday", "2026-03-09T16:00:00Z")
+    filing = {**article("https://example.test/f", "Apple filed", "2026-03-10T16:00:00Z"), "source_key": "sec-edgar-filings"}
+    client, transport = make_client(lambda *_: (200, {"stored": 0, "items": [filing, on_monday]}))
+    fresh = {"ok": True, "data": [], "error_flag": False, "sources": []}
+    result = news_store.with_stored_news(client, fresh, "2026-03-12T10:30:00.000Z", "2026-03-13T10:31:00.000Z")
+    assert result["data"] == []
+    assert [item["title"] for item in result["week"]] == ["Fed news of Monday"]
+    assert "since=2026-03-06T10%3A31%3A00Z" in transport.calls[-1]["path"]
 
 
 def test_stored_publisher_headlines_stay_out_of_the_pulse_without_a_licence() -> None:

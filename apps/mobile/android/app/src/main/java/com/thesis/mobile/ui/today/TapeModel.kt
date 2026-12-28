@@ -5,7 +5,7 @@ import com.thesis.mobile.model.MarketTapeFamily
 import com.thesis.mobile.model.MarketTapeMoveView
 import com.thesis.mobile.model.MarketTapeView
 import com.thesis.mobile.ui.components.TapeItem
-import com.thesis.mobile.ui.copy.Words
+import com.thesis.mobile.ui.copy.TodayCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.theme.Tone
 import com.thesis.mobile.ui.theme.marketTone
@@ -68,14 +68,16 @@ object TapeModel {
     }
 
     /**
-     * IEX gives its prices out for free, with its credit line and a link to its terms next to them. The server sends
-     * both as the source of each fund. Null when the tape has no price from IEX.
+     * IEX asks for a credit and a link to its terms. Here it reads "IEX data" (the owner, 2026-12-28); the credit line in
+     * IEX's own words is in Settings, under licences. Null when the tape has no price from IEX.
      */
     fun credit(lines: List<TapeLine>): SourceRef? {
-        val fund = lines.firstOrNull { PulseText.host(it.sourceUrl)?.endsWith("iex.io") == true } ?: return null
+        val fund = lines.firstOrNull { isIex(it.sourceUrl) } ?: return null
         val url = fund.sourceUrl ?: return null
-        return SourceRef(fund.sourceName?.trim()?.ifBlank { null } ?: url, url, null)
+        return SourceRef(TodayCopy.IEX, url, null)
     }
+
+    fun isIex(url: String?): Boolean = PulseText.host(url)?.let { it == "iex.io" || it.endsWith(".iex.io") } == true
 
     /** The kit's tape items for the Home `TapeRow`. */
     fun items(lines: List<TapeLine>): List<TapeItem> = lines.map { TapeItem(it.short, it.level, it.change, it.tone) }
@@ -92,7 +94,7 @@ object TapeModel {
                 line.name,
                 line.level,
                 move?.let { changeText(it) } ?: "",
-                move?.dailyChangePct?.let { Fmt.signedPct(it) } ?: Words.NOT_YET,
+                move?.dailyChangePct?.let { Fmt.signedPct(it) } ?: "",
             ).joinToString("\t")
         }
         val credit = credit(rows)?.let { "${it.label}\t${it.url}" }
@@ -148,7 +150,7 @@ object TapeModel {
 
     /** Points change for non-rates: "+40.44", "−0.78". */
     private fun changeText(move: MarketTapeMoveView): String {
-        val c = move.dailyChange ?: return Words.NOT_YET
+        val c = move.dailyChange ?: return ""
         if (isRate(move)) return ratePoints(c)
         val sign = if (Math.round(c * 100) == 0L) "" else if (c > 0) "+" else ""
         return sign + Fmt.number(c, 2)
@@ -158,7 +160,7 @@ object TapeModel {
         isRate(move) && move.dailyChange != null -> ratePoints(move.dailyChange)
         move.dailyChangePct != null -> Fmt.signedPct(move.dailyChangePct)
         move.dailyChange != null -> changeText(move)
-        else -> Words.NOT_YET
+        else -> ""
     }
 
     private fun rowDelta(move: MarketTapeMoveView): String = when {
@@ -167,7 +169,7 @@ object TapeModel {
             "${changeText(move)} · ${Fmt.signedPct(move.dailyChangePct)}"
         move.dailyChangePct != null -> Fmt.signedPct(move.dailyChangePct)
         move.dailyChange != null -> changeText(move)
-        else -> Words.NOT_YET
+        else -> ""
     }
 
     private val ShortById = mapOf(

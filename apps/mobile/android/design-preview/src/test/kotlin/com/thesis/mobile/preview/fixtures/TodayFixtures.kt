@@ -183,6 +183,40 @@ object TodayFixtures {
         ),
     )
 
+    /** Real closes and real official releases of the week of 21 December 2026, as the server sends them since D29. */
+    val officialPulse = run {
+        fun fund(id: String, label: String, family: MarketTapeFamily, value: Double, before: Double) =
+            move(id, label, family, value, value - before, (value / before - 1) * 100, "usd", "Data provided for free by IEX")
+                .copy(asOf = "2026-12-24", retrievedAt = "2026-12-25T07:46:25Z", sourceUrl = "https://www.iex.io/legal/hist-data-terms")
+        PulseReportView(
+            reportId = "pulse-official",
+            generatedAt = "2026-12-28T11:30:00Z",
+            cycleEnd = "2026-12-28",
+            tape = MarketTapeView(
+                asOf = "2026-12-24",
+                coverageState = "partial",
+                summary = "SPY, a fund of 500 large US companies, rose 0.8% on 24 December.",
+                indices = listOf(
+                    fund("SPY", "SPY, 500 large US companies", MarketTapeFamily.CoreIndex, 740.08, 734.48),
+                    fund("QQQ", "QQQ, large technology companies", MarketTapeFamily.CoreIndex, 680.77, 677.21),
+                ),
+                crossAsset = listOf(fund("USO", "USO, a fund that follows oil", MarketTapeFamily.Commodity, 136.04, 137.47)),
+            ),
+            sections = listOf(
+                SectionView("uncertainty_flags", "Uncertainty Flags", "Share indices are left out, because Thesis has no licence to show them.", status = "data_incomplete"),
+                SectionView(
+                    "news_summary", "News Summary", "See the evidence.", status = "complete",
+                    evidence = listOf(
+                        ev("US Bureau of Economic Analysis, 23 December", "What Americans earned and spent in November 2026", "https://www.bea.gov/news/2026/personal-income-and-outlays-november-2026"),
+                        ev("US Bureau of Economic Analysis, 23 December", "How much the US economy grew from July to September 2026", "https://www.bea.gov/news/2026/gdp"),
+                        ev("Federal Reserve, 21 December", "Federal Reserve Board announces that its additional capital requirement for the largest and most complex banks will be maintained at 2026…", "https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261221a.htm"),
+                        ev("US Energy Information Administration, 21 December", "EU natural gas storage levels are the lowest since 2012", "https://www.eia.gov/todayinenergy/detail.php?id=68645"),
+                    ),
+                ),
+            ),
+        )
+    }
+
     /**
      * Yesterday's issue (Mon 23 Nov), as Home shows it before today's arrives: never labelled "Today’s Pulse". Its
      * tape is the one it carried, Friday's closes read Monday morning, so the tape caption takes its dated form

@@ -347,6 +347,8 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(ThesisSpace.s),
             ) {
+                Text(Licences.IEX_TITLE, style = ThesisType.rowTitle, color = p.ink)
+                Text(Licences.IEX_CREDIT, style = ThesisType.caption, color = p.ink2)
                 Text(Licences.NEWSREADER_TITLE, style = ThesisType.rowTitle, color = p.ink)
                 Text(Licences.NEWSREADER_OFL, style = ThesisType.caption, color = p.ink2)
                 Licences.GROUPS.forEach { group ->

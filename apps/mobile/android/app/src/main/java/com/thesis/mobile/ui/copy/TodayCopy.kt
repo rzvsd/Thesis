@@ -114,8 +114,8 @@ object TodayCopy {
     const val NO_REPORT_YET = "No Deep Dive yet"
     const val NO_READING_YET = "Not checked yet"
 
-    /** Monitor state words (sentence case; never the raw enum). */
-    fun stateWord(raw: String?): String = Words.thesisState(raw) ?: Words.NOT_YET
+    /** Monitor state words (sentence case; never the raw enum); null when there is nothing to say. */
+    fun stateWord(raw: String?): String? = Words.thesisState(raw)
 
     // ---- Home: macro stress -------------------------------------------------------------------------------------
 
@@ -139,8 +139,6 @@ object TodayCopy {
     const val MACRO_SPARK_SUBJECT = Words.MARKET_PRESSURE
 
     // ---- Home: today's Pulse ------------------------------------------------------------------------------------
-
-    const val PARTIAL_COVERAGE = "Some data missing"
 
     /**
      * Fallback headline when the issue has no conclusion of its own: "5 things to know from the markets".
@@ -261,17 +259,11 @@ object TodayCopy {
      */
     fun sourcesHeadline(n: Int): String = "${Fmt.count(n, "source", "sources")} behind this page"
 
-    /** The caption-level label above the coverage notes (once, never a prefix on each note). */
-    const val COVERAGE = "About the data"
+    /** "From US Bureau of Economic Analysis, 23 December": the link under a chapter headline that quotes a headline. */
+    fun readAt(source: String): String = "From $source"
 
-    /** A section the issue marks incomplete, when the issue has no flags of its own: "Market tape: some data is missing". */
-    fun sectionStatus(title: String, unavailable: Boolean): String {
-        val name = title.lowercase().replaceFirstChar { it.uppercase() }
-        return if (unavailable) "$name: not available yet" else "$name: some data is missing"
-    }
-
-    /** "Read at investor.apple.com": the link under a chapter headline that quotes a headline. */
-    fun readAt(source: String): String = "Read at $source"
+    /** Next to the fund prices; it opens the terms of the exchange. The full credit line is in Settings, under licences. */
+    const val IEX = "IEX data"
 
     const val SIGNAL = "What matters"
     const val NOISE = "What matters less"

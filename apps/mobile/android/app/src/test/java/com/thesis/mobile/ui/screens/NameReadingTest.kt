@@ -56,7 +56,8 @@ class NameReadingTest {
 
     @Test
     fun `server reasons lose their analyst words and other sentences stay`() {
-        assertEquals("The Deep Dive is too old or has too little to go on.", plainReason("The evidence is too old or too thin to confirm the thesis."))
+        // A check without an answer gives no reason either: the server's three sentences and the older one.
+        NamesCopy.REASONS_WITHOUT_ANSWER.forEach { assertNull(plainReason(it)) }
         assertEquals(
             "A warning line was crossed recently, and 2 new events arrived since your Deep Dive.",
             plainReason("A kill switch fired recently, and 2 new events arrived since your Deep Dive."),
@@ -112,5 +113,18 @@ class NameReadingTest {
     fun `a narrow row counts its new alerts in words`() {
         assertEquals("1 new alert · Holds up", NamesCopy.withNewAlerts(1, "Holds up"))
         assertEquals("2 new alerts", NamesCopy.withNewAlerts(2, null))
+    }
+
+    @Test
+    fun aCheckWithoutAnAnswerHasNoLabel() {
+        assertNull(stateWordOf("unresolved"))
+        assertNull(Words.thesisStateMeans("unresolved"))
+        assertEquals("Score 72", NamesCopy.stateLine(stateWordOf("unresolved"), "Score 72"))
+        assertEquals("Holds up · Score 72", NamesCopy.stateLine(stateWordOf("intact"), "Score 72"))
+        assertEquals(NamesCopy.NO_REPORT, stateWordOf(null))
+        val unanswered = real.copy(state = "unresolved", score = 0.35, reason = "The Deep Dive is too old to say if the story still holds up.")
+        val row = buildBoardRows(BoardInputs(listOf("JPM"), listOf(unanswered)), fmt, now).single()
+        assertNull(row.stateWord)
+        assertEquals("", row.line2)
     }
 }

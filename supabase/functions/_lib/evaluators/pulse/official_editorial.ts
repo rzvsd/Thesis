@@ -6,6 +6,7 @@ import { CALENDAR, type CalendarRow } from "../../today/calendar_data.ts";
 import { instantIn } from "../../today/calendar.ts";
 import { isFundRow, isOfficialTape, isTestTape } from "../../pulse/official_tape.ts";
 import { toEvidence } from "./common.ts";
+import { isMarketWide, plainTitle } from "./market_headlines.ts";
 import { fundNews, fundQuiet, fundSmallSteps, IEX_NOTE, isFundNews } from "./official_funds.ts";
 import type {
   EvidenceItem,
@@ -317,10 +318,13 @@ export function buildOfficialEditorial(input: OfficialEditorialInput): MarketPul
     importance: item.importance,
     evidence: item.kind === "macro" ? input.macroEvidence : evidenceOf(item.ids),
   }));
-  const [report] = input.headlineItems ?? [];
+  // A company's own filing or news for everybody; court cases and speeches stay out.
+  const report = (input.headlineItems ?? []).find((item) =>
+    item.source_name === "SEC EDGAR" || isMarketWide(item)
+  );
   if (report) {
     // Our own SEC headlines already say who published what: "Apple Inc. published its quarterly report (10-Q)".
-    const headline = report.headline.replace(/[.\s]+$/, "");
+    const headline = plainTitle(report.headline);
     what.push({
       kind: "context",
       title: "New from official sources",

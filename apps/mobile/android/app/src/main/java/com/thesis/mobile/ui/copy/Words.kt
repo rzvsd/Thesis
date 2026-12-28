@@ -44,7 +44,10 @@ object Words {
     /** Which way the thesis score is good, in the words that stand under it. */
     const val THESIS_SCORE_MEANS = "Higher means the company’s numbers support the story better."
 
-    /** The states of a thesis, whatever spelling the server sends; null when it sends none. */
+    /**
+     * The states of a thesis, whatever spelling the server sends; null when it sends none, and for "unresolved": a
+     * check without an answer gets no label (the owner, 2026-12-28).
+     */
     fun thesisState(raw: String?): String? {
         val key = raw?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_')?.ifBlank { null } ?: return null
         return when (key) {
@@ -52,7 +55,7 @@ object Words {
             "improved", "improving", "strengthening" -> "Stronger"
             "weakened", "weakening", "drifting", "drift" -> "Weaker"
             "watch" -> "Needs a look"
-            "unresolved" -> "Unclear"
+            "unresolved" -> null
             "at_risk" -> "At risk"
             "broken" -> "Broken"
             else -> key.replace('_', ' ').replaceFirstChar { it.uppercase() }
@@ -64,7 +67,6 @@ object Words {
         "Holds up" -> "The latest numbers still support the story."
         "Stronger" -> "The latest numbers support the story better than before."
         "Weaker" -> "The latest numbers support the story less than before."
-        "Unclear" -> "The Deep Dive is more than 14 days old, has too little to go on, or its facts do not agree."
         else -> null
     }
 
