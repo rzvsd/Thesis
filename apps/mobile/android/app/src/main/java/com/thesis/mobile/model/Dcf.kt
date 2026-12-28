@@ -45,8 +45,9 @@ object Dcf {
     const val GROWTH_MIN = -5.0
     const val GROWTH_MAX = 15.0
 
-    private const val IMPLIED_MIN = -20.0
-    private const val IMPLIED_MAX = 40.0
+    /** The growth a price can count on is looked for between these two. */
+    const val IMPLIED_MIN = -20.0
+    const val IMPLIED_MAX = 40.0
     private const val IMPLIED_STEPS = 60
 
     private fun valid(i: DcfInputs): Boolean =
@@ -122,7 +123,12 @@ data class DcfStart(
     val shares: Double?,
     val cash: Double?,
     val debt: Double?,
+    /** The same past growth as it was, without the limits [growth] is held to. */
+    val past: PastGrowth? = null,
 )
+
+/** What a company grew a year over its last [years] years: its free cash flow, or its sales when the cash gives no rate. */
+data class PastGrowth(val rate: Double, val years: Int, val ofCash: Boolean)
 
 private fun FinancialHistoryRowView.isAnnual(): Boolean =
     !periodType.equals("quarterly", ignoreCase = true) && !periodType.startsWith("q", ignoreCase = true)
@@ -141,19 +147,21 @@ fun dcfStart(rows: List<FinancialHistoryRowView>): DcfStart? {
     // Only years that count the sales as the latest one does: a part that was split off is no shrinking business.
     val alike = years.filterValues { it.countsLike(last) }
     val firstSales = alike.values.filter { it.revenue != null }.minByOrNull { it.fiscalYear }
-    val growth = yearly(alike[latest - 5]?.freeCashFlow, last.freeCashFlow, 5)
-        ?: yearly(alike[latest - 5]?.revenue, last.revenue, 5)
-        ?: yearly(firstSales?.revenue, last.revenue, latest - (firstSales?.fiscalYear ?: latest))
+    val sinceFirst = latest - (firstSales?.fiscalYear ?: latest)
+    val past = yearly(alike[latest - 5]?.freeCashFlow, last.freeCashFlow, 5)?.let { PastGrowth(it, 5, ofCash = true) }
+        ?: yearly(alike[latest - 5]?.revenue, last.revenue, 5)?.let { PastGrowth(it, 5, ofCash = false) }
+        ?: yearly(firstSales?.revenue, last.revenue, sinceFirst)?.let { PastGrowth(it, sinceFirst, ofCash = false) }
 
     return DcfStart(
         fiscalYear = latest,
         startCash = average,
         cashOnRecord = last.freeCashFlow != null,
         netIncome = last.netIncome,
-        growth = growth?.coerceIn(Dcf.GROWTH_MIN, Dcf.GROWTH_MAX)?.let { Math.round(it * 10) / 10.0 },
+        growth = past?.rate?.coerceIn(Dcf.GROWTH_MIN, Dcf.GROWTH_MAX)?.let { Math.round(it * 10) / 10.0 },
         shares = last.sharesOutstanding?.takeIf { it > 0 },
         cash = last.cashAndEquivalents,
         debt = last.debtTotal,
+        past = past,
     )
 }
 
@@ -214,4 +222,12 @@ data class DcfCase(val start: DcfStart?, val choice: DcfChoice) {
         }
 
     val growthInPrice: Double? get() = price?.let { p -> inputs?.let { Dcf.growthInPrice(it, p) } }
+
+    /** With no [growthInPrice]: true when even [Dcf.IMPLIED_MAX] a year gives less than the price, false when even [Dcf.IMPLIED_MIN] gives more. */
+    val priceOverReach: Boolean?
+        get() {
+            val p = price ?: return null
+            val top = inputs?.let { Dcf.value(it.copy(growth = Dcf.IMPLIED_MAX)) }?.perShare ?: return null
+            return p > top
+        }
 }

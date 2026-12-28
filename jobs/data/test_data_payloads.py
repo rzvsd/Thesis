@@ -43,7 +43,7 @@ def test_macro_live_mode_keeps_every_row_and_makes_nothing_up() -> None:
         raise OSError("down")
 
     macro = official_macro_response(as_of="2026-11-20", env=LIVE_ENV, fetch=down)
-    assert len(macro["data"]["observations"]) == 6
+    assert len(macro["data"]["observations"]) == 7
     assert all(item["value"] is None and item["missing_fields"] for item in macro["data"]["observations"])
     assert macro["data"]["canonical_events"] == []
 

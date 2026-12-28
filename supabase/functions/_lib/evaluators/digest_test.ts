@@ -17,7 +17,7 @@ function stored(observations: { registry_id: string; value: number; category: st
 Deno.test("digest macro sentence says a stressed market is elevated, with the app's score", () => {
   const legacy = stored([
     { registry_id: "TREASURY_DAILY_10Y", value: 9, category: "rates" },
-    { registry_id: "TREASURY_DAILY_2Y", value: 9, category: "rates" },
+    { registry_id: "BLS_CPI_U_ALL_ITEMS", value: 9, category: "inflation" },
     { registry_id: "BLS_UNEMPLOYMENT_RATE", value: 12, category: "labor" },
   ]);
   const app = toAppMacroStress(legacy);

@@ -380,6 +380,8 @@ export const macroStressCategories = [
   "rates",
   "inflation",
   "labor",
+  "stress",
+  "dollar",
   "growth",
   "energy",
 ] as const;
@@ -399,6 +401,7 @@ export interface MacroStressInput {
   label: string;
   category: MacroStressCategory;
   pressure: MacroStressPressureLevel;
+  points?: number;
   source_state: MacroStressSourceState;
   value?: number;
   unit?: string;

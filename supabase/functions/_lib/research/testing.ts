@@ -46,6 +46,7 @@ export function memoryDeps(readReportBody?: ReportBodyReader): ResearchDeps & { 
     store: new MemoryResearchStore(),
     readReportBody: readReportBody ?? (() => Promise.resolve(undefined)),
     readStressCompanies: testStressReader,
+    pressurePast: [],
   };
 }
 

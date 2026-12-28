@@ -202,6 +202,8 @@ fun DcfScreen(
                         Spacer(Modifier.height(ThesisSpace.sectionGapData))
                         PriceSection(ticker, case, currency, onChoice)
                         Spacer(Modifier.height(ThesisSpace.sectionGapData))
+                        ExpectSection(case, currency)
+                        Spacer(Modifier.height(ThesisSpace.sectionGapData))
                         GuessSection(case, onChoice)
                     } else {
                         MissingStart(name ?: ticker, case, currency, onChoice)
@@ -267,17 +269,10 @@ private fun ResultCard(case: DcfCase, result: DcfResult, currency: String, modif
                 Text(DcfCopy.BELOW_ZERO_HOW, style = ThesisType.bodySmall, color = p.ink2)
             }
         }
-        val price = case.price
-        if (price == null) {
+        if (case.price == null) {
             Text(DcfCopy.TYPE_A_PRICE, style = ThesisType.bodySmall, color = p.ink2)
         } else {
-            val text = priceText(price, currency)
             priceLine(case, currency)?.let { Text(it, style = ThesisType.body, color = p.ink) }
-            Text(
-                case.growthInPrice?.let { DcfCopy.growthInPrice(it, text) } ?: DcfCopy.priceOutOfReach(text),
-                style = ThesisType.bodySmall,
-                color = p.ink2,
-            )
         }
     }
 }
@@ -333,6 +328,48 @@ private fun PriceSection(ticker: String, case: DcfCase, currency: String, onChoi
                 case.marketCap?.let { DcfCopy.capLine(Fmt.money(it, currency)) }
             }
             if (line != null) Text(line, style = ThesisType.caption, color = p.ink2)
+        }
+    }
+}
+
+/** The sum turned around: the growth a year that makes the value equal to the typed price, next to the company's own past. */
+@Composable
+private fun ExpectSection(case: DcfCase, currency: String) {
+    val p = LocalThesisPalette.current
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(kicker = DcfCopy.EXPECT_KICKER, headline = DcfCopy.EXPECT_HEADLINE)
+        Spacer(Modifier.height(ThesisSpace.m))
+        val price = case.price?.let { priceText(it, currency) }
+        val expected = case.growthInPrice
+        val past = case.start?.past
+        when {
+            price == null -> Text(DcfCopy.EXPECT_NO_PRICE, style = ThesisType.bodySmall, color = p.ink2)
+            expected == null -> Text(
+                if (case.priceOverReach == true) DcfCopy.priceOverReach(price) else DcfCopy.priceUnderReach(price),
+                style = ThesisType.body,
+                color = p.ink,
+            )
+            else -> ThesisCard {
+                Column(Modifier.semantics(mergeDescendants = true) { }) {
+                    Text(DcfCopy.expectLabel(price), style = ThesisType.caption, color = p.ink2)
+                    Spacer(Modifier.height(ThesisSpace.xs))
+                    RollingNumber(
+                        value = expected,
+                        format = { Fmt.signedPct(it, dp = 1) },
+                        style = ThesisType.capped(ThesisType.figure),
+                        color = p.ink,
+                    )
+                    Text(DcfCopy.EXPECT_FOR, style = ThesisType.caption, color = p.ink2)
+                }
+                if (past != null) {
+                    Column(Modifier.semantics(mergeDescendants = true) { }) {
+                        Text(DcfCopy.pastLabel(past), style = ThesisType.caption, color = p.ink2)
+                        Text(DcfCopy.yearly(past.rate), style = ThesisType.subhead, color = p.ink)
+                    }
+                    Text(DcfCopy.expectLine(expected, past), style = ThesisType.body, color = p.ink)
+                }
+                Text(DcfCopy.expectHow(case.discount, case.terminal), style = ThesisType.caption, color = p.muted)
+            }
         }
     }
 }

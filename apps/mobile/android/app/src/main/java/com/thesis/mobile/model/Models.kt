@@ -595,6 +595,19 @@ data class SentimentSubScoreView(
     val notes: String? = null
 )
 
+/** Where a day of Market pressure stands in the years before it. */
+data class MacroPast(
+    /** The first day of those years, "2007-02-02". */
+    val since: String,
+    /** In how many of 100 weeks since then the score was lower. */
+    val higherThan: Int,
+    val yearAgo: MacroPastPoint? = null,
+    val highest: MacroPastPoint? = null,
+    val lowest: MacroPastPoint? = null,
+)
+
+data class MacroPastPoint(val date: String, val score: Double)
+
 data class SentimentSnapshotView(
   val id: String,
   val marketDate: String,
@@ -602,7 +615,8 @@ data class SentimentSnapshotView(
     val label: String,
     val subScores: List<SentimentSubScoreView> = emptyList(),
     val missingInputs: List<String> = emptyList(),
-  val calculatedAt: String
+  val calculatedAt: String,
+    val past: MacroPast? = null,
 )
 
 // Phase 6 M3: keep type-compatible aliases while UI/API terminology transitions to Macro Stress.

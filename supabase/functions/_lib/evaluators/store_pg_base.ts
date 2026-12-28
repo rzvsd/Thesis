@@ -229,6 +229,11 @@ export class PgStoreBase {
     return rows[0] ? mapFearGreed(rows[0]) : undefined;
   }
 
+  async listRecentFearGreedSnapshots(limit: number) {
+    const rows = await this.q(`select * from fear_greed_daily order by market_date desc limit $1`, [limit]);
+    return rows.map(mapFearGreed);
+  }
+
   async listTickerCoverageTickers(limit: number): Promise<string[]> {
     const rows = await this.q(
       `select ticker from ticker_coverage where last_sync_status in ('success', 'partial')

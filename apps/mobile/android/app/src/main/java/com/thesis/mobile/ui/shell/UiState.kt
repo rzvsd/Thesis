@@ -152,6 +152,8 @@ data class UiState(
     val pulseExportDoneAt: Long? = null,
     val sentimentCurrent: SentimentSnapshotView? = null,
     val sentimentHistory: List<SentimentSnapshotView> = emptyList(),
+    /** Market pressure over a range of more than 90 days, one score a week or a month; empty for the short ranges. */
+    val sentimentLongHistory: List<SentimentSnapshotView> = emptyList(),
     val sentimentRangeDays: Int = 30,
     val sentimentError: String? = null,
     val isMacroRefreshing: Boolean = false,

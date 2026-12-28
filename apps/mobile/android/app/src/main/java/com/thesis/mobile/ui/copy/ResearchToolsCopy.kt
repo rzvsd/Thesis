@@ -1,5 +1,6 @@
 package com.thesis.mobile.ui.copy
 
+import com.thesis.mobile.model.PastGrowth
 import com.thesis.mobile.model.ResearchSettings
 import com.thesis.mobile.ui.format.Fmt
 import kotlin.math.abs
@@ -95,14 +96,6 @@ object DcfCopy {
         else -> "The price of $price is ${Fmt.pct(-gap, dp = 0)} below this value."
     }
 
-    /** What the price already counts on: "At $255.00, buyers count on cash growing 12.4% a year for five years." */
-    fun growthInPrice(growth: Double, price: String): String = when {
-        growth < -FLAT_GROWTH -> "At $price, buyers count on cash shrinking ${Fmt.pct(-growth, dp = 1)} a year for five years."
-        growth <= FLAT_GROWTH -> "At $price, buyers count on cash staying about flat for five years."
-        else -> "At $price, buyers count on cash growing ${Fmt.pct(growth, dp = 1)} a year for five years."
-    }
-    fun priceOutOfReach(price: String): String =
-        "No growth between ${Fmt.MINUS}20% and 40% a year gives a price of $price with these guesses."
     const val TYPE_A_PRICE = "Type today’s share price below to see how far it is from this value."
 
     // ---- Price
@@ -119,6 +112,36 @@ object DcfCopy {
     fun priceLine(price: String): String = "That makes one share cost $price."
     const val MINUS_TEN = "${Fmt.MINUS}10%"
     const val PLUS_TEN = "+10%"
+
+    // ---- What the price expects
+
+    const val EXPECT_KICKER = "Behind the price"
+    const val EXPECT_HEADLINE = "What does the price expect?"
+    const val EXPECT_NO_PRICE = "Type a price above to see how fast the company’s cash has to grow to be worth that much."
+    fun expectLabel(price: String): String = "To be worth $price a share, its cash has to change each year by"
+    const val EXPECT_FOR = "for five years, then slower until year ten"
+    fun pastLabel(past: PastGrowth): String =
+        "${if (past.ofCash) "Its cash" else "Its sales"} in the last ${if (past.years == 1) "year" else "${past.years} years"}"
+    fun yearly(rate: Double): String = "${Fmt.signedPct(rate, dp = 1)} a year"
+
+    /** The two rates in one sentence. Sales and cash are not the same thing, so sales are named. */
+    fun expectLine(expected: Double, past: PastGrowth): String {
+        val what = if (past.ofCash) "it" else "its sales"
+        val gap = expected - past.rate
+        return when {
+            abs(gap) <= SAME_GROWTH -> "The price counts on about the same growth as before."
+            gap > 0 && past.rate < 0 -> "The price counts on growth getting better than it was."
+            gap > 0 -> "The price counts on the company growing faster than $what did before."
+            past.rate < 0 -> "The price counts on its cash shrinking faster than $what did before."
+            expected < 0 -> "The price counts on its cash shrinking, although $what grew before."
+            else -> "The price counts on the company growing slower than $what did before."
+        }
+    }
+    fun priceOverReach(price: String): String = "Even with cash growing 40% a year, one share comes out below $price."
+    fun priceUnderReach(price: String): String = "Even with cash shrinking 20% a year, one share comes out above $price."
+    fun expectHow(discount: Double, terminal: Double): String =
+        "Worked out with a return of ${Fmt.pct(discount, dp = 1)} a year and ${Fmt.pct(terminal, dp = 2)} growth after year ten. " +
+            "Change them below and this changes too."
 
     // ---- Guesses
 
@@ -205,7 +228,8 @@ object DcfCopy {
     const val NO_FIGURES = "The SEC has no yearly figures for this company yet. You can still type your own numbers."
 
     private const val FLAT = 0.5
-    private const val FLAT_GROWTH = 0.05
+    /** Two growth rates this close, in points, are said to be the same. */
+    private const val SAME_GROWTH = 1.0
 }
 
 /** Copy of the person's own mix of Market pressure: what counts, and how much. */
@@ -223,8 +247,8 @@ object MacroWeightCopy {
     fun share(pct: Double, pressure: String?): String =
         listOfNotNull("${Fmt.pct(pct, dp = 0)} of the score", pressure).joinToString(" · ")
     const val LEFT_OUT = "Not in your score"
-    const val DERIVATION = "Each official number gets 25 points for low pressure, 55 for normal or 85 for high, by " +
-        "limits that do not change. The score is their average in your own mix. Numbers you turned off and missing ones are left out."
+    const val DERIVATION = "Each official number gets points for how high it is against every week from 2007 to 2025. " +
+        "The score is their average in your own mix. Numbers you turned off are left out."
     const val EMPTY = "None of the numbers you kept is available right now."
     const val KEEP_ONE = "One number has to stay on."
     const val RESET = "Back to usual"

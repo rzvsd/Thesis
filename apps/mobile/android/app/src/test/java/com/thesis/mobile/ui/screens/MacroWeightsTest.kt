@@ -37,6 +37,16 @@ class MacroWeightsTest {
     }
 
     @Test
+    fun aNumberThatSharesItsPartCountsHalf() {
+        val shared = day.copy(
+            score = 55.0,
+            subScores = listOf(sub("TREASURY_10Y", 90.0).copy(weight = 0.25), sub("TREASURY_2Y", 70.0).copy(weight = 0.25), sub("BLS_CPI_U", 30.0).copy(weight = 0.5)),
+        )
+        assertEquals(55.0, MacroWeights.apply(shared, mapOf("BLS_CPI_U" to 1.0))!!.score, 0.0)
+        assertEquals(listOf(25.0, 25.0, 50.0), MacroWeights.rows(shared, emptyMap()).map { it.share })
+    }
+
+    @Test
     fun anInputAtZeroIsLeftOutOfTheScoreAndOfThePage() {
         val own = MacroWeights.apply(day, mapOf("EIA_WTI" to 0.0, "BEA_REAL_GDP" to 0.0))!!
         assertEquals(70.0, own.score, 0.0)

@@ -229,8 +229,8 @@ Column key: **Aud** = audience. **Kt** = called by the Kotlin client. **MS** = o
 | POST | /v1/reports/:id/opposite-case | app | user JWT | write | yes | M3 | Pro only. Returns the existing one if present. Otherwise builds it deterministically (no LLM) and writes a journal entry. 422 if not a Deep Dive. |
 | GET | /v1/conviction/timeline | app | user JWT | read | yes | M3 | Pro only. `?limit<=100&ticker=`. |
 | GET | /v1/conviction/insights | app | user JWT | read | yes | M3 | Pro only. `?limit<=50`. |
-| GET | /v1/macro-stress/current | app | user JWT | read | yes | M3 | 404 `macro_stress_not_found`. Converts the latest fear/greed row to `MacroStressSnapshot` (see Diff: the app cannot parse it). |
-| GET | /v1/macro-stress/history | app | user JWT | read | yes | M3 | `?days=1..365` (default 90). |
+| GET | /v1/macro-stress/current | app | user JWT | read | yes | M3 | 404 `macro_stress_not_found`. `MacroStressSnapshot` plus `score`, `label`, `sub_scores`, `missing_inputs` and `past?` `{ since, higher_than, year_ago?, highest, lowest }`, each point `{ market_date, score }` (D32). |
+| GET | /v1/macro-stress/history | app | user JWT | read | yes | M3 | `?days=1..7300` (default 90). Up to 90 a row a day; up to 400 one a week, above one a month, both without `inputs` and the sentences. |
 | GET | /v1/sentiment/current | app | user JWT | read | yes | M3 | 404 `sentiment_not_found`. Raw `FearGreedSnapshot`. Kotlin calls it only as a fallback, after a 404 from macro-stress that has another error code. drop? once macro-stress parsing is fixed in the app. |
 | GET | /v1/sentiment/history | app | user JWT | read | yes | M3 | `?days=`. Same fallback note. |
 | GET | /v1/user/alerts | app | user JWT | read | yes | M3 | `?limit<=100&category=thesis_drift\|earnings\|macro\|system`. Free tier gets `detail_body` hidden and `detail_locked: true`. |

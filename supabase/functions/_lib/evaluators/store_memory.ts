@@ -166,6 +166,11 @@ export class MemoryEvaluatorStore implements EvaluatorStore {
     return Promise.resolve(latest ? clone(latest) : undefined);
   }
 
+  listRecentFearGreedSnapshots(limit: number) {
+    const days = [...this.fearGreed.values()].sort((a, b) => b.market_date.localeCompare(a.market_date));
+    return Promise.resolve(days.slice(0, limit).map((day) => clone(day)));
+  }
+
   listTickerCoverageTickers(limit: number) {
     return Promise.resolve(this.coverage.slice(0, limit).map((t) => t.toUpperCase()));
   }

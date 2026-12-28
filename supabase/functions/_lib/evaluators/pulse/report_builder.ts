@@ -19,7 +19,7 @@ import type {
   StructuralContextPack,
 } from "./contracts.ts";
 import { marketHeadlines } from "./market_headlines.ts";
-import { buildMacroStressSnapshot } from "../../research/macro_stress.ts";
+import { buildMacroStressSnapshot, fillFromLast } from "../../research/macro_stress.ts";
 import { type MarketPulseCalendarEvent, section, toCanonicalEventEvidence, toEvidence } from "./common.ts";
 import { envelopeFrom, type PulseSourceInputs } from "./inputs.ts";
 import {
@@ -79,6 +79,8 @@ export interface BuildMarketPulseOptions {
   // Payloads the daily job fetched (was: dataOpenbbBaseUrl and newsIngestBaseUrl).
   inputs: PulseSourceInputs;
   previousReport?: MarketPulseReport;
+  /** The last known numbers of Market pressure, newest first, for an office that does not answer. */
+  lastPressure?: MarketPulseReport["macro_stress"]["inputs"];
   calendarEvents?: MarketPulseCalendarEvent[];
   calendarFetchState?: "complete" | "data_unavailable";
   calendarUnavailableReason?: string;
@@ -263,7 +265,7 @@ export function buildMarketPulseReport(
   const macroStress = buildMacroStressSnapshot({
     asOf,
     generatedAt,
-    observations: macroObservations,
+    observations: fillFromLast(macroObservations, options.lastPressure ?? [], asOf),
     omissions: macroOmissions,
     noMaterialChangeHint: undefined,
   });
@@ -362,19 +364,14 @@ export function buildMarketPulseReport(
     : "No critical uncertainty flags were raised in this cycle.";
 
   const ratesAndEnergyInputs = macroStress.inputs.filter(
-    (input) => input.category === "rates" || input.category === "energy",
+    (input) => typeof input.value === "number" && (input.category === "rates" || input.category === "energy"),
   );
   const ratesFxBody = !macroResult.ok
     ? "Rates and energy pressure inputs were unavailable for this cycle."
     : ratesAndEnergyInputs.length === 0
     ? "Rates and energy pressure inputs were incomplete for this cycle."
     : ratesAndEnergyInputs
-      .slice(0, 4)
-      .map((input) =>
-        typeof input.value === "number"
-          ? `${input.label}: ${readingWords(input.value, input.unit)}.`
-          : `${input.label}: not in this issue.`
-      )
+      .map((input) => `${input.label}: ${readingWords(input.value!, input.unit)}.`)
       .join(" ");
 
   const marketMovesStatus: ReportSection["status"] = successfulCompanyTickers.length === 0

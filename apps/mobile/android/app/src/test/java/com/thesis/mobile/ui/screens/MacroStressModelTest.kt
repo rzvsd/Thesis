@@ -6,7 +6,6 @@ import com.thesis.mobile.ui.copy.MacroStressCopy
 import com.thesis.mobile.ui.format.Fmt
 import com.thesis.mobile.ui.theme.Tone
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,11 +95,8 @@ class MacroStressModelTest {
             snap("2025-11-17", 40.0),
             snap("2025-11-20", 43.0),
         )
-        val m = build(history, range = 7)
-        assertEquals(listOf("20 Nov", "24 Nov").map(MacroStressModels::nb), m.chart.xLabels)
-        assertEquals(listOf(LocalDate.of(2025, 11, 20), LocalDate.of(2025, 11, 24)), m.chart.dates)
-
-        val month = build(history, range = 30)
+        val month = build(history + snap("2025-10-20", 90.0), range = 30)
+        assertEquals(LocalDate.of(2025, 11, 10), month.chart.dates!!.first())
         assertEquals(listOf("10 Nov", "17 Nov", "20 Nov", "24 Nov").map(MacroStressModels::nb), month.chart.xLabels)
         assertEquals(listOf(38.0, 40.0, 43.0, 46.0), month.chart.series.single().values)
         // 15 days of history in a 30-day range: the text names where the readings start and how many there are.
@@ -108,9 +104,9 @@ class MacroStressModelTest {
         assertEquals("Score 0 to 100, higher is more pressure, since ${MacroStressModels.nb("10 Nov")}, 4 scores", month.chartSubtitle)
         assertTrue(month.chartSummary.contains("Since ${MacroStressModels.nb("10 Nov")}, 4 scores"))
         // History that covers the whole range keeps the range's days.
-        val week = build(listOf(snap("2025-11-17", 40.0), snap("2025-11-20", 43.0), snap("2025-11-24", 46.0)), range = 7)
-        assertEquals("Market pressure rose from 43 to 46 over 7 days", week.chartTitle)
-        assertEquals(MacroStressCopy.chartSubtitle(7), week.chartSubtitle)
+        val whole = build(listOf(snap("2025-10-27", 43.0), snap("2025-11-20", 44.0), snap("2025-11-24", 46.0)), range = 30)
+        assertEquals("Market pressure rose from 43 to 46 over 30 days", whole.chartTitle)
+        assertEquals(MacroStressCopy.chartSubtitle(30), whole.chartSubtitle)
     }
 
     @Test
@@ -161,80 +157,84 @@ class MacroStressModelTest {
     fun `an unknown range falls back to 30 days`() {
         assertEquals(30, MacroStressModels.normalizeRange(45))
         assertEquals(90, MacroStressModels.normalizeRange(90))
+        assertEquals(7300, MacroStressModels.normalizeRange(7300))
+    }
+
+    private val before = snap(
+        "2025-11-17",
+        45.0,
+        listOf(
+            sub("TREASURY_DAILY_10Y", 90.0, 4.6), sub("TREASURY_DAILY_2Y", 80.0, 4.4), sub("BLS_CPI_U_ALL_ITEMS", 70.0, 3.0),
+            sub("BLS_UNEMPLOYMENT_RATE", 25.0, 4.1), sub("MARKET_STRESS", 10.0, -3.0),
+        ),
+    )
+
+    @Test
+    fun `the headline names the part that did most of the rise since the week before`() {
+        val after = before.copy(
+            marketDate = "2025-11-24", score = 55.0,
+            subScores = before.subScores.map { if (it.inputName == "MARKET_STRESS") it.copy(normalizedScore = 50.0, rawValue = -1.7) else it },
+        )
+        // A day in between says nothing: the parts change on the same basis as the header.
+        val m = build(listOf(before, after.copy(marketDate = "2025-11-21"), after))
+        assertEquals("Nervous markets did most of the rise", m.factorHeadline)
+        val stress = m.factors.first { it.key == "STRESS" }
+        assertEquals(40.0, stress.change!!, 1e-9)
+        assertEquals(Tone.Unfavourable, stress.changeTone)
+        assertEquals("+40 points", stress.changeText)
+        assertEquals("index ${Fmt.MINUS}1.7 · normal pressure", stress.sub)
+        assertTrue(stress.means!!.endsWith("It was lower in 50 of 100 weeks, 2007 to 2025."))
+        assertTrue(stress.spoken.endsWith("50 of 100, normal pressure, +40 points since ${MacroStressModels.nb("Mon 17 Nov")}"))
+        assertEquals(MacroStressCopy.changeSince(MacroStressModels.nb("Mon 17 Nov")), m.factorDeck)
     }
 
     @Test
-    fun `the factor headline names the input that did most of the rise`() {
-        val before = snap(
-            "2025-11-21",
-            45.0,
-            listOf(sub("TREASURY_DAILY_10Y", 55.0), sub("BLS_UNEMPLOYMENT_RATE", 25.0), sub("EIA_WTI_SPOT", 55.0)),
-        )
-        val after = snap(
-            "2025-11-24",
-            55.0,
-            listOf(sub("TREASURY_DAILY_10Y", 85.0), sub("BLS_UNEMPLOYMENT_RATE", 25.0), sub("EIA_WTI_SPOT", 55.0)),
-        )
-        val m = build(listOf(before, after))
-        assertEquals("Treasury 10-year yield did most of the rise", m.factorHeadline)
-        val treasury = m.factors.first { it.key == "TREASURY_DAILY_10Y" }
-        assertEquals(30.0, treasury.change!!, 1e-9)
-        assertEquals(Tone.Unfavourable, treasury.changeTone)
-        assertEquals("+30 points", treasury.changeText)
-        assertEquals("The interest the US government pays to borrow for ten years. Normal from 3.75%, high from 4.75%.", treasury.means)
-        assertTrue(treasury.spoken.startsWith("Treasury 10-year yield. The interest the US government pays to borrow for ten years. Normal from 3.75%, high from 4.75%. 85 of 100"))
-        assertTrue(treasury.spoken.endsWith("+30 points since ${MacroStressModels.nb("Fri 21 Nov")}"))
-        assertEquals(MacroStressCopy.changeSince(MacroStressModels.nb("Fri 21 Nov")), m.factorDeck)
+    fun `two numbers of one part are one row with their average`() {
+        val m = build(listOf(before))
+        assertEquals(listOf("RATES", "PRICES", "JOBS", "STRESS"), m.factors.map { it.key })
+        val rates = m.factors.first()
+        assertEquals(85.0, rates.score, 0.0)
+        assertEquals("10-year 4.60%, 2-year 4.40% · high pressure", rates.sub)
+        assertTrue(rates.means!!.endsWith("The 10-year was lower in 90 of 100 weeks, 2007 to 2025, the 2-year in 80."))
+        assertEquals("Interest rates press the most", m.factorHeadline)
     }
 
     @Test
-    fun `with no change the headline names the heaviest input, or says pressure is even`() {
+    fun `with no change the headline names the heaviest part, or says pressure is even`() {
         assertEquals(
-            "Consumer prices, CPI-U carries the most pressure",
-            build(listOf(snap("2025-11-24", 55.0, listOf(sub("BLS_CPI_U_ALL_ITEMS", 85.0), sub("BEA_REAL_GDP", 25.0))))).factorHeadline,
+            "Prices press the most",
+            build(listOf(snap("2025-11-24", 55.0, listOf(sub("BLS_CPI_U_ALL_ITEMS", 85.0), sub("MARKET_STRESS", 25.0))))).factorHeadline,
         )
         assertEquals(
             MacroStressCopy.EVEN_PRESSURE,
-            build(listOf(snap("2025-11-24", 55.0, listOf(sub("BLS_CPI_U_ALL_ITEMS", 55.0), sub("BEA_REAL_GDP", 55.0))))).factorHeadline,
+            build(listOf(snap("2025-11-24", 55.0, listOf(sub("BLS_CPI_U_ALL_ITEMS", 55.0), sub("MARKET_STRESS", 55.0))))).factorHeadline,
         )
         assertEquals(MacroStressCopy.NO_FACTORS, build(listOf(snap("2025-11-24", 55.0))).factorHeadline)
     }
 
     @Test
-    fun `inputs are listed by pressure and a tie at the top names both`() {
-        val m = build(
-            listOf(
-                snap(
-                    "2025-11-24",
-                    55.0,
-                    listOf(
-                        sub("TREASURY_DAILY_10Y", 55.0), sub("TREASURY_DAILY_2Y", 85.0), sub("BLS_CPI_U_ALL_ITEMS", 85.0),
-                        sub("BLS_UNEMPLOYMENT_RATE", 55.0), sub("BEA_REAL_GDP", 25.0), sub("EIA_WTI_SPOT", 25.0),
-                    ),
-                ),
-            ),
-        )
-        assertEquals(
-            listOf("TREASURY_DAILY_2Y", "BLS_CPI_U_ALL_ITEMS", "TREASURY_DAILY_10Y", "BLS_UNEMPLOYMENT_RATE", "BEA_REAL_GDP", "EIA_WTI_SPOT"),
-            m.factors.map { it.key },
-        )
-        assertEquals("Treasury 2-year yield and Consumer prices, CPI-U carry the most pressure", m.factorHeadline)
+    fun `a number that could not be read is left out without a word`() {
+        val m = build(listOf(snap("2025-11-24", 50.0, listOf(sub("BLS_CPI_U_ALL_ITEMS", 50.0), sub("MARKET_STRESS", null, available = false)), missing = listOf("BEA_REAL_GDP:stale_period"))))
+        assertEquals(listOf("PRICES"), m.factors.map { it.key })
     }
 
     @Test
-    fun `missing inputs carry their reason, each once`() {
-        val s = snap(
-            "2025-11-24",
-            50.0,
-            listOf(sub("EIA_WTI_SPOT", null, available = false)),
-            missing = listOf("BEA_REAL_GDP:stale_period", "EIA_WTI_SPOT:provider_error", "BEA_REAL_GDP:stale_period"),
-        )
-        val missing = MacroStressModels.missing(s)
-        assertEquals(2, missing.size)
-        assertEquals("Real GDP growth", missing[0].label)
-        assertEquals(MacroStressCopy.missingReason("stale_period"), missing[0].reason)
-        assertEquals("WTI crude oil, spot", missing[1].label)
-        assertEquals(MacroStressCopy.missingReason("provider_error"), missing[1].reason)
+    fun `a long range draws its own scores and leaves the change of the week alone`() {
+        val days = listOf(snap("2025-11-17", 40.0), snap("2025-11-24", 46.0))
+        val months = listOf(snap("2007-02-23", 44.0), snap("2008-10-31", 86.0), snap("2025-10-31", 50.0), snap("2025-11-24", 46.0))
+        val m = MacroStressModels.build(days.last(), days, 7300, fmt, months)!!
+        assertEquals(listOf(44.0, 86.0, 50.0, 46.0), m.chart.series.single().values)
+        assertEquals("Market pressure rose from 44 to 46 since ${MacroStressModels.nb("Feb 2007")}", m.chartTitle)
+        assertEquals("and rose 6 points this week.", m.changeClause)
+        assertTrue(m.chartSubtitle.endsWith("one score a month"))
+        // Until they are here, the days there are.
+        assertEquals(2, MacroStressModels.build(days.last(), days, 7300, fmt)!!.chart.dates!!.size)
+    }
+
+    @Test
+    fun `the past says higher or lower, whichever is more than half`() {
+        assertEquals("Higher than in 81 of 100 weeks since 2007", MacroStressCopy.pastHeadline(81, "2007"))
+        assertEquals("Lower than in 90 of 100 weeks since 2007", MacroStressCopy.pastHeadline(10, "2007"))
     }
 
     @Test
@@ -243,9 +243,8 @@ class MacroStressModelTest {
         assertEquals("Oct 2025", MacroStressModels.period("inflation|fresh|CPI rising (2025-10).", fmt))
         assertEquals("Q3 2025", MacroStressModels.period("growth|stale|GDP slowing (2025-Q3).", fmt))
         assertNull(MacroStressModels.period("no period here", fmt))
-        val reading = MacroStressModels.reading(sub("TREASURY_DAILY_10Y", 85.0, raw = 4.4, notes = "x (2025-11-21)."), fmt)
-        assertNotNull(reading)
-        assertTrue(reading!!.endsWith(", 21 Nov"))
+        assertEquals("4.40%", MacroStressModels.reading(sub("TREASURY_DAILY_10Y", 85.0, raw = 4.4, notes = "x (2025-11-21)."), fmt))
+        assertEquals("+3.7% in a year, Oct 2025", MacroStressModels.reading(sub("BLS_CPI_U_ALL_ITEMS", 82.0, raw = 3.7, notes = "x (2025-10)."), fmt))
     }
 
     @Test
@@ -277,17 +276,11 @@ class MacroStressModelTest {
     fun theScoreIsWrittenOutAsASum() {
         // The real numbers of 24 December 2026.
         assertEquals(
-            "85 + 85 + 55 + 55, divided by 4, is 70. Low pressure counts 25 points, normal 55 and high 85.",
-            MacroStressCopy.sum(listOf(85.0, 85.0, 55.0, 55.0), 70.0),
+            "98 + 82 + 75 + 33 + 20, divided by 5, is 62. Every part counts the same.",
+            MacroStressCopy.sum(listOf(97.95, 82.1, 74.9, 33.1, 19.75), 61.56),
         )
         // The person's own mix is not a plain average, so no sum is claimed.
-        assertNull(MacroStressCopy.sum(listOf(85.0, 85.0, 55.0, 55.0), 62.0))
+        assertNull(MacroStressCopy.sum(listOf(98.0, 82.0, 75.0, 33.0, 20.0), 55.0))
         assertNull(MacroStressCopy.sum(listOf(85.0), 85.0))
-    }
-
-    @Test
-    fun priceLimitsAreOnlyForTheChangeInAYear() {
-        assertEquals("Normal from 2.5%, high from 4%.", MacroStressCopy.inputLimits("BLS_CPI_U_ALL_ITEMS", 3.7))
-        assertNull(MacroStressCopy.inputLimits("BLS_CPI_U_ALL_ITEMS", 312.23))
     }
 }

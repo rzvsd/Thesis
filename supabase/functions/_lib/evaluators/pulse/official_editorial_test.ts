@@ -39,7 +39,8 @@ Deno.test("official issue: whole, with nothing in it about share indices", () =>
     body(report, "official_macro_pressure"),
     "CPI-U All Items: up 3.7% over 12 months (2026-11).",
   );
-  assertStringIncludes(body(report, "official_macro_pressure"), "Not in this issue: WTI Spot.");
+  // The dollar and market stress have their own rows, and what did not come in is not talked about.
+  assertEquals(/not in this issue|WTI|Stress Index/i.test(body(report, "official_macro_pressure")), false);
   assertEquals(
     body(report, "uncertainty_flags"),
     "Share indices are left out, because Thesis has no licence to show them.",
@@ -200,4 +201,15 @@ Deno.test("readings in words", () => {
   assertEquals(readingWords(-0.4, "percent_yoy"), "down 0.4% over 12 months");
   assertEquals(readingWords(61.2, "usd_per_barrel"), "$61.20 a barrel");
   assertEquals(readingWords(2.1, "annualized_percent"), "2.1% a year");
+});
+
+Deno.test("official issue: a change of pressure is news, a change of how it is worked out is not", () => {
+  const before = officialIssue();
+  before.macro_stress.state = "elevated";
+  const told = (report: ReturnType<typeof officialIssue>) =>
+    report.editorial_issue!.what_changed.some((item) => item.body.startsWith("Pressure from"));
+  assertEquals(told(officialIssue({ previous: before })), true);
+  // An issue from the first engine: the same numbers without points.
+  before.macro_stress.inputs = before.macro_stress.inputs.map(({ points: _points, ...input }) => input);
+  assertEquals(told(officialIssue({ previous: before })), false);
 });

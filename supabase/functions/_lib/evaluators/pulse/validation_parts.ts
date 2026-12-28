@@ -128,7 +128,7 @@ export function validateMacroStress(value: unknown, errors: string[]): void {
         errors.push(`macro_stress.inputs[${index}].label must be a non-empty string`);
       }
       if (
-        !["rates", "inflation", "labor", "growth", "energy"].includes(
+        !["rates", "inflation", "labor", "stress", "dollar", "growth", "energy"].includes(
           String(input.category),
         )
       ) {

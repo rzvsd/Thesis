@@ -1,5 +1,13 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
-import { buildMacroStressSnapshot, macroStressToLegacySnapshot, toAppMacroStress } from "./macro_stress.ts";
+import {
+  buildMacroStressSnapshot,
+  fillFromLast,
+  legacySnapshotToMacroStress,
+  macroStressToLegacySnapshot,
+  pressureDaySnapshot,
+  toAppMacroStress,
+} from "./macro_stress.ts";
+import { PRESSURE_HISTORY, pressurePoints } from "./pressure.ts";
 import { mapFearGreedSnapshot } from "./rows.ts";
 
 const observations = [
@@ -84,8 +92,8 @@ for (const asText of [true, false]) {
     const legacy = mapFearGreedSnapshot(storedRow(elevatedInputs, asText));
     assertEquals(legacy.sub_scores.length, 5);
     const app = toAppMacroStress(legacy);
-    // 55, 85, 85, 55, 25: average 61, the Balanced band (36-69), even with two inputs at high pressure.
-    assertEquals(app.score, 61);
+    // Rates 70 (55 and 85), prices 85, jobs 55, growth 25: the parts count the same, so two yields are not twice as heavy.
+    assertEquals(app.score, 58.75);
     assertEquals(app.state, "mixed");
     assertEquals(app.label, "balanced");
     assert(app.summary.startsWith("Macro pressure is mixed"), app.summary);
@@ -100,7 +108,7 @@ Deno.test("an average in the top band is elevated in both the score and the summ
     sub("TREASURY_DAILY_10Y", 55, "rates|official|10Y"),
   ], true)));
   assertEquals(app.state, "elevated");
-  assertEquals(app.score, 77.5);
+  assertEquals(app.score, 80);
   assert(app.summary.startsWith("Macro pressure is elevated"), app.summary);
 });
 
@@ -122,17 +130,62 @@ Deno.test("mixed and stable states match their score bands", () => {
   assert(stable.score !== null && stable.score <= 35, `stable ${stable.score}`);
 });
 
-Deno.test("consumer prices as a change over 12 months are judged as a rate, not as an index level", () => {
-  const pressure = (value: number) =>
-    buildMacroStressSnapshot({
-      asOf: "2026-12-22",
-      generatedAt: "2026-12-22T11:30:00Z",
-      observations: [{
-        registry_id: "BLS_CPI_U_ALL_ITEMS",
-        value,
-        unit: "percent_yoy",
-        category: "inflation",
-      }],
-    }).inputs[0]!.pressure;
-  assertEquals([pressure(2.1), pressure(2.8), pressure(4.2)], ["low", "medium", "high"]);
+Deno.test("points say in how many of 100 weeks since 2007 the number was lower", () => {
+  // Prices rose 9.1% in June 2022, the most in those years, and fell over the year to July 2009.
+  assert(pressurePoints("BLS_CPI_U_ALL_ITEMS", 9.1)! > 99);
+  assert(pressurePoints("BLS_CPI_U_ALL_ITEMS", -2.1)! < 1);
+  const two = pressurePoints("BLS_CPI_U_ALL_ITEMS", 2)!;
+  assert(two > 35 && two < 60, `${two}`);
+  // A small step in a number is a small step in points, not a jump from 25 to 55.
+  assert(
+    Math.abs(pressurePoints("TREASURY_DAILY_10Y", 3.74)! - pressurePoints("TREASURY_DAILY_10Y", 3.76)!) < 2,
+  );
+  // No scale for what is not one of the numbers, came in another unit or is not a number.
+  assertEquals(pressurePoints("EIA_WTI_SPOT", 80), null);
+  assertEquals(pressurePoints("BLS_CPI_U_ALL_ITEMS", 312, "index"), null);
+  assertEquals(pressurePoints("MARKET_STRESS", NaN), null);
+});
+
+Deno.test("the score of a known crisis is high and of a calm year low", () => {
+  const on = (date: string) =>
+    toAppMacroStress(pressureDaySnapshot(PRESSURE_HISTORY.find((day) => day.date >= date)!)).score!;
+  assert(on("2008-10-24") >= 70, `${on("2008-10-24")}`);
+  assert(on("2022-10-07") >= 70, `${on("2022-10-07")}`);
+  assert(on("2021-02-12") < 36, `${on("2021-02-12")}`);
+  assert(PRESSURE_HISTORY.every((day) => Object.values(day.values).every(Number.isFinite)));
+});
+
+Deno.test("each of the five parts is a fifth of the score, however many numbers it has", () => {
+  const day = pressureDaySnapshot(PRESSURE_HISTORY.at(-1)!);
+  const weights = Object.fromEntries(day.sub_scores.map((s) => [s.input_name, s.weight]));
+  assertEquals(weights.TREASURY_DAILY_2Y, 0.1);
+  assertEquals(weights.MARKET_STRESS, 0.2);
+  const sum = day.sub_scores.reduce((total, s) => total + s.weight * s.normalized_score!, 0);
+  assert(Math.abs(sum - toAppMacroStress(day).score!) < 0.01);
+});
+
+Deno.test("a number that could not be read keeps its last value until the next one is due", () => {
+  const last = legacySnapshotToMacroStress(pressureDaySnapshot({
+    date: "2026-12-24",
+    values: PRESSURE_HISTORY.at(-1)!.values,
+  })).inputs;
+  const today = [
+    { registry_id: "TREASURY_DAILY_2Y", value: 4.9, unit: "percent" },
+    { registry_id: "BLS_CPI_U_ALL_ITEMS", unit: "percent_yoy", missing_fields: [{}] },
+  ];
+  const filled = fillFromLast(today, last, "2026-12-28");
+  assertEquals(filled.length, 7);
+  assertEquals(filled.find((o) => o.registry_id === "TREASURY_DAILY_2Y")?.value, 4.9);
+  const cpi = filled.find((o) => o.registry_id === "BLS_CPI_U_ALL_ITEMS");
+  assertEquals([cpi?.value, cpi?.retrieval?.retrieved_at], [3.7, "2026-12-24T22:00:00.000Z"]);
+  // Three weeks later the daily numbers are too old to stand in; the monthly ones still are the newest there are.
+  const later = fillFromLast(today, last, "2027-01-15").map((o) => o.registry_id).sort();
+  assertEquals(later, [
+    "BLS_CPI_U_ALL_ITEMS",
+    "BLS_UNEMPLOYMENT_RATE",
+    "TREASURY_DAILY_2Y",
+    "UNEMPLOYMENT_RISE",
+  ]);
+  // A day on which nothing came in stays a day without a reading.
+  assertEquals(fillFromLast([today[1]], last, "2026-12-28"), [today[1]]);
 });

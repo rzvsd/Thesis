@@ -3,6 +3,7 @@
 import { db } from "../../_shared/db.ts";
 import { secClient } from "../sec/client.ts";
 import { pgCompanySecStore } from "../sec/store.ts";
+import { PRESSURE_HISTORY, type PressureDay } from "./pressure.ts";
 import { type ReportBodyReader, storageReportBodyReader } from "./ports.ts";
 import { PostgresResearchStore, type ResearchStore } from "./store.ts";
 import { secStressReader, type StressReader } from "./stress_companies.ts";
@@ -11,6 +12,8 @@ export interface ResearchDeps {
   store: ResearchStore;
   readReportBody: ReportBodyReader;
   readStressCompanies: StressReader;
+  /** The built-in past of Market pressure, oldest first; it stands before the stored days. */
+  pressurePast: PressureDay[];
 }
 
 export function defaultResearchDeps(): ResearchDeps {
@@ -22,6 +25,7 @@ export function defaultResearchDeps(): ResearchDeps {
       sec: secClient(),
       now: () => new Date(),
     }),
+    pressurePast: PRESSURE_HISTORY,
   };
 }
 

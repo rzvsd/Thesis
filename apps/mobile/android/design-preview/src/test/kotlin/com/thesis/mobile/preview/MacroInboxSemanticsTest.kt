@@ -435,9 +435,9 @@ class MacroInboxSemanticsTest {
     fun `the header sentence and the factor headline read from the data`() {
         setMacro()
         rule.onNodeWithText("Market pressure is Normal", substring = true).assertExists()
-        rule.onNodeWithText("Treasury 10-year yield did most of the rise").assertExists()
+        rule.onNodeWithText("Nervous markets did most of the rise").assertExists()
         rule.onNodeWithText(MacroStressCopy.SCORE_LINE).assertExists()
-        rule.onNodeWithText(MacroStressCopy.MISSING_TITLE).assertExists()
+        rule.onNodeWithText(MacroStressCopy.pastHeadline(66, "2007")).assertExists()
     }
 
     @Test

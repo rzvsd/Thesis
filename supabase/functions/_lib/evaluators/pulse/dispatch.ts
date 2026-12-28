@@ -7,6 +7,7 @@
 // arrives after the build. Status codes stay: 202 { deduplicated: false, job } for a new job (already complete
 // or failed when it is returned), 200 { deduplicated: true, job } when the cycle already has a job that did not fail.
 // Pulse emails (dispatchPulseEmails) are M4's and are not sent here.
+import { lastPressureNumbers } from "../macro.ts";
 import { logError, logInfo } from "../../../_shared/log.ts";
 import { isMarketPulseReport } from "../../pulse/validate.ts";
 import { appendAudit } from "../audit.ts";
@@ -218,6 +219,7 @@ async function processMarketPulseJob(
       tickers: deps.tickers,
       inputs,
       previousReport,
+      lastPressure: await lastPressureNumbers(deps.evaluator, cycleEnd.slice(0, 10)),
       calendarEvents: calendar.events,
       calendarFetchState: calendar.fetchState,
       calendarUnavailableReason: calendar.unavailableReason,

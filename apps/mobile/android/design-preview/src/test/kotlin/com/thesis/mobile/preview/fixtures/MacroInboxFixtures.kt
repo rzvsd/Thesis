@@ -1,16 +1,19 @@
 package com.thesis.mobile.preview.fixtures
 
 import com.thesis.mobile.model.AlertLedgerItemView
+import com.thesis.mobile.model.MacroPast
+import com.thesis.mobile.model.MacroPastPoint
 import com.thesis.mobile.model.SentimentSnapshotView
 import com.thesis.mobile.model.SentimentSubScoreView
 import com.thesis.mobile.ui.format.Fmt
 import java.time.Clock
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 
 /**
  * WP-F fixtures (Macro Stress 5.9, Inbox 5.21): a fixed clock (Tue 25 Nov 2025, 09:30 in London), 90 days of macro
- * stress readings with the six official inputs on the last two, and an Inbox across three days.
+ * stress readings with the seven official inputs on the last two, and an Inbox across three days.
  */
 object MacroInboxFixtures {
     val zone: ZoneId = ZoneId.of("Europe/London")
@@ -25,41 +28,67 @@ object MacroInboxFixtures {
     private const val CurveOffset = 12.0
     private const val CurveFallback = 52.0
 
-    private fun sub(id: String, provider: String, score: Double?, raw: Double?, notes: String?, available: Boolean = true) =
+    private fun sub(id: String, provider: String, score: Double?, raw: Double?, notes: String?, weight: Double) =
         SentimentSubScoreView(
             inputName = id,
             provider = provider,
-            available = available,
-            weight = 1.0,
+            available = true,
+            weight = weight,
             normalizedScore = score,
             rawValue = raw,
             retrievedAt = "2025-11-24T21:00:00Z",
             notes = notes,
         )
 
-    /** The latest inputs: rates high, prices and oil medium, jobs low; GDP missing (stale period). */
+    /** The five parts: rates 94, prices 72, dollar 50, jobs 30 and markets 28, which is 55. */
     private val latestInputs = listOf(
-        sub("TREASURY_DAILY_10Y", "treasury", 85.0, 4.92, "rates|fresh|10-year above 4.75% (2025-11-21)."),
-        sub("TREASURY_DAILY_2Y", "treasury", 55.0, 3.98, "rates|fresh|2-year between 3.75% and 4.75% (2025-11-21)."),
-        sub("BLS_CPI_U_ALL_ITEMS", "bls", 55.0, 3.1, "inflation|fresh|CPI-U rising moderately (2025-10)."),
-        sub("BLS_UNEMPLOYMENT_RATE", "bls", 25.0, 3.9, "labor|fresh|unemployment steady (2025-10)."),
-        sub("EIA_WTI_SPOT", "eia", 55.0, 84.2, "energy|fresh|WTI between 80 and 95 (2025-11-21)."),
-        sub("BEA_REAL_GDP", "bea", null, null, null, available = false),
+        sub("TREASURY_DAILY_10Y", "treasury", 97.0, 4.92, "rates|official|Treasury 10Y is 4.92 percent (2025-11-21).", 0.1),
+        sub("TREASURY_DAILY_2Y", "treasury", 90.0, 4.58, "rates|official|Treasury 2Y is 4.58 percent (2025-11-21).", 0.1),
+        sub("BLS_CPI_U_ALL_ITEMS", "bls", 72.0, 3.1, "inflation|official|CPI-U All Items is 3.1 percent_yoy (2025-10).", 0.2),
+        sub("BLS_UNEMPLOYMENT_RATE", "bls", 25.0, 4.1, "labor|official|Unemployment Rate is 4.1 percent (2025-10).", 0.1),
+        sub("UNEMPLOYMENT_RISE", "bls", 35.0, 0.1, "labor|official|Unemployment is 0.1 percentage_points (2025-10).", 0.1),
+        sub("MARKET_STRESS", "ofr", 28.0, -2.27, "stress|official|OFR Financial Stress Index is -2.27 index (2025-11-20).", 0.2),
+        sub("DOLLAR_OVER_A_YEAR", "federal_reserve", 50.0, 1.4, "dollar|official|US dollar is 1.4 percent_yoy (2025-11-14).", 0.2),
     )
 
-    private val previousInputs = listOf(
-        sub("TREASURY_DAILY_10Y", "treasury", 55.0, 4.71, "rates|fresh|10-year between 3.75% and 4.75% (2025-11-20)."),
-        sub("TREASURY_DAILY_2Y", "treasury", 55.0, 3.95, "rates|fresh|2-year between 3.75% and 4.75% (2025-11-20)."),
-        sub("BLS_CPI_U_ALL_ITEMS", "bls", 55.0, 3.1, "inflation|fresh|CPI-U rising moderately (2025-10)."),
-        sub("BLS_UNEMPLOYMENT_RATE", "bls", 25.0, 3.9, "labor|fresh|unemployment steady (2025-10)."),
-        sub("EIA_WTI_SPOT", "eia", 55.0, 83.1, "energy|fresh|WTI between 80 and 95 (2025-11-20)."),
+    private val previousInputs = latestInputs.map {
+        when (it.inputName) {
+            "MARKET_STRESS" -> it.copy(normalizedScore = 6.0, rawValue = -3.1)
+            "DOLLAR_OVER_A_YEAR" -> it.copy(normalizedScore = 43.0, rawValue = 0.6)
+            else -> it
+        }
+    }
+
+    private val past = MacroPast(
+        since = "2007-02-02",
+        higherThan = 66,
+        yearAgo = MacroPastPoint("2024-11-22", 59.0),
+        highest = MacroPastPoint("2008-10-31", 86.1),
+        lowest = MacroPastPoint("2021-02-19", 25.2),
     )
+
+    /** One real score a month from February 2007, as the server sends them for "Max". */
+    val macroSince2007: List<SentimentSnapshotView> = """
+        44 43 43 45 44 50 61 54 59 62 65 65 64 63 65 65 67 69 70 75 86 82 64 67 69 68 69 67 68 67 63 58 47
+        45 57 58 57 54 57 65 58 46 50 49 46 47 51 42 42 48 48 53 51 53 52 58 60 57 56 55 52 56 55 59 54 53
+        47 36 38 37 32 36 40 38 31 34 42 38 45 38 34 35 35 39 37 39 39 32 36 34 39 41 42 40 50 43 45 42 41
+        42 47 43 51 50 46 48 51 52 51 44 47 51 45 43 36 40 45 50 46 45 45 45 43 39 36 27 33 33 34 28 31 27
+        31 40 38 41 45 53 50 49 50 58 58 56 50 45 45 44 35 34 45 40 30 32 32 35 43 52 53 53 50 42 38 39 42
+        30 27 29 26 27 30 30 30 38 33 36 36 43 45 51 60 62 66 69 70 70 69 78 76 74 73 66 69 69 60 59 60 55
+        57 60 62 60 55 61 59 60 67 61 66 66 60 55 57 64 68 65 65 64 59 56 53 50 53 53 53 55
+    """.trim().split(Regex("\\s+")).mapIndexed { i, score ->
+        val date = YearMonth.of(2007, 2).plusMonths(i.toLong()).let { if (it == YearMonth.of(2025, 11)) it.atDay(21) else it.atEndOfMonth() }
+        SentimentSnapshotView(
+            id = "month-$date", marketDate = date.toString(), score = score.toDouble(), label = "", subScores = latestInputs,
+            calculatedAt = "${date}T21:00:00Z",
+        )
+    }
 
     /** 90 daily readings ending Mon 24 Nov 2025 (ChartFixtures.stress90), the last two with inputs. */
     val macroHistory: List<SentimentSnapshotView> = ChartFixtures.stressDates.mapIndexed { i, date ->
         val last = i == ChartFixtures.stressDates.lastIndex
         val previous = i == ChartFixtures.stressDates.lastIndex - 1
-        // The inputs' average on the last two days (49, then 55 when the 10-year moved to high pressure), a flat
+        // The inputs' average on the last two days (49, then 55 when markets got more nervous), a flat
         // last week before them, and the gallery's 90-day stress curve, lowered, before that.
         val fromEnd = ChartFixtures.stressDates.lastIndex - i
         val score = when {
@@ -76,15 +105,12 @@ object MacroInboxFixtures {
                 previous -> previousInputs
                 else -> emptyList()
             },
-            missingInputs = if (last) listOf("BEA_REAL_GDP:stale_period") else emptyList(),
+            past = past.takeIf { last },
             calculatedAt = "${date}T21:00:00Z",
         )
     }
 
     val macroCurrent: SentimentSnapshotView = macroHistory.last()
-
-    /** The readings the ViewModel holds for a range (it loads one range at a time). */
-    fun macroRange(days: Int): List<SentimentSnapshotView> = macroHistory.takeLast(days)
 
     // ---- Inbox
 

@@ -5,28 +5,40 @@
 import { json } from "../../../_shared/http.ts";
 import { appendAudit, requestId } from "../../../_lib/research/audit.ts";
 import { requireUserId, type ResearchDeps } from "../../../_lib/research/deps.ts";
-import { isTestReading, toAppMacroStress } from "../../../_lib/research/macro_stress.ts";
+import {
+  type FearGreedSnapshot,
+  isTestReading,
+  toAppMacroStress,
+} from "../../../_lib/research/macro_stress.ts";
+import { dayOf, pastDays, pastOf, pressureSeries } from "../../../_lib/research/pressure_past.ts";
 import { parsePositiveInteger } from "../../../_lib/research/util.ts";
 import type { RouteContext } from "../../router.ts";
 
-function parseDays(url: URL): number | undefined {
-  return parsePositiveInteger(url.searchParams.get("days") ?? undefined, 90, 1, 365);
+function parseDays(url: URL, max = 365): number | undefined {
+  return parsePositiveInteger(url.searchParams.get("days") ?? undefined, 90, 1, max);
 }
 
-const badDays = () =>
-  json({ error: "validation_failed", error_message: "days must be an integer between 1 and 365." }, 422);
+const badDays = (max = 365) =>
+  json(
+    { error: "validation_failed", error_message: `days must be an integer between 1 and ${max}.` },
+    422,
+  );
 
-export function macroStressCurrentHandler({ store }: ResearchDeps) {
+/** Up to twenty years back for Market pressure; the legacy route keeps its year. */
+const MAX_PRESSURE_DAYS = 7300;
+
+export function macroStressCurrentHandler({ store, pressurePast }: ResearchDeps) {
   return async ({ req, path, auth }: RouteContext): Promise<Response> => {
     const userId = requireUserId(auth.userId);
-    const legacy = await store.getLatestFearGreedSnapshot();
+    const days = pastDays(pressurePast, await store.listFearGreedHistory(MAX_PRESSURE_DAYS));
+    const legacy = days.at(-1);
     if (!legacy) {
       return json({
         error: "macro_stress_not_found",
         error_message: "Market pressure is not available yet.",
       }, 404);
     }
-    const snapshot = toAppMacroStress(legacy);
+    const snapshot = { ...toAppMacroStress(dayOf(legacy)), past: pastOf(days) };
     await appendAudit(store, "macro_stress.current_retrieved", {
       request_id: requestId(req),
       route: path,
@@ -37,14 +49,15 @@ export function macroStressCurrentHandler({ store }: ResearchDeps) {
   };
 }
 
-export function macroStressHistoryHandler({ store }: ResearchDeps) {
+export function macroStressHistoryHandler({ store, pressurePast }: ResearchDeps) {
   return async ({ req, url, path, auth }: RouteContext): Promise<Response> => {
     const userId = requireUserId(auth.userId);
-    const days = parseDays(url);
-    if (days === undefined) return badDays();
-    const history = (await store.listFearGreedHistory(days)).filter((day) => !isTestReading(day)).map(
-      toAppMacroStress,
+    const days = parseDays(url, MAX_PRESSURE_DAYS);
+    if (days === undefined) return badDays(MAX_PRESSURE_DAYS);
+    const stored = (await store.listFearGreedHistory(days)).filter((day: FearGreedSnapshot) =>
+      !isTestReading(day)
     );
+    const history = pressureSeries(pastDays(pressurePast, stored), days);
     await appendAudit(store, "macro_stress.history_retrieved", {
       request_id: requestId(req),
       route: path,
