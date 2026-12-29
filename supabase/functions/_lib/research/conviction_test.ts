@@ -21,7 +21,6 @@ const build = (extra: Record<string, unknown>) =>
 Deno.test("the other side: plain sentences from what the Deep Dive says", () => {
   const record = build({
     signal: { value: "positive", reasons: ["Sales from services grow every year."] },
-    valuation: { fair_value_mid: 210 },
   });
   assertEquals(
     record.oppositeCaseSummary,
@@ -29,7 +28,7 @@ Deno.test("the other side: plain sentences from what the Deep Dive says", () => 
   );
   assertEquals(record.keyPoints.map((p) => p.summary), [
     "Ask if this stays true: Sales from services grow every year.",
-    "The Deep Dive puts the value of a share near 210. It is lower if the guesses behind it are too hopeful.",
+    "A share price already counts on good years ahead. If they come more slowly, it can fall while the company does well.",
     "Even if the story is right, the share price may wait for newer proof.",
   ]);
 });

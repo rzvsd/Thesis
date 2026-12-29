@@ -76,7 +76,6 @@ Deno.test("PAGE_CSS: layout, story layer, polish and states from the mockup", ()
       ".tbl.stack",
       ".nodata{",
       "[hidden]{display:none!important}",
-      '[data-dd="gap"].up',
     ]
   ) assertStringIncludes(PAGE_CSS, sel);
 });

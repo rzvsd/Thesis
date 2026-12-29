@@ -97,18 +97,15 @@ object ReportCopy {
      */
     const val BUILD_RETRY_TITLE = "Trying again starts a new Deep Dive"
 
-    /** The chapters of every Deep Dive (docs/deep-dive/SPEC.md section 3, the chip names). */
+    /** The chapters of a Deep Dive, by their chip names (`_lib/reports/deep_dive_v2`). Only what is really in it. */
     val chapters: List<String> = listOf(
         "Let us disagree",
         "Summary",
         "Business",
-        "Countries",
-        "Customers & suppliers",
-        "Owners & people",
+        "Shareholders",
         "Financials",
-        "Price & value",
-        "Price action",
-        "Forecasts",
+        "Price",
+        "Share price",
         "Risks",
         "Events",
         "Bottom line",

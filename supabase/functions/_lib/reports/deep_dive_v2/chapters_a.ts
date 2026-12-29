@@ -5,7 +5,6 @@ import { esc, fmt } from "./format.ts";
 import { columns, hbars, lines, NODATA, type Series } from "./charts.ts";
 import { meter } from "./charts_more.ts";
 import {
-  baseCase,
   bigQuestion,
   type Card,
   cashName,
@@ -30,7 +29,6 @@ import {
   prev,
   profitSentence,
   pts,
-  ratioRows,
   recountNote,
   ref,
   salesSince,
@@ -39,7 +37,6 @@ import {
   tbl,
   tightestSentence,
   usd,
-  usd0,
 } from "./story.ts";
 import { A_KIND } from "../../sec/financial.ts";
 import { yearsText } from "./yardsticks.ts";
@@ -86,41 +83,14 @@ export function netCashSentence(c: Ctx): string {
     : `It owes ${m(-nc)} more than it has in ${cashName(c)}.`;
 }
 
-/** The price sentence: the stored filing-date close, else the no-price wording (SPEC rule 3). */
+/** What is not compared or measured here, and why. */
 export function priceSentence(c: Ctx): string {
   if (c.d.financial) {
-    return `It gets no score for debt and no value per share here, because our ways to measure those do not fit ${
+    return `It gets no score for debt here, because our way to measure that does not fit ${
       A_KIND[c.d.financial]
     }.`;
   }
-  const base = baseCase(c);
-  const bear = c.d.dcf?.scenarios.find((s) => s.key === "bear");
-  const bull = c.d.dcf?.scenarios.find((s) => s.key === "bull");
-  if (c.priceOff) {
-    return `${
-      base && bear && bull
-        ? `The model range is ${usd0(bear.value)} to ${usd0(bull.value)} per reported share. `
-        : ""
-    }The figures are in ${c.currency}, so they are not compared with a share price.`;
-  }
-  if (c.price !== null && base) {
-    const gap = (base.value / c.price - 1) * 100;
-    return `At the ${usd(c.price)} close on ${c.priceDate}, the model's base value of ${
-      usd0(base.value)
-    } is ${
-      Math.abs(gap) < 0.5
-        ? "about the same as the price"
-        : `${pa(gap, 0)} ${gap > 0 ? "above" : "below"} the price`
-    }.`;
-  }
-  if (!base || !bear || !bull) {
-    return ""; // The price box says once why there is no value.
-  }
-  return c.price === null
-    ? `Type a share price at the top to compare it with the model range of ${usd0(bear.value)} to ${
-      usd0(bull.value)
-    }.`
-    : "";
+  return c.priceOff ? `The figures are in ${c.currency}, so they are not compared with a share price.` : "";
 }
 
 export interface Change {
@@ -389,12 +359,6 @@ export function summary(c: Ctx): Chapter {
     meter({ label: s.label, value: s.score, max: 10, tone: "s1", note: s.basis })
   )
     .join("");
-  const priceRow = d.dcf
-    ? ratioRows([[
-      "Price against the model range",
-      c.priceOff ? esc("Not compared") : `<span data-dd="gap">${esc(c.pt.gap)}</span>`,
-    ]])
-    : "";
   const cards: Card[] = [
     {
       id: "scores",
@@ -402,7 +366,7 @@ export function summary(c: Ctx): Chapter {
       sub: `${
         L.charAt(0).toUpperCase() + L.slice(1)
       }, from 0 to 10, higher is better. Each score measures one thing only.`,
-      html: scores.length ? `<div class="meters">${meters}</div>${priceRow}` : NODATA,
+      html: scores.length ? `<div class="meters">${meters}</div>` : NODATA,
       src: `Annual reports to ${L}`,
       table: tbl(
         "Scorecard inputs",
@@ -421,14 +385,11 @@ export function summary(c: Ctx): Chapter {
       }]
       : []),
   ];
-  const base = baseCase(c);
-  const upshot = `${
-    base ? `The base case assumes free cash flow grows ${p(base.growth)} a year for five years. ` : ""
-  }${tightestSentence(c)}`;
+  const upshot = tightestSentence(c);
   return {
     id: "summary",
     chip: "Summary",
-    src: "Thesis model on SEC filings",
+    src: "The company's reports at the SEC",
     h2: "The story in one minute",
     verdict,
     story,

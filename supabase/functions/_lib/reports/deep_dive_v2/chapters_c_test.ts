@@ -54,7 +54,7 @@ Deno.test("sources: the table first, then dates and gaps, then the method", () =
   assertEquals(ch.story.length, 0);
   assertEquals(ch.upshot, null);
   assertStringIncludes(ch.cards[1].html, "17 of the 17 yearly figures");
-  assertStringIncludes(ch.cards[2].html, "discount rate 9.5%");
+  assertStringIncludes(ch.cards[2].html, "kept between −5% and 15%");
 });
 
 function assert(v: boolean) {

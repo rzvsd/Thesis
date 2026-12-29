@@ -175,7 +175,7 @@ Deno.test("Let us disagree: no advice words, no exclamation marks, no em dashes,
     "none",
     "Sample loses money.",
     "Sample keeps less of every sale than it used to.",
-    "Much of the profit of Sample does not arrive as cash.",
+    "Much less cash is left over at Sample than its profit says.",
     "Every share of Sample is a smaller part of the company than a year ago.",
     "Sample grows more slowly than its story needs.",
   ]);

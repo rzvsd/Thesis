@@ -12,7 +12,7 @@ const words = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const shortOf = (report: unknown) => sectionOf(buildDeepDiveV2Html(report as never, OPTS));
 
-Deno.test("Short version: opens first, with the answer, both sides, the value, the numbers, charts and tests", () => {
+Deno.test("Short version: opens first, with the answer, both sides, the numbers, charts and tests", () => {
   const report = sampleReport(sampleApplePack());
   const r = renderDeepDiveV2(report, OPTS);
   assertEquals(/<section id="([a-z]+)">/.exec(r.html)?.[1], SHORT_ID);
@@ -23,12 +23,11 @@ Deno.test("Short version: opens first, with the answer, both sides, the value, t
   // The answer is the one of the full report, word for word.
   assertStringIncludes(text, r.chapters.find((ch) => ch.id === "bottom")!.verdict.lead);
   for (
-    const title of ["What is good", "What is worrying", "What a share could be worth", "More key numbers"]
+    const title of ["What is good", "What is worrying", "More key numbers"]
   ) {
     assertStringIncludes(text, title);
   }
-  // The same three values as the model, and the same tests as the Risks chapter.
-  for (const s of c.d.dcf!.scenarios) assertStringIncludes(text, `$${Math.round(s.value)}`);
+  // The same tests as the Risks chapter.
   for (const k of c.d.checks) assertStringIncludes(text, checkResult(k));
   const charts = html.match(/<div class="chart">/g)?.length ?? 0;
   assert(charts >= 2 && charts <= 3, `${charts} charts`);
@@ -75,7 +74,7 @@ Deno.test("a loss with cash left over is not asked how long its cash lasts (Ford
   assertEquals(bigQuestion(buildContext(sampleReport(pack))).includes("runs down"), false);
 });
 
-Deno.test("Short version: without a value estimate it has no such card, no empty box and no sentence about it", () => {
+Deno.test("Short version: no value of a share, no empty box", () => {
   const html = shortOf(sampleReport(sampleLossmakerPack())), text = words(html);
   assertEquals(/DCF|worth|model|estimate/i.test(text), false, text);
   assertEquals(html.includes('class="nodata"'), false);
@@ -209,21 +208,6 @@ Deno.test("Short version: every test that gives a warning is among the worries, 
   );
 });
 
-Deno.test("without a value estimate the reason stands once, also when the price to earnings is left", () => {
-  const pack = sampleApplePack();
-  Object.assign(pack.annual.at(-1)!, { free_cash_flow: -1e9, operating_cash_flow: 11e9, capex: 12e9 });
-  const text = words(
-    buildDeepDiveV2Html(sampleReport(pack), OPTS).replace(/<(style|script)[\s\S]*?<\/\1>/g, " "),
-  );
-  assertStringIncludes(
-    text,
-    "Only the price to earnings can be compared here. It is the share price divided by",
-  );
-  assertStringIncludes(text, "It was not positive for fiscal 2025.");
-  assertEquals(text.match(/three straight years/g)?.length, 1);
-  assertEquals(/estimate returns/.test(text), false);
-});
-
 Deno.test("Financials: no paragraph without words for an old report without shares", () => {
   for (const report of [sampleSparseReport("a", "b"), sampleInstitutionalReport("a", "b")]) {
     for (const ch of renderDeepDiveV2(report as never, OPTS).chapters) {
@@ -292,7 +276,7 @@ Deno.test("a report without any year names no year, and thin reports have no par
   }
 });
 
-Deno.test("a price without a value estimate is not set against nothing", () => {
+Deno.test("a price is set against the profit per share", () => {
   const pack = sampleApplePack();
   delete pack.annual.at(-1)!.debt_total;
   pack.price_at_filing = { value: 191, date: "2025-10-31", source: "test" };
@@ -301,12 +285,10 @@ Deno.test("a price without a value estimate is not set against nothing", () => {
   assertStringIncludes(html, '<b data-dd="pe">25.6x</b> the year\'s profit per share');
 });
 
-Deno.test("a bank: one note says why there is no estimate, and nothing speaks of its cash or debt", () => {
+Deno.test("a bank: nothing speaks of its cash or debt", () => {
   const pack = sampleBankPack();
   for (const row of pack.annual) row.eps_diluted = row.net_income! / 3e9;
-  const r = renderDeepDiveV2(sampleReport(pack), OPTS), text = words(r.html);
-  assertEquals(text.match(/No value estimate for/g)?.length, 1);
-  assertStringIncludes(text, "do not say what a bank is worth.");
+  const r = renderDeepDiveV2(sampleReport(pack), OPTS);
   const short = words(sectionOf(r.html));
   assertEquals(/cash|debt|DCF/i.test(short), false, short);
   assertStringIncludes(short, "The tests that fit a bank");

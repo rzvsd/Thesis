@@ -45,18 +45,18 @@ file, change this file first, in its own PR.
    report is recomputed or refreshed later. This includes the price parts (Razvan, 2026-11-24). The price action
    chapter shows the trading month that ends on the filing date. Events and guidance stop at that date.
 3. **The price box.** It opens at the closing price on the filing date (`price_at_filing`, stored with its date).
-   The reader may type another price. The value range marker, the header up or down figure, the P/E key number,
-   the ratios, the sensitivity colours, the value meter and "growth the price assumes" all recompute in the
-   browser. Nothing is stored. The stored story quotes only `price_at_filing` ("at the $N close on 30 Oct 2025").
-   Without a licensed price feed there is no `price_at_filing`. Then the box opens empty ("Type a price"), the
-   price cards say "Not seen: type a price to compare", and the story uses its no-price wording.
+   The reader may type another price, and the price to earnings follows it in the browser. Nothing is stored. The stored
+   story quotes only `price_at_filing` ("at the $N close on 30 Oct 2025"). Without a licensed price feed there is no
+   `price_at_filing`. Then the box opens empty ("Type a price").
+   **No value per share, no forecast (D37).** A Deep Dive does not say what a share is worth and does not say how sales or
+   cash will grow. They return only for kinds of companies where the model has passed the exam of D37.
    **A price with two meanings is never guessed (D36).** "1.250" is 1,250 dollars to one reader and 1.25 to another: the
    box asks "Did you mean $1,250 or $1.25?" with a button for each, and shows no result until one is picked.
-   **Without a value estimate** the box is replaced by one short note: why there is none, and how long the cash lasts
-   when the company uses more than it earns. No other place on the page says it again.
+   **Without a profit per share** there is nothing to set a price against: the box is gone, and in its place stands how long
+   the cash lasts when the company uses more than it earns.
 4. **Same order for every company, nothing empty.** "Let us disagree" (section 3.0) and the 13 chapters always come in the same
-   order. A card without data is left out with the words that point to it, and so are "Price & value" and "Forecasts" when
-   there is no value estimate (D29, D36). A single missing number inside a table or a sentence still says "Not disclosed".
+   order. A card without data is left out with the words that point to it, and so is "Price" when
+   there is no profit per share (D29, D37). A single missing number inside a table or a sentence still says "Not disclosed".
 5. **Every number has a source.** Each figure in a chart or a sentence comes from a fact-pack field (with its
    source and date) or from a derived field the template computed and stored under `derived.*`. Section 7 has
    the exact check.
@@ -75,7 +75,7 @@ From top to bottom (see `mockup.html`):
 | Part | What it holds |
 | --- | --- |
 | App bar | Brand, ticker, sample pill (only on sample data), theme switch (auto, light, dark) |
-| Header (dark) | The filing in the eyebrow ("from the 10-K for fiscal 2025", or "from the 10-Q for Q2 fiscal 2026"), company name, exchange, sector, city, fiscal year end; the test closest to its limit (what happened first, then the limit: "Share count fell 2.2%. A rise of 1% or more would be a warning."); evidence pill and a two-line thesis (full report only); the price box with the bear, base and bull range; six key numbers; the reading switch (Short version, which opens first, or Full report) |
+| Header (dark) | The filing in the eyebrow ("from the 10-K for fiscal 2025", or "from the 10-Q for Q2 fiscal 2026"), company name, exchange, sector, city, fiscal year end; the test closest to its limit (what happened first, then the limit: "Share count fell 2.2%. A rise of 1% or more would be a warning."); evidence pill and a two-line thesis (full report only); the price box; six key numbers; the reading switch (Short version, which opens first, or Full report) |
 | Chapter chips | A sticky row with one chip per chapter. The chip for the chapter on screen is highlighted |
 | Short version (3.00) | What opens first, at most 5 phone screens |
 | Chapters | "Let us disagree" (3.0), then the 13 chapters below |
@@ -103,15 +103,15 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 
 | # | id | Chip | Verdict answers | Cards (chart type) | Phase |
 | --- | --- | --- | --- | --- | --- |
-| 01 | `summary` | Summary | Good business? Price inside the model range? | Scorecard (meters, 0 to 10: four ranks plus price against the model range); what changed since the last filing (up, down, watch list) | 1 |
+| 01 | `summary` | Summary | Good business? | Scorecard (meters, 0 to 10); what changed since the last filing (up, down, watch list) | 1 |
 | 02 | `business` | Business | How does it make money? | Sales by product (donut, five largest plus Other); product sales over five years (stacked columns); gross margin by type (lines) | 2 |
 | 03 | `countries` | Countries | Where do sales come from, where is it made? | Sales by region (ranked bars); regions over five years (lines); country exposure table with economic outlook and currency; where it is made (chips); legal entities by country (ranked bars) | 2 |
 | 04 | `links` | Customers & suppliers | Who depends on whom? | Network map (radial on wide screens, flow on phones); who depends on the company (ranked bars); sales channels (segment bar) | 2, then 4 |
 | 05 | `owners` | Owners & people | Who owns it, what do insiders do? | Ownership mix (segment bar); top holders with change on the quarter (ranked bars); insider sales by month (columns); board, pay and gatekeepers (chips) | 2 |
 | 06 | `financials` | Financials | What happened over 11 years? | Sales and net profit (columns); EPS bridge from last year to this year (waterfall); margins (lines); free cash flow against profit (lines); buybacks and dividends (stacked columns); share count (line); cash against debt (columns) | 1 |
-| 07 | `value` | Price & value | Is the price right? | Value range from five methods (range chart with the price line); what the price implies (table); P/E over time (line, phase 3); growth and margin against peers (scatter) | 1, then 3 |
+| 07 | `value` | Price | What does the price buy? | The price against the profit per share (table) | 1 |
 | 08 | `action` | Price action (built with closing prices only, section 5) | What did the price do in the month to the filing date? | Daily candles with drawings; volume; the month in numbers (stat grid); pattern scan; prices the chart marked; rules of thumb | 3 |
-| 09 | `forecasts` | Forecasts | What could happen next? | History and three scenarios (fan); the three cases (table plus what each needs); fair value if inputs move (heat grid); what management said (callout) | 1, 2, then 4 |
+| 09 | `forecasts` | Forecasts | Left out since D37 | None, until a model passes the exam of D37 | - |
 | 10 | `risks` | Risks | What could break the thesis? | Debt coming due (columns); kill switches with status; risk factor changes (chips) | 1, then 4 |
 | 11 | `events` | Events | What happened, in order? | Filings in the year to the filing date (timeline with 8-K item codes) | 2 |
 | 12 | `bottom` | Bottom line | Does the story hold? | What would prove this story wrong (four numbered items, one per kill switch) | 1 |
@@ -120,8 +120,7 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 **3.00 The Short version (D36).** `short.ts` draws it from the chapters and values of the full report, so the two
 never disagree: the first chapter's answer, the big question with its answer, what is good and what is worrying (three
 and four points at most, but a loss, cash that runs out and every test that gives a warning come first and are never
-cut; on a quarter: the quarter against a year before, then the full year under its own name), what a share could be
-worth (DCF, three cases), at most six more key numbers (three on a quarter), sales with net profit and free cash flow in small charts
+cut; on a quarter: the quarter against a year before, then the full year under its own name), at most six more key numbers (three on a quarter), sales with net profit and free cash flow in small charts
 (first the quarter, when the Deep Dive is about one), and the warning tests. A part without data is left out. The
 switch, a chapter chip and a link to a chapter open the full report. The choice is not kept: every Deep Dive opens
 short. The PDF always holds the full report without the Short version. Back from the full report leads to the Short
@@ -479,14 +478,13 @@ Where the build differs from the sections above, this section records what the c
 
   The lines of 1 and 2 for the next year are shown apart, under Risks. The report says that the tests do not look at debt.
 - **Banks, lenders, brokers and insurers as built** (`_lib/sec/financial.ts`, D34), until the variants of 3.1 exist: no test 3,
-  no score for cash against debt, no value model, no Forecasts chapter, no debt, cash or free cash flow figures. The
+  no score for cash against debt, no debt, cash or free cash flow figures. The
   report says why, and is not sold.
-- **Value model:** base free cash flow is the 3-year average. Growth for years 1 to 5 is the 5-year free cash flow
-  growth rate clamped to -5% to 15%, fading in a straight line to 2.5% by year 10, at a 9.5% discount rate. Bear and
-  bull cases are the base growth minus and plus 4 points.
+- **The light on cash (D37)** never says that a profit is not real. When the cash came in and equipment took it, it says
+  that. When the profit usually does arrive as cash and this time did not, and the numbers do not say why, it says "Look
+  here", names the years and points to a one-time payment or gain. It is then the weakest argument in "Let us disagree".
 - **Missing years:** a one-year change only compares with the fiscal year just before the latest. When that year
-  is not on record the page says so and shows no change. The value model needs the three consecutive years ending
-  at the latest one.
+  is not on record the page says so and shows no change.
 - **Currency:** money is shown in the fact pack's currency ($, €, £, else the ISO code). For a non-USD pack the price
   box and every price comparison are off, with a note, until the filing-date exchange rate and ADR ratio exist.
 - **Scorecard:** Profitability, Growth and Cash against debt, each 0 to 10, higher is better, with the year and what it

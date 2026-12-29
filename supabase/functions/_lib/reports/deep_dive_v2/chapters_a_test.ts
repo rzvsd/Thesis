@@ -19,14 +19,13 @@ Deno.test("summary: verdict, three paragraphs, scorecard with absolute bands, ch
   assertEquals(ch.story.length, 3);
   assertStringIncludes(ch.verdict.lead, "highly profitable");
   assertStringIncludes(ch.verdict.body, "$416.2B");
-  assertStringIncludes(ch.verdict.body, "model range of $101 to $157");
   const scores = ch.cards.find((c) => c.id === "scores");
   assertStringIncludes(scores?.sub ?? "", "Fiscal 2025, from 0 to 10, higher is better");
   assertStringIncludes(scores?.table ?? "", "Scorecard inputs");
   assertEquals((scores?.html.match(/class="mtr"/g) ?? []).length, 3);
   assertStringIncludes(ch.cards.find((c) => c.id === "changes")?.html ?? "", "Sales up 6.4% to $416.2B");
   assertStringIncludes(ch.story[2].body, "So the big question is this. Can Apple");
-  assertStringIncludes(ch.upshot ?? "", "6.1% a year");
+  assertStringIncludes(ch.upshot ?? "", "One of the four tests in the Risks chapter gives a warning");
   assertRefsLocal(ch);
 });
 

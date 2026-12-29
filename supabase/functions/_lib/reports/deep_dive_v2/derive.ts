@@ -8,9 +8,9 @@
 
 import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
 import { type FinancialKind, withoutDebtAndCash } from "../../sec/financial.ts";
-import { buildDcf, isBelowZero } from "./dcf.ts";
-import type { Dcf } from "./dcf.ts";
 import {
+  type CashGap,
+  cashGap,
   type GrowthBase,
   growthBase,
   marginHistory,
@@ -57,6 +57,8 @@ export interface Check {
   direction: "above" | "below";
   passes: boolean | null;
   why: string;
+  /** Only on the cash test, when its light is on and the numbers tell something about it. */
+  cashGap?: CashGap;
 }
 
 /** A stock split the EPS and share-count series are on the latest basis for. */
@@ -130,9 +132,6 @@ export interface Derived {
   nextLines: NextLine[];
   /** Years the cash lasts at the pace of the latest year; null when the business does not use up cash. */
   runway: Num;
-  dcf: Dcf | null;
-  /** The model without a range: its debt is larger than what it finds the business worth, at least in the bear case. */
-  belowZero: Dcf | null;
 }
 
 // ---------- helpers ----------
@@ -503,17 +502,6 @@ export function derive(
   const ni3 = in3.filter(Boolean).length === 3 ? sumOrNull(s.netIncome.filter((_, i) => in3[i])) : null;
   const conv3 = fcf3 !== null && ni3 !== null && ni3 > 0 ? (fcf3 / ni3) * 100 : null;
 
-  const partial = {
-    years,
-    fcf: s.fcf,
-    shares: s.shares,
-    netCash: s.netCash,
-    growth,
-    revenue: s.revenue,
-  };
-  const model = buildDcf(partial);
-  const belowZero = model && isBelowZero(model) ? model : null;
-  const dcf = belowZero ? null : model;
   const sharesChange1y = change(prevOf(s.shares), lastOf(s.shares));
   const opLatest = lastOf(s.opMargin);
   // The latest year is judged on lines set from the years before it, so it cannot move the line it is judged on.
@@ -532,6 +520,7 @@ export function derive(
     salesGrowth: growth.revenueYoY,
     opMargin: opLatest,
     fcfConv3: conv3,
+    cashGap: cashGap({ years, fcf: s.fcf, ocf: s.ocf, netIncome: s.netIncome }),
     sharesChange1y,
   });
 
@@ -591,7 +580,5 @@ export function derive(
       margin: marginHistory(years, alike.opMargin, latestYear),
     }),
     runway,
-    dcf,
-    belowZero,
   };
 }

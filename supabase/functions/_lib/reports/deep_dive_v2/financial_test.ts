@@ -23,12 +23,12 @@ const thinBank = () => {
   return pack;
 };
 
-Deno.test("a bank: no score for debt, no cash test, no model and no price range", () => {
+Deno.test("a bank: no score for debt, no cash test and no cash left", () => {
   for (const pack of [sampleBankPack(), thinBank()]) {
     const { d } = buildContext(sampleReport(pack));
     assertEquals(d.financial, "bank");
     assertEquals(d.scorecard.map((row) => row.key), ["profitability", "growth"]);
-    assertEquals([d.dcf, d.belowZero, d.runway], [null, null, null]);
+    assertEquals(d.runway, null);
     assertEquals(d.checks.map((check) => check.passes === null), [false, false, true, false]);
     assertEquals([...d.debt, ...d.fcf, ...d.cash, ...d.netCash].every((v) => v === null), true);
   }
@@ -38,7 +38,7 @@ Deno.test("a bank: the reason stands where it matters, and nothing says that a f
   // The last one reports in yen, so its share price is not compared (Orix).
   for (const pack of [sampleBankPack(), thinBank(), { ...thinBank(), currency: "JPY" }]) {
     const text = wordsOf(pack);
-    assertStringIncludes(text, "It gets no score for debt and no value per share here");
+    assertStringIncludes(text, "It gets no score for debt here");
     assertStringIncludes(text, "A bank takes in money and lends it out as its daily work");
     for (
       const wrong of [
@@ -57,7 +57,7 @@ Deno.test("a bank: the reason stands where it matters, and nothing says that a f
   const ids = buildChapters(buildContext(sampleReport(thinBank()))).flatMap((ch) =>
     ch.cards.map((card) => card.id)
   );
-  for (const gone of ["fin-fcf", "fin-cash", "own-five", "val-range", "fc-fan", "fc-heat"]) {
+  for (const gone of ["fin-fcf", "fin-cash", "own-five"]) {
     assertEquals(ids.includes(gone), false, gone);
   }
 });
@@ -68,7 +68,7 @@ Deno.test("an ordinary company keeps every chapter and figure, also a health pla
     derive(plan.annual, plan.splits),
     buildContext(sampleReport(plan)).d,
   );
-  assertEquals(buildChapters(buildContext(sampleReport(plan))).some((ch) => ch.id === "forecasts"), true);
+  assertEquals(buildChapters(buildContext(sampleReport(plan))).some((ch) => ch.id === "value"), true);
 });
 
 Deno.test("a bank: the count of the tests reads as one sentence each", () => {

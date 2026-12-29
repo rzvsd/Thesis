@@ -11,6 +11,7 @@ import {
   type Weakens,
 } from "../../before_buy/argument.ts";
 import type { Check } from "./derive.ts";
+import { gapReason } from "./yardsticks.ts";
 import { isLeftOut } from "./fact_pack.ts";
 import { esc } from "./format.ts";
 import { markedYear } from "./number_check.ts";
@@ -99,7 +100,14 @@ const LIGHT_LEAD: Record<Check["key"], (c: Ctx) => string> = {
     (last(d.opMargin) ?? 0) <= 0
       ? `${short} makes a loss on its sales.`
       : `${short} keeps less of every sale than it used to.`,
-  fcf_conversion: ({ short }) => `Much of the profit of ${short} does not arrive as cash.`,
+  fcf_conversion: (c) => {
+    const gap = checkOf(c, "fcf_conversion").cashGap?.kind;
+    return gap === "jump"
+      ? `Look here: ${c.short} has much less cash behind its profit than usual.`
+      : gap === "building"
+      ? `${c.short} spends much of its cash on equipment and buildings.`
+      : `Much less cash is left over at ${c.short} than its profit says.`;
+  },
   share_count: ({ short }) => `Every share of ${short} is a smaller part of the company than a year ago.`,
 };
 
@@ -116,7 +124,9 @@ function lightText(c: Ctx, key: Check["key"]): string {
           : ": a business has to keep something of its sales."
       }`;
     case "fcf_conversion":
-      return `Over three years, ${now} of the profit arrived as free cash. Our line is ${line}.`;
+      return `Over three years, ${now} of the profit arrived as free cash. Our line is ${line}. ${
+        gapReason(check.current ?? 0, check.cashGap ?? null)
+      }`;
     case "share_count":
       return `The number of shares changed by ${now} in ${c.L}. Our line is a rise of ${line}.`;
   }
@@ -214,7 +224,9 @@ function weaken(c: Ctx, one: Weakens): string {
     case "margin_held":
       return `The operating margin did not suffer: ${p(one.margin)}, after ${p(one.before)} a year earlier.`;
     case "cash_arrives":
-      return `The profit is real money: over three years free cash flow was ${p(one.conversion, 0)} of it.`;
+      return `Cash stands behind the profit: over three years free cash flow was ${
+        p(one.conversion, 0)
+      } of it.`;
     case "net_cash":
       return `The company has ${m(one.amount)} more in cash than in debt, so it can take a bad year.`;
     case "fewer_shares":

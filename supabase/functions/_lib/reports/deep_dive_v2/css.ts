@@ -110,9 +110,9 @@ button,input{font:inherit;color:inherit}
 .ask button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--hero-accent);background:transparent;color:var(--hero-ink);font:600 15px/1 var(--f-body);font-variant-numeric:tabular-nums;cursor:pointer}
 .atprice{font-size:15px;color:var(--hero-ink-2)}
 .atprice b{color:var(--hero-ink);font-variant-numeric:tabular-nums}
-.novalue{display:grid;gap:8px;font-size:14px;line-height:1.5;color:var(--hero-ink-2)}
-.novalue b{color:var(--hero-ink);font-size:15px}
-.novalue p{margin:0}
+.lasts{display:grid;gap:8px;font-size:14px;line-height:1.5;color:var(--hero-ink-2)}
+.lasts b{color:var(--hero-ink);font-size:15px}
+.lasts p{margin:0}
 .thesis{font:400 19px/1.45 var(--f-display);color:var(--hero-ink);max-width:62ch;margin:0}
 .pricebox{display:grid;gap:14px;border:1px solid var(--hero-line);border-radius:12px;padding:16px;background:var(--hero-chip)}
 .pricebox .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
@@ -123,12 +123,9 @@ button,input{font:inherit;color:inherit}
 .priceinput:focus-within{outline:2px solid var(--hero-accent);outline-offset:2px}
 .priceinput:has(input[aria-invalid="true"]){border-color:var(--hero-neg);border-width:2px}
 .pricebox:has(input[aria-invalid="true"]) .noprice{color:var(--hero-neg);font-weight:600}
-.updown{font-size:15px;font-weight:600}
 .small-note{font-size:12px;color:var(--hero-ink-2)}
 .open-mark{font:700 max(.62em,11px)/1 var(--f-body);vertical-align:.38em;margin-left:.16em;color:var(--warn)}
 .hero .open-mark{color:var(--hero-accent)}
-.rangewrap{position:relative}
-.rangewrap svg{display:block;width:100%;overflow:visible}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--hero-line);border:1px solid var(--hero-line);border-radius:12px;overflow:hidden}
 @media (min-width:560px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:880px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}
@@ -139,7 +136,7 @@ button,input{font:inherit;color:inherit}
 .kpi .d.up{color:var(--hero-pos)}
 .kpi .d.dn{color:var(--hero-neg)}
 /* charts drawn on the dark header read the header tokens */
-.hero .rangewrap,.hero .chart,.on-hero{--ink:var(--hero-ink);--ink-2:var(--hero-ink-2);--muted:var(--hero-ink-2);--grid:var(--hero-line);
+.hero .chart,.on-hero{--ink:var(--hero-ink);--ink-2:var(--hero-ink-2);--muted:var(--hero-ink-2);--grid:var(--hero-line);
   --axis:var(--hero-line);--surface:var(--hero-bg);--line:var(--hero-line);--deemph:var(--hero-line);--accent:var(--hero-accent)}
 /* the price box is lighter than the header, so halos there match the box, not the header */
 .pricebox .halo{stroke:color-mix(in oklab,var(--hero-ink) 6%,var(--hero-bg-2))}
@@ -227,9 +224,6 @@ h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:
 .tl .t{font-size:14px;font-weight:600}
 .tl .x{font-size:13px;color:var(--ink-2)}
 .tag{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.03em;padding:2px 6px;border-radius:5px;background:var(--chip);color:var(--ink-2);margin-left:6px;vertical-align:1px}
-.heat{display:grid;gap:2px;font-variant-numeric:tabular-nums}
-.heat .c{padding:8px 4px;text-align:center;font-size:12.5px;font-weight:600;border-radius:4px}
-.heat .h{font-size:11px;color:var(--muted);text-align:center;padding:4px 2px;align-self:center}
 .status{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600}
 .status.ok{color:var(--pos)} .status.watch{color:var(--warn)} .status.bad{color:var(--neg)} .status.none{color:var(--muted)}
 .kill{display:grid;gap:10px}
@@ -256,7 +250,7 @@ h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:
 #short + section{border-top:0}
 @media screen{body.short-view footer .wrap{padding-block:18px 24px} body.short-view footer .frozen{display:none}}
 main #short{padding-block:20px 28px}
-h2,.bigq,.novalue,.pt{overflow-wrap:anywhere}
+h2,.bigq,.lasts,.pt{overflow-wrap:anywhere}
 #short h2{font-size:clamp(24px,4vw,34px);line-height:1.15}
 .ratios[hidden]{display:none}
 .whole{white-space:nowrap}
@@ -371,8 +365,6 @@ h2{font:400 clamp(30px,5vw,44px)/1.04 var(--f-display);font-variation-settings:"
 const STATE_CSS = `
 .nodata{display:grid;place-items:center;min-height:120px;padding:16px;border:1px dashed var(--line-2);border-radius:10px;
   color:var(--muted);font-size:13px;font-weight:500;text-align:center;background:color-mix(in oklab,var(--surface-2) 60%,transparent)}
-[data-dd="gap"].up{color:var(--pos)} [data-dd="gap"].dn{color:var(--neg)}
-.hero [data-dd="gap"].up{color:var(--hero-pos)} .hero [data-dd="gap"].dn{color:var(--hero-neg)}
 .pricebox .noprice{font-size:13.5px;color:var(--hero-ink-2)}
 .ratios{display:grid;gap:0}
 .ratios div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}

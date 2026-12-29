@@ -180,9 +180,6 @@ export function buildOppositeCaseReportRecord(input: {
     ? `The Deep Dive is ${viewWord(input.report.signal.value)} about the company.`
     : "The Deep Dive takes no side.";
   const firstReason = input.report.signal?.reasons?.[0];
-  const valuationLanguage = input.report.valuation?.fair_value_mid
-    ? `The Deep Dive puts the value of a share near ${input.report.valuation.fair_value_mid}. It is lower if the guesses behind it are too hopeful.`
-    : "There is no estimate of the value, so the story leans more on words than on numbers.";
   const sharedEvidenceRefs = convictionEvidenceRefsFromReport(input.report);
 
   return {
@@ -203,8 +200,9 @@ export function buildOppositeCaseReportRecord(input: {
         evidence_refs: sharedEvidenceRefs,
       },
       {
-        title: "The guesses may be too hopeful",
-        summary: valuationLanguage,
+        title: "The price may already hope for more",
+        summary:
+          "A share price already counts on good years ahead. If they come more slowly, it can fall while the company does well.",
         evidence_refs: sharedEvidenceRefs,
       },
       {
@@ -216,7 +214,7 @@ export function buildOppositeCaseReportRecord(input: {
     sharedEvidenceRefs,
     decisiveFactors: [
       "If the facts still hold after the next results.",
-      "If the estimate of the value still stands in the next Deep Dive.",
+      "If the warning lines still hold in the next Deep Dive.",
       "If new numbers support the story or speak against it.",
     ],
     generatedAt: input.nowIso,

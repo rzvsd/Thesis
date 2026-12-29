@@ -48,7 +48,7 @@ function assertShape(d: Derived) {
     assert(c.why.length > 0);
   }
   // Page text rules: no em dashes, no exclamation marks, no advice words.
-  const text = JSON.stringify([d.scorecard, d.checks, d.epsBridge, d.dcf?.scenarios.map((s) => s.label)]);
+  const text = JSON.stringify([d.scorecard, d.checks, d.epsBridge]);
   assert(!/[—!]/.test(text), text);
   assert(
     !/\b(buy|sell|hold|upside|downside|target|cheap|expensive|undervalued|overvalued|recommend|should)\b/i
@@ -98,7 +98,6 @@ Deno.test("Apple-like 11-year series: growth, shares and fallbacks", () => {
   assertEquals(d.growth.fcfCagr5, null);
   assertEquals(d.cashReturn5.ratio, null);
   assertEquals(d.epsBridge, null);
-  assertEquals(d.dcf, null);
   // Growth scores from revenue CAGR; the rest are not disclosed.
   const growth = d.scorecard.find((s) => s.key === "growth");
   assertEquals(growth?.score, Math.round(((d.growth.revenueCagrAll as number) + 5) / 20 * 100) / 10);
@@ -149,18 +148,9 @@ Deno.test("sample Apple facts: the full set of derived numbers", () => {
   assertEquals(score.health, 10);
   assertEquals(d.checks.map((c) => c.passes), [false, true, true, true]);
   assertEquals(d.checks[3].direction, "below");
-  // DCF uses the 5-year FCF CAGR rounded to one decimal.
-  assert(d.dcf);
-  assertEquals(d.dcf.scenarios[1].growth, Math.round((d.growth.fcfCagr5 as number) * 10) / 10);
   // This year set the line of the next one, not its own.
-  assertEquals(d.nextLines[0].next, Math.round((d.dcf.scenarios[1].growth - 4) * 10) / 10);
+  assertAlmostEquals(d.nextLines[0].next, (d.growth.fcfCagr5 as number) - 4, 0.05);
   assertEquals(d.checks[0].threshold, 9.1);
-  assertEquals(d.dcf.shares, d.shares[10]);
-  assertAlmostEquals(
-    d.dcf.baseFcf,
-    ((d.fcf[8] as number) + (d.fcf[9] as number) + (d.fcf[10] as number)) / 3,
-    1,
-  );
 });
 
 Deno.test("EPS bridge omits 'other' when the steps already add up", () => {
@@ -254,7 +244,6 @@ Deno.test("sparse two-year data", () => {
   assertEquals(d.growth.revenueCagr5, null);
   assertEquals(d.growth.fcfCagr5, null);
   assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null });
-  assertEquals(d.dcf, null);
   assertEquals(d.netCash, [null, 6e6]);
   assertEquals(d.scorecard.find((s) => s.key === "health")?.score, 10);
   assertEquals(d.scorecard.find((s) => s.key === "profitability")?.score, 2.9); // 10% margin
@@ -271,7 +260,7 @@ Deno.test("sparse two-year data", () => {
   assertEquals(d.checks[3].passes, false);
 });
 
-Deno.test("loss-maker with negative free cash flow has no DCF", () => {
+Deno.test("loss-maker with negative free cash flow keeps its lines at zero", () => {
   const facts: AnnualFacts[] = [2020, 2021, 2022, 2023, 2024, 2025].map((y, i) => ({
     fiscal_year: y,
     period_end: `${y}-12-31`,
@@ -289,7 +278,6 @@ Deno.test("loss-maker with negative free cash flow has no DCF", () => {
   }));
   const d = derive(facts);
   assertShape(d);
-  assertEquals(d.dcf, null);
   assertEquals(d.fcf[5], -35e6);
   assertEquals(d.growth.fcfCagr5, null);
   assertEquals(d.growth.fcfYoY, null);
@@ -353,7 +341,6 @@ Deno.test("missing fields everywhere: nulls, never a throw", () => {
   assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null });
   assertEquals(d.fcfToNetIncomeAll, { fcf: null, netIncome: null, ratio: null });
   assertEquals(d.epsBridge, null);
-  assertEquals(d.dcf, null);
   assert(d.scorecard.every((s) => s.score === null));
   assert(d.checks.every((c) => c.passes === null && c.current === null));
   assertEquals(d.checks[0].threshold, 0);
@@ -364,7 +351,6 @@ Deno.test("empty, unsorted, duplicated and junk input", () => {
   assertShape(empty);
   assertEquals(empty.years, []);
   assertEquals(empty.prior, null);
-  assertEquals(empty.dcf, null);
   const junk = derive(null as unknown as AnnualFacts[]);
   assertEquals(junk.years, []);
 
@@ -429,7 +415,7 @@ Deno.test("operating margin line comes from the years before the latest, so it c
   assertEquals(e.cashReturn5.ratio, null);
 });
 
-Deno.test("a skipped fiscal year gives no one-year change, no EPS bridge and no model", () => {
+Deno.test("a skipped fiscal year gives no one-year change, no EPS bridge", () => {
   // FY2020, FY2022, FY2025: the row before FY2025 is FY2022, which is not "the year before".
   const row = (y: number, rev: number): AnnualFacts => ({
     fiscal_year: y,
@@ -460,7 +446,6 @@ Deno.test("a skipped fiscal year gives no one-year change, no EPS bridge and no 
   assertEquals(d.sharesChange1y, null);
   assertEquals(d.marginChange1y, { gross: null, op: null });
   assertEquals(d.epsBridge, null);
-  assertEquals(d.dcf, null); // three rows, but not three straight years
   const sales = d.checks.find((c) => c.key === "revenue_growth");
   assertEquals(sales?.current, null);
   assertEquals(sales?.passes, null);
@@ -478,10 +463,6 @@ Deno.test("a skipped fiscal year gives no one-year change, no EPS bridge and no 
   assertEquals(e.priorIndex, 2);
   assertAlmostEquals(e.growth.revenueYoY as number, 20, 1e-9);
   assert(e.epsBridge);
-  // FY2022, FY2024, FY2025 are not three straight years either.
-  assertEquals(e.dcf, null);
-  const f = derive([row(2020, 100), row(2023, 220), row(2024, 250), row(2025, 300)]);
-  assert(f.dcf, "three straight years end at the latest");
 });
 
 // ---------------------------------------------------------------- stock splits

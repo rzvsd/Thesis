@@ -893,3 +893,24 @@ keeping it short".
   buying screen says it before the payment (`value_estimate` of `GET /v1/purchases/deep-dive/:ticker`).
 - **"Pick another year or quarter"** is "Choose another reporting period: see the latest results or explore an earlier year or
   quarter", because that button is also the way to the newest results.
+
+## D37 A new Deep Dive engine: no conclusion that has not passed an exam (owner, 2026-12-29)
+
+"we cant sell bad numbers. bad figures. analyze them wrong. we dont need patching". The Coca-Cola test case showed right
+figures and wrong conclusions: $7.35 a share against a price of $79.84. On 114 large companies the middle value was under half
+of the price for 40 of the 79 that had one. One formula for every company, reading end points and one-time payments as if they
+were the business, cannot be patched. Razvan chose "Yes, with AI reading, $10 limit": six steps, at most $10 of AI for building
+and testing in total. The price of AI per Deep Dive is shown to him before any customer's run uses it.
+
+1. **Stop the harm.** The value per share (DCF) and the sales forecast leave the Deep Dive, also the Short version (this
+   replaces that part of D36), old reports, "The other side" and the buying screen. The DCF calculator in Research stays:
+   there the reader makes the guesses. The light on cash no longer calls a profit unreal: "Look here" when a jump has no
+   explanation in the numbers.
+2. **The exam:** 60 real companies of all kinds, with answers written from their reports, apart from the engine.
+3. **Facts with one meaning** in every year, tied to printed totals.
+4. **Reading:** AI finds one-time events and what the company sells, with the exact sentence; fixed code checks that the
+   sentence and the amount are in the report.
+5. **Judging:** by kind of company, with a second reader that tries to refute. What fails is left out. A value range returns
+   only for kinds that pass the exam.
+6. **Final test:** 40 unseen companies in a row without a serious error. Sales stay off until then, and every later change of
+   the engine takes the exam again.

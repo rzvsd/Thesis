@@ -8,7 +8,8 @@ import { derive } from "./derive.ts";
 import { buildContext, buildDeepDiveV2Html } from "./render.ts";
 import { sampleAppleFacts } from "./testdata_apple.ts";
 import { sampleApplePack, sampleLossmakerPack, sampleReport } from "./testdata_pack.ts";
-import { yearsText } from "./yardsticks.ts";
+import { statusText } from "./story.ts";
+import { cashGap, yearsText } from "./yardsticks.ts";
 
 const upTo = (year: number) => sampleAppleFacts().filter((row) => row.fiscal_year <= year);
 const lightOf = (facts: AnnualFacts[], key: string) =>
@@ -191,4 +192,45 @@ Deno.test("the first sales are no growth when they are counted in another way", 
     }))).verdict.lead;
   assert(lead(0).startsWith("Yes in fiscal 2025"), lead(0));
   assert(lead(1).startsWith("Not yet known"), lead(1));
+});
+
+const YEARS = [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
+const steady = {
+  years: YEARS,
+  ocf: YEARS.map(() => 110),
+  fcf: YEARS.map(() => 95),
+  netIncome: YEARS.map(() => 100),
+};
+
+Deno.test("little cash behind the profit: a jump nobody explained is a question, not a verdict (Coca-Cola 2025, D37)", () => {
+  // Two large payments: cash from the business fell, spending did not change.
+  const [ocf, fcf] = [[...steady.ocf], [...steady.fcf]];
+  for (const i of [8, 9]) {
+    ocf[i] -= 60;
+    fcf[i] -= 60;
+  }
+  assertEquals(cashGap({ ...steady, ocf, fcf }), { kind: "jump", usual: 95, years: [2024, 2025] });
+  // The cash came in and went into equipment: the numbers do say why.
+  const built = [...steady.fcf];
+  for (const i of [7, 8, 9]) built[i] = 20;
+  assertEquals(cashGap({ ...steady, fcf: built }), { kind: "building", before: 110 });
+  // Always little cash: there is no usual year to go back to.
+  assertEquals(cashGap({ ...steady, ocf: YEARS.map(() => 60), fcf: YEARS.map(() => 40) }), null);
+  assertEquals(cashGap({ years: [2025], ocf: [1], fcf: [1], netIncome: [2] }), null);
+  assertEquals(cashGap({ years: [], ocf: [], fcf: [], netIncome: [] }), null);
+});
+
+Deno.test("the light on cash says look here, on every page part, and never that the profit is not real (D37)", () => {
+  const pack = sampleApplePack();
+  for (const row of pack.annual.slice(-2)) {
+    row.free_cash_flow = row.net_income! * 0.3;
+    row.operating_cash_flow = row.net_income! * 0.4;
+  }
+  const c = contextOf(pack);
+  const light = c.d.checks.find((check) => check.key === "fcf_conversion")!;
+  assertEquals([light.passes, light.cashGap?.kind, statusText(light)], [false, "jump", "Look here"]);
+  assertStringIncludes(light.why, "FY2024 and FY2025, and these numbers do not say why");
+  const html = buildDeepDiveV2Html(sampleReport(pack), { downloadUrl: "https://example.com" });
+  assertStringIncludes(html, "so look here for a one-time payment or gain.");
+  assertEquals(/not turning into cash|does not arrive as cash|real money/.test(html), false);
 });

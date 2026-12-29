@@ -12,7 +12,6 @@ import { CLIENT_JS, type ClientData, priceTexts } from "./client.ts";
 import { PAGE_CSS } from "./css.ts";
 import { FONT_CSS } from "./fonts.ts";
 import { currencyCode, esc, fmt, withCurrency } from "./format.ts";
-import { modelRange } from "./chapters_b.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { links } from "./chapter_links.ts";
 import { disagree } from "./chapter_disagree.ts";
@@ -29,7 +28,7 @@ import {
   quarterView,
 } from "./chapters_quarter.ts";
 import { financials } from "./chapters_fin.ts";
-import { forecasts, risks, value } from "./chapters_b.ts";
+import { risks, value } from "./chapters_b.ts";
 import { bottom, events, sources } from "./chapters_c.ts";
 import { SHORT_ID, shortHtml } from "./short.ts";
 import {
@@ -57,10 +56,8 @@ import {
   lower,
   m,
   monthOf,
-  noModel,
   p,
   pa,
-  pair,
   prev,
   priceOffNote,
   runway,
@@ -113,7 +110,7 @@ export const NOT_ADVICE_TEXT =
 
 /**
  * Builds the render context: facts, derived values, the stored price and the client data. A report whose figures
- * are not in dollars gets no price at all (priceOff): its EPS and model values are in the reporting currency per
+ * are not in dollars gets no price at all (priceOff): its EPS is in the reporting currency per
  * reported share, and comparing them with a price needs the exchange rate and the ADR ratio (SPEC section 3).
  */
 export function buildContext(report: unknown): Ctx {
@@ -126,14 +123,9 @@ export function buildContext(report: unknown): Ctx {
   const currency = currencyCode(f.currency);
   const priceOff = currency !== "USD";
   const price = f.price && !priceOff ? f.price.value : null;
-  const sc = (k: "bear" | "base" | "bull") => d.dcf?.scenarios.find((s) => s.key === k)?.value ?? null;
-  const data: ClientData = priceOff ? { price: null, eps: null, scenarios: null, dcf: null, currency } : {
-    price,
-    eps: last(d.eps),
-    scenarios: d.dcf ? { bear: sc("bear"), base: sc("base"), bull: sc("bull") } : null,
-    dcf: d.dcf ? d.dcf.inputs : null,
-    currency,
-  };
+  const data: ClientData = priceOff
+    ? { price: null, eps: null, currency }
+    : { price, eps: last(d.eps), currency };
   return {
     f,
     d,
@@ -176,7 +168,6 @@ export function buildChapters(c: Ctx): Chapter[] {
     ...present(value(c)),
     // These prices are in dollars, whatever currency the company reports in.
     ...(prices ? [prices] : []),
-    ...present(forecasts(c)),
     risks(c),
     ...(c.f.mode === "fact_pack" ? [events(c)] : []),
     bottom(c),
@@ -472,26 +463,19 @@ function evidenceCount(f: ReportFacts): number {
   return n;
 }
 
-/** The one place that says there is no value estimate, why, and what matters more for such a company. */
-function noValue(c: Ctx): string {
-  const { why, back } = noModel(c);
-  const needs = /^it needs /.test(why);
-  const text = needs
-    ? `${why.replace(/^it/, "Our cash-flow model")}.`
-    : `${why.charAt(0).toUpperCase()}${why.slice(1)}. ${back}${
-      c.d.belowZero ? " It does not mean that the shares have no value." : ""
-    }`;
+/** For how long the cash lasts, over the page of a company that uses more than it earns; else "". */
+function cashNote(c: Ctx): string {
   const lasts = runway(c, (shown, ...fields) => markedYear(c, c.d.years.length - 1, shown, ...fields));
-  return `<div class="novalue"><b>No value estimate for ${esc(c.short)}</b><p>${wholeAmounts(esc(text))}</p>${
-    lasts ? `<p>${wholeAmounts(esc(`What counts more here is how long the cash lasts. ${lasts}`))}</p>` : ""
-  }</div>`;
+  return lasts
+    ? `<div class="lasts"><b>How long the cash lasts</b><p>${wholeAmounts(esc(lasts))}</p></div>`
+    : "";
 }
 
-/** The price box for a report not in dollars: no input, the model range (no price line) and the honest note. */
+/** The price box for a report not in dollars: no input, only the honest note. */
 function offBox(c: Ctx): string {
-  return `<div class="pricebox noprice-state"><div class="row"><span class="noprice">These values are not compared with a share price.</span></div>` +
-    (c.d.dcf ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>` : noValue(c)) +
-    `<div class="small-note">${esc(priceOffNote(c))}</div></div>`;
+  return `<div class="pricebox noprice-state"><div class="row"><span class="noprice">These numbers are not compared with a share price.</span></div>${
+    cashNote(c)
+  }<div class="small-note">${esc(priceOffNote(c))}</div></div>`;
 }
 
 /** "2024", "Q2 2024". */
@@ -567,21 +551,12 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
       f.asOf?.older
         ? "Type that price, or another one of that time"
         : "Type that price, or the one you see at your broker"
-    }. The range, the ratios and the growth the price assumes then update. Nothing you type is stored.`
+    }. The price to earnings then updates. Nothing you type is stored.`
     : f.asOf?.older
     ? `The figures are from ${
       longDateText(f.asOf.filed)
-    }, so type a share price of that time, not today's. The range, the ratios and the growth the price assumes then update. Nothing you type is stored.`
-    : "Type the price you see at your broker, and the range, the ratios and the growth the price assumes follow it. Nothing you type is stored.";
-  // Without a value estimate only the price to earnings follows a price.
-  const shown = c.d.dcf ? note : note.replace(
-    "The range, the ratios and the growth the price assumes then update.",
-    "The price to earnings then updates.",
-  )
-    .replace(
-      "the range, the ratios and the growth the price assumes follow it",
-      "the price to earnings follows it",
-    );
+    }, so type a share price of that time, not today's. The price to earnings then updates. Nothing you type is stored.`
+    : "Type the price you see at your broker, and the price to earnings follows it. Nothing you type is stored.";
   const value = has ? (c.price as number).toFixed(2) : "";
   const head = `<header class="hero"><div class="wrap">${
     olderNote(f, newer)
@@ -595,7 +570,8 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
     `</div></header>`;
   if (c.priceOff) return head + offBox(c) + tail;
   if (!canCompare(c)) {
-    return head + `<div class="pricebox noprice-state">${noValue(c)}</div>` + tail;
+    const lasts = cashNote(c);
+    return head + (lasts && `<div class="pricebox noprice-state">${lasts}</div>`) + tail;
   }
   return head +
     `<div class="pricebox${
@@ -604,21 +580,15 @@ function hero(c: Ctx, newer: RenderOptions["newer"]): string {
       esc(value)
     }" aria-describedby="dd-price-note"></span><span class="atprice" data-dd-when="price"${
       hid("price")
-    }>At <b data-dd="price-text">${esc(c.pt.price)}</b></span>${
-      c.d.dcf
-        ? `<span class="updown ${c.pt.gapClass}" data-dd="gap" data-dd-when="price"${hid("price")}>${
-          esc(c.pt.gap)
-        }</span>`
-        : `<span data-dd-when="price"${hid("price")}><b data-dd="pe">${
-          esc(c.pt.pe)
-        }</b> the year's profit per share</span>`
-    }<span class="noprice" data-dd-when="noprice" aria-live="polite"${hid("noprice")}>${
-      c.d.dcf
-        ? "Type a price to compare it with the model range."
-        : "Type a price to see the price to earnings."
-    }</span><span class="ask" data-dd="ask" hidden><button type="button" data-dd-pick="whole"></button><button type="button" data-dd-pick="decimal"></button></span></div>` +
-    (c.d.dcf ? `<div class="rangewrap">${pair((w) => modelRange(c, w, true))}</div>` : noValue(c)) +
-    `<div class="small-note" id="dd-price-note">${esc(shown)}</div></div>` +
+    }>At <b data-dd="price-text">${esc(c.pt.price)}</b></span><span data-dd-when="price"${
+      hid("price")
+    }><b data-dd="pe">${
+      esc(c.pt.pe)
+    }</b> the year's profit per share</span><span class="noprice" data-dd-when="noprice" aria-live="polite"${
+      hid("noprice")
+    }>Type a price to see the price to earnings.</span><span class="ask" data-dd="ask" hidden><button type="button" data-dd-pick="whole"></button><button type="button" data-dd-pick="decimal"></button></span></div>` +
+    cashNote(c) +
+    `<div class="small-note" id="dd-price-note">${esc(note)}</div></div>` +
     tail;
 }
 
