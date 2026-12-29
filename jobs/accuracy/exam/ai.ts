@@ -15,7 +15,7 @@ export interface AiOptions {
   wait?: (ms: number) => Promise<void>;
 }
 
-const MAX_TOKENS = 8_000;
+const MAX_TOKENS = 16_000;
 const TIMEOUT_MS = 150_000;
 /** The model's price for a token, in dollars, and a third more: a question is counted at its most before it is asked. */
 const READ_USD = 0.07e-6 * 1.33;
@@ -59,7 +59,13 @@ export function newAi({ key, model, maxUsd, request = fetch, wait }: AiOptions) 
     meter.spent += typeof cost === "number" && cost >= 0 ? cost : most;
     meter.tokens.read += Number(body?.usage?.prompt_tokens ?? 0);
     meter.tokens.written += Number(body?.usage?.completion_tokens ?? 0);
-    const text = body?.choices?.[0]?.message?.content;
+    const choice = body?.choices?.[0];
+    if (choice?.finish_reason && choice.finish_reason !== "stop") {
+      console.log(
+        `The answer ended early: ${choice.finish_reason}, ${body?.usage?.completion_tokens} tokens`,
+      );
+    }
+    const text = choice?.message?.content;
     return typeof text === "string" && text.trim() ? text : "again";
   };
   const ask = async (prompt: string): Promise<string | null> => {

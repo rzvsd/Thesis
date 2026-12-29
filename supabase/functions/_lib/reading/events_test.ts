@@ -144,5 +144,11 @@ Deno.test("what the second reader doubts is left out, and a part of a larger one
 
 Deno.test("no answer is no reading, not a company without events", async () => {
   assertEquals(await readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(null)), null);
+  // Half an answer is asked again once.
+  const half = ['{"events":[{"quote":"In 2024', '{"events":[]}'];
+  assertEquals(await readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(half.shift() ?? null)), {
+    events: [],
+    dropped: [],
+  });
   assertEquals(await read([event()], []).then((one) => one?.events), []);
 });

@@ -32,7 +32,7 @@ export interface Reading {
 /** Null when there is no answer (no connection, or the money of this run is used up). */
 export type Ask = (prompt: string) => Promise<string | null>;
 
-const PART = 40_000;
+const PART = 24_000;
 const MAX_WHAT = 90;
 
 const yearsOf = (years: FiscalYear[]) => years.map((one) => `${one.end} (called ${one.name})`).join(", ");
@@ -183,9 +183,12 @@ export async function readEvents(
   const parts = inParts(paragraphsAbove(text, floor), PART);
   const dropped: Reading["dropped"] = [];
   const found: Found[] = [];
-  const answers = await Promise.all(parts.map((part) => ask(findPrompt(company, years, part))));
-  for (const answer of answers) {
-    const read = jsonIn(answer);
+  const askTwice = async (prompt: string) => {
+    const read = jsonIn(await ask(prompt));
+    return Array.isArray(read?.events) || Array.isArray(read?.claims) ? read : jsonIn(await ask(prompt));
+  };
+  const answers = await Promise.all(parts.map((part) => askTwice(findPrompt(company, years, part))));
+  for (const read of answers) {
     // A part nobody read could hold the one event that matters.
     if (!Array.isArray(read?.events)) return null;
     for (const raw of listOf(read!.events)) {
@@ -201,7 +204,7 @@ export async function readEvents(
     }
   }
   if (found.length === 0) return { events: [], dropped };
-  const second = jsonIn(await ask(refutePrompt(company, years, found)));
+  const second = await askTwice(refutePrompt(company, years, found));
   if (!second) return null;
   const said = new Map(listOf(second.claims).map((one) => [one.n, one]));
   const doubt = (i: number): string | undefined => {

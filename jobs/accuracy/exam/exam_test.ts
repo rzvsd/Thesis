@@ -99,7 +99,7 @@ Deno.test("the AI is not asked once the money of the run could be used up", asyn
   const { ask, meter } = newAi({
     key: "k",
     model: "m",
-    maxUsd: 0.01,
+    maxUsd: 0.015,
     wait: () => Promise.resolve(),
     request: () => {
       asked++;
