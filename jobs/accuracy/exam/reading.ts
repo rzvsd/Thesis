@@ -2,6 +2,7 @@
 // Started by the workflow rebuild-engine-exam: it costs money, at most MAX_USD.
 import { filingHtmlToText } from "../../../apps/dexter-worker/src/section-sources/filing-html.ts";
 import { hasContactAddress } from "../../../supabase/functions/_lib/figure_check/reports.ts";
+import { type Business, readBusiness } from "../../../supabase/functions/_lib/reading/business.ts";
 import { readEvents } from "../../../supabase/functions/_lib/reading/events.ts";
 import { paragraphsAbove } from "../../../supabase/functions/_lib/reading/paragraphs.ts";
 import { mapAnnualFacts } from "../../../supabase/functions/_lib/sec/fact_pack/companyfacts.ts";
@@ -53,7 +54,10 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
   );
   const years = last.map((row) => ({ end: row.period_end, name: row.fiscal_year }));
   const chars = paragraphsAbove(text, floor).join("\n").length;
-  const reading = await readEvents(ticker, text, years, floor, ask);
+  const [reading, business] = await Promise.all([
+    readEvents(ticker, text, years, floor, ask),
+    readBusiness(ticker, text, ask),
+  ]);
   const cost = `${chars} of ${text.length} characters read, $${(meter.spent - before).toFixed(4)} so far`;
   if (!reading) return [`== ${ticker}: NOT READ, from ${millions(floor)}, ${cost}`];
   const { found, missed, small, extra } = gradeEvents(answers[ticker]?.events ?? [], reading.events, floor);
@@ -70,10 +74,18 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
         millions(event.amount)
       } ${event.shows}: ${event.what} | "${event.quote.slice(0, 420)}"`
     ),
+    ...businessLines(business),
     ...reading.dropped.filter((drop) => drop.why !== "too small to matter").map((drop) =>
       `  dropped (${drop.why}) ${drop.what} | "${drop.quote.slice(0, 200)}"`
     ),
   ];
+}
+
+function businessLines(read: Business | null): string[] {
+  if (!read) return ["  business NOT READ"];
+  return Object.entries(read).flatMap(([on, points]) =>
+    (points as Business["sells"]).map((one) => `  ${on}: ${one.words} | "${one.quote.slice(0, 200)}"`)
+  );
 }
 
 const score = { found: 0, missed: 0, extra: 0 };

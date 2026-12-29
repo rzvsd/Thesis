@@ -84,15 +84,15 @@ given with it.
 Years: ${yearsOf(years)}.
 
 For each claim answer:
-"year": true only if this amount belongs to that one year (not to another year, several years together, a balance at a day,
-or something only expected).
+"year": true only if this is the amount of that one year (not of another year, several years together, a balance at a day,
+something only expected, or how much more or less it was than the year before).
 "shows": "profit", "cash" or "neither": what this amount changed in that year. "cash" is cash from operating activities
 that was paid or received; "profit" is income or expense in the income statement; the price paid for a business and new
 loans are "neither".
 "effect": "+" if it made it higher, "-" if lower.
-"once": true only if it is not part of what the business itself earns in a normal year. A gain or loss because shares held
-in other companies are worth more or less is never part of that. A cost that comes back in a similar size in each of the
-years is.
+"once": false if it is an ordinary cost or income of running the business, or if the text shows an amount of about the same
+size in each of the years. True if it is much larger than in the other years, or has a cause that does not come back
+every year. A gain or loss because shares held in other companies are worth more or less is always true.
 "part_of": the number of another claim of the same year whose amount already includes this one, or null.
 
 Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","once":true,"part_of":null}]}
@@ -155,16 +155,16 @@ export function checkFound(
   if (!year) return "not one of the years";
   const lines = text.split("\n");
   const at = lines.indexOf(place.paragraph);
-  const before = lines.slice(Math.max(0, at - 2), at).join("\n").slice(-900);
+  const before = lines.slice(Math.max(0, at - 6), at).join("\n").slice(-1_500);
   if (!namesYear(place.paragraph, year) && !namesYear(before, year)) return "the year is not named there";
   if (raw.shows !== "profit" && raw.shows !== "cash") return "neither profit nor cash";
   if (raw.shows === "profit" && !IS_BOOKED.test(place.words)) return "not said to be booked";
   if (raw.effect !== "+" && raw.effect !== "-") return "no direction";
   const what = wordsOf(raw.what).replace(/[.]$/, "");
-  // A number in the AI's own words would be a number nobody checked.
-  if (!what || what.length > MAX_WHAT || /\d{2,}/.test(what.replace(/\b(19|20)\d\d\b/g, ""))) {
-    return "no usable words";
-  }
+  // A number in the AI's own words has to stand in the report too.
+  const seen = `${place.paragraph} ${year.name} ${year.end}`;
+  const isMadeUp = (what.match(/\d[\d.,]*/g) ?? []).some((one) => !seen.includes(one.replace(/[.,]$/, "")));
+  if (!what || what.length > MAX_WHAT || isMadeUp) return "no usable words";
   const start = Math.max(0, place.paragraph.indexOf(place.words) - 700);
   const around = `${before}\n${place.paragraph.slice(start, start + place.words.length + 1_400)}`.trim();
   return {
