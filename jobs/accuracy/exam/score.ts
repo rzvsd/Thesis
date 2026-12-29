@@ -17,11 +17,17 @@ const companies = await companiesFor(
 const log = console.log;
 console.log = () => undefined; // the runner's own log lines
 const marks: Mark[] = [];
+// The SEC did not answer, or the engine made nothing: that is no clean result.
+const unread: string[] = [];
 const work = async () => {
   for (let one = companies.shift(); one; one = companies.shift()) {
     const built = await buildPack(one);
+    if (!built?.pack.annual.length) {
+      unread.push(one.ticker);
+      continue;
+    }
     marks.push(
-      ...grade(one.ticker, answers[one.ticker]!.figures, built?.pack.annual as AnnualFacts[] ?? []),
+      ...grade(one.ticker, answers[one.ticker]!.figures, built.pack.annual as AnnualFacts[]),
     );
   }
 };
@@ -32,5 +38,6 @@ const bad = new Set([...count("wrong"), ...count("missing")].map((one) => one.li
 log(
   `\nRight ${count("right").length}, wrong ${count("wrong").length}, missing ${count("missing").length}.`,
 );
-log(`Companies without a slip: ${wanted.length - bad.size} of ${wanted.length}.`);
-if (count("wrong").length > 0) Deno.exit(1);
+log(`Companies without a slip: ${wanted.length - bad.size - unread.length} of ${wanted.length}.`);
+if (unread.length > 0) log(`Not marked, no figures: ${unread.join(", ")}.`);
+if (count("wrong").length > 0 || unread.length > 0) Deno.exit(1);
