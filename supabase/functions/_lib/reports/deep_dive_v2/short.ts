@@ -18,6 +18,7 @@ import { A_BUILDER } from "./judge.ts";
 import { named } from "./yardsticks.ts";
 import { A_KIND } from "../../sec/financial.ts";
 import {
+  behindText,
   bigQuestion,
   cashName,
   type Chapter,
@@ -32,7 +33,6 @@ import {
   isNum,
   last,
   m,
-  oneTimeText,
   p,
   pa,
   prev,
@@ -168,15 +168,17 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     good.push(`Sales grew ${pa(sales)} to ${rev}.`);
   } else if (isNum(sales) && sales <= -0.5) worry.push(`Sales fell ${pa(sales)} to ${rev}.`);
 
-  const earned = grew(before, profit);
-  if (isLeap(before, profit)) good.push(wentUp("Net profit", before!, mark(m(profit), "net_income")));
+  const earned = grew(before, profit), why = behindText(c, "profit");
+  if (isLeap(before, profit)) good.push(wentUp("Net profit", before!, mark(m(profit), "net_income")) + why);
   if (isNum(profit) && profit > 0 && isNum(before) && before < 0) {
-    good.push(`It made ${mark(m(profit), "net_income")}, after a loss of ${m(-before)} the year before.`);
+    good.push(
+      `It made ${mark(m(profit), "net_income")}, after a loss of ${m(-before)} the year before.${why}`,
+    );
   }
   if (isNum(profit) && profit > 0 && isNum(earned) && Math.abs(earned) >= 0.5) {
     const amount = mark(m(profit), "net_income");
-    if (earned > 0) good.push(`Net profit grew ${pa(earned)} to ${amount}.`);
-    else worry.push(`Net profit fell ${pa(earned)} to ${amount}.`);
+    if (earned > 0) good.push(`Net profit grew ${pa(earned)} to ${amount}.${why}`);
+    else worry.push(`Net profit fell ${pa(earned)} to ${amount}.${why}`);
   }
   if (unpaid) {
     const text = markedCheck(c, unpaid);
@@ -210,7 +212,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
       mark(p(margin), "revenue", "operating_income")
     } of its sales as operating profit, ${fmt(Math.abs(step), "pp", { sign: false })} ${
       step > 0 ? "more" : "less"
-    } than the year before.${oneTimeText(c)}`;
+    } than the year before.${behindText(c, "margin")}`;
     (step > 0 ? good : worry).push(text);
   }
 

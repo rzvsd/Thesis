@@ -10,11 +10,14 @@ import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
 import { type FinancialKind, withoutDebtAndCash } from "../../sec/financial.ts";
 import type { OneTime } from "../../reading/events.ts";
 import {
+  behind,
   type BuilderKind,
   cashEvents,
   marginEvents,
   median,
   type NamedEvent,
+  paperGains,
+  profitEvents,
   rareLoss,
   swings,
   type UsualGrowth,
@@ -100,7 +103,11 @@ export interface Derived {
   /** The newest year is a loss, and most of the five before made a profit. */
   rareLoss: { made: number; of: number } | null;
   /** Large one-time events that the reports name themselves, oldest year first. Empty when nobody read the reports. */
-  events: { cash: NamedEvent[]; margin: NamedEvent[] };
+  events: { cash: NamedEvent[]; margin: NamedEvent[]; profit: NamedEvent[] };
+  /** The named events that pushed the profit and the margin the way they went in the newest year. */
+  behind: { profit: NamedEvent[]; margin: NamedEvent[] };
+  /** The newest operating margin without the one-time gains and charges in it. Null without any. */
+  opMarginWithout: Num;
   /** Free cash flow without those payments and receipts; the same as `fcf` in the other years. */
   fcfWithout: Num[];
   /** Free cash flow of a usual year: the middle one of the last three, without those payments. */
@@ -496,9 +503,11 @@ export function derive(
     opMargin: onlyAlike(s.opMargin),
   };
   const fcfAlike = onlyAlike(s.fcf);
-  const named = financial
-    ? { cash: [], margin: [] }
-    : { cash: cashEvents(rows, events), margin: marginEvents(rows, events) };
+  const named = financial ? { cash: [], margin: [], profit: [] } : {
+    cash: cashEvents(rows, events),
+    margin: marginEvents(rows, events),
+    profit: profitEvents(rows, events),
+  };
   const fcfWithout = withoutEvents(years, s.fcf, named.cash);
 
   const growth: Derived["growth"] = {
@@ -546,10 +555,12 @@ export function derive(
   const isTiny = ni3 !== null && sales3 !== null && ni3 < sales3 * 0.01;
   const conv3 = fcf3 !== null && ni3 !== null && ni3 > 0 && !isTiny ? (fcf3 / ni3) * 100 : null;
   const last3 = named.cash.filter((one) => one.fiscal_year > latestYear - 3);
-  const without3 = conv3 !== null && last3.length > 0
+  const paper3 = financial ? [] : paperGains(rows, events).filter((one) => one.fiscal_year > latestYear - 3);
+  const earned3 = (ni3 ?? 0) - paper3.reduce((sum, one) => sum + one.amount, 0);
+  const without3 = conv3 !== null && last3.length + paper3.length > 0 && earned3 > (ni3 as number) / 4
     ? {
-      value: (sumOrNull(fcfWithout.filter((_, i) => in3[i])) as number) / (ni3 as number) * 100,
-      events: last3,
+      value: (sumOrNull(fcfWithout.filter((_, i) => in3[i])) as number) / earned3 * 100,
+      events: [...last3, ...paper3],
     }
     : null;
   const recent = fcfWithout.filter((v, i): v is number => v !== null && in3[i]);
@@ -568,11 +579,22 @@ export function derive(
   const runway = cashLeft !== null && cashLeft > 0 && fcfLatest !== null && isUsedUp
     ? cashLeft / -fcfLatest
     : null;
+  const nowMargin = named.margin.filter((one) => one.fiscal_year === latestYear);
+  const sales = lastOf(s.revenue);
+  const marginWithout = (some: NamedEvent[]): Num =>
+    some.length > 0 && opLatest !== null && sales !== null && sales > 0
+      ? opLatest - some.reduce((sum, one) => sum + one.amount, 0) / sales * 100
+      : null;
+  const gains = nowMargin.filter((one) => one.amount > 0);
+  const step = (now: Num, before: Num) => now !== null && before !== null ? now - before : null;
+  const pair = { now: latestYear, before: latestYear - 1 };
+  const marginStep = step(opLatest, prevOf(alike.opMargin));
   const judged = yearChecks({
     financial,
     builder,
     without3,
-    marginEvents: named.margin.filter((one) => one.fiscal_year === latestYear),
+    marginEvents: nowMargin,
+    marginWithoutGains: gains.length > 0 ? { value: marginWithout(gains)!, events: gains } : null,
     latestYear,
     hasPrior: prior !== null,
     growth: growthBefore,
@@ -590,6 +612,16 @@ export function derive(
     swings: swings(years, alike.revenue),
     rareLoss: rareLoss(years, s.netIncome),
     events: named,
+    behind: {
+      profit: behind(named.profit, pair, step(lastOf(s.netIncome), prevOf(s.netIncome))),
+      // What the step of the margin means in money.
+      margin: behind(
+        named.margin,
+        pair,
+        marginStep === null || sales === null ? null : marginStep / 100 * sales,
+      ),
+    },
+    opMarginWithout: marginWithout(nowMargin),
     fcfWithout,
     usualFcf,
     splits: adjusted.splits,

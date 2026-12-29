@@ -1,6 +1,6 @@
 // What a fair judgement of a company needs beside its yearly rows (DECISIONS D40): the growth of a usual year instead of
 // the way between two end points, the one-time events its reports name, and the kinds of company whose cash flow says
-// something else. Pure TS, never throws. Reported figures are never changed: a figure without one-time payments stands
+// something else. Pure TS, never throws. Reported figures are never changed: a figure without one-time amounts stands
 // beside the reported one.
 import type { OneTime } from "../../reading/events.ts";
 import type { AnnualFacts } from "./fact_pack.ts";
@@ -97,7 +97,10 @@ export interface NamedEvent {
 const CASH_MATTERS = 0.1;
 /** A charge or gain counts from this part of the year's sales. */
 const PROFIT_MATTERS = 0.02;
-/** Kinds that stand above the operating income in most reports. */
+/** ... from this part of the year's net profit, and of the change that it stands behind. */
+const PART_OF_PROFIT = 0.1;
+const PART_OF_CHANGE = 0.2;
+/** Kinds that stand above the operating income in most reports, when the report does not say. */
 const IN_OPERATING_INCOME = new Set([
   "written_down",
   "court",
@@ -106,6 +109,15 @@ const IN_OPERATING_INCOME = new Set([
   "restructuring",
   "accident",
 ]);
+
+/** Never above it, whatever a reader says. */
+const NEVER_OPERATING = new Set(["tax", "debt"]);
+const isOperating = (one: OneTime) =>
+  one.place === "outside"
+    ? false
+    : one.place === "operating"
+    ? !NEVER_OPERATING.has(one.kind)
+    : IN_OPERATING_INCOME.has(one.kind);
 
 const isBefore = (a: NamedEvent, b: NamedEvent) =>
   a.fiscal_year - b.fiscal_year || Math.abs(b.amount) - Math.abs(a.amount);
@@ -150,10 +162,38 @@ export const marginEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent
     events,
     rows,
     (one, row) =>
-      one.shows === "profit" && !one.outside && IN_OPERATING_INCOME.has(one.kind) &&
+      one.shows === "profit" && isOperating(one) &&
       typeof row.revenue === "number" &&
       row.revenue > 0 && one.amount >= row.revenue * PROFIT_MATTERS,
   );
+
+/** Large charges and gains anywhere in the profit. */
+export const profitEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent[] =>
+  largestOfKind(
+    events,
+    rows,
+    (one, row) =>
+      one.shows === "profit" && one.kind !== "ahead" && typeof row.net_income === "number" &&
+      one.amount >= Math.abs(row.net_income) * PART_OF_PROFIT,
+  );
+
+/** Gains that raised the profit and brought no cash: a tax allowance released (Abbott, 2024), shares worth more. */
+export const paperGains = (rows: AnnualFacts[], events: OneTime[]): NamedEvent[] =>
+  profitEvents(
+    rows,
+    events.filter((one) => one.effect === "+" && (one.kind === "tax" || one.kind === "paper")),
+  );
+
+/** The events that pushed a figure the way it went between these two years: a charge now or a gain before for a fall, the
+ *  other way round for a rise. The two largest. An event against the way it went explains nothing. */
+export function behind(events: NamedEvent[], years: { now: number; before: number }, change: number | null) {
+  if (!change) return [];
+  return events.filter((one) =>
+    (one.fiscal_year === years.now && Math.sign(one.amount) === Math.sign(change)) ||
+    (one.fiscal_year === years.before && Math.sign(one.amount) === -Math.sign(change))
+  ).filter((one) => Math.abs(one.amount) >= Math.abs(change) * PART_OF_CHANGE)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
+}
 
 /** The series as it would be without these events. */
 export const withoutEvents = (years: number[], values: Num[], events: NamedEvent[]): Num[] =>

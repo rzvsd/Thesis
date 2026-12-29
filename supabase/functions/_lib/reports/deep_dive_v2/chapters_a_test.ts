@@ -43,7 +43,7 @@ Deno.test("business: sales and margins; bank has no gross margin", () => {
   assertStringIncludes(ch.cards[1].title ?? "", "highest in 11 years");
   assertRefsLocal(ch);
   const bank = business(buildContext(sampleReport(sampleBankPack())));
-  assertStringIncludes(bank.verdict.body, "does not report gross profit");
+  assertStringIncludes(bank.verdict.body, "has no line for gross profit");
   assertEquals(bank.cards[1].html.includes("Gross margin"), false);
   assertRefsLocal(bank);
 });

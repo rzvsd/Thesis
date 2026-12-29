@@ -5,6 +5,7 @@ import { esc, fmt } from "./format.ts";
 import { type FilingRef, isLeftOut } from "./fact_pack.ts";
 import { asOfDate, madeOn } from "./adapter.ts";
 import {
+  behindText,
   bigQuestionInfo,
   type Card,
   type Chapter,
@@ -431,6 +432,13 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     : { yes: false, lead: `Not in ${L}: sales ${mv(r)} and net profit ${went(d.netIncome, m)}.`, detail: "" };
 }
 
+/** Did one-time amounts make at least half of the rise of the profit? */
+function isCarried(d: Ctx["d"]): boolean {
+  const now = last(d.netIncome), before = prev(d, d.netIncome);
+  if (!isNum(now) || !isNum(before) || now <= before) return false;
+  return d.behind.profit.reduce((sum, one) => sum + Math.abs(one.amount), 0) * 2 >= now - before;
+}
+
 /** "Of the four tests in the Risks chapter, three pass and one gives a warning." */
 function testsSentence(c: Ctx): string {
   const cn = checkCounts(c.d);
@@ -466,7 +474,16 @@ export function bottom(c: Ctx): Chapter {
   const { d, short: S, L } = c;
   const cn = checkCounts(d);
   const q = bigQuestionInfo(c);
-  const a = answer(c, q.kind);
+  const first = answer(c, q.kind);
+  // A profit that one-time amounts carried is no "yes" (Boeing, 2025).
+  const isOpen = first.yes === true && isCarried(d);
+  const a = isOpen
+    ? {
+      yes: null,
+      lead: first.lead.replace(/^Yes in [^:]+: /, "One year does not tell: "),
+      detail: [first.detail, behindText(c, "profit").trim()].filter(Boolean).join(" "),
+    }
+    : first;
   const t = tightest(d);
   // The test on cash is not asked of a bank.
   const asked = d.checks.filter((k) => !k.notFor);
@@ -489,6 +506,8 @@ export function bottom(c: Ctx): Chapter {
   } else if (isNum(last(d.eps)) && isNum(prev(d, d.eps))) {
     bits.push(`Earnings per share went from ${usd(prev(d, d.eps))} to ${usd(last(d.eps))}.`);
   }
+  // For a loss the answer itself names the charge.
+  if (bits.length > 0 && q.kind !== "loss" && !isOpen) bits.push(behindText(c, "profit").trim());
   if (
     isNum(d.growth.revenueYoY) && (a.yes === null || !["eps_vs_sales", "shrink", "pace"].includes(q.kind))
   ) {
@@ -506,7 +525,7 @@ export function bottom(c: Ctx): Chapter {
       ? "The first answer is yes, and the latest year shows how."
       : a.yes === false
       ? `The first answer is no, on ${L} numbers.`
-      : q.kind === "pace" && isNum(d.growth.revenueYoY)
+      : isOpen || (q.kind === "pace" && isNum(d.growth.revenueYoY))
       ? "The next yearly report will tell more."
       : "The first answer needs a figure that is not there.",
     body: bits.join(" ") || "The filings on record are too thin to say more.",

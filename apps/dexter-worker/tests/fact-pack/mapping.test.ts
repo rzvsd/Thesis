@@ -103,6 +103,19 @@ test("gross profit: the cost of goods beside another big cost is not the whole c
   assert.equal(real({ [sales]: 2900, GrossProfit: 4600 }).gross_profit, undefined);
 });
 
+test("gross profit: none is worked out where the write-off of bought patents stands apart (Abbott, 2025)", () => {
+  const abbott = {
+    RevenueFromContractWithCustomerExcludingAssessedTax: 44_328, CostOfGoodsAndServicesSold: 19_319,
+    AmortizationOfIntangibleAssets: 1682, ResearchAndDevelopmentExpense: 2900,
+    SellingGeneralAndAdministrativeExpense: 12_300, OperatingIncomeLoss: 8053
+  };
+  assert.equal(real(abbott).gross_profit, undefined);
+  // The company's own gross profit stays, and so does one whose cost already holds the write-off.
+  assert.equal(real({ ...abbott, GrossProfit: 23_327 }).gross_profit, 23_327 * M);
+  assert.equal(real({ ...abbott, OperatingIncomeLoss: 9809 }).gross_profit, 25_009 * M);
+  assert.equal(real({ ...abbott, AmortizationOfIntangibleAssets: 300 }).gross_profit, 25_009 * M);
+});
+
 test("capex fallback order, never the accrued capex note, and free cash flow", () => {
   assert.equal(acmeYear(2023).capex, 11 * B);
   assert.equal(acmeYear(2023).concepts?.capex, "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment");

@@ -159,10 +159,12 @@ export function yearChecks(x: {
   cashGap: CashGap | null;
   sharesChange1y: Num;
   builder: BuilderKind | null;
-  /** Free cash flow in percent of the profit without the one-time payments the reports name. */
+  /** Free cash flow in percent of the profit without the one-time amounts the reports name. */
   without3: { value: number; events: NamedEvent[] } | null;
   /** Large one-time charges and gains of the judged year. */
   marginEvents: NamedEvent[];
+  /** The margin of that year without the one-time gains in it. */
+  marginWithoutGains: { value: number; events: NamedEvent[] } | null;
 }): Check[] {
   const latest = x.latestYear ? fy(x.latestYear) : "the latest year";
   const [sales, margin] = [growthLine(x.growth), x.margin === null ? 0 : marginLine(x.margin)];
@@ -170,6 +172,7 @@ export function yearChecks(x: {
   const pass = (cur: Num, line: number, dir: "above" | "below"): boolean | null =>
     cur === null ? null : dir === "above" ? cur > line : cur < line;
   const charge = x.marginEvents.filter((one) => one.amount < 0);
+  const gain = x.marginWithoutGains;
   const cash = x.builder ? null : x.fcfConv3;
   // It pays out nearly all it earns, so it grows with new shares.
   const isLandlord = x.builder === "property";
@@ -197,7 +200,9 @@ export function yearChecks(x: {
       threshold: margin,
       unit: "pct",
       direction: "above",
-      passes: pass(opCurrent, margin, "above"),
+      // A business does not pass because it sold a part of itself (Boeing, 2025).
+      passes: pass(opCurrent === null ? null : gain?.value ?? opCurrent, margin, "above"),
+      ...(opCurrent !== null && gain ? { without: gain } : {}),
       ...(charge.length > 0 && opCurrent !== null && opCurrent <= margin ? { charge: charge[0] } : {}),
       why: x.opMargin === null
         ? "This needs operating income and sales for the latest year."
@@ -205,6 +210,10 @@ export function yearChecks(x: {
         ? `It was ${
           pctText(x.opMargin)
         } in ${latest}. The line needs an earlier year of operating margin to compare against.`
+        : gain
+        ? `${usually(x.margin)}. The report names a one-time gain in this year: ${
+          gain.events.map(named).join("; ")
+        }. Without it the margin would be ${pctText(gain.value)}, and the test is judged on that.`
         : `${usually(x.margin)}. ${
           x.margin.usual - MARGIN_GAP < 0
             ? "The line is never below zero: a business that makes a loss on its sales does not pass."

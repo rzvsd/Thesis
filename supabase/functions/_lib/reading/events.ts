@@ -39,8 +39,9 @@ export interface OneTime {
   /** Where it changed the year: the profit, or the cash the business itself brought in. */
   shows: "profit" | "cash";
   effect: "+" | "-";
-  /** The report puts it outside the operating income, as Coca-Cola does with the charge on its bottlers in Africa. */
-  outside?: true;
+  /** Where the report puts it: in the operating income, or outside it, as Coca-Cola does with the charge on its bottlers
+   *  in Africa. Missing when the report does not say. */
+  place?: "operating" | "outside";
   /** In a few plain words. The only words here that the AI wrote. */
   what: string;
   /** The report's own sentence. */
@@ -117,11 +118,12 @@ loans are "neither".
 "kind": one of these, or "ordinary" for a normal cost or income of running the business (sales, wages, interest,
 depreciation, pay in shares, usual tax, hedges of raw materials, usual changes of what is owed):
 ${Object.entries(KINDS).map(([kind, words]) => `  "${kind}": ${words}`).join("\n")}
-"operating": false only if the text says that this amount stands outside operating income (in other income or expense,
-non-operating items, income from other companies, interest or tax), else true.
+"operating": "yes" if the text says that this amount is part of operating income, operating expenses or the operating
+earnings of a part of the company; "no" if it says that it stands outside (other income or expense, non-operating items,
+income from other companies, interest, tax); else "unsaid".
 "part_of": the number of another claim of the same year whose amount already includes this one, or null.
 
-Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","kind":"sale","operating":true,"part_of":null}]}
+Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","kind":"sale","operating":"yes","part_of":null}]}
 
 ${list}`;
 }
@@ -295,14 +297,20 @@ export async function readEvents(
     if (why) return dropped.push({ why, what: `${what} (${amount.words}, ${year_end}, ${shows})`, quote });
     const kind = mostCommon(votes.flatMap((vote) => kindOf(vote[i]?.raw.kind) ?? []))!;
     const said = mostCommon(votes.map((vote) => vote[i]?.raw.operating));
-    const outside = shows === "profit" && (said === false || isOutside(text, amount));
+    const place = shows !== "profit"
+      ? undefined
+      : said === "no" || isOutside(text, amount)
+      ? "outside" as const
+      : said === "yes"
+      ? "operating" as const
+      : undefined;
     events.push({
       kind,
       year_end,
       amount: amount.value,
       shows,
       effect,
-      ...(outside ? { outside: true as const } : {}),
+      ...(place ? { place } : {}),
       what,
       quote,
     });

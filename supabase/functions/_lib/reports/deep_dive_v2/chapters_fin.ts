@@ -7,6 +7,7 @@ import { columns, lines, NODATA, type Series } from "./charts.ts";
 import { waterfall } from "./charts_more.ts";
 import { returnsCard } from "./chapters_a.ts";
 import {
+  behindText,
   type Card,
   cashName,
   type Chapter,
@@ -214,10 +215,12 @@ export function financials(c: Ctx): Chapter {
             ref("fin-bridge")
           }): ${
             listText(steps.map((s) => `${s.label.toLowerCase()} ${fmt(s.value, "usd_ps", { sign: true })}`))
-          }.${big ? ` The largest part was ${big.label.toLowerCase()}.` : ""}`,
+          }.${big ? ` The largest part was ${big.label.toLowerCase()}.` : ""}${behindText(c, "profit")}`,
       );
     } else if (isNum(ep) && isNum(e1)) {
-      bits.push(`Last year earnings per share moved from ${usd(ep)} to ${usd(e1)}.`);
+      bits.push(
+        `Last year earnings per share moved from ${usd(ep)} to ${usd(e1)}.${behindText(c, "profit")}`,
+      );
     } else if (n > 1 && !d.prior) {
       bits.push(
         `The split of the yearly change needs ${fyT(d.latest.fiscal_year - 1)}, which is not on record (${
@@ -504,11 +507,9 @@ export function financials(c: Ctx): Chapter {
   const upBits: string[] = [];
   if (conv && isNum(conv.current)) {
     upBits.push(
-      `Free cash flow was ${
-        p(conv.current, 0)
-      } of net profit over the last three years. The test in the Risks chapter gives a warning under ${
-        p(conv.threshold, 0)
-      }.`,
+      `Free cash flow was ${p(conv.current, 0)} of net profit over the last three years${
+        conv.without ? `, and ${p(conv.without.value, 0)} without the one-time amounts the reports name` : ""
+      }. The test in the Risks chapter gives a warning under ${p(conv.threshold, 0)}.`,
     );
   } else if (d.financial) {
     upBits.push("Net profit and the share count are the figures to follow here.");
@@ -519,9 +520,9 @@ export function financials(c: Ctx): Chapter {
     );}
   if (isNum(nc) && isNum(ncp)) {
     upBits.push(
-      `${nc >= 0 ? "Net cash" : "Net debt"} moved from ${ncp >= 0 ? "net cash of" : "net debt of"} ${
-        m(Math.abs(ncp))
-      } to ${m(Math.abs(nc))} in ${L}, so the balance sheet is worth following too.`,
+      `${nc >= 0 ? "Net cash" : "Net debt"} moved from ${
+        (ncp >= 0) === (nc >= 0) ? "" : ncp >= 0 ? "net cash of " : "net debt of "
+      }${m(Math.abs(ncp))} to ${m(Math.abs(nc))} in ${L}, so the balance sheet is worth following too.`,
     );
   }
   return {

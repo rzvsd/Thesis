@@ -155,7 +155,9 @@ export function shortName(name: string, ticker = ""): string {
     ticker,
     name.replace(/\s+/g, " ").replace(/\/\s*$/, "").replace(/\s+A[\s/]?S$/i, ""),
   );
-  return plain.replace(/ \(.*\)$/, "") || name;
+  // "The Boeing Company" is Boeing, and never "The Boeing".
+  const own = /^the .+ (company|co)\.?$/i.test(name.trim()) ? plain.replace(/^the /i, "") : plain;
+  return own.replace(/ \(.*\)$/, "") || name;
 }
 
 /** "rose" / "fell" / "stayed flat" for a percent change. */
@@ -388,16 +390,18 @@ export function checkResult(k: Check): string {
     case "revenue_growth":
       return isLevel ? "Sales stayed level" : `Sales ${v > 0 ? "grew" : "fell"} ${pa(v, n)}`;
     case "op_margin":
-      return `Operating margin was ${p(v, n)}`;
+      return `Operating margin was ${p(v, n)}${
+        k.without ? `, ${p(k.without.value, n)} without a one-time gain` : ""
+      }`;
     case "fcf_conversion":
       return v < 0
         ? `Over three years more cash went out than came in${
           k.without
-            ? `; without one-time payments ${p(k.without.value, 0)} of the profit would have arrived`
+            ? `; without one-time amounts ${p(k.without.value, 0)} of the profit would have arrived`
             : ""
         }`
         : `Over three years ${p(v, n)} of the profit arrived as free cash${
-          k.without ? `, ${p(k.without.value, 0)} without one-time payments` : ""
+          k.without ? `, ${p(k.without.value, 0)} without one-time amounts` : ""
         }`;
     case "share_count":
       return isLevel ? "Share count stayed level" : `Share count ${v > 0 ? "rose" : "fell"} ${pa(v, n)}`;
@@ -477,10 +481,18 @@ export function chargeText({ d }: Pick<Ctx, "d">): string {
     : "";
 }
 
-/** " The report names one-time amounts ...": what the margins of the last two years hold besides the usual business. */
-export function oneTimeText({ d }: Pick<Ctx, "d">): string {
-  const found = d.events.margin.filter((one) => one.fiscal_year >= d.latest.fiscal_year - 1);
-  return found.length > 0 ? ` In the operating margin the reports name: ${listText(found.map(named))}.` : "";
+/** " The reports name one-time amounts that play a part in this: ..." behind a change of the profit, of the operating
+ *  margin or of both, else "". */
+export function behindText({ d }: Pick<Ctx, "d">, ...of: Array<"profit" | "margin">): string {
+  const all = of.flatMap((key) => d.behind[key]);
+  const found = all.filter((one, i) =>
+    all.findIndex((other) => other.what === one.what && other.fiscal_year === one.fiscal_year) === i
+  );
+  return found.length > 0
+    ? ` The reports name ${
+      found.length === 1 ? "a one-time amount that plays" : "one-time amounts that play"
+    } a part in this: ${listText(found.map(named))}.`
+    : "";
 }
 
 /** " Its sales go up and down: ..." for a company where a fall is no news by itself, else "". */

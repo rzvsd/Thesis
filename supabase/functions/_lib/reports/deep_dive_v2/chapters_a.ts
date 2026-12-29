@@ -5,6 +5,7 @@ import { esc, fmt } from "./format.ts";
 import { columns, hbars, lines, NODATA, type Series } from "./charts.ts";
 import { meter } from "./charts_more.ts";
 import {
+  behindText,
   bigQuestion,
   type Card,
   cashName,
@@ -21,7 +22,6 @@ import {
   m,
   moved,
   moveSentence,
-  oneTimeText,
   overYears,
   p,
   pa,
@@ -205,7 +205,9 @@ export function summary(c: Ctx): Chapter {
   const om = last(d.opMargin), rev = last(d.revenue), g = d.growth.revenueCagrAll, yoy = d.growth.revenueYoY;
   // One year with a loss does not make a loss-making business.
   const isBadYear = d.rareLoss !== null && isNum(om) && om <= 0;
-  const q = isBadYear ? "usually profitable" : quality(om), gw = pace(g);
+  // Nor does one gain make a profitable one (Boeing sold a part of itself in 2025).
+  const flips = d.opMarginWithout !== null && quality(om) !== quality(d.opMarginWithout);
+  const q = isBadYear ? "usually profitable" : flips ? null : quality(om), gw = pace(g);
   // The pace is that of many years; a last year that went the other way has to stand next to it.
   const turned = isNum(g) && isNum(yoy) && Math.abs(yoy) >= 0.5 && (g > 0) !== (yoy > 0)
     ? ` over the years, but sales ${yoy > 0 ? "grew" : "fell"} ${pa(yoy)} in ${L}`
@@ -214,6 +216,8 @@ export function summary(c: Ctx): Chapter {
     ? `${S} is a ${q} business with ${gw}${turned}.`
     : q
     ? `${S} is a ${q} business.`
+    : flips && gw
+    ? `${S} is a business with ${gw}${turned}. Its profit of ${L} holds large one-time amounts.`
     : rev === 0
     ? `${S} reported no sales in ${L}.`
     : isNum(rev)
@@ -227,7 +231,13 @@ export function summary(c: Ctx): Chapter {
   const verdict: Para = {
     lead: claim,
     body: [
-      isNum(om) ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}.` : salesLine,
+      isNum(om)
+        ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}${
+          d.opMarginWithout !== null
+            ? `, or ${p(d.opMarginWithout)} without the one-time amounts its report names`
+            : ""
+        }.`
+        : salesLine,
       netCashSentence(c),
       priceSentence(c),
     ]
@@ -322,7 +332,7 @@ export function summary(c: Ctx): Chapter {
         : `Some figures of ${L} are higher than a year before, others lower.`,
       body: `The card next to the scorecard lists what changed (${ref("changes")}). ${
         bits.filter(Boolean).join(" ")
-      }${oneTimeText(c)}`,
+      }${behindText(c, "profit", "margin")}`,
     });
   }
 
@@ -427,7 +437,7 @@ export function business(c: Ctx): Chapter {
         ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}. `
         : ""
     }`.trim()
-    : "The company does not report gross profit, so this chapter follows sales and operating margin.";
+    : "The income statement has no line for gross profit, so this chapter follows sales and operating margin.";
 
   const story: Para[] = [];
   const none = d.revenue.every((v) => v === null || v === 0);
@@ -506,14 +516,15 @@ export function business(c: Ctx): Chapter {
   } else {
     const omx = extremes(d, d.alike.opMargin);
     story.push({
-      lead: "The company does not report gross profit, so the margin story starts at operating profit.",
+      lead:
+        "The income statement has no line for gross profit, so the margin story starts at operating profit.",
       body: isNum(om) && omx
         ? `Operating margin, the share of sales left after running costs, was ${
           p(om)
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
         }).`
-        : "Operating profit is not reported either.",
+        : "It has none for operating profit either.",
     });
   }
 
@@ -604,7 +615,7 @@ export function business(c: Ctx): Chapter {
       ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
       }, against ${p(om)} in ${L}.`
-      : "Margins cannot be tracked until the company reports operating profit. The sales line is the measure to follow until then.",
+      : "Its income statement gives no operating profit, so margins are not followed here. The sales line is the measure to follow.",
   };
 }
 

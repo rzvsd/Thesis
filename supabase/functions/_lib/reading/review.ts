@@ -35,7 +35,8 @@ Such as: the statement calls something a weakness, but the report says that one 
 statement does not say so; the statement says that something fell, and the report says that it rose; the statement calls
 growth real, but the report says that it came from a bought business or an extra week.
 
-Do NOT report: rounding; a statement that is right but could say more; other names for the same thing; statements on a
+Do NOT report: rounding; a statement that is right but could say more; other names for the same thing; a measure that the company defines in its own
+way (adjusted, non-GAAP, marked with a star, its own "free cash flow"); statements on a
 single quarter or on another year than the text; opinions; things the report hopes for; a limit that you find too strict.
 Most statements are right. An empty list is a good answer.
 
@@ -55,7 +56,7 @@ stand; an objection counts only if the sentence of the report really shows that 
 wrong conclusion about the business.
 
 An objection fails if: both can be true at the same time; the statement already says it; the sentence is about another
-year, a quarter, a part of the company or another figure; the amount is small against the figure in the statement; it only
+year, a quarter, a part of the company or another figure; the amount is small against the figure in the statement; it is about a measure that the company defines in its own way (adjusted, non-GAAP, its own "free cash flow"); it only
 adds a detail or a cause that does not change the conclusion.
 
 For each one answer "holds": true or false.

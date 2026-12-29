@@ -3,6 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.
 import type { OneTime } from "../../reading/events.ts";
 import type { AnnualFacts, FactPack } from "./fact_pack.ts";
 import {
+  behind,
   builderKind,
   cashEvents,
   marginEvents,
@@ -81,7 +82,7 @@ Deno.test("which one-time events count: large, not every year, and the largest o
   const charge = event({ shows: "profit", kind: "written_down" });
   assertEquals(marginEvents(rows, [charge]).map((one) => one.amount), [-30]);
   // Nor does one that the report itself puts outside it.
-  assertEquals(marginEvents(rows, [{ ...charge, outside: true }]), []);
+  assertEquals(marginEvents(rows, [{ ...charge, place: "outside" }]), []);
   // A tax charge does not stand in the operating income.
   assertEquals(marginEvents(rows, [{ ...charge, kind: "tax" }]), []);
   assertEquals(withoutEvents([2023, 2024], [50, null], cashEvents(rows, [event()])), [50, null]);
@@ -192,6 +193,51 @@ Deno.test("one bad year is told as one: not a loss-making business (Kraft Heinz)
   // A company that never earned anything is still called what it is.
   assertEquals(rareLoss([2022, 2023, 2024, 2025], [-1, -1, 1, -1]), null);
   assertEquals(rareLoss([2024, 2025], [1, -1]), null);
+});
+
+Deno.test("what stands behind a change: only what pushed the same way, in one of the two years", () => {
+  const one = (fiscal_year: number, amount: number) => ({
+    fiscal_year,
+    amount,
+    what: String(amount),
+    quote: "",
+  });
+  const years = { now: 2025, before: 2024 };
+  const all = [one(2025, -50), one(2025, 30), one(2024, 40), one(2024, -60), one(2023, 90), one(2025, -5)];
+  assertEquals(behind(all, years, -100).map((x) => x.amount), [-50, 40]);
+  assertEquals(behind(all, years, 100).map((x) => x.amount), [-60, 30]);
+  assertEquals(behind(all, years, null), []);
+});
+
+Deno.test("a profit that comes from one sale is no yes, and no passed margin test (Boeing, 2025)", () => {
+  const pack = sampleApplePack(), [before, now] = pack.annual.slice(-2);
+  Object.assign(before, { net_income: -11.8e9, operating_income: -10e9, eps_diluted: -0.8 });
+  Object.assign(now, { net_income: 20e9, operating_income: 140e9, eps_diluted: 1.3 });
+  const sale = event({
+    kind: "sale",
+    year_end: now.period_end,
+    amount: 120e9,
+    shows: "profit",
+    effect: "+",
+    place: "operating",
+    what: "gain on the sale of a division",
+    quote: "We gained $120 billion.",
+  });
+  const page = (events: OneTime[]) => {
+    const reading = { reports: [], years: [], events, business: null };
+    const c = contextOf({ ...pack, reading } as never);
+    return {
+      c,
+      text: textOf(renderDeepDiveV2(sampleReport({ ...pack, reading } as never) as never, OPTS).html),
+    };
+  };
+  const { c, text } = page([sale]);
+  assertEquals(c.d.checks[1].passes, false);
+  assertStringIncludes(c.d.checks[1].why, "judged on that");
+  assertStringIncludes(text, "One year does not tell: ");
+  assertStringIncludes(text, "gain on the sale of a division (+$120.0B in FY2025)".replace("+", ""));
+  assertEquals(/The first answer is yes|highly profitable/.test(text), false);
+  assertStringIncludes(page([]).text, "The first answer is yes");
 });
 
 Deno.test("a name that ends in 's gets no second one", () => {
