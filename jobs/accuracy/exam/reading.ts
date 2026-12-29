@@ -45,13 +45,12 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
   );
   const floor = Math.max(cash[Math.floor(cash.length / 2)]! * MATTERS, 1e6);
   const filer = Number(filerOf(String(cik).padStart(10, "0"), newest.accession));
-  const text = filingHtmlToText(
-    await read(
-      `https://www.sec.gov/Archives/edgar/data/${filer}/${
-        newest.accession.replaceAll("-", "")
-      }/${newest.document}`,
-    ),
+  const html = await read(
+    `https://www.sec.gov/Archives/edgar/data/${filer}/${
+      newest.accession.replaceAll("-", "")
+    }/${newest.document}`,
   );
+  const text = filingHtmlToText(html);
   const years = last.map((row) => ({ end: row.period_end, name: row.fiscal_year }));
   const chars = paragraphsAbove(text, floor).join("\n").length;
   const [reading, business] = await Promise.all([
@@ -68,7 +67,9 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
   const odd = chars > 5_000
     ? []
     : text.split("\n").filter((line) => /impair|settle|\$\s?\d/i.test(line)).slice(0, 25);
+  const source = odd.length ? html.slice(html.search(/impairment/i) - 2_500).slice(0, 5_000) : "";
   return [
+    ...(source ? [`  source ${source.replace(/\s+/g, " ")}`] : []),
     ...odd.map((line) => `  odd ${line.slice(0, 220)}`),
     `== ${ticker}: from ${millions(floor)}, ${cost}`,
     ...found.map((words) => `  found   ${words}`),

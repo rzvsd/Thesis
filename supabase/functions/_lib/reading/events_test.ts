@@ -194,6 +194,8 @@ Deno.test("AT&T writes its sentences in millions and says so once a page", () =>
   // A small company that writes its amounts in full, over tables in thousands.
   assertEquals(unitOf(text.replaceAll("$4,422", "$4,422,000")), 1);
   assertEquals(unitOf("We lost $1,234,567 in the year."), 1);
+  // Round amounts in millions are not amounts in full.
+  assertEquals(unitOf(text.replaceAll("$653", "$10,000")), 1e6);
 });
 
 Deno.test("what is booked every year in about the same size comes back, a single one does not", () => {

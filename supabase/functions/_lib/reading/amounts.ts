@@ -24,11 +24,11 @@ export function unitOf(text: string): number {
   const prose = text.split("\n").filter((line) => words(line) >= 15);
   const bare = prose.filter((line) => BARE.test(line)).length;
   if (bare < 10 || bare < 2 * prose.filter((line) => SCALED.test(line)).length) return 1;
-  // Written in full: "$1,250,000", or a round "$250,000".
-  const full = prose.filter((line) =>
-    /[$€£]\s?\d{1,3}(?:,\d{3})+/.test(line) && /[$€£]\s?\d{1,3}(?:,\d{3},\d{3}|(?:,\d{3})*,000)\b/.test(line)
-  );
-  if (full.length * 5 > bare) return 1;
+  // Written in full, nearly all end in ",000": "$1,250,000", "$250,000". AT&T's round "$10,000" is one among many.
+  const amounts = prose.flatMap((line) => line.match(/[$€£]\s?\d{1,3}(?:,\d{3})+/g) ?? []);
+  if (
+    2 * amounts.filter((one) => one.endsWith(",000") || one.split(",").length > 2).length > amounts.length
+  ) return 1;
   return SCALE[said[0]![1]!.toLowerCase().slice(0, -1)]!;
 }
 
