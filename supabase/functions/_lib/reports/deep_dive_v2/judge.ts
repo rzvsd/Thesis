@@ -95,11 +95,14 @@ export interface NamedEvent {
 
 /** A payment counts from this part of the cash the business brought in that year. */
 const CASH_MATTERS = 0.1;
-/** A charge or gain counts from this part of the year's sales. */
+/** A charge or gain counts from this part of the year's sales, or of its operating income (CVS lives on 1% of its sales). */
 const PROFIT_MATTERS = 0.02;
+const PART_OF_OPERATING = 0.2;
 /** ... from this part of the year's net profit, and of the change that it stands behind. */
-const PART_OF_PROFIT = 0.1;
+const PART_OF_PROFIT = 0.03;
 const PART_OF_CHANGE = 0.2;
+/** Sales that came or went with a business count from this part of the sales. */
+const SALES_MATTER = 0.005;
 /** Kinds that stand above the operating income in most reports, when the report does not say. */
 const IN_OPERATING_INCOME = new Set([
   "written_down",
@@ -164,7 +167,11 @@ export const marginEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent
     (one, row) =>
       one.shows === "profit" && isOperating(one) &&
       typeof row.revenue === "number" &&
-      row.revenue > 0 && one.amount >= row.revenue * PROFIT_MATTERS,
+      row.revenue > 0 &&
+      one.amount >= Math.min(
+          row.revenue * PROFIT_MATTERS,
+          Math.abs(row.operating_income ?? Infinity) * PART_OF_OPERATING,
+        ),
   );
 
 /** Large charges and gains anywhere in the profit. */
@@ -173,15 +180,26 @@ export const profitEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent
     events,
     rows,
     (one, row) =>
-      one.shows === "profit" && one.kind !== "ahead" && typeof row.net_income === "number" &&
+      one.shows === "profit" && typeof row.net_income === "number" &&
       one.amount >= Math.abs(row.net_income) * PART_OF_PROFIT,
   );
 
-/** Gains that raised the profit and brought no cash: a tax allowance released (Abbott, 2024), shares worth more. */
+/** Gains that raised the profit and not the free cash flow: a tax allowance released (Abbott, 2024), shares worth more, a
+ *  business sold (Johnson & Johnson, 2023: 21 billion). */
 export const paperGains = (rows: AnnualFacts[], events: OneTime[]): NamedEvent[] =>
   profitEvents(
     rows,
-    events.filter((one) => one.effect === "+" && (one.kind === "tax" || one.kind === "paper")),
+    events.filter((one) => one.effect === "+" && ["tax", "paper", "sale"].includes(one.kind)),
+  );
+
+/** Sales that did not come from the business as it was. */
+export const salesEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent[] =>
+  largestOfKind(
+    events,
+    rows,
+    (one, row) =>
+      one.shows === "sales" && typeof row.revenue === "number" && one.amount < row.revenue &&
+      one.amount >= row.revenue * SALES_MATTER,
   );
 
 /** The events that pushed a figure the way it went between these two years: a charge now or a gain before for a fall, the

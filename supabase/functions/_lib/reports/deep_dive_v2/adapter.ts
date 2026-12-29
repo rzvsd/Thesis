@@ -16,7 +16,7 @@ import {
   type StockSplit,
 } from "./fact_pack.ts";
 import { onNewestBasis } from "../../sec/fact_pack/splits.ts";
-import { type Kind, KINDS, type OneTime } from "../../reading/events.ts";
+import { isShows, type Kind, KINDS, type OneTime } from "../../reading/events.ts";
 import type { PackCheck } from "../../figure_check/types.ts";
 import { readCheck } from "./number_check.ts";
 
@@ -276,7 +276,7 @@ function readEventsOf(raw: unknown): OneTime[] {
     if (!isRec(one) || typeof one.kind !== "string" || !Object.hasOwn(KINDS, one.kind)) return [];
     const [amount, end, what, quote] = [num(one.amount), date(one.year_end), str(one.what), str(one.quote)];
     if (!amount || amount < 0 || !end || !what || !quote) return [];
-    if ((one.shows !== "cash" && one.shows !== "profit") || (one.effect !== "+" && one.effect !== "-")) {
+    if (!isShows(one.shows) || (one.effect !== "+" && one.effect !== "-")) {
       return [];
     }
     return [{

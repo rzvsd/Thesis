@@ -247,3 +247,28 @@ Deno.test("a name that ends in 's gets no second one", () => {
   const text = textOf(renderDeepDiveV2(report as never, OPTS).html);
   assert(!/'s's|&#39;s&#39;s/.test(text));
 });
+
+Deno.test("growth that came with a bought business is named, and is no yes (Home Depot, 2025)", () => {
+  const pack = sampleApplePack(), [before, now] = pack.annual.slice(-2);
+  const grown = now.revenue! - before.revenue!;
+  assert(grown > 0);
+  const page = (amount: number) => {
+    const bought = event({
+      kind: "added",
+      year_end: now.period_end,
+      amount,
+      shows: "sales",
+      effect: "+",
+      what: "sales of a bought shop chain",
+      quote: "The shops we bought added sales.",
+    });
+    const reading = { reports: [], years: [], events: [bought], business: null };
+    return textOf(renderDeepDiveV2(sampleReport({ ...pack, reading } as never) as never, OPTS).html);
+  };
+  const text = page(grown * 1.2);
+  assertStringIncludes(text, "did not come from the business as it was: sales of a bought shop chain");
+  assertStringIncludes(text, "One year does not tell: ");
+  assertEquals(text.includes("The first answer is yes"), false);
+  // Too small to say anything about the growth.
+  assertEquals(page(grown * 0.1).includes("did not come from the business"), false);
+});

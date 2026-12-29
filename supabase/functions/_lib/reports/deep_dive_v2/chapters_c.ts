@@ -5,6 +5,7 @@ import { esc, fmt } from "./format.ts";
 import { type FilingRef, isLeftOut } from "./fact_pack.ts";
 import { asOfDate, madeOn } from "./adapter.ts";
 import {
+  addedText,
   behindText,
   bigQuestionInfo,
   type Card,
@@ -18,6 +19,7 @@ import {
   fyT,
   grew,
   heavyDebt,
+  isCarried,
   isNum,
   last,
   leftOutForFinancials,
@@ -322,6 +324,15 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
       ].filter(Boolean).join(" "),
     };
   }
+  if (kind === "carried") {
+    return {
+      yes: null,
+      lead: `One year does not tell: net profit ${
+        went(d.netIncome, m)
+      }, and one-time amounts made much of the rise.`,
+      detail: behindText(c, "profit").trim(),
+    };
+  }
   if (kind === "shrink") {
     if (!isNum(r)) return unknown(sales);
     const omc = d.marginChange1y.op;
@@ -432,13 +443,6 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     : { yes: false, lead: `Not in ${L}: sales ${mv(r)} and net profit ${went(d.netIncome, m)}.`, detail: "" };
 }
 
-/** Did one-time amounts make at least half of the rise of the profit? */
-function isCarried(d: Ctx["d"]): boolean {
-  const now = last(d.netIncome), before = prev(d, d.netIncome);
-  if (!isNum(now) || !isNum(before) || now <= before) return false;
-  return d.behind.profit.reduce((sum, one) => sum + Math.abs(one.amount), 0) * 2 >= now - before;
-}
-
 /** "Of the four tests in the Risks chapter, three pass and one gives a warning." */
 function testsSentence(c: Ctx): string {
   const cn = checkCounts(c.d);
@@ -475,13 +479,13 @@ export function bottom(c: Ctx): Chapter {
   const cn = checkCounts(d);
   const q = bigQuestionInfo(c);
   const first = answer(c, q.kind);
-  // A profit that one-time amounts carried is no "yes" (Boeing, 2025).
-  const isOpen = first.yes === true && isCarried(d);
+  // Growth that was bought is no "yes" (Home Depot, 2025). A profit that one-time amounts carried has its own question.
+  const isOpen = first.yes === true && isCarried(c, "sales");
   const a = isOpen
     ? {
       yes: null,
       lead: first.lead.replace(/^Yes in [^:]+: /, "One year does not tell: "),
-      detail: [first.detail, behindText(c, "profit").trim()].filter(Boolean).join(" "),
+      detail: [first.detail, addedText(c).trim()].filter(Boolean).join(" "),
     }
     : first;
   const t = tightest(d);
@@ -507,7 +511,7 @@ export function bottom(c: Ctx): Chapter {
     bits.push(`Earnings per share went from ${usd(prev(d, d.eps))} to ${usd(last(d.eps))}.`);
   }
   // For a loss the answer itself names the charge.
-  if (bits.length > 0 && q.kind !== "loss" && !isOpen) bits.push(behindText(c, "profit").trim());
+  if (bits.length > 0 && !["loss", "carried"].includes(q.kind)) bits.push(behindText(c, "profit").trim());
   if (
     isNum(d.growth.revenueYoY) && (a.yes === null || !["eps_vs_sales", "shrink", "pace"].includes(q.kind))
   ) {
@@ -525,7 +529,7 @@ export function bottom(c: Ctx): Chapter {
       ? "The first answer is yes, and the latest year shows how."
       : a.yes === false
       ? `The first answer is no, on ${L} numbers.`
-      : isOpen || (q.kind === "pace" && isNum(d.growth.revenueYoY))
+      : isOpen || q.kind === "carried" || (q.kind === "pace" && isNum(d.growth.revenueYoY))
       ? "The next yearly report will tell more."
       : "The first answer needs a figure that is not there.",
     body: bits.join(" ") || "The filings on record are too thin to say more.",

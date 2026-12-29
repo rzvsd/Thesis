@@ -5,6 +5,7 @@ import { esc, fmt } from "./format.ts";
 import { columns, hbars, lines, NODATA, type Series } from "./charts.ts";
 import { meter } from "./charts_more.ts";
 import {
+  addedText,
   behindText,
   bigQuestion,
   type Card,
@@ -238,6 +239,7 @@ export function summary(c: Ctx): Chapter {
             : ""
         }.`
         : salesLine,
+      addedText(c).trim(),
       netCashSentence(c),
       priceSentence(c),
     ]
@@ -332,7 +334,7 @@ export function summary(c: Ctx): Chapter {
         : `Some figures of ${L} are higher than a year before, others lower.`,
       body: `The card next to the scorecard lists what changed (${ref("changes")}). ${
         bits.filter(Boolean).join(" ")
-      }${behindText(c, "profit", "margin")}`,
+      }${addedText(c)}${behindText(c, "profit", "margin")}`,
     });
   }
 
@@ -509,7 +511,7 @@ export function business(c: Ctx): Chapter {
                   d.marginChange1y.op >= 0 ? "higher" : "lower"
                 } than a year earlier`
                 : ""
-            }.`
+            }.${behindText(c, "margin")}`
             : ""
         }`,
     });

@@ -18,6 +18,7 @@ import { A_BUILDER } from "./judge.ts";
 import { named } from "./yardsticks.ts";
 import { A_KIND } from "../../sec/financial.ts";
 import {
+  addedText,
   behindText,
   bigQuestion,
   cashName,
@@ -162,11 +163,13 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
       fell = !isLevel && (slow.current ?? 0) < 0;
     const isAnyFall = Math.abs(slow.threshold) < 0.05;
     must.push(
-      `${text} ${isLevel ? "at" : "to"} ${rev}${fell || isAnyFall ? "" : `, ${under(slow)}`}.${swingText(c)}`,
+      `${text} ${isLevel ? "at" : "to"} ${rev}${fell || isAnyFall ? "" : `, ${under(slow)}`}.${swingText(c)}${
+        addedText(c)
+      }`,
     );
   } else if (isNum(sales) && sales >= 0.5) {
-    good.push(`Sales grew ${pa(sales)} to ${rev}.`);
-  } else if (isNum(sales) && sales <= -0.5) worry.push(`Sales fell ${pa(sales)} to ${rev}.`);
+    good.push(`Sales grew ${pa(sales)} to ${rev}.${addedText(c)}`);
+  } else if (isNum(sales) && sales <= -0.5) worry.push(`Sales fell ${pa(sales)} to ${rev}.${addedText(c)}`);
 
   const earned = grew(before, profit), why = behindText(c, "profit");
   if (isLeap(before, profit)) good.push(wentUp("Net profit", before!, mark(m(profit), "net_income")) + why);

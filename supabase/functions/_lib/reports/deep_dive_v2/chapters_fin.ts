@@ -16,6 +16,7 @@ import {
   extremes,
   fallYears,
   fyT,
+  heldText,
   isNum,
   last,
   listText,
@@ -178,7 +179,7 @@ export function financials(c: Ctx): Chapter {
           : `Net margin was ${p(nm)}, so the costs were larger than the sales.`,
       );
     }
-    story.push({ lead, body: bits.join(" ") });
+    story.push({ lead, body: `${bits.join(" ")}${heldText(c)}` });
   }
   // Second: per share.
   {

@@ -136,6 +136,28 @@ Deno.test("what is not in the report never comes through", async () => {
   ]);
 });
 
+Deno.test("sales that came with a bought business are their own kind", async () => {
+  const quote =
+    "In aggregate, these acquisitions contributed approximately $6.3 billion of net sales during fiscal 2024.";
+  const text = `${REPORT}\n${quote}`;
+  const found = [
+    event({ quote, amount: "$6.3 billion", shows: "sales", effect: "+", what: "sales of bought companies" }),
+  ];
+  const run = (over: Record<string, unknown>) =>
+    readEvents(
+      "HD",
+      text,
+      YEARS,
+      400e6,
+      answering(found, [claim(1, { shows: "sales", effect: "+", ...over })]),
+    );
+  assertEquals((await run({ kind: "added" }))?.events.map((one) => [one.kind, one.shows]), [[
+    "added",
+    "sales",
+  ]]);
+  assertEquals((await run({ kind: "sale" }))?.events, []);
+});
+
 Deno.test("what the second reader doubts is left out, and a part of a larger one is not counted twice", async () => {
   const brand = event({
     quote: BRAND,

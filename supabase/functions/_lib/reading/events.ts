@@ -27,8 +27,15 @@ export const KINDS = {
   currency: "a gain or loss on exchange rates",
   accident: "an accident, strike, storm, recall, cyber attack, or insurance money for one",
   ahead: "customers paid a large amount ahead",
+  added:
+    "sales that came with a bought business or an extra week, or that went away with a business that was sold",
 } as const;
 export type Kind = keyof typeof KINDS;
+
+const SHOWS = ["profit", "cash", "sales"] as const;
+/** What an event changed. "sales": sales that the business as it was did not make itself (Home Depot, 2025). */
+export type Shows = typeof SHOWS[number];
+export const isShows = (value: unknown): value is Shows => SHOWS.some((one) => one === value);
 
 export interface OneTime {
   kind: Kind;
@@ -37,7 +44,7 @@ export interface OneTime {
   year_end: string;
   amount: number;
   /** Where it changed the year: the profit, or the cash the business itself brought in. */
-  shows: "profit" | "cash";
+  shows: Shows;
   effect: "+" | "-";
   /** Where the report puts it: in the operating income, or outside it, as Coca-Cola does with the charge on its bottlers
    *  in Africa. Missing when the report does not say. */
@@ -78,6 +85,9 @@ Years: ${yearsOf(years)}. Leave out other years.
 
 ${LOOK_FOR}
 
+Also look for sales that did not come from the business as it was: how much a bought business or an extra week added to the
+sales of a year, or how much a sold business took away. For these "shows" is "sales".
+
 Leave out: normal costs and sales, interest, wages, depreciation, dividends, share buybacks, new loans, purchases of
 buildings and machines, the price paid to buy a company, amounts below ${
     Math.floor(floor / 1e5) / 10
@@ -86,7 +96,7 @@ over several years, a court's verdict that the text does not say was booked or p
 
 Answer with JSON only:
 {"events":[{"quote":"the whole sentence, copied letter by letter from the text","amount":"the amount as written in it",
-"year_end":"one of the days above","shows":"profit" or "cash","effect":"+" or "-","what":"at most 8 simple words"}]}
+"year_end":"one of the days above","shows":"profit", "cash" or "sales","effect":"+" or "-","what":"at most 8 simple words"}]}
 "cash" only if the text says that this amount was paid or received in that year and it belongs to operating activities.
 One entry for each amount and year. If one sentence gives the amounts of two years, make two entries. If there is
 nothing, answer {"events":[]}.
@@ -98,7 +108,7 @@ ${part}`;
 export function refutePrompt(company: string, years: FiscalYear[], found: Found[]): string {
   const list = found.map((one, i) =>
     `[${i + 1}] Claim: in the year ended ${one.year_end}, ${one.amount.words} made the ${
-      one.shows === "cash" ? "cash from operating activities" : "profit"
+      one.shows === "cash" ? "cash from operating activities" : one.shows
     } ${
       one.effect === "+" ? "higher" : "lower"
     }: ${one.what}.\nSentence: ${one.quote}\nAround it: ${one.around}`
@@ -111,8 +121,9 @@ Years: ${yearsOf(years)}.
 For each claim answer:
 "year": true only if this is the amount of that one year (not of another year, several years together, a balance at a day,
 something only expected, or how much more or less it was than the year before).
-"shows": "profit", "cash" or "neither": what this amount changed in that year. "cash" is cash from operating activities
-that was paid or received, also a later payment for a business bought earlier if the text counts it there; "profit" is income or expense in the income statement; the price paid when a business is bought and new
+"shows": "profit", "cash", "sales" or "neither": what this amount changed in that year. "cash" is cash from operating activities
+that was paid or received, also a later payment for a business bought earlier if the text counts it there; "profit" is income or expense in the income statement; "sales" only if it is
+sales that a bought business or an extra week added, or that a sold business took away; the price paid when a business is bought and new
 loans are "neither".
 "effect": "+" if it made it higher, "-" if lower.
 "kind": one of these, or "ordinary" for a normal cost or income of running the business (sales, wages, interest,
@@ -133,7 +144,7 @@ export interface Found {
   around: string;
   amount: Amount;
   year_end: string;
-  shows: "profit" | "cash";
+  shows: Shows;
   effect: "+" | "-";
   what: string;
 }
@@ -153,7 +164,7 @@ export function jsonIn(answer: string | null): Record<string, unknown> | undefin
 
 /** A year's profit changes when an amount is booked, not when a court or a contract names it. */
 const IS_BOOKED =
-  /\b(?:un)?(?:record|recogni[sz]|charge|gain|loss|expense|impair|benefit|income|cost|incur|wr(?:ite|ote|itten)|earnings|profit|provision|accru|net\b)/i;
+  /\b(?:un)?(?:record|recogni[sz]|charge|gain|loss|expense|impair|benefit|income|cost|incur|wr(?:ite|ote|itten)|earnings|profit|provision|accru|net\b|change in (?:fair )?value)/i;
 
 /** The report's own words for a place outside the operating income. */
 const OUTSIDE =
@@ -205,7 +216,8 @@ export function checkFound(
   const at = lines.indexOf(place.paragraph);
   const before = lines.slice(Math.max(0, at - 6), at).join("\n").slice(-1_500);
   if (!namesYear(place.paragraph, year) && !namesYear(before, year)) return "the year is not named there";
-  if (raw.shows !== "profit" && raw.shows !== "cash") return "neither profit nor cash";
+  if (!isShows(raw.shows)) return "neither profit nor cash";
+  if (raw.shows === "sales" && !/\b(?:sales|revenues?)\b/i.test(place.words)) return "not said to be sales";
   if (raw.shows === "profit" && !IS_BOOKED.test(place.words)) return "not said to be booked";
   if (NO_EVENT.test(place.words)) return "the usual course of a business";
   if (raw.effect !== "+" && raw.effect !== "-") return "no direction";
@@ -239,7 +251,10 @@ export function withRepeats(events: Array<Omit<OneTime, "comes_back">>, years: F
     ).reduce((sum, other) => sum + other.amount, 0);
   return events.map((one) => {
     const sums = years.map((year) => total(one, year.end));
-    return { ...one, comes_back: years.length >= 3 && Math.min(...sums) * 2 > Math.max(...sums) };
+    return {
+      ...one,
+      comes_back: one.shows !== "sales" && years.length >= 3 && Math.min(...sums) * 2 > Math.max(...sums),
+    };
   });
 }
 
@@ -360,6 +375,7 @@ function doubt(claim: Found, vote: Said | undefined): string | undefined {
   const { year, kind, shows, effect } = vote.raw;
   if (year !== true) return "second reader: not that year";
   if (!kindOf(kind)) return "second reader: ordinary";
+  if ((kind === "added") !== (claim.shows === "sales")) return "second reader: another kind";
   if (shows !== claim.shows) return `second reader: ${wordsOf(shows) || "neither"}`;
   if (effect !== claim.effect) return "second reader: the other direction";
 }

@@ -481,6 +481,20 @@ export function chargeText({ d }: Pick<Ctx, "d">): string {
     : "";
 }
 
+/** " The profit of fiscal 2025 holds a one-time amount: ..." where a profit is set against one of years ago, else "". */
+export function heldText({ d, L }: Pick<Ctx, "d" | "L">): string {
+  const profit = last(d.netIncome);
+  const found = d.events.profit.filter((one) =>
+    one.fiscal_year === d.latest.fiscal_year && isNum(profit) &&
+    Math.abs(one.amount) >= Math.abs(profit) * 0.1
+  );
+  return found.length > 0
+    ? ` The profit of ${L} holds ${found.length === 1 ? "a one-time amount" : "one-time amounts"}: ${
+      listText(found.map(named))
+    }.`
+    : "";
+}
+
 /** " The reports name one-time amounts that play a part in this: ..." behind a change of the profit, of the operating
  *  margin or of both, else "". */
 export function behindText({ d }: Pick<Ctx, "d">, ...of: Array<"profit" | "margin">): string {
@@ -493,6 +507,23 @@ export function behindText({ d }: Pick<Ctx, "d">, ...of: Array<"profit" | "margi
       found.length === 1 ? "a one-time amount that plays" : "one-time amounts that play"
     } a part in this: ${listText(found.map(named))}.`
     : "";
+}
+
+/** " The report names a part of this change that ...", for sales that came or went with a business, else "". */
+export function addedText({ d }: Pick<Ctx, "d">): string {
+  return d.behind.sales.length > 0
+    ? ` The report names a part of this change that did not come from the business as it was: ${
+      listText(d.behind.sales.map(named))
+    }.`
+    : "";
+}
+
+/** Did one-time amounts make at least half of the rise of the profit, or bought sales half of the growth? */
+export function isCarried({ d }: Pick<Ctx, "d">, by: "profit" | "sales"): boolean {
+  const all = by === "profit" ? d.netIncome : d.alike.revenue;
+  const now = last(all), before = prev(d, all);
+  if (!isNum(now) || !isNum(before) || now <= before) return false;
+  return d.behind[by].reduce((sum, one) => sum + Math.abs(one.amount), 0) * 2 >= now - before;
 }
 
 /** " Its sales go up and down: ..." for a company where a fall is no news by itself, else "". */
@@ -518,7 +549,14 @@ export function tightestSentence(c: Ctx, here = false): string {
 }
 
 /** What the big question asks about, so the bottom line can answer it from its own data. */
-export type BigQuestionKind = "loss" | "shrink" | "eps_vs_sales" | "dilution" | "pace" | "generic";
+export type BigQuestionKind =
+  | "loss"
+  | "carried"
+  | "shrink"
+  | "eps_vs_sales"
+  | "dilution"
+  | "pace"
+  | "generic";
 
 /** The one question the summary asks and the bottom line answers. Built from the data, never generic advice. */
 export function bigQuestion(c: Ctx): string {
@@ -565,6 +603,12 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
       `Can ${S} grow sales again after they fell ${pa(yoy)} in ${L}${
         isNum(om) && om > 0 ? `, while keeping an operating margin near ${p(om, 0)}` : ""
       }?`,
+    );
+  }
+  if (isCarried(c, "profit")) {
+    return q(
+      "carried",
+      `How much does ${S} earn in a year without one-time amounts such as ${named(d.behind.profit[0])}?`,
     );
   }
   if (isNum(sh) && sh <= -0.5 && isNum(yoy)) {
