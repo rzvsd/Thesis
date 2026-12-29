@@ -35,6 +35,7 @@
 //   the nearest such report by counting years, else the calendar year of the period end. An fy whose offset
 //   from the calendar year of the period end disagrees with the offset most years use is a mis-tag and is not
 //   trusted, and fiscal years always go up.
+import { DAY_MS, days, pickCurrency } from "./currency.ts";
 import { pickDebt } from "./debt.ts";
 import {
   BEFORE_TAX,
@@ -52,8 +53,10 @@ import {
   wholeCosts,
 } from "./fields.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
+import { BALANCE_DAY, type BalanceDay, tiedDay } from "./tied.ts";
 import type { AnnualFacts, StockSplit } from "../../reports/deep_dive_v2/fact_pack.ts";
 
+export { days } from "./currency.ts";
 export { US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
 
 export interface XbrlFact {
@@ -82,7 +85,6 @@ export interface CompanyFactsJson {
 
 const ANNUAL_FORM = /^(10-K|20-F|40-F)(\/A)?$/;
 const BALANCE_FORM = /^(10-K|10-Q|20-F|40-F)(\/A)?$/;
-const DAY_MS = 86_400_000;
 const MAX_YEARS = 11;
 /** Unsold goods and unpaid bills are only set against the year before, and the printed reports show no older ones. */
 const STOCK_YEARS = 3;
@@ -113,10 +115,6 @@ export interface AnnualMapping {
   splits: StockSplit[];
   /** Other currencies of older annual periods that were left out because the filer now reports in `currency`. */
   droppedCurrencies: string[];
-}
-
-export function days(start: string, end: string): number {
-  return (Date.parse(end) - Date.parse(start)) / DAY_MS;
 }
 
 function isAnnualDuration(fact: XbrlFact): boolean {
@@ -239,37 +237,6 @@ function anchorFacts(index: FactIndex, concepts: string[]): Array<{ unit: string
     }
   }
   return out;
-}
-
-/** The money unit of the latest annual period: the one most anchor facts of that period use, so a filer that
- *  switched currency is read in the one it reports in now. A tie there (a filer that also tags a convenience
- *  translation of the current year, often in USD) goes to the unit the latest reports use for their comparative
- *  years too, then to the unit with the most facts overall, then to USD. */
-function pickCurrency(facts: Array<{ unit: string; fact: XbrlFact }>): string {
-  let latest = "";
-  for (const { fact } of facts) if (fact.end > latest) latest = fact.end;
-  const inLatest = new Map<string, number>();
-  const latestReports = new Set<string>();
-  for (const { unit, fact } of facts) {
-    if (days(fact.end, latest) >= 20) continue;
-    inLatest.set(unit, (inLatest.get(unit) ?? 0) + 1);
-    latestReports.add(fact.accn);
-  }
-  const inReports = new Map<string, number>();
-  const overall = new Map<string, number>();
-  for (const { unit, fact } of facts) {
-    overall.set(unit, (overall.get(unit) ?? 0) + 1);
-    if (latestReports.has(fact.accn)) inReports.set(unit, (inReports.get(unit) ?? 0) + 1);
-  }
-  const score = (unit: string) => [inLatest.get(unit) ?? 0, inReports.get(unit) ?? 0, overall.get(unit) ?? 0];
-  let best = "USD";
-  for (const unit of inLatest.keys()) {
-    const a = score(unit);
-    const b = score(best);
-    const k = a.findIndex((value, n) => value !== b[n]);
-    if (k >= 0 && a[k]! > b[k]!) best = unit;
-  }
-  return best;
 }
 
 function unitFor(kind: UnitKind, currency: string): string {
@@ -546,13 +513,25 @@ const USUAL_SPLITS = [1.5, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 50];
 export const isSplit = (a: number | undefined, b: number | undefined) =>
   !!a && !!b && USUAL_SPLITS.some((ratio) => Math.abs(Math.max(a / b, b / a) / ratio - 1) <= 0.02);
 
-function pickInstant(index: FactIndex, concepts: string[], period: PickPeriod, currency: string) {
-  return pickValue(
-    index,
-    { field: "debt_total", kind: "instant", unit: "money", concepts },
-    period,
-    currency,
-  );
+/** A part of the debt on a day. The newest report counts, unless it uses the name for a part only: Prologis gave 18
+ *  billion for 2021, and two reports later 0.2 under the same name. */
+function pickInstant(
+  index: FactIndex,
+  concepts: string[],
+  period: PickPeriod,
+  currency: string,
+  own?: string,
+) {
+  const spec: FieldSpec = { field: "debt_total", kind: "instant", unit: "money", concepts };
+  const picked = pickValue(index, spec, period, currency);
+  const first = own ? perReport(index, spec, period, currency).get(own) : undefined;
+  if (!picked || !first || picked.value * 2 >= first.fact.val) return picked;
+  return {
+    value: first.fact.val,
+    concept: first.concept,
+    accession: first.fact.accn,
+    filed: first.fact.filed,
+  };
 }
 
 /** A balance sheet amount on one day: the first of the concepts that a report gives for it. */
@@ -569,6 +548,34 @@ export function balanceAt(
 
 export function debtAt(index: FactIndex, end: string, currency: string): number | undefined {
   return pickDebt((names) => pickInstant(index, names, { end }, currency))?.value;
+}
+
+/** Cash, investments and debt of a day, set against the totals of the report that first printed it (tied.ts). */
+function tiedAt(
+  index: FactIndex,
+  withQuarters: FactIndex,
+  given: BalanceDay,
+  end: string,
+  accession: string,
+  currency: string,
+): BalanceDay {
+  // Intercontinental Exchange names its own cash only in its 10-Qs. The total holds what belongs to its customers.
+  const plain = given.cash?.concept === g("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")
+    ? pickValue(withQuarters, US_GAAP_FIELDS.find((spec) => spec.field === "cash")!, { end }, currency)
+    : undefined;
+  const own = index.beside({ end, val: 0, accn: accession, form: "", filed: "" }, currency);
+  return tiedDay({ ...given, ...(plain ? { cash: plain } : {}) }, own);
+}
+
+/** The same for the last day of a quarter, which only the quarter's own report prints. */
+export function quarterEnd(index: FactIndex, end: string, accession: string, currency: string): BalanceDay {
+  const given: BalanceDay = {};
+  for (const spec of US_GAAP_FIELDS) {
+    if (spec.field !== "cash" && spec.field !== "short_term_investments") continue;
+    given[spec.field] = pickValue(index, spec, { end }, currency);
+  }
+  given.debt_total = pickDebt((names) => pickInstant(index, names, { end }, currency, accession));
+  return tiedAt(index, index, given, end, accession, currency);
 }
 
 /** Shares outstanding: the cover page count of the annual report (a 10-K dates it after the period end, a 20-F
@@ -733,13 +740,29 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
         row.gross_profit = undefined;
         delete concepts.gross_profit;
       }
-      const debt = pickDebt((names) => pickInstant(index, names, period, currency));
+      const debt = pickDebt((names) => pickInstant(index, names, period, currency, period.original.accn));
       if (debt) {
         row.debt_total = debt.value;
         concepts.debt_total = debt.concept;
         for (const change of debt.restatements) {
           restatements.push({ fiscal_year: period.fiscalYear, field: "debt_total", ...change });
         }
+      }
+    }
+
+    if (taxonomy === "us-gaap") {
+      const given: BalanceDay = {};
+      for (const field of BALANCE_DAY) {
+        if (row[field] !== undefined) given[field] = { value: row[field], concept: concepts[field]! };
+      }
+      const day = tiedAt(index, withQuarters, given, period.end, period.original.accn, currency);
+      for (const field of BALANCE_DAY) {
+        delete row[field];
+        delete concepts[field];
+        const amount = day[field];
+        if (!amount) continue;
+        row[field] = amount.value;
+        concepts[field] = amount.concept;
       }
     }
 

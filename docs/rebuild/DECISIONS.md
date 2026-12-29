@@ -914,3 +914,19 @@ and testing in total. The price of AI per Deep Dive is shown to him before any c
    only for kinds that pass the exam.
 6. **Final test:** 40 unseen companies in a row without a serious error. Sales stay off until then, and every later change of
    the engine takes the exam again.
+
+## D38 Cash, investments and debt have one meaning, read from the printed balance sheet (2026-12-29)
+
+Step 3 of D37. The names in the SEC's file do not say which amounts stand on the balance sheet and which are inside another
+line or only in a note. Target's investments were counted twice, Coca-Cola's second line of them was left out in most years.
+
+- **cash** is cash and cash equivalents. Locked cash is in it only where the report prints both in one line.
+- **invested** is every line of short-term investments or marketable securities among the current assets.
+- **debt** is everything borrowed, on every line, without operating leases. Finance leases only where the line holds them. What is
+  due within a year counts too when only a note prints it.
+- **A Deep Dive** takes the three from the printed pages it opens anyway (`figure_check/balance.ts`): the lines have to add up
+  to the printed total. The year's own report counts first. It opens up to ten reports, so that the tenth year is read too.
+- A year whose page we cannot read keeps its figure only when the same names gave the printed amount in another year.
+- **The company page** opens no printed pages. There the lines the file names have to add up to the printed totals
+  (`fact-pack/tied.ts`). Where that proves nothing, the figure stays as it was.
+- Banks, insurers and landlords print no "current" part. Their cash is taken only from one plain line.

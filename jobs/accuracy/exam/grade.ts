@@ -8,8 +8,9 @@ export interface Answer {
   lines: string[];
   /** By month of the period's end, in millions; eps in dollars. */
   values: Record<string, number>;
-  /** As right as the first: with or without leases, or with a part that only the notes print. */
-  also?: Record<string, number>;
+  /** As right as the first: with or without leases, with a part that only the notes print, or as the report of that
+   *  very year printed it, where a later one gives the same day anew (Pfizer's cash of 2019). */
+  also?: Record<string, number | number[]>;
 }
 
 export interface Event {
@@ -55,7 +56,7 @@ export function grade(ticker: string, figures: Answer[], annual: AnnualFacts[]):
       const room = figure === "eps" ? 0.011 : Math.max((Math.abs(printed) + beside) * 0.006, 0.01);
       const isRight = (ours === null && printed === 0) ||
         (ours !== null &&
-          [printed, also?.[end]].some((one) => one !== undefined && Math.abs(ours - one) <= room));
+          [printed, also?.[end]].flat().some((one) => one !== undefined && Math.abs(ours - one) <= room));
       const answer = isRight ? "right" : ours === null ? "missing" : "wrong";
       marks.push({
         answer,

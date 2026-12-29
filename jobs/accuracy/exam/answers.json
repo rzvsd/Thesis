@@ -4413,9 +4413,10 @@
         "lines": [
           "Revolving credit facilities and commercial paper",
           "Term loans, net",
+          "Mortgages payable, net",
           "Notes payable, net"
         ],
-        "values": { "2025-12": 28756.976, "2024-12": 26146.21 }
+        "values": { "2025-12": 28794.737, "2024-12": 26226.994 }
       },
       {
         "report": "0001104659-16-095923",
@@ -4444,8 +4445,13 @@
       {
         "report": "0000726728-21-000043",
         "figure": "debt",
-        "lines": ["Line of credit payable and commercial paper", "Term loans, net", "Notes payable, net"],
-        "values": { "2020-12": 8517.107, "2019-12": 7491.428 }
+        "lines": [
+          "Line of credit payable and commercial paper",
+          "Term loans, net",
+          "Mortgages payable, net",
+          "Notes payable, net"
+        ],
+        "values": { "2020-12": 8817.467, "2019-12": 7901.547 }
       }
     ],
     "events": [
@@ -4556,9 +4562,27 @@
       }
     ],
     "events": [
-      {"end": "2025-12", "millions": 700, "shows": "profit", "effect": "-", "what": "share in another company written down"},
-      {"end": "2024-12", "millions": 800, "shows": "profit", "effect": "-", "what": "share in another company written down"},
-      {"end": "2023-12", "millions": 1200, "shows": "profit", "effect": "-", "what": "share in another company written down"}
+      {
+        "end": "2025-12",
+        "millions": 700,
+        "shows": "profit",
+        "effect": "-",
+        "what": "share in another company written down"
+      },
+      {
+        "end": "2024-12",
+        "millions": 800,
+        "shows": "profit",
+        "effect": "-",
+        "what": "share in another company written down"
+      },
+      {
+        "end": "2023-12",
+        "millions": 1200,
+        "shows": "profit",
+        "effect": "-",
+        "what": "share in another company written down"
+      }
     ]
   },
   "DUK": {
@@ -4662,7 +4686,7 @@
       }
     ],
     "events": [
-      {"end": "2023-12", "millions": 1455, "shows": "profit", "effect": "-", "what": "business sold, loss"}
+      { "end": "2023-12", "millions": 1455, "shows": "profit", "effect": "-", "what": "business sold, loss" }
     ]
   },
   "JPM": {
@@ -4835,8 +4859,8 @@
       {
         "report": "0000040545-26-000008",
         "figure": "invested",
-        "lines": [],
-        "values": { "2025-12": 0, "2024-12": 0 }
+        "lines": ["Investment securities (Note 3)"],
+        "values": { "2025-12": 0, "2024-12": 982 }
       },
       {
         "report": "0000040545-26-000008",
@@ -4872,13 +4896,13 @@
         "figure": "cash",
         "lines": ["Cash, cash equivalents and restricted cash"],
         "values": { "2020-12": 36630, "2019-12": 35811 },
-        "also": { "2019-12": 35222, "2020-12": 36119 }
+        "also": { "2019-12": [35222, 36394], "2020-12": 36119 }
       },
       {
         "report": "0000040545-21-000011",
         "figure": "invested",
-        "lines": [],
-        "values": { "2020-12": 0, "2019-12": 0 }
+        "lines": ["Investment securities (Note 3)"],
+        "values": { "2020-12": 7319, "2019-12": 9888 }
       },
       {
         "report": "0000040545-21-000011",
@@ -5184,7 +5208,8 @@
         "report": "0000078003-21-000038",
         "figure": "cash",
         "lines": ["Cash and cash equivalents"],
-        "values": { "2020-12": 1784, "2019-12": 1121 }
+        "values": { "2020-12": 1784, "2019-12": 1121 },
+        "also": { "2019-12": 1305 }
       },
       {
         "report": "0000078003-21-000038",
@@ -5493,8 +5518,20 @@
       }
     ],
     "events": [
-      {"end": "2024-12", "millions": 7500, "shows": "profit", "effect": "+", "what": "tax allowance released"},
-      {"end": "2025-12", "millions": 610, "shows": "profit", "effect": "-", "what": "tax benefit of an earlier year used up"}
+      {
+        "end": "2024-12",
+        "millions": 7500,
+        "shows": "profit",
+        "effect": "+",
+        "what": "tax allowance released"
+      },
+      {
+        "end": "2025-12",
+        "millions": 610,
+        "shows": "profit",
+        "effect": "-",
+        "what": "tax benefit of an earlier year used up"
+      }
     ]
   },
   "BRID": {

@@ -2,6 +2,7 @@
 // printed, by their words, and sets them against the pack. It never uses the names (tags) the pack was made with.
 import { contradictions } from "./arithmetic.ts";
 import { columnFor, findFigure, type Found, hasPeriod, type Period } from "./find.ts";
+import { BALANCE_FIELDS, printedBalances, unlikePrinted, withPrintedBalances } from "./printed_balance.ts";
 import { loadReport, type Read, type Report, reportsFor, type Wanted } from "./reports.ts";
 import { MAIN_FIELDS, mainPeriods } from "./rule.ts";
 import {
@@ -61,7 +62,7 @@ interface Answer {
   printed?: Found;
 }
 
-export async function checkPack(pack: CheckablePack, options: CheckOptions): Promise<PackCheck> {
+export async function checkPack(given: CheckablePack, options: CheckOptions): Promise<PackCheck> {
   const reports: Report[] = [];
   let why = options.blocked;
   const load = async (wanted: Wanted[]) => {
@@ -73,7 +74,7 @@ export async function checkPack(pack: CheckablePack, options: CheckOptions): Pro
         return;
       }
       try {
-        const report = await loadReport(options.read, pack.cik, one);
+        const report = await loadReport(options.read, given.cik, one);
         if (report.pages.income || report.pages.balance || report.pages.cash) reports.push(report);
         else why ??= "no_pages";
       } catch (err) {
@@ -84,8 +85,10 @@ export async function checkPack(pack: CheckablePack, options: CheckOptions): Pro
       }
     }
   };
-  if (!options.blocked) await load(reportsFor(pack));
+  if (!options.blocked) await load(reportsFor(given));
   reports.sort((a, b) => (a.filed < b.filed ? 1 : -1));
+  const balances = printedBalances(given, reports);
+  const pack = withPrintedBalances(given, balances);
 
   const asked = askedFigures(pack);
   const restated = options.restated ?? [];
@@ -130,6 +133,21 @@ export async function checkPack(pack: CheckablePack, options: CheckOptions): Pro
     if (seen?.status === "not_found") Object.assign(seen, one);
   }
   followParts(figures);
+  // Read from the printed lines themselves.
+  for (const one of figures) {
+    const field = BALANCE_FIELDS.find((name) => name === one.field);
+    const printed = field && balances.find((balance) => balance.period === one.period)?.[field];
+    if (!printed) continue;
+    one.status = printed.lines.length > 1 ? "worked_out" : "same";
+    delete one.ours;
+    delete one.printed;
+    delete one.label;
+  }
+  for (const [period, field] of unlikePrinted(given, balances)) {
+    const seen = figures.find((one) => one.period === period && one.field === field);
+    // A year found on its page by the words is right, whatever the other years say.
+    if (seen?.status === "not_found") seen.status = "different";
+  }
   return {
     version: 1,
     checked_at: (options.now ?? (() => new Date()))().toISOString(),
@@ -138,6 +156,7 @@ export async function checkPack(pack: CheckablePack, options: CheckOptions): Pro
     reports: reports.map(({ pages: _pages, ...report }) => report),
     figures,
     counts: countsOf(figures),
+    ...(balances.length > 0 ? { balances } : {}),
   };
 }
 
@@ -162,8 +181,10 @@ export function countsOf(figures: CheckedFigure[]): PackCheck["counts"] {
   };
 }
 
-// The pack without the figures that differ. Each row says what was taken out, so that a missing part is not read as zero.
-export function withoutDifferent<P extends CheckablePack>(pack: P, check: PackCheck): P {
+// The pack with the printed balance sheets and without the figures that differ. Each row says what was taken out, so that
+// a missing part is not read as zero.
+export function withoutDifferent<P extends CheckablePack>(given: P, check: PackCheck): P {
+  const pack = withPrintedBalances(given, check.balances ?? []);
   const wrong = check.figures.filter((one) => one.status === "different");
   const clean = <R extends PackRow>(row: R, period: string): R => {
     const fields = wrong.filter((one) => one.period === period).map((one) => one.field);

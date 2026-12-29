@@ -3,6 +3,7 @@ import { parsePage } from "../../../supabase/functions/_lib/figure_check/page.ts
 import file from "./answers.json" with { type: "json" };
 import { keep, unkeep } from "./balance_pages.ts";
 import { EXAM } from "./companies.ts";
+import { scoreLines } from "./delivered.ts";
 import { type Answers, grade } from "./grade.ts";
 import { amounts, eventSentences } from "./print.ts";
 
@@ -59,4 +60,17 @@ Deno.test("a kept balance sheet says the same as the page it was made from", () 
   const again = unkeep(JSON.parse(JSON.stringify(keep(page))));
   assertEquals(again.rows, page.rows);
   assertEquals([again.unit, again.columns.map((one) => one.end)], [1e6, ["2025-12-31"]]);
+});
+
+Deno.test("the score of what is handed over names each slip and each refusal", () => {
+  const right = { answer: "right" as const, line: "KO 2025-12 cash" };
+  const lines = scoreLines([
+    { ticker: "KO", marks: [right, { answer: "wrong", line: "KO 2015-12 debt" }] },
+    { ticker: "TGT", marks: [right], refused: "This Deep Dive was not delivered." },
+  ]);
+  assertEquals(lines, [
+    "wrong: KO 2015-12 debt",
+    "refused: TGT: This Deep Dive was not delivered.",
+    "As delivered: right 2, wrong 1, missing 0, 1 of 2 Deep Dives refused.",
+  ]);
 });

@@ -52,7 +52,10 @@ export function pickDebt<T extends { value: number; concept: string; restatement
   const given = pick(g("LongTermDebt"));
   // A zero says "no debt" only when no other name gives any (Oracle, 2022: zero next to 76 billion).
   const total = given?.value ? given : undefined;
-  const noncurrent = pick(g("LongTermDebtNoncurrent"));
+  const withLeases = pick(g("LongTermDebtAndCapitalLeaseObligations"));
+  const later = pick(g("LongTermDebtNoncurrent"));
+  // Enbridge gives a small part of its debt, that of its trusts, under the usual name for all of it.
+  const noncurrent = later && withLeases && withLeases.value > later.value * 2 ? undefined : later;
   const combined = pick(g("DebtLongtermAndShorttermCombinedAmount"));
   // Notes due within a year (Oracle and Omnicom in their 10-Qs). Beside what is owed to suppliers they can be notes to
   // suppliers, which are no debt (Li Auto), unless the long-term line is notes too.
@@ -61,7 +64,9 @@ export function pickDebt<T extends { value: number; concept: string; restatement
   const dueInNotes = pick(repaid("InNextTwelveMonths"))?.value;
 
   // Many filers tag ShortTermBorrowings as the total that holds their commercial paper, so the two are never added.
-  const borrowings = pick(g("ShortTermBorrowings"));
+  // Loans from banks stand for all of it only where no other name gives what is due within a year (NetEase).
+  const loans = noncurrent && !due && !debtCurrent ? pick(g("ShortTermBankLoansAndNotesPayable")) : undefined;
+  const borrowings = pick(g("ShortTermBorrowings")) ?? loans;
   const paper = pick(g("CommercialPaper"));
   const other = pick(g("OtherShortTermBorrowings"));
   const paperInOther = !borrowings && !!paper?.value && (other?.value ?? 0) >= paper.value;
@@ -70,7 +75,6 @@ export function pickDebt<T extends { value: number; concept: string; restatement
   const shortTerm = isDuePart ? [] : borrowings ? [borrowings] : [paper, other];
   const shortValue = shortTerm.reduce((value, part) => value + (part?.value ?? 0), 0);
   const dueThisYear = debtCurrent && debtCurrent.value >= (due?.value ?? 0) * 0.99 ? debtCurrent : undefined;
-  const withLeases = pick(g("LongTermDebtAndCapitalLeaseObligations"));
   // More than the due part and the short-term debt line together, and commercial paper beside them does not explain it.
   // Nor may paper explain it when the long-term line is more than the whole of long-term debt (Chevron, 2019).
   const lines = (due?.value ?? 0) + (borrowings?.value ?? 0);
@@ -87,14 +91,18 @@ export function pickDebt<T extends { value: number; concept: string; restatement
     const paperInside = total?.value === noncurrent.value && dueInNotes === 0;
     if (paperInside && !borrowings && shortValue > 0) return undefined;
     if (due) return sum([noncurrent, paperInside ? undefined : isDuePart ? borrowings : due, ...shortTerm]);
+    // Netflix: "LongTermDebt" is what it has to repay, with the interest. All its notes are these two lines.
+    const isWhole = !!borrowings && pick(g("NotesPayable"))?.value !== undefined &&
+      Math.abs(pick(g("NotesPayable"))!.value - noncurrent.value - borrowings.value) <= noncurrent.value * 0.001;
+    if (isWhole) return sum([noncurrent, borrowings]);
     if (total && total.value >= noncurrent.value) return sum([total, ...shortTerm]);
     // Short-term debt of the same size is that part (IBM).
     if (
       (dueInNotes ?? 0) > noncurrent.value * 0.02 && Math.abs(shortValue - dueInNotes!) > dueInNotes! * 0.02
     ) {
-      const later = REPAID_IN.map((when) => pick(repaid(when))?.value);
-      const all = later.reduce<number>((value, part) => value + (part ?? 0), dueInNotes!);
-      if (later.includes(undefined) || noncurrent.value < all * 0.97) return undefined;
+      const years = REPAID_IN.map((when) => pick(repaid(when))?.value);
+      const all = years.reduce<number>((value, part) => value + (part ?? 0), dueInNotes!);
+      if (years.includes(undefined) || noncurrent.value < all * 0.97) return undefined;
     }
     return sum([noncurrent, ...shortTerm]);
   }
