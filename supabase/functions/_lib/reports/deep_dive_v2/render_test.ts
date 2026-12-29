@@ -21,15 +21,14 @@ import { sampleInstitutionalReport } from "../testdata/editorial_institutional.t
 import { sampleSparseReport } from "../testdata/editorial_sparse.ts";
 
 const OPTS = { downloadUrl: "https://example.com/app?a=1&b=2" };
-/** Samples whose numbers our cash-flow model cannot work with. */
-const NO_MODEL = ["lossmaker", "legacy", "sparse", "empty"];
+/** Samples without a profit per share. */
+const NO_EPS = ["lossmaker", "bank", "legacy", "sparse", "empty"];
 const IDS = [
   "summary",
   "business",
   "owners",
   "financials",
   "value",
-  "forecasts",
   "risks",
   "events",
   "bottom",
@@ -40,13 +39,11 @@ const IDS = [
 function idsOf(name: string, html: string): string[] {
   const old = ["legacy", "sparse", "empty"].includes(name);
   return ["short", ...IDS].flatMap((id) => {
-    // No value estimate: no chapter about it.
-    if (["value", "forecasts"].includes(id) && NO_MODEL.includes(name)) return [];
-    // The model does not fit a bank (finding 07), and this one has no profit per share for a price to earnings.
-    if (["value", "forecasts"].includes(id) && name === "bank") return [];
+    // Nothing to set a price against.
+    if (id === "value" && NO_EPS.includes(name)) return [];
     if (id === "events" && old) return [];
     if (id === "owners" && html.includes('id="lk-names"')) return ["links", id];
-    return id === "forecasts" && ["prices", "waiting"].includes(name) ? ["action", id] : [id];
+    return id === "risks" && ["prices", "waiting"].includes(name) ? ["action", id] : [id];
   });
 }
 
@@ -178,7 +175,7 @@ Deno.test("CSP contract: one constant script, one JSON block, no handlers or ext
     assertEquals(scripts[0][1], ' type="application/json" id="dd-data"');
     assertEquals(scripts[1][2], CLIENT_JS);
     const data = JSON.parse(scripts[0][2]);
-    assertEquals(Object.keys(data).sort(), ["currency", "dcf", "eps", "price", "scenarios"]);
+    assertEquals(Object.keys(data).sort(), ["currency", "eps", "price"]);
     assertEquals(/\son[a-z]+=/i.test(html), false, `${name} inline handler`);
     assertEquals(/javascript:/i.test(html), false);
     assertEquals(/<(img|link|iframe|object|embed)\b/i.test(html), false);
@@ -268,7 +265,7 @@ Deno.test("no stored price: the box opens empty and price-only parts are hidden"
   const html = buildDeepDiveV2Html(sampleReport(sampleApplePack()), OPTS);
   assertStringIncludes(html, 'data-dd="price" type="text"');
   assertStringIncludes(html, 'value=""');
-  assertMatch(html, /data-dd="gap" data-dd-when="price" hidden>/);
+  assertMatch(html, /<span data-dd-when="price" hidden><b data-dd="pe">/);
   assertMatch(html, /<span class="noprice" data-dd-when="noprice" aria-live="polite">/);
   assertStringIncludes(html, '<span data-dd="pe">Type a price</span>');
   assertStringIncludes(html, "Deep Dive · From the 10-K for fiscal 2025");
@@ -418,12 +415,11 @@ function applePackYears(years: number[]): ReturnType<typeof sampleApplePack> {
   return pack;
 }
 
-Deno.test("gapped history: no one-year claim and no model are built from the gap", () => {
+Deno.test("gapped history: no one-year claim is built from the gap", () => {
   const report = sampleReport(applePackYears([2020, 2022, 2025]));
   const c = buildContext(report);
   assertEquals(c.d.years, [2020, 2022, 2025]);
   assertEquals(c.d.growth.revenueYoY, null);
-  assertEquals(c.d.dcf, null);
   const r = renderDeepDiveV2(report, OPTS);
   assertEquals(r.problems, []);
   const text = visibleText(r.html).replace(/\s+/g, " ");
@@ -443,12 +439,7 @@ Deno.test("gapped history: no one-year claim and no model are built from the gap
     const hit = claim.exec(text);
     assertEquals(hit ? text.slice(Math.max(0, hit.index - 80), hit.index + 40) : null, null, String(claim));
   }
-  assertStringIncludes(
-    text,
-    "Our cash-flow model needs three straight years of positive free cash flow. It is not on record for fiscal 2023 and fiscal 2024.",
-  );
   assertStringIncludes(text, "No prior year");
-  assertStringIncludes(r.html, '"scenarios":null');
 });
 
 Deno.test("currency: a EUR pack shows euros, no dollar money and no price box", () => {
@@ -467,7 +458,6 @@ Deno.test("currency: a EUR pack shows euros, no dollar money and no price box", 
   assertEquals(/dollar/i.test(page), false);
   assertStringIncludes(page, "€416.2B");
   assertMatch(page, /<text[^>]*>€\d/); // SVG axis and value labels
-  assertStringIncludes(page, "EUR per reported share");
   assertStringIncludes(page, "not compared with a share price");
   // No input, no price fields the script would fill, no price line in the range charts.
   assertEquals(/<input\b/.test(page), false);
@@ -477,10 +467,7 @@ Deno.test("currency: a EUR pack shows euros, no dollar money and no price box", 
   const data = JSON.parse(
     /<script type="application\/json" id="dd-data">([\s\S]*?)<\/script>/.exec(r.html)![1],
   );
-  assertEquals(data, { price: null, eps: null, scenarios: null, dcf: null, currency: "EUR" });
-  // The model values still show, in the reporting currency.
-  assert(buildContext(sampleReport(pack)).d.dcf);
-  assertStringIncludes(page, "The model range is €");
+  assertEquals(data, { price: null, eps: null, currency: "EUR" });
   // The banned words and marks stay out in this mode too.
   const text = visibleText(r.html);
   assertEquals(BANNED.exec(text)?.[0] ?? null, null);
@@ -492,7 +479,6 @@ Deno.test("currency: other codes use the ISO code; legacy and missing codes stay
   chf.currency = "chf";
   const page = outsideScripts(buildDeepDiveV2Html(sampleReport(chf), OPTS));
   assertStringIncludes(page, "CHF 416.2B");
-  assertStringIncludes(page, "CHF per reported share");
   assertEquals(page.includes("$"), false);
   assertEquals(/<input\b/.test(page), false);
   const gbp = sampleApplePack();

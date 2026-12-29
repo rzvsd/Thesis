@@ -30,3 +30,13 @@ Done tasks (full entries in `harness/archive.md`):
 Done tasks (full entries in `harness/archive.md`):
 - [x] T-11 The Deep Dive page: Short version, clear first warning, clear price, no repeated gaps
 - [x] T-12 The app and the buying screen
+
+## A new Deep Dive engine (D37, 2026-12-29)
+
+Plan: https://claude.ai/artifact/MzxXsdntswerq13qBQezoQ. At most $10 of AI in total. Sales stay off until T-18 passes.
+- [x] T-13 Stop the harm: no share value, no sales forecast, a fair light on cash (`evidence/T-13`)
+- [ ] T-14 The exam: 60 companies, answers from their reports, and the score of today's engine
+- [ ] T-15 Facts with one meaning in every year (Coca-Cola's investments, Target's cash) (depends: T-14)
+- [ ] T-16 Reading with AI: one-time events and the business, each with its checked sentence (depends: T-14)
+- [ ] T-17 Judging by kind of company, with a second reader (depends: T-15, T-16)
+- [ ] T-18 Final test on 40 unseen companies in a row (depends: T-17)

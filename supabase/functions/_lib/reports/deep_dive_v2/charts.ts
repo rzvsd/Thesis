@@ -612,9 +612,6 @@ const TONE_VARS: Array<[Tone, string]> = [
   ["deemph", "var(--deemph)"],
 ];
 
-const HEAT_STEPS = [22, 44, 66, 85];
-const DIV_MID = "var(--div-mid,var(--grid))";
-
 export const CHART_CSS = [
   ".ch{display:block;width:100%;height:auto;overflow:visible}",
   ".ch text{font-family:var(--f-body,system-ui,sans-serif)}",
@@ -631,17 +628,11 @@ export const CHART_CSS = [
   ".hit{fill:transparent}",
   ".dim{opacity:.42}",
   ".faded{opacity:.5}",
-  ".mk-line{stroke:var(--ink);stroke-width:2}",
   ".mk-mid{stroke:var(--muted);stroke-width:1.5}",
   ".conn{stroke:var(--axis);stroke-width:1;stroke-dasharray:2 3}",
   ".trk{fill:var(--grid)}",
   '.ch path[class^="f-"]:hover{opacity:.85}',
   ...TONE_VARS.map(([t, v]) => `.f-${t}{fill:${v}}.st-${t}{stroke:${v}}.bg-${t}{background:${v}}`),
-  ".hm-0{fill:" + DIV_MID + "}",
-  ...HEAT_STEPS.map((p, i) =>
-    `.hm-p${i + 1}{fill:color-mix(in oklab,var(--div-pos,var(--s4)) ${p}%,${DIV_MID})}` +
-    `.hm-n${i + 1}{fill:color-mix(in oklab,var(--div-neg,var(--s5)) ${p}%,${DIV_MID})}`
-  ),
   // legend
   ".lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink-2,var(--muted));margin-top:8px}",
   ".lg span{display:inline-flex;align-items:center;gap:6px;min-width:0}",

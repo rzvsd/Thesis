@@ -3,7 +3,7 @@
 // No AI, no words for the reader: the chapter writes those.
 import type { AnnualFacts, PackCustomers } from "../reports/deep_dive_v2/fact_pack.ts";
 import type { Check, Derived } from "../reports/deep_dive_v2/derive.ts";
-import { checkCounts, checkStatus } from "../reports/deep_dive_v2/story.ts";
+import { checkCounts, checkStatus, isLookHere } from "../reports/deep_dive_v2/story.ts";
 
 type Num = number | null;
 
@@ -101,7 +101,9 @@ export function caseAgainst(d: Derived, customers: PackCustomers | null): Case {
   const profit = last(d.netIncome);
   if (profit !== null && profit < 0) found.push({ kind: "loss", strength: 4, loss: -profit });
   for (const check of d.checks) {
-    if (checkStatus(check) === "bad") found.push({ kind: "light", strength: 2, light: check.key });
+    if (checkStatus(check) !== "bad") continue;
+    // A jump that the numbers do not explain is a question, so any other argument goes before it.
+    found.push({ kind: "light", strength: isLookHere(check) ? 1 : 2, light: check.key });
   }
   for (const [kind, stock] of [["goods", goods], ["bills", bills]] as const) {
     if (!stock || salesGrowth === null || stock.ofSales < MATTERS) continue;

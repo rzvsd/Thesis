@@ -66,7 +66,7 @@ Deno.test("share price: in dollars, also when the company reports in euros", () 
   const euros = { ...report(24, () => 9), fact_pack: { ...sampleApplePack(), currency: "EUR" } };
   const html = buildDeepDiveV2Html(euros as never, { downloadUrl: "https://example.com/" });
   const from = html.indexOf('id="action"');
-  const part = html.slice(from, html.indexOf('id="forecasts"', from));
+  const part = html.slice(from, html.indexOf('id="risks"', from));
   assertStringIncludes(part, "$9.00");
   assertEquals(part.includes("€"), false);
 });

@@ -81,7 +81,6 @@ export const m = (v: Num): string => fmtMoney(v);
 export const p = (v: Num, d = 1): string => pct(v, d);
 export const pa = (v: Num, d = 1): string => pct(isNum(v) ? Math.abs(v) : null, d);
 export const usd = (v: Num): string => fmt(v, "usd_ps");
-export const usd0 = (v: Num): string => fmt(v, "usd_ps", { digits: 0 });
 /** "0.7 points" without a sign. */
 export const pts = (v: Num): string => fmt(isNum(v) ? Math.abs(v) : null, "pp", { sign: false });
 /** "15.00 billion" / "48.2 million" shares. */
@@ -96,16 +95,16 @@ export function cashName(c: { f: ReportFacts }): string {
 /** Cents kept per sales dollar: 46.9 -> "47 cents". */
 export const cents = (marginPct: number): string => `${Math.round(marginPct)} cents`;
 
-/** Whether a share price says anything on this page: it needs a model value, or a profit per share to divide it by. */
+/** Whether a share price says anything on this page: it needs a profit per share to be divided by. */
 export function canCompare({ d }: Pick<Ctx, "d">): boolean {
-  return !!d.dcf || (last(d.eps) ?? 0) > 0;
+  return (last(d.eps) ?? 0) > 0;
 }
 
 /** The one honest note on price comparisons for a report whose figures are not in dollars. */
 export function priceOffNote(c: Pick<Ctx, "currency">): string {
   return `The figures are in ${c.currency}, the currency of the filings, and per-share values are per reported share. ` +
     "The share price in the United States cannot be " +
-    "compared with them directly, so this Deep Dive shows no price to earnings and no growth that the price assumes.";
+    "compared with them directly, so this Deep Dive shows no price to earnings.";
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -343,6 +342,11 @@ export const STATUS_TEXT: Record<CheckStatus, string> = {
   none: "Not disclosed",
 };
 
+/** A light that is on for a reason these numbers do not tell: "Look here", never a verdict (DECISIONS D37). */
+export const isLookHere = (c: Check): boolean => c.passes === false && c.cashGap?.kind === "jump";
+/** What stands beside the light. */
+export const statusText = (c: Check): string => isLookHere(c) ? "Look here" : STATUS_TEXT[checkStatus(c)];
+
 /** A check's current value as text ("13.5%"). */
 export const checkNow = (c: Check): string => fmt(c.current, c.unit);
 /** A check's line as text ("6.0%"). */
@@ -463,65 +467,6 @@ export function tightestSentence(c: Ctx, here = false): string {
     : `${upper(word(bad))} of the four tests${where} give a warning. The first: ${checkClause(t)}.`;
 }
 
-const baseOf = (dcf: Derived["dcf"]) => dcf?.scenarios.find((s) => s.key === "base") ?? null;
-
-/** The base-case growth rate, when the model exists. */
-export function baseCase(c: Ctx) {
-  return baseOf(c.d.dcf);
-}
-
-/** Which of the three years is in the way: ". It was below zero in fiscal 2024". */
-function notPaying(d: Derived): string {
-  if (!d.years.length) return ", cash, debt and a share count";
-  const { fiscal_year: y } = d.latest;
-  const of = (x: number) => d.fcf[d.years.indexOf(x)] ?? null;
-  const years = [y - 2, y - 1, y];
-  const absent = years.filter((x) => of(x) === null), below = years.filter((x) => (of(x) ?? 1) <= 0);
-  const named = below.length ? below : absent;
-  if (!named.length) return ", cash, debt and a share count";
-  return `. ${below.length ? "It was not positive" : "It is not on record"} for ${listText(named.map(fyT))}`;
-}
-
-/** Why there is no model range, and when there is one again. */
-export function noModel({ d }: Pick<Ctx, "d">): { why: string; back: string } {
-  if (d.financial) {
-    return {
-      why:
-        `our cash-flow model values a company by its free cash flow and its debt, and those do not say what ${
-          A_KIND[d.financial]
-        } is worth`,
-      back: "",
-    };
-  }
-  if (d.belowZero) {
-    const all = (baseOf(d.belowZero)?.value ?? 0) <= 0;
-    return {
-      why: `${
-        all ? "" : "in the bear case "
-      }the net debt is larger than what the model finds the business worth`,
-      back: "The estimate returns when the debt is smaller or the free cash flow larger.",
-    };
-  }
-  const { fiscal_year: y } = d.latest;
-  const isPaying = [y - 2, y - 1, y].every((x) => (d.fcf[d.years.indexOf(x)] ?? 0) > 0);
-  const missing = [
-    ...(last(d.cash) === null ? ["cash"] : []),
-    ...(last(d.debt) === null ? ["debt"] : []),
-    ...(last(d.shares) === null ? ["share count"] : []),
-  ];
-  return isPaying && missing.length
-    ? {
-      why: `the company's data at the SEC does not give its ${listText(missing)} for ${fyT(y)}`,
-      back: `The estimate returns once the ${listText(missing)} ${
-        missing.length > 1 ? "are" : "is"
-      } on record.`,
-    }
-    : {
-      why: `it needs three straight years of positive free cash flow${notPaying(d)}`,
-      back: "The estimate returns once three straight years of positive free cash flow are on record.",
-    };
-}
-
 /** What the big question asks about, so the bottom line can answer it from its own data. */
 export type BigQuestionKind = "loss" | "shrink" | "eps_vs_sales" | "dilution" | "pace" | "generic";
 
@@ -616,9 +561,7 @@ export function unanswered(d: Derived): string[] {
 /** What this Deep Dive does not show of a bank or the like, and why. */
 export function leftOutForFinancials(d: Derived): string {
   return d.financial
-    ? `${
-      WHY_NOT_CASH[d.financial]
-    } So this Deep Dive shows no score for debt, no test on cash and no value from a cash-flow model.`
+    ? `${WHY_NOT_CASH[d.financial]} So this Deep Dive shows no score for debt and no test on cash.`
     : "";
 }
 

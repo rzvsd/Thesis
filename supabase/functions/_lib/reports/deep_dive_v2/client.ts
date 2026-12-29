@@ -8,54 +8,28 @@
 //      Not remembered: a Deep Dive always opens short. A link to a chapter (chip, hash) opens the full report.
 //   3. Chip nav `nav.chipnav a[href^="#"]`: class "on" for the section in view, scrolled into view sideways.
 //   4. Price box: reads `script#dd-data` (ClientData) and `input[data-dd="price"]`; on input it fills
-//      `[data-dd="pe"]`, `[data-dd="gap"]` (+ class up|dn), `[data-dd="implied"]`, `[data-dd="price-text"]`,
-//      moves `[data-dd="marker"]` groups and shows `[data-dd-when="price"]` or `[data-dd-when="noprice"]`.
-// Marker contract: <g data-dd="marker" data-min data-max data-x0 data-x1 [data-x]> where [data-min, data-max] is
-// the axis domain drawn from x0 to x1 (viewBox units). The client sets transform="translate(X - data-x, 0)" with
-// X the price mapped (clamped) into [x0, x1]. A price off the axis keeps the marker's label at the edge, hides its
-// line (which sat on the range labels, phone test D-08) and the label names the price with an arrow pointing off
-// the axis ("Your price $280.00 ->"), so the chart never shows it as the edge value. So either draw the marker's children around x = 0 and omit data-x,
-// or draw them at the server's price position and set data-x to that position.
-// The math is identical to dcf.ts (valuePerShare and the impliedGrowth bisection, same operation order).
+//      `[data-dd="pe"]` and `[data-dd="price-text"]`, and shows `[data-dd-when="price"]` or `[data-dd-when="noprice"]`.
 // The texts match priceTexts() below, so the server can render the same initial state.
 // CLIENT_JS is ASCII-only, contains no "</", and must be emitted byte for byte: `<script>${CLIENT_JS}</script>`.
 // Pure TS (no Deno APIs).
-
-import { type DcfInputs, IMPLIED_MAX, IMPLIED_MIN, impliedGrowth, valuePerShare } from "./dcf.ts";
 
 /** The JSON in `<script type="application/json" id="dd-data">` (escape "<" as < when serialising). */
 export interface ClientData {
   price: number | null;
   eps: number | null;
-  scenarios: { bear: number | null; base: number | null; bull: number | null } | null;
-  dcf: DcfInputs | null;
-  /** The fact pack's reporting currency. Anything but "USD" ships with price, eps, scenarios and dcf all null. */
+  /** The fact pack's reporting currency. Anything but "USD" ships with price and eps null. */
   currency: string;
 }
 
 /** Text shown in the price fields when no price is stored and none is typed. */
 export const NO_PRICE_TEXT = "Type a price";
-/** Text shown when a ratio cannot be computed (no EPS, EPS not positive, no model, price outside the model). */
+/** Text shown when a ratio cannot be computed (no EPS, or not positive). */
 export const NA_TEXT = "n/a";
-/** The growth a price assumes when it is outside what the model reaches: real prices such as Tesla's. */
-export const OVER_TEXT = "Over 40% a year";
-export const UNDER_TEXT = "Under \u221220% a year";
-
 // pn() reads a typed amount like the app's parseAmount (DcfScreenModel.kt): "12,50" is 12.50, "1,234" is 1234. Only stricter: "1.5.5" is no price.
-/** Pure part: DCF math and text formatting. No DOM access, evaluated on its own in the tests. */
+/** Pure part: number reading and text formatting. No DOM access, evaluated on its own in the tests. */
 export const CLIENT_CORE_JS: string = String.raw`
-var MI="\u2212",NP="Type a price",NA="n/a";
+var NP="Type a price",NA="n/a";
 function isF(v){return typeof v==="number"&&isFinite(v)}
-function okI(i){return !!i&&isF(i.baseFcf)&&isF(i.shares)&&i.shares>0&&isF(i.netCash)&&isF(i.wacc)&&isF(i.terminal)&&
-i.wacc>i.terminal&&i.wacc>-100&&i.terminal>-100&&Number.isInteger(i.years)&&i.years>=1&&i.years<=100&&
-Number.isInteger(i.fade)&&i.fade>=0&&i.fade<=i.years}
-function gAt(i,g,t){return t<=i.fade||i.years===i.fade?g:g+(i.terminal-g)*(t-i.fade)/(i.years-i.fade)}
-function vps(i,g){if(!okI(i)||!isF(g))return NaN;var w=i.wacc/100,tg=i.terminal/100,f=i.baseFcf,ds=1,pv=0;
-for(var t=1;t<=i.years;t++){f*=1+gAt(i,g,t)/100;ds*=1+w;pv+=f/ds}
-var v=(pv+f*(1+tg)/(w-tg)/ds+i.netCash)/i.shares;return isF(v)?v:NaN}
-function ig(i,p){if(!okI(i)||i.baseFcf<=0||!isF(p)||p<=0)return null;var lo=-20,hi=40,a=vps(i,lo),b=vps(i,hi);
-if(!isF(a)||!isF(b)||p<a||p>b)return null;for(var k=0;k<60;k++){var m=(lo+hi)/2;if(vps(i,m)>p)hi=m;else lo=m}
-return (lo+hi)/2}
 function grp(v,k){var s=Math.abs(v).toFixed(k).split(".");return s[0].replace(/\B(?=(\d{3})+(?!\d))/g,",")+(s[1]?"."+s[1]:"")}
 function pn(raw){var t=raw.replace(/\u2212/g,"-").replace(/[\s\u00a0$]/g,""),c=t.lastIndexOf(","),q=t.lastIndexOf("."),
 w=t.slice(0,Math.max(c,0)).replace(/^-/,""),th=t.length-c-1===3&&w.length>=1&&w.length<=3&&w!=="0",x=-1;
@@ -65,14 +39,8 @@ var s=t.split("").map(function(h,i){return i===x?".":h===","||h==="."?"":h}).joi
 return /^-?(\d+\.?\d*|\.\d+)$/.test(s)&&isF(Number(s))?Number(s):null}
 function two(raw){var t=raw.replace(/[\s\u00a0$]/g,"");if(!/^[1-9]\d{0,2}[.,]\d{3}$/.test(t))return null;
 var x=t.replace(",",".").replace(/0+$/,"").replace(/\.$/,"");return [t.replace(/[.,]/,""),/\.\d{3}$/.test(x)?x+"0":x]}
-function neg(v,k){return v<0&&Number(Math.abs(v).toFixed(k))!==0}
-function texts(D,p){var o={pe:NP,gap:NP,cls:"",implied:NP,price:""};if(!isF(p)||p<=0)return o;
-var e=D&&D.eps,b=D&&D.scenarios?D.scenarios.base:null,x;o.price="$"+grp(p,2);
-o.pe=isF(e)&&e>0?grp(p/e,1)+"x":NA;
-if(isF(b)){x=(b/p-1)*100;var z=Number(Math.abs(x).toFixed(0))===0;o.cls=z?"":x<0?"dn":"up";
-o.gap=b>0&&x<=-99.5?"The base value ("+"$"+grp(b,0)+") is under 1% of this price":
-(z?"":x<0?MI:"+")+grp(x,0)+"% to the base value ("+(neg(b,0)?MI:"")+"$"+grp(b,0)+")"}else o.gap=NA;
-x=D&&D.dcf?ig(D.dcf,p):null;if(x===null&&D&&D.dcf&&D.dcf.baseFcf>0)o.implied=p>vps(D.dcf,40)?"Over 40% a year":p<vps(D.dcf,-20)?"Under "+MI+"20% a year":NA;else o.implied=x===null?NA:(neg(x,1)?MI:"")+grp(x,1)+"% a year";return o}
+function texts(D,p){var o={pe:NP,price:""};if(!isF(p)||p<=0)return o;
+var e=D&&D.eps;o.price="$"+grp(p,2);o.pe=isF(e)&&e>0?grp(p/e,1)+"x":NA;return o}
 `;
 
 const CLIENT_DOM_JS = String.raw`
@@ -123,17 +91,7 @@ qa("[data-dd-when]").forEach(function(el){if(el.getAttribute("data-dd-when")!=="
 if(el.getAttribute("data-dd-text")===null)el.setAttribute("data-dd-text",el.textContent);
 el.textContent=!has&&typed?say:el.getAttribute("data-dd-text")});
 if(inp){if(!has&&typed&&!q)inp.setAttribute("aria-invalid","true");else inp.removeAttribute("aria-invalid")}
-put('[data-dd="pe"]',o.pe);put('[data-dd="implied"]',o.implied);
-put('[data-dd="price-text"]',o.price);qa('[data-dd="gap"]').forEach(function(el){el.textContent=o.gap;
-el.classList.toggle("up",o.cls==="up");el.classList.toggle("dn",o.cls==="dn")});
-qa('[data-dd="marker"]').forEach(function(g){var f=function(a){return parseFloat(g.getAttribute(a))},mn=f("data-min"),
-mx=f("data-max"),x0=f("data-x0"),x1=f("data-x1"),bx=f("data-x")||0;
-if(!has||!isF(mn)||!isF(mx)||!(mx>mn)||!isF(x0)||!isF(x1)){g.setAttribute("display","none");return}
-var x=x0+(Math.min(mx,Math.max(mn,p))-mn)/(mx-mn)*(x1-x0);g.setAttribute("transform","translate("+Math.round((x-bx)*100)/100+",0)");
-var off=p>mx?1:p<mn?-1:0,ln=g.querySelector('[data-dd="marker-line"]');if(ln){if(off)ln.setAttribute("display","none");else ln.removeAttribute("display")}
-var t=g.querySelector('[data-dd="marker-text"]');if(t){t.textContent=off>0?"Your price "+o.price+" \u2192":off<0?"\u2190 Your price "+o.price:"Your price";
-t.setAttribute("text-anchor",off>0?"end":off<0?"start":"middle")}
-g.removeAttribute("display")});
+put('[data-dd="pe"]',o.pe);put('[data-dd="price-text"]',o.price);
 qa("[data-dd-when]").forEach(function(el){if((el.getAttribute("data-dd-when")==="price")===has)el.removeAttribute("hidden");
 else el.setAttribute("hidden","")})}
 if(inp){inp.addEventListener("input",upd);inp.addEventListener("change",upd)}upd();
@@ -143,7 +101,7 @@ if(inp){inp.addEventListener("input",upd);inp.addEventListener("change",upd)}upd
 export const CLIENT_JS: string = `(function(){"use strict";${CLIENT_CORE_JS}${CLIENT_DOM_JS}})();`;
 
 /** base64(sha256(CLIENT_JS)), for `script-src 'sha256-<this>'`. Checked by client_test.ts. */
-export const CLIENT_JS_SHA256 = "IXpsgpjiZvQBHoE+P2ZWjgz6k6lqawGPbmBVx6p9aKU=";
+export const CLIENT_JS_SHA256 = "Xr43xqo1Nnuuye/asozvh24E+YyMVrRd/jtn4jmX9cY=";
 
 /** The CSP header value for the share page. */
 export const SHARE_PAGE_CSP: string = `default-src 'none'; script-src 'sha256-${CLIENT_JS_SHA256}'; ` +
@@ -153,17 +111,10 @@ export const SHARE_PAGE_CSP: string = `default-src 'none'; script-src 'sha256-${
 export interface PriceTexts {
   /** P/E at the price, "25.6x", or NA_TEXT / NO_PRICE_TEXT. */
   pe: string;
-  /** "+7% to the base value ($204)" / "−4% to the base value ($204)", or NA_TEXT / NO_PRICE_TEXT. */
-  gap: string;
-  /** Class for the gap element: "up" (base above price), "dn", or "" (rounds to 0% or no value). */
-  gapClass: "" | "up" | "dn";
-  /** Growth the price assumes, "3.1% a year", or OVER_TEXT / UNDER_TEXT / NA_TEXT / NO_PRICE_TEXT. */
-  implied: string;
   /** "$191.00", or "" without a price. */
   price: string;
 }
 
-const MINUS = "\u2212";
 const isF = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function grp(v: number, k: number): string {
@@ -171,40 +122,15 @@ function grp(v: number, k: number): string {
   return i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (f ? "." + f : "");
 }
 
-const neg = (v: number, k: number): boolean => v < 0 && Number(Math.abs(v).toFixed(k)) !== 0;
-
 /** TS twin of the client's texts(): the strings the price box shows at `price`, for the server's first render. */
 export function priceTexts(data: ClientData | null, price: number | null): PriceTexts {
   const o: PriceTexts = {
     pe: NO_PRICE_TEXT,
-    gap: NO_PRICE_TEXT,
-    gapClass: "",
-    implied: NO_PRICE_TEXT,
     price: "",
   };
   if (!isF(price) || price <= 0) return o;
   o.price = "$" + grp(price, 2);
   const eps = data?.eps;
   o.pe = isF(eps) && eps > 0 ? grp(price / eps, 1) + "x" : NA_TEXT;
-  const base = data?.scenarios ? data.scenarios.base : null;
-  if (isF(base)) {
-    const x = (base / price - 1) * 100;
-    const zero = Number(Math.abs(x).toFixed(0)) === 0;
-    o.gapClass = zero ? "" : x < 0 ? "dn" : "up";
-    // A price so high that the gap would round to -100% (phone test: 99999 read "-100% to base") says so instead.
-    o.gap = base > 0 && x <= -99.5
-      ? "The base value ($" + grp(base, 0) + ") is under 1% of this price"
-      : (zero ? "" : x < 0 ? MINUS : "+") + grp(x, 0) + "% to the base value (" +
-        (neg(base, 0) ? MINUS : "") +
-        "$" + grp(base, 0) + ")";
-  } else o.gap = NA_TEXT;
-  const g = data?.dcf ? impliedGrowth(data.dcf, price) : null;
-  if (g === null && data?.dcf && data.dcf.baseFcf > 0) {
-    o.implied = price > valuePerShare(data.dcf, IMPLIED_MAX)
-      ? OVER_TEXT
-      : price < valuePerShare(data.dcf, IMPLIED_MIN)
-      ? UNDER_TEXT
-      : NA_TEXT;
-  } else o.implied = g === null ? NA_TEXT : (neg(g, 1) ? MINUS : "") + grp(g, 1) + "% a year";
   return o;
 }

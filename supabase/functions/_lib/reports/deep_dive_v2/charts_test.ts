@@ -12,7 +12,7 @@ import {
   wide,
   xLabelPlan,
 } from "./charts.ts";
-import { donut, heat, meter, range, waterfall } from "./charts_more.ts";
+import { donut, meter, waterfall } from "./charts_more.ts";
 import { MINUS } from "./format.ts";
 
 const B = 1e9;
@@ -250,19 +250,6 @@ Deno.test("all-null data renders the empty state", () => {
   assertEquals(hbars({ title: "t", rows: [{ label: "a", value: null }], unit: "usd" }), NODATA);
   assertEquals(donut({ title: "t", parts: [{ label: "a", value: 0, tone: "s1" }] }), NODATA);
   assertEquals(
-    heat({
-      title: "t",
-      rowLabel: "r",
-      colLabel: "c",
-      rows: ["1"],
-      cols: ["1"],
-      values: [[null]],
-      unit: "usd",
-    }),
-    NODATA,
-  );
-  assertEquals(range({ title: "t", rows: [], unit: "usd_ps" }), NODATA);
-  assertEquals(
     waterfall({
       title: "t",
       start: { label: "a", value: NaN },
@@ -303,22 +290,7 @@ Deno.test("hostile labels are escaped everywhere", () => {
       end: { label: EVIL, value: 1.5 },
       unit: "usd_ps",
     }),
-    range({
-      title: EVIL,
-      rows: [{ label: EVIL, low: 1, high: 2 }],
-      marker: { value: 1.5, label: EVIL },
-      unit: "usd_ps",
-    }),
     meter({ label: EVIL, value: 5, max: 10, note: EVIL }),
-    heat({
-      title: EVIL,
-      rowLabel: EVIL,
-      colLabel: EVIL,
-      rows: [EVIL],
-      cols: [EVIL],
-      values: [[1]],
-      unit: "usd_ps",
-    }),
     table({ caption: EVIL, head: [EVIL, EVIL], rows: [[EVIL, EVIL]] }),
   ];
   for (const s of outs) {
@@ -345,46 +317,6 @@ Deno.test("hbars: ranked rows, n/a for null, note text", () => {
   assertStringIncludes(s, "<title>Nowhere: Not disclosed</title>");
   assertStringIncludes(s, 'class="f-s5"');
   assertNoOverlap(s);
-});
-
-Deno.test("range: marker carries data attributes the client maps prices with", () => {
-  const s = range({
-    title: "Value",
-    rows: [
-      { label: "Model", low: 172, high: 236, mid: 204, tone: "s1" },
-      { label: "P/E history", low: 164, high: 261, tone: "s5", faded: true },
-    ],
-    marker: { value: 191, label: "Price $191" },
-    unit: "usd_ps",
-  });
-  assertWellFormed(s);
-  const m =
-    /<g data-dd="marker" data-dd-when="price" data-min="([-\d.]+)" data-max="([-\d.]+)" data-x0="([\d.]+)" data-x1="([\d.]+)" transform="translate\(([\d.]+),0\)">/
-      .exec(s);
-  assert(m, "marker group");
-  const [min, max, x0, x1, tx] = m!.slice(1).map(Number);
-  assert(min <= 164 && max >= 261);
-  assert(Math.abs(tx - (x0 + ((191 - min) / (max - min)) * (x1 - x0))) < 0.2, "marker x maps the price");
-  assertStringIncludes(s, 'data-dd="marker-text"');
-  assertStringIncludes(s, "faded");
-  assertStringIncludes(s, ">$172 to $236</text>");
-  const hidden = range({
-    title: "Value",
-    rows: [{ label: "Model", low: 1, high: 2 }],
-    marker: null,
-    unit: "usd_ps",
-  });
-  assertStringIncludes(hidden, 'data-dd="marker"');
-  assertStringIncludes(hidden, 'style="display:none"');
-  const wideSvg = range({
-    title: "Value",
-    rows: [{ label: "Model", low: 172, high: 236 }],
-    marker: { value: 191, label: "Price $191" },
-    unit: "usd_ps",
-    width: 720,
-  });
-  assertWellFormed(wideSvg);
-  assertNoOverlap(wideSvg);
 });
 
 Deno.test("waterfall: every step labelled with its sign", () => {
@@ -425,26 +357,6 @@ Deno.test("meter: clamps, and shows n/a for missing", () => {
   const na = meter({ label: "Returns", value: null, max: 10 });
   assertStringIncludes(na, ">n/a</span>");
   assertStringIncludes(na, "Not disclosed");
-});
-
-Deno.test("heat: diverging classes around mid, data-v on cells", () => {
-  const s = heat({
-    title: "Sensitivity",
-    rowLabel: "Discount rate",
-    colLabel: "Terminal growth",
-    rows: ["8.5%", "9.5%", "10.5%"],
-    cols: ["2.0%", "3.0%"],
-    values: [[300, 320], [200, 210], [100, null]],
-    unit: "usd_ps",
-    mid: 200,
-  });
-  assertWellFormed(s);
-  assert(/class="hm-p\d"/.test(s));
-  assert(/class="hm-n\d"/.test(s));
-  assertStringIncludes(s, 'class="hm-0"');
-  assertStringIncludes(s, 'data-v="320"');
-  assertStringIncludes(s, ">$320</text>");
-  assertStringIncludes(s, ">n/a</text>");
 });
 
 Deno.test("table and wide wrappers", () => {

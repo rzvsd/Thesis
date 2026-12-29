@@ -1,7 +1,7 @@
-// Deep Dive 2.0 chart kit, part 2: donut, waterfall (bridge), range (football field), meter and heat grid.
+// Deep Dive 2.0 chart kit, part 2: donut, waterfall (bridge) and meter.
 // Same conventions as charts.ts: pure functions, static SVG, colours only via CHART_CSS classes, escaped text.
 
-import { esc, fmt, fmtAxis, NOT_DISCLOSED, type Unit } from "./format.ts";
+import { esc, fmt, NOT_DISCLOSED, type Unit } from "./format.ts";
 import {
   bgCls,
   ellipsize,
@@ -9,7 +9,6 @@ import {
   FONT_LABEL,
   FONT_TICK,
   isNum,
-  labelDigits,
   n1,
   niceTicks,
   NODATA,
@@ -207,120 +206,6 @@ export function waterfall(o: {
 
 // ---------------------------------------------------------------- range (football field)
 
-/**
- * Value ranges per method with an optional price marker. The marker is `<g data-dd="marker" data-min data-max
- * data-x0 data-x1 transform="translate(x,0)">`: the client maps a typed price from [min,max] to [x0,x1].
- * With no marker the group is still drawn, hidden with style="display:none", so the client can show it.
- * `noMarker` leaves the group out (a page with no price box).
- */
-export function range(o: {
-  title: string;
-  rows: Array<{ label: string; low: number; high: number; mid?: number; tone?: Tone; faded?: boolean }>;
-  marker?: { value: number; label: string } | null;
-  noMarker?: boolean;
-  unit: Unit;
-  width?: number;
-}): string {
-  const W = o.width ?? 360;
-  const rows = o.rows.filter((r) => isNum(r.low) && isNum(r.high));
-  if (!rows.length) return NODATA;
-  const narrow = W < 560;
-  const marker = o.marker && isNum(o.marker.value) && !o.noMarker ? o.marker : null;
-  const vals = rows.flatMap((r) => [r.low, r.high, ...(isNum(r.mid) ? [r.mid] : [])]);
-  if (marker) vals.push(marker.value);
-  let lo = Math.min(...vals);
-  let hi = Math.max(...vals);
-  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1;
-  lo -= pad;
-  hi += pad;
-  if (Math.min(...vals) >= 0) lo = Math.max(0, lo);
-  const ticks = niceTicks(lo, hi, 4);
-  const dmin = ticks[0];
-  const dmax = ticks[ticks.length - 1];
-  const tickTxt = fmtAxis(ticks, o.unit);
-  const tickHalf = Math.max(...tickTxt.map((t) => textW(t, FONT_TICK))) / 2 + 2;
-  const mLabel = marker ? marker.label : "Your price";
-  const markHalf = o.noMarker ? 0 : textW(mLabel, FONT_LABEL, 600) / 2 + 2;
-  const labelCol = narrow
-    ? 0
-    : Math.min(Math.max(...rows.map((r) => textW(r.label, FONT_LABEL, 500))) + 14, W * 0.36);
-  const ml = narrow ? Math.max(tickHalf, markHalf, 4) : Math.max(labelCol + 10, markHalf);
-  const mr = Math.max(tickHalf, markHalf, 4);
-  const pw = W - ml - mr;
-  const x = (v: number) => ml + ((Math.min(dmax, Math.max(dmin, v)) - dmin) / (dmax - dmin)) * pw;
-  const mt = 30;
-  const rowH = narrow ? 40 : 30;
-  // Range ends of $10 or more read as whole dollars, which keeps the narrow label clear of the values.
-  const digits = o.unit === "usd_ps" && vals.length && Math.min(...vals.map(Math.abs)) >= 10
-    ? 0
-    : labelDigits(o.unit, vals);
-  let labels = ""; // drawn after the marker, so the halo breaks the marker line under each label
-  const H = mt + rows.length * rowH + 26;
-  const gridBottom = H - 22;
-  let s = svgOpen(W, H, o.title);
-  ticks.forEach((t, i) => {
-    s += `<line class="grid" x1="${n1(x(t))}" x2="${n1(x(t))}" y1="${mt - 4}" y2="${n1(gridBottom)}"/>`;
-    s += `<text class="tx" x="${n1(x(t))}" y="${n1(H - 6)}" text-anchor="middle">${esc(tickTxt[i])}</text>`;
-  });
-  rows.forEach((r, i) => {
-    const top = mt + i * rowH;
-    const by = narrow ? top + 18 : top + 8;
-    const lo2 = Math.min(r.low, r.high);
-    const hi2 = Math.max(r.low, r.high);
-    let xa = x(lo2);
-    let xb = x(hi2);
-    if (xb - xa < 4) {
-      const m = (xa + xb) / 2;
-      xa = m - 2;
-      xb = m + 2;
-    }
-    const vt = `${fmt(lo2, o.unit, { digits })} to ${fmt(hi2, o.unit, { digits })}`;
-    const vw = textW(vt, FONT_TICK);
-    if (narrow) {
-      const label = ellipsize(r.label, pw - vw - 18, FONT_LABEL, 500);
-      labels += `<text class="tx-lab halo" x="${n1(ml)}" y="${n1(top + 12)}">${esc(label)}</text>`;
-      labels += `<text class="tx halo" x="${n1(W - mr)}" y="${n1(top + 12)}" text-anchor="end">${
-        esc(vt)
-      }</text>`;
-    } else {
-      const label = ellipsize(r.label, labelCol - 4, FONT_LABEL, 500);
-      labels += `<text class="tx-lab" x="${n1(ml - 10)}" y="${n1(by + 9)}" text-anchor="end">${
-        esc(label)
-      }</text>`;
-      if (xb + 6 + vw <= W - 1) {
-        labels += `<text class="tx halo" x="${n1(xb + 6)}" y="${n1(by + 9)}">${esc(vt)}</text>`;
-      } else if (xa - 6 - vw >= ml) {
-        labels += `<text class="tx halo" x="${n1(xa - 6)}" y="${n1(by + 9)}" text-anchor="end">${
-          esc(vt)
-        }</text>`;
-      }
-    }
-    s += `<rect class="${fillCls(r.tone)}${r.faded ? " faded" : ""}" x="${n1(xa)}" y="${n1(by)}" width="${
-      n1(xb - xa)
-    }" height="10" rx="5">${titleTag(r.label, vt)}</rect>`;
-    if (isNum(r.mid)) {
-      s += `<line class="mk-mid" x1="${n1(x(r.mid))}" x2="${n1(x(r.mid))}" y1="${n1(by - 3)}" y2="${
-        n1(by + 13)
-      }">${titleTag(`${r.label}, middle`, fmt(r.mid, o.unit))}</line>`;
-    }
-  });
-  if (o.noMarker) return s + labels + "</svg>";
-  const xm = marker ? x(marker.value) : ml + pw / 2;
-  s += `<g data-dd="marker" data-dd-when="price" data-min="${dmin}" data-max="${dmax}" data-x0="${
-    n1(ml)
-  }" data-x1="${n1(W - mr)}" transform="translate(${n1(xm)},0)"${marker ? "" : ' style="display:none"'}>`;
-  s += `<line class="mk-line" data-dd="marker-line" x1="0" x2="0" y1="${mt - 10}" y2="${n1(gridBottom)}">${
-    marker
-      ? titleTag(mLabel, fmt(marker.value, o.unit))
-      : "<title>Your price, typed in the box at the top</title>"
-  }</line>`;
-  const off = marker ? (marker.value > dmax ? 1 : marker.value < dmin ? -1 : 0) : 0;
-  s += `<text class="tx-ink halo" data-dd="marker-text" x="0" y="${mt - 14}" text-anchor="${
-    off > 0 ? "end" : off < 0 ? "start" : "middle"
-  }">${esc(off > 0 ? `${mLabel} →` : off < 0 ? `← ${mLabel}` : mLabel)}</text></g>`;
-  return s + labels + "</svg>";
-}
-
 // ---------------------------------------------------------------- meter
 
 /** Scorecard row: name, a thin track filled to value/max, the value, and a note line. */
@@ -345,98 +230,3 @@ export function meter(
 }
 
 // ---------------------------------------------------------------- heat grid
-
-function median(xs: number[]): number {
-  const a = [...xs].sort((p, q) => p - q);
-  const m = Math.floor(a.length / 2);
-  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-}
-
-/**
- * Sensitivity grid. Cells above `mid` shade blue, below shade clay, in 4 steps each (classes hm-p1..4, hm-n1..4).
- * With no mid the median cell value is the centre. Each cell group carries data-v for the client.
- */
-export function heat(o: {
-  title: string;
-  rowLabel: string;
-  colLabel: string;
-  rows: string[];
-  cols: string[];
-  values: Array<Array<number | null>>;
-  unit: Unit;
-  mid?: number;
-  width?: number;
-}): string {
-  const W = o.width ?? 360;
-  const nr = o.rows.length;
-  const nc = o.cols.length;
-  const cell = (r: number, c: number) => {
-    const v = o.values[r]?.[c];
-    return isNum(v) ? v : null;
-  };
-  const flat: number[] = [];
-  for (let r = 0; r < nr; r++) {
-    for (let c = 0; c < nc; c++) if (cell(r, c) !== null) flat.push(cell(r, c) as number);
-  }
-  if (!nr || !nc || !flat.length) return NODATA;
-  const mid = isNum(o.mid) ? o.mid : median(flat);
-  const spread = Math.max(...flat.map((v) => Math.abs(v - mid))) || 1;
-  const digits = labelDigits(o.unit, flat);
-  const denom = isNum(o.mid) && o.mid !== 0 ? Math.abs(o.mid) * 0.5 : spread;
-  const rotW = 16;
-  const headW = Math.max(...o.rows.map((r) => textW(r, FONT_TICK))) + 10;
-  const gx = rotW + headW;
-  const gapC = 2;
-  const cellW = (W - gx - (nc - 1) * gapC) / nc;
-  const cellH = 30;
-  const gy = 36;
-  const gridH = nr * (cellH + gapC) - gapC;
-  const H = gy + gridH + 2;
-  let s = svgOpen(W, H, o.title);
-  const cellsW = W - gx;
-  const colLabel = ellipsize(o.colLabel, cellsW, FONT_TICK);
-  s += `<text class="tx" x="${n1(gx + cellsW / 2)}" y="11" text-anchor="middle">${esc(colLabel)}</text>`;
-  const rowLabel = ellipsize(o.rowLabel, gridH, FONT_TICK);
-  s += `<text class="tx" transform="translate(10,${n1(gy + gridH / 2)}) rotate(-90)" text-anchor="middle">${
-    esc(rowLabel)
-  }</text>`;
-  o.cols.forEach((c, j) => {
-    const cx = gx + j * (cellW + gapC) + cellW / 2;
-    s += `<text class="tx" x="${n1(cx)}" y="28" text-anchor="middle">${
-      esc(ellipsize(c, cellW - 2, FONT_TICK))
-    }</text>`;
-  });
-  o.rows.forEach((rl, i) => {
-    const top = gy + i * (cellH + gapC);
-    s += `<text class="tx" x="${n1(gx - 6)}" y="${n1(top + cellH / 2 + 3.5)}" text-anchor="end">${
-      esc(rl)
-    }</text>`;
-    o.cols.forEach((cl, j) => {
-      const v = cell(i, j);
-      const x = gx + j * (cellW + gapC);
-      const cx = x + cellW / 2;
-      const ty = top + cellH / 2 + 4;
-      const label = `${o.rowLabel} ${rl}, ${o.colLabel} ${cl}`;
-      if (v === null) {
-        s += `<g>${titleTag(label, NOT_DISCLOSED)}<rect class="trk" x="${n1(x)}" y="${n1(top)}" width="${
-          n1(cellW)
-        }" height="${cellH}" rx="4"/><text class="tx" x="${n1(cx)}" y="${
-          n1(ty)
-        }" text-anchor="middle">n/a</text></g>`;
-        return;
-      }
-      const d = Math.max(-1, Math.min(1, (v - mid) / denom));
-      const b = Math.min(4, Math.round(Math.abs(d) * 4));
-      const cls = b === 0 ? "hm-0" : d > 0 ? `hm-p${b}` : `hm-n${b}`;
-      let vt = fmt(v, o.unit, { digits });
-      if (textW(vt, FONT_LABEL, 600) > cellW - 4) vt = fmt(v, o.unit, { digits: 0 });
-      vt = ellipsize(vt, cellW - 4, FONT_LABEL, 600);
-      s += `<g data-v="${v}">${titleTag(label, fmt(v, o.unit))}<rect class="${cls}" x="${n1(x)}" y="${
-        n1(top)
-      }" width="${n1(cellW)}" height="${cellH}" rx="4"/><text class="${b >= 3 ? "tx-on" : "tx-heat"}" x="${
-        n1(cx)
-      }" y="${n1(ty)}" text-anchor="middle">${esc(vt)}</text></g>`;
-    });
-  });
-  return s + "</svg>";
-}

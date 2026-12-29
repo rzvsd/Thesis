@@ -1,7 +1,6 @@
 // The four tests with their warning lines, and the scores from 0 to 10. A year is judged on lines set from the years
 // before it: a line that also takes in the judged year moves with it, and then a weak year can lower its own bar and
 // pass (DECISIONS D34). Pure TS, never throws.
-import { baseGrowth, DCF_GROWTH_MAX, DCF_GROWTH_MIN } from "./dcf.ts";
 import { A_KIND, type FinancialKind } from "../../sec/financial.ts";
 import type { Check, Derived, NextLine, ScoreRow } from "./derive.ts";
 
@@ -21,6 +20,9 @@ function pctText(v: number, digits = 1): string {
   return `${r < 0 ? "−" : ""}${Math.abs(r).toFixed(digits)}%`;
 }
 
+/** The past growth a line rests on is kept between these. */
+export const GROWTH_MIN = -5;
+export const GROWTH_MAX = 15;
 /** Points under the past growth, and under the past margin, at which a light goes on. */
 const GROWTH_GAP = 4;
 const MARGIN_GAP = 3;
@@ -40,16 +42,17 @@ export interface GrowthBase {
 }
 
 export function growthBase(pace: Pace): GrowthBase | null {
-  const base = baseGrowth(pace);
-  if (base === null) return null;
+  const measured = pace.fcfCagr5 ?? pace.revenueCagr5 ?? pace.revenueCagrAll;
+  if (measured === null) return null;
+  const base = round(clamp(measured, GROWTH_MIN, GROWTH_MAX), 1);
   if (pace.fcfCagr5 !== null) {
-    return { measured: pace.fcfCagr5, base, what: "Free cash flow", over: "over five years" };
+    return { measured, base, what: "Free cash flow", over: "over five years" };
   }
   if (pace.revenueCagr5 !== null) {
-    return { measured: pace.revenueCagr5, base, what: "Sales", over: "over five years" };
+    return { measured, base, what: "Sales", over: "over five years" };
   }
   return {
-    measured: pace.revenueCagrAll as number,
+    measured,
     base,
     what: "Sales",
     over: "over the years that can be compared",
@@ -82,13 +85,70 @@ const growthLine = (g: GrowthBase | null): number => round(Math.max(0, (g?.base 
 const marginLine = (h: MarginHistory): number => round(Math.max(0, h.avg - MARGIN_GAP), 1);
 
 function growthReason(g: GrowthBase, had = "grew"): string {
-  const kept = g.measured < DCF_GROWTH_MIN || g.measured > DCF_GROWTH_MAX
+  const kept = g.measured < GROWTH_MIN || g.measured > GROWTH_MAX
     ? `, which we count as ${pctText(g.base, 0)}`
     : "";
   const gap = g.base >= GROWTH_GAP
     ? `The line sits ${GROWTH_GAP} points below that.`
     : "The line is never below zero: shrinking sales always turn this light on.";
   return `${g.what} ${had} ${pctText(g.measured)} a year ${g.over}${kept}. ${gap}`;
+}
+
+// ---------- why little of the profit is left as cash ----------
+
+/** What the numbers tell about a gap between profit and free cash flow. Null: nothing. */
+export type CashGap =
+  /** The cash came in; equipment and buildings took it. `before` is cash from the business, in percent of the profit. */
+  | { kind: "building"; before: number }
+  /** In the years before, the profit did arrive as cash. Something happened in `years`, and the numbers do not say what:
+   *  often one large payment. Never told as "the profit is not real" (DECISIONS D37). */
+  | { kind: "jump"; usual: number; years: number[] };
+
+/** Earlier years needed to say what is usual for a company. */
+const USUAL_YEARS = 3;
+
+function median(values: number[]): number {
+  const v = [...values].sort((a, b) => a - b), mid = v.length >> 1;
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+}
+
+export function cashGap(x: { years: number[]; fcf: Num[]; ocf: Num[]; netIncome: Num[] }): CashGap | null {
+  const until = x.years.at(-1) ?? 0;
+  const rows = x.years.flatMap((year, i) => {
+    const [fcf, ocf, profit] = [x.fcf[i], x.ocf[i], x.netIncome[i]];
+    return fcf !== null && ocf !== null && profit !== null ? [{ year, fcf, ocf, profit }] : [];
+  });
+  const recent = rows.filter((r) => r.year > until - 3);
+  const earned = recent.reduce((t, r) => t + r.profit, 0);
+  if (recent.length < 3 || earned <= 0) return null;
+  const free = recent.reduce((t, r) => t + r.fcf, 0) / earned * 100;
+  const cash = recent.reduce((t, r) => t + r.ocf, 0) * 100 / earned;
+  if (cash >= 100) return { kind: "building", before: cash };
+  const past = rows.filter((r) => r.year <= until - 3 && r.profit > 0);
+  if (past.length < USUAL_YEARS) return null;
+  const usual = median(past.map((r) => r.fcf / r.profit * 100));
+  const usualCash = median(past.map((r) => r.ocf / r.profit * 100));
+  if (usual < 80) return null;
+  // Most of the fall is in what was spent, so the numbers do say why.
+  if (usualCash - cash < (usual - free) / 2) return { kind: "building", before: cash };
+  const years = recent.filter((r) => r.fcf < r.profit * 0.8).map((r) => r.year);
+  return years.length > 0 ? { kind: "jump", usual, years } : null;
+}
+
+/** What stands behind little cash, or that the numbers do not say. */
+export function gapReason(conversion: number, gap: CashGap | null): string {
+  if (conversion > 80) return "Under 80% would mean that much less cash is left over than the profit says.";
+  if (gap?.kind === "building") {
+    return `The business itself brought in ${
+      pctText(gap.before, 0)
+    } of its profit as cash. Spending on equipment and buildings takes much of that.`;
+  }
+  if (gap?.kind === "jump") {
+    return `In a usual year before that it was ${pctText(gap.usual, 0)}. The change came in ${
+      gap.years.map(fy).join(" and ")
+    }, and these numbers do not say why. One large payment, a one-time gain in the profit or a build-up of goods can each do this. The company's report says which.`;
+  }
+  return "So much less cash was left over than the profit says.";
 }
 
 // ---------- the four tests ----------
@@ -102,6 +162,7 @@ export function yearChecks(x: {
   salesGrowth: Num;
   opMargin: Num;
   fcfConv3: Num;
+  cashGap: CashGap | null;
   sharesChange1y: Num;
 }): Check[] {
   const latest = x.latestYear ? fy(x.latestYear) : "the latest year";
@@ -143,7 +204,7 @@ export function yearChecks(x: {
         : `${averaged(x.margin)}. ${
           x.margin.avg - MARGIN_GAP < 0
             ? "The line is never below zero: a business that makes a loss on its sales does not pass."
-            : `A fall of more than ${MARGIN_GAP} points below that would mean costs or prices are moving against the business.`
+            : `A fall of more than ${MARGIN_GAP} points below that can mean that costs or prices move against the business, or that one large cost fell in this year.`
         }`,
     },
     {
@@ -158,10 +219,10 @@ export function yearChecks(x: {
         ? `Not used for ${A_KIND[x.financial]}: the money that comes in and goes out is not its profit.`
         : x.fcfConv3 === null
         ? "This needs 3 years of free cash flow and a positive net profit."
-        : `Over the last 3 years free cash flow was ${
-          pctText(x.fcfConv3, 0)
-        } of net profit. Under 80% would mean ` +
-          "reported profit is not turning into cash.",
+        : `Over the last 3 years free cash flow was ${pctText(x.fcfConv3, 0)} of net profit. ${
+          gapReason(x.fcfConv3, x.cashGap)
+        }`,
+      ...(x.fcfConv3 !== null && x.fcfConv3 <= 80 && x.cashGap ? { cashGap: x.cashGap } : {}),
     },
     {
       key: "share_count",

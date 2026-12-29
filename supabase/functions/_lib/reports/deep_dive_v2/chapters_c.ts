@@ -1,9 +1,9 @@
 // Deep Dive 2.0 chapters 11 to 13: Events, Bottom line, Sources. Pure TS (no Deno APIs).
 
+import { GROWTH_MAX, GROWTH_MIN } from "./yardsticks.ts";
 import { esc, fmt } from "./format.ts";
 import { type FilingRef, isLeftOut } from "./fact_pack.ts";
 import { asOfDate, madeOn } from "./adapter.ts";
-import { DCF_FADE, DCF_GROWTH_MAX, DCF_GROWTH_MIN, DCF_SPREAD } from "./dcf.ts";
 import {
   bigQuestionInfo,
   type Card,
@@ -669,7 +669,6 @@ export function sources(c: Ctx): Chapter {
       ["Deep Dive made", esc(dateText(madeOn(f)) || "Not disclosed")],
     ])
   }`;
-  const dcf = d.dcf;
   const method = d.financial
     ? `<p class="note">${esc(leftOutForFinancials(d))}</p><p class="note">${
       esc(
@@ -682,23 +681,17 @@ export function sources(c: Ctx): Chapter {
     }</p>`
     : `<p class="note">${
       esc(
-        `Cash-flow model: base free cash flow is the average of the last three years and needs all three to be positive. Growth for years 1 to ${DCF_FADE} is the scenario rate, then it slows in a straight line to the long-run rate by year ${
-          dcf?.years ?? 10
-        }. Long-run growth ${p(dcf?.terminal ?? 2.5)}, discount rate ${
-          p(dcf?.wacc ?? 9.5)
-        }. Value is the discounted cash plus the discounted value after the last year, plus net cash, divided by the latest share count. Base growth is the 5-year free cash flow growth rate, else sales growth, kept between ${
-          p(DCF_GROWTH_MIN, 0)
-        } and ${p(DCF_GROWTH_MAX, 0)}. Bear and bull cases are ${DCF_SPREAD} points below and above.`,
-      )
-    }</p><p class="note">${
-      esc(
         `Scorecard bands are absolute, not ranks: profitability from operating margin (0% scores 0, 35% scores 10), growth from sales growth a year over the years on record (${
           p(-5, 0)
         } scores 0, 15% scores 10), cash against debt from net cash against free cash flow (net debt of four years of free cash flow scores 0, net cash scores 10). Higher is better. Each score measures one thing only: cash against debt does not say whether the business makes money.`,
       )
     }</p><p class="note">${
       esc(
-        `Warning lines: a year is judged on lines set from the years before it. For sales growth the line sits 4 points below the base growth as it was before that year, for the operating margin 3 points below the average of up to five years before, and neither goes below zero. The lines for cash behind the profit (80%) and the number of shares (1%) never move.`,
+        `Warning lines: a year is judged on lines set from the years before it. For sales growth the line sits 4 points below the past growth as it was before that year (kept between ${
+          p(GROWTH_MIN, 0)
+        } and ${
+          p(GROWTH_MAX, 0)
+        }), for the operating margin 3 points below the average of up to five years before, and neither goes below zero. The lines for cash behind the profit (80%) and the number of shares (1%) never move.`,
       )
     }</p>`;
   const cards: Card[] = [
@@ -717,7 +710,7 @@ export function sources(c: Ctx): Chapter {
     },
     {
       id: "src-method",
-      title: "How the model and the scores work",
+      title: "How the scores and the tests work",
       sub: c.d.financial ? `The rules for ${A_KIND[c.d.financial]}` : "The same rules for every company",
       html: method,
     },

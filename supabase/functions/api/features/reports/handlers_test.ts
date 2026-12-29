@@ -124,7 +124,8 @@ Deno.test("GET /reports/:id returns the validated report with issuer enriched", 
   const body = await res.json();
   assertEquals(body.report_id, REPORT_ID);
   assertEquals(body.issuer, { name: "Apple Inc.", exchange: "NASDAQ" });
-  assertEquals(body.valuation.fair_value_mid, 210);
+  // The stored value per share stays out (D37).
+  assertEquals(body.valuation, undefined);
   assertEquals(s.audits[0].eventType, "report.retrieved");
   assertEquals(s.audits[0].payload.report_id, REPORT_ID);
 });

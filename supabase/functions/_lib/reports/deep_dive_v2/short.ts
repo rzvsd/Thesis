@@ -1,5 +1,5 @@
 // The Short version (SPEC section 3.00, DECISIONS D36): what opens first. The answer, what is good, what is worrying, the
-// value estimate, the key numbers, a few charts and the four tests, all from the same values as the full chapters, so the
+// key numbers, a few charts and the four tests, all from the same values as the full chapters, so the
 // two never disagree. On screen only: the PDF always holds the full report. Pure TS (no Deno APIs).
 import { caseAgainst } from "../../before_buy/argument.ts";
 import { columns, lines, NODATA } from "./charts.ts";
@@ -36,7 +36,6 @@ import {
   runwayYears,
   salesSince,
   usd,
-  usd0,
   wholeAmounts,
 } from "./story.ts";
 
@@ -66,6 +65,14 @@ const cashOut = (free: string) => `More cash went out than came in: free cash fl
 const wentUp = (name: string, from: number, to: string) => `${name} went up from ${m(from)} to ${to}.`;
 const isLeap = (from: number | null, to: number | null): boolean =>
   isNum(from) && from > 0 && isNum(to) && to > from && grew(from, to) === null;
+
+/** What the numbers tell about little cash behind the profit, in one short sentence more. */
+function gapHint({ cashGap: gap }: Check): string {
+  if (gap?.kind === "building") return " Spending on equipment and buildings takes much of the cash.";
+  return gap?.kind === "jump"
+    ? ` Usually it is ${p(gap.usual, 0)}, so look here for a one-time payment or gain.`
+    : "";
+}
 
 /** What the quarter says against the same quarter a year before. */
 export function quarterPoints(c: Ctx, q: QuarterView): Points {
@@ -161,7 +168,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     must.push(
       (unpaid.current ?? 0) < 0
         ? `${text}.`
-        : `${text.replace("Over three years", "Over three years only")}, ${under(unpaid)}.`,
+        : `${text.replace("Over three years", "Over three years only")}, ${under(unpaid)}.${gapHint(unpaid)}`,
     );
   }
 
@@ -291,37 +298,6 @@ const card = (title: string, sub: string, body: string, wide = false): string =>
     sub ? `<div class="sub">${esc(sub)}</div>` : ""
   }${body}</div>`;
 
-/** The value estimate (DCF). "" without a model: the price box above says why. */
-function valueCard(c: Ctx): string {
-  const { dcf } = c.d;
-  if (!dcf) return "";
-  const names = { bear: "Bear", base: "Base", bull: "Bull" };
-  const rows = dcf.scenarios.map((s): [string, string] => [
-    `${names[s.key]}: cash ${s.growth < 0 ? "shrinks" : "grows"} ${pa(s.growth)} a year`,
-    esc(usd0(s.value)),
-  ]);
-  const compared = c.priceOff ? "" : ratioRows([
-    [
-      "Your price against the base",
-      `<span data-dd="gap" class="${c.pt.gapClass}">${esc(c.pt.gap)}</span>`,
-    ],
-    ["Growth your price asks for", `<span data-dd="implied">${esc(c.pt.implied)}</span>`],
-  ]).replace(
-    '<div class="ratios"',
-    `<div class="ratios" data-dd-when="price"${c.price === null ? " hidden" : ""}`,
-  );
-  return card(
-    "What a share could be worth (DCF)",
-    `Our cash-flow model, ${c.priceOff ? `in ${c.currency} per reported share` : "per share"}`,
-    ratioRows(rows) + compared +
-      `<p class="note">${
-        esc(
-          `A sum on the company's own cash with a ${p(dcf.wacc)} discount rate. Not a forecast of the price.`,
-        )
-      }</p>`,
-  );
-}
-
 function numbersCard(c: Ctx, most: number): string {
   const { d, L } = c;
   const at = d.years.length - 1;
@@ -422,9 +398,9 @@ export function shortHtml(c: Ctx, chapters: Chapter[]): string {
     : "";
   return `<section id="${SHORT_ID}"><div class="sec-head"><div class="sec-kicker"><span class="chap">In short</span></div>${
     first ? `<h2>${esc(first.verdict.lead)}</h2>` : ""
-  }</div>${answer}${pointsHtml(c, q)}<div class="grid2">${valueCard(c)}${
-    numbersCard(c, q ? ROWS_WITH_QUARTER : MOST_ROWS)
-  }${chartCards(c, quarterCard)}${
+  }</div>${answer}${pointsHtml(c, q)}<div class="grid2">${numbersCard(c, q ? ROWS_WITH_QUARTER : MOST_ROWS)}${
+    chartCards(c, quarterCard)
+  }${
     c.d.checks.some((k) => k.current !== null)
       ? card(
         "Warning tests",

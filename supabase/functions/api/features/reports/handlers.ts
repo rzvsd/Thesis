@@ -3,6 +3,7 @@
 import { apiError, json, readJson } from "../../../_shared/http.ts";
 import type { RouteContext } from "../../router.ts";
 import { type ArtifactReader, readArtifact } from "../../../_lib/reports/artifacts.ts";
+import { withoutShareValue } from "../../../_lib/reports/share_value.ts";
 import type { DeepDivePageDeps } from "../../../_lib/reports/deep_dive_page.ts";
 import { forReaders } from "../../../_lib/reports/readable_links.ts";
 import {
@@ -90,7 +91,9 @@ export async function loadAnalysisReport(
   const artifact = await deps.readArtifact(record.artifactKey);
   if (!artifact) return undefined;
   try {
-    return await enrichAnalysisReportIssuer(deps.issuer, assertIncomingAnalysisReport(artifact));
+    return withoutShareValue(
+      await enrichAnalysisReportIssuer(deps.issuer, assertIncomingAnalysisReport(artifact)),
+    );
   } catch {
     return undefined;
   }
