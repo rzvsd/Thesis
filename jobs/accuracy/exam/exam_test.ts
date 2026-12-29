@@ -5,7 +5,7 @@ import { keep, unkeep } from "./balance_pages.ts";
 import { EXAM } from "./companies.ts";
 import { scoreLines } from "./delivered.ts";
 import type { OneTime } from "../../../supabase/functions/_lib/reading/events.ts";
-import { newAi } from "./ai.ts";
+import { newAi } from "../../../supabase/functions/_lib/reading/ai.ts";
 import { gradeEvents } from "./events.ts";
 import { type Answers, grade } from "./grade.ts";
 import { amounts, eventSentences } from "./print.ts";
@@ -85,6 +85,8 @@ Deno.test("events: found by year, amount and direction; the rest is shown for a 
     shows: "cash",
     effect: "-",
     what: "tax deposit",
+    kind: "tax",
+    comes_back: false,
     quote: "",
     ...over,
   });

@@ -1,4 +1,4 @@
-// Asks the paid model, and never spends more than the run may (workflow rebuild-engine-exam).
+// Asks the paid model, and never spends more than this run may.
 export interface Meter {
   spent: number;
   calls: number;

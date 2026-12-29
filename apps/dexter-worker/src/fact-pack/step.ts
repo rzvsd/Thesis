@@ -6,6 +6,7 @@ import { buildFactPack, type BuildFactPackDeps } from "./build.ts";
 import { checkFactPack } from "./check-step.ts";
 import { readCustomers } from "./customers.ts";
 import { postFinancialsIngest } from "./ingest.ts";
+import { readReports } from "./read-step.ts";
 import type { FetchLike } from "./sec-client.ts";
 import type { FactPack } from "./types.ts";
 import type { Restated } from "../../../../supabase/functions/_lib/figure_check/check.ts";
@@ -17,6 +18,8 @@ export interface FactPackStepConfig {
   secUserAgent?: string;
   financialsIngestUrl?: string;
   financialsIngestToken?: string;
+  /** The AI that reads the yearly reports. Absent: they are not read. */
+  reportReader?: { key: string; model: string };
 }
 
 export interface FactPackStepDeps {
@@ -26,6 +29,8 @@ export interface FactPackStepDeps {
   ingestFetch?: FetchLike;
   timeBoxMs?: number;
   checkTimeBoxMs?: number;
+  /** fetch for the AI (tests pass a fake). */
+  aiFetch?: typeof fetch;
   /** Extra SEC client options (tests turn the throttle and backoff off). */
   build?: Omit<BuildFactPackDeps, "jobId" | "period">;
 }
@@ -53,12 +58,16 @@ export async function runFactPackStep(
     ...deps.build?.clientOptions
   };
   let restated: Restated[] = [];
+  let documents = new Map<string, string>();
   const build = buildFactPack(input.ticker, {
     ...deps.build,
     jobId: input.jobId,
     ...(input.period ? { period: input.period } : {}),
     onRestated: (list) => {
       restated = list;
+    },
+    onDocuments: (found) => {
+      documents = found;
     },
     clientOptions: { ...clientOptions, signal: controller.signal }
   });
@@ -72,7 +81,15 @@ export async function runFactPackStep(
     timeBoxMs: deps.checkTimeBoxMs
   });
   const customers = await readCustomers(checked, { jobId: input.jobId, clientOptions });
-  const pack: FactPack = { ...checked, customers };
+  const reading = config.reportReader
+    ? await readReports(checked, {
+        jobId: input.jobId,
+        clientOptions,
+        documents,
+        ai: { ...config.reportReader, ...(deps.aiFetch ? { request: deps.aiFetch } : {}) }
+      })
+    : null;
+  const pack: FactPack = { ...checked, customers, ...(reading ? { reading } : {}) };
 
   // An older period must not become what the server knows as the company's newest numbers.
   if (!pack.as_of?.older && config.financialsIngestUrl && config.financialsIngestToken) {

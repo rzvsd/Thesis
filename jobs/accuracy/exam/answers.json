@@ -2869,15 +2869,6 @@
         "lines": ["Current debt", "Long-term debt"],
         "values": { "2021-09": 6776, "2020-09": 6643 }
       }
-    ],
-    "events": [
-      {
-        "end": "2026-09",
-        "millions": 12750,
-        "shows": "cash",
-        "effect": "+",
-        "what": "deposits paid ahead by customers"
-      }
     ]
   },
   "NUE": {

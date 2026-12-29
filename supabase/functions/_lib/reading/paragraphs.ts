@@ -1,6 +1,6 @@
 // Picks from a yearly report the paragraphs an AI has to read. Fixed rules, so nothing depends on a model's patience:
 // every paragraph with an amount that matters, and the one before it, which often says what it is about.
-import { amountsIn } from "./amounts.ts";
+import { amountsIn, unitOf } from "./amounts.ts";
 
 /** Longer than this is a table without line ends; a sentence cannot be quoted from it. */
 const MAX_PARAGRAPH = 6_000;
@@ -27,11 +27,12 @@ const isProse = (line: string) => line.split(" ").length >= MIN_WORDS && line.le
 /** Paragraphs with an amount of at least `floor`, each with the one before it, in the report's order. */
 export function paragraphsAbove(text: string, floor: number): string[] {
   const lines = withoutRisks(text).split("\n");
+  const unit = unitOf(text);
   const kept = new Set<number>();
   const seen = new Set<string>();
   lines.forEach((line, i) => {
     if (!isProse(line) || seen.has(line)) return;
-    if (!amountsIn(line).some((one) => one.value >= floor)) return;
+    if (!amountsIn(line, unit).some((one) => one.value >= floor)) return;
     seen.add(line);
     if (i > 0 && lines[i - 1]!.length <= MAX_PARAGRAPH) kept.add(i - 1);
     kept.add(i);

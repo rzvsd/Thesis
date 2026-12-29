@@ -95,7 +95,18 @@ export function isFreeOpenRouterModel(model: string): boolean {
   return model.trim().endsWith(":free");
 }
 
+/** Off unless DEXTER_READ_REPORTS=true, a key and a model are set, and a paid model is allowed: it costs money for every
+ *  Deep Dive. */
+function reportReaderIn(env: NodeJS.ProcessEnv): Pick<DexterConfig, "reportReader"> {
+  const key = env.OPENROUTER_API_KEY?.trim();
+  const model = env.DEXTER_OPENROUTER_MODEL?.trim();
+  const isAllowed = !!model && (isFreeOpenRouterModel(model) || parseBoolean(env.DEXTER_ALLOW_PAID_MODELS, false));
+  return parseBoolean(env.DEXTER_READ_REPORTS, false) && key && isAllowed ? { reportReader: { key, model } } : {};
+}
+
 export interface DexterConfig {
+  /** The AI that reads the yearly reports for one-time events. Absent: off. */
+  reportReader?: { key: string; model: string };
   port: number;
   nodeEnv: string;
   allowProductionFixtures: boolean;
@@ -313,6 +324,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DexterConfig {
     // Unset = no limit; usage is still measured and logged.
     maxDeepDiveCostUsd: parseOptionalPositiveNumber(env.DEXTER_MAX_DEEP_DIVE_COST_USD),
     factPackEnabled: parseBoolean(env.DEXTER_FACT_PACK, true),
+    ...reportReaderIn(env),
     secUserAgent: env.SEC_USER_AGENT?.trim() || DEFAULT_SEC_USER_AGENT,
     financialsIngestUrl: env.THESIS_API_URL?.trim() || undefined,
     financialsIngestToken: env.THESIS_INTERNAL_TOKEN?.trim() || undefined

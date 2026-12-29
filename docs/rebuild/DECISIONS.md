@@ -930,3 +930,17 @@ line or only in a note. Target's investments were counted twice, Coca-Cola's sec
 - **The company page** opens no printed pages. There the lines the file names have to add up to the printed totals
   (`fact-pack/tied.ts`). Where that proves nothing, the figure stays as it was.
 - Banks, insurers and landlords print no "current" part. Their cash is taken only from one plain line.
+
+## D39 An AI finds one-time events, fixed code decides what is believed (2026-12-29)
+
+Step 4 of D37. The SEC's file has no words, so it cannot say that Coca-Cola's cash fell because of two payments.
+
+- **What it reads:** the newest yearly report and those three and six years before it, without the risk factors: only
+  paragraphs with an amount of at least 5% of the cash the business usually brings in (`_lib/reading`).
+- **What it may do:** point at a sentence, sort it into one of 13 kinds and name it in a few words. Two first readers look
+  for events, three others try to refute them; two of the three decide.
+- **What fixed code checks:** the sentence stands in the report, the amount in the sentence, the year next to it. The
+  sentence shown is always the report's own. An event of the same kind and size in every year is marked as coming back.
+- **Never adds them up:** reports name the same event as a whole and in parts. Reported figures are never changed.
+- **Off:** it runs only with `DEXTER_READ_REPORTS=true`, a key and leave to use a paid model. The owner sees the price
+  before any customer's Deep Dive uses it. `pack.reading` is absent when nobody read the reports: that is not "no events".

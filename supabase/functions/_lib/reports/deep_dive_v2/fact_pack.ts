@@ -5,6 +5,7 @@
 // Keep this file in step with apps/dexter-worker/src/fact-pack/types.ts.
 
 import type { PackCheck } from "../../figure_check/types.ts";
+import type { PackReading } from "../../reading/pack.ts";
 
 export const FACT_PACK_VERSION = 1;
 
@@ -199,6 +200,9 @@ export interface FactPack {
   customers?: PackCustomers;
   /** What the number check found (_lib/figure_check, DECISIONS D22). Figures that differ are already taken out. */
   check?: PackCheck;
+  /** What an AI read in the yearly reports and fixed code found again there (_lib/reading, DECISIONS D39). Absent when
+   *  nobody read them: that is not the same as no events. */
+  reading?: PackReading;
 }
 
 /** Was this figure taken out because the report prints another amount? Then a missing part is not zero. */

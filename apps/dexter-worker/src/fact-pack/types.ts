@@ -2,6 +2,7 @@
 // Keep the two files in step. Only the types and the version are mirrored; readFactPack lives on the Deno side.
 
 import type { PackCheck } from "../../../../supabase/functions/_lib/figure_check/types.ts";
+import type { PackReading } from "../../../../supabase/functions/_lib/reading/pack.ts";
 
 export const FACT_PACK_VERSION = 1;
 
@@ -196,4 +197,7 @@ export interface FactPack {
   customers?: PackCustomers;
   /** What the number check found (_lib/figure_check, DECISIONS D22). Figures that differ are already taken out. */
   check?: PackCheck;
+  /** What an AI read in the yearly reports and fixed code found again there (_lib/reading, DECISIONS D39). Absent when
+   *  nobody read them: that is not the same as no events. */
+  reading?: PackReading;
 }
