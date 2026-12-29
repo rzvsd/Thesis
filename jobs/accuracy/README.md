@@ -64,7 +64,7 @@ only when the report itself shows that it is wrong.
   or marketable securities among the current assets. `debt` is everything borrowed, without operating leases.
   Finance leases may be in it or not, the same way in every year. `also` is a second right answer for that
   reason.
-- `deno run --allow-net=data.sec.gov,www.sec.gov --allow-env --allow-read --allow-write=/tmp jobs/accuracy/exam/grade.ts`
+- `deno run --allow-net=data.sec.gov,www.sec.gov --allow-env --allow-read --allow-write=/tmp jobs/accuracy/exam/score.ts`
   gives the score from the SEC's data files, no address needed. Names of companies after it: only those.
 - `check.ts exam --exam-pages` prints the lines and sentences the answers are written from.
 - `check.ts exam --balance-pages` prints the whole balance sheets that a Deep Dive opens, for trying rules on
