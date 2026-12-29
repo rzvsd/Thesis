@@ -21,6 +21,7 @@ import {
   m,
   moved,
   moveSentence,
+  oneTimeText,
   overYears,
   p,
   pa,
@@ -310,16 +311,16 @@ export function summary(c: Ctx): Chapter {
       profitSentence(prev(d, d.netIncome), last(d.netIncome)),
       moveSentence("Free cash flow", prev(d, d.fcf), last(d.fcf)),
     );
-    const Lc = L.charAt(0).toUpperCase() + L.slice(1);
     story.push({
+      // What the figures did, never "a better year": a large charge in the year before can be all there is to it.
       lead: better
-        ? `${Lc} was a better year than the one before.`
+        ? `The main figures of ${L} are higher than a year before.`
         : worse
-        ? `${Lc} was a weaker year than the one before.`
-        : `${Lc} was a mixed year.`,
+        ? `The main figures of ${L} are lower than a year before.`
+        : `Some figures of ${L} are higher than a year before, others lower.`,
       body: `The card next to the scorecard lists what changed (${ref("changes")}). ${
         bits.filter(Boolean).join(" ")
-      }`,
+      }${oneTimeText(c)}`,
     });
   }
 
@@ -687,7 +688,9 @@ export function owners(c: Ctx): Chapter {
         : "Over five years, only part of the cash returned is on record.",
       body: `${parts.join(isNum(cr.buybacks) && isNum(cr.dividends) ? " and " : "; ")}, against ${
         m(cr.fcf)
-      } of free cash flow (${ref("own-five")}). ${isNum(cr.ratio) ? `That is ${payoutText(cr.ratio)}.` : ""}`
+      } of free cash flow (${ref("own-five")}). ${
+        isNum(cr.ratio) ? `That is ${payoutText({ ratio: cr.ratio, without: cr.without })}.` : ""
+      }`
         .trim(),
     });
   } else {

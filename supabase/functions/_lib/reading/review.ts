@@ -1,0 +1,121 @@
+// The last reader (DECISIONS D40): holds the conclusions of a finished Deep Dive against the company's own report and tries
+// to prove them wrong. The AI only points at a sentence of the report; fixed code finds that sentence there, and three
+// more readers have to agree. What stands then is a reason not to hand the Deep Dive over.
+import { type Ask, jsonIn } from "./events.ts";
+import { findQuote, inParts, paragraphsAbove } from "./paragraphs.ts";
+
+export interface Objection {
+  /** The sentence of the Deep Dive. */
+  conclusion: string;
+  /** The report's own sentence that speaks against it. */
+  quote: string;
+  /** In a few words of the AI. For the log and the exam, never for a customer. */
+  why: string;
+}
+
+export interface Review {
+  objections: Objection[];
+  /** Raised by the first reader and not upheld. */
+  dropped: Array<Objection & { reason: string }>;
+}
+
+const PART = 45_000;
+const MAX_WHY = 300;
+const VOTES = 3;
+const NEEDED = 2;
+
+const numbered = (all: string[]) => all.map((one, i) => `[${i + 1}] ${one}`).join("\n");
+
+export function objectPrompt(company: string, conclusions: string[], part: string): string {
+  return `A program wrote the statements below about ${company}, from its yearly figures alone. It never read the report. You read a
+part of the company's yearly report. Find the statements that would lead a reader to a WRONG conclusion about the business,
+because the report says otherwise.
+
+Such as: the statement calls something a weakness, but the report says that one single payment or charge caused it and the
+statement does not say so; the statement says that something fell, and the report says that it rose; the statement calls
+growth real, but the report says that it came from a bought business or an extra week.
+
+Do NOT report: rounding; a statement that is right but could say more; other names for the same thing; statements on a
+single quarter or on another year than the text; opinions; things the report hopes for; a limit that you find too strict.
+Most statements are right. An empty list is a good answer.
+
+Answer with JSON only:
+{"wrong":[{"n":3,"quote":"the sentence of the report that proves it, copied letter by letter","why":"at most 25 simple words"}]}
+
+STATEMENTS
+${numbered(conclusions)}
+
+REPORT
+${part}`;
+}
+
+export function upholdPrompt(company: string, raised: Objection[]): string {
+  return `Someone objects to statements that a program wrote about ${company}. Try to prove each objection wrong. The statements
+stand; an objection counts only if the sentence of the report really shows that the statement would lead a reader to a
+wrong conclusion about the business.
+
+An objection fails if: both can be true at the same time; the statement already says it; the sentence is about another
+year, a quarter, a part of the company or another figure; the amount is small against the figure in the statement; it only
+adds a detail or a cause that does not change the conclusion.
+
+For each one answer "holds": true or false.
+Answer with JSON only: {"objections":[{"n":1,"holds":false}]}
+
+${
+    raised.map((one, i) =>
+      `[${i + 1}] Statement: ${one.conclusion}\nReport: ${one.quote}\nObjection: ${one.why}`
+    ).join("\n\n")
+  }`;
+}
+
+const listOf = (value: unknown) =>
+  (Array.isArray(value) ? value : []).filter((one): one is Record<string, unknown> =>
+    !!one && typeof one === "object"
+  );
+
+/** Null when it could not be read to its end: then nobody has tried to prove the conclusions wrong. */
+export async function reviewConclusions(
+  company: string,
+  conclusions: string[],
+  text: string,
+  floor: number,
+  ask: Ask,
+): Promise<Review | null> {
+  const askTwice = async (prompt: string, field: string) => {
+    for (let i = 0; i < 2; i++) {
+      const read = jsonIn(await ask(prompt));
+      if (Array.isArray(read?.[field])) return listOf(read[field]);
+    }
+    return null;
+  };
+  const parts = inParts(paragraphsAbove(text, floor), PART);
+  if (parts.length === 0 || conclusions.length === 0) return null;
+  const answers = await Promise.all(
+    parts.map((part) => askTwice(objectPrompt(company, conclusions, part), "wrong")),
+  );
+  if (answers.some((one) => one === null)) return null;
+  const raised: Objection[] = [];
+  const dropped: Review["dropped"] = [];
+  for (const raw of answers.flatMap((one) => one!)) {
+    const conclusion = conclusions[Number(raw.n) - 1];
+    const said = typeof raw.quote === "string" ? raw.quote : "";
+    const why = typeof raw.why === "string" ? raw.why.replace(/\s+/g, " ").trim().slice(0, MAX_WHY) : "";
+    if (!conclusion || !why) continue;
+    const place = findQuote(text, said);
+    if (!place) dropped.push({ conclusion, quote: said.slice(0, MAX_WHY), why, reason: "not in the report" });
+    else if (!raised.some((one) => one.conclusion === conclusion && one.quote === place.words)) {
+      raised.push({ conclusion, quote: place.words, why });
+    }
+  }
+  if (raised.length === 0) return { objections: [], dropped };
+  const votes = (await Promise.all(
+    Array.from({ length: VOTES }, () => askTwice(upholdPrompt(company, raised), "objections")),
+  )).flatMap((vote) => vote ? [new Map(vote.map((one) => [Number(one.n) - 1, one.holds === true]))] : []);
+  if (votes.length < NEEDED) return null;
+  const objections = raised.filter((one, i) => {
+    const holds = votes.filter((vote) => vote.get(i)).length >= NEEDED;
+    if (!holds) dropped.push({ ...one, reason: "not upheld" });
+    return holds;
+  });
+  return { objections, dropped };
+}

@@ -225,3 +225,18 @@ export function fmtAxis(ticks: number[], unit: Unit): string[] {
       return ticks.map((t) => scaled(t, 1, decimalsFor(step), "", ""));
   }
 }
+
+export const NUM_WORDS = [
+  "no",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+];
+export const word = (n: number): string => NUM_WORDS[n] ?? String(n);

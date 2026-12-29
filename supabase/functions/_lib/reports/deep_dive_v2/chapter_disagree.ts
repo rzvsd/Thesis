@@ -11,7 +11,7 @@ import {
   type Weakens,
 } from "../../before_buy/argument.ts";
 import type { Check } from "./derive.ts";
-import { gapReason } from "./yardsticks.ts";
+import { gapReason, named } from "./yardsticks.ts";
 import { isLeftOut } from "./fact_pack.ts";
 import { esc } from "./format.ts";
 import { markedYear } from "./number_check.ts";
@@ -97,7 +97,9 @@ function why(c: Ctx, key: Check["key"]): string {
 const LIGHT_LEAD: Record<Check["key"], (c: Ctx) => string> = {
   revenue_growth: ({ short }) => `${short} grows more slowly than its story needs.`,
   op_margin: ({ short, d }) =>
-    (last(d.opMargin) ?? 0) <= 0
+    d.checks.some((check) => check.charge)
+      ? `Look here: one large charge took much of the margin of ${short}.`
+      : (last(d.opMargin) ?? 0) <= 0
       ? `${short} makes a loss on its sales.`
       : `${short} keeps less of every sale than it used to.`,
   fcf_conversion: (c) => {
@@ -118,9 +120,14 @@ function lightText(c: Ctx, key: Check["key"]): string {
     case "revenue_growth":
       return `Sales changed by ${now} in ${c.L}. Our line is ${line}, set on the years before: below it, the past growth no longer carries the story.`;
     case "op_margin":
+      if (check.charge) {
+        return `The operating margin was ${now} in ${c.L}, and our line is ${line}. The report names a one-time charge in it: ${
+          named(check.charge)
+        }.`;
+      }
       return `The operating margin was ${now} in ${c.L}, and our line is ${line}${
         check.threshold > 0
-          ? ", three points under its own average of the years before."
+          ? ", three points under a usual year before."
           : ": a business has to keep something of its sales."
       }`;
     case "fcf_conversion":

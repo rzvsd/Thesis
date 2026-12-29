@@ -16,7 +16,7 @@ import {
 import { type ProductId, productOf } from "../../../_lib/billing/products.ts";
 import { type OfferPreview, offerPreview } from "../../../_lib/billing/offer_preview.ts";
 import { alreadyPaid, judgePayment, notOffered } from "../../../_lib/jobs/number_check.ts";
-import { jobsDeps, storedKind } from "../../../_lib/jobs/wiring.ts";
+import { jobsDeps, storedBuilder, storedKind } from "../../../_lib/jobs/wiring.ts";
 import { type PlayStore, playStoreFromEnv } from "../../../_lib/billing/play.ts";
 import { clientIp, limitAddress, type LimitRule, underKeyedLimit } from "../../../_lib/store/rate_limit.ts";
 import { parsePeriod } from "../../../_lib/reports/period.ts";
@@ -68,6 +68,7 @@ export const pgDeepDivePurchaseDeps: DeepDivePurchaseDeps = {
           const kind = await storedKind(pgCompanySecStore.get, one);
           return kind === "unknown" ? null : kind;
         },
+        builder: (one) => storedBuilder(pgCompanySecStore.get, one),
       },
       ticker,
       period,

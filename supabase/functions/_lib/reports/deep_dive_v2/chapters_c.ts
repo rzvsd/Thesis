@@ -31,6 +31,7 @@ import {
   ratioRows,
   ref,
   runway,
+  SAME_PACE,
   testsScope,
   tightest,
   unanswered,
@@ -375,7 +376,7 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
       };
   }
   if (kind === "pace") {
-    const pace = g.revenueCagr5 ?? g.revenueCagrAll;
+    const pace = g.usual5?.value ?? null;
     const omc = d.marginChange1y.op;
     if (!isNum(r) || !isNum(pace)) return unknown(sales);
     const marginText = isNum(omc)
@@ -383,19 +384,21 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
         Math.abs(omc) >= 0.05 ? ` by ${pts(omc)}` : ""
       }.`
       : "";
-    if (r >= pace - 2 && (!isNum(omc) || omc > -3)) {
+    const usual = `${p(pace)} in a usual year of the last ${word(g.usual5!.years)}`;
+    if (Math.abs(r - pace) > SAME_PACE) {
       return {
-        yes: true,
-        lead: `Yes in ${L}: sales ${mv(r)}, against a pace of ${p(pace)} a year.`,
+        yes: null,
+        lead: `One year does not tell: sales ${mv(r)} in ${L}, against ${usual}.`,
         detail: marginText.trim(),
       };
     }
+    if (!isNum(omc) || omc > -3) {
+      return { yes: true, lead: `Yes in ${L}: sales ${mv(r)}, against ${usual}.`, detail: marginText.trim() };
+    }
     return {
       yes: false,
-      lead: r < pace - 2
-        ? `Not in ${L}: sales ${mv(r)}, below the pace of ${p(pace)} a year.`
-        : `Not in ${L}: sales kept pace, but operating margin fell ${pts(omc)}.`,
-      detail: r < pace - 2 ? marginText.trim() : "",
+      lead: `Not in ${L}: sales kept pace, but operating margin fell ${pts(omc)}.`,
+      detail: "",
     };
   }
   const n = g.netIncomeYoY;
@@ -433,7 +436,9 @@ function testsSentence(c: Ctx): string {
   const parts = [
     cn.pass ? `${word(cn.pass)} ${cn.pass === 1 ? "passes" : "pass"}` : "",
     cn.bad ? `${word(cn.bad)} ${cn.bad === 1 ? "gives" : "give"} a warning` : "",
-    ...unanswered(c.d).map((part) => c.d.financial ? part : `${part} from these filings`),
+    ...unanswered(c.d).map((part) =>
+      c.d.financial || part.includes("not used") ? part : `${part} from these filings`
+    ),
   ].filter(Boolean);
   return `Of the four tests in the Risks chapter, ${listText(parts)}.`;
 }
@@ -457,7 +462,7 @@ export function bottom(c: Ctx): Chapter {
   const a = answer(c, q.kind);
   const t = tightest(d);
   // The test on cash is not asked of a bank.
-  const asked = d.checks.filter((k) => !(d.financial && k.key === "fcf_conversion"));
+  const asked = d.checks.filter((k) => !k.notFor);
   const story: Para[] = [];
   const bits: string[] = [];
   if (a.detail) bits.push(a.detail);
@@ -494,6 +499,8 @@ export function bottom(c: Ctx): Chapter {
       ? "The first answer is yes, and the latest year shows how."
       : a.yes === false
       ? `The first answer is no, on ${L} numbers.`
+      : q.kind === "pace" && isNum(d.growth.revenueYoY)
+      ? "The next yearly report will tell more."
       : "The first answer needs a figure that is not there.",
     body: bits.join(" ") || "The filings on record are too thin to say more.",
   });
@@ -503,9 +510,10 @@ export function bottom(c: Ctx): Chapter {
     cost.push(`Free cash flow was ${m(fcf)} in ${L}, so the business used cash rather than made it.`);
   } else if (isNum(cr.ratio) && isNum(cr.fcf)) {
     cost.push(
-      `Over five years ${S} made ${m(cr.fcf)} of free cash flow and paid owners ${payoutText(cr.ratio)}.`,
+      `Over five years ${S} made ${m(cr.fcf)} of free cash flow and paid owners ${
+        payoutText({ ratio: cr.ratio, without: cr.without })
+      }.`,
     );
-    if (cr.ratio > 1.02) cost.push("That cannot go on for ever without new cash coming in.");
   }
   if (isNum(nc) && isNum(ncp)) {
     cost.push(
@@ -683,15 +691,15 @@ export function sources(c: Ctx): Chapter {
       esc(
         `Scorecard bands are absolute, not ranks: profitability from operating margin (0% scores 0, 35% scores 10), growth from sales growth a year over the years on record (${
           p(-5, 0)
-        } scores 0, 15% scores 10), cash against debt from net cash against free cash flow (net debt of four years of free cash flow scores 0, net cash scores 10). Higher is better. Each score measures one thing only: cash against debt does not say whether the business makes money.`,
+        } scores 0, 15% scores 10), cash against debt from net cash against the free cash flow of a usual year, the middle one of the last three (net debt of four such years scores 0, net cash scores 10). Higher is better. Each score measures one thing only: cash against debt does not say whether the business makes money.`,
       )
     }</p><p class="note">${
       esc(
-        `Warning lines: a year is judged on lines set from the years before it. For sales growth the line sits 4 points below the past growth as it was before that year (kept between ${
+        `Warning lines: a year is judged on lines set from the years before it. For sales growth the line sits 4 points below the growth of a usual year, the middle one of up to nine before it (kept between ${
           p(GROWTH_MIN, 0)
         } and ${
           p(GROWTH_MAX, 0)
-        }), for the operating margin 3 points below the average of up to five years before, and neither goes below zero. The lines for cash behind the profit (80%) and the number of shares (1%) never move.`,
+        }), for the operating margin 3 points below a usual year, the middle one of up to five before, and neither goes below zero. The lines for cash behind the profit (80%) and the number of shares (1%) never move.`,
       )
     }</p>`;
   const cards: Card[] = [

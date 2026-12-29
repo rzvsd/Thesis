@@ -16,6 +16,7 @@ import {
   type StockSplit,
 } from "./fact_pack.ts";
 import { onNewestBasis } from "../../sec/fact_pack/splits.ts";
+import { type Kind, KINDS, type OneTime } from "../../reading/events.ts";
 import type { PackCheck } from "../../figure_check/types.ts";
 import { readCheck } from "./number_check.ts";
 
@@ -69,6 +70,8 @@ export interface ReportFacts {
   check: PackCheck | null;
   /** Null for reports made before the chapter "Let us disagree" (DECISIONS D24). */
   customers: PackCustomers | null;
+  /** One-time events the yearly reports name; empty when nobody read them. */
+  events: OneTime[];
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
   quarters: QuarterFacts[];
   /** Splits since the newest yearly report; `annual` here is already on the new share basis. */
@@ -266,6 +269,29 @@ function readCustomers(raw: unknown): PackCustomers | null {
   return { status: raw.status === "none" ? "none" : "unknown" };
 }
 
+/** The events of the pack. Each needs its amount, its year and its sentence. */
+function readEventsOf(raw: unknown): OneTime[] {
+  if (!isRec(raw) || !Array.isArray(raw.events)) return [];
+  return raw.events.flatMap((one) => {
+    if (!isRec(one) || typeof one.kind !== "string" || !Object.hasOwn(KINDS, one.kind)) return [];
+    const [amount, end, what, quote] = [num(one.amount), date(one.year_end), str(one.what), str(one.quote)];
+    if (!amount || amount < 0 || !end || !what || !quote) return [];
+    if ((one.shows !== "cash" && one.shows !== "profit") || (one.effect !== "+" && one.effect !== "-")) {
+      return [];
+    }
+    return [{
+      kind: one.kind as Kind,
+      comes_back: one.comes_back === true,
+      year_end: end,
+      amount,
+      shows: one.shows,
+      effect: one.effect,
+      what,
+      quote,
+    }];
+  });
+}
+
 /** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. A Deep Dive on an older
  *  period keeps no price from after its day. */
 function monthPrices(report: Rec, until?: string): MonthPricePoint[] {
@@ -348,6 +374,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     newerReport: isRec(pack?.newer_report) ? date(pack.newer_report.filing_date) : null,
     check: readCheck(pack?.check),
     customers: readCustomers(pack?.customers),
+    events: readEventsOf(pack?.reading),
     sample: r.sample === true,
   };
   if (pack) {

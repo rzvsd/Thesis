@@ -147,6 +147,7 @@ section{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 112px);display:gri
 .sec-head{display:grid;gap:8px}
 .sec-kicker{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .src{font-size:11.5px;color:var(--muted)}
+.said{margin:8px 0 0;font-size:14px;line-height:1.5}
 h2{font:500 clamp(26px,4.2vw,32px)/1.1 var(--f-display);margin:0;letter-spacing:-.005em;text-wrap:balance}
 .verdict{font-size:16.5px;line-height:1.5;color:var(--ink-2);max-width:66ch;margin:0}
 .verdict b{color:var(--ink);font-weight:600}

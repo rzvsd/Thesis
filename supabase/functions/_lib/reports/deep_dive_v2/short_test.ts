@@ -161,14 +161,19 @@ Deno.test("Short version of a quarter: the quarter speaks first, and the full ye
   };
   const html = buildDeepDiveV2Html(sampleReport(pack), OPTS), text = words(sectionOf(html));
   const [good, worry] = [text.indexOf("What is good"), text.indexOf("What is worrying")];
-  assertStringIncludes(text.slice(good, worry), "The full year fiscal 2025 + Net profit grew 19.5%");
+  assertStringIncludes(text.slice(good, worry), "The full year fiscal 2025 + Sales grew 6.4% to $416.2B.");
   assertEquals(text.slice(good, worry).includes("Q2 fiscal 2026"), false);
   assertStringIncludes(
     text.slice(worry),
     "Q2 fiscal 2026, against a year before − It lost $3.0B, against a profit of $20.0B. − Sales fell 30.0% to $70.0B.",
   );
   assertStringIncludes(text, "Warning tests On the full year fiscal 2025");
-  assertStringIncludes(words(html), "Fiscal 2025: sales grew 6.4%. Our limit is growth of 9.1%.");
+  const slow = structuredClone(pack);
+  slow.annual.at(-1)!.revenue = slow.annual.at(-2)!.revenue! * 1.005;
+  assertStringIncludes(
+    words(buildDeepDiveV2Html(sampleReport(slow), OPTS)),
+    "Fiscal 2025: sales grew 0.5%. Our limit is growth of 1.5%.",
+  );
   // What a quarter does not hold gets no tile.
   assertEquals(/<div class="kpis">.*?Not disclosed.*?<div class="readmode"/.test(html), false);
 });
@@ -221,7 +226,10 @@ Deno.test("Short version: cash going out is a worry also with a profit; a turn t
   pack.annual.slice(-3).forEach((row, i) => row.free_cash_flow = [130e9, 130e9, -5e9][i]);
   pack.annual.at(-2)!.net_income = -5e9;
   const { good, worry } = points(buildContext(sampleReport(pack)));
-  assertStringIncludes(worry[0], "More cash went out than came in: free cash flow was −$5.0B.");
+  assertStringIncludes(
+    worry[0],
+    "It spent more on equipment and buildings than the business brought in: free cash flow was −$5.0B.",
+  );
   assertStringIncludes(good.join(" "), "after a loss of $5.0B the year before");
   // As much cash as debt: neither good nor a worry.
   const even = sampleLossmakerPack();

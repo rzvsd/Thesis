@@ -4,6 +4,7 @@
 // on: that is in the report (DECISIONS D9, D24).
 import { caseAgainst, type QuestionKey, questionsOf } from "../before_buy/argument.ts";
 import { derive } from "../reports/deep_dive_v2/derive.ts";
+import type { BuilderKind } from "../reports/deep_dive_v2/judge.ts";
 import { checkCounts } from "../reports/deep_dive_v2/story.ts";
 import { cik10, type SecClient } from "../sec/client.ts";
 import { type CompanyFactsJson, mapAnnualFacts } from "../sec/fact_pack/companyfacts.ts";
@@ -35,6 +36,8 @@ export interface OfferPreviewDeps {
   sec: Pick<SecClient, "companyFacts">;
   // A bank or the like: the test on cash is not used for it (D34).
   kind?(ticker: string): Promise<FinancialKind | null>;
+  // A power company or a landlord: the same, and for a landlord the one on shares too (D40).
+  builder?(ticker: string): Promise<BuilderKind | null>;
 }
 
 // undefined: nothing to say about this company. Throws SecError when the SEC cannot be read.
@@ -48,7 +51,14 @@ export async function offerPreview(
   if (!known || !cik) return undefined;
   const facts = await d.sec.companyFacts(cik);
   return facts
-    ? previewOf(ticker, known.name, facts as CompanyFactsJson, period, await d.kind?.(ticker))
+    ? previewOf(
+      ticker,
+      known.name,
+      facts as CompanyFactsJson,
+      period,
+      await d.kind?.(ticker),
+      await d.builder?.(ticker),
+    )
     : undefined;
 }
 
@@ -78,11 +88,12 @@ export function previewOf(
   all: CompanyFactsJson,
   period?: string,
   kind: FinancialKind | null = null,
+  builder: BuilderKind | null = null,
 ): OfferPreview | undefined {
   const facts = period ? factsAt(all, period) : all;
   if (!facts) return undefined;
   const { annual, currency, splits } = mapAnnualFacts(facts);
-  const d = derive(annual, splits, kind);
+  const d = derive(annual, splits, kind, { builder });
   const newest = d.years.length - 1;
   if (newest < 0) return undefined;
   const counts = checkCounts(d);

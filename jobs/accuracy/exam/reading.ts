@@ -1,4 +1,5 @@
 // Lets the AI part of the engine read the newest yearly report of the companies named, and marks what it found.
+// With the word "judge" first it takes each company through the whole engine (judging.ts).
 // Started by the workflow rebuild-engine-exam: it costs money, at most MAX_USD.
 import { filingHtmlToText } from "../../../apps/dexter-worker/src/section-sources/filing-html.ts";
 import { hasContactAddress } from "../../../supabase/functions/_lib/figure_check/reports.ts";
@@ -13,6 +14,7 @@ import { AGENT, facts, read, yearlyReports } from "../sec.ts";
 import { newAi } from "../../../supabase/functions/_lib/reading/ai.ts";
 import file from "./answers.json" with { type: "json" };
 import { EXAM } from "./companies.ts";
+import { judge } from "./judging.ts";
 import { gradeEvents } from "./events.ts";
 import type { Answers } from "./grade.ts";
 
@@ -90,15 +92,16 @@ function businessLines(read: Business | null): string[] {
   );
 }
 
+const isJudging = Deno.args.includes("judge");
 const score = { found: 0, missed: 0, extra: 0 };
 const waiting = await companiesFor(
-  Deno.args.flatMap((word) => word === "exam" ? EXAM : [word]),
+  Deno.args.filter((word) => word !== "judge").flatMap((word) => word === "exam" ? EXAM : [word]),
   async () => JSON.parse(await read("https://www.sec.gov/files/company_tickers.json")),
 );
 const count = waiting.length;
 await Promise.all([1, 2, 3].map(async () => {
   for (let next = waiting.shift(); next; next = waiting.shift()) {
-    const lines = await one(next).catch((
+    const lines = await (isJudging ? judge(next, ask) : one(next)).catch((
       err,
     ) => [`== ${next!.ticker}: ${err instanceof Error ? err.message : err}`]);
     console.log(lines.join("\n"));

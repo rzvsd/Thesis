@@ -18,14 +18,15 @@ const contextOf = (pack: FactPack) => buildContext(sampleReport(pack));
 
 Deno.test("a year does not move its own line: Apple 2025 is judged on what was known up to 2024 (06)", () => {
   const [before, now] = [lightOf(upTo(2024), "revenue_growth"), lightOf(upTo(2025), "revenue_growth")];
-  assertEquals([before.threshold, before.passes], [5.2, false]);
-  assertEquals([now.threshold, now.passes], [9.1, false]);
+  // A usual year up to 2024 grew 5.5%, so the 6.4% of 2025 is no slower than Apple's own past (D40).
+  assertEquals([before.threshold, before.passes], [1.9, true]);
+  assertEquals([now.threshold, now.passes], [1.5, true]);
   assertStringIncludes(now.why, "set on the numbers up to FY2024");
-  // Less or more cash in 2025 leaves its line where it is, and moves only the next one.
+  // Weak sales in 2025 leave its line where it is, and move only the next one.
   const poorer = upTo(2025);
-  poorer[poorer.length - 1] = { ...poorer[poorer.length - 1], free_cash_flow: 40e9 };
-  assertEquals(lightOf(poorer, "revenue_growth").threshold, 9.1);
-  assertEquals(derive(poorer).nextLines[0].next, 0);
+  poorer[poorer.length - 1] = { ...poorer[poorer.length - 1], revenue: 300e9 };
+  assertEquals(lightOf(poorer, "revenue_growth").threshold, 1.5);
+  assertEquals([derive(poorer), derive(upTo(2025))].map((d) => d.nextLines[0].next), [1.5, 2.3]);
   // The line that a year announces is the one the year after is judged on.
   for (const year of [2021, 2022, 2023, 2024]) {
     const said = derive(upTo(year)).nextLines;
@@ -37,14 +38,14 @@ Deno.test("a year does not move its own line: Apple 2025 is judged on what was k
 Deno.test("Risks says where the next lines are and why they move (06)", () => {
   const c = contextOf(sampleApplePack());
   assertEquals(c.d.nextLines.map((line) => [line.key, line.now, line.next]), [
-    ["revenue_growth", 9.1, 2.1],
-    ["op_margin", 26.1, 27.7],
+    ["revenue_growth", 1.5, 2.3],
+    ["op_margin", 26.8, 27.3],
   ]);
   const ch = risks(c);
   const text = ch.story.map((para) => `${para.lead} ${para.body}`).join(" ");
-  assertStringIncludes(text, "sales growth goes from 9.1% to 2.1% for the next year");
-  assertStringIncludes(text, "grew 6.1% a year over five years, after 13.1% a year before");
-  assertStringIncludes(ch.cards[1].html, "above 2.1%");
+  assertStringIncludes(text, "sales growth goes from 1.5% to 2.3% for the next year");
+  assertStringIncludes(text, "with FY2025, sales grew 6.3% in a usual year of the last nine");
+  assertStringIncludes(ch.cards[1].html, "above 2.3%");
 });
 
 Deno.test("a company that loses money on its sales does not pass the margin test (06)", () => {
@@ -149,7 +150,7 @@ Deno.test("the bottom line never gives a false reason why a year cannot be compa
   );
   assertEquals(
     lead({ ...loss, revenue: 0 }),
-    "Not yet known: the company had no sales in fiscal 2024 to compare with.",
+    "Yes in fiscal 2025: sales went from $0 to $105 and net profit went from −$5 to $10.",
   );
   assertEquals(
     lead({ revenue: undefined, left_out: ["revenue"] }, { revenue: undefined }),

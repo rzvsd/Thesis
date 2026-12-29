@@ -55,8 +55,8 @@ Deno.test("a loss-maker: how long the cash lasts stands at the top, without an e
 
 Deno.test("risks: four kill switches with status", () => {
   const ch = risks(apple());
-  // Apple grew 6.4%, under the 9.1% that its own past had set before the year (finding 06).
-  assertEquals(ch.verdict.lead, "One of the four tests gives a warning.");
+  // Apple grew 6.4%, more than the 5.5% of a usual year before it (D40).
+  assertEquals(ch.verdict.lead, "All four tests pass on fiscal 2025 numbers, and debt is not one of them.");
   const html = ch.cards[0].html;
   assertEquals((html.match(/class="k"/g) ?? []).length, 4);
   assertStringIncludes(html, "status ok");

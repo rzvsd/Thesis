@@ -36,9 +36,12 @@ Deno.test("small text helpers", () => {
   assertEquals(dateText("junk"), "");
   assertEquals(monthOf("0927"), "September");
   assertEquals(monthOf(null), null);
-  assertEquals(payoutText(1.0), "about all of the cash it made");
-  assertStringIncludes(payoutText(1.2), "more than it made");
-  assertStringIncludes(payoutText(0.5), "the rest stayed in the business");
+  assertEquals(payoutText({ ratio: 1, without: null }), "about all of the cash it made");
+  assertStringIncludes(
+    payoutText({ ratio: 1.2, without: null }),
+    "120% of the cash it made. The rest came from",
+  );
+  assertStringIncludes(payoutText({ ratio: 0.5, without: null }), "the rest stayed in the business");
   assertEquals(shareSeries([15e9]).unit, "shares_b");
   assertEquals(shareSeries([48e6]).values, [48]);
   assertEquals(shareSeries([48e6]).text(48e6), "48.0M");
@@ -106,8 +109,9 @@ Deno.test("checkStatus and tightest", () => {
   assertEquals(checkStatus({ ...base, current: 5, passes: false }), "bad");
   assertEquals(checkStatus({ ...base, current: null, passes: null }), "none");
   const c = buildContext(sampleReport(sampleApplePack()));
-  // The one that does not hold comes first.
-  assertEquals(tightest(c.d)?.key, "revenue_growth");
+  // One that does not hold comes first.
+  const broken = c.d.checks.map((k) => k.key === "op_margin" ? { ...k, current: 5, passes: false } : k);
+  assertEquals(tightest({ ...c.d, checks: broken })?.key, "op_margin");
   // Among those that hold, the closest to its line.
   const holding = { ...c.d, checks: c.d.checks.filter((check) => check.passes) };
   assertEquals(tightest(holding)?.key, "share_count");

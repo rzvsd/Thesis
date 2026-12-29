@@ -4,6 +4,7 @@
 // for reading the figures last changed.
 import { financialKind } from "./financial.ts";
 import { freePartFrom } from "../before_buy/free.ts";
+import { builderKind } from "../reports/deep_dive_v2/judge.ts";
 import { checkFiguresFrom } from "../checks/figures.ts";
 import { logInfo } from "../../_shared/log.ts";
 import { cik10, type SecClient, SecError } from "./client.ts";
@@ -148,7 +149,9 @@ export async function readCompany(
         row.history = numbers ? historyFrom(facts) : row.history ?? null;
         row.quarterHistory = numbers ? quarterHistoryFrom(facts) : row.quarterHistory ?? null;
         row.checks = numbers ? checkFiguresFrom(facts, row.history) : row.checks ?? null;
-        row.beforeBuy = numbers ? freePartFrom(facts, financialKind(row.stress?.sic)) : row.beforeBuy ?? null;
+        row.beforeBuy = numbers
+          ? freePartFrom(facts, financialKind(row.stress?.sic), builderKind(row.stress?.sic))
+          : row.beforeBuy ?? null;
         row.numbersAccession = report?.accession ?? null;
         row.numbersFetchedAt = fetchedAt;
       } catch (err) {

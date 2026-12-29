@@ -4,6 +4,7 @@
 import { esc } from "./format.ts";
 import { netCashTurned, netText } from "./chapters_quarter.ts";
 import { markedCheck } from "./number_check.ts";
+import { A_BUILDER, WHY_NOT_FREE_CASH } from "./judge.ts";
 import { A_KIND } from "../../sec/financial.ts";
 import type { NextLine } from "./derive.ts";
 import {
@@ -16,6 +17,7 @@ import {
   checkStatus,
   countOfFour,
   type Ctx,
+  debtYears,
   isNum,
   last,
   leftOutForFinancials,
@@ -29,7 +31,9 @@ import {
   testsScope,
   tightestSentence,
   unanswered,
+  upper,
   usd,
+  word,
 } from "./story.ts";
 
 // ---------------------------------------------------------------- 07 The price
@@ -97,7 +101,7 @@ export function checksHtml(c: Ctx, brief = false): string {
       const st = checkStatus(k);
       return `<div class="k"><span>${esc(markedCheck(c, k))}</span><span class="status ${st}">${
         STATUS_MARK[st]
-      } ${c.d.financial && k.key === "fcf_conversion" ? "Not used" : statusText(k)}</span><small>${
+      } ${k.notFor ? "Not used" : statusText(k)}</span><small>${
         esc(
           k.current === null
             ? k.why
@@ -126,6 +130,7 @@ function nextText(line: NextLine): string {
 export function risks(c: Ctx): Chapter {
   const { d, short: S, L } = c;
   const cn = checkCounts(d);
+  const asked = d.checks.filter((k) => !k.notFor).length;
   const nc = last(d.netCash), fcf = last(d.fcf), debt = last(d.debt), cash = last(d.cash);
   const lead = cn.bad
     ? `${countOfFour(cn.bad, ["gives a warning", "give a warning"])}.`
@@ -144,10 +149,14 @@ export function risks(c: Ctx): Chapter {
     }.`;
   } else if (isNum(nc) && nc >= 0) {
     bs = `${S} has ${m(nc)} more in ${cashName(c)} than it owes.`;
-  } else if (isNum(nc) && isNum(fcf) && fcf > 0) {
-    bs = `Net debt of ${m(-nc)} equals ${(-nc / fcf).toFixed(1)} years of ${L} free cash flow.`;
+  } else if (isNum(nc) && d.builder) {
+    bs = `Net debt is ${m(-nc)}. ${WHY_NOT_FREE_CASH[d.builder]}`;
+  } else if (isNum(nc) && debtYears(d) !== null) {
+    bs = `Net debt of ${m(-nc)} equals ${debtYears(d)!.toFixed(1)} usual years of free cash flow.`;
   } else if (isNum(nc) && isNum(fcf)) {
-    bs = `Net debt is ${m(-nc)}, and free cash flow is not positive to pay it down.`;
+    bs = `Net debt is ${
+      m(-nc)
+    }, and in a usual year of the last three no free cash flow was left to pay it down.`;
   } else if (isNum(nc)) bs = `Net debt is ${m(-nc)}, and free cash flow is not on record for ${L}.`;
   const story: Para[] = [];
   if (d.financial) {
@@ -166,7 +175,7 @@ export function risks(c: Ctx): Chapter {
           ? `${S} owed ${m(debt)} at the end of ${L}, against ${m(cash)} of ${cashName(c)}.`
           : "Cash or debt is not on record for the latest year."
       }${
-        isNum(fcf) && isNum(debt) && fcf > 0
+        !d.builder && isNum(fcf) && isNum(debt) && fcf > 0
           ? fcf >= debt
             ? ` One year of free cash flow, ${m(fcf)}, would cover all of the debt.`
             : ` One year of free cash flow, ${m(fcf)}, would cover ${
@@ -176,9 +185,9 @@ export function risks(c: Ctx): Chapter {
       }`,
     });}
   story.push({
-    lead: `${d.financial ? "Three" : "Four"} tests say when the story is breaking.`,
-    body: d.financial
-      ? `They stand in ${ref("risk-tests")}.`
+    lead: `${upper(word(asked))} tests say when the story is breaking.`,
+    body: d.financial || d.builder
+      ? `${d.builder ? `${testsScope(d)} ` : ""}They stand in ${ref("risk-tests")}.`
       : `${testsScope(d)} They are the same four for every company (${ref("risk-tests")}).`,
   });
   if (d.nextLines.length > 0) {
@@ -201,8 +210,10 @@ export function risks(c: Ctx): Chapter {
     {
       id: "risk-tests",
       title: "Warning lines",
-      sub: d.financial
-        ? `Three tests, and one that is not used for ${A_KIND[d.financial]}`
+      sub: d.financial || d.builder
+        ? `${upper(word(asked))} tests, and ${word(4 - asked)} not used for ${
+          d.builder ? A_BUILDER[d.builder] : A_KIND[d.financial!]
+        }`
         : "The same four tests for every company",
       html: checksHtml(c),
       src: `Annual reports to ${L}`,

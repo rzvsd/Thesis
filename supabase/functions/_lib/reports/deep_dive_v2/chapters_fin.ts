@@ -34,6 +34,8 @@ import {
   tbl,
   usd,
 } from "./story.ts";
+import { WHY_NOT_FREE_CASH } from "./judge.ts";
+import { eventsCard } from "./one_time.ts";
 import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
 import { CASH_FIELDS, marginColumns, markedYear, shareField } from "./number_check.ts";
 
@@ -269,12 +271,28 @@ export function financials(c: Ctx): Chapter {
         } (${ref("fin-cash")}).`,
       );
     } else bits.push(`Cash and debt are in ${ref("fin-cash")} where both are on record.`);
-    const ratio = fa.ratio;
+    const ratio = fa.without ?? fa.ratio;
+    if (isNum(fa.without)) {
+      bits.push(
+        `The reports name one-time amounts in it (${ref("fin-events")}).${
+          isNum(fa.ratio)
+            ? ` Without them it is ${p(fa.without * 100, 0)} of the profit, with them ${
+              p(fa.ratio * 100, 0)
+            }.`
+            : ""
+        }`,
+      );
+    }
+    if (d.builder) bits.push(WHY_NOT_FREE_CASH[d.builder]);
     story.push({
-      lead: isNum(ratio)
-        ? (ratio >= 1
-          ? "Third, the profit is backed by cash."
-          : "Third, less of the profit turned into cash.")
+      lead: d.builder
+        ? "Third, the cash goes into what it builds."
+        : isNum(ratio)
+        ? (ratio >= 0.9
+          ? "Third, the profit arrived as cash."
+          : ratio >= 0.7
+          ? "Third, most of the profit arrived as cash."
+          : "Third, much of the profit did not arrive as free cash.")
         : isNum(fa.fcf) && fa.fcf < 0
         ? "Third, the business uses more cash than it makes."
         : "Third, the cash story is only partly on record.",
@@ -387,9 +405,7 @@ export function financials(c: Ctx): Chapter {
     },
     {
       id: "fin-fcf",
-      title: isNum(fa.ratio)
-        ? (fa.ratio >= 1 ? "Cash profit tracks reported profit" : "Cash profit runs below reported profit")
-        : "Free cash flow and net profit",
+      title: isNum(fa.ratio) ? "Free cash flow against net profit" : "Free cash flow and net profit",
       sub: "Free cash flow and net profit, fiscal years",
       chart: true,
       html: lines({
@@ -476,6 +492,8 @@ export function financials(c: Ctx): Chapter {
     },
   ];
   // Charts of cash flow and debt would show the daily work of a bank as if it were its health.
+  const one = eventsCard(c);
+  if (one) cards.splice(cards.findIndex((card) => card.id === "fin-fcf") + 1, 0, one);
   const shown = d.financial ? cards.filter((card) => !["fin-fcf", "fin-cash"].includes(card.id)) : cards;
   const conv = d.checks.find((x) => x.key === "fcf_conversion");
   const upBits: string[] = [];
@@ -489,6 +507,8 @@ export function financials(c: Ctx): Chapter {
     );
   } else if (d.financial) {
     upBits.push("Net profit and the share count are the figures to follow here.");
+  } else if (d.builder) {
+    upBits.push("What it builds and what it owes for it are the figures to follow here.");
   } else {upBits.push(
       "The cash test in the Risks chapter needs three years of free cash flow and a positive net profit.",
     );}
