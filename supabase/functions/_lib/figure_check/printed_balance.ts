@@ -12,17 +12,26 @@ import {
   yearLabel,
 } from "./types.ts";
 
-const DUE_IN_NOTES = /Current|InNextTwelveMonths|ShortTerm/;
+/** The names of a sum of the line of long-term debt and of what is due within a year. "LongTermDebt" alone is no such sum:
+ *  for Netflix it is all it has to repay, with the interest. */
+const LINE_AND_DUE = /^us-gaap:(LongTermDebtNoncurrent|LongTermDebtAndCapitalLeaseObligations) \+ /;
+export const FROM_A_NOTE = "due within a year (from a note)";
+
+const namesOf = (row: PackRow | undefined) =>
+  (row as { concepts?: Record<string, string> } | undefined)?.concepts?.debt_total ?? "";
 
 /** The printed debt, and what is due within a year where only a note says so: Amazon keeps it inside "accrued expenses". */
-function debtOf(row: PackRow, { debt, hasDuePart, isDebtTied }: Balance): PrintedField | undefined {
-  if (!debt) return undefined;
+function debtOf(
+  row: PackRow,
+  names: string,
+  { debt, hasDuePart, isDebtTied }: Balance,
+): PrintedField | undefined {
+  if (!debt || debt.value === 0) return undefined;
   const ours = valueOf(row, "debt_total");
-  const names = (row as { concepts?: Record<string, string> }).concepts?.debt_total ?? "";
-  if (debt.value === 0) return undefined;
   const isMore = ours !== undefined && ours > debt.value * 1.001 && ours < debt.value * 1.5;
-  // A quarter does not say under which names it was found.
-  if (isMore && !hasDuePart && (names === "" || DUE_IN_NOTES.test(names))) return undefined;
+  if (isMore && !hasDuePart && LINE_AND_DUE.test(names)) {
+    return { value: ours, lines: [...debt.lines, FROM_A_NOTE] };
+  }
   // A line may be missing on the page: Duke's current part in the first quarter of 2025.
   if (isMore && !isDebtTied) return undefined;
   return { value: debt.value, lines: debt.lines };
@@ -38,7 +47,8 @@ export function printedBalances(pack: CheckablePack, reports: Report[]): Printed
       const read = readBalance(report.pages.balance, row.period_end, pack.currency);
       if (!read) continue;
       const { cash, invested } = read;
-      const debt = debtOf(row, read);
+      // A quarter does not say under which names it was found: those of the newest year then.
+      const debt = debtOf(row, namesOf(row) || namesOf(pack.annual.at(-1)), read);
       const out: PrintedBalance = {
         period,
         accession: report.accession,

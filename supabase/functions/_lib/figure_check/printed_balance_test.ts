@@ -88,7 +88,7 @@ Deno.test("printed balance: a due part that only a note prints stays in the debt
     const pack = packOf(row(2025, { debt_total: ours * M }, { debt_total: names }));
     return printedBalances(pack, reports)[0]!.debt_total?.value;
   };
-  assertEquals(debt("us-gaap:LongTermDebtNoncurrent + us-gaap:LongTermDebtCurrent", 110), undefined);
+  assertEquals(debt("us-gaap:LongTermDebtNoncurrent + us-gaap:LongTermDebtCurrent", 110), 110 * M);
   // Without such a name the larger amount is what has to be repaid, not the line.
   assertEquals(debt("us-gaap:LongTermDebt", 110), 100 * M);
 });
