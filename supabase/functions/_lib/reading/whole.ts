@@ -41,7 +41,7 @@ export async function readAndReview(
     ),
     // A page on a quarter whose report nobody could read is not reviewed; a fourth quarter has no report of its own.
     said.quarter.length === 0 || pack.latest_filing?.fiscal_period === "FY"
-      ? { objections: [], dropped: [] }
+      ? { objections: [], beside: [], dropped: [] }
       : quarter
       ? reviewConclusions(
         nameOf(pack),
@@ -59,6 +59,7 @@ export async function readAndReview(
     ...reading,
     review: {
       objections: reviews.flatMap((one) => one!.objections),
+      beside: reviews.flatMap((one) => one!.beside),
       dropped: reviews.flatMap((one) => one!.dropped),
     },
   };

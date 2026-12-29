@@ -39,9 +39,14 @@ export async function judge({ ticker, cik }: Listed, ask: Ask): Promise<string[]
     `== ${ticker}: ${said.ok ? "" : `REFUSED ${said.message} `}${reading.reports.length} reports read, ` +
     `${reading.events.length} events, ${
       reading.quarter ? `${reading.quarter.events.length} in the quarter, ` : ""
-    }${review ? `${review.objections.length} objections` : "NOT REVIEWED"}`,
+    }${
+      review
+        ? `${review.objections.length} objections, ${review.beside.length} answered beside`
+        : "NOT REVIEWED"
+    }`,
     `  READING ${ticker} ${JSON.stringify(found)}`,
     ...(review?.objections ?? []).map((one) => `  WRONG   ${one.conclusion} | "${one.quote}" | ${one.why}`),
+    ...(review?.beside ?? []).map((one) => `  BESIDE  ${one.conclusion} | "${one.quote}" | ${one.why}`),
     ...(review?.dropped ?? []).map((one) =>
       `  dropped (${one.reason}) ${one.conclusion.slice(0, 160)} | "${one.quote.slice(0, 200)}" | ${one.why}`
     ),

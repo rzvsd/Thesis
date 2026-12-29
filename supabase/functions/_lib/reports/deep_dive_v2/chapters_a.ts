@@ -45,6 +45,7 @@ import {
 import { A_KIND } from "../../sec/financial.ts";
 import { yearsText } from "./yardsticks.ts";
 import { netCashTurned, netText } from "./chapters_quarter.ts";
+import { besideCard } from "./one_time.ts";
 import { CASH_FIELDS, marginColumns, markedYear } from "./number_check.ts";
 
 type Num = number | null;
@@ -397,6 +398,8 @@ export function summary(c: Ctx): Chapter {
       }]
       : []),
   ];
+  const beside = besideCard(c);
+  if (beside) cards.unshift(beside);
   const upshot = tightestSentence(c);
   return {
     id: "summary",

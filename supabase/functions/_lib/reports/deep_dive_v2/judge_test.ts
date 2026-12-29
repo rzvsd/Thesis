@@ -339,3 +339,25 @@ Deno.test("a company that lends to its customers: its debt is not set against it
   assertEquals(words.test(lent.replace(/<script[\s\S]*?<\/script>/g, "")), false);
   assertStringIncludes(lent, "much of this debt pays for those loans");
 });
+
+Deno.test("what the report adds stands on both versions of the page, in its own words", () => {
+  const page = (review: unknown) =>
+    renderDeepDiveV2(
+      sampleReport(
+        {
+          ...sampleApplePack(),
+          reading: { reports: [], years: [], events: [], business: null, review },
+        } as never,
+      ) as never,
+      OPTS,
+    ).html;
+  const quote = "The company recorded a reduction in revenue of $900 million <related> to this matter.";
+  const one = { conclusion: "Sales fell.", quote, why: "secret words", from: "year" };
+  const html = page({ objections: [], beside: [one, one], dropped: [] });
+  assertEquals(textOf(html).split("What the report says about this").length - 1, 2);
+  assertStringIncludes(html, "&lt;related&gt;");
+  assertEquals(html.includes("secret words"), false);
+  for (const none of [undefined, null, {}, { beside: "x" }, { beside: [null, { quote: 3 }] }]) {
+    assertEquals(page(none).includes("What the report says about this"), false);
+  }
+});

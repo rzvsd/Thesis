@@ -10,19 +10,23 @@ const SENTENCE = "In 2024 we paid a tax deposit of $6.0 billion to the tax offic
 const REPORT = `Our business sells drinks all over the world and has done so for many years.\n${SENTENCE}`;
 const SAID = ["Sales grew 3%.", "Only 57% of the profit arrived as cash."];
 
-/** Answers the first question with these objections, and each vote with the next of `votes`. */
-const reader = (wrong: unknown, votes: Array<boolean | null>) => {
+/** Answers the first question with these objections, each vote with the next of `votes`, and says of what stands whether the
+ *  sentence of the report beside it is enough. */
+const reader = (wrong: unknown, votes: Array<boolean | null>, fixes = ["untrue", "untrue", "untrue"]) => {
   const left = [...votes];
   return (prompt: string) => {
     if (prompt.includes("STATEMENTS")) {
       return Promise.resolve(wrong === null ? null : JSON.stringify({ wrong }));
     }
+    if (prompt.includes('"fix"')) {
+      return Promise.resolve(JSON.stringify({ objections: [{ n: 1, fix: fixes.shift() }] }));
+    }
     const holds = left.shift();
     return Promise.resolve(holds === null ? null : JSON.stringify({ objections: [{ n: 1, holds }] }));
   };
 };
-const run = (wrong: unknown, votes: Array<boolean | null> = []) =>
-  reviewConclusions("KO", [SAID], REPORT, 1e9, reader(wrong, votes));
+const run = (wrong: unknown, votes: Array<boolean | null> = [], fixes?: string[], report = REPORT) =>
+  reviewConclusions("KO", [SAID], report, 1e9, reader(wrong, votes, fixes));
 const objection = { n: 2, quote: SENTENCE, why: "One payment caused it." };
 
 Deno.test("an objection stands when two of three uphold it", async () => {
@@ -30,6 +34,26 @@ Deno.test("an objection stands when two of three uphold it", async () => {
   assertEquals(stands!.objections, [{ conclusion: SAID[1], quote: SENTENCE, why: "One payment caused it." }]);
   const falls = await run([objection], [true, false, false]);
   assertEquals([falls!.objections.length, falls!.dropped[0].reason], [0, "not upheld"]);
+});
+
+Deno.test("a right statement that lacks something: the report's sentence goes beside it, when two of three find that enough", async () => {
+  const all = [true, true, true];
+  const shown = await run([objection], all, ["beside", "untrue", "beside"]);
+  assertEquals([shown!.objections, shown!.beside.map((one) => [one.quote, one.from])], [[], [[
+    SENTENCE,
+    "year",
+  ]]]);
+  const stopped = await run([objection], all, ["beside", "untrue", "untrue"]);
+  assertEquals([stopped!.objections.length, stopped!.beside], [1, []]);
+  // Nobody reads a sentence of a page.
+  const long = SENTENCE.replace("tax office", `tax office ${"of a far country ".repeat(50)}`);
+  const tooLong = await run(
+    [{ ...objection, quote: long }],
+    all,
+    ["beside", "beside", "beside"],
+    `Drinks.\n${long}`,
+  );
+  assertEquals([tooLong!.objections.length, tooLong!.beside], [1, []]);
 });
 
 Deno.test("a sentence that the report does not hold, or a statement nobody made, counts for nothing", async () => {
@@ -49,7 +73,7 @@ Deno.test("no answer is no review, never a clean one", async () => {
   assertEquals(await run(null), null);
   assertEquals(await run([objection], [null, null, null, null, null, null]), null);
   assertEquals(await reviewConclusions("KO", [SAID], "", 1e9, reader([], [])), null);
-  assertEquals(await run([]), { objections: [], dropped: [] });
+  assertEquals(await run([]), { objections: [], beside: [], dropped: [] });
 });
 
 Deno.test("the conclusions of a page are plain sentences, each once", () => {

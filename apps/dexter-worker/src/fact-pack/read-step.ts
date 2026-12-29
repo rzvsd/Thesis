@@ -59,6 +59,7 @@ export async function readReports(pack: FactPack, input: ReadStepInput): Promise
       reports: reading?.reports.length ?? 0,
       events: reading?.events.length ?? 0,
       objections: reading?.review?.objections.length,
+      shown_beside: reading?.review?.beside.length,
       questions: meter.calls,
       cost_usd: Number(meter.spent.toFixed(4))
     });

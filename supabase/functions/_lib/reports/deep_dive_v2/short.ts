@@ -1,6 +1,7 @@
 // The Short version (SPEC section 3.00, DECISIONS D36): what opens first. The answer, what is good, what is worrying, the
 // key numbers, a few charts and the four tests, all from the same values as the full chapters, so the
 // two never disagree. On screen only: the PDF always holds the full report. Pure TS (no Deno APIs).
+import { besideCard } from "./one_time.ts";
 import { caseAgainst } from "../../before_buy/argument.ts";
 import { columns, lines, NODATA } from "./charts.ts";
 import { checksHtml } from "./chapters_b.ts";
@@ -418,6 +419,7 @@ function chartCards(c: Ctx, quarterCard: string): string {
 export function shortHtml(c: Ctx, chapters: Chapter[]): string {
   const q = quarterView(c.f);
   const of = (id: string) => chapters.find((ch) => ch.id === id);
+  const beside = besideCard(c);
   const quarter = of("quarter"), bottom = of("bottom");
   const first = quarter ?? of("summary");
   const sales = q && quarterChart(c, q, "", "Sales", "sales", 120);
@@ -431,9 +433,9 @@ export function shortHtml(c: Ctx, chapters: Chapter[]): string {
     : "";
   return `<section id="${SHORT_ID}"><div class="sec-head"><div class="sec-kicker"><span class="chap">In short</span></div>${
     first ? `<h2>${esc(first.verdict.lead)}</h2>` : ""
-  }</div>${answer}${pointsHtml(c, q)}<div class="grid2">${numbersCard(c, q ? ROWS_WITH_QUARTER : MOST_ROWS)}${
-    chartCards(c, quarterCard)
-  }${
+  }</div>${answer}${pointsHtml(c, q)}<div class="grid2">${
+    beside ? card(beside.title!, beside.sub!, beside.html, true) : ""
+  }${numbersCard(c, q ? ROWS_WITH_QUARTER : MOST_ROWS)}${chartCards(c, quarterCard)}${
     c.d.checks.some((k) => k.current !== null)
       ? card(
         "Warning tests",

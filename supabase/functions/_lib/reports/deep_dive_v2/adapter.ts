@@ -72,6 +72,8 @@ export interface ReportFacts {
   customers: PackCustomers | null;
   /** One-time events the yearly reports name; empty when nobody read them. */
   events: OneTime[];
+  /** Sentences of its reports that the page shows beside its own (_lib/reading/review.ts), each once. */
+  beside: Array<{ quote: string; from: "year" | "quarter" }>;
   /** Its yearly report names a finance business of its own that lends to its customers. */
   lends: boolean;
   /** Those that the quarterly report names, of its quarter and the same one a year before. */
@@ -297,6 +299,15 @@ function readEventsOf(raw: unknown): OneTime[] {
   });
 }
 
+function readBeside(raw: unknown): ReportFacts["beside"] {
+  const review = isRec(raw) && isRec(raw.review) ? raw.review : {};
+  const all = (Array.isArray(review.beside) ? review.beside : []).filter(isRec).flatMap((one) => {
+    const quote = str(one.quote);
+    return quote ? [{ quote, from: one.from === "quarter" ? "quarter" as const : "year" as const }] : [];
+  });
+  return all.filter((one, i) => all.findIndex((other) => other.quote === one.quote) === i);
+}
+
 /** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. A Deep Dive on an older
  *  period keeps no price from after its day. */
 function monthPrices(report: Rec, until?: string): MonthPricePoint[] {
@@ -380,6 +391,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     check: readCheck(pack?.check),
     customers: readCustomers(pack?.customers),
     events: readEventsOf(pack?.reading),
+    beside: readBeside(pack?.reading),
     lends: isRec(pack?.reading) && isRec(pack.reading.business) && isRec(pack.reading.business.lends),
     quarterEvents: readEventsOf(isRec(pack?.reading) ? pack.reading.quarter : undefined),
     sample: r.sample === true,

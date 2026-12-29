@@ -175,13 +175,13 @@ export function risks(c: Ctx): Chapter {
         : isNum(debtNow)
         ? "Debt is a real part of this story."
         : isNum(cash)
-        ? `${S} had ${m(cash)} of ${cashName(c)} at the end of ${L}.`
+        ? "What it has at hand."
         : "The balance sheet is only partly on record.",
       body: `${
         isNum(debt) && isNum(cash)
           ? `${S} owed ${m(debt)} at the end of ${L}, against ${m(cash)} of ${cashName(c)}.`
           : isNum(cash)
-          ? "The figures it files give no amount of debt for that day."
+          ? `${S} had ${m(cash)} of ${cashName(c)} at the end of ${L}.`
           : "Its cash is not on record for the latest year."
       }${
         d.lends && isNum(debtNow) && debtNow < 0
