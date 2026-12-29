@@ -72,6 +72,8 @@ export interface ReportFacts {
   customers: PackCustomers | null;
   /** One-time events the yearly reports name; empty when nobody read them. */
   events: OneTime[];
+  /** Its yearly report names a finance business of its own that lends to its customers. */
+  lends: boolean;
   /** Those that the quarterly report names, of its quarter and the same one a year before. */
   quarterEvents: OneTime[];
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
@@ -378,6 +380,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     check: readCheck(pack?.check),
     customers: readCustomers(pack?.customers),
     events: readEventsOf(pack?.reading),
+    lends: isRec(pack?.reading) && isRec(pack.reading.business) && isRec(pack.reading.business.lends),
     quarterEvents: readEventsOf(isRec(pack?.reading) ? pack.reading.quarter : undefined),
     sample: r.sample === true,
   };

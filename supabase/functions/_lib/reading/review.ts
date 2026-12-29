@@ -85,7 +85,8 @@ wrong conclusion about the business.
 
 An objection fails if: both can be true at the same time; the statement, or what stands beside it, already says it; the sentence is about another
 period than the statement, a part of the company or another figure; the amount is small against the figure in the statement; it is about a measure that the company defines in its own way (adjusted, non-GAAP, its own "free cash flow"); it only
-adds a detail or a cause that does not change the conclusion; it names a cause without saying how large it was.
+adds a detail or a cause that does not change the conclusion; it names a cause without saying how large it was, or one that explains
+less than about half of the change; the statement only gives an amount or how it changed, without judging it, and that is right.
 
 For each one answer "holds": true or false.
 Answer with JSON only: {"objections":[{"n":1,"holds":false}]}

@@ -333,6 +333,7 @@ export function scorecard(x: {
   /** The usual free cash flow leaves out one-time payments. */
   isWithout: boolean;
   builder: BuilderKind | null;
+  lends: boolean;
   runway: Num;
 }): ScoreRow[] {
   const latest = x.latestYear ? fy(x.latestYear) : "the latest year";
@@ -356,7 +357,7 @@ export function scorecard(x: {
         : `Sales grew ${pctText(x.revenueCagrAll)} a year from ${fy(x.firstYear)} to ${latest}. ` +
           "Scale: −5% scores 0, 15% or more scores 10.",
     },
-    ...(x.financial || x.builder
+    ...(x.financial || x.builder || (x.lends && (x.netCash ?? 0) < 0)
       ? []
       : [{ key: "health" as const, label: "Cash against debt", ...cashAgainstDebt(x, latest) }]),
   ];

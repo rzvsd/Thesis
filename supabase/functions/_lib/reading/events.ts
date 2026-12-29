@@ -25,10 +25,11 @@ export const KINDS = {
   pension: "a settlement of pensions",
   debt: "a gain or loss on paying back or exchanging debt",
   currency: "a gain or loss on exchange rates",
+  program: "a loss booked at once on a contract or a program that will cost more than it brings in",
   accident: "an accident, strike, storm, recall, cyber attack, or insurance money for one",
   ahead: "customers paid a large amount ahead",
   added:
-    "sales that came with a bought business or an extra week, or that went away with a business that was sold",
+    "sales that came with a bought business or an extra week, or that went away with a business that was sold, or that make up for past costs such as those of a storm",
 } as const;
 export type Kind = keyof typeof KINDS;
 
@@ -82,7 +83,7 @@ const LOOK_FOR =
   `Look for: assets, goodwill, brands or stock written down; court cases, settlements, fines; a disputed tax paid or
 deposited; a tax allowance booked or released; a gain or loss on the sale of a business, a stake or a building; large
 gains or losses on investments that are worth more or less on paper; a payment that depended on how a bought business
-did, or a change of what is owed for it; a restructuring; a pension settlement; fees for ending a contract; loss or gain
+did, or a change of what is owed for it; a loss booked at once on a contract or program (a reach-forward loss); a restructuring; a pension settlement; fees for ending a contract; loss or gain
 on paying back or exchanging debt; a strike, an accident, a recall; an insurance payout; a large gain or loss on exchange rates; a large amount paid ahead by
 customers; bought research written off at once.`;
 
@@ -101,7 +102,8 @@ ${yearsOf(years, span)} Leave out other ones.
 ${LOOK_FOR}
 
 Also look for sales that did not come from the business as it was: how much a bought business or an extra week added to the
-sales of a year, or how much a sold business took away. For these "shows" is "sales".
+sales of a year, how much a sold business took away, or how much of the sales only made up for past costs, such as those
+of a storm. For these "shows" is "sales".
 
 Leave out: normal costs and sales, interest, wages, depreciation, dividends, share buybacks, new loans, purchases of
 buildings and machines, the price paid to buy a company, amounts below ${
@@ -147,7 +149,8 @@ For each claim answer:
 something only expected, an amount of only a subsidiary that files the same report, or how much more or less it was than the year before).
 "shows": "profit", "cash", "sales" or "neither": what this amount changed in that year. "cash" is cash from operating activities
 that was paid or received, also a later payment for a business bought earlier if the text counts it there; "profit" is income or expense in the income statement; "sales" only if it is
-sales that a bought business or an extra week added, or that a sold business took away; the price paid when a business is bought and new
+sales that a bought business or an extra week added, that a sold business took away, or that only make up for past costs
+such as those of a storm; the price paid when a business is bought and new
 loans are "neither".
 "effect": "+" if it made it higher, "-" if lower.
 "kind": one of these, or "ordinary" for a normal cost or income of running the business (sales, wages, interest,

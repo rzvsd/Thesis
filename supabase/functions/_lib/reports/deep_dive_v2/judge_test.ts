@@ -322,3 +322,20 @@ Deno.test("the shares of the years before a company went public are not compared
   assertStringIncludes(text, "Not used for a company that went public only the year before");
   assertEquals(/smaller slice/.test(text), false);
 });
+
+Deno.test("a company that lends to its customers: its debt is not set against its free cash flow, and the page says why", () => {
+  const page = (lends?: unknown) => {
+    const pack = sampleApplePack();
+    pack.annual.at(-1)!.debt_total = 600e9;
+    const business = { sells: [], customers: [], hangs_on: [], ...(lends ? { lends } : {}) };
+    return renderDeepDiveV2(
+      sampleReport({ ...pack, reading: { reports: [], years: [], events: [], business } } as never) as never,
+      OPTS,
+    ).html;
+  };
+  const words = /years of free cash flow|would cover \d+% of the debt/;
+  assertEquals(words.test(page()), true);
+  const lent = page({ words: "It lends to buyers.", quote: "Our finance company lends to buyers." });
+  assertEquals(words.test(lent.replace(/<script[\s\S]*?<\/script>/g, "")), false);
+  assertStringIncludes(lent, "much of this debt pays for those loans");
+});

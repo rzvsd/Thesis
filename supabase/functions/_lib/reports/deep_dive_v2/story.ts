@@ -433,7 +433,14 @@ export const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(
 /** "Share count fell 2.2%. A rise of 1% or more would be a warning." */
 export const checkText = (k: Check): string => `${checkResult(k)}. ${upper(checkLimit(k))}.`;
 /** The same inside a sentence: "share count fell 2.2%, and a rise of 1% or more would be a warning". */
-export const checkClause = (k: Check): string => `${lower(checkResult(k))}, and ${checkLimit(k)}`;
+export const checkClause = (k: Check): string =>
+  `${lower(checkResult(k))}, and ${checkLimit(k)}${
+    k.charge ? `, but the report names a one-time charge in it: ${named(k.charge)}` : ""
+  }`;
+
+/** Why the debt of a company with a finance business of its own is not set against its free cash flow. */
+export const WHY_LENT =
+  "It also lends to its customers, and much of this debt pays for those loans. Customers pay them back, so free cash flow does not show how heavy the debt is.";
 
 /** Escaped text whose negative amounts keep their minus: "−$14.0M" broke after the sign on a phone. */
 export const wholeAmounts = (html: string): string =>
@@ -733,10 +740,10 @@ export function heavyDebt({ d }: Pick<Ctx, "d">): string {
 }
 
 /** Net debt in years of a usual free cash flow. Null without debt, without such cash, and for a company that always
- *  builds with new debt. */
+ *  builds with new debt or lends to its customers. */
 export function debtYears(d: Derived): number | null {
   const net = last(d.netCash);
-  if (d.builder || !isNum(net) || net >= 0 || !isNum(d.usualFcf) || d.usualFcf <= 0) return null;
+  if (d.builder || d.lends || !isNum(net) || net >= 0 || !isNum(d.usualFcf) || d.usualFcf <= 0) return null;
   return -net / d.usualFcf;
 }
 

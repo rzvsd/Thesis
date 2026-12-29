@@ -63,7 +63,11 @@ Deno.test("owners: buybacks against dilution", () => {
   const nobb = owners(buildContext(sampleReport(pack)));
   assertStringIncludes(nobb.verdict.lead, "The share count fell 34% since fiscal 2015");
   assertEquals(nobb.story.some((p) => p.body.includes("Buybacks were $0")), false);
-  assertStringIncludes(nobb.story[1].body, "Buybacks are not disclosed for every year");
+  assertStringIncludes(nobb.story[1].lead, "in dividends");
+  assertEquals(
+    JSON.stringify([nobb, summary(buildContext(sampleReport(pack)))]).includes("not disclosed"),
+    false,
+  );
   assertRefsLocal(nobb);
 });
 

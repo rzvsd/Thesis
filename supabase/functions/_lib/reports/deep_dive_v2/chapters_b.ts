@@ -33,6 +33,7 @@ import {
   unanswered,
   upper,
   usd,
+  WHY_LENT,
   word,
 } from "./story.ts";
 
@@ -151,6 +152,8 @@ export function risks(c: Ctx): Chapter {
     bs = `${S} has ${m(nc)} more in ${cashName(c)} than it owes.`;
   } else if (isNum(nc) && d.builder) {
     bs = `Net debt is ${m(-nc)}. ${WHY_NOT_FREE_CASH[d.builder]}`;
+  } else if (isNum(nc) && d.lends) {
+    bs = `Net debt is ${m(-nc)}. ${WHY_LENT}`;
   } else if (isNum(nc) && debtYears(d) !== null) {
     bs = `Net debt of ${m(-nc)} equals ${debtYears(d)!.toFixed(1)} usual years of free cash flow.`;
   } else if (isNum(nc) && isNum(fcf)) {
@@ -167,6 +170,8 @@ export function risks(c: Ctx): Chapter {
   } else {story.push({
       lead: isNum(debtNow) && debtNow >= 0
         ? "Debt is not where this story would break."
+        : !turned && (debtYears(d) ?? 1) < 0.5
+        ? "Debt is small against the cash it makes."
         : isNum(debtNow)
         ? "Debt is a real part of this story."
         : isNum(cash)
@@ -179,7 +184,9 @@ export function risks(c: Ctx): Chapter {
           ? "The figures it files give no amount of debt for that day."
           : "Its cash is not on record for the latest year."
       }${
-        !d.builder && isNum(fcf) && isNum(debt) && fcf > 0
+        d.lends && isNum(debtNow) && debtNow < 0
+          ? ""
+          : !d.builder && isNum(fcf) && isNum(debt) && fcf > 0
           ? fcf >= debt
             ? ` One year of free cash flow, ${m(fcf)}, would cover all of the debt.`
             : ` One year of free cash flow, ${m(fcf)}, would cover ${
@@ -243,7 +250,11 @@ export function risks(c: Ctx): Chapter {
     h2: "What could break the thesis",
     verdict: {
       lead,
-      body: d.financial ? testsScope(d) : bs || "Cash and debt are not both on record for the latest year.",
+      body: d.financial
+        ? testsScope(d)
+        : bs || (isNum(cash)
+          ? `${S} had ${m(cash)} of ${cashName(c)} at the end of ${L}.`
+          : "Its cash is not on record for the latest year."),
     },
     story,
     cards,

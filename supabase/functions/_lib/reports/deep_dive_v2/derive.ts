@@ -100,6 +100,8 @@ export interface Derived {
   financial: FinancialKind | null;
   /** A company that always builds with new debt; null for all others. */
   builder: BuilderKind | null;
+  /** It lends to its customers, and much of its debt pays for that: what it owes is not held against its cash flow. */
+  lends: boolean;
   /** Sales that often fall, and how often they did before the newest year; null for all others. */
   swings: { falls: number; of: number } | null;
   /** The newest year is a loss, and most of the five before made a profit. */
@@ -471,14 +473,18 @@ const EMPTY_ROW: AnnualFacts = { fiscal_year: 0, period_end: "" };
 /**
  * Derived metrics for the page. `facts` should be oldest first; rows are sorted and de-duplicated anyway.
  * `splits` are the fact pack's listed splits (its rows are then already adjusted).
- * `builder`: a power company or a landlord, whose free cash flow is not judged. `events`: what an AI read in the reports.
+ * `builder`: a power company or a landlord, whose free cash flow is not judged. `events` and `lends`: what an AI read in the reports.
  * `financial`: a bank or the like. Its debt and cash are left out, so no score, test or value can rest on them.
  */
 export function derive(
   facts: AnnualFacts[],
   splits?: StockSplit[],
   financial: FinancialKind | null = null,
-  { builder = null, events = [] }: { builder?: BuilderKind | null; events?: OneTime[] } = {},
+  { builder = null, events = [], lends = false }: {
+    builder?: BuilderKind | null;
+    events?: OneTime[];
+    lends?: boolean;
+  } = {},
 ): Derived {
   const adjusted = splitAdjust(normalise(financial ? withoutDebtAndCash(facts) : facts), splits);
   const rows = adjusted.rows;
@@ -618,6 +624,7 @@ export function derive(
   return {
     financial,
     builder,
+    lends,
     swings: swings(years, alike.revenue),
     rareLoss: rareLoss(years, s.netIncome),
     events: named,
@@ -690,6 +697,7 @@ export function derive(
     scorecard: scorecard({
       financial,
       builder,
+      lends,
       latestYear,
       firstYear: years[alike.revenue.findIndex((v) => v !== null)] ?? null,
       opMargin: opLatest,

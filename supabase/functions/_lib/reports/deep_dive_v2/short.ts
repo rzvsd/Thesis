@@ -260,7 +260,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
         debtYears(d)!.toFixed(1)
       } usual years of free cash flow.`,
     );
-  } else if (isNum(net) && !d.builder && isNum(d.usualFcf) && d.usualFcf <= 0) {
+  } else if (isNum(net) && !d.builder && !d.lends && isNum(d.usualFcf) && d.usualFcf <= 0) {
     worry.push(
       `It owes ${
         mark(m(-net), ...CASH_FIELDS, "debt_total")

@@ -124,7 +124,7 @@ export function buildContext(report: unknown): Ctx {
   // Its texts hold amounts too.
   const d = withCurrency(
     currency,
-    () => derive(f.annual, f.splits, kind, { builder: builderKind(f.sic), events: f.events }),
+    () => derive(f.annual, f.splits, kind, { builder: builderKind(f.sic), events: f.events, lends: f.lends }),
   );
   const priceOff = currency !== "USD";
   const price = f.price && !priceOff ? f.price.value : null;

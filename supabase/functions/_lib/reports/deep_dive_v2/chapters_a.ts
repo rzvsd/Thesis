@@ -358,9 +358,7 @@ export function summary(c: Ctx): Chapter {
     bits.push(
       `Over five years ${S} paid out ${
         isNum(cr.buybacks) ? `${m(cr.buybacks)} in buybacks` : `${m(cr.dividends)} in dividends`
-      }, against ${m(cr.fcf)} of free cash flow. ${
-        isNum(cr.buybacks) ? "Dividends are" : "Buybacks are"
-      } not disclosed for every year.`,
+      }, against ${m(cr.fcf)} of free cash flow.`,
     );
   }
   story.push({
@@ -526,7 +524,7 @@ export function business(c: Ctx): Chapter {
           p(om)
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
-        }).`
+        }).${behindText(c, "margin")}`
         : "It has none for operating profit either.",
     });
   }
@@ -617,7 +615,7 @@ export function business(c: Ctx): Chapter {
       : isNum(om) && opCheck
       ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
-      }, against ${p(om)} in ${L}.`
+      }, against ${p(om)} in ${L}.${behindText(c, "margin")}`
       : "Its income statement gives no operating profit, so margins are not followed here. The sales line is the measure to follow.",
   };
 }
@@ -700,20 +698,29 @@ export function owners(c: Ctx): Chapter {
       });
     }
   } else if (hasFive && (isNum(cr.buybacks) || isNum(cr.dividends))) {
-    const parts = [
-      isNum(cr.buybacks) ? `Buybacks were ${m(cr.buybacks)}` : "Buybacks are not disclosed for every year",
-      isNum(cr.dividends) ? `dividends ${m(cr.dividends)}` : "dividends are not disclosed for every year",
-    ];
+    // Nothing filed under one of the two names most often means that there was none (Intel bought no shares back).
+    const both = isNum(cr.buybacks) && isNum(cr.dividends);
     story.push({
-      lead: isNum(cr.buybacks) && isNum(cr.dividends)
-        ? `Over five years, ${S} returned ${m(cr.buybacks + cr.dividends)} to owners.`
-        : "Over five years, only part of the cash returned is on record.",
-      body: `${parts.join(isNum(cr.buybacks) && isNum(cr.dividends) ? " and " : "; ")}, against ${
-        m(cr.fcf)
-      } of free cash flow (${ref("own-five")}). ${
+      lead: both
+        ? `Over five years, ${S} returned ${m(cr.buybacks! + cr.dividends!)} to owners.`
+        : isNum(cr.buybacks)
+        ? `Over five years, ${S} spent ${m(cr.buybacks)} on its own shares.`
+        : `Over five years, ${S} paid ${m(cr.dividends)} in dividends.`,
+      body: `${
+        both
+          ? `Buybacks were ${m(cr.buybacks)} and dividends ${m(cr.dividends)}, against ${
+            m(cr.fcf)
+          } of free cash flow`
+          : `Free cash flow over the same years was ${m(cr.fcf)}`
+      } (${ref("own-five")}). ${
         isNum(cr.ratio) ? `That is ${payoutText({ ratio: cr.ratio, without: cr.without })}.` : ""
       }`
         .trim(),
+    });
+  } else if (![...d.buybacks, ...d.dividends].some(isNum)) {
+    story.push({
+      lead: "The figures it files name no dividends and no buybacks.",
+      body: "What an owner has then rests on the business itself and on the share price.",
     });
   } else {
     story.push({

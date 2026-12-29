@@ -123,6 +123,7 @@ const IN_OPERATING_INCOME = new Set([
   "research",
   "restructuring",
   "accident",
+  "program",
 ]);
 
 /** Never above it, whatever a reader says. */

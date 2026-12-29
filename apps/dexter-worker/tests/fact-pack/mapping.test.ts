@@ -558,6 +558,22 @@ test("debt as the balance sheet prints it: real reports for 2025, in millions", 
   }
 });
 
+test("debt: a part due within a year that only a note shows is added when the two are all it has to repay", () => {
+  const paypal = {
+    LongTermDebtNoncurrent: 9987, LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: 1397,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo: 1075,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree: 1137,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour: 1500,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive: 1000,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive: 5350
+  };
+  // Its 10-Qs of 2026 give 1,396 for that part.
+  assert.equal(real(paypal).debt_total, 11_384_000_000);
+  // More to repay than the two together: something else is missing.
+  const more = { ...paypal, LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive: 9000 };
+  assert.equal(real(more).debt_total, undefined);
+});
+
 test("debt stays unknown when the names cannot show what the balance sheet prints", () => {
   const unclear: Array<[string, Record<string, number>]> = [
     // Prints 43,330: 7,120 due within a year has no name of its own.

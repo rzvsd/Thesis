@@ -17,6 +17,9 @@ export interface Business {
   customers: Point[];
   /** What a large part of the sales hangs on: one customer, one product, a patent that ends, a permit. */
   hangs_on: Point[];
+  /** It has a finance business of its own that lends to the buyers of its products (Ford Credit): much of its debt then
+   *  pays for those loans. Absent for all others. */
+  lends?: Point;
 }
 
 const MAX_CHARS = 45_000;
@@ -50,16 +53,20 @@ export function businessPrompt(company: string, part: string): string {
 "customers": who pays for it, at most ${MOST.customers}.
 "hangs_on": only if the text says so with a fact: one customer, product, country, permit or patent that a large part of
 its sales hangs on, at most ${MOST.hangs_on}. Not general worries such as competition or the economy.
+"lends": only if the company itself owns a finance business that gives loans or leases to the buyers of its products, as
+Ford does with Ford Credit: at most 1. Not if a bank or another company gives them, and not for a bank itself.
 
 For each point: "words": one short plain sentence, no praise, no advice, no difficult words, numbers only if they stand in
 the quoted sentence; "quote": the sentence it comes from, copied letter by letter from the text.
 
 Answer with JSON only:
-{"sells":[{"words":"","quote":""}],"customers":[{"words":"","quote":""}],"hangs_on":[]}
+{"sells":[{"words":"","quote":""}],"customers":[{"words":"","quote":""}],"hangs_on":[],"lends":[]}
 
 TEXT
 ${part}`;
 }
+
+const LENDS = /\b(?:financ|loan|lend|leas|credit)/i;
 
 /** Words that sell or advise. The report is full of them; a Deep Dive says what is. */
 const PRAISE =
@@ -86,9 +93,11 @@ export async function readBusiness(company: string, text: string, ask: Ask): Pro
   if (!read) return null;
   const sells = pointsIn(read.sells, part, MOST.sells);
   if (sells.length === 0) return null;
+  const lends = pointsIn(read.lends, part, 1).find((one) => LENDS.test(one.quote));
   return {
     sells,
     customers: pointsIn(read.customers, part, MOST.customers),
     hangs_on: pointsIn(read.hangs_on, part, MOST.hangs_on),
+    ...(lends ? { lends } : {}),
   };
 }
