@@ -33,6 +33,8 @@ export function filingHtmlToText(html: string): string {
     .replace(/<ix:header[\s\S]*?<\/ix:header>/gi, " ")
     .replace(/<(script|style|head)\b[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
+    // A line end in the source is only a space on the page: Bridgford's and Cal-Maine's sentences were cut into pieces.
+    .replace(/\s+/g, " ")
     .replace(/<br\s*\/?>|<\/(p|div|tr|li|h[1-6]|table)>/gi, "\n")
     .replace(/<\/t[dh]>/gi, " ")
     // Any other tag stands inside a line, sometimes inside a word.

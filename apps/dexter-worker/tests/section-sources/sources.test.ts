@@ -5,7 +5,7 @@ import { uncheckedBecause } from "../../../../supabase/functions/_lib/figure_che
 import { buildFactPack } from "../../src/fact-pack/build";
 import type { CompanyFactsJson } from "../../src/fact-pack/companyfacts";
 import { buildSectionSources } from "../../src/section-sources/fact-sheet";
-import { fetchFilingText, readFilingText } from "../../src/section-sources/filing-text";
+import { fetchFilingText, filingHtmlToText, readFilingText } from "../../src/section-sources/filing-text";
 import { readBalances, readQuarters, revenueIsWhole } from "../../src/section-sources/quarters";
 import { FAST } from "../fact-pack/sec-samples";
 import { TENK_HTML, flow, sampleFacts, sampleSec } from "./sample";
@@ -190,4 +190,8 @@ test("a filing that cannot be fetched gives no text and no error", async () => {
   assert.ok(pack);
   assert.equal(await fetchFilingText(pack, { ...FAST, fetchImpl: sampleSec(8, 404) }), null);
   assert.ok((await fetchFilingText(pack, { ...FAST, fetchImpl: sampleSec(8) }))?.discussion);
+});
+
+test("a line end in the source of a report does not cut a sentence", () => {
+  assert.equal(filingHtmlToText("<p>We paid\n$24.8 million\r\n for eggs.</p>\n<p>It rained.</p>"), "We paid $24.8 million for eggs.\nIt rained.");
 });

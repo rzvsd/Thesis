@@ -149,6 +149,11 @@ export function jsonIn(answer: string | null): Record<string, unknown> | undefin
 const IS_BOOKED =
   /\b(?:un)?(?:record|recogni[sz]|charge|gain|loss|expense|impair|benefit|income|cost|incur|wr(?:ite|ote|itten)|earnings|profit|provision|accru|net\b)/i;
 
+/** Not events, whatever a reader says: customers of a subscription always pay ahead, and a company with losses adds to its
+ *  tax allowance every year without that costing it anything. */
+const NO_EVENT =
+  /deferred revenue|progress billings|contract liabilities|payments received in excess|valuation allowance (?:on [^.]{0,60} )?increased/i;
+
 const listOf = (value: unknown) =>
   (Array.isArray(value) ? value : []).filter((one): one is Record<string, unknown> =>
     !!one && typeof one === "object"
@@ -182,6 +187,7 @@ export function checkFound(
   if (!namesYear(place.paragraph, year) && !namesYear(before, year)) return "the year is not named there";
   if (raw.shows !== "profit" && raw.shows !== "cash") return "neither profit nor cash";
   if (raw.shows === "profit" && !IS_BOOKED.test(place.words)) return "not said to be booked";
+  if (NO_EVENT.test(place.words)) return "the usual course of a business";
   if (raw.effect !== "+" && raw.effect !== "-") return "no direction";
   const what = wordsOf(raw.what).replace(/[.]$/, "");
   // A number in the AI's own words has to stand in the report too.

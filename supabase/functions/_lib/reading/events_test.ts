@@ -9,6 +9,8 @@ const BRAND =
   "During the year ended December 31, 2025, we recorded charges of $960 million related to the impairment of our BodyArmor trademark.";
 const VERDICT =
   "On January 18, 2025, the jury rendered a verdict against the Company for $826 million in compensatory damages.";
+const AHEAD =
+  "In 2025, deferred revenue increased by $755 million because customers paid for the whole year ahead.";
 const TOTAL =
   "In 2025, other operating charges of $1,104 million included the $960 million for the trademark.";
 const REPORT = [
@@ -22,6 +24,7 @@ const REPORT = [
   "Taxes",
   DEPOSIT,
   VERDICT,
+  AHEAD,
   "Our office rent in 2025 was $12 million, which is about the same as in the year before.",
   BRAND,
   TOTAL,
@@ -76,6 +79,7 @@ Deno.test("only paragraphs with a large amount are read, and no risk factors", (
     "Taxes",
     DEPOSIT,
     VERDICT,
+    AHEAD,
     "Our office rent in 2025 was $12 million, which is about the same as in the year before.",
     BRAND,
     TOTAL,
@@ -117,6 +121,7 @@ Deno.test("what is not in the report never comes through", async () => {
     event({ shows: "neither" }),
     event({ what: "tax deposit of 7,000 million" }),
     event({ quote: VERDICT, amount: "$826 million", year_end: "2025-12-31", shows: "profit" }),
+    event({ quote: AHEAD, amount: "$755 million", year_end: "2025-12-31", effect: "+" }),
   ], []);
   assertEquals(reading?.events, []);
   assertEquals(reading?.dropped.map((one) => one.why), [
@@ -127,6 +132,7 @@ Deno.test("what is not in the report never comes through", async () => {
     "neither profit nor cash",
     "no usable words",
     "not said to be booked",
+    "the usual course of a business",
   ]);
 });
 
@@ -185,6 +191,8 @@ Deno.test("AT&T writes its sentences in millions and says so once a page", () =>
   assertEquals(paragraphsAbove(text, 1e9).some((one) => one.includes("$4,422")), true);
   // Said over a table, while the sentences name the unit themselves.
   assertEquals(unitOf(text.replaceAll("$4,422", "$4,422 million").replaceAll("$653", "$653 million")), 1);
+  // A small company that writes its amounts in full, over tables in thousands.
+  assertEquals(unitOf(text.replaceAll("$4,422", "$4,422,000")), 1);
   assertEquals(unitOf("We lost $1,234,567 in the year."), 1);
 });
 

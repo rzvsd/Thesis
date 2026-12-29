@@ -19,11 +19,16 @@ const SCALED = /[$€£]\s?[\d.,]+\s*(?:thousand|million|billion|trillion)/i;
 /** AT&T writes "$4,422" in its sentences and says once a page "Dollars in millions". Then an amount without a word behind it
  *  is in that unit. 1 for all other companies: there it is in full, or of a table. */
 export function unitOf(text: string): number {
-  const said = [...text.matchAll(/\b(?:dollars|amounts) in (thousands|millions|billions)\b/gi)];
+  const said = [...text.matchAll(/\bin (thousands|millions|billions)\b/gi)];
   if (said.length < 5) return 1;
   const prose = text.split("\n").filter((line) => words(line) >= 15);
   const bare = prose.filter((line) => BARE.test(line)).length;
   if (bare < 10 || bare < 2 * prose.filter((line) => SCALED.test(line)).length) return 1;
+  // Written in full: "$1,250,000", or a round "$250,000".
+  const full = prose.filter((line) =>
+    /[$€£]\s?\d{1,3}(?:,\d{3})+/.test(line) && /[$€£]\s?\d{1,3}(?:,\d{3},\d{3}|(?:,\d{3})*,000)\b/.test(line)
+  );
+  if (full.length * 5 > bare) return 1;
   return SCALE[said[0]![1]!.toLowerCase().slice(0, -1)]!;
 }
 
