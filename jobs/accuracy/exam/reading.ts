@@ -67,9 +67,7 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
   const odd = chars > 5_000
     ? []
     : text.split("\n").filter((line) => /impair|settle|\$\s?\d/i.test(line)).slice(0, 25);
-  const source = odd.length ? html.slice(html.search(/impairment/i) - 2_500).slice(0, 5_000) : "";
   return [
-    ...(source ? [`  source ${source.replace(/\s+/g, " ")}`] : []),
     ...odd.map((line) => `  odd ${line.slice(0, 220)}`),
     `== ${ticker}: from ${millions(floor)}, ${cost}`,
     ...found.map((words) => `  found   ${words}`),

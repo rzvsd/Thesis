@@ -195,3 +195,26 @@ test("a filing that cannot be fetched gives no text and no error", async () => {
 test("a line end in the source of a report does not cut a sentence", () => {
   assert.equal(filingHtmlToText("<p>We paid\n$24.8 million\r\n for eggs.</p>\n<p>It rained.</p>"), "We paid $24.8 million for eggs.\nIt rained.");
 });
+
+test("a report made like a PDF, each line a box with its own place, is read in whole paragraphs", () => {
+  const gap = '<div style="display:inline-block;width:5px;white-space:pre"> </div>';
+  const box = (top: number, left: number, words: string) =>
+    `<div id="a${top}" style="position:absolute;font-family:'Times New Roman';left:${left}px;top:${top}px;">${words} </div>`;
+  const page = [
+    box(600, 66, `In${gap}2025 we settled the case`),
+    box(615, 66, "and paid"),
+    box(615, 130, `$24.8${gap}million.`),
+    box(646, 66, "Net sales rose."),
+    box(676, 66, "Net sales"),
+    box(676, 400, "4,261"),
+    box(692, 66, "Net income"),
+    box(692, 400, "1,220")
+  ].join("");
+  const lines = filingHtmlToText(`<body>${page.repeat(30)}</body>`).split("\n");
+  assert.deepEqual(lines.slice(0, 4), [
+    "In 2025 we settled the case and paid $24.8 million.",
+    "Net sales rose.",
+    "Net sales 4,261",
+    "Net income 1,220"
+  ]);
+});

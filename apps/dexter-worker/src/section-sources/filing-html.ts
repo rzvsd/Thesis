@@ -26,9 +26,39 @@ function decodeEntities(text: string): string {
   });
 }
 
+const PLACED = /<div\b[^>]*style="[^"]*position:\s*absolute[^"]*"[^>]*>/gi;
+/** Lines of one paragraph stand at most this many pixels under each other; between two paragraphs it is about twice that. */
+const LINE_STEP = 19;
+const ONLY_NUMBER = /^[$€£\s\d.,()%-]*\d[$€£\s\d.,()%-]*$/;
+
+/** Cal-Maine's report is made like a PDF: each printed line is a box with its own place on the page. The lines of one
+ *  paragraph are put together again by their distance; rows of a table stay rows. */
+function joinPlacedLines(html: string): string {
+  if ((html.match(PLACED)?.length ?? 0) < 200) return html;
+  // The gaps between words are boxes of their own.
+  const flat = html.replace(/<div\b[^>]*display:\s*inline-block[^>]*>\s*<\/div>/gi, " ");
+  const starts = [...flat.matchAll(PLACED)];
+  let out = flat.slice(0, starts[0]!.index);
+  let top = Number.NaN;
+  let isRow = false;
+  starts.forEach((start, i) => {
+    const inside = flat.slice(start.index + start[0].length, starts[i + 1]?.index ?? flat.length).replace(/<\/?div\b[^>]*>/gi, " ");
+    const at = Number(/[";\s]top:\s*(-?[\d.]+)px/i.exec(start[0])?.[1] ?? Number.NaN);
+    const step = at - top;
+    const sameLine = Math.abs(step) <= 3;
+    const joins = sameLine || (step > 0 && step <= LINE_STEP && !isRow);
+    const isNumber = ONLY_NUMBER.test(inside.replace(/<[^>]+>/g, "").trim());
+    // A number alone in its box is a cell of a table: its row ends here.
+    out += `${joins && !(isNumber && !sameLine) ? " " : "\n<br>"}${inside}`;
+    isRow = (sameLine && isRow) || isNumber;
+    top = at;
+  });
+  return `${out}<br>`;
+}
+
 /** Plain text with one line per paragraph or table row. */
 export function filingHtmlToText(html: string): string {
-  const visible = html
+  const visible = joinPlacedLines(html)
     // The hidden facts at the top of an inline XBRL report.
     .replace(/<ix:header[\s\S]*?<\/ix:header>/gi, " ")
     .replace(/<(script|style|head)\b[\s\S]*?<\/\1>/gi, " ")
