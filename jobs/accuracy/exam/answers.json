@@ -1,0 +1,5565 @@
+{
+  "KO": {
+    "figures": [
+      {
+        "report": "0001628280-26-010047",
+        "figure": "sales",
+        "lines": ["Net Operating Revenues"],
+        "values": { "2025-12": 47941, "2024-12": 47061, "2023-12": 45754 }
+      },
+      {
+        "report": "0001628280-26-010047",
+        "figure": "profit",
+        "lines": ["Net Income Attributable to Shareowners of The Coca-Cola Company"],
+        "values": { "2025-12": 13107, "2024-12": 10631, "2023-12": 10714 }
+      },
+      {
+        "report": "0001628280-26-010047",
+        "figure": "eps",
+        "lines": ["Diluted Net Income Per Share1"],
+        "values": { "2025-12": 3.04, "2024-12": 2.46, "2023-12": 2.47 }
+      },
+      {
+        "report": "0001628280-26-010047",
+        "figure": "ocf",
+        "lines": ["Net Cash Provided by Operating Activities"],
+        "values": { "2025-12": 7408, "2024-12": 6805, "2023-12": 11599 }
+      },
+      {
+        "report": "0001628280-26-010047",
+        "figure": "capex",
+        "lines": ["Purchases of property, plant and equipment"],
+        "values": { "2025-12": 2112, "2024-12": 2064, "2023-12": 1852 }
+      },
+      {
+        "report": "0001628280-26-010047",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 10270, "2024-12": 10828 }
+      },
+      {
+        "report": "0001628280-26-010047",
+        "figure": "invested",
+        "lines": ["Short-term investments", "Marketable securities"],
+        "values": { "2025-12": 5536, "2024-12": 3743 }
+      },
+      {
+        "report": "0001628280-26-010047",
+        "figure": "debt",
+        "lines": ["Loans and notes payable", "Current maturities of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 45492, "2024-12": 44522 }
+      },
+      {
+        "report": "0000021344-16-000050",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 7309, "2014-12": 8958 }
+      },
+      {
+        "report": "0000021344-16-000050",
+        "figure": "invested",
+        "lines": ["Short-term investments", "Marketable securities"],
+        "values": { "2015-12": 12591, "2014-12": 12717 }
+      },
+      {
+        "report": "0000021344-16-000050",
+        "figure": "debt",
+        "lines": ["Loans and notes payable", "Current maturities of long-term debt", "LONG-TERM DEBT"],
+        "values": { "2015-12": 44213, "2014-12": 41745 }
+      },
+      {
+        "report": "0000021344-21-000008",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 6795, "2019-12": 6480 }
+      },
+      {
+        "report": "0000021344-21-000008",
+        "figure": "invested",
+        "lines": ["Short-term investments", "Marketable securities"],
+        "values": { "2020-12": 4119, "2019-12": 4695 }
+      },
+      {
+        "report": "0000021344-21-000008",
+        "figure": "debt",
+        "lines": [
+          "Notes and Loans Payable, Current",
+          "Current maturities of long-term debt",
+          "LONG-TERM DEBT"
+        ],
+        "values": { "2020-12": 42793, "2019-12": 42763 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2024-12",
+        "millions": 6000,
+        "shows": "cash",
+        "effect": "-",
+        "what": "tax deposit paid to the IRS"
+      },
+      {
+        "end": "2025-12",
+        "millions": 6100,
+        "shows": "cash",
+        "effect": "-",
+        "what": "last payment for fairlife"
+      },
+      {
+        "end": "2025-12",
+        "millions": 960,
+        "shows": "profit",
+        "effect": "-",
+        "what": "BodyArmor written down"
+      },
+      {
+        "end": "2025-12",
+        "millions": 1952,
+        "shows": "profit",
+        "effect": "+",
+        "what": "sale of the share in Coke Consolidated"
+      },
+      {
+        "end": "2024-12",
+        "millions": 3109,
+        "shows": "profit",
+        "effect": "-",
+        "what": "fairlife payment became dearer"
+      },
+      {
+        "end": "2023-12",
+        "millions": 1702,
+        "shows": "profit",
+        "effect": "-",
+        "what": "fairlife payment became dearer"
+      }
+    ]
+  },
+  "PEP": {
+    "figures": [
+      {
+        "report": "0000077476-26-000007",
+        "figure": "sales",
+        "lines": ["Net Revenue"],
+        "values": { "2025-12": 93925, "2024-12": 91854, "2023-12": 91471 }
+      },
+      {
+        "report": "0000077476-26-000007",
+        "figure": "profit",
+        "lines": ["Net Income Attributable to PepsiCo"],
+        "values": { "2025-12": 8240, "2024-12": 9578, "2023-12": 9074 }
+      },
+      {
+        "report": "0000077476-26-000007",
+        "figure": "eps",
+        "lines": ["Diluted"],
+        "values": { "2025-12": 6, "2024-12": 6.95, "2023-12": 6.56 }
+      },
+      {
+        "report": "0000077476-26-000007",
+        "figure": "ocf",
+        "lines": ["Net Cash Provided by Operating Activities"],
+        "values": { "2025-12": 12087, "2024-12": 12507, "2023-12": 13442 }
+      },
+      {
+        "report": "0000077476-26-000007",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 9159, "2024-12": 8505 }
+      },
+      {
+        "report": "0000077476-26-000007",
+        "figure": "invested",
+        "lines": ["Short-term Investments"],
+        "values": { "2025-12": 371, "2024-12": 761 }
+      },
+      {
+        "report": "0000077476-26-000007",
+        "figure": "debt",
+        "lines": ["Short-term debt obligations", "Long-Term Debt Obligations"],
+        "values": { "2025-12": 49182, "2024-12": 44306 }
+      },
+      {
+        "report": "0000077476-16-000066",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 9096, "2014-12": 6134 }
+      },
+      {
+        "report": "0000077476-16-000066",
+        "figure": "invested",
+        "lines": ["Short-term Investments"],
+        "values": { "2015-12": 2913, "2014-12": 2592 }
+      },
+      {
+        "report": "0000077476-16-000066",
+        "figure": "debt",
+        "lines": ["Short-term obligations", "Long-Term Debt Obligations"],
+        "values": { "2015-12": 33284, "2014-12": 28897 }
+      },
+      {
+        "report": "0000077476-21-000007",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 8185, "2019-12": 5509 }
+      },
+      {
+        "report": "0000077476-21-000007",
+        "figure": "invested",
+        "lines": ["Short-term Investments"],
+        "values": { "2020-12": 1366, "2019-12": 229 }
+      },
+      {
+        "report": "0000077476-21-000007",
+        "figure": "debt",
+        "lines": ["Short-term debt obligations", "Long-Term Debt Obligations"],
+        "values": { "2020-12": 44150, "2019-12": 32068 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 1993,
+        "shows": "profit",
+        "effect": "-",
+        "what": "brands written down, mostly Rockstar"
+      }
+    ]
+  },
+  "PG": {
+    "figures": [
+      {
+        "report": "0000080424-26-000103",
+        "figure": "sales",
+        "lines": ["NET SALES"],
+        "values": { "2026-06": 87032, "2025-06": 84284, "2024-06": 84039 }
+      },
+      {
+        "report": "0000080424-26-000103",
+        "figure": "profit",
+        "lines": ["NET EARNINGS ATTRIBUTABLE TO PROCTER & GAMBLE"],
+        "values": { "2026-06": 16046, "2025-06": 15974, "2024-06": 14879 }
+      },
+      {
+        "report": "0000080424-26-000103",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2026-06": 6.62, "2025-06": 6.51, "2024-06": 6.02 }
+      },
+      {
+        "report": "0000080424-26-000103",
+        "figure": "ocf",
+        "lines": ["TOTAL OPERATING ACTIVITIES"],
+        "values": { "2026-06": 19556, "2025-06": 17817, "2024-06": 19846 }
+      },
+      {
+        "report": "0000080424-26-000103",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2026-06": 4409, "2025-06": 3773, "2024-06": 3322 }
+      },
+      {
+        "report": "0000080424-26-000103",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-06": 9942, "2025-06": 9556 }
+      },
+      {
+        "report": "0000080424-26-000103",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2026-06": 0, "2025-06": 0 }
+      },
+      {
+        "report": "0000080424-26-000103",
+        "figure": "debt",
+        "lines": ["Debt due within one year", "LONG-TERM DEBT"],
+        "values": { "2026-06": 34138, "2025-06": 34508 }
+      },
+      {
+        "report": "0000080424-16-000212",
+        "figure": "cash",
+        "lines": ["Cash and Cash Equivalents, at Carrying Value"],
+        "values": { "2016-06": 7102, "2015-06": 6836 }
+      },
+      {
+        "report": "0000080424-16-000212",
+        "figure": "invested",
+        "lines": ["Available-for-sale Securities"],
+        "values": { "2016-06": 6246, "2015-06": 4767 }
+      },
+      {
+        "report": "0000080424-16-000212",
+        "figure": "debt",
+        "lines": ["Debt, Current", "Long-term Debt, Excluding Current Maturities"],
+        "values": { "2016-06": 30598, "2015-06": 30345 }
+      },
+      {
+        "report": "0000080424-21-000100",
+        "figure": "cash",
+        "lines": ["Cash, Cash Equivalents, Restricted Cash and Restricted Cash Equivalents"],
+        "values": { "2021-06": 10288, "2020-06": 16181 }
+      },
+      {
+        "report": "0000080424-21-000100",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-06": 0, "2020-06": 0 }
+      },
+      {
+        "report": "0000080424-21-000100",
+        "figure": "debt",
+        "lines": ["Debt, Current", "Long-term Debt, Excluding Current Maturities"],
+        "values": { "2021-06": 31988, "2020-06": 34720 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2024-06",
+        "millions": 1341,
+        "shows": "profit",
+        "effect": "-",
+        "what": "Gillette brand written down"
+      }
+    ]
+  },
+  "WMT": {
+    "figures": [
+      {
+        "report": "0000104169-26-000055",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2026-01": 713163, "2025-01": 680985, "2024-01": 648125 }
+      },
+      {
+        "report": "0000104169-26-000055",
+        "figure": "profit",
+        "lines": ["Consolidated net income attributable to Walmart"],
+        "values": { "2026-01": 21893, "2025-01": 19436, "2024-01": 15511 }
+      },
+      {
+        "report": "0000104169-26-000055",
+        "figure": "eps",
+        "lines": ["Diluted net income per common share attributable to Walmart (in USD per share)"],
+        "values": { "2026-01": 2.73, "2025-01": 2.41, "2024-01": 1.91 }
+      },
+      {
+        "report": "0000104169-26-000055",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-01": 41565, "2025-01": 36443, "2024-01": 35726 }
+      },
+      {
+        "report": "0000104169-26-000055",
+        "figure": "capex",
+        "lines": ["Payments for property and equipment"],
+        "values": { "2026-01": 26642, "2025-01": 23783, "2024-01": 20606 }
+      },
+      {
+        "report": "0000104169-26-000055",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-01": 10727, "2025-01": 9037 }
+      },
+      {
+        "report": "0000104169-26-000055",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2026-01": 0, "2025-01": 0 }
+      },
+      {
+        "report": "0000104169-26-000055",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Long-term debt due within one year", "Long-term debt"],
+        "values": { "2026-01": 44762, "2025-01": 39067 }
+      },
+      {
+        "report": "0000104169-16-000079",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-01": 8705, "2015-01": 9135 }
+      },
+      {
+        "report": "0000104169-16-000079",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2016-01": 0, "2015-01": 0 }
+      },
+      {
+        "report": "0000104169-16-000079",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Long-term debt due within one year", "Long-term debt"],
+        "values": { "2016-01": 43667, "2015-01": 47272 }
+      },
+      {
+        "report": "0000104169-21-000033",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-01": 17741, "2020-01": 9465 }
+      },
+      {
+        "report": "0000104169-21-000033",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-01": 0, "2020-01": 0 }
+      },
+      {
+        "report": "0000104169-21-000033",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Long-term debt due within one year", "Long-term debt"],
+        "values": { "2021-01": 44533, "2020-01": 49651 }
+      }
+    ],
+    "events": []
+  },
+  "COST": {
+    "figures": [
+      {
+        "report": "0000909832-26-000093",
+        "figure": "sales",
+        "lines": ["Total revenue"],
+        "values": { "2026-08": 303154, "2025-08": 275235, "2024-09": 254453 }
+      },
+      {
+        "report": "0000909832-26-000093",
+        "figure": "profit",
+        "lines": ["NET INCOME"],
+        "values": { "2026-08": 9226, "2025-08": 8099, "2024-09": 7367 }
+      },
+      {
+        "report": "0000909832-26-000093",
+        "figure": "eps",
+        "lines": ["Diluted"],
+        "values": { "2026-08": 20.76, "2025-08": 18.21, "2024-09": 16.56 }
+      },
+      {
+        "report": "0000909832-26-000093",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-08": 15817, "2025-08": 13335, "2024-09": 11339 }
+      },
+      {
+        "report": "0000909832-26-000093",
+        "figure": "capex",
+        "lines": ["Additions to property and equipment"],
+        "values": { "2026-08": 6435, "2025-08": 5498, "2024-09": 4710 }
+      },
+      {
+        "report": "0000909832-26-000093",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-08": 20207, "2025-08": 14161 }
+      },
+      {
+        "report": "0000909832-26-000093",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2026-08": 1094, "2025-08": 1123 }
+      },
+      {
+        "report": "0000909832-26-000093",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-term debt, excluding current portion"],
+        "values": { "2026-08": 6162, "2025-08": 5788 }
+      },
+      {
+        "report": "0000909832-16-000032",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-08": 3379, "2015-08": 4801 }
+      },
+      {
+        "report": "0000909832-16-000032",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2016-08": 1350, "2015-08": 1618 }
+      },
+      {
+        "report": "0000909832-16-000032",
+        "figure": "debt",
+        "lines": ["Current portion long-term debt", "LONG-TERM DEBT, excluding current portion"],
+        "values": { "2016-08": 5161, "2015-08": 6135 }
+      },
+      {
+        "report": "0000909832-21-000014",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-08": 11258, "2020-08": 12277 }
+      },
+      {
+        "report": "0000909832-21-000014",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2021-08": 917, "2020-08": 1028 }
+      },
+      {
+        "report": "0000909832-21-000014",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-term debt, excluding current portion"],
+        "values": { "2021-08": 7491, "2020-08": 7609 }
+      }
+    ],
+    "events": []
+  },
+  "MCD": {
+    "figures": [
+      {
+        "report": "0000063908-26-000035",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2025-12": 26885, "2024-12": 25920, "2023-12": 25494 }
+      },
+      {
+        "report": "0000063908-26-000035",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 8563, "2024-12": 8223, "2023-12": 8469 }
+      },
+      {
+        "report": "0000063908-26-000035",
+        "figure": "eps",
+        "lines": ["Earnings per common share–diluted"],
+        "values": { "2025-12": 11.95, "2024-12": 11.39, "2023-12": 11.56 }
+      },
+      {
+        "report": "0000063908-26-000035",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 3365, "2024-12": 2775, "2023-12": 2357 }
+      },
+      {
+        "report": "0000063908-26-000035",
+        "figure": "cash",
+        "lines": ["Cash and equivalents"],
+        "values": { "2025-12": 774, "2024-12": 1085 }
+      },
+      {
+        "report": "0000063908-26-000035",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000063908-26-000035",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2025-12": 39973, "2024-12": 38424 }
+      },
+      {
+        "report": "0000063908-16-000103",
+        "figure": "cash",
+        "lines": ["Cash and equivalents"],
+        "values": { "2015-12": 7685.5, "2014-12": 2077.9 }
+      },
+      {
+        "report": "0000063908-16-000103",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000063908-16-000103",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2015-12": 24122.1, "2014-12": 14935.7 }
+      },
+      {
+        "report": "0000063908-21-000013",
+        "figure": "cash",
+        "lines": ["Cash and equivalents"],
+        "values": { "2020-12": 3449.1, "2019-12": 898.5 }
+      },
+      {
+        "report": "0000063908-21-000013",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000063908-21-000013",
+        "figure": "debt",
+        "lines": ["Current maturities of long term debt", "Long-term debt"],
+        "values": { "2020-12": 37440.4, "2019-12": 34177.2 }
+      }
+    ],
+    "events": []
+  },
+  "HD": {
+    "figures": [
+      {
+        "report": "0001628280-26-019436",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2026-02": 164683, "2025-02": 159514, "2024-01": 152669 }
+      },
+      {
+        "report": "0001628280-26-019436",
+        "figure": "profit",
+        "lines": ["Net earnings"],
+        "values": { "2026-02": 14156, "2025-02": 14806, "2024-01": 15143 }
+      },
+      {
+        "report": "0001628280-26-019436",
+        "figure": "eps",
+        "lines": ["Diluted earnings per share (in dollars per share)"],
+        "values": { "2026-02": 14.23, "2025-02": 14.91, "2024-01": 15.11 }
+      },
+      {
+        "report": "0001628280-26-019436",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-02": 16325, "2025-02": 19810, "2024-01": 21172 }
+      },
+      {
+        "report": "0001628280-26-019436",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2026-02": 3679, "2025-02": 3485, "2024-01": 3226 }
+      },
+      {
+        "report": "0001628280-26-019436",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-02": 1389, "2025-02": 1659 }
+      },
+      {
+        "report": "0001628280-26-019436",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2026-02": 0, "2025-02": 0 }
+      },
+      {
+        "report": "0001628280-26-019436",
+        "figure": "debt",
+        "lines": [
+          "Short-term debt",
+          "Current installments of long-term debt",
+          "Long-term debt, excluding current installments"
+        ],
+        "values": { "2026-02": 55772, "2025-02": 53383 }
+      },
+      {
+        "report": "0000354950-16-000060",
+        "figure": "cash",
+        "lines": ["Cash and Cash Equivalents"],
+        "values": { "2016-01": 2216, "2015-02": 1723 }
+      },
+      {
+        "report": "0000354950-16-000060",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2016-01": 0, "2015-02": 0 }
+      },
+      {
+        "report": "0000354950-16-000060",
+        "figure": "debt",
+        "lines": [
+          "Short-Term Debt",
+          "Current Installments of Long-Term Debt",
+          "Long-Term Debt, excluding current installments"
+        ],
+        "values": { "2016-01": 21315, "2015-02": 17197 }
+      },
+      {
+        "report": "0000354950-21-000089",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-01": 7895, "2020-02": 2133 }
+      },
+      {
+        "report": "0000354950-21-000089",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-01": 0, "2020-02": 0 }
+      },
+      {
+        "report": "0000354950-21-000089",
+        "figure": "debt",
+        "lines": [
+          "Short-term debt",
+          "Current installments of long-term debt",
+          "Long-term debt, excluding current installments"
+        ],
+        "values": { "2021-01": 37238, "2020-02": 31483 }
+      }
+    ],
+    "events": []
+  },
+  "TGT": {
+    "figures": [
+      {
+        "report": "0000027419-26-000016",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2026-01": 104780, "2025-02": 106566, "2024-02": 107412 }
+      },
+      {
+        "report": "0000027419-26-000016",
+        "figure": "profit",
+        "lines": ["Net earnings"],
+        "values": { "2026-01": 3705, "2025-02": 4091, "2024-02": 4138 }
+      },
+      {
+        "report": "0000027419-26-000016",
+        "figure": "eps",
+        "lines": ["Diluted earnings per share (in usd per share)"],
+        "values": { "2026-01": 8.13, "2025-02": 8.86, "2024-02": 8.94 }
+      },
+      {
+        "report": "0000027419-26-000016",
+        "figure": "ocf",
+        "lines": ["Cash provided by operating activities"],
+        "values": { "2026-01": 6562, "2025-02": 7367, "2024-02": 8621 }
+      },
+      {
+        "report": "0000027419-26-000016",
+        "figure": "capex",
+        "lines": ["Expenditures for property and equipment"],
+        "values": { "2026-01": 3727, "2025-02": 2891, "2024-02": 4806 }
+      },
+      {
+        "report": "0000027419-26-000016",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-01": 5488, "2025-02": 4762 }
+      },
+      {
+        "report": "0000027419-26-000016",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2026-01": 0, "2025-02": 0 }
+      },
+      {
+        "report": "0000027419-26-000016",
+        "figure": "debt",
+        "lines": [
+          "Current portion of long-term debt and other borrowings",
+          "Long-term debt and other borrowings"
+        ],
+        "values": { "2026-01": 16456, "2025-02": 15940 }
+      },
+      {
+        "report": "0000027419-16-000043",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents, including short-term investments of $3,008 and $1,520"],
+        "values": { "2016-01": 4046, "2015-01": 2210 }
+      },
+      {
+        "report": "0000027419-16-000043",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2016-01": 0, "2015-01": 0 }
+      },
+      {
+        "report": "0000027419-16-000043",
+        "figure": "debt",
+        "lines": [
+          "Current portion of long-term debt and other borrowings",
+          "Long-term debt and other borrowings"
+        ],
+        "values": { "2016-01": 12760, "2015-01": 12725 }
+      },
+      {
+        "report": "0000027419-21-000010",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-01": 8511, "2020-02": 2577 }
+      },
+      {
+        "report": "0000027419-21-000010",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-01": 0, "2020-02": 0 }
+      },
+      {
+        "report": "0000027419-21-000010",
+        "figure": "debt",
+        "lines": [
+          "Current portion of long-term debt and other borrowings",
+          "Long-term debt and other borrowings"
+        ],
+        "values": { "2021-01": 12680, "2020-02": 11499 }
+      }
+    ],
+    "events": [
+      { "end": "2026-01", "millions": 593, "shows": "profit", "effect": "+", "what": "card fee settlements" }
+    ]
+  },
+  "JNJ": {
+    "figures": [
+      {
+        "report": "0000200406-26-000016",
+        "figure": "sales",
+        "lines": ["Sales to customers"],
+        "values": { "2025-12": 94193, "2024-12": 88821, "2023-12": 85159 }
+      },
+      {
+        "report": "0000200406-26-000016",
+        "figure": "profit",
+        "lines": ["Net earnings"],
+        "values": { "2025-12": 26804, "2024-12": 14066, "2023-12": 35153 }
+      },
+      {
+        "report": "0000200406-26-000016",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 11.03, "2024-12": 5.79, "2023-12": 13.72 }
+      },
+      {
+        "report": "0000200406-26-000016",
+        "figure": "ocf",
+        "lines": ["Net cash flows from operating activities"],
+        "values": { "2025-12": 24530, "2024-12": 24266, "2023-12": 22791 }
+      },
+      {
+        "report": "0000200406-26-000016",
+        "figure": "capex",
+        "lines": ["Additions to property, plant and equipment"],
+        "values": { "2025-12": 4832, "2024-12": 4424, "2023-12": 4543 }
+      },
+      {
+        "report": "0000200406-26-000016",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 19709, "2024-12": 24105 }
+      },
+      {
+        "report": "0000200406-26-000016",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2025-12": 393, "2024-12": 417 }
+      },
+      {
+        "report": "0000200406-26-000016",
+        "figure": "debt",
+        "lines": ["Loans and notes payable", "Long-term debt"],
+        "values": { "2025-12": 47933, "2024-12": 36634 }
+      },
+      {
+        "report": "0000200406-16-000071",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Notes 1 and 2)"],
+        "values": { "2016-01": 13732, "2014-12": 14523 }
+      },
+      {
+        "report": "0000200406-16-000071",
+        "figure": "invested",
+        "lines": ["Marketable securities (Notes 1 and 2)"],
+        "values": { "2016-01": 24644, "2014-12": 18566 }
+      },
+      {
+        "report": "0000200406-16-000071",
+        "figure": "debt",
+        "lines": ["Loans and notes payable (Note 7)", "Long-term debt (Note 7)"],
+        "values": { "2016-01": 19861, "2014-12": 18760 }
+      },
+      {
+        "report": "0000200406-21-000008",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Notes 1 and 2)"],
+        "values": { "2021-01": 13985, "2019-12": 17305 }
+      },
+      {
+        "report": "0000200406-21-000008",
+        "figure": "invested",
+        "lines": ["Marketable securities (Notes 1 and 2)"],
+        "values": { "2021-01": 11200, "2019-12": 1982 }
+      },
+      {
+        "report": "0000200406-21-000008",
+        "figure": "debt",
+        "lines": ["Loans and notes payable (Note 7)", "Long-term debt (Note 7)"],
+        "values": { "2021-01": 35266, "2019-12": 27696 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2023-12",
+        "millions": 20984,
+        "shows": "profit",
+        "effect": "+",
+        "what": "separation of Kenvue"
+      },
+      {
+        "end": "2025-12",
+        "millions": 7000,
+        "shows": "profit",
+        "effect": "+",
+        "what": "talc reserve taken back"
+      },
+      { "end": "2024-12", "millions": 5100, "shows": "profit", "effect": "-", "what": "talc charges" }
+    ]
+  },
+  "LMT": {
+    "figures": [
+      {
+        "report": "0001628280-26-004195",
+        "figure": "sales",
+        "lines": ["Total sales"],
+        "values": { "2025-12": 75048, "2024-12": 71043, "2023-12": 67571 }
+      },
+      {
+        "report": "0001628280-26-004195",
+        "figure": "profit",
+        "lines": ["Net earnings"],
+        "values": { "2025-12": 5017, "2024-12": 5336, "2023-12": 6920 }
+      },
+      {
+        "report": "0001628280-26-004195",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 21.49, "2024-12": 22.31, "2023-12": 27.55 }
+      },
+      {
+        "report": "0001628280-26-004195",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 8557, "2024-12": 6972, "2023-12": 7920 }
+      },
+      {
+        "report": "0001628280-26-004195",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 1649, "2024-12": 1685, "2023-12": 1691 }
+      },
+      {
+        "report": "0001628280-26-004195",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 4121, "2024-12": 2483 }
+      },
+      {
+        "report": "0001628280-26-004195",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001628280-26-004195",
+        "figure": "debt",
+        "lines": ["Current maturities of long-term debt", "Long-term debt, net"],
+        "values": { "2025-12": 21700, "2024-12": 20270 }
+      },
+      {
+        "report": "0001193125-16-476010",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 1090, "2014-12": 1446 }
+      },
+      {
+        "report": "0001193125-16-476010",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0001193125-16-476010",
+        "figure": "debt",
+        "lines": ["Current maturities of long-term debt", "Long-term debt, net"],
+        "values": { "2015-12": 15261, "2014-12": 6142 }
+      },
+      {
+        "report": "0000936468-21-000013",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 3160, "2019-12": 1514 }
+      },
+      {
+        "report": "0000936468-21-000013",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000936468-21-000013",
+        "figure": "debt",
+        "lines": ["Current maturities of long-term debt", "Long-term debt, net"],
+        "values": { "2020-12": 12169, "2019-12": 12654 }
+      }
+    ],
+    "events": [
+      { "end": "2025-12", "millions": 479, "shows": "profit", "effect": "-", "what": "pension settlement" }
+    ]
+  },
+  "HSY": {
+    "figures": [
+      {
+        "report": "0001628280-26-008586",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2025-12": 11692.576, "2024-12": 11202.263, "2023-12": 11164.992 }
+      },
+      {
+        "report": "0001628280-26-008586",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 883.259, "2024-12": 2221.239, "2023-12": 1861.787 }
+      },
+      {
+        "report": "0001628280-26-008586",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 2277.367, "2024-12": 2531.596, "2023-12": 2323.19 }
+      },
+      {
+        "report": "0001628280-26-008586",
+        "figure": "capex",
+        "lines": ["Capital additions (including software)"],
+        "values": { "2025-12": 454.622, "2024-12": 605.942, "2023-12": 771.109 }
+      },
+      {
+        "report": "0001628280-26-008586",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 925.859, "2024-12": 730.746 }
+      },
+      {
+        "report": "0001628280-26-008586",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001628280-26-008586",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 5403.067, "2024-12": 5102.151 }
+      },
+      {
+        "report": "0000047111-16-000095",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 346.529, "2014-12": 374.854 }
+      },
+      {
+        "report": "0000047111-16-000095",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2015-12": 0, "2014-12": 97.131 }
+      },
+      {
+        "report": "0000047111-16-000095",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2015-12": 2420.527, "2014-12": 2177.818 }
+      },
+      {
+        "report": "0000047111-21-000007",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 1143.987, "2019-12": 493.262 }
+      },
+      {
+        "report": "0000047111-21-000007",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000047111-21-000007",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2020-12": 4602.625, "2019-12": 4266.485 }
+      }
+    ],
+    "events": []
+  },
+  "MSFT": {
+    "figures": [
+      {
+        "report": "0001193125-26-323660",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2026-06": 331839, "2025-06": 281724, "2024-06": 245122 }
+      },
+      {
+        "report": "0001193125-26-323660",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2026-06": 133749, "2025-06": 101832, "2024-06": 88136 }
+      },
+      {
+        "report": "0001193125-26-323660",
+        "figure": "eps",
+        "lines": ["Diluted"],
+        "values": { "2026-06": 17.95, "2025-06": 13.64, "2024-06": 11.8 }
+      },
+      {
+        "report": "0001193125-26-323660",
+        "figure": "capex",
+        "lines": ["Additions to property and equipment"],
+        "values": { "2026-06": 115948, "2025-06": 64551, "2024-06": 44477 }
+      },
+      {
+        "report": "0001193125-26-323660",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-06": 20935, "2025-06": 30242 }
+      },
+      {
+        "report": "0001193125-26-323660",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2026-06": 55908, "2025-06": 64323 }
+      },
+      {
+        "report": "0001193125-26-323660",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-term debt"],
+        "values": { "2026-06": 40294, "2025-06": 43151 }
+      },
+      {
+        "report": "0001193125-16-662209",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-06": 6510, "2015-06": 5595 }
+      },
+      {
+        "report": "0001193125-16-662209",
+        "figure": "invested",
+        "lines": ["Short-term investments (including securities loaned of $204 and $75)"],
+        "values": { "2016-06": 106730, "2015-06": 90931 }
+      },
+      {
+        "report": "0001193125-16-662209",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2016-06": 53687, "2015-06": 35292 }
+      },
+      {
+        "report": "0001564590-21-039151",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-06": 14224, "2020-06": 13576 }
+      },
+      {
+        "report": "0001564590-21-039151",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2021-06": 116110, "2020-06": 122951 }
+      },
+      {
+        "report": "0001564590-21-039151",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-term debt"],
+        "values": { "2021-06": 58146, "2020-06": 63327 }
+      }
+    ],
+    "events": []
+  },
+  "AAPL": {
+    "figures": [
+      {
+        "report": "0000320193-26-000026",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2026-09": 478834, "2025-09": 416161, "2024-09": 391035 }
+      },
+      {
+        "report": "0000320193-26-000026",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2026-09": 132175, "2025-09": 112010, "2024-09": 93736 }
+      },
+      {
+        "report": "0000320193-26-000026",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2026-09": 8.98, "2025-09": 7.46, "2024-09": 6.08 }
+      },
+      {
+        "report": "0000320193-26-000026",
+        "figure": "ocf",
+        "lines": ["Cash generated by operating activities"],
+        "values": { "2026-09": 145097, "2025-09": 111482, "2024-09": 118254 }
+      },
+      {
+        "report": "0000320193-26-000026",
+        "figure": "capex",
+        "lines": ["Payments for acquisition of property, plant and equipment"],
+        "values": { "2026-09": 9041, "2025-09": 12715, "2024-09": 9447 }
+      },
+      {
+        "report": "0000320193-26-000026",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-09": 36305, "2025-09": 35934 }
+      },
+      {
+        "report": "0000320193-26-000026",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2026-09": 20417, "2025-09": 18763 }
+      },
+      {
+        "report": "0000320193-26-000026",
+        "figure": "debt",
+        "lines": ["Commercial paper", "Term debt", "Term debt"],
+        "values": { "2026-09": 80111, "2025-09": 98657 }
+      },
+      {
+        "report": "0001628280-16-020309",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-09": 20484, "2015-09": 21120 }
+      },
+      {
+        "report": "0001628280-16-020309",
+        "figure": "invested",
+        "lines": ["Short-term marketable securities"],
+        "values": { "2016-09": 46671, "2015-09": 20481 }
+      },
+      {
+        "report": "0001628280-16-020309",
+        "figure": "debt",
+        "lines": ["Commercial paper", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2016-09": 87032, "2015-09": 64328 }
+      },
+      {
+        "report": "0000320193-21-000105",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-09": 34940, "2020-09": 38016 }
+      },
+      {
+        "report": "0000320193-21-000105",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2021-09": 27699, "2020-09": 52927 }
+      },
+      {
+        "report": "0000320193-21-000105",
+        "figure": "debt",
+        "lines": ["Commercial paper", "Term debt", "Term debt"],
+        "values": { "2021-09": 124719, "2020-09": 112436 }
+      }
+    ],
+    "events": []
+  },
+  "WDFC": {
+    "figures": [
+      {
+        "report": "0000105132-26-000091",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2026-08": 687.993, "2025-08": 619.985, "2024-08": 590.557 }
+      },
+      {
+        "report": "0000105132-26-000091",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2026-08": 82.346, "2025-08": 90.994, "2024-08": 69.644 }
+      },
+      {
+        "report": "0000105132-26-000091",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2026-08": 6.08, "2025-08": 6.69, "2024-08": 5.11 }
+      },
+      {
+        "report": "0000105132-26-000091",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-08": 104.977, "2025-08": 87.925, "2024-08": 92.034 }
+      },
+      {
+        "report": "0000105132-26-000091",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2026-08": 7.404, "2025-08": 4.528, "2024-08": 4.206 }
+      },
+      {
+        "report": "0000105132-26-000091",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-08": 70.607, "2025-08": 58.13 }
+      },
+      {
+        "report": "0000105132-26-000091",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2026-08": 0, "2025-08": 0 }
+      },
+      {
+        "report": "0000105132-26-000091",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Long-term borrowings"],
+        "values": { "2026-08": 86.049, "2025-08": 86.995 }
+      },
+      {
+        "report": "0000105132-16-000097",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-08": 50.891, "2015-08": 53.896 }
+      },
+      {
+        "report": "0000105132-16-000097",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2016-08": 57.633, "2015-08": 48.603 }
+      },
+      {
+        "report": "0000105132-16-000097",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2016-08": 0, "2015-08": 0 }
+      },
+      {
+        "report": "0000105132-21-000028",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-08": 85.961, "2020-08": 56.462 }
+      },
+      {
+        "report": "0000105132-21-000028",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-08": 0, "2020-08": 0 }
+      },
+      {
+        "report": "0000105132-21-000028",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Long-term borrowings"],
+        "values": { "2021-08": 115.74, "2020-08": 113.898 }
+      }
+    ],
+    "events": []
+  },
+  "NVDA": {
+    "figures": [
+      {
+        "report": "0001045810-26-000021",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2026-01": 215938, "2025-01": 130497, "2024-01": 60922 }
+      },
+      {
+        "report": "0001045810-26-000021",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2026-01": 120067, "2025-01": 72880, "2024-01": 29760 }
+      },
+      {
+        "report": "0001045810-26-000021",
+        "figure": "eps",
+        "lines": ["Diluted (in USD per share)"],
+        "values": { "2026-01": 4.9, "2025-01": 2.94, "2024-01": 1.19 }
+      },
+      {
+        "report": "0001045810-26-000021",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-01": 102718, "2025-01": 64089, "2024-01": 28090 }
+      },
+      {
+        "report": "0001045810-26-000021",
+        "figure": "capex",
+        "lines": ["Purchases related to property and equipment and intangible assets"],
+        "values": { "2026-01": 6042, "2025-01": 3236, "2024-01": 1069 }
+      },
+      {
+        "report": "0001045810-26-000021",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-01": 10605, "2025-01": 8589 }
+      },
+      {
+        "report": "0001045810-26-000021",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2026-01": 51951, "2025-01": 34621 }
+      },
+      {
+        "report": "0001045810-26-000021",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2026-01": 8468, "2025-01": 8463 }
+      },
+      {
+        "report": "0001045810-16-000205",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-01": 596, "2015-01": 497 }
+      },
+      {
+        "report": "0001045810-16-000205",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2016-01": 4441, "2015-01": 4126 }
+      },
+      {
+        "report": "0001045810-16-000205",
+        "figure": "debt",
+        "lines": ["Convertible short-term debt", "Convertible long-term debt"],
+        "values": { "2016-01": 1413, "2015-01": 1384 }
+      },
+      {
+        "report": "0001045810-21-000010",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-01": 847, "2020-01": 10896 }
+      },
+      {
+        "report": "0001045810-21-000010",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2021-01": 10714, "2020-01": 1 }
+      },
+      {
+        "report": "0001045810-21-000010",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2021-01": 6963, "2020-01": 1991 }
+      }
+    ],
+    "events": []
+  },
+  "META": {
+    "figures": [
+      {
+        "report": "0001628280-26-003942",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2025-12": 200966, "2024-12": 164501, "2023-12": 134902 }
+      },
+      {
+        "report": "0001628280-26-003942",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 60458, "2024-12": 62360, "2023-12": 39098 }
+      },
+      {
+        "report": "0001628280-26-003942",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 23.49, "2024-12": 23.86, "2023-12": 14.87 }
+      },
+      {
+        "report": "0001628280-26-003942",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 115800, "2024-12": 91328, "2023-12": 71113 }
+      },
+      {
+        "report": "0001628280-26-003942",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 69691, "2024-12": 37256, "2023-12": 27045 }
+      },
+      {
+        "report": "0001628280-26-003942",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 35873, "2024-12": 43889 }
+      },
+      {
+        "report": "0001628280-26-003942",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2025-12": 45719, "2024-12": 33926 }
+      },
+      {
+        "report": "0001628280-26-003942",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2025-12": 58744, "2024-12": 28826 }
+      },
+      {
+        "report": "0001326801-16-000043",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 4907, "2014-12": 4315 }
+      },
+      {
+        "report": "0001326801-16-000043",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2015-12": 13527, "2014-12": 6884 }
+      },
+      {
+        "report": "0001326801-16-000043",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0001326801-21-000014",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 17576, "2019-12": 19079 }
+      },
+      {
+        "report": "0001326801-21-000014",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2020-12": 44378, "2019-12": 35776 }
+      },
+      {
+        "report": "0001326801-21-000014",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      }
+    ],
+    "events": [
+      { "end": "2023-12", "millions": 2432, "shows": "profit", "effect": "-", "what": "offices given up" }
+    ]
+  },
+  "LLY": {
+    "figures": [
+      {
+        "report": "0000059478-26-000013",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2025-12": 65179, "2024-12": 45043, "2023-12": 34124 }
+      },
+      {
+        "report": "0000059478-26-000013",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 20640, "2024-12": 10590, "2023-12": 5240 }
+      },
+      {
+        "report": "0000059478-26-000013",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 22.95, "2024-12": 11.71, "2023-12": 5.8 }
+      },
+      {
+        "report": "0000059478-26-000013",
+        "figure": "ocf",
+        "lines": ["Net Cash Provided by Operating Activities"],
+        "values": { "2025-12": 16813, "2024-12": 8818, "2023-12": 4240 }
+      },
+      {
+        "report": "0000059478-26-000013",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 7841, "2024-12": 5058, "2023-12": 3448 }
+      },
+      {
+        "report": "0000059478-26-000013",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 7268, "2024-12": 3268 }
+      },
+      {
+        "report": "0000059478-26-000013",
+        "figure": "debt",
+        "lines": ["Short-term borrowings and current maturities of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 42503, "2024-12": 33644 }
+      },
+      {
+        "report": "0000059478-16-000321",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 3666.4, "2014-12": 3871.6 }
+      },
+      {
+        "report": "0000059478-16-000321",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2015-12": 785.4, "2014-12": 955.4 }
+      },
+      {
+        "report": "0000059478-16-000321",
+        "figure": "debt",
+        "lines": ["Short-term borrowings and current maturities of long-term debt", "Long-term debt"],
+        "values": { "2015-12": 7978.5, "2014-12": 8021.5 }
+      },
+      {
+        "report": "0000059478-21-000083",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Note 7)"],
+        "values": { "2020-12": 3657.1, "2019-12": 2337.5 }
+      },
+      {
+        "report": "0000059478-21-000083",
+        "figure": "invested",
+        "lines": ["Short-term investments (Note 7)"],
+        "values": { "2020-12": 24.2, "2019-12": 101 }
+      },
+      {
+        "report": "0000059478-21-000083",
+        "figure": "debt",
+        "lines": [
+          "Short-term borrowings and current maturities of long-term debt (Note 11)",
+          "Long-term debt (Note 11)"
+        ],
+        "values": { "2020-12": 16595.3, "2019-12": 15317.2 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 2910,
+        "shows": "profit",
+        "effect": "-",
+        "what": "bought research written off"
+      },
+      {
+        "end": "2024-12",
+        "millions": 3280,
+        "shows": "profit",
+        "effect": "-",
+        "what": "bought research written off"
+      },
+      {
+        "end": "2023-12",
+        "millions": 3800,
+        "shows": "profit",
+        "effect": "-",
+        "what": "bought research written off"
+      },
+      {
+        "end": "2023-12",
+        "millions": 1400,
+        "shows": "profit",
+        "effect": "+",
+        "what": "sale of the olanzapine rights"
+      }
+    ]
+  },
+  "CRWD": {
+    "figures": [
+      {
+        "report": "0001535527-26-000010",
+        "figure": "sales",
+        "lines": ["Total revenue"],
+        "values": { "2026-01": 4812.005, "2025-01": 3953.624, "2024-01": 3055.555 }
+      },
+      {
+        "report": "0001535527-26-000010",
+        "figure": "profit",
+        "lines": ["Net income (loss) attributable to CrowdStrike"],
+        "values": { "2026-01": -162.502, "2025-01": -15.241, "2024-01": 72.181 }
+      },
+      {
+        "report": "0001535527-26-000010",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2026-01": -0.65, "2025-01": -0.06, "2024-01": 0.3 }
+      },
+      {
+        "report": "0001535527-26-000010",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-01": 1612.349, "2025-01": 1381.727, "2024-01": 1166.207 }
+      },
+      {
+        "report": "0001535527-26-000010",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2026-01": 302.108, "2025-01": 254.852, "2024-01": 176.529 }
+      },
+      {
+        "report": "0001535527-26-000010",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-01": 5230.125, "2025-01": 4323.295 }
+      },
+      {
+        "report": "0001535527-26-000010",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2026-01": 0, "2025-01": 0 }
+      },
+      {
+        "report": "0001535527-26-000010",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2026-01": 745.471, "2025-01": 743.983 }
+      },
+      {
+        "report": "0001535527-20-000006",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-01": 264.798, "2019-01": 88.408 }
+      },
+      {
+        "report": "0001535527-20-000006",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2020-01": 647.266, "2019-01": 103.247 }
+      },
+      {
+        "report": "0001535527-20-000006",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2020-01": 0, "2019-01": 0 }
+      },
+      {
+        "report": "0001535527-22-000006",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2022-01": 1996.633, "2021-01": 1918.608 }
+      },
+      {
+        "report": "0001535527-22-000006",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2022-01": 0, "2021-01": 0 }
+      },
+      {
+        "report": "0001535527-22-000006",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2022-01": 739.517, "2021-01": 738.029 }
+      }
+    ],
+    "events": []
+  },
+  "PLTR": {
+    "figures": [
+      {
+        "report": "0001321655-26-000011",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2025-12": 4475.446, "2024-12": 2865.507, "2023-12": 2225.012 }
+      },
+      {
+        "report": "0001321655-26-000011",
+        "figure": "profit",
+        "lines": ["Net income attributable to common stockholders"],
+        "values": { "2025-12": 1625.033, "2024-12": 462.19, "2023-12": 209.825 }
+      },
+      {
+        "report": "0001321655-26-000011",
+        "figure": "eps",
+        "lines": ["Earnings per share attributable to common stockholders, diluted"],
+        "values": { "2025-12": 0.63, "2024-12": 0.19, "2023-12": 0.09 }
+      },
+      {
+        "report": "0001321655-26-000011",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 2134.473, "2024-12": 1153.865, "2023-12": 712.183 }
+      },
+      {
+        "report": "0001321655-26-000011",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 33.882, "2024-12": 12.634, "2023-12": 15.114 }
+      },
+      {
+        "report": "0001321655-26-000011",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 1423.796, "2024-12": 2098.524 }
+      },
+      {
+        "report": "0001321655-26-000011",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2025-12": 5753.247, "2024-12": 3131.463 }
+      },
+      {
+        "report": "0001321655-26-000011",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001193125-21-060650",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 2011.323, "2019-12": 1079.154 }
+      },
+      {
+        "report": "0001193125-21-060650",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001193125-21-060650",
+        "figure": "debt",
+        "lines": ["Debt, noncurrent, net"],
+        "values": { "2020-12": 197.977, "2019-12": 396.065 }
+      },
+      {
+        "report": "0001321655-23-000011",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2022-12": 2598.54, "2021-12": 2290.674 }
+      },
+      {
+        "report": "0001321655-23-000011",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2022-12": 35.135, "2021-12": 234.153 }
+      },
+      {
+        "report": "0001321655-23-000011",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2022-12": 0, "2021-12": 0 }
+      }
+    ],
+    "events": []
+  },
+  "CELH": {
+    "figures": [
+      {
+        "report": "0001341766-26-000024",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2025-12": 2515.269, "2024-12": 1355.63, "2023-12": 1318.014 }
+      },
+      {
+        "report": "0001341766-26-000024",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 107.999, "2024-12": 145.074, "2023-12": 226.801 }
+      },
+      {
+        "report": "0001341766-26-000024",
+        "figure": "eps",
+        "lines": ["Diluted (in USD per share)"],
+        "values": { "2025-12": 0.25, "2024-12": 0.45, "2023-12": 0.77 }
+      },
+      {
+        "report": "0001341766-26-000024",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 359.442, "2024-12": 262.898, "2023-12": 141.218 }
+      },
+      {
+        "report": "0001341766-26-000024",
+        "figure": "capex",
+        "lines": ["Purchase of property, plant and equipment"],
+        "values": { "2025-12": 36.067, "2024-12": 23.39, "2023-12": 17.433 }
+      },
+      {
+        "report": "0001341766-26-000024",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 398.866, "2024-12": 890.19 }
+      },
+      {
+        "report": "0001341766-26-000024",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001341766-26-000024",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2025-12": 669.926, "2024-12": 0 },
+        "also": { "2025-12": 676.926 }
+      },
+      {
+        "report": "0001615774-17-001341",
+        "figure": "cash",
+        "lines": ["Cash"],
+        "values": { "2016-12": 11.747, "2015-12": 10.128 }
+      },
+      {
+        "report": "0001615774-17-001341",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2016-12": 0, "2015-12": 0 }
+      },
+      {
+        "report": "0001615774-17-001341",
+        "figure": "debt",
+        "lines": ["Line of credit note payable-related party"],
+        "values": { "2016-12": 4.5, "2015-12": 4.5 }
+      },
+      {
+        "report": "0001829126-21-001412",
+        "figure": "cash",
+        "lines": ["Cash"],
+        "values": { "2020-12": 43.248, "2019-12": 23.091 }
+      },
+      {
+        "report": "0001829126-21-001412",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001829126-21-001412",
+        "figure": "debt",
+        "lines": ["Bonds payable-net (note 14)"],
+        "values": { "2020-12": 0, "2019-12": 8.634 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 327.5,
+        "shows": "profit",
+        "effect": "-",
+        "what": "fees for ending contracts with distributors"
+      }
+    ]
+  },
+  "NFLX": {
+    "figures": [
+      {
+        "report": "0001065280-26-000034",
+        "figure": "sales",
+        "lines": ["Revenues"],
+        "values": { "2025-12": 45183.036, "2024-12": 39000.966, "2023-12": 33723.297 }
+      },
+      {
+        "report": "0001065280-26-000034",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 10981.201, "2024-12": 8711.631, "2023-12": 5407.99 }
+      },
+      {
+        "report": "0001065280-26-000034",
+        "figure": "eps",
+        "lines": ["Diluted (in USD per share)"],
+        "values": { "2025-12": 2.53, "2024-12": 1.98, "2023-12": 1.2 }
+      },
+      {
+        "report": "0001065280-26-000034",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 10149.273, "2024-12": 7361.364, "2023-12": 7274.301 }
+      },
+      {
+        "report": "0001065280-26-000034",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 688.22, "2024-12": 439.538, "2023-12": 348.552 }
+      },
+      {
+        "report": "0001065280-26-000034",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 9033.681, "2024-12": 7804.733 }
+      },
+      {
+        "report": "0001065280-26-000034",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2025-12": 28.678, "2024-12": 1779.006 }
+      },
+      {
+        "report": "0001065280-26-000034",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2025-12": 14462.836, "2024-12": 15582.804 }
+      },
+      {
+        "report": "0001065280-16-000047",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 1809.33, "2014-12": 1113.608 }
+      },
+      {
+        "report": "0001065280-16-000047",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2015-12": 501.385, "2014-12": 494.888 }
+      },
+      {
+        "report": "0001065280-16-000047",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2015-12": 2371.362, "2014-12": 885.849 }
+      },
+      {
+        "report": "0001065280-21-000040",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 8205.55, "2019-12": 5018.437 }
+      },
+      {
+        "report": "0001065280-21-000040",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001065280-21-000040",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2020-12": 16308.973, "2019-12": 14759.26 }
+      }
+    ],
+    "events": []
+  },
+  "SHOP": {
+    "figures": [
+      {
+        "report": "0001594805-26-000007",
+        "figure": "sales",
+        "lines": ["Revenues"],
+        "values": { "2025-12": 11556, "2024-12": 8880, "2023-12": 7060 }
+      },
+      {
+        "report": "0001594805-26-000007",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 1231, "2024-12": 2019, "2023-12": 132 }
+      },
+      {
+        "report": "0001594805-26-000007",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 0.94, "2024-12": 1.55, "2023-12": 0.1 }
+      },
+      {
+        "report": "0001594805-26-000007",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 2033, "2024-12": 1616, "2023-12": 944 }
+      },
+      {
+        "report": "0001594805-26-000007",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 26, "2024-12": 19, "2023-12": 39 }
+      },
+      {
+        "report": "0001594805-26-000007",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 1545, "2024-12": 1498 }
+      },
+      {
+        "report": "0001594805-26-000007",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2025-12": 4233, "2024-12": 3981 }
+      },
+      {
+        "report": "0001594805-26-000007",
+        "figure": "debt",
+        "lines": ["Convertible senior notes"],
+        "values": { "2025-12": 0, "2024-12": 918 }
+      },
+      {
+        "report": "0001594805-16-000019",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 110.07, "2014-12": 41.953 }
+      },
+      {
+        "report": "0001594805-16-000019",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2015-12": 80.103, "2014-12": 17.709 }
+      },
+      {
+        "report": "0001594805-16-000019",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0001594805-21-000008",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 2703.597, "2019-12": 649.916 }
+      },
+      {
+        "report": "0001594805-21-000008",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2020-12": 3684.37, "2019-12": 1805.278 }
+      },
+      {
+        "report": "0001594805-21-000008",
+        "figure": "debt",
+        "lines": ["Convertible senior notes"],
+        "values": { "2020-12": 758.008, "2019-12": 0 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2023-12",
+        "millions": 1340,
+        "shows": "profit",
+        "effect": "-",
+        "what": "sale of the logistics business"
+      },
+      {
+        "end": "2024-12",
+        "millions": 1000,
+        "shows": "profit",
+        "effect": "+",
+        "what": "investments worth more on paper"
+      }
+    ]
+  },
+  "AMZN": {
+    "figures": [
+      {
+        "report": "0001018724-26-000004",
+        "figure": "sales",
+        "lines": ["Total net sales"],
+        "values": { "2025-12": 716924, "2024-12": 637959, "2023-12": 574785 }
+      },
+      {
+        "report": "0001018724-26-000004",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 77670, "2024-12": 59248, "2023-12": 30425 }
+      },
+      {
+        "report": "0001018724-26-000004",
+        "figure": "eps",
+        "lines": ["Diluted earnings per share (in dollars per share)"],
+        "values": { "2025-12": 7.17, "2024-12": 5.53, "2023-12": 2.9 }
+      },
+      {
+        "report": "0001018724-26-000004",
+        "figure": "ocf",
+        "lines": ["Net cash provided by (used in) operating activities"],
+        "values": { "2025-12": 139514, "2024-12": 115877, "2023-12": 84946 }
+      },
+      {
+        "report": "0001018724-26-000004",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 131819, "2024-12": 82999, "2023-12": 52729 }
+      },
+      {
+        "report": "0001018724-26-000004",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 86810, "2024-12": 78779 }
+      },
+      {
+        "report": "0001018724-26-000004",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2025-12": 36219, "2024-12": 22423 }
+      },
+      {
+        "report": "0001018724-26-000004",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2025-12": 65648, "2024-12": 52623 },
+        "also": { "2024-12": 57791, "2025-12": 68851 }
+      },
+      {
+        "report": "0001018724-16-000172",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 15890, "2014-12": 14557 }
+      },
+      {
+        "report": "0001018724-16-000172",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2015-12": 3918, "2014-12": 2859 }
+      },
+      {
+        "report": "0001018724-16-000172",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2015-12": 8235, "2014-12": 8265 },
+        "also": { "2015-12": 8465 }
+      },
+      {
+        "report": "0001018724-21-000004",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 42122, "2019-12": 36092 }
+      },
+      {
+        "report": "0001018724-21-000004",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2020-12": 42274, "2019-12": 18929 }
+      },
+      {
+        "report": "0001018724-21-000004",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2020-12": 31816, "2019-12": 23414 },
+        "also": { "2019-12": 24719, "2020-12": 32971 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 15200,
+        "shows": "profit",
+        "effect": "+",
+        "what": "investment worth more on paper"
+      }
+    ]
+  },
+  "GOOGL": {
+    "figures": [
+      {
+        "report": "0001652044-26-000018",
+        "figure": "sales",
+        "lines": ["Revenues"],
+        "values": { "2025-12": 402836, "2024-12": 350018, "2023-12": 307394 }
+      },
+      {
+        "report": "0001652044-26-000018",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 132170, "2024-12": 100118, "2023-12": 73795 }
+      },
+      {
+        "report": "0001652044-26-000018",
+        "figure": "eps",
+        "lines": ["Diluted net income per share (in dollars per share)"],
+        "values": { "2025-12": 10.81, "2024-12": 8.04, "2023-12": 5.8 }
+      },
+      {
+        "report": "0001652044-26-000018",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 164713, "2024-12": 125299, "2023-12": 101746 }
+      },
+      {
+        "report": "0001652044-26-000018",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 91447, "2024-12": 52535, "2023-12": 32251 }
+      },
+      {
+        "report": "0001652044-26-000018",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 30708, "2024-12": 23466 }
+      },
+      {
+        "report": "0001652044-26-000018",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2025-12": 96135, "2024-12": 72191 }
+      },
+      {
+        "report": "0001652044-26-000018",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2025-12": 46547, "2024-12": 10883 },
+        "also": { "2024-12": 14182, "2025-12": 48543 }
+      },
+      {
+        "report": "0001652044-16-000012",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 16549, "2014-12": 18347 }
+      },
+      {
+        "report": "0001652044-16-000012",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2015-12": 56517, "2014-12": 46048 }
+      },
+      {
+        "report": "0001652044-16-000012",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2015-12": 5220, "2014-12": 5237 }
+      },
+      {
+        "report": "0001652044-21-000010",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 26465, "2019-12": 18498 }
+      },
+      {
+        "report": "0001652044-21-000010",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2020-12": 110229, "2019-12": 101177 }
+      },
+      {
+        "report": "0001652044-21-000010",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2020-12": 13932, "2019-12": 4554 },
+        "also": { "2019-12": 3958, "2020-12": 14931 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 24100,
+        "shows": "profit",
+        "effect": "+",
+        "what": "investments worth more on paper"
+      }
+    ]
+  },
+  "ORCL": {
+    "figures": [
+      {
+        "report": "0001193125-26-277521",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2026-05": 67357, "2025-05": 57399, "2024-05": 52961 }
+      },
+      {
+        "report": "0001193125-26-277521",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2026-05": 17087, "2025-05": 12443, "2024-05": 10467 }
+      },
+      {
+        "report": "0001193125-26-277521",
+        "figure": "eps",
+        "lines": ["Diluted"],
+        "values": { "2026-05": 5.83, "2025-05": 4.34, "2024-05": 3.71 }
+      },
+      {
+        "report": "0001193125-26-277521",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-05": 31977, "2025-05": 20821, "2024-05": 18673 }
+      },
+      {
+        "report": "0001193125-26-277521",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2026-05": 55663, "2025-05": 21215, "2024-05": 6866 }
+      },
+      {
+        "report": "0001193125-26-277521",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-05": 31289, "2025-05": 10786 }
+      },
+      {
+        "report": "0001193125-26-277521",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2026-05": 605, "2025-05": 417 }
+      },
+      {
+        "report": "0001193125-26-277521",
+        "figure": "debt",
+        "lines": [
+          "Notes payable and other borrowings, current",
+          "Notes payable and other borrowings, non-current"
+        ],
+        "values": { "2026-05": 129541, "2025-05": 92568 }
+      },
+      {
+        "report": "0001193125-16-628942",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-05": 20152, "2015-05": 21716 }
+      },
+      {
+        "report": "0001193125-16-628942",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2016-05": 35973, "2015-05": 32652 }
+      },
+      {
+        "report": "0001193125-16-628942",
+        "figure": "debt",
+        "lines": ["Notes payable, current", "Notes payable, non-current"],
+        "values": { "2016-05": 43855, "2015-05": 41958 }
+      },
+      {
+        "report": "0001564590-21-033616",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-05": 30098, "2020-05": 37239 }
+      },
+      {
+        "report": "0001564590-21-033616",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2021-05": 16456, "2020-05": 5818 }
+      },
+      {
+        "report": "0001564590-21-033616",
+        "figure": "debt",
+        "lines": ["Notes payable, current", "Notes payable and other borrowings, non-current"],
+        "values": { "2021-05": 84245, "2020-05": 71597 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2026-05",
+        "millions": 2700,
+        "shows": "profit",
+        "effect": "+",
+        "what": "sale of the share in Ampere"
+      },
+      { "end": "2026-05", "millions": 1838, "shows": "profit", "effect": "-", "what": "restructuring" }
+    ]
+  },
+  "TSLA": {
+    "figures": [
+      {
+        "report": "0001628280-26-003952",
+        "figure": "sales",
+        "lines": ["Revenues"],
+        "values": { "2025-12": 94827, "2024-12": 97690, "2023-12": 96773 }
+      },
+      {
+        "report": "0001628280-26-003952",
+        "figure": "profit",
+        "lines": ["Net income attributable to common stockholders"],
+        "values": { "2025-12": 3794, "2024-12": 7091, "2023-12": 14997 }
+      },
+      {
+        "report": "0001628280-26-003952",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 1.08, "2024-12": 2.04, "2023-12": 4.3 }
+      },
+      {
+        "report": "0001628280-26-003952",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 14747, "2024-12": 14923, "2023-12": 13256 }
+      },
+      {
+        "report": "0001628280-26-003952",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment excluding finance leases, net of sales"],
+        "values": { "2025-12": 8527, "2024-12": 11342, "2023-12": 8899 }
+      },
+      {
+        "report": "0001628280-26-003952",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 16513, "2024-12": 16139 }
+      },
+      {
+        "report": "0001628280-26-003952",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2025-12": 27546, "2024-12": 20424 }
+      },
+      {
+        "report": "0001628280-26-003952",
+        "figure": "debt",
+        "lines": [
+          "Current portion of debt and finance leases",
+          "Debt and finance leases, net of current portion"
+        ],
+        "values": { "2025-12": 8376, "2024-12": 8213 },
+        "also": { "2024-12": 7878, "2025-12": 8153 }
+      },
+      {
+        "report": "0001564590-16-013195",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 1196.908, "2014-12": 1905.713 }
+      },
+      {
+        "report": "0001564590-16-013195",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0001564590-16-013195",
+        "figure": "debt",
+        "lines": ["Long-term debt and capital leases", "Long-term debt and capital leases"],
+        "values": { "2015-12": 2673.541, "2014-12": 2429.884 },
+        "also": { "2015-12": 2649.02 }
+      },
+      {
+        "report": "0001564590-21-004599",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 19384, "2019-12": 6268 }
+      },
+      {
+        "report": "0001564590-21-004599",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001564590-21-004599",
+        "figure": "debt",
+        "lines": [
+          "Current portion of debt and finance leases",
+          "Debt and finance leases, net of current portion"
+        ],
+        "values": { "2020-12": 11688, "2019-12": 13419 },
+        "also": { "2019-12": 11801, "2020-12": 10220 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2023-12",
+        "millions": 6460,
+        "shows": "profit",
+        "effect": "+",
+        "what": "tax allowance released"
+      }
+    ]
+  },
+  "INTC": {
+    "figures": [
+      {
+        "report": "0000050863-26-000011",
+        "figure": "sales",
+        "lines": ["Net revenue"],
+        "values": { "2025-12": 52853, "2024-12": 53101, "2023-12": 54228 }
+      },
+      {
+        "report": "0000050863-26-000011",
+        "figure": "profit",
+        "lines": ["Net income (loss) attributable to Intel"],
+        "values": { "2025-12": -267, "2024-12": -18756, "2023-12": 1689 }
+      },
+      {
+        "report": "0000050863-26-000011",
+        "figure": "eps",
+        "lines": ["Earnings (loss) per share attributable to Intel—diluted (in dollars per share)"],
+        "values": { "2025-12": -0.06, "2024-12": -4.38, "2023-12": 0.4 }
+      },
+      {
+        "report": "0000050863-26-000011",
+        "figure": "ocf",
+        "lines": ["Net cash provided by (used for) operating activities"],
+        "values": { "2025-12": 9697, "2024-12": 8288, "2023-12": 11471 }
+      },
+      {
+        "report": "0000050863-26-000011",
+        "figure": "capex",
+        "lines": ["Additions to property, plant and equipment"],
+        "values": { "2025-12": 14646, "2024-12": 23944, "2023-12": 25750 }
+      },
+      {
+        "report": "0000050863-26-000011",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 14265, "2024-12": 8249 }
+      },
+      {
+        "report": "0000050863-26-000011",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2025-12": 23151, "2024-12": 13813 }
+      },
+      {
+        "report": "0000050863-26-000011",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Debt"],
+        "values": { "2025-12": 46585, "2024-12": 50011 }
+      },
+      {
+        "report": "0000050863-16-000105",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 15308, "2014-12": 2561 }
+      },
+      {
+        "report": "0000050863-16-000105",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2015-12": 22670, "2014-12": 13655 }
+      },
+      {
+        "report": "0000050863-21-000010",
+        "figure": "cash",
+        "lines": ["Cash, Cash Equivalents, Restricted Cash and Restricted Cash Equivalents"],
+        "values": { "2020-12": 5865, "2019-12": 4194 }
+      },
+      {
+        "report": "0000050863-21-000010",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Debt"],
+        "values": { "2020-12": 36401, "2019-12": 29001 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 5600,
+        "shows": "profit",
+        "effect": "+",
+        "what": "sale of 51% of Altera"
+      },
+      {
+        "end": "2024-12",
+        "millions": 9900,
+        "shows": "profit",
+        "effect": "-",
+        "what": "tax allowance booked"
+      },
+      {
+        "end": "2024-12",
+        "millions": 3100,
+        "shows": "profit",
+        "effect": "-",
+        "what": "goodwill and other assets written down"
+      },
+      {
+        "end": "2024-12",
+        "millions": 3300,
+        "shows": "profit",
+        "effect": "-",
+        "what": "factories written down"
+      }
+    ]
+  },
+  "XOM": {
+    "figures": [
+      {
+        "report": "0000034088-26-000045",
+        "figure": "sales",
+        "lines": ["Revenues"],
+        "values": { "2025-12": 332238, "2024-12": 349585, "2023-12": 344582 }
+      },
+      {
+        "report": "0000034088-26-000045",
+        "figure": "profit",
+        "lines": ["Net income (loss) attributable to ExxonMobil"],
+        "values": { "2025-12": 28844, "2024-12": 33680, "2023-12": 36010 }
+      },
+      {
+        "report": "0000034088-26-000045",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 51970, "2024-12": 55022, "2023-12": 55369 }
+      },
+      {
+        "report": "0000034088-26-000045",
+        "figure": "capex",
+        "lines": ["Additions to property, plant, and equipment"],
+        "values": { "2025-12": 28358, "2024-12": 24306, "2023-12": 21919 }
+      },
+      {
+        "report": "0000034088-26-000045",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 10681, "2024-12": 23029 }
+      },
+      {
+        "report": "0000034088-26-000045",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000034088-26-000045",
+        "figure": "debt",
+        "lines": ["Notes and loans payable", "Long-term debt"],
+        "values": { "2025-12": 43537, "2024-12": 41710 }
+      },
+      {
+        "report": "0000034088-16-000065",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 3705, "2014-12": 4616 }
+      },
+      {
+        "report": "0000034088-16-000065",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000034088-16-000065",
+        "figure": "debt",
+        "lines": ["Notes and loans payable", "Long-term debt"],
+        "values": { "2015-12": 38687, "2014-12": 29121 },
+        "also": { "2015-12": 37462 }
+      },
+      {
+        "report": "0000034088-21-000012",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 4364, "2019-12": 3089 }
+      },
+      {
+        "report": "0000034088-21-000012",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000034088-21-000012",
+        "figure": "debt",
+        "lines": ["Notes and loans payable", "Long-term debt"],
+        "values": { "2020-12": 67640, "2019-12": 46920 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2023-12",
+        "millions": 3400,
+        "shows": "profit",
+        "effect": "-",
+        "what": "California assets written down"
+      }
+    ]
+  },
+  "CVX": {
+    "figures": [
+      {
+        "report": "0000093410-26-000078",
+        "figure": "sales",
+        "lines": ["Sales and other operating revenues"],
+        "values": { "2025-12": 184432, "2024-12": 193414, "2023-12": 196913 },
+        "also": { "2025-12": 189031, "2024-12": 202792, "2023-12": 200949 }
+      },
+      {
+        "report": "0000093410-26-000078",
+        "figure": "profit",
+        "lines": ["Net Income (Loss) Attributable to Chevron Corporation"],
+        "values": { "2025-12": 12299, "2024-12": 17661, "2023-12": 21369 }
+      },
+      {
+        "report": "0000093410-26-000078",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 6.63, "2024-12": 9.72, "2023-12": 11.36 }
+      },
+      {
+        "report": "0000093410-26-000078",
+        "figure": "ocf",
+        "lines": ["Net Cash Provided by Operating Activities"],
+        "values": { "2025-12": 33939, "2024-12": 31492, "2023-12": 35609 }
+      },
+      {
+        "report": "0000093410-26-000078",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 17347, "2024-12": 16448, "2023-12": 15829 }
+      },
+      {
+        "report": "0000093410-26-000078",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 6293, "2024-12": 6781 }
+      },
+      {
+        "report": "0000093410-26-000078",
+        "figure": "invested",
+        "lines": ["Time deposits", "Marketable securities"],
+        "values": { "2025-12": 4, "2024-12": 4 }
+      },
+      {
+        "report": "0000093410-26-000078",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2025-12": 40758, "2024-12": 24541 }
+      },
+      {
+        "report": "0000093410-16-000049",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 11022, "2014-12": 12785 }
+      },
+      {
+        "report": "0000093410-16-000049",
+        "figure": "invested",
+        "lines": ["Time deposits", "Marketable securities"],
+        "values": { "2015-12": 310, "2014-12": 430 }
+      },
+      {
+        "report": "0000093410-16-000049",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2015-12": 38512, "2014-12": 27750 }
+      },
+      {
+        "report": "0000093410-21-000009",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 5596, "2019-12": 5686 }
+      },
+      {
+        "report": "0000093410-21-000009",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2020-12": 31, "2019-12": 63 }
+      },
+      {
+        "report": "0000093410-21-000009",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Long-term debt"],
+        "values": { "2020-12": 44315, "2019-12": 26973 }
+      }
+    ],
+    "events": []
+  },
+  "MU": {
+    "figures": [
+      {
+        "report": "0000723125-26-000023",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2026-09": 133188, "2025-08": 37378, "2024-08": 25111 }
+      },
+      {
+        "report": "0000723125-26-000023",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2026-09": 84969, "2025-08": 8539, "2024-08": 778 }
+      },
+      {
+        "report": "0000723125-26-000023",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2026-09": 74.33, "2025-08": 7.59, "2024-08": 0.7 }
+      },
+      {
+        "report": "0000723125-26-000023",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-09": 89675, "2025-08": 17525, "2024-08": 8507 }
+      },
+      {
+        "report": "0000723125-26-000023",
+        "figure": "capex",
+        "lines": ["Expenditures for property, plant, and equipment"],
+        "values": { "2026-09": 30712, "2025-08": 15857, "2024-08": 8386 }
+      },
+      {
+        "report": "0000723125-26-000023",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-09": 38364, "2025-08": 9642 }
+      },
+      {
+        "report": "0000723125-26-000023",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2026-09": 5070, "2025-08": 665 }
+      },
+      {
+        "report": "0000723125-26-000023",
+        "figure": "debt",
+        "lines": ["Current debt", "Long-term debt"],
+        "values": { "2026-09": 5179, "2025-08": 14577 }
+      },
+      {
+        "report": "0000723125-16-000269",
+        "figure": "cash",
+        "lines": ["Cash and equivalents"],
+        "values": { "2016-09": 4140, "2015-09": 2287 }
+      },
+      {
+        "report": "0000723125-16-000269",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2016-09": 258, "2015-09": 1234 }
+      },
+      {
+        "report": "0000723125-16-000269",
+        "figure": "debt",
+        "lines": ["Current debt", "Long-term debt"],
+        "values": { "2016-09": 9910, "2015-09": 7341 }
+      },
+      {
+        "report": "0000723125-21-000065",
+        "figure": "cash",
+        "lines": ["Cash and equivalents"],
+        "values": { "2021-09": 7763, "2020-09": 7624 }
+      },
+      {
+        "report": "0000723125-21-000065",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2021-09": 870, "2020-09": 518 }
+      },
+      {
+        "report": "0000723125-21-000065",
+        "figure": "debt",
+        "lines": ["Current debt", "Long-term debt"],
+        "values": { "2021-09": 6776, "2020-09": 6643 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2026-09",
+        "millions": 12750,
+        "shows": "cash",
+        "effect": "+",
+        "what": "deposits paid ahead by customers"
+      }
+    ]
+  },
+  "NUE": {
+    "figures": [
+      {
+        "report": "0001193125-26-071575",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2025-12": 32494, "2024-12": 30734, "2023-12": 34714 }
+      },
+      {
+        "report": "0001193125-26-071575",
+        "figure": "profit",
+        "lines": ["Net earnings attributable to Nucor stockholders"],
+        "values": { "2025-12": 1744, "2024-12": 2027, "2023-12": 4525 }
+      },
+      {
+        "report": "0001193125-26-071575",
+        "figure": "eps",
+        "lines": ["Diluted"],
+        "values": { "2025-12": 7.52, "2024-12": 8.46, "2023-12": 18 }
+      },
+      {
+        "report": "0001193125-26-071575",
+        "figure": "ocf",
+        "lines": ["Cash provided by operating activities"],
+        "values": { "2025-12": 3234, "2024-12": 3979, "2023-12": 7112 }
+      },
+      {
+        "report": "0001193125-26-071575",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 3422, "2024-12": 3173, "2023-12": 2214 }
+      },
+      {
+        "report": "0001193125-26-071575",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 2260, "2024-12": 3558 }
+      },
+      {
+        "report": "0001193125-26-071575",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2025-12": 439, "2024-12": 581 }
+      },
+      {
+        "report": "0001193125-26-071575",
+        "figure": "debt",
+        "lines": [
+          "Short-term debt",
+          "Current portion of long-term debt and finance lease obligations",
+          "Long-term debt and finance lease obligations due after one year"
+        ],
+        "values": { "2025-12": 7121, "2024-12": 6950 }
+      },
+      {
+        "report": "0001193125-16-481119",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Note 15)"],
+        "values": { "2015-12": 1939.469, "2014-12": 1024.144 }
+      },
+      {
+        "report": "0001193125-16-481119",
+        "figure": "invested",
+        "lines": ["Short-term investments (Notes 4 and 15)"],
+        "values": { "2015-12": 100, "2014-12": 100 }
+      },
+      {
+        "report": "0001193125-16-481119",
+        "figure": "debt",
+        "lines": [
+          "Short-term debt (Notes 12 and 15)",
+          "Long-term debt due within one year (Notes 12 and 15)",
+          "Long-term debt due after one year (Notes 12 and 15)"
+        ],
+        "values": { "2015-12": 4411.915, "2014-12": 4584.411 }
+      },
+      {
+        "report": "0001564590-21-009503",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Note 14)"],
+        "values": { "2020-12": 2639.671, "2019-12": 1534.605 }
+      },
+      {
+        "report": "0001564590-21-009503",
+        "figure": "invested",
+        "lines": ["Short-term investments (Notes 3 and 14)"],
+        "values": { "2020-12": 408.004, "2019-12": 300.04 }
+      },
+      {
+        "report": "0001564590-21-009503",
+        "figure": "debt",
+        "lines": [
+          "Short-term debt (Notes 11 and 14)",
+          "Current portion of long-term debt and finance lease obligations (Notes 6, 11 and 14)",
+          "Long-term debt and finance lease obligations due after one year (Notes 6, 11 and 14)"
+        ],
+        "values": { "2020-12": 5340.58, "2019-12": 4383.009 }
+      }
+    ],
+    "events": []
+  },
+  "FCX": {
+    "figures": [
+      {
+        "report": "0000831259-26-000012",
+        "figure": "sales",
+        "lines": ["Revenues"],
+        "values": { "2025-12": 25915, "2024-12": 25455, "2023-12": 22855 }
+      },
+      {
+        "report": "0000831259-26-000012",
+        "figure": "profit",
+        "lines": ["Net income attributable to common stockholders"],
+        "values": { "2025-12": 2204, "2024-12": 1889, "2023-12": 1848 }
+      },
+      {
+        "report": "0000831259-26-000012",
+        "figure": "eps",
+        "lines": ["Diluted"],
+        "values": { "2025-12": 1.52, "2024-12": 1.3, "2023-12": 1.28 }
+      },
+      {
+        "report": "0000831259-26-000012",
+        "figure": "ocf",
+        "lines": ["Net cash provided by (used in) operating activities"],
+        "values": { "2025-12": 5610, "2024-12": 7160, "2023-12": 5279 }
+      },
+      {
+        "report": "0000831259-26-000012",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 4494, "2024-12": 4808, "2023-12": 4824 }
+      },
+      {
+        "report": "0000831259-26-000012",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 3824, "2024-12": 3923 }
+      },
+      {
+        "report": "0000831259-26-000012",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000831259-26-000012",
+        "figure": "debt",
+        "lines": ["Current portion of debt", "Long-term debt, less current portion"],
+        "values": { "2025-12": 9379, "2024-12": 8948 }
+      },
+      {
+        "report": "0000831259-16-000062",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 224, "2014-12": 464 },
+        "also": { "2015-12": 177 }
+      },
+      {
+        "report": "0000831259-16-000062",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000831259-16-000062",
+        "figure": "debt",
+        "lines": ["Current portion of debt", "Long-term debt, less current portion"],
+        "values": { "2015-12": 20428, "2014-12": 18849 }
+      },
+      {
+        "report": "0000831259-21-000009",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 3657, "2019-12": 2020 }
+      },
+      {
+        "report": "0000831259-21-000009",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000831259-21-000009",
+        "figure": "debt",
+        "lines": ["Current portion of debt", "Long-term debt, less current portion"],
+        "values": { "2020-12": 9711, "2019-12": 9826 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 625,
+        "shows": "profit",
+        "effect": "-",
+        "what": "mine stopped after a mud rush"
+      }
+    ]
+  },
+  "CAT": {
+    "figures": [
+      {
+        "report": "0000018230-26-000008",
+        "figure": "sales",
+        "lines": ["Total sales and revenues"],
+        "values": { "2025-12": 67589, "2024-12": 64809, "2023-12": 67060 }
+      },
+      {
+        "report": "0000018230-26-000008",
+        "figure": "profit",
+        "lines": ["Profit (loss)"],
+        "values": { "2025-12": 8884, "2024-12": 10792, "2023-12": 10335 }
+      },
+      {
+        "report": "0000018230-26-000008",
+        "figure": "eps",
+        "lines": ["Profit per common share - diluted (in dollars per share)"],
+        "values": { "2025-12": 18.81, "2024-12": 22.05, "2023-12": 20.12 }
+      },
+      {
+        "report": "0000018230-26-000008",
+        "figure": "ocf",
+        "lines": ["Net cash provided by (used for) operating activities"],
+        "values": { "2025-12": 11739, "2024-12": 12035, "2023-12": 12885 }
+      },
+      {
+        "report": "0000018230-26-000008",
+        "figure": "capex",
+        "lines": [
+          "Capital expenditures – excluding equipment leased to others",
+          "Expenditures for equipment leased to others"
+        ],
+        "values": { "2025-12": 4286, "2024-12": 3215, "2023-12": 3092 },
+        "also": { "2025-12": 2821, "2024-12": 1988, "2023-12": 1597 }
+      },
+      {
+        "report": "0000018230-26-000008",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 9980, "2024-12": 6889 }
+      },
+      {
+        "report": "0000018230-26-000008",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000018230-16-000410",
+        "figure": "cash",
+        "lines": ["Cash and short-term investments"],
+        "values": { "2015-12": 6460, "2014-12": 7341 }
+      },
+      {
+        "report": "0000018230-16-000410",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000018230-21-000063",
+        "figure": "cash",
+        "lines": ["Cash and short-term investments"],
+        "values": { "2020-12": 9352, "2019-12": 8284 }
+      },
+      {
+        "report": "0000018230-21-000063",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      }
+    ],
+    "events": []
+  },
+  "DAL": {
+    "figures": [
+      {
+        "report": "0000027904-26-000013",
+        "figure": "profit",
+        "lines": ["Net Income"],
+        "values": { "2025-12": 5005, "2024-12": 3457, "2023-12": 4609 }
+      },
+      {
+        "report": "0000027904-26-000013",
+        "figure": "eps",
+        "lines": ["Diluted Earnings Per Share (USD per share)"],
+        "values": { "2025-12": 7.66, "2024-12": 5.33, "2023-12": 7.17 }
+      },
+      {
+        "report": "0000027904-26-000013",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 8342, "2024-12": 8025, "2023-12": 6464 }
+      },
+      {
+        "report": "0000027904-26-000013",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 4310, "2024-12": 3069 }
+      },
+      {
+        "report": "0000027904-26-000013",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000027904-26-000013",
+        "figure": "debt",
+        "lines": ["Current maturities of debt and finance leases", "Debt and finance leases"],
+        "values": { "2025-12": 14112, "2024-12": 16194 },
+        "also": { "2024-12": 15347, "2025-12": 13308 }
+      },
+      {
+        "report": "0000027904-16-000018",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 1972, "2014-12": 2088 }
+      },
+      {
+        "report": "0000027904-16-000018",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2015-12": 1465, "2014-12": 1217 }
+      },
+      {
+        "report": "0000027904-16-000018",
+        "figure": "debt",
+        "lines": [
+          "Current maturities of long-term debt and capital leases",
+          "Long-term debt and capital leases"
+        ],
+        "values": { "2015-12": 8329, "2014-12": 9661 },
+        "also": { "2015-12": 7946 }
+      },
+      {
+        "report": "0000027904-21-000003",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 8307, "2019-12": 2882 }
+      },
+      {
+        "report": "0000027904-21-000003",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2020-12": 5789, "2019-12": 0 }
+      },
+      {
+        "report": "0000027904-21-000003",
+        "figure": "debt",
+        "lines": ["Current maturities of debt and finance leases", "Debt and finance leases"],
+        "values": { "2020-12": 29157, "2019-12": 11160 },
+        "also": { "2019-12": 10106, "2020-12": 27974 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 1200,
+        "shows": "profit",
+        "effect": "+",
+        "what": "investments worth more on paper"
+      }
+    ]
+  },
+  "CCL": {
+    "figures": [
+      {
+        "report": "0000815097-26-000007",
+        "figure": "sales",
+        "lines": ["Total Revenues"],
+        "values": { "2025-11": 26622, "2024-11": 25021, "2023-11": 21593 }
+      },
+      {
+        "report": "0000815097-26-000007",
+        "figure": "profit",
+        "lines": ["Net Income (Loss)"],
+        "values": { "2025-11": 2760, "2024-11": 1916, "2023-11": -74 }
+      },
+      {
+        "report": "0000815097-26-000007",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-11": 2.02, "2024-11": 1.44, "2023-11": -0.06 }
+      },
+      {
+        "report": "0000815097-26-000007",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-11": 6218, "2024-11": 5923, "2023-11": 4281 }
+      },
+      {
+        "report": "0000815097-26-000007",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-11": 3611, "2024-11": 4626, "2023-11": 3284 }
+      },
+      {
+        "report": "0000815097-26-000007",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-11": 1928, "2024-11": 1210 }
+      },
+      {
+        "report": "0000815097-26-000007",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-11": 0, "2024-11": 0 }
+      },
+      {
+        "report": "0000815097-26-000007",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-Term Debt"],
+        "values": { "2025-11": 26640, "2024-11": 27474 }
+      },
+      {
+        "report": "0000815097-16-000030",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-11": 1395, "2014-11": 331 }
+      },
+      {
+        "report": "0000815097-16-000030",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-11": 0, "2014-11": 0 }
+      },
+      {
+        "report": "0000815097-16-000030",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Current portion of long-term debt", "Long-Term Debt"],
+        "values": { "2015-11": 8787, "2014-11": 9088 }
+      },
+      {
+        "report": "0000815097-21-000027",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-11": 9513, "2019-11": 518 }
+      },
+      {
+        "report": "0000815097-21-000027",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-11": 0, "2019-11": 0 }
+      },
+      {
+        "report": "0000815097-21-000027",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Current portion of long-term debt", "Long-Term Debt"],
+        "values": { "2020-11": 26956, "2019-11": 11502 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-11",
+        "millions": 409,
+        "shows": "profit",
+        "effect": "-",
+        "what": "old debt paid back early"
+      }
+    ]
+  },
+  "F": {
+    "figures": [
+      {
+        "report": "0000037996-26-000015",
+        "figure": "sales",
+        "lines": ["Total revenues (Note 4)"],
+        "values": { "2025-12": 187267, "2024-12": 184992, "2023-12": 176191 }
+      },
+      {
+        "report": "0000037996-26-000015",
+        "figure": "profit",
+        "lines": ["Net income/(loss) attributable to Ford Motor Company"],
+        "values": { "2025-12": -8182, "2024-12": 5879, "2023-12": 4347 }
+      },
+      {
+        "report": "0000037996-26-000015",
+        "figure": "eps",
+        "lines": ["Diluted income/(loss) (in dollars per share)"],
+        "values": { "2025-12": -2.06, "2024-12": 1.46, "2023-12": 1.08 }
+      },
+      {
+        "report": "0000037996-26-000015",
+        "figure": "ocf",
+        "lines": ["Net cash provided by/(used in) operating activities"],
+        "values": { "2025-12": 21282, "2024-12": 15423, "2023-12": 14918 }
+      },
+      {
+        "report": "0000037996-26-000015",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Note 9)"],
+        "values": { "2025-12": 23356, "2024-12": 22935 }
+      },
+      {
+        "report": "0000037996-26-000015",
+        "figure": "invested",
+        "lines": ["Marketable securities (Note 9)"],
+        "values": { "2025-12": 15131, "2024-12": 15413 }
+      },
+      {
+        "report": "0000037996-16-000092",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 14272, "2014-12": 10757 }
+      },
+      {
+        "report": "0000037996-16-000092",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2015-12": 20904, "2014-12": 20393 }
+      },
+      {
+        "report": "0000037996-21-000012",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 25243, "2019-12": 17504 }
+      },
+      {
+        "report": "0000037996-21-000012",
+        "figure": "invested",
+        "lines": ["Marketable securities (Note 9)"],
+        "values": { "2020-12": 24718, "2019-12": 17147 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 17356,
+        "shows": "profit",
+        "effect": "-",
+        "what": "electric car plans cancelled and written down"
+      }
+    ]
+  },
+  "DOW": {
+    "figures": [
+      {
+        "report": "0001751788-26-000018",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2025-12": 39968, "2024-12": 42964, "2023-12": 44622 }
+      },
+      {
+        "report": "0001751788-26-000018",
+        "figure": "profit",
+        "lines": ["Net income (loss) available for The Dow Chemical Company common stockholder"],
+        "values": { "2025-12": -2623, "2024-12": 1116, "2023-12": 589 }
+      },
+      {
+        "report": "0001751788-26-000018",
+        "figure": "eps",
+        "lines": ["Earnings (loss) per common share - diluted"],
+        "values": { "2025-12": -3.7, "2024-12": 1.57, "2023-12": 0.82 }
+      },
+      {
+        "report": "0001751788-26-000018",
+        "figure": "ocf",
+        "lines": ["Cash provided by (used for) operating activities"],
+        "values": { "2025-12": 1032, "2024-12": 2914, "2023-12": 5196 }
+      },
+      {
+        "report": "0001751788-26-000018",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 2479, "2024-12": 2940, "2023-12": 2356 }
+      },
+      {
+        "report": "0001751788-26-000018",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 3816, "2024-12": 2189 }
+      },
+      {
+        "report": "0001751788-26-000018",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001751788-26-000018",
+        "figure": "debt",
+        "lines": [
+          "Notes payable",
+          "Long-term debt due within one year",
+          "Long-Term Debt (variable interest entities restricted - 2025: $190; 2024: $—)"
+        ],
+        "values": { "2025-12": 18161, "2024-12": 16343 },
+        "also": { "2024-12": 16208 }
+      },
+      {
+        "report": "0001751788-20-000007",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (variable interest entities restricted - 2019: $37; 2018: $71)"],
+        "values": { "2019-12": 2367, "2018-12": 2724 }
+      },
+      {
+        "report": "0001751788-20-000007",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2019-12": 21, "2018-12": 100 }
+      },
+      {
+        "report": "0001751788-20-000007",
+        "figure": "debt",
+        "lines": [
+          "Notes payable",
+          "Long-term debt due within one year",
+          "Long-Term Debt (variable interest entities nonrecourse - 2019: $34; 2018: $75)"
+        ],
+        "values": { "2019-12": 16996, "2018-12": 19889 }
+      },
+      {
+        "report": "0001751788-22-000011",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-12": 2988, "2020-12": 5104 }
+      },
+      {
+        "report": "0001751788-22-000011",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-12": 0, "2020-12": 0 }
+      },
+      {
+        "report": "0001751788-22-000011",
+        "figure": "debt",
+        "lines": ["Notes payable", "Long-term debt due within one year", "Long-Term Debt"],
+        "values": { "2021-12": 14672, "2020-12": 17107 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 1856,
+        "shows": "profit",
+        "effect": "-",
+        "what": "restructuring and goodwill written down"
+      }
+    ]
+  },
+  "CALM": {
+    "figures": [
+      {
+        "report": "0001562762-26-000080",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2026-05": 2911.632, "2025-05": 4261.885, "2024-06": 2326.443 }
+      },
+      {
+        "report": "0001562762-26-000080",
+        "figure": "profit",
+        "lines": ["Net income attributable to Cal-Maine Foods, Inc."],
+        "values": { "2026-05": 316.682, "2025-05": 1220.048, "2024-06": 277.888 }
+      },
+      {
+        "report": "0001562762-26-000080",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2026-05": 6.63, "2025-05": 24.95, "2024-06": 5.69 }
+      },
+      {
+        "report": "0001562762-26-000080",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-05": 479.753, "2025-05": 1224.734, "2024-06": 451.398 }
+      },
+      {
+        "report": "0001562762-26-000080",
+        "figure": "capex",
+        "lines": ["Purchases of property, plant and equipment"],
+        "values": { "2026-05": 151.22, "2025-05": 161.255, "2024-06": 147.116 }
+      },
+      {
+        "report": "0001562762-26-000080",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-05": 107.217, "2025-05": 499.392 }
+      },
+      {
+        "report": "0001562762-26-000080",
+        "figure": "invested",
+        "lines": ["Investment securities available-for-sale"],
+        "values": { "2026-05": 816.84, "2025-05": 892.708 }
+      },
+      {
+        "report": "0001562762-26-000080",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2026-05": 0, "2025-05": 0 }
+      },
+      {
+        "report": "0000016160-16-000061",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-05": 29.046, "2015-05": 8.667 }
+      },
+      {
+        "report": "0000016160-16-000061",
+        "figure": "invested",
+        "lines": ["Investment securities available-for-sale"],
+        "values": { "2016-05": 360.499, "2015-05": 249.961 }
+      },
+      {
+        "report": "0000016160-16-000061",
+        "figure": "debt",
+        "lines": ["Current maturities of long-term debt", "Long-term debt, less current maturities"],
+        "values": { "2016-05": 25.57, "2015-05": 50.86 }
+      },
+      {
+        "report": "0001562762-21-000265",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-05": 57.352, "2020-05": 78.13 }
+      },
+      {
+        "report": "0001562762-21-000265",
+        "figure": "invested",
+        "lines": ["Investment securities available-for-sale"],
+        "values": { "2021-05": 112.158, "2020-05": 154.163 }
+      },
+      {
+        "report": "0001562762-21-000265",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2021-05": 0, "2020-05": 0 }
+      }
+    ],
+    "events": []
+  },
+  "RIVN": {
+    "figures": [
+      {
+        "report": "0001874178-26-000008",
+        "figure": "sales",
+        "lines": ["Total revenues (Note 4)"],
+        "values": { "2025-12": 5387, "2024-12": 4970, "2023-12": 4434 }
+      },
+      {
+        "report": "0001874178-26-000008",
+        "figure": "profit",
+        "lines": ["Net loss attributable to common stockholders"],
+        "values": { "2025-12": -3646, "2024-12": -4747, "2023-12": -5432 }
+      },
+      {
+        "report": "0001874178-26-000008",
+        "figure": "eps",
+        "lines": [
+          "Net loss per share attributable to Class A and Class B common stockholders, diluted (in do"
+        ],
+        "values": { "2025-12": -3.07, "2024-12": -4.69, "2023-12": -5.74 }
+      },
+      {
+        "report": "0001874178-26-000008",
+        "figure": "ocf",
+        "lines": ["Net cash used in operating activities"],
+        "values": { "2025-12": -779, "2024-12": -1716, "2023-12": -4866 }
+      },
+      {
+        "report": "0001874178-26-000008",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 1710, "2024-12": 1141, "2023-12": 1026 }
+      },
+      {
+        "report": "0001874178-26-000008",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Note 6)"],
+        "values": { "2025-12": 3579, "2024-12": 5294 }
+      },
+      {
+        "report": "0001874178-26-000008",
+        "figure": "invested",
+        "lines": ["Short-term investments (Note 6)"],
+        "values": { "2025-12": 2503, "2024-12": 2406 }
+      },
+      {
+        "report": "0001874178-26-000008",
+        "figure": "debt",
+        "lines": ["Long-term debt (Note 10)"],
+        "values": { "2025-12": 4440, "2024-12": 4441 }
+      },
+      {
+        "report": "0001874178-22-000008",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Note 2)"],
+        "values": { "2021-12": 18133, "2020-12": 2979 }
+      },
+      {
+        "report": "0001874178-22-000008",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-12": 0, "2020-12": 0 }
+      },
+      {
+        "report": "0001874178-22-000008",
+        "figure": "debt",
+        "lines": [
+          "Current portion of long-term debt (Note 6)",
+          "Non-current portion of long-term debt (Note 6)"
+        ],
+        "values": { "2021-12": 1226, "2020-12": 75 }
+      },
+      {
+        "report": "0001874178-23-000009",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents (Note 2)"],
+        "values": { "2022-12": 11568, "2021-12": 18133 }
+      },
+      {
+        "report": "0001874178-23-000009",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2022-12": 0, "2021-12": 0 }
+      },
+      {
+        "report": "0001874178-23-000009",
+        "figure": "debt",
+        "lines": ["Non-current portion of long-term debt (Note 7)"],
+        "values": { "2022-12": 1231, "2021-12": 1226 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 186,
+        "shows": "profit",
+        "effect": "-",
+        "what": "settlement with shareholders"
+      }
+    ]
+  },
+  "SNOW": {
+    "figures": [
+      {
+        "report": "0001640147-26-000008",
+        "figure": "sales",
+        "lines": ["Revenue"],
+        "values": { "2026-01": 4683.946, "2025-01": 3626.396, "2024-01": 2806.489 }
+      },
+      {
+        "report": "0001640147-26-000008",
+        "figure": "profit",
+        "lines": ["Net loss attributable to Snowflake Inc."],
+        "values": { "2026-01": -1331.616, "2025-01": -1285.64, "2024-01": -836.097 }
+      },
+      {
+        "report": "0001640147-26-000008",
+        "figure": "eps",
+        "lines": [
+          "Net loss per share attributable to Snowflake Inc. common stockholders—diluted (in dollars "
+        ],
+        "values": { "2026-01": -3.95, "2025-01": -3.86, "2024-01": -2.55 }
+      },
+      {
+        "report": "0001640147-26-000008",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2026-01": 1221.942, "2025-01": 959.764, "2024-01": 848.122 }
+      },
+      {
+        "report": "0001640147-26-000008",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2026-01": 101.628, "2025-01": 46.279, "2024-01": 35.086 }
+      },
+      {
+        "report": "0001640147-26-000008",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2026-01": 2828.163, "2025-01": 2628.798 }
+      },
+      {
+        "report": "0001640147-26-000008",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2026-01": 1201.523, "2025-01": 2008.873 }
+      },
+      {
+        "report": "0001640147-26-000008",
+        "figure": "debt",
+        "lines": ["Convertible senior notes, net"],
+        "values": { "2026-01": 2279.827, "2025-01": 2271.529 }
+      },
+      {
+        "report": "0001640147-21-000073",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-01": 820.177, "2020-01": 127.206 }
+      },
+      {
+        "report": "0001640147-21-000073",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2021-01": 3087.887, "2020-01": 306.844 }
+      },
+      {
+        "report": "0001640147-21-000073",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2021-01": 0, "2020-01": 0 }
+      },
+      {
+        "report": "0001640147-23-000030",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2023-01": 939.902, "2022-01": 1085.729 }
+      },
+      {
+        "report": "0001640147-23-000030",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2023-01": 3067.966, "2022-01": 2766.364 }
+      },
+      {
+        "report": "0001640147-23-000030",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2023-01": 0, "2022-01": 0 }
+      }
+    ],
+    "events": [
+      { "end": "2026-01", "millions": 108.7, "shows": "profit", "effect": "-", "what": "office given up" }
+    ]
+  },
+  "MRNA": {
+    "figures": [
+      {
+        "report": "0001682852-26-000033",
+        "figure": "sales",
+        "lines": ["Total revenue"],
+        "values": { "2025-12": 1944, "2024-12": 3236, "2023-12": 6848 }
+      },
+      {
+        "report": "0001682852-26-000033",
+        "figure": "profit",
+        "lines": ["Net loss"],
+        "values": { "2025-12": -2822, "2024-12": -3561, "2023-12": -4714 }
+      },
+      {
+        "report": "0001682852-26-000033",
+        "figure": "eps",
+        "lines": ["Diluted (in usd per share)"],
+        "values": { "2025-12": -7.26, "2024-12": -9.28, "2023-12": -12.33 }
+      },
+      {
+        "report": "0001682852-26-000033",
+        "figure": "ocf",
+        "lines": ["Net cash used in operating activities"],
+        "values": { "2025-12": -1873, "2024-12": -3004, "2023-12": -3118 }
+      },
+      {
+        "report": "0001682852-26-000033",
+        "figure": "capex",
+        "lines": ["Purchases of property, plant and equipment"],
+        "values": { "2025-12": 192, "2024-12": 1051, "2023-12": 707 }
+      },
+      {
+        "report": "0001682852-26-000033",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 2595, "2024-12": 1927 }
+      },
+      {
+        "report": "0001682852-26-000033",
+        "figure": "invested",
+        "lines": ["Investments"],
+        "values": { "2025-12": 3204, "2024-12": 5098 }
+      },
+      {
+        "report": "0001682852-26-000033",
+        "figure": "debt",
+        "lines": ["Long-term debt"],
+        "values": { "2025-12": 590, "2024-12": 0 }
+      },
+      {
+        "report": "0001682852-19-000009",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2018-12": 658.364, "2017-12": 134.859 }
+      },
+      {
+        "report": "0001682852-19-000009",
+        "figure": "invested",
+        "lines": ["Investments"],
+        "values": { "2018-12": 863.063, "2017-12": 621.17 }
+      },
+      {
+        "report": "0001682852-19-000009",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2018-12": 0, "2017-12": 0 }
+      },
+      {
+        "report": "0001682852-22-000012",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-12": 6848, "2020-12": 2624 }
+      },
+      {
+        "report": "0001682852-22-000012",
+        "figure": "invested",
+        "lines": ["Investments"],
+        "values": { "2021-12": 3879, "2020-12": 1984 }
+      },
+      {
+        "report": "0001682852-22-000012",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2021-12": 0, "2020-12": 0 }
+      }
+    ],
+    "events": [
+      { "end": "2023-12", "millions": 2200, "shows": "profit", "effect": "-", "what": "stock written down" },
+      { "end": "2023-12", "millions": 2100, "shows": "profit", "effect": "-", "what": "tax allowance booked" }
+    ]
+  },
+  "BA": {
+    "figures": [
+      {
+        "report": "0001628280-26-004357",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2025-12": 89463, "2024-12": 66517, "2023-12": 77794 }
+      },
+      {
+        "report": "0001628280-26-004357",
+        "figure": "profit",
+        "lines": ["Net earnings/(loss) attributable to Boeing shareholders"],
+        "values": { "2025-12": 2235, "2024-12": -11817, "2023-12": -2222 }
+      },
+      {
+        "report": "0001628280-26-004357",
+        "figure": "eps",
+        "lines": ["Diluted earnings/(loss) per share (in dollars per share)"],
+        "values": { "2025-12": 2.48, "2024-12": -18.36, "2023-12": -3.67 }
+      },
+      {
+        "report": "0001628280-26-004357",
+        "figure": "ocf",
+        "lines": ["Net cash provided/(used) by operating activities"],
+        "values": { "2025-12": 1065, "2024-12": -12080, "2023-12": 5960 }
+      },
+      {
+        "report": "0001628280-26-004357",
+        "figure": "capex",
+        "lines": ["Payments to acquire property, plant and equipment"],
+        "values": { "2025-12": 2942, "2024-12": 2230, "2023-12": 1527 }
+      },
+      {
+        "report": "0001628280-26-004357",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 10921, "2024-12": 13801 }
+      },
+      {
+        "report": "0001628280-26-004357",
+        "figure": "invested",
+        "lines": ["Short-term and other investments"],
+        "values": { "2025-12": 18479, "2024-12": 12481 }
+      },
+      {
+        "report": "0001628280-26-004357",
+        "figure": "debt",
+        "lines": ["Short-term debt and current portion of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 54098, "2024-12": 53864 }
+      },
+      {
+        "report": "0000012927-16-000099",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 11302, "2014-12": 11733 }
+      },
+      {
+        "report": "0000012927-16-000099",
+        "figure": "invested",
+        "lines": ["Short-term and other investments"],
+        "values": { "2015-12": 750, "2014-12": 1359 }
+      },
+      {
+        "report": "0000012927-16-000099",
+        "figure": "debt",
+        "lines": ["Short-term debt and current portion of long-term debt", "Long-term debt"],
+        "values": { "2015-12": 9964, "2014-12": 9070 }
+      },
+      {
+        "report": "0000012927-21-000011",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 7752, "2019-12": 9485 }
+      },
+      {
+        "report": "0000012927-21-000011",
+        "figure": "invested",
+        "lines": ["Short-term and other investments"],
+        "values": { "2020-12": 17838, "2019-12": 545 }
+      },
+      {
+        "report": "0000012927-21-000011",
+        "figure": "debt",
+        "lines": ["Short-term debt and current portion of long-term debt", "Long-term debt"],
+        "values": { "2020-12": 63583, "2019-12": 27302 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 9566,
+        "shows": "profit",
+        "effect": "+",
+        "what": "sale of Digital Aviation Solutions"
+      }
+    ]
+  },
+  "PLUG": {
+    "figures": [
+      {
+        "report": "0001104659-26-022286",
+        "figure": "sales",
+        "lines": ["Net revenue"],
+        "values": { "2025-12": 709.919, "2024-12": 628.814, "2023-12": 891.34 }
+      },
+      {
+        "report": "0001104659-26-022286",
+        "figure": "profit",
+        "lines": ["Net loss attributable to Plug Power Inc."],
+        "values": { "2025-12": -1631.594, "2024-12": -2104.701, "2023-12": -1368.833 }
+      },
+      {
+        "report": "0001104659-26-022286",
+        "figure": "eps",
+        "lines": ["Net loss per share, diluted (in dollars per share)"],
+        "values": { "2025-12": -1.42, "2024-12": -2.68, "2023-12": -2.3 }
+      },
+      {
+        "report": "0001104659-26-022286",
+        "figure": "ocf",
+        "lines": ["Net cash used in operating activities"],
+        "values": { "2025-12": -535.835, "2024-12": -728.643, "2023-12": -1106.57 }
+      },
+      {
+        "report": "0001104659-26-022286",
+        "figure": "capex",
+        "lines": [
+          "Purchases of property, plant and equipment",
+          "Purchases of equipment related to power purchase agreements and equipment related to fuel "
+        ],
+        "values": { "2025-12": 125.64, "2024-12": 334.248, "2023-12": 696.126 },
+        "also": { "2025-12": 111.164, "2024-12": 287.098, "2023-12": 665.208 }
+      },
+      {
+        "report": "0001104659-26-022286",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 368.54, "2024-12": 205.693 }
+      },
+      {
+        "report": "0001104659-26-022286",
+        "figure": "debt",
+        "lines": [
+          "Current portion of convertible debt instruments, net",
+          "Current portion of long-term debt",
+          "Convertible debt instruments, net (of which $431,014 was measured at fair value as of Dece",
+          "Long-term debt"
+        ],
+        "values": { "2025-12": 435.529, "2024-12": 382.211 }
+      },
+      {
+        "report": "0001047469-16-011132",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 63.961, "2014-12": 146.205 }
+      },
+      {
+        "report": "0001047469-16-011132",
+        "figure": "debt",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0001558370-21-007147",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2019-12": 139.496 }
+      },
+      {
+        "report": "0001558370-21-007147",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Convertible senior notes, net", "Long-term debt"],
+        "values": { "2019-12": 222.6 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 785.4,
+        "shows": "profit",
+        "effect": "-",
+        "what": "assets written down"
+      },
+      {
+        "end": "2024-12",
+        "millions": 949.3,
+        "shows": "profit",
+        "effect": "-",
+        "what": "assets written down"
+      },
+      { "end": "2023-12", "millions": 269.5, "shows": "profit", "effect": "-", "what": "assets written down" }
+    ]
+  },
+  "BYND": {
+    "figures": [
+      {
+        "report": "0001655210-26-000022",
+        "figure": "sales",
+        "lines": ["Net revenues"],
+        "values": { "2025-12": 275.496, "2024-12": 326.452, "2023-12": 343.376 }
+      },
+      {
+        "report": "0001655210-26-000022",
+        "figure": "profit",
+        "lines": ["Net income (loss)"],
+        "values": { "2025-12": 219.024, "2024-12": -160.278, "2023-12": -338.144 }
+      },
+      {
+        "report": "0001655210-26-000022",
+        "figure": "eps",
+        "lines": ["Net loss per share available to common stockholders—diluted (in dollars per share)"],
+        "values": { "2025-12": -1.83, "2024-12": -2.43, "2023-12": -5.26 }
+      },
+      {
+        "report": "0001655210-26-000022",
+        "figure": "ocf",
+        "lines": ["Net cash used in operating activities"],
+        "values": { "2025-12": -144.931, "2024-12": -98.813, "2023-12": -107.825 }
+      },
+      {
+        "report": "0001655210-26-000022",
+        "figure": "capex",
+        "lines": ["Purchases of property, plant and equipment"],
+        "values": { "2025-12": 12.308, "2024-12": 11.015, "2023-12": 10.564 }
+      },
+      {
+        "report": "0001655210-26-000022",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 203.89, "2024-12": 131.913 }
+      },
+      {
+        "report": "0001655210-26-000022",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001628280-20-003841",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2019-12": 275.988, "2018-12": 54.271 }
+      },
+      {
+        "report": "0001628280-20-003841",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2019-12": 0, "2018-12": 0 }
+      },
+      {
+        "report": "0001628280-20-003841",
+        "figure": "debt",
+        "lines": [
+          "Short-term borrowings under revolving credit line and bank term loan",
+          "Long-term portion of bank term loan, net",
+          "Equipment loan, net"
+        ],
+        "values": { "2019-12": 30.569, "2018-12": 24.388 },
+        "also": { "2018-12": 30.388 }
+      },
+      {
+        "report": "0001655210-22-000019",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2021-12": 733.294, "2020-12": 159.127 }
+      },
+      {
+        "report": "0001655210-22-000019",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2021-12": 0, "2020-12": 0 }
+      },
+      {
+        "report": "0001655210-22-000019",
+        "figure": "debt",
+        "lines": ["Short-term borrowings under revolving credit facility", "Convertible senior notes, net"],
+        "values": { "2021-12": 1129.674, "2020-12": 25 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 548.7,
+        "shows": "profit",
+        "effect": "+",
+        "what": "debt exchanged for shares"
+      }
+    ]
+  },
+  "AMT": {
+    "figures": [
+      {
+        "report": "0001053507-26-000035",
+        "figure": "sales",
+        "lines": ["Total operating revenues"],
+        "values": { "2025-12": 10644.6, "2024-12": 10127.2, "2023-12": 10012.2 }
+      },
+      {
+        "report": "0001053507-26-000035",
+        "figure": "profit",
+        "lines": ["NET INCOME ATTRIBUTABLE TO AMERICAN TOWER CORPORATION COMMON STOCKHOLDERS, DILUTED"],
+        "values": { "2025-12": 2529.5, "2024-12": 2255, "2023-12": 1483.3 }
+      },
+      {
+        "report": "0001053507-26-000035",
+        "figure": "eps",
+        "lines": [
+          "Diluted net income attributable to American Tower Corporation common stockholders (in doll"
+        ],
+        "values": { "2025-12": 5.4, "2024-12": 4.82, "2023-12": 3.18 }
+      },
+      {
+        "report": "0001053507-26-000035",
+        "figure": "ocf",
+        "lines": ["Cash provided by operating activities"],
+        "values": { "2025-12": 5464, "2024-12": 5290.5, "2023-12": 4722.4 }
+      },
+      {
+        "report": "0001053507-26-000035",
+        "figure": "capex",
+        "lines": ["Payments for purchase of property and equipment and construction activities"],
+        "values": { "2025-12": 1680.4, "2024-12": 1590, "2023-12": 1798.1 }
+      },
+      {
+        "report": "0001053507-26-000035",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 1474.8, "2024-12": 1999.6 }
+      },
+      {
+        "report": "0001053507-26-000035",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001053507-26-000035",
+        "figure": "debt",
+        "lines": ["Current portion of long-term obligations", "LONG-TERM OBLIGATIONS"],
+        "values": { "2025-12": 37220.3, "2024-12": 36501.8 }
+      },
+      {
+        "report": "0001053507-16-000018",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 320.686, "2014-12": 313.492 }
+      },
+      {
+        "report": "0001053507-16-000018",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2015-12": 0, "2014-12": 6.302 }
+      },
+      {
+        "report": "0001053507-16-000018",
+        "figure": "debt",
+        "lines": ["Current portion of long-term obligations", "LONG-TERM OBLIGATIONS"],
+        "values": { "2015-12": 17119.009, "2014-12": 14540.341 }
+      },
+      {
+        "report": "0001053507-21-000026",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 1746.3, "2019-12": 1501.2 }
+      },
+      {
+        "report": "0001053507-21-000026",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001053507-21-000026",
+        "figure": "debt",
+        "lines": ["Current portion of long-term obligations", "LONG-TERM OBLIGATIONS"],
+        "values": { "2020-12": 29287.5, "2019-12": 24055.4 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2024-12",
+        "millions": 1200,
+        "shows": "profit",
+        "effect": "-",
+        "what": "sale of the business in India"
+      },
+      { "end": "2025-12", "millions": 809.4, "shows": "profit", "effect": "-", "what": "currency losses" }
+    ]
+  },
+  "PLD": {
+    "figures": [
+      {
+        "report": "0001193125-26-051453",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2025-12": 8790.127, "2024-12": 8201.61, "2023-12": 8023.469 }
+      },
+      {
+        "report": "0001193125-26-051453",
+        "figure": "profit",
+        "lines": ["Net earnings attributable to controlling interests"],
+        "values": { "2025-12": 3328.231, "2024-12": 3731.635, "2023-12": 3059.214 }
+      },
+      {
+        "report": "0001193125-26-051453",
+        "figure": "eps",
+        "lines": ["Net earnings per share/unit attributable to common stockholders/unitholders - Diluted"],
+        "values": { "2025-12": 3.56, "2024-12": 4.01, "2023-12": 3.29 }
+      },
+      {
+        "report": "0001193125-26-051453",
+        "figure": "ocf",
+        "lines": ["Net cash provided by (used in) operating activities"],
+        "values": { "2025-12": 5008.434, "2024-12": 4912.209, "2023-12": 5373.058 }
+      },
+      {
+        "report": "0001193125-26-051453",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 1145.647, "2024-12": 1318.591 }
+      },
+      {
+        "report": "0001193125-26-051453",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001193125-26-051453",
+        "figure": "debt",
+        "lines": ["Debt"],
+        "values": { "2025-12": 35037.073, "2024-12": 30879.263 }
+      },
+      {
+        "report": "0001564590-16-012933",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 264.08, "2014-12": 350.692 }
+      },
+      {
+        "report": "0001564590-16-012933",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0001564590-16-012933",
+        "figure": "debt",
+        "lines": ["Debt"],
+        "values": { "2015-12": 11626.831, "2014-12": 9336.977 }
+      },
+      {
+        "report": "0001564590-21-005312",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 598.086, "2019-12": 1088.855 }
+      },
+      {
+        "report": "0001564590-21-005312",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001564590-21-005312",
+        "figure": "debt",
+        "lines": ["Debt"],
+        "values": { "2020-12": 16849.076, "2019-12": 11905.877 }
+      }
+    ],
+    "events": []
+  },
+  "O": {
+    "figures": [
+      {
+        "report": "0000726728-26-000011",
+        "figure": "sales",
+        "lines": ["Total revenue"],
+        "values": { "2025-12": 5749.377, "2024-12": 5271.142, "2023-12": 4078.993 }
+      },
+      {
+        "report": "0000726728-26-000011",
+        "figure": "profit",
+        "lines": ["Net income attributable to the Company"],
+        "values": { "2025-12": 1058.59, "2024-12": 860.772, "2023-12": 872.309 }
+      },
+      {
+        "report": "0000726728-26-000011",
+        "figure": "eps",
+        "lines": ["Net income, diluted (in dollars per share)"],
+        "values": { "2025-12": 1.17, "2024-12": 0.98, "2023-12": 1.26 }
+      },
+      {
+        "report": "0000726728-26-000011",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 3994.754, "2024-12": 3573.276, "2023-12": 2958.769 }
+      },
+      {
+        "report": "0000726728-26-000011",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 434.842, "2024-12": 444.962 }
+      },
+      {
+        "report": "0000726728-26-000011",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000726728-26-000011",
+        "figure": "debt",
+        "lines": [
+          "Revolving credit facilities and commercial paper",
+          "Term loans, net",
+          "Notes payable, net"
+        ],
+        "values": { "2025-12": 28756.976, "2024-12": 26146.21 }
+      },
+      {
+        "report": "0001104659-16-095923",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 40.294, "2014-12": 3.852 }
+      },
+      {
+        "report": "0001104659-16-095923",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000726728-21-000043",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 824.476, "2019-12": 54.011 }
+      },
+      {
+        "report": "0000726728-21-000043",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000726728-21-000043",
+        "figure": "debt",
+        "lines": ["Line of credit payable and commercial paper", "Term loans, net", "Notes payable, net"],
+        "values": { "2020-12": 8517.107, "2019-12": 7491.428 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 471.3,
+        "shows": "profit",
+        "effect": "-",
+        "what": "buildings written down"
+      },
+      {
+        "end": "2024-12",
+        "millions": 425.8,
+        "shows": "profit",
+        "effect": "-",
+        "what": "buildings written down"
+      }
+    ]
+  },
+  "NEE": {
+    "figures": [
+      {
+        "report": "0000753308-26-000015",
+        "figure": "sales",
+        "lines": ["OPERATING REVENUES"],
+        "values": { "2025-12": 27412, "2024-12": 24753, "2023-12": 28114 }
+      },
+      {
+        "report": "0000753308-26-000015",
+        "figure": "profit",
+        "lines": ["NET INCOME ATTRIBUTABLE TO NEE"],
+        "values": { "2025-12": 6835, "2024-12": 6946, "2023-12": 7310 }
+      },
+      {
+        "report": "0000753308-26-000015",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 12485, "2024-12": 13260, "2023-12": 11301 }
+      },
+      {
+        "report": "0000753308-26-000015",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 2812, "2024-12": 1487 }
+      },
+      {
+        "report": "0000753308-26-000015",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000753308-26-000015",
+        "figure": "debt",
+        "lines": [
+          "Commercial paper",
+          "Other short-term debt",
+          "Current portion of long-term debt",
+          "Long-term debt"
+        ],
+        "values": { "2025-12": 95619, "2024-12": 82333 }
+      },
+      {
+        "report": "0000753308-16-000337",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 571, "2014-12": 577 }
+      },
+      {
+        "report": "0000753308-16-000337",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000753308-16-000337",
+        "figure": "debt",
+        "lines": [
+          "Long-term debt",
+          "Commercial paper",
+          "Notes payable",
+          "Current maturities of long-term debt"
+        ],
+        "values": { "2015-12": 29687, "2014-12": 28701 }
+      },
+      {
+        "report": "0000753308-21-000014",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 1105, "2019-12": 600 }
+      },
+      {
+        "report": "0000753308-21-000014",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000753308-21-000014",
+        "figure": "debt",
+        "lines": [
+          "Commercial paper",
+          "Other short-term debt",
+          "Current portion of long-term debt",
+          "Long-term debt"
+        ],
+        "values": { "2020-12": 48091, "2019-12": 42583 }
+      }
+    ],
+    "events": [
+      {"end": "2025-12", "millions": 700, "shows": "profit", "effect": "-", "what": "share in another company written down"},
+      {"end": "2024-12", "millions": 800, "shows": "profit", "effect": "-", "what": "share in another company written down"},
+      {"end": "2023-12", "millions": 1200, "shows": "profit", "effect": "-", "what": "share in another company written down"}
+    ]
+  },
+  "DUK": {
+    "figures": [
+      {
+        "report": "0001326160-26-000014",
+        "figure": "sales",
+        "lines": ["Total operating revenues"],
+        "values": { "2025-12": 32237, "2024-12": 30357, "2023-12": 29060 }
+      },
+      {
+        "report": "0001326160-26-000014",
+        "figure": "profit",
+        "lines": ["Net Income Available to Duke Energy Corporation Common Stockholders"],
+        "values": { "2025-12": 4912, "2024-12": 4402, "2023-12": 2735 },
+        "also": { "2025-12": 4968, "2024-12": 4524, "2023-12": 2841 }
+      },
+      {
+        "report": "0001326160-26-000014",
+        "figure": "eps",
+        "lines": ["Diluted (usd per share)"],
+        "values": { "2025-12": 6.31, "2024-12": 5.71, "2023-12": 3.54 }
+      },
+      {
+        "report": "0001326160-26-000014",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 12330, "2024-12": 12328, "2023-12": 9878 }
+      },
+      {
+        "report": "0001326160-26-000014",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 14024, "2024-12": 12280, "2023-12": 12604 }
+      },
+      {
+        "report": "0001326160-26-000014",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 245, "2024-12": 314 }
+      },
+      {
+        "report": "0001326160-26-000014",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0001326160-26-000014",
+        "figure": "debt",
+        "lines": [
+          "Notes payable and commercial paper",
+          "Current maturities of long-term debt",
+          "Long-Term Debt (includes amounts related to VIEs)"
+        ],
+        "values": { "2025-12": 89836, "2024-12": 84273 }
+      },
+      {
+        "report": "0001326160-16-000221",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 857, "2014-12": 2036 }
+      },
+      {
+        "report": "0001326160-16-000221",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0001326160-16-000221",
+        "figure": "debt",
+        "lines": [
+          "Notes payable and commercial paper",
+          "Current maturities of long-term debt",
+          "Long-Term debt"
+        ],
+        "values": { "2015-12": 43202, "2014-12": 42382 }
+      },
+      {
+        "report": "0001326160-21-000063",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 259, "2019-12": 311 }
+      },
+      {
+        "report": "0001326160-21-000063",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001326160-21-000063",
+        "figure": "debt",
+        "lines": [
+          "Notes payable and commercial paper",
+          "Current maturities of long-term debt (includes amounts related to VIEs)",
+          "Long-Term Debt (includes amounts related to VIEs)"
+        ],
+        "values": { "2020-12": 62736, "2019-12": 61261 }
+      }
+    ],
+    "events": [
+      {"end": "2023-12", "millions": 1455, "shows": "profit", "effect": "-", "what": "business sold, loss"}
+    ]
+  },
+  "JPM": {
+    "figures": [
+      {
+        "report": "0001628280-26-008131",
+        "figure": "sales",
+        "lines": ["Total net revenue"],
+        "values": { "2025-12": 182447, "2024-12": 177556, "2023-12": 158104 }
+      },
+      {
+        "report": "0001628280-26-008131",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 57048, "2024-12": 58471, "2023-12": 49552 }
+      },
+      {
+        "report": "0001628280-26-008131",
+        "figure": "eps",
+        "lines": ["Diluted earnings per share (in dollars per share)"],
+        "values": { "2025-12": 20.02, "2024-12": 19.75, "2023-12": 16.23 }
+      },
+      {
+        "report": "0001628280-26-008131",
+        "figure": "ocf",
+        "lines": ["Net cash (used in)/provided by operating activities"],
+        "values": { "2025-12": -147782, "2024-12": -42012, "2023-12": 12974 }
+      }
+    ],
+    "events": []
+  },
+  "GS": {
+    "figures": [
+      {
+        "report": "0000886982-26-000091",
+        "figure": "sales",
+        "lines": ["Total net revenues"],
+        "values": { "2025-12": 58283, "2024-12": 53512, "2023-12": 46254 }
+      },
+      {
+        "report": "0000886982-26-000091",
+        "figure": "profit",
+        "lines": ["Net earnings"],
+        "values": { "2025-12": 17176, "2024-12": 14276, "2023-12": 8516 }
+      },
+      {
+        "report": "0000886982-26-000091",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 51.32, "2024-12": 40.54, "2023-12": 22.87 }
+      },
+      {
+        "report": "0000886982-26-000091",
+        "figure": "ocf",
+        "lines": ["Net cash used for operating activities"],
+        "values": { "2025-12": -45154, "2024-12": -13212, "2023-12": -12587 }
+      }
+    ],
+    "events": []
+  },
+  "PGR": {
+    "figures": [
+      {
+        "report": "0000080661-26-000086",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2025-12": 87671, "2024-12": 75372, "2023-12": 62109 }
+      },
+      {
+        "report": "0000080661-26-000086",
+        "figure": "profit",
+        "lines": ["Net income"],
+        "values": { "2025-12": 11308, "2024-12": 8480, "2023-12": 3903 }
+      },
+      {
+        "report": "0000080661-26-000086",
+        "figure": "eps",
+        "lines": ["Diluted: Earnings per common share (usd per share)"],
+        "values": { "2025-12": 19.23, "2024-12": 14.4, "2023-12": 6.58 }
+      },
+      {
+        "report": "0000080661-26-000086",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 17548, "2024-12": 15119, "2023-12": 10643 }
+      },
+      {
+        "report": "0000080661-26-000086",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 348, "2024-12": 285, "2023-12": 252 }
+      },
+      {
+        "report": "0000080661-26-000086",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 125, "2024-12": 143 }
+      },
+      {
+        "report": "0000080661-26-000086",
+        "figure": "debt",
+        "lines": ["Debt"],
+        "values": { "2025-12": 6897, "2024-12": 6893 }
+      },
+      {
+        "report": "0000080661-16-000080",
+        "figure": "cash",
+        "lines": ["Cash"],
+        "values": { "2015-12": 224.4, "2014-12": 108.4 }
+      },
+      {
+        "report": "0000080661-16-000080",
+        "figure": "debt",
+        "lines": ["Debt, Long-term and Short-term, Combined Amount"],
+        "values": { "2015-12": 2707.9, "2014-12": 2164.7 }
+      },
+      {
+        "report": "0000080661-21-000014",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 76.5, "2019-12": 226.2 }
+      },
+      {
+        "report": "0000080661-21-000014",
+        "figure": "debt",
+        "lines": ["Debt"],
+        "values": { "2020-12": 5396.1, "2019-12": 4407.1 }
+      }
+    ],
+    "events": []
+  },
+  "GE": {
+    "figures": [
+      {
+        "report": "0000040545-26-000008",
+        "figure": "sales",
+        "lines": ["Total revenue"],
+        "values": { "2025-12": 45855, "2024-12": 38702, "2023-12": 35348 }
+      },
+      {
+        "report": "0000040545-26-000008",
+        "figure": "profit",
+        "lines": ["Net income (loss) attributable to the Company"],
+        "values": { "2025-12": 8704, "2024-12": 6556, "2023-12": 9482 }
+      },
+      {
+        "report": "0000040545-26-000008",
+        "figure": "eps",
+        "lines": ["Diluted earnings (loss) per share (in dollars per share)"],
+        "values": { "2025-12": 8.14, "2024-12": 5.99, "2023-12": 8.36 }
+      },
+      {
+        "report": "0000040545-26-000008",
+        "figure": "ocf",
+        "lines": ["Cash from (used for) operating activities"],
+        "values": { "2025-12": 8537, "2024-12": 4710, "2023-12": 5189 }
+      },
+      {
+        "report": "0000040545-26-000008",
+        "figure": "capex",
+        "lines": ["Additions to property, plant and equipment and internal-use software"],
+        "values": { "2025-12": 1273, "2024-12": 1032, "2023-12": 862 }
+      },
+      {
+        "report": "0000040545-26-000008",
+        "figure": "cash",
+        "lines": ["Cash, cash equivalents and restricted cash"],
+        "values": { "2025-12": 12392, "2024-12": 13619 }
+      },
+      {
+        "report": "0000040545-26-000008",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000040545-26-000008",
+        "figure": "debt",
+        "lines": ["Short-term borrowings (Note 10)", "Long-term borrowings (Note 10)"],
+        "values": { "2025-12": 20494, "2024-12": 19273 }
+      },
+      {
+        "report": "0000040545-16-000145",
+        "figure": "cash",
+        "lines": ["Cash and equivalents"],
+        "values": { "2015-12": 70483, "2014-12": 70025 }
+      },
+      {
+        "report": "0000040545-16-000145",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000040545-16-000145",
+        "figure": "debt",
+        "lines": [
+          "Short-term borrowings (Note 10)",
+          "Non-recourse borrowings of consolidated securitization entities (Note 10)",
+          "Long-term borrowings (Note 10)"
+        ],
+        "values": { "2015-12": 198276, "2014-12": 261424 },
+        "also": { "2015-12": 194519 }
+      },
+      {
+        "report": "0000040545-21-000011",
+        "figure": "cash",
+        "lines": ["Cash, cash equivalents and restricted cash"],
+        "values": { "2020-12": 36630, "2019-12": 35811 },
+        "also": { "2019-12": 35222, "2020-12": 36119 }
+      },
+      {
+        "report": "0000040545-21-000011",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000040545-21-000011",
+        "figure": "debt",
+        "lines": ["Short-term borrowings (Note 11)", "Long-term borrowings (Note 11)"],
+        "values": { "2020-12": 75066, "2019-12": 90882 }
+      }
+    ],
+    "events": []
+  },
+  "MMM": {
+    "figures": [
+      {
+        "report": "0000066740-26-000014",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2025-12": 24948, "2024-12": 24575, "2023-12": 24610 }
+      },
+      {
+        "report": "0000066740-26-000014",
+        "figure": "profit",
+        "lines": ["Net income (loss) attributable to 3M"],
+        "values": { "2025-12": 3250, "2024-12": 4173, "2023-12": -6995 }
+      },
+      {
+        "report": "0000066740-26-000014",
+        "figure": "eps",
+        "lines": ["Earnings (loss) per share — diluted (in dollars per share)"],
+        "values": { "2025-12": 6, "2024-12": 7.55, "2023-12": -12.63 }
+      },
+      {
+        "report": "0000066740-26-000014",
+        "figure": "ocf",
+        "lines": ["Net cash provided by (used in) operating activities"],
+        "values": { "2025-12": 2306, "2024-12": 1819, "2023-12": 6680 }
+      },
+      {
+        "report": "0000066740-26-000014",
+        "figure": "capex",
+        "lines": ["Purchases of property, plant and equipment (PP&E)"],
+        "values": { "2025-12": 910, "2024-12": 1181, "2023-12": 1615 }
+      },
+      {
+        "report": "0000066740-26-000014",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 5235, "2024-12": 5600 }
+      },
+      {
+        "report": "0000066740-26-000014",
+        "figure": "invested",
+        "lines": ["Marketable securities"],
+        "values": { "2025-12": 698, "2024-12": 2128 }
+      },
+      {
+        "report": "0000066740-26-000014",
+        "figure": "debt",
+        "lines": ["Short-term borrowings and current portion of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 12602, "2024-12": 13044 }
+      },
+      {
+        "report": "0001558370-16-003162",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 1798, "2014-12": 1897 }
+      },
+      {
+        "report": "0001558370-16-003162",
+        "figure": "invested",
+        "lines": ["Marketable securities - current"],
+        "values": { "2015-12": 118, "2014-12": 1439 }
+      },
+      {
+        "report": "0001558370-16-003162",
+        "figure": "debt",
+        "lines": ["Short-term borrowings and current portion of long-term debt", "Long-term debt"],
+        "values": { "2015-12": 10797, "2014-12": 6811 }
+      },
+      {
+        "report": "0001558370-21-000737",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 4634, "2019-12": 2353 }
+      },
+      {
+        "report": "0001558370-21-000737",
+        "figure": "invested",
+        "lines": ["Marketable securities - current"],
+        "values": { "2020-12": 404, "2019-12": 98 }
+      },
+      {
+        "report": "0001558370-21-000737",
+        "figure": "debt",
+        "lines": ["Short-term borrowings and current portion of long-term debt", "Long-term debt"],
+        "values": { "2020-12": 18795, "2019-12": 20313 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2023-12",
+        "millions": 10300,
+        "shows": "profit",
+        "effect": "-",
+        "what": "settlement over water supplies"
+      },
+      {
+        "end": "2025-12",
+        "millions": 3400,
+        "shows": "cash",
+        "effect": "-",
+        "what": "payments for the settlements"
+      }
+    ]
+  },
+  "KHC": {
+    "figures": [
+      {
+        "report": "0001637459-26-000009",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2025-12": 24942, "2024-12": 25846, "2023-12": 26640 }
+      },
+      {
+        "report": "0001637459-26-000009",
+        "figure": "profit",
+        "lines": ["Net income/(loss) attributable to common shareholders"],
+        "values": { "2025-12": -5846, "2024-12": 2744, "2023-12": 2855 }
+      },
+      {
+        "report": "0001637459-26-000009",
+        "figure": "eps",
+        "lines": ["Diluted earnings/(loss) per share (in dollars per share)"],
+        "values": { "2025-12": -4.93, "2024-12": 2.26, "2023-12": 2.31 }
+      },
+      {
+        "report": "0001637459-26-000009",
+        "figure": "ocf",
+        "lines": ["Net cash provided by/(used for) operating activities"],
+        "values": { "2025-12": 4462, "2024-12": 4184, "2023-12": 3976 }
+      },
+      {
+        "report": "0001637459-26-000009",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 801, "2024-12": 1024, "2023-12": 1013 }
+      },
+      {
+        "report": "0001637459-26-000009",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 2615, "2024-12": 1334 }
+      },
+      {
+        "report": "0001637459-26-000009",
+        "figure": "invested",
+        "lines": ["Marketable Securities"],
+        "values": { "2025-12": 1060, "2024-12": 0 }
+      },
+      {
+        "report": "0001637459-26-000009",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 21219, "2024-12": 19869 }
+      },
+      {
+        "report": "0001637459-17-000007",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2016-12": 4204, "2016-01": 4837 }
+      },
+      {
+        "report": "0001637459-17-000007",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2016-12": 0, "2016-01": 0 }
+      },
+      {
+        "report": "0001637459-17-000007",
+        "figure": "debt",
+        "lines": [
+          "Commercial paper and other short-term debt",
+          "Current portion of long-term debt",
+          "Long-term debt"
+        ],
+        "values": { "2016-12": 32404, "2016-01": 25234 }
+      },
+      {
+        "report": "0001637459-21-000009",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 3417, "2019-12": 2279 }
+      },
+      {
+        "report": "0001637459-21-000009",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0001637459-21-000009",
+        "figure": "debt",
+        "lines": [
+          "Commercial paper and other short-term debt",
+          "Current portion of long-term debt",
+          "Long-term debt"
+        ],
+        "values": { "2020-12": 28306, "2019-12": 29244 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 9306,
+        "shows": "profit",
+        "effect": "-",
+        "what": "goodwill and brands written down"
+      },
+      {
+        "end": "2024-12",
+        "millions": 3669,
+        "shows": "profit",
+        "effect": "-",
+        "what": "goodwill and brands written down"
+      },
+      {
+        "end": "2023-12",
+        "millions": 662,
+        "shows": "profit",
+        "effect": "-",
+        "what": "goodwill and brands written down"
+      }
+    ]
+  },
+  "PFE": {
+    "figures": [
+      {
+        "report": "0000078003-26-000026",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2025-12": 62579, "2024-12": 63627, "2023-12": 59553 }
+      },
+      {
+        "report": "0000078003-26-000026",
+        "figure": "profit",
+        "lines": ["Net income attributable to Pfizer Inc. common shareholders"],
+        "values": { "2025-12": 7771, "2024-12": 8031, "2023-12": 2119 }
+      },
+      {
+        "report": "0000078003-26-000026",
+        "figure": "ocf",
+        "lines": ["Net cash provided by/(used in) operating activities"],
+        "values": { "2025-12": 11704, "2024-12": 12744, "2023-12": 8700 }
+      },
+      {
+        "report": "0000078003-26-000026",
+        "figure": "capex",
+        "lines": ["Purchases of property, plant and equipment"],
+        "values": { "2025-12": 2629, "2024-12": 2909, "2023-12": 3907 }
+      },
+      {
+        "report": "0000078003-26-000026",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 1142, "2024-12": 1043 }
+      },
+      {
+        "report": "0000078003-26-000026",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2025-12": 12454, "2024-12": 19434 }
+      },
+      {
+        "report": "0000078003-26-000026",
+        "figure": "debt",
+        "lines": [
+          "Short-term borrowings, including current portion of long-term debt: 2025—$2,997; 2024—$3,7",
+          "Long-term debt"
+        ],
+        "values": { "2025-12": 64795, "2024-12": 64351 }
+      },
+      {
+        "report": "0000078003-16-000077",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 3641, "2014-12": 3343 }
+      },
+      {
+        "report": "0000078003-16-000077",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2015-12": 19649, "2014-12": 32779 }
+      },
+      {
+        "report": "0000078003-16-000077",
+        "figure": "debt",
+        "lines": [
+          "Short-term borrowings, including current portion of long-term debt: 2015—$3,720; 2014—$3,0",
+          "Long-term debt"
+        ],
+        "values": { "2015-12": 38978, "2014-12": 36682 }
+      },
+      {
+        "report": "0000078003-21-000038",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 1784, "2019-12": 1121 }
+      },
+      {
+        "report": "0000078003-21-000038",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2020-12": 10437, "2019-12": 8525 }
+      },
+      {
+        "report": "0000078003-21-000038",
+        "figure": "debt",
+        "lines": [
+          "Short-term borrowings, including current portion of long-term debt: 2020—$2,002; 2019—$1,4",
+          "Long-term debt"
+        ],
+        "values": { "2020-12": 39836, "2019-12": 52150 }
+      }
+    ],
+    "events": [
+      { "end": "2025-12", "millions": 5270, "shows": "profit", "effect": "-", "what": "assets written down" },
+      { "end": "2024-12", "millions": 4242, "shows": "profit", "effect": "-", "what": "assets written down" },
+      { "end": "2023-12", "millions": 3408, "shows": "profit", "effect": "-", "what": "assets written down" }
+    ]
+  },
+  "T": {
+    "figures": [
+      {
+        "report": "0000732717-26-000120",
+        "figure": "sales",
+        "lines": ["Total operating revenues"],
+        "values": { "2025-12": 125648, "2024-12": 122336, "2023-12": 122428 }
+      },
+      {
+        "report": "0000732717-26-000120",
+        "figure": "profit",
+        "lines": ["Net Income Attributable to AT&T"],
+        "values": { "2025-12": 21953, "2024-12": 10948, "2023-12": 14400 }
+      },
+      {
+        "report": "0000732717-26-000120",
+        "figure": "eps",
+        "lines": ["Diluted Earnings Per Share Attributable to Common Stock"],
+        "values": { "2025-12": 3.04, "2024-12": 1.49, "2023-12": 1.97 }
+      },
+      {
+        "report": "0000732717-26-000120",
+        "figure": "ocf",
+        "lines": ["Net Cash Provided by Operating Activities"],
+        "values": { "2025-12": 40284, "2024-12": 38771, "2023-12": 38314 }
+      },
+      {
+        "report": "0000732717-26-000120",
+        "figure": "capex",
+        "lines": ["Capital expenditures"],
+        "values": { "2025-12": 20842, "2024-12": 20263, "2023-12": 17853 }
+      },
+      {
+        "report": "0000732717-26-000120",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 18234, "2024-12": 3298 }
+      },
+      {
+        "report": "0000732717-26-000120",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-12": 0, "2024-12": 0 }
+      },
+      {
+        "report": "0000732717-26-000120",
+        "figure": "debt",
+        "lines": ["Debt maturing within one year", "Long-Term Debt"],
+        "values": { "2025-12": 136100, "2024-12": 123532 }
+      },
+      {
+        "report": "0000732717-16-000147",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 5121, "2014-12": 8603 }
+      },
+      {
+        "report": "0000732717-16-000147",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-12": 0, "2014-12": 0 }
+      },
+      {
+        "report": "0000732717-16-000147",
+        "figure": "debt",
+        "lines": ["Debt maturing within one year", "Long-Term Debt"],
+        "values": { "2015-12": 126151, "2014-12": 81834 }
+      },
+      {
+        "report": "0000732717-21-000012",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 9740, "2019-12": 12130 }
+      },
+      {
+        "report": "0000732717-21-000012",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-12": 0, "2019-12": 0 }
+      },
+      {
+        "report": "0000732717-21-000012",
+        "figure": "debt",
+        "lines": ["Debt maturing within one year", "Long-Term Debt"],
+        "values": { "2020-12": 157245, "2019-12": 163147 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2024-12",
+        "millions": 5075,
+        "shows": "profit",
+        "effect": "-",
+        "what": "assets written down and restructuring"
+      },
+      { "end": "2023-12", "millions": 1594, "shows": "profit", "effect": "-", "what": "pension losses" }
+    ]
+  },
+  "CVS": {
+    "figures": [
+      {
+        "report": "0000064803-26-000010",
+        "figure": "sales",
+        "lines": ["Total revenues"],
+        "values": { "2025-12": 402067, "2024-12": 372809, "2023-12": 357776 }
+      },
+      {
+        "report": "0000064803-26-000010",
+        "figure": "profit",
+        "lines": ["Net income attributable to CVS Health"],
+        "values": { "2025-12": 1768, "2024-12": 4614, "2023-12": 8344 }
+      },
+      {
+        "report": "0000064803-26-000010",
+        "figure": "eps",
+        "lines": ["Diluted (in dollars per share)"],
+        "values": { "2025-12": 1.39, "2024-12": 3.66, "2023-12": 6.47 }
+      },
+      {
+        "report": "0000064803-26-000010",
+        "figure": "ocf",
+        "lines": ["Net cash provided by operating activities"],
+        "values": { "2025-12": 10639, "2024-12": 9107, "2023-12": 13426 }
+      },
+      {
+        "report": "0000064803-26-000010",
+        "figure": "capex",
+        "lines": ["Purchases of property and equipment"],
+        "values": { "2025-12": 2832, "2024-12": 2781, "2023-12": 3031 }
+      },
+      {
+        "report": "0000064803-26-000010",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 8453, "2024-12": 8586 }
+      },
+      {
+        "report": "0000064803-26-000010",
+        "figure": "invested",
+        "lines": ["Investments"],
+        "values": { "2025-12": 2145, "2024-12": 2407 }
+      },
+      {
+        "report": "0000064803-26-000010",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 64570, "2024-12": 66270 }
+      },
+      {
+        "report": "0000064803-16-000074",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 2459, "2014-12": 2481 }
+      },
+      {
+        "report": "0000064803-16-000074",
+        "figure": "invested",
+        "lines": ["Short-term investments"],
+        "values": { "2015-12": 88, "2014-12": 34 }
+      },
+      {
+        "report": "0000064803-16-000074",
+        "figure": "debt",
+        "lines": ["Short-term debt", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2015-12": 27464, "2014-12": 12890 }
+      },
+      {
+        "report": "0000064803-21-000011",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 7854, "2019-12": 5683 }
+      },
+      {
+        "report": "0000064803-21-000011",
+        "figure": "invested",
+        "lines": ["Investments"],
+        "values": { "2020-12": 3000, "2019-12": 2373 }
+      },
+      {
+        "report": "0000064803-21-000011",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-term debt"],
+        "values": { "2020-12": 64647, "2019-12": 68480 }
+      }
+    ],
+    "events": [
+      {
+        "end": "2025-12",
+        "millions": 5725,
+        "shows": "profit",
+        "effect": "-",
+        "what": "goodwill written down"
+      },
+      { "end": "2024-12", "millions": 1179, "shows": "profit", "effect": "-", "what": "restructuring" },
+      { "end": "2025-12", "millions": 1900, "shows": "profit", "effect": "+", "what": "tax benefit" }
+    ]
+  },
+  "ABT": {
+    "figures": [
+      {
+        "report": "0001628280-26-010185",
+        "figure": "sales",
+        "lines": ["Net Sales"],
+        "values": { "2025-12": 44328, "2024-12": 41950, "2023-12": 40109 }
+      },
+      {
+        "report": "0001628280-26-010185",
+        "figure": "profit",
+        "lines": ["Net Earnings"],
+        "values": { "2025-12": 6524, "2024-12": 13402, "2023-12": 5723 }
+      },
+      {
+        "report": "0001628280-26-010185",
+        "figure": "eps",
+        "lines": ["Diluted Earnings Per Common Share (in dollars per share)"],
+        "values": { "2025-12": 3.72, "2024-12": 7.64, "2023-12": 3.26 }
+      },
+      {
+        "report": "0001628280-26-010185",
+        "figure": "ocf",
+        "lines": ["Net Cash From Operating Activities"],
+        "values": { "2025-12": 9566, "2024-12": 8558, "2023-12": 7261 }
+      },
+      {
+        "report": "0001628280-26-010185",
+        "figure": "capex",
+        "lines": ["Acquisitions of property and equipment"],
+        "values": { "2025-12": 2171, "2024-12": 2207, "2023-12": 2202 }
+      },
+      {
+        "report": "0001628280-26-010185",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-12": 8522, "2024-12": 7616 }
+      },
+      {
+        "report": "0001628280-26-010185",
+        "figure": "invested",
+        "lines": ["Investments, primarily bank time deposits and U.S. treasury bills"],
+        "values": { "2025-12": 417, "2024-12": 351 }
+      },
+      {
+        "report": "0001628280-26-010185",
+        "figure": "debt",
+        "lines": ["Current portion of long-term debt", "Long-term debt"],
+        "values": { "2025-12": 12929, "2024-12": 14125 }
+      },
+      {
+        "report": "0001047469-16-010246",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-12": 5001, "2014-12": 4063 }
+      },
+      {
+        "report": "0001047469-16-010246",
+        "figure": "invested",
+        "lines": ["Investments, primarily bank time deposits and U.S. treasury bills"],
+        "values": { "2015-12": 1124, "2014-12": 397 }
+      },
+      {
+        "report": "0001047469-16-010246",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2015-12": 9001, "2014-12": 7830 }
+      },
+      {
+        "report": "0001104659-21-025751",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-12": 6838, "2019-12": 3860 }
+      },
+      {
+        "report": "0001104659-21-025751",
+        "figure": "invested",
+        "lines": ["Investments, primarily bank time deposits and U.S. treasury bills"],
+        "values": { "2020-12": 310, "2019-12": 280 }
+      },
+      {
+        "report": "0001104659-21-025751",
+        "figure": "debt",
+        "lines": ["Short-term borrowings", "Current portion of long-term debt", "Long-term debt"],
+        "values": { "2020-12": 18747, "2019-12": 18139 }
+      }
+    ],
+    "events": [
+      {"end": "2024-12", "millions": 7500, "shows": "profit", "effect": "+", "what": "tax allowance released"},
+      {"end": "2025-12", "millions": 610, "shows": "profit", "effect": "-", "what": "tax benefit of an earlier year used up"}
+    ]
+  },
+  "BRID": {
+    "figures": [
+      {
+        "report": "0001493152-26-004079",
+        "figure": "sales",
+        "lines": ["Net sales"],
+        "values": { "2025-10": 230.986, "2024-11": 223.645 }
+      },
+      {
+        "report": "0001493152-26-004079",
+        "figure": "profit",
+        "lines": ["Net loss"],
+        "values": { "2025-10": -13.359, "2024-11": -3.381 }
+      },
+      {
+        "report": "0001493152-26-004079",
+        "figure": "ocf",
+        "lines": ["Net cash used in operating activities"],
+        "values": { "2025-10": -5.692, "2024-11": -0.497 }
+      },
+      {
+        "report": "0001493152-26-004079",
+        "figure": "capex",
+        "lines": ["Additions to property, plant and equipment"],
+        "values": { "2025-10": 3.597, "2024-11": 3.902 }
+      },
+      {
+        "report": "0001493152-26-004079",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2025-10": 0.876, "2024-11": 10.23 }
+      },
+      {
+        "report": "0001493152-26-004079",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2025-10": 0, "2024-11": 0 }
+      },
+      {
+        "report": "0001437749-16-023725",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2015-10": 5.842, "2014-10": 0.192 }
+      },
+      {
+        "report": "0001437749-16-023725",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2015-10": 0, "2014-10": 0 }
+      },
+      {
+        "report": "0001493152-21-001208",
+        "figure": "cash",
+        "lines": ["Cash and cash equivalents"],
+        "values": { "2020-10": 4.302, "2019-11": 3.478 }
+      },
+      {
+        "report": "0001493152-21-001208",
+        "figure": "invested",
+        "lines": [],
+        "values": { "2020-10": 0, "2019-11": 0 }
+      }
+    ],
+    "events": []
+  }
+}

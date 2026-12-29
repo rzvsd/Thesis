@@ -1,5 +1,9 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { parsePage } from "../../../supabase/functions/_lib/figure_check/page.ts";
+import file from "./answers.json" with { type: "json" };
+import { keep, unkeep } from "./balance_pages.ts";
 import { EXAM } from "./companies.ts";
+import { type Answers, grade } from "./grade.ts";
 import { amounts, eventSentences } from "./print.ts";
 
 Deno.test("the exam has 60 different companies", () => {
@@ -17,4 +21,42 @@ Deno.test("only sentences about an event with a large amount are printed, each a
     "A settlement of $3 million was paid in the third quarter of the year, which is a small amount for the company.",
   ].join("\n");
   assertEquals(eventSentences(text, 400).length, 1);
+});
+
+const answers = file as unknown as Answers;
+
+Deno.test("every company of the exam has answers, and every answer names its report", () => {
+  assertEquals(Object.keys(answers).sort(), [...EXAM].sort());
+  for (const { figures } of Object.values(answers)) {
+    assertEquals(figures.length > 3, true);
+    assertEquals(figures.every((one) => /^\d{10}-\d\d-\d{6}$/.test(one.report)), true);
+  }
+});
+
+Deno.test("Coca-Cola: all money it can use within a year counts, not only one of the two lines", () => {
+  const row = {
+    fiscal_year: 2015,
+    period_end: "2015-12-31",
+    cash: 7_309e6,
+    short_term_investments: 4_269e6,
+    debt_total: 44_213e6,
+  };
+  const marks = (extra: object) =>
+    grade("KO", answers.KO!.figures, [{ ...row, ...extra }]).map((one) => one.answer);
+  assertEquals(marks({}), ["right", "wrong", "right"]);
+  assertEquals(marks({ short_term_investments: 12_591e6, debt_total: undefined }), [
+    "right",
+    "right",
+    "missing",
+  ]);
+});
+
+Deno.test("a kept balance sheet says the same as the page it was made from", () => {
+  const page = parsePage(
+    `<table class="report"><tr><th class="tl">Balance - USD ($) $ in Millions</th><th>Dec. 31, 2025</th></tr>` +
+      `<tr><td><a onclick="Show.showAR( this, 'defref_us-gaap_Cash', window )">Cash</a></td><td>$ 12</td></tr></table>`,
+  )!;
+  const again = unkeep(JSON.parse(JSON.stringify(keep(page))));
+  assertEquals(again.rows, page.rows);
+  assertEquals([again.unit, again.columns.map((one) => one.end)], [1e6, ["2025-12-31"]]);
 });

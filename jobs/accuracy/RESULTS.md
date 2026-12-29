@@ -4,6 +4,24 @@ The figures of 73 companies were held against the pages of their newest yearly a
 SEC prints them. The check ran three times that day (workflow `rebuild-accuracy`), with corrections in
 between.
 
+## The exam of 60 companies (DECISIONS D37)
+
+29 December 2026, the engine as it was before the work on it: 1,651 figures right, 28 wrong, 31 empty; 35 of
+60 companies without a slip.
+
+| Figure                   | Right | Wrong | Empty |
+| ------------------------ | ----- | ----- | ----- |
+| Sales, profit, per share | 520   | 0     | 0     |
+| Cash from the business   | 173   | 0     | 0     |
+| Spending on plants       | 155   | 0     | 0     |
+| Cash                     | 290   | 6     | 2     |
+| Short-term investments   | 257   | 18    | 9     |
+| Debt                     | 256   | 4     | 20    |
+
+All slips are on the balance sheet. The SEC's file gives amounts by name, and the name does not say if it is a
+line of the balance sheet or a part from a note: Target's 4,611 of short-term investments are inside its cash,
+Coca-Cola has two lines and we took one.
+
 ## The number check of the Deep Dive (DECISIONS D22): the 500 largest companies
 
 Run on 26 and 27 December 2026 with the workflow, five Deep Dives for each company. 40 of the 500 have no numbers in the

@@ -4,6 +4,7 @@ import { type Found, lineOf, look, marksOf, totals } from "./before_buy.ts";
 import { checkCompany, newTally, summary } from "./deep_dives.ts";
 import { checkDayPrices } from "./day_prices.ts";
 import { EXAM } from "./exam/companies.ts";
+import { balancePages } from "./exam/balance_pages.ts";
 import { printExam } from "./exam/print.ts";
 import { checkFigures } from "./figures.ts";
 import { companiesFor } from "./list.ts";
@@ -55,6 +56,10 @@ const work = async () => {
         console.log((await printExam(one)).join("\n"));
         continue;
       }
+      if (has("balance-pages")) {
+        for (const line of await balancePages(one, buildPack)) console.log(line);
+        continue;
+      }
       if (has("marks")) {
         console.log((await marksOf(one)).join("\n"));
         continue;
@@ -79,7 +84,9 @@ const work = async () => {
 const log = console.log;
 console.log = (...words: unknown[]) => String(words[0]).startsWith('{"level"') ? undefined : log(...words);
 await Promise.all([work(), work(), work()]);
-if (!has("exam-pages")) log(`\n${(asksBeforeBuy ? totals(found) : summary(tally)).join("\n")}`);
+if (!has("exam-pages") && !has("balance-pages")) {
+  log(`\n${(asksBeforeBuy ? totals(found) : summary(tally)).join("\n")}`);
+}
 if (failed.length > 0) log(`Could not be read: ${failed.join(", ")}.`);
 if (waiting.length > 0) {
   log(

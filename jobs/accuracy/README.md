@@ -51,4 +51,23 @@ Limits: the pages are made from the same tagged report, so this finds a wrong ch
 number typed in by the company. Labels are matched in English. The SEC has no such pages for reports from before
 about 2011: a Deep Dive on one of them cannot be checked, and is not offered.
 
+## The exam
+
+60 companies of all kinds (`exam/companies.ts`) with the right answers in `exam/answers.json`: sales, profit,
+profit per share, cash from the business, spending on plants, cash, short-term investments and debt, for the
+first, a middle and the newest years of a Deep Dive, and the one-time events of the newest year. The answers
+were written on 29 December 2026 by reading the printed lines of each report, apart from the engine. Every
+change of the engine takes the exam again (DECISIONS D37). Never change an answer to make the engine pass:
+only when the report itself shows that it is wrong.
+
+- What a figure means: `cash` is cash and cash equivalents. `invested` is every line of short-term investments
+  or marketable securities among the current assets. `debt` is everything borrowed, without operating leases.
+  Finance leases may be in it or not, the same way in every year. `also` is a second right answer for that
+  reason.
+- `deno run --allow-net=data.sec.gov,www.sec.gov --allow-env --allow-read --allow-write=/tmp jobs/accuracy/exam/score.ts`
+  gives the score from the SEC's data files, no address needed. Names of companies after it: only those.
+- `check.ts exam --exam-pages` prints the lines and sentences the answers are written from.
+- `check.ts exam --balance-pages` prints the whole balance sheets that a Deep Dive opens, for trying rules on
+  them.
+
 Tests: `deno test --allow-env jobs/accuracy`.

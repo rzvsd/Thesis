@@ -35,7 +35,7 @@ Done tasks (full entries in `harness/archive.md`):
 
 Plan: https://claude.ai/artifact/MzxXsdntswerq13qBQezoQ. At most $10 of AI in total. Sales stay off until T-18 passes.
 - [x] T-13 Stop the harm: no share value, no sales forecast, a fair light on cash (`evidence/T-13`)
-- [ ] T-14 The exam: 60 companies, answers from their reports, and the score of today's engine
+- [x] T-14 The exam: 60 companies, answers from their reports, and the score of today's engine (`evidence/T-14`)
 - [ ] T-15 Facts with one meaning in every year (Coca-Cola's investments, Target's cash) (depends: T-14)
 - [ ] T-16 Reading with AI: one-time events and the business, each with its checked sentence (depends: T-14)
 - [ ] T-17 Judging by kind of company, with a second reader (depends: T-15, T-16)
