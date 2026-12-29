@@ -109,7 +109,7 @@ For each claim answer:
 "year": true only if this is the amount of that one year (not of another year, several years together, a balance at a day,
 something only expected, or how much more or less it was than the year before).
 "shows": "profit", "cash" or "neither": what this amount changed in that year. "cash" is cash from operating activities
-that was paid or received; "profit" is income or expense in the income statement; the price paid for a business and new
+that was paid or received, also a later payment for a business bought earlier if the text counts it there; "profit" is income or expense in the income statement; the price paid when a business is bought and new
 loans are "neither".
 "effect": "+" if it made it higher, "-" if lower.
 "kind": one of these, or "ordinary" for a normal cost or income of running the business (sales, wages, interest,
@@ -236,14 +236,20 @@ export async function readEvents(
     return Array.isArray(read?.events) || Array.isArray(read?.claims) ? read : jsonIn(await ask(prompt));
   };
   const unit = unitOf(text);
-  const answers = await Promise.all(parts.map((part) => askTwice(findPrompt(company, years, floor, part))));
+  // Two first readers: what one passes over the other finds, and the second readers sort out what is wrong.
+  const answers = await Promise.all(
+    [...parts, ...parts].map((part) => askTwice(findPrompt(company, years, floor, part))),
+  );
   for (const read of answers) {
     // A part nobody read could hold the one event that matters.
     if (!Array.isArray(read?.events)) return null;
     for (const raw of listOf(read!.events)) {
       const one = checkFound(raw, text, years, floor, unit);
       if (typeof one === "string") {
-        dropped.push({ why: one, what: wordsOf(raw.what), quote: wordsOf(raw.quote) });
+        const [what, quote] = [wordsOf(raw.what), wordsOf(raw.quote)];
+        if (!dropped.some((drop) => drop.why === one && drop.quote === quote)) {
+          dropped.push({ why: one, what, quote });
+        }
       } else {
         const same = found.findIndex((other) => isSame(one, other));
         if (same < 0) found.push(one);
@@ -253,36 +259,64 @@ export async function readEvents(
     }
   }
   if (found.length === 0) return { events: [], dropped };
-  const second = await askTwice(refutePrompt(company, years, found));
-  if (!second) return null;
-  const said = new Map(listOf(second.claims).map((one) => [one.n, one]));
-  const doubt = (i: number): string | undefined => {
-    const one = said.get(i + 1);
-    const claim = found[i];
-    if (!claim) return "no such claim";
-    if (!one) return "second reader: no answer";
-    if (one.year !== true) return "second reader: not that year";
-    if (!kindOf(one.kind)) return "second reader: ordinary";
-    if (one.shows !== claim.shows) return `second reader: ${wordsOf(one.shows) || "neither"}`;
-    if (one.effect !== claim.effect) return "second reader: the other direction";
-  };
+  const votes = await votesOn(found, (some) => askTwice(refutePrompt(company, years, some)));
+  if (!votes) return null;
+  const doubts = found.map((claim, i) => mostCommon(votes.map((vote) => doubt(claim, vote[i]))));
   const events: Array<Omit<OneTime, "comes_back">> = [];
   found.forEach(({ quote, amount, year_end, shows, effect, what }, i) => {
-    const whole = Number(said.get(i + 1)?.part_of ?? 0) - 1;
-    const isInside = whole >= 0 && whole !== i && doubt(whole) === undefined &&
-      found[whole]!.year_end === year_end && found[whole]!.shows === shows &&
-      found[whole]!.amount.value > amount.value;
-    const why = doubt(i) ?? (isInside ? "already inside a larger one" : undefined);
-    if (why) dropped.push({ why, what: `${what} (${amount.words}, ${year_end}, ${shows})`, quote });
-    else {events.push({
-        kind: kindOf(said.get(i + 1)?.kind)!,
-        year_end,
-        amount: amount.value,
-        shows,
-        effect,
-        what,
-        quote,
-      });}
+    const whole = found[mostCommon(votes.map((vote) => vote[i]?.whole)) ?? -1];
+    const isInside = whole && whole !== found[i] && doubts[found.indexOf(whole)] === undefined &&
+      whole.year_end === year_end && whole.shows === shows && whole.amount.value > amount.value;
+    const why = doubts[i] ?? (isInside ? "already inside a larger one" : undefined);
+    if (why) return dropped.push({ why, what: `${what} (${amount.words}, ${year_end}, ${shows})`, quote });
+    const kind = mostCommon(votes.flatMap((vote) => kindOf(vote[i]?.raw.kind) ?? []))!;
+    events.push({ kind, year_end, amount: amount.value, shows, effect, what, quote });
   });
   return { events: withRepeats(events, years), dropped };
+}
+
+/** What one second reader said of a claim, and the place in the list of the larger one that holds it. */
+interface Said {
+  raw: Record<string, unknown>;
+  whole?: number;
+}
+
+const VOTES = 3;
+
+/** Three second readers, one of them with the claims the other way round: one alone called Coca-Cola's payment of 6.1
+ *  billion for fairlife a cash payment of the business in two tests and not in the third. Null with fewer than two. */
+async function votesOn(
+  found: Found[],
+  read: (some: Found[]) => Promise<Record<string, unknown> | undefined>,
+): Promise<Array<Array<Said | undefined>> | null> {
+  const orders = Array.from({ length: VOTES }, (_, k) => {
+    const order = found.map((_, i) => i);
+    return k === 1 ? order.reverse() : order;
+  });
+  const answers = await Promise.all(orders.map((order) => read(order.map((i) => found[i]!))));
+  const votes = answers.flatMap((answer, k) => {
+    if (!answer) return [];
+    const order = orders[k]!;
+    const said = new Map(listOf(answer.claims).map((one) => [Number(one.n) - 1, one]));
+    return [found.map((_, i) => {
+      const raw = said.get(order.indexOf(i));
+      return raw && { raw, whole: order[Number(raw.part_of ?? 0) - 1] };
+    })];
+  });
+  return votes.length >= 2 ? votes : null;
+}
+
+/** What at least two said. When no two said the same, a doubt counts more than none. */
+function mostCommon<T>(all: T[]): T | undefined {
+  const twice = all.findIndex((one, i) => all.indexOf(one) !== i);
+  return twice >= 0 ? all[twice] : all.find((one) => one !== undefined);
+}
+
+function doubt(claim: Found, vote: Said | undefined): string | undefined {
+  if (!vote) return "second reader: no answer";
+  const { year, kind, shows, effect } = vote.raw;
+  if (year !== true) return "second reader: not that year";
+  if (!kindOf(kind)) return "second reader: ordinary";
+  if (shows !== claim.shows) return `second reader: ${wordsOf(shows) || "neither"}`;
+  if (effect !== claim.effect) return "second reader: the other direction";
 }

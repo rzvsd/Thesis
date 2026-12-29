@@ -45,10 +45,21 @@ const claim = (n: number, over: Record<string, unknown> = {}) => ({
   part_of: null,
   ...over,
 });
-const read = (events: unknown[], claims: unknown[]) => {
-  const answers = [JSON.stringify({ events }), JSON.stringify({ claims })];
-  return readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(answers.shift() ?? null));
+/** An AI that gives these events to both first readers and these claims to every second one, also in the other order. */
+const answering = (events: unknown[], ...votes: Array<Array<Record<string, unknown>>>) => {
+  let vote = 0;
+  return (prompt: string) => {
+    if (prompt.includes("Find the one-time events")) return Promise.resolve(JSON.stringify({ events }));
+    const claims = votes[Math.min(vote, votes.length - 1)]!;
+    const isTurned = vote++ === 1;
+    const turn = (n: unknown) => isTurned && typeof n === "number" ? claims.length + 1 - n : n;
+    return Promise.resolve(JSON.stringify({
+      claims: claims.map((one) => ({ ...one, n: turn(one.n), part_of: turn(one.part_of) })),
+    }));
+  };
 };
+const read = (events: unknown[], ...votes: Array<Array<Record<string, unknown>>>) =>
+  readEvents("KO", REPORT, YEARS, 400e6, answering(events, ...votes));
 
 Deno.test("amounts: only what is surely money, in full units", () => {
   assertEquals(
@@ -154,10 +165,13 @@ Deno.test("no answer is no reading, not a company without events", async () => {
   assertEquals(await readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(null)), null);
   // Half an answer is asked again once.
   const half = ['{"events":[{"quote":"In 2024', '{"events":[]}'];
-  assertEquals(await readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(half.shift() ?? null)), {
-    events: [],
-    dropped: [],
-  });
+  assertEquals(
+    await readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(half.shift() ?? '{"events":[]}')),
+    {
+      events: [],
+      dropped: [],
+    },
+  );
   assertEquals(await read([event()], []).then((one) => one?.events), []);
 });
 
@@ -193,4 +207,13 @@ Deno.test("what is booked every year in about the same size comes back, a single
     one("2025-12-31", 1.9e9, { kind: "sale", effect: "+" }),
   ], years);
   assertEquals(events.map((it) => it.comes_back), [true, true, true, false]);
+});
+
+Deno.test("one second reader alone cannot throw out an event, two can", async () => {
+  const [yes, no] = [[claim(1)], [claim(1, { shows: "neither" })]];
+  assertEquals((await read([event()], yes, no, yes))?.events.length, 1);
+  assertEquals((await read([event()], no, yes, no))?.dropped[0]?.why, "second reader: neither");
+  // Three different answers: nobody is sure, so it is left out.
+  const other = [claim(1, { kind: "ordinary" })];
+  assertEquals((await read([event()], yes, no, other))?.events.length, 0);
 });
