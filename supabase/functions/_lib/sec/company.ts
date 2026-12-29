@@ -32,7 +32,7 @@ export interface CompanyDeps {
 // "Let us disagree" (D24), and the numbers no unsold goods and unpaid bills. The free lights from before then were judged
 // on lines that moved with the year itself, also for banks (D34). Cash, investments and debt from before then are by the
 // names in the facts file and not by the printed totals (D38).
-export const FIGURES_FIXED_AT = "2026-12-29T15:00:00Z";
+export const FIGURES_FIXED_AT = "2026-12-29T13:30:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;

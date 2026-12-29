@@ -45,7 +45,7 @@ did, or a change of what is owed for it; a restructuring; a pension settlement; 
 on paying back or exchanging debt; a strike, an accident, a recall; an insurance payout; a large amount paid ahead by
 customers; bought research written off at once.`;
 
-export function findPrompt(company: string, years: FiscalYear[], part: string): string {
+export function findPrompt(company: string, years: FiscalYear[], floor: number, part: string): string {
   return `You read a part of the yearly report of ${company}. Find the one-time events that made a year's profit, or the cash
 from its operating activities, higher or lower than the business itself earns in a normal year.
 
@@ -54,7 +54,9 @@ Years: ${yearsOf(years)}. Leave out other years.
 ${LOOK_FOR}
 
 Leave out: normal costs and sales, interest, wages, depreciation, dividends, share buybacks, new loans, purchases of
-buildings and machines, the price paid to buy a company, amounts only expected or possible, balances at a day, totals
+buildings and machines, the price paid to buy a company, amounts below ${
+    Math.floor(floor / 1e5) / 10
+  } million, amounts only expected or possible, balances at a day, totals
 over several years.
 
 Answer with JSON only:
@@ -187,7 +189,7 @@ export async function readEvents(
     const read = jsonIn(await ask(prompt));
     return Array.isArray(read?.events) || Array.isArray(read?.claims) ? read : jsonIn(await ask(prompt));
   };
-  const answers = await Promise.all(parts.map((part) => askTwice(findPrompt(company, years, part))));
+  const answers = await Promise.all(parts.map((part) => askTwice(findPrompt(company, years, floor, part))));
   for (const read of answers) {
     // A part nobody read could hold the one event that matters.
     if (!Array.isArray(read?.events)) return null;

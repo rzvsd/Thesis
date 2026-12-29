@@ -69,6 +69,8 @@ only when the report itself shows that it is wrong.
 - `check.ts exam --exam-pages` prints the lines and sentences the answers are written from.
 - `check.ts exam --delivered` marks the Deep Dive as it is handed over, with the printed balance sheets in it (DECISIONS
   D38), and says which ones are refused. Needs the address, so it runs in the workflow.
+- The workflow `rebuild-engine-exam` lets the AI part (`supabase/functions/_lib/reading`) read the yearly reports and marks
+  the one-time events it found (`exam/reading.ts`). It costs money, about 1 US cent a report, and stops at its limit.
 - `check.ts exam --balance-pages` prints the whole balance sheets that a Deep Dive opens, for trying rules on
   them.
 

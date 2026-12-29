@@ -69,7 +69,9 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
         millions(event.amount)
       } ${event.shows}: ${event.what} | "${event.quote.slice(0, 420)}"`
     ),
-    ...reading.dropped.map((drop) => `  dropped (${drop.why}) ${drop.what} | "${drop.quote.slice(0, 200)}"`),
+    ...reading.dropped.filter((drop) => drop.why !== "too small to matter").map((drop) =>
+      `  dropped (${drop.why}) ${drop.what} | "${drop.quote.slice(0, 200)}"`
+    ),
   ];
 }
 
