@@ -3,6 +3,8 @@ import { hasContactAddress } from "../../supabase/functions/_lib/figure_check/re
 import { type Found, lineOf, look, marksOf, totals } from "./before_buy.ts";
 import { checkCompany, newTally, summary } from "./deep_dives.ts";
 import { checkDayPrices } from "./day_prices.ts";
+import { EXAM } from "./exam/companies.ts";
+import { printExam } from "./exam/print.ts";
 import { checkFigures } from "./figures.ts";
 import { companiesFor } from "./list.ts";
 import { buildPack } from "./packs.ts";
@@ -11,7 +13,7 @@ import { AGENT, read } from "./sec.ts";
 const flag = (name: string) => Deno.args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const has = (name: string) => Deno.args.includes(`--${name}`);
 const companies = await companiesFor(
-  Deno.args.filter((a) => !a.startsWith("--")),
+  Deno.args.filter((a) => !a.startsWith("--")).flatMap((word) => word === "exam" ? EXAM : [word]),
   async () => JSON.parse(await read("https://www.sec.gov/files/company_tickers.json")),
 );
 
@@ -49,6 +51,10 @@ const work = async () => {
     one = Date.now() < until ? waiting.shift() : undefined
   ) {
     try {
+      if (has("exam-pages")) {
+        console.log((await printExam(one)).join("\n"));
+        continue;
+      }
       if (has("marks")) {
         console.log((await marksOf(one)).join("\n"));
         continue;
@@ -73,7 +79,7 @@ const work = async () => {
 const log = console.log;
 console.log = (...words: unknown[]) => String(words[0]).startsWith('{"level"') ? undefined : log(...words);
 await Promise.all([work(), work(), work()]);
-log(`\n${(asksBeforeBuy ? totals(found) : summary(tally)).join("\n")}`);
+if (!has("exam-pages")) log(`\n${(asksBeforeBuy ? totals(found) : summary(tally)).join("\n")}`);
 if (failed.length > 0) log(`Could not be read: ${failed.join(", ")}.`);
 if (waiting.length > 0) {
   log(
