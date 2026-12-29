@@ -1,0 +1,57 @@
+name: rebuild-engine-exam
+
+# Lets the AI part of the new Deep Dive engine take the exam (DECISIONS D37, jobs/accuracy/README.md): it reads the
+# yearly reports of the companies named and prints what it found and what it cost.
+# Started by hand only. It changes nothing: no database, no api, no Deep Dive is made or stored.
+# Money: a run stops at max_usd, and a paid model runs only while DEXTER_ALLOW_PAID_MODELS is "true". The owner's limit
+# for building and testing the engine is $10 in total (29 December 2026).
+# Runs the code of the branch it is started on, so a change can be tested before it is merged.
+# Secrets reach only the step that needs them, through env. Nothing here prints them.
+on:
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: "Companies, with spaces between"
+        required: true
+        default: "KO"
+      max_usd:
+        description: "Stop the run at this cost, in US dollars (1.00 at most)"
+        required: true
+        default: "0.25"
+
+concurrency:
+  group: rebuild-engine-exam
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@e95548e56dfa95d4e1a28d6f422fafe75c4c26fb # v2.0.3
+        with:
+          deno-version: v2.1.x
+
+      - name: Take the exam
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || vars.SEC_USER_AGENT }}
+          DEXTER_OPENROUTER_MODEL: ${{ vars.DEXTER_OPENROUTER_MODEL }}
+          DEXTER_ALLOW_PAID_MODELS: ${{ vars.DEXTER_ALLOW_PAID_MODELS || 'false' }}
+          TICKERS: ${{ inputs.tickers }}
+          MAX_USD: ${{ inputs.max_usd }}
+        run: |
+          set -f
+          if [[ ! "$MAX_USD" =~ ^(0\.[0-9]{1,2}|1(\.00?)?)$ ]]; then echo "max_usd: from 0.01 to 1.00"; exit 1; fi
+          # No quotes around TICKERS: one word is one company.
+          deno run --allow-net=www.sec.gov,data.sec.gov,openrouter.ai --allow-env --allow-read --allow-write=/tmp \
+            jobs/accuracy/exam/reading.ts $TICKERS
