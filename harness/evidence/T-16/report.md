@@ -5,7 +5,7 @@ An AI reads one-time events and the business from the yearly report (DECISIONS D
 | Check | Saw | Result |
 |---|---|---|
 | Coca-Cola's two payments without a rule for Coca-Cola (runs 52542311661, 52548224746, 52556938420) | $6.0 billion to the IRS in 2024 and $6.1 billion for fairlife in 2025 found in each of them | pass |
-| The exam, 60 companies (run 52556938420) | 53 of 66 events found as written in the answers, 9 more in parts or under another amount, 4 not found | see below |
+| The exam, 60 companies (run 52556938420) | 53 of 66 events found as written in the answers, 10 more in parts or under another amount, 3 not found | see below |
 | Every sentence and amount stands in the report | checked by code, not by the AI; the 184 other finds of run 52542311661 read one by one: none invented | pass |
 | Reports that are hard to read: Cal-Maine (laid out like a PDF), Bridgford (lines cut in the source), AT&T (amounts without "million") | all three read | pass |
 | Price | $0.387 for 60 reports, 0.65 US cents each; a Deep Dive reads up to three: about 2 cents | measured per report |
