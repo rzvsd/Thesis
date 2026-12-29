@@ -118,6 +118,7 @@ export function financials(c: Ctx): Chapter {
             shareCh < 0 ? "more" : "less"
           } of the profit.`
           : "",
+        heldText(c).trim(),
       ].filter(Boolean).join(" ") || `${n} fiscal years are on record.`,
     }
     : {
@@ -182,7 +183,7 @@ export function financials(c: Ctx): Chapter {
           : `Net margin was ${p(nm)}, so the costs were larger than the sales.`,
       );
     }
-    story.push({ lead, body: `${bits.join(" ")}${heldText(c)}` });
+    story.push({ lead, body: `${bits.join(" ")}` });
   }
   // Second: per share.
   {

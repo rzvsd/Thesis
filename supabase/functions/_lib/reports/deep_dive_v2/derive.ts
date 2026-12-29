@@ -107,7 +107,7 @@ export interface Derived {
   /** Large one-time events that the reports name themselves, oldest year first. Empty when nobody read the reports. */
   events: { cash: NamedEvent[]; margin: NamedEvent[]; profit: NamedEvent[]; sales: NamedEvent[] };
   /** The named events that pushed the profit and the margin the way they went in the newest year. */
-  behind: { profit: NamedEvent[]; margin: NamedEvent[]; sales: NamedEvent[] };
+  behind: { profit: NamedEvent[]; margin: NamedEvent[]; sales: NamedEvent[]; cash: NamedEvent[] };
   /** The newest operating margin without the one-time gains and charges in it. Null without any. */
   opMarginWithout: Num;
   /** Free cash flow without those payments and receipts; the same as `fcf` in the other years. */
@@ -510,7 +510,7 @@ export function derive(
     opMargin: onlyAlike(s.opMargin),
   };
   const fcfAlike = onlyAlike(s.fcf);
-  const named = financial ? { cash: [], margin: [], profit: [], sales: [] } : {
+  const named = financial ? { cash: [], margin: [], profit: profitEvents(rows, events), sales: [] } : {
     cash: cashEvents(rows, events),
     margin: marginEvents(rows, events),
     profit: profitEvents(rows, events),
@@ -629,6 +629,7 @@ export function derive(
         pair,
         marginStep === null || sales === null ? null : marginStep / 100 * sales,
       ),
+      cash: behind(named.cash, pair, step(lastOf(s.fcf), prevOf(s.fcf))),
       // Only this year's: what a business bought the year before added then is part of the business now.
       sales: behind(
         named.sales.filter((one) => one.fiscal_year === latestYear),

@@ -22,7 +22,7 @@ const reader = (wrong: unknown, votes: Array<boolean | null>) => {
   };
 };
 const run = (wrong: unknown, votes: Array<boolean | null> = []) =>
-  reviewConclusions("KO", SAID, REPORT, 1e9, reader(wrong, votes));
+  reviewConclusions("KO", [SAID], REPORT, 1e9, reader(wrong, votes));
 const objection = { n: 2, quote: SENTENCE, why: "One payment caused it." };
 
 Deno.test("an objection stands when two of three uphold it", async () => {
@@ -48,12 +48,12 @@ Deno.test("a sentence that the report does not hold, or a statement nobody made,
 Deno.test("no answer is no review, never a clean one", async () => {
   assertEquals(await run(null), null);
   assertEquals(await run([objection], [null, null, null, null, null, null]), null);
-  assertEquals(await reviewConclusions("KO", SAID, "", 1e9, reader([], [])), null);
+  assertEquals(await reviewConclusions("KO", [SAID], "", 1e9, reader([], [])), null);
   assertEquals(await run([]), { objections: [], dropped: [] });
 });
 
 Deno.test("the conclusions of a page are plain sentences, each once", () => {
-  const all = conclusionsOf(buildContext(sampleReport(sampleApplePack())));
+  const all = conclusionsOf(buildContext(sampleReport(sampleApplePack()))).flat();
   assertEquals(new Set(all).size, all.length);
   assertStringIncludes(all.join("\n"), "Good: Sales grew 6.4% to $416.2B.");
   assertEquals(all.filter((one) => /[<>]|\[\[|undefined|null/.test(one)), []);
@@ -67,7 +67,7 @@ Deno.test("the company's own measure and what comes back every year are no objec
   const usual = { kind: "written_down", comes_back: true, year_end: "2025-12-31", amount: 1.7e9 } as OneTime;
   const review = await reviewConclusions(
     "KO",
-    SAID,
+    [SAID],
     text,
     1e8,
     reader([{ n: 1, quote: own, why: "it fell" }, { n: 1, quote: yearly, why: "a charge" }], [
@@ -82,4 +82,16 @@ Deno.test("the company's own measure and what comes back every year are no objec
     "the company's own measure",
     "it comes back every year",
   ]);
+});
+
+Deno.test("the readers see what stands beside a statement, so that nothing has to be said twice", async () => {
+  const asked: string[] = [];
+  const answer = reader([objection], [false, false, false]);
+  await reviewConclusions("KO", [SAID, ["The tax deposit is named here."]], REPORT, 1e9, (prompt) => {
+    asked.push(prompt);
+    return answer(prompt);
+  });
+  assertStringIncludes(asked[0], "PART 2 OF THE PAGE\n[3] The tax deposit is named here.");
+  assertStringIncludes(asked[1], "Beside it on the page: Sales grew 3%.");
+  assertEquals(asked[1].includes("The tax deposit is named here."), false);
 });

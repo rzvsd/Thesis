@@ -45,10 +45,15 @@ export function floorOf(rows: AnnualFacts[]): number {
 /** What a reading needs of a fact pack. */
 export interface ReadablePack {
   ticker: string;
+  entity_name?: string;
   annual: AnnualFacts[];
   quarters?: QuarterFacts[];
   latest_filing?: LatestFiling | null;
 }
+
+/** "Duke Energy Corp (DUK)": a report can be of several companies at once, and the reader has to know which one is meant. */
+export const nameOf = ({ ticker, entity_name }: ReadablePack): string =>
+  entity_name ? `${entity_name} (${ticker})` : ticker;
 
 /** The quarterly report that the Deep Dive rests on: it tells about its quarter and the same one a year before. */
 async function readQuarter(
@@ -67,7 +72,7 @@ async function readQuarter(
     one ? [{ end: one.period_end, name: one.fiscal_year }] : []
   );
   const reading = await readEvents(
-    pack.ticker,
+    nameOf(pack),
     page.text,
     quarters,
     Math.max(floorOf(pack.annual.slice(-YEARS_IN_A_REPORT)) / 4, 1e6),
@@ -87,7 +92,7 @@ export async function readPack(
   pack: ReadablePack,
   reader: Reader,
 ): Promise<PackReading | null> {
-  const { ticker, annual } = pack, { textOf, ask, onDropped } = reader;
+  const { annual } = pack, name = nameOf(pack), { textOf, ask, onDropped } = reader;
   const newest = annual.at(-1);
   const wanted = Array.from(
     { length: REPORTS },
@@ -105,8 +110,8 @@ export async function readPack(
       if (!page) return null;
       const years = rows.map((one) => ({ end: one.period_end, name: one.fiscal_year }));
       const [reading, business] = await Promise.all([
-        readEvents(ticker, page.text, years, floorOf(rows), ask),
-        row === newest ? readBusiness(ticker, page.text, ask) : null,
+        readEvents(name, page.text, years, floorOf(rows), ask),
+        row === newest ? readBusiness(name, page.text, ask) : null,
       ]);
       if (!reading) return null;
       onDropped?.(reading.dropped);

@@ -29,11 +29,21 @@ const NEEDED = 2;
  *  McDonald's calls its free cash flow of 2025 "a decrease" where its own table shows a rise. */
 const OWN_MEASURE = /^\W*(?:our |the company's )?(?:free cash flow|adjusted|non-GAAP)\b/i;
 
-const numbered = (all: string[]) => all.map((one, i) => `[${i + 1}] ${one}`).join("\n");
+/** The sentences of a page, together with those that stand beside them: what one says of a one-time amount need not be said
+ *  again in the next. */
+export type Conclusions = string[][];
+
+const numbered = (groups: Conclusions) => {
+  let n = 0;
+  return groups.map((group, i) =>
+    `PART ${i + 1} OF THE PAGE\n${group.map((one) => `[${++n}] ${one}`).join("\n")}`
+  ).join("\n\n");
+};
+const MAX_BESIDE = 2_500;
 
 export function objectPrompt(
   company: string,
-  conclusions: string[],
+  conclusions: Conclusions,
   part: string,
   span: Span = "year",
 ): string {
@@ -51,6 +61,7 @@ way (adjusted, non-GAAP, marked with a star, its own "free cash flow"); ${
       ? "statements on a single quarter or on another year than the text"
       : "an amount of six or nine months held against one of the three months that the statements are about"
   }; opinions; things the report hopes for; a limit that you find too strict.
+Statements under one PART stand together on the page and are read together: what one of them says counts for the others too.
 Most statements are right. An empty list is a good answer.
 
 Answer with JSON only:
@@ -63,12 +74,16 @@ REPORT
 ${part}`;
 }
 
-export function upholdPrompt(company: string, raised: Objection[]): string {
+export function upholdPrompt(
+  company: string,
+  raised: Objection[],
+  beside: (one: Objection) => string = () => "",
+): string {
   return `Someone objects to statements that a program wrote about ${company}. Try to prove each objection wrong. The statements
 stand; an objection counts only if the sentence of the report really shows that the statement would lead a reader to a
 wrong conclusion about the business.
 
-An objection fails if: both can be true at the same time; the statement already says it; the sentence is about another
+An objection fails if: both can be true at the same time; the statement, or what stands beside it, already says it; the sentence is about another
 period than the statement, a part of the company or another figure; the amount is small against the figure in the statement; it is about a measure that the company defines in its own way (adjusted, non-GAAP, its own "free cash flow"); it only
 adds a detail or a cause that does not change the conclusion; it names a cause without saying how large it was.
 
@@ -77,7 +92,7 @@ Answer with JSON only: {"objections":[{"n":1,"holds":false}]}
 
 ${
     raised.map((one, i) =>
-      `[${i + 1}] Statement: ${one.conclusion}\nReport: ${one.quote}\nObjection: ${one.why}`
+      `[${i + 1}] Statement: ${one.conclusion}\n${beside(one)}Report: ${one.quote}\nObjection: ${one.why}`
     ).join("\n\n")
   }`;
 }
@@ -90,14 +105,20 @@ const listOf = (value: unknown) =>
 /** Null when it could not be read to its end: then nobody has tried to prove the conclusions wrong. */
 export async function reviewConclusions(
   company: string,
-  conclusions: string[],
+  page: Conclusions,
   text: string,
   floor: number,
   ask: Ask,
   events: OneTime[] = [],
   span: Span = "year",
 ): Promise<Review | null> {
-  const unit = unitOf(text);
+  const unit = unitOf(text), conclusions = page.flat();
+  const beside = ({ conclusion }: Objection) => {
+    const others = page.find((group) => group.includes(conclusion))!.filter((one) => one !== conclusion).join(
+      " ",
+    );
+    return others ? `Beside it on the page: ${others.slice(0, MAX_BESIDE)}\n` : "";
+  };
   const usual = events.filter((one) => one.comes_back).map((one) => one.amount);
   const askTwice = async (prompt: string, field: string) => {
     for (let i = 0; i < 2; i++) {
@@ -109,7 +130,7 @@ export async function reviewConclusions(
   const parts = inParts(paragraphsAbove(text, floor), PART);
   if (parts.length === 0 || conclusions.length === 0) return null;
   const answers = await Promise.all(
-    parts.map((part) => askTwice(objectPrompt(company, conclusions, part, span), "wrong")),
+    parts.map((part) => askTwice(objectPrompt(company, page, part, span), "wrong")),
   );
   if (answers.some((one) => one === null)) return null;
   const raised: Objection[] = [];
@@ -131,7 +152,7 @@ export async function reviewConclusions(
   }
   if (raised.length === 0) return { objections: [], dropped };
   const votes = (await Promise.all(
-    Array.from({ length: VOTES }, () => askTwice(upholdPrompt(company, raised), "objections")),
+    Array.from({ length: VOTES }, () => askTwice(upholdPrompt(company, raised, beside), "objections")),
   )).flatMap((vote) => vote ? [new Map(vote.map((one) => [Number(one.n) - 1, one.holds === true]))] : []);
   if (votes.length < NEEDED) return null;
   const objections = raised.filter((one, i) => {

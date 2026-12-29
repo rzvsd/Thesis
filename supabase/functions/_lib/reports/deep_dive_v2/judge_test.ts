@@ -16,7 +16,7 @@ import {
 import { eventsCard } from "./one_time.ts";
 import { buildContext, renderDeepDiveV2 } from "./render.ts";
 import { points } from "./short.ts";
-import { bigQuestionInfo } from "./story.ts";
+import { bigQuestionInfo, shortName } from "./story.ts";
 import { sampleApplePack, sampleReport } from "./testdata_pack.ts";
 
 const OPTS = { deepDiveId: "dd_test", builtAt: "2026-01-02T00:00:00Z" } as never;
@@ -191,9 +191,23 @@ Deno.test("one bad year is told as one: not a loss-making business (Kraft Heinz)
   assertStringIncludes(text, "after a profit in each of the five years before");
   assertStringIncludes(
     text,
-    "The report names a one-time charge in that year: brands written down (−$60.0B in FY2025).",
+    "The result of fiscal 2025 holds large one-time amounts, such as brands written down (−$60.0B in FY2025).",
   );
   assertEquals(/loss-making|not yet profitable/.test(text), false);
+  // Intel, 2025: a gain larger than the charges. The charges are then not why it lost money.
+  const gain = {
+    ...charge,
+    kind: "sale" as const,
+    amount: 70e9,
+    effect: "+" as const,
+    what: "gain on a stake",
+  };
+  const both = { reports: [], years: [], events: [charge, gain], business: null };
+  const mixed = textOf(
+    renderDeepDiveV2(sampleReport({ ...pack, reading: both } as never) as never, OPTS).html,
+  );
+  assertStringIncludes(mixed, "such as gain on a stake ($70.0B in FY2025) and brands written down (−$60.0B");
+  assertStringIncludes(mixed, "Can Apple make a profit again after it lost $5.8B in fiscal 2025?");
   // A company that never earned anything is still called what it is.
   assertEquals(rareLoss([2022, 2023, 2024, 2025], [-1, -1, 1, -1]), null);
   assertEquals(rareLoss([2024, 2025], [1, -1]), null);
@@ -245,6 +259,11 @@ Deno.test("a profit that comes from one sale is no yes, and no passed margin tes
 });
 
 Deno.test("a name that ends in 's gets no second one", () => {
+  // The SEC adds the state of the company.
+  assertEquals(["Rivian Automotive, Inc. / DE", "PROGRESSIVE CORP/OH/"].map((one) => shortName(one)), [
+    "Rivian Automotive",
+    "Progressive",
+  ]);
   const report = sampleReport({ ...sampleApplePack(), company_name: "MCDONALD'S CORP" } as never, {
     company_name: "MCDONALD'S CORP",
   });

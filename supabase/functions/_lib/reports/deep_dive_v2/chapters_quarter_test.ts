@@ -182,3 +182,15 @@ Deno.test("a gain in the same quarter a year before is named beside the fall it 
   assertEquals(page([{ ...sale, effect: "-" }]).includes("plays a part in this"), false);
   assertEquals(page("x").includes("plays a part in this"), false);
 });
+
+Deno.test("a loss last year next to a profit in the newest quarter is no 'not yet' (Intel, 2026)", () => {
+  const base = pack("2026-Q2");
+  Object.assign(base.annual.at(-1)!, { net_income: -5 * B, operating_income: -4 * B, eps_diluted: -0.3 });
+  const page = text(renderDeepDiveV2(sampleReport(base), OPTS).html).replace(/\s+/g, " ");
+  assertStringIncludes(
+    page,
+    "A full year has to show it: Apple made $25.0B in Q2 fiscal 2026, after a loss of $5.0B",
+  );
+  assertStringIncludes(page, "The next yearly report will tell more.");
+  assertEquals(page.includes("Not yet: Apple"), false);
+});

@@ -60,8 +60,8 @@ function run(gone = "", raises = "") {
         : { text: accession === "quarter" ? QUARTERLY : YEARLY, url: `https://sec.test/${accession}` },
     );
   return readAndReview(pack, { ask, textOf }, ({ reading }) => ({
-    year: [`Profit rose (${reading.events.length} known).`],
-    quarter: ["Quarterly profit fell."],
+    year: [[`Profit rose (${reading.events.length} known).`]],
+    quarter: [["Quarterly profit fell."]],
   })).then((reading) => ({ reading, asked }));
 }
 

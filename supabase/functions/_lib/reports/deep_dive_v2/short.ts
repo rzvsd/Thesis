@@ -24,13 +24,13 @@ import {
   bigQuestion,
   cashName,
   type Chapter,
-  chargeText,
   checkResult,
   checkSize,
   type Ctx,
   debtYears,
   fyT,
   grew,
+  heldText,
   isAtLimit,
   isNum,
   last,
@@ -55,6 +55,9 @@ const MOST_ROWS = 6;
 const MOST_GOOD = 3;
 /** One more than on the good side, so that a warning that is on is not cut. */
 const MOST_WORRIES = 4;
+/** A yearly profit that moved less than this percent is neither good news nor a worry: one hedge or one tax item does
+ *  that (NextEra, 2025). */
+const SMALL_STEP = 2.5;
 /** The year's part on the page of a quarter, which has points of its own. */
 const MOST_WITH_QUARTER = { good: 1, worry: 1 };
 const ROWS_WITH_QUARTER = 3;
@@ -140,7 +143,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     must.push(
       `It lost ${mark(m(-profit), "net_income")} in ${L}${
         isBigger ? `, more than the ${m(-before)} of the year before` : ""
-      }.${chargeText(c)}`,
+      }.${heldText(c)}`,
     );
     if (isNum(before) && before < profit && m(before) !== m(profit)) {
       good.push(`The loss is smaller than the ${m(-before)} of the year before.`);
@@ -181,7 +184,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
       `It made ${mark(m(profit), "net_income")}, after a loss of ${m(-before)} the year before.${why}`,
     );
   }
-  if (isNum(profit) && profit > 0 && isNum(earned) && Math.abs(earned) >= 0.5) {
+  if (isNum(profit) && profit > 0 && isNum(earned) && Math.abs(earned) >= SMALL_STEP) {
     const amount = mark(m(profit), "net_income");
     if (earned > 0) good.push(`Net profit grew ${pa(earned)} to ${amount}.${why}`);
     else worry.push(`Net profit fell ${pa(earned)} to ${amount}.${why}`);
@@ -231,9 +234,9 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
   // For those who always build it goes up and down with what they build.
   const free = d.builder ? null : last(d.fcf), moved = grew(prev(d, d.fcf), free);
   if (isNum(free) && free > 0 && isNum(moved) && Math.abs(moved) >= 1) {
-    const amount = mark(m(free), "free_cash_flow");
-    if (moved > 0) good.push(`Free cash flow, the cash left over, grew ${pa(moved, 0)} to ${amount}.`);
-    else worry.push(`Free cash flow, the cash left over, fell ${pa(moved, 0)} to ${amount}.`);
+    const amount = mark(m(free), "free_cash_flow"), paid = behindText(c, "cash");
+    if (moved > 0) good.push(`Free cash flow, the cash left over, grew ${pa(moved, 0)} to ${amount}.${paid}`);
+    else worry.push(`Free cash flow, the cash left over, fell ${pa(moved, 0)} to ${amount}.${paid}`);
   }
 
   if (isLeap(prev(d, d.fcf), free)) {

@@ -1,14 +1,14 @@
 // The whole reading of a Deep Dive (DECISIONS D39, D40): the one-time events first, then the finished conclusions with
 // those events in them are held against the newest yearly and the newest quarterly report. The runner and the exam both
 // use this, so the exam tests what a customer gets.
-import { floorOf, type PackReading, type ReadablePack, type Reader, readPack } from "./pack.ts";
-import { type Review, reviewConclusions } from "./review.ts";
+import { floorOf, nameOf, type PackReading, type ReadablePack, type Reader, readPack } from "./pack.ts";
+import { type Conclusions, type Review, reviewConclusions } from "./review.ts";
 
 /** The sentences of the finished page that judge, on the years and on the newest quarter (deep_dive_v2/conclusions.ts).
  *  Handed in by the caller, so that the worker does not need the page. */
 export type Conclude = (
   pack: ReadablePack & { reading: PackReading },
-) => { year: string[]; quarter: string[] };
+) => { year: Conclusions; quarter: Conclusions };
 
 /** Null when the reports could not be read. Without `review` nobody could hold the conclusions against the report. */
 export async function readAndReview(
@@ -32,7 +32,7 @@ export async function readAndReview(
   const { quarter } = reading;
   const reviews: Array<Review | null> = await Promise.all([
     reviewConclusions(
-      pack.ticker,
+      nameOf(pack),
       said.year,
       texts.get(reading.reports[0]!.accession)!,
       floor,
@@ -44,7 +44,7 @@ export async function readAndReview(
       ? { objections: [], dropped: [] }
       : quarter
       ? reviewConclusions(
-        pack.ticker,
+        nameOf(pack),
         said.quarter,
         texts.get(quarter.report.accession)!,
         Math.max(floor / 4, 1e6),

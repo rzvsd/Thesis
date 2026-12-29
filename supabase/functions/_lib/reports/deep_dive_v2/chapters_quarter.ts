@@ -102,7 +102,8 @@ const weeks = (q: QuarterFacts) => Math.round(days(q.period_start, q.period_end)
 
 /** The events the quarterly report names that pushed this quarter's figure the way it went from the year before. */
 export function quarterBehind(c: Ctx, q: QuarterView, of: "profit" | "margin" | "sales"): string {
-  if (!q.before || c.d.financial) return "";
+  // A bank has no operating margin, but a sale of shares moves its profit too (JPMorgan and Visa, 2024).
+  if (!q.before || (c.d.financial && of !== "profit")) return "";
   const rows = [q.before, q.now].map((one) => ({
     fiscal_year: one.fiscal_year,
     period_end: one.period_end,

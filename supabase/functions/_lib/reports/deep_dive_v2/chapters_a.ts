@@ -11,13 +11,14 @@ import {
   type Card,
   cashName,
   type Chapter,
-  chargeText,
   chg,
   type Ctx,
   extremes,
   fallYears,
   fyT,
+  goodsCostText,
   grew,
+  heldText,
   isNum,
   last,
   listText,
@@ -219,7 +220,7 @@ export function summary(c: Ctx): Chapter {
     : q
     ? `${S} is a ${q} business.`
     : flips && gw
-    ? `${S} is a business with ${gw}${turned}. Its profit of ${L} holds large one-time amounts.`
+    ? `${S} is a business with ${gw}${turned}.`
     : rev === 0
     ? `${S} reported no sales in ${L}.`
     : isNum(rev)
@@ -233,13 +234,8 @@ export function summary(c: Ctx): Chapter {
   const verdict: Para = {
     lead: claim,
     body: [
-      isNum(om)
-        ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}${
-          d.opMarginWithout !== null
-            ? `, or ${p(d.opMarginWithout)} without the one-time amounts its report names`
-            : ""
-        }.`
-        : salesLine,
+      isNum(om) ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}${""}.` : salesLine,
+      heldText(c).trim(),
       addedText(c).trim(),
       netCashSentence(c),
       priceSentence(c),
@@ -274,7 +270,7 @@ export function summary(c: Ctx): Chapter {
         r >= 1.95 ? `, ${r.toFixed(1)} times as much` : ""
       }.`;
     } else if (isNum(nil) && nil <= 0) {
-      ni = `The latest year ended with a net loss of ${m(-nil)}.${chargeText(c)}`;
+      ni = `The latest year ended with a net loss of ${m(-nil)}.`;
     }
     story.push({
       lead: `Sales ${g >= 0 ? "grew" : "shrank"} ${pa(g)} a year over ${
@@ -337,7 +333,7 @@ export function summary(c: Ctx): Chapter {
         : `Some figures of ${L} are higher than a year before, others lower.`,
       body: `The card next to the scorecard lists what changed (${ref("changes")}). ${
         bits.filter(Boolean).join(" ")
-      }${addedText(c)}${behindText(c, "profit", "margin")}`,
+      }${addedText(c)}${behindText(c, "profit", "margin", "cash")}`,
     });
   }
 
@@ -439,7 +435,9 @@ export function business(c: Ctx): Chapter {
   const rest = isNum(gm)
     ? `${
       isNum(gmc)
-        ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}. `
+        ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}.${
+          goodsCostText(c)
+        } `
         : ""
     }`.trim()
     : "The income statement has no line for gross profit, so this chapter follows sales and operating margin.";
@@ -634,6 +632,8 @@ export function owners(c: Ctx): Chapter {
   const anyBuybacks = d.buybacks.some(isNum);
   // A count level from end to end (a split, once adjusted, leaves it level) is neither buybacks nor dilution.
   const level = isNum(all) && Math.abs(all) < 0.05;
+  // Over many years a small step is no direction: Exxon Mobil issued shares for Pioneer and bought most of them back.
+  const isFlat = !level && isNum(all) && Math.abs(all) < 2;
   const verdict: Para = level
     ? {
       lead: `The share count was unchanged since ${F}.`,
@@ -660,6 +660,8 @@ export function owners(c: Ctx): Chapter {
     story.push({
       lead: level
         ? "The share count has held level."
+        : isFlat
+        ? "The share count is about where it was."
         : all < 0
         ? "The share count has been falling."
         : "The share count has been rising.",
@@ -668,11 +670,13 @@ export function owners(c: Ctx): Chapter {
       }, as the Financials chapter charts.${
         isNum(one) ? ` In ${L} alone it ${moved(one)}${Math.abs(one) >= 0.05 ? " " + pa(one) : ""}.` : ""
       } ${
-        level
+        isFlat
+          ? "Shares it issued and shares it bought back nearly even out."
+          : level
           ? "With the count level, each owner's part of the business stayed the same."
           : all < 0
           ? "When a company repurchases its own shares, every remaining owner owns a larger part of the business without paying more."
-          : "When a company issues shares, for staff pay or to raise money, every existing owner owns a smaller part."
+          : "When a company issues shares, for staff pay, to raise money or to take over another company, every existing owner owns a smaller part."
       }`,
     });
   } else {

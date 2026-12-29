@@ -144,7 +144,7 @@ For each claim answer:
 "year": true only if this is the amount of that one ${
     span === "year" ? "year (not" : "period of three months (not of six or nine months,"
   } of another year, several years together, a balance at a day,
-something only expected, or how much more or less it was than the year before).
+something only expected, an amount of only a subsidiary that files the same report, or how much more or less it was than the year before).
 "shows": "profit", "cash", "sales" or "neither": what this amount changed in that year. "cash" is cash from operating activities
 that was paid or received, also a later payment for a business bought earlier if the text counts it there; "profit" is income or expense in the income statement; "sales" only if it is
 sales that a bought business or an extra week added, or that a sold business took away; the price paid when a business is bought and new
@@ -205,9 +205,9 @@ export function isOutside(text: string, amount: Amount): boolean {
 }
 
 /** Not events, whatever a reader says: customers of a subscription always pay ahead, and a company with losses adds to its
- *  tax allowance every year without that costing it anything. */
+ *  tax allowance every year without that costing it anything. A bank lists what its trades gained and lost each quarter. */
 const NO_EVENT =
-  /deferred revenue|progress billings|contract liabilities|payments received in excess|valuation allowance (?:on [^.]{0,60} )?increased/i;
+  /deferred revenue|progress billings|contract liabilities|payments received in excess|\blevel 3\b|due to market movements|holding period (?:gains|losses)|valuation allowance (?:on [^.]{0,60} )?increased/i;
 
 const listOf = (value: unknown) =>
   (Array.isArray(value) ? value : []).filter((one): one is Record<string, unknown> =>

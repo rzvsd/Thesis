@@ -10,7 +10,6 @@ import {
   bigQuestionInfo,
   type Card,
   type Chapter,
-  chargeText,
   checkClause,
   checkCounts,
   checkResult,
@@ -19,6 +18,7 @@ import {
   fyT,
   grew,
   heavyDebt,
+  heldText,
   isCarried,
   isNum,
   last,
@@ -43,6 +43,7 @@ import {
   usd,
   word,
 } from "./story.ts";
+import { quarterFigures, quarterName, quarterView } from "./chapters_quarter.ts";
 import { A_KIND, NOT_FOR_FINANCIALS } from "../../sec/financial.ts";
 import type { Check } from "./derive.ts";
 
@@ -313,13 +314,24 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     const detail = isNum(fcf) && fcf >= 0
       ? `Free cash flow was ${m(fcf)}, so the cash is not running down.`
       : runway(c);
+    // The page opens with a newer quarter: "not yet" next to its profit would read as a mistake (Intel, Q3 2026).
+    const q = quarterView(c.f), made = q ? quarterFigures(q.now).profit : null;
+    if (q && isNum(made) && made > 0) {
+      return {
+        yes: null,
+        lead: `A full year has to show it: ${S} made ${m(made)} in ${quarterName(q.now)}, after ${
+          ni < 0 ? `a loss of ${m(-ni)}` : "no profit"
+        } in ${L}.`,
+        detail: heldText(c).trim(),
+      };
+    }
     return {
       yes: false,
       lead: ni < 0 ? `Not yet: ${S} lost ${m(-ni)} in ${L}.` : `Not yet: ${S} broke even in ${L}.`,
       detail: [
         d.rareLoss
-          ? `It made a profit in ${ofYears(d.rareLoss)} years before.${chargeText(c)}`
-          : chargeText(c).trim(),
+          ? `It made a profit in ${ofYears(d.rareLoss)} years before.${heldText(c)}`
+          : heldText(c).trim(),
         detail,
       ].filter(Boolean).join(" "),
     };
@@ -529,7 +541,8 @@ export function bottom(c: Ctx): Chapter {
       ? "The first answer is yes, and the latest year shows how."
       : a.yes === false
       ? `The first answer is no, on ${L} numbers.`
-      : isOpen || q.kind === "carried" || (q.kind === "pace" && isNum(d.growth.revenueYoY))
+      : isOpen || q.kind === "carried" || (q.kind === "loss" && a.lead.startsWith("A full year")) ||
+          (q.kind === "pace" && isNum(d.growth.revenueYoY))
       ? "The next yearly report will tell more."
       : "The first answer needs a figure that is not there.",
     body: bits.join(" ") || "The filings on record are too thin to say more.",

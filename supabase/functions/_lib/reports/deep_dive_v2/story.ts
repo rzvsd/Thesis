@@ -153,7 +153,10 @@ export function shortName(name: string, ticker = ""): string {
   if (ticker === "MCD") return "McDonald's";
   const plain = plainName(
     ticker,
-    name.replace(/\s+/g, " ").replace(/\/\s*$/, "").replace(/\s+A[\s/]?S$/i, ""),
+    name.replace(/\s+/g, " ").replace(/\s*\/\s*[A-Z]{2,3}\s*\/?\s*$/, "").replace(/\/\s*$/, "").replace(
+      /\s+A[\s/]?S$/i,
+      "",
+    ),
   );
   // "The Boeing Company" is Boeing, and never "The Boeing".
   const own = /^the .+ (company|co)\.?$/i.test(name.trim()) ? plain.replace(/^the /i, "") : plain;
@@ -471,33 +474,27 @@ export function tightest(d: Derived): Check | null {
 export const ofYears = ({ made, of }: { made: number; of: number }): string =>
   `${made === of ? "each" : word(made)} of the ${word(of)}`;
 
-/** " The report names one-time charges in that year: ..." for a year with a loss, else "". */
-export function chargeText({ d }: Pick<Ctx, "d">): string {
-  const found = d.events.margin.filter((one) => one.fiscal_year === d.latest.fiscal_year && one.amount < 0);
-  return found.length > 0
-    ? ` The report names ${found.length === 1 ? "a one-time charge" : "one-time charges"} in that year: ${
-      listText(found.map(named))
-    }.`
-    : "";
-}
+/** The one-time amounts of the newest year that weigh most in its profit, gains and charges alike: Intel's loss of 2025
+ *  holds a gain that is larger than its charges. */
+const heldIn = ({ d }: Pick<Ctx, "d">) => {
+  const profit = Math.abs(last(d.netIncome) ?? Infinity);
+  return d.events.profit
+    .filter((one) => one.fiscal_year === d.latest.fiscal_year && Math.abs(one.amount) >= profit * 0.1)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 3);
+};
 
-/** " The profit of fiscal 2025 holds a one-time amount: ..." where a profit is set against one of years ago, else "". */
-export function heldText({ d, L }: Pick<Ctx, "d" | "L">): string {
-  const profit = last(d.netIncome);
-  const found = d.events.profit.filter((one) =>
-    one.fiscal_year === d.latest.fiscal_year && isNum(profit) &&
-    Math.abs(one.amount) >= Math.abs(profit) * 0.1
-  );
+/** " The result of fiscal 2025 holds large one-time amounts, such as ...", else "". "Such as": a reading is never sure to
+ *  have found them all. */
+export function heldText(c: Pick<Ctx, "d" | "L">): string {
+  const found = heldIn(c);
   return found.length > 0
-    ? ` The profit of ${L} holds ${found.length === 1 ? "a one-time amount" : "one-time amounts"}: ${
-      listText(found.map(named))
-    }.`
+    ? ` The result of ${c.L} holds large one-time amounts, such as ${listText(found.map(named))}.`
     : "";
 }
 
 /** " The reports name one-time amounts that play a part in this: ..." behind a change of the profit, of the operating
  *  margin or of both, else "". */
-export function behindText({ d }: Pick<Ctx, "d">, ...of: Array<"profit" | "margin">): string {
+export function behindText({ d }: Pick<Ctx, "d">, ...of: Array<"profit" | "margin" | "cash">): string {
   const all = of.flatMap((key) => d.behind[key]);
   const found = all.filter((one, i) =>
     all.findIndex((other) => other.what === one.what && other.fiscal_year === one.fiscal_year) === i
@@ -506,6 +503,17 @@ export function behindText({ d }: Pick<Ctx, "d">, ...of: Array<"profit" | "margi
     ? ` The reports name ${
       found.length === 1 ? "a one-time amount that plays" : "one-time amounts that play"
     } a part in this: ${listText(found.map(named))}.`
+    : "";
+}
+
+/** The same behind a change of the gross margin: only amounts whose sentence puts them in the cost of sales, as Ford does with
+ *  its electric cars. A brand written down does not touch the gross profit. */
+export function goodsCostText({ d }: Pick<Ctx, "d">): string {
+  const found = d.behind.margin.filter((one) =>
+    /\bcosts? of (?:goods|sales|products?|revenues?)/i.test(one.quote)
+  );
+  return found.length > 0
+    ? behindText({ d: { ...d, behind: { ...d.behind, margin: found } } }, "margin")
     : "";
 }
 
@@ -579,7 +587,11 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
   const om = last(d.opMargin);
   const sh = d.sharesChange1y;
   if (isNum(ni) && d.rareLoss) {
-    const charge = d.events.margin.find((one) => one.fiscal_year === d.latest.fiscal_year && one.amount < 0);
+    const held = heldIn(c);
+    // Only where the charges outweigh the gains: else they are not why it lost money.
+    const charge = held.reduce((sum, one) => sum + one.amount, 0) < 0
+      ? held.find((one) => one.amount < 0)
+      : undefined;
     return q(
       "loss",
       `Can ${S} make a profit again after it lost ${m(-ni)} in ${L}${
@@ -602,7 +614,9 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
     return q(
       "shrink",
       `Can ${S} grow sales again after they fell ${pa(yoy)} in ${L}${
-        isNum(om) && om > 0 ? `, while keeping an operating margin near ${p(om, 0)}` : ""
+        isNum(om) && om > 0 && d.opMarginWithout === null
+          ? `, while keeping an operating margin near ${p(om, 0)}`
+          : ""
       }?`,
     );
   }
@@ -635,7 +649,11 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
       isSame
         ? `Can ${S} keep sales growing about ${p(usual, 0)} a year, as in a usual year of the last ${
           word(d.growth.usual5!.years)
-        }${isNum(om) && om > 0 ? `, with an operating margin near ${p(om, 0)}` : ""}?`
+        }${
+          isNum(om) && om > 0 && d.opMarginWithout === null
+            ? `, with an operating margin near ${p(om, 0)}`
+            : ""
+        }?`
         : yoy < usual
         ? `Is slower growth the new normal for ${S}: ${p(yoy)} in ${L}, against ${
           p(usual)
