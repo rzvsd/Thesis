@@ -12,18 +12,34 @@ export interface Amount {
   room: number;
 }
 
-/** Only what is surely money: with a currency before it, or "million" and the like behind it. */
-export function amountsIn(text: string): Amount[] {
+const words = (line: string) => line.match(/[a-z]{2,}/gi)?.length ?? 0;
+const BARE = /[$€£]\s?\d{1,3}(?:,\d{3})+(?!\.?\d|,)(?!\s*(?:thousand|million|billion|trillion))/i;
+const SCALED = /[$€£]\s?[\d.,]+\s*(?:thousand|million|billion|trillion)/i;
+
+/** AT&T writes "$4,422" in its sentences and says once a page "Dollars in millions". Then an amount without a word behind it
+ *  is in that unit. 1 for all other companies: there it is in full, or of a table. */
+export function unitOf(text: string): number {
+  const said = [...text.matchAll(/\b(?:dollars|amounts) in (thousands|millions|billions)\b/gi)];
+  if (said.length < 5) return 1;
+  const prose = text.split("\n").filter((line) => words(line) >= 15);
+  const bare = prose.filter((line) => BARE.test(line)).length;
+  if (bare < 10 || bare < 2 * prose.filter((line) => SCALED.test(line)).length) return 1;
+  return SCALE[said[0]![1]!.toLowerCase().slice(0, -1)]!;
+}
+
+/** Only what is surely money: with a currency before it, or "million" and the like behind it. `bare` is the unit of an amount
+ *  without such a word (unitOf). */
+export function amountsIn(text: string, bare = 1): Amount[] {
   const out: Amount[] = [];
-  for (const [words, currency, digits, scale] of text.matchAll(AMOUNT)) {
-    if (!scale && (!currency || !digits!.includes(","))) continue;
+  for (const [written, currency, digits, scale] of text.matchAll(AMOUNT)) {
+    if (!scale && (!currency || (bare === 1 ? !digits!.includes(",") : digits!.includes(".")))) continue;
     const plain = digits!.replaceAll(",", "");
-    const unit = scale ? SCALE[scale.toLowerCase()]! : 1;
+    const unit = scale ? SCALE[scale.toLowerCase()]! : bare;
     const decimals = plain.split(".")[1]?.length ?? 0;
     // Rounded so that 5.1 billion is not 5,099,999,999.
     out.push({
       value: Math.round(Number(plain) * unit),
-      words: words.trim(),
+      words: written.trim(),
       room: unit * 10 ** -decimals / 2,
     });
   }

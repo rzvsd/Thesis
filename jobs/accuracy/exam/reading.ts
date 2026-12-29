@@ -72,7 +72,9 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
     ...extra.map((event) =>
       `  extra   ${event.year_end.slice(0, 7)} ${event.effect}${
         millions(event.amount)
-      } ${event.shows}: ${event.what} | "${event.quote.slice(0, 420)}"`
+      } ${event.shows} ${event.kind}${event.comes_back ? " (every year)" : ""}: ${event.what} | "${
+        event.quote.slice(0, 420)
+      }"`
     ),
     ...businessLines(business),
     ...reading.dropped.filter((drop) => drop.why !== "too small to matter").map((drop) =>

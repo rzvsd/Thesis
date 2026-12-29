@@ -18,7 +18,18 @@ const isAbout = (one: OneTime, event: Event) =>
 
 export function gradeEvents(events: Event[], read: OneTime[], floor = 0): EventMarks {
   const name = (one: Event) => `${one.end} ${one.effect}${one.millions} ${one.shows}: ${one.what}`;
-  const isFound = (event: Event) => read.some((one) => isAbout(one, event));
+  // Kraft Heinz: 6.7 billion of goodwill and 2.6 of brands are the 9.3 of the answer.
+  const isInParts = (event: Event) =>
+    read.some((first) =>
+      isAbout({
+        ...first,
+        amount: read.filter((one) =>
+          one.kind === first.kind && one.year_end === first.year_end && one.shows === first.shows &&
+          one.effect === first.effect
+        ).reduce((sum, one) => sum + one.amount, 0),
+      }, event)
+    );
+  const isFound = (event: Event) => read.some((one) => isAbout(one, event)) || isInParts(event);
   return {
     found: events.filter(isFound).map(name),
     missed: events.filter((one) => !isFound(one) && one.millions * 1e6 >= floor).map(name),

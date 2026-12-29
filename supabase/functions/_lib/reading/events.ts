@@ -1,7 +1,7 @@
 // One-time events of a company, read by an AI from its yearly report (DECISIONS D37, step 4). The AI only points at a
 // sentence and says what it means. Fixed code checks that the sentence and the amount stand in the report; a second
 // reading tries to refute what is left. What fails is left out: a missing event is better than an invented one.
-import { type Amount, amountsIn } from "./amounts.ts";
+import { type Amount, amountsIn, unitOf } from "./amounts.ts";
 import { findQuote, inParts, paragraphsAbove } from "./paragraphs.ts";
 
 export interface FiscalYear {
@@ -11,7 +11,29 @@ export interface FiscalYear {
   name: number;
 }
 
+/** What kind of event it is. The AI only sorts; what a kind means for the numbers is decided by fixed code. */
+export const KINDS = {
+  written_down:
+    "goodwill, brands, plants, buildings, stock or other things the company owns were written down",
+  sale: "a gain or loss because a business, a stake or a building was sold or given up",
+  paper: "shares held in other companies, or a contract, became worth more or less on paper",
+  court: "a court case, settlement, fine or claim",
+  tax: "a change of tax law, a disputed tax, a tax allowance booked or released",
+  bought: "a payment for an earlier purchase of a business, or a change of what is owed for it",
+  research: "bought research written off at once",
+  restructuring: "closing sites, letting people go, ending contracts, cancelling a product",
+  pension: "a settlement of pensions",
+  debt: "a gain or loss on paying back or exchanging debt",
+  currency: "a gain or loss on exchange rates",
+  accident: "an accident, strike, storm, recall, cyber attack, or insurance money for one",
+  ahead: "customers paid a large amount ahead",
+} as const;
+export type Kind = keyof typeof KINDS;
+
 export interface OneTime {
+  kind: Kind;
+  /** The same kind, of about the same size, in each of the years read: then it is no longer a one-time event. */
+  comes_back: boolean;
   year_end: string;
   amount: number;
   /** Where it changed the year: the profit, or the cash the business itself brought in. */
@@ -42,7 +64,7 @@ const LOOK_FOR =
 deposited; a tax allowance booked or released; a gain or loss on the sale of a business, a stake or a building; large
 gains or losses on investments that are worth more or less on paper; a payment that depended on how a bought business
 did, or a change of what is owed for it; a restructuring; a pension settlement; fees for ending a contract; loss or gain
-on paying back or exchanging debt; a strike, an accident, a recall; an insurance payout; a large amount paid ahead by
+on paying back or exchanging debt; a strike, an accident, a recall; an insurance payout; a large gain or loss on exchange rates; a large amount paid ahead by
 customers; bought research written off at once.`;
 
 export function findPrompt(company: string, years: FiscalYear[], floor: number, part: string): string {
@@ -90,12 +112,12 @@ something only expected, or how much more or less it was than the year before).
 that was paid or received; "profit" is income or expense in the income statement; the price paid for a business and new
 loans are "neither".
 "effect": "+" if it made it higher, "-" if lower.
-"once": false if it is an ordinary cost or income of running the business, or if the text shows an amount of about the same
-size in each of the years. True if it is much larger than in the other years, or has a cause that does not come back
-every year. A gain or loss because shares held in other companies are worth more or less is always true.
+"kind": one of these, or "ordinary" for a normal cost or income of running the business (sales, wages, interest,
+depreciation, pay in shares, usual tax, hedges of raw materials, usual changes of what is owed):
+${Object.entries(KINDS).map(([kind, words]) => `  "${kind}": ${words}`).join("\n")}
 "part_of": the number of another claim of the same year whose amount already includes this one, or null.
 
-Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","once":true,"part_of":null}]}
+Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","kind":"sale","part_of":null}]}
 
 ${list}`;
 }
@@ -144,11 +166,12 @@ export function checkFound(
   text: string,
   years: FiscalYear[],
   floor: number,
+  unit = unitOf(text),
 ): Found | string {
   const place = findQuote(text, wordsOf(raw.quote));
   if (!place) return "the sentence is not in the report";
-  const said = amountsIn(wordsOf(raw.amount))[0];
-  const amount = said && amountsIn(place.words).find((one) => one.value === said.value);
+  const said = amountsIn(wordsOf(raw.amount), unit)[0];
+  const amount = said && amountsIn(place.words, unit).find((one) => one.value === said.value);
   if (!amount) return "the amount is not in the sentence";
   if (amount.value < floor) return "too small to matter";
   const year = years.find((one) => one.end === raw.year_end);
@@ -178,6 +201,22 @@ export function checkFound(
   };
 }
 
+const kindOf = (value: unknown): Kind | undefined =>
+  typeof value === "string" && Object.hasOwn(KINDS, value) ? value as Kind : undefined;
+
+/** Marks what comes back: Eli Lilly writes off bought research of 2.9 to 3.8 billion every year. */
+export function withRepeats(events: Array<Omit<OneTime, "comes_back">>, years: FiscalYear[]): OneTime[] {
+  const total = (one: Omit<OneTime, "comes_back">, end: string) =>
+    events.filter((other) =>
+      other.year_end === end && other.kind === one.kind && other.shows === one.shows &&
+      other.effect === one.effect
+    ).reduce((sum, other) => sum + other.amount, 0);
+  return events.map((one) => {
+    const sums = years.map((year) => total(one, year.end));
+    return { ...one, comes_back: years.length >= 3 && Math.min(...sums) * 2 > Math.max(...sums) };
+  });
+}
+
 const isSame = (a: Found, b: Found) =>
   a.year_end === b.year_end && a.shows === b.shows && a.effect === b.effect &&
   Math.abs(a.amount.value - b.amount.value) <= Math.max(a.amount.room, b.amount.room);
@@ -196,12 +235,13 @@ export async function readEvents(
     const read = jsonIn(await ask(prompt));
     return Array.isArray(read?.events) || Array.isArray(read?.claims) ? read : jsonIn(await ask(prompt));
   };
+  const unit = unitOf(text);
   const answers = await Promise.all(parts.map((part) => askTwice(findPrompt(company, years, floor, part))));
   for (const read of answers) {
     // A part nobody read could hold the one event that matters.
     if (!Array.isArray(read?.events)) return null;
     for (const raw of listOf(read!.events)) {
-      const one = checkFound(raw, text, years, floor);
+      const one = checkFound(raw, text, years, floor, unit);
       if (typeof one === "string") {
         dropped.push({ why: one, what: wordsOf(raw.what), quote: wordsOf(raw.quote) });
       } else {
@@ -222,11 +262,11 @@ export async function readEvents(
     if (!claim) return "no such claim";
     if (!one) return "second reader: no answer";
     if (one.year !== true) return "second reader: not that year";
-    if (one.once !== true) return "second reader: not one-time";
+    if (!kindOf(one.kind)) return "second reader: ordinary";
     if (one.shows !== claim.shows) return `second reader: ${wordsOf(one.shows) || "neither"}`;
     if (one.effect !== claim.effect) return "second reader: the other direction";
   };
-  const events: OneTime[] = [];
+  const events: Array<Omit<OneTime, "comes_back">> = [];
   found.forEach(({ quote, amount, year_end, shows, effect, what }, i) => {
     const whole = Number(said.get(i + 1)?.part_of ?? 0) - 1;
     const isInside = whole >= 0 && whole !== i && doubt(whole) === undefined &&
@@ -234,7 +274,15 @@ export async function readEvents(
       found[whole]!.amount.value > amount.value;
     const why = doubt(i) ?? (isInside ? "already inside a larger one" : undefined);
     if (why) dropped.push({ why, what: `${what} (${amount.words}, ${year_end}, ${shows})`, quote });
-    else events.push({ year_end, amount: amount.value, shows, effect, what, quote });
+    else {events.push({
+        kind: kindOf(said.get(i + 1)?.kind)!,
+        year_end,
+        amount: amount.value,
+        shows,
+        effect,
+        what,
+        quote,
+      });}
   });
-  return { events, dropped };
+  return { events: withRepeats(events, years), dropped };
 }

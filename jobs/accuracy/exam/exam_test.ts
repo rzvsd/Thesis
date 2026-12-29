@@ -85,6 +85,8 @@ Deno.test("events: found by year, amount and direction; the rest is shown for a 
     shows: "cash",
     effect: "-",
     what: "tax deposit",
+    kind: "tax",
+    comes_back: false,
     quote: "",
     ...over,
   });

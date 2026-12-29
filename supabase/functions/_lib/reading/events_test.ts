@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { amountsIn } from "./amounts.ts";
-import { readEvents } from "./events.ts";
+import { amountsIn, unitOf } from "./amounts.ts";
+import { type OneTime, readEvents, withRepeats } from "./events.ts";
 import { findQuote, paragraphsAbove } from "./paragraphs.ts";
 
 const DEPOSIT =
@@ -41,7 +41,7 @@ const claim = (n: number, over: Record<string, unknown> = {}) => ({
   year: true,
   shows: "cash",
   effect: "-",
-  once: true,
+  kind: "tax",
   part_of: null,
   ...over,
 });
@@ -86,6 +86,8 @@ Deno.test("a quote is given back in the report's own words", () => {
 Deno.test("an event with its sentence in the report and a second reader who agrees is kept", async () => {
   const reading = await read([event()], [claim(1)]);
   assertEquals(reading?.events, [{
+    kind: "tax",
+    comes_back: false,
     year_end: "2024-12-31",
     amount: 6e9,
     shows: "cash",
@@ -141,9 +143,9 @@ Deno.test("what the second reader doubts is left out, and a part of a larger one
   assertEquals(both?.events.map((one) => one.amount), [6e9, 1104e6]);
   // The larger one is refuted: then its part stands.
   const one = await read([event(), brand, total], [
-    claim(1, { once: false }),
+    claim(1, { kind: "ordinary" }),
     claim(2, { ...profit, part_of: 3 }),
-    claim(3, { ...profit, once: false }),
+    claim(3, { ...profit, kind: "ordinary" }),
   ]);
   assertEquals(one?.events.map((it) => it.amount), [960e6]);
 });
@@ -157,4 +159,38 @@ Deno.test("no answer is no reading, not a company without events", async () => {
     dropped: [],
   });
   assertEquals(await read([event()], []).then((one) => one?.events), []);
+});
+
+Deno.test("AT&T writes its sentences in millions and says so once a page", () => {
+  const page = "Dollars in millions except per share amounts";
+  const line =
+    "In 2024 we recorded a goodwill impairment of $4,422 for the wireline business and other costs of $653 in the year.";
+  const text = Array.from({ length: 12 }, (_, i) => `${page}\n${line} Page ${i}.`).join("\n");
+  assertEquals(unitOf(text), 1e6);
+  assertEquals(amountsIn(line, unitOf(text)).map((a) => a.value), [4422e6, 653e6]);
+  assertEquals(paragraphsAbove(text, 1e9).some((one) => one.includes("$4,422")), true);
+  // Said over a table, while the sentences name the unit themselves.
+  assertEquals(unitOf(text.replaceAll("$4,422", "$4,422 million").replaceAll("$653", "$653 million")), 1);
+  assertEquals(unitOf("We lost $1,234,567 in the year."), 1);
+});
+
+Deno.test("what is booked every year in about the same size comes back, a single one does not", () => {
+  const one = (year_end: string, amount: number, over: Partial<OneTime> = {}) => ({
+    kind: "research" as const,
+    year_end,
+    amount,
+    shows: "profit" as const,
+    effect: "-" as const,
+    what: "bought research written off",
+    quote: "",
+    ...over,
+  });
+  const years = [2023, 2024, 2025].map((name) => ({ end: `${name}-12-31`, name }));
+  const events = withRepeats([
+    one("2023-12-31", 3.8e9),
+    one("2024-12-31", 3.3e9),
+    one("2025-12-31", 2.9e9),
+    one("2025-12-31", 1.9e9, { kind: "sale", effect: "+" }),
+  ], years);
+  assertEquals(events.map((it) => it.comes_back), [true, true, true, false]);
 });

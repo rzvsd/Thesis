@@ -1,7 +1,7 @@
 // What a company sells and what it hangs on, read by an AI from the first part of its yearly report. As with the events
 // (events.ts) the AI only points: each point stands on a sentence that fixed code finds in the report.
 import { type Ask, jsonIn } from "./events.ts";
-import { findQuote } from "./paragraphs.ts";
+import { findQuote, withoutRisks } from "./paragraphs.ts";
 
 export interface Point {
   /** In plain words, written by the AI. Every number in it stands in the sentence. */
@@ -39,7 +39,9 @@ export function businessPart(text: string): string | undefined {
     const end = ends.find((one) => one > index);
     if (end !== undefined && end - index > best.length) best = text.slice(index, end);
   }
-  return best.length >= MIN_CHARS ? best.slice(0, MAX_CHARS) : undefined;
+  // General Electric and Intel give their report an order of their own: what they do still comes first.
+  const part = best.length >= MIN_CHARS ? best : withoutRisks(text).slice(0, 1.5 * MAX_CHARS);
+  return part.length >= MIN_CHARS ? part.slice(0, best === part ? MAX_CHARS : 1.5 * MAX_CHARS) : undefined;
 }
 
 export function businessPrompt(company: string, part: string): string {
