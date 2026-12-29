@@ -39,6 +39,8 @@ export interface OneTime {
   /** Where it changed the year: the profit, or the cash the business itself brought in. */
   shows: "profit" | "cash";
   effect: "+" | "-";
+  /** The report puts it outside the operating income, as Coca-Cola does with the charge on its bottlers in Africa. */
+  outside?: true;
   /** In a few plain words. The only words here that the AI wrote. */
   what: string;
   /** The report's own sentence. */
@@ -115,9 +117,11 @@ loans are "neither".
 "kind": one of these, or "ordinary" for a normal cost or income of running the business (sales, wages, interest,
 depreciation, pay in shares, usual tax, hedges of raw materials, usual changes of what is owed):
 ${Object.entries(KINDS).map(([kind, words]) => `  "${kind}": ${words}`).join("\n")}
+"operating": false only if the text says that this amount stands outside operating income (in other income or expense,
+non-operating items, income from other companies, interest or tax), else true.
 "part_of": the number of another claim of the same year whose amount already includes this one, or null.
 
-Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","kind":"sale","part_of":null}]}
+Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","kind":"sale","operating":true,"part_of":null}]}
 
 ${list}`;
 }
@@ -148,6 +152,20 @@ export function jsonIn(answer: string | null): Record<string, unknown> | undefin
 /** A year's profit changes when an amount is booked, not when a court or a contract names it. */
 const IS_BOOKED =
   /\b(?:un)?(?:record|recogni[sz]|charge|gain|loss|expense|impair|benefit|income|cost|incur|wr(?:ite|ote|itten)|earnings|profit|provision|accru|net\b)/i;
+
+/** The report's own words for a place outside the operating income. */
+const OUTSIDE =
+  /(?:record|includ|recogni[sz]|report|reflect|present|classif|line item)[^.]{0,80}\b(?:in|within|under|item|as|to)\s+["“”']?(?:other\s+(?:income|expense|\(?income|non-?operating|loss)|non-?operating|equity\s+(?:income|method|earnings))/i;
+
+/** Whether a sentence of the report with this very amount puts it there. */
+export function isOutside(text: string, amount: Amount): boolean {
+  return text.split("\n").some((paragraph) =>
+    paragraph.includes(amount.words) &&
+    paragraph.split(/(?<=[a-z)%"”]\.)\s+(?=[A-Z(])/).some((one) =>
+      one.includes(amount.words) && OUTSIDE.test(one)
+    )
+  );
+}
 
 /** Not events, whatever a reader says: customers of a subscription always pay ahead, and a company with losses adds to its
  *  tax allowance every year without that costing it anything. */
@@ -276,7 +294,18 @@ export async function readEvents(
     const why = doubts[i] ?? (isInside ? "already inside a larger one" : undefined);
     if (why) return dropped.push({ why, what: `${what} (${amount.words}, ${year_end}, ${shows})`, quote });
     const kind = mostCommon(votes.flatMap((vote) => kindOf(vote[i]?.raw.kind) ?? []))!;
-    events.push({ kind, year_end, amount: amount.value, shows, effect, what, quote });
+    const said = mostCommon(votes.map((vote) => vote[i]?.raw.operating));
+    const outside = shows === "profit" && (said === false || isOutside(text, amount));
+    events.push({
+      kind,
+      year_end,
+      amount: amount.value,
+      shows,
+      effect,
+      ...(outside ? { outside: true as const } : {}),
+      what,
+      quote,
+    });
   });
   return { events: withRepeats(events, years), dropped };
 }

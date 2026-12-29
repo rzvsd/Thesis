@@ -15,6 +15,7 @@ import {
   marginEvents,
   median,
   type NamedEvent,
+  rareLoss,
   swings,
   type UsualGrowth,
   usualGrowth,
@@ -96,6 +97,8 @@ export interface Derived {
   builder: BuilderKind | null;
   /** Sales that often fall, and how often they did before the newest year; null for all others. */
   swings: { falls: number; of: number } | null;
+  /** The newest year is a loss, and most of the five before made a profit. */
+  rareLoss: { made: number; of: number } | null;
   /** Large one-time events that the reports name themselves, oldest year first. Empty when nobody read the reports. */
   events: { cash: NamedEvent[]; margin: NamedEvent[] };
   /** Free cash flow without those payments and receipts; the same as `fcf` in the other years. */
@@ -585,6 +588,7 @@ export function derive(
     financial,
     builder,
     swings: swings(years, alike.revenue),
+    rareLoss: rareLoss(years, s.netIncome),
     events: named,
     fcfWithout,
     usualFcf,

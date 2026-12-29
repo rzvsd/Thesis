@@ -463,6 +463,20 @@ export function tightest(d: Derived): Check | null {
   return best;
 }
 
+/** "three of the five", "each of the five". */
+export const ofYears = ({ made, of }: { made: number; of: number }): string =>
+  `${made === of ? "each" : word(made)} of the ${word(of)}`;
+
+/** " The report names one-time charges in that year: ..." for a year with a loss, else "". */
+export function chargeText({ d }: Pick<Ctx, "d">): string {
+  const found = d.events.margin.filter((one) => one.fiscal_year === d.latest.fiscal_year && one.amount < 0);
+  return found.length > 0
+    ? ` The report names ${found.length === 1 ? "a one-time charge" : "one-time charges"} in that year: ${
+      listText(found.map(named))
+    }.`
+    : "";
+}
+
 /** " The report names one-time amounts ...": what the margins of the last two years hold besides the usual business. */
 export function oneTimeText({ d }: Pick<Ctx, "d">): string {
   const found = d.events.margin.filter((one) => one.fiscal_year >= d.latest.fiscal_year - 1);
@@ -514,6 +528,14 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
   const cash = d.runway === null ? null : last(d.cash) || null;
   const om = last(d.opMargin);
   const sh = d.sharesChange1y;
+  if (isNum(ni) && d.rareLoss) {
+    return q(
+      "loss",
+      `Can ${S} make a profit again after it lost ${m(-ni)} in ${L}${
+        isNum(cash) ? `, before its ${m(cash)} of cash runs down` : ""
+      }?`,
+    );
+  }
   if (isNum(ni) && ni <= 0) {
     return q(
       "loss",

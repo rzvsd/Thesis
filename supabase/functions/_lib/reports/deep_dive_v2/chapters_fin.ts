@@ -20,6 +20,7 @@ import {
   listText,
   m,
   moveSentence,
+  ofYears,
   p,
   pa,
   pair,
@@ -138,7 +139,11 @@ export function financials(c: Ctx): Chapter {
       lead = isNum(nip) && isNum(niC)
         ? `First, profit grew ${nip > niC ? "faster" : "slower"} than sales.`
         : "First, the business makes a profit.";
-    } else if (isNum(ni1)) lead = "First, the business is not yet profitable.";
+    } else if (isNum(ni1)) {
+      lead = d.rareLoss
+        ? `First, ${L} ended with a loss, after a profit in ${ofYears(d.rareLoss)} years before.`
+        : "First, the business is not yet profitable.";
+    }
     const bits: string[] = [];
     if (sp && sp.j > sp.i) {
       bits.push(`Sales went from ${m(r0)} in ${F} to ${m(r1)} in ${fyT(d.years[sp.j])}.`);

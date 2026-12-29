@@ -203,7 +203,9 @@ export function changesHtml(list: Change[]): string {
 export function summary(c: Ctx): Chapter {
   const { d, short: S, L } = c;
   const om = last(d.opMargin), rev = last(d.revenue), g = d.growth.revenueCagrAll, yoy = d.growth.revenueYoY;
-  const q = quality(om), gw = pace(g);
+  // One year with a loss does not make a loss-making business.
+  const isBadYear = d.rareLoss !== null && isNum(om) && om <= 0;
+  const q = isBadYear ? "usually profitable" : quality(om), gw = pace(g);
   // The pace is that of many years; a last year that went the other way has to stand next to it.
   const turned = isNum(g) && isNum(yoy) && Math.abs(yoy) >= 0.5 && (g > 0) !== (yoy > 0)
     ? ` over the years, but sales ${yoy > 0 ? "grew" : "fell"} ${pa(yoy)} in ${L}`

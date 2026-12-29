@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { amountsIn, unitOf } from "./amounts.ts";
-import { type OneTime, readEvents, withRepeats } from "./events.ts";
+import { isOutside, type OneTime, readEvents, withRepeats } from "./events.ts";
 import { findQuote, paragraphsAbove } from "./paragraphs.ts";
 
 const DEPOSIT =
@@ -226,4 +226,18 @@ Deno.test("one second reader alone cannot throw out an event, two can", async ()
   // Three different answers: nobody is sure, so it is left out.
   const other = [claim(1, { kind: "ordinary" })];
   assertEquals((await read([event()], yes, no, other))?.events.length, 0);
+});
+
+Deno.test("an amount that the report puts outside the operating income is marked", () => {
+  const amount = { value: 1.274e9, words: "$1,274 million", room: 5e5 };
+  const at = (sentence: string) => isOutside(`Another line of the report.\n${sentence}`, amount);
+  assertEquals(
+    at(
+      "This resulted in an impairment charge of $1,274 million, which was recorded in the line item other income (loss) - net in our statement of income.",
+    ),
+    true,
+  );
+  assertEquals(at("A charge of $1,274 million was included in other operating charges."), false);
+  assertEquals(at("We wrote down $1,274 million. Interest was recorded in other income."), false);
+  assertEquals(at("A charge of $900 million was recorded in other income."), false);
 });

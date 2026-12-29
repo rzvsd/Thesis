@@ -26,6 +26,14 @@ export function newAi({ key, model, maxUsd, request = fetch, wait }: AiOptions) 
   const meter: Meter = { spent: 0, calls: 0, tokens: { read: 0, written: 0 }, refused: 0 };
   const pause = wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   let held = 0;
+  // Questions that wait until others know what they really cost, which is far less than the most they could.
+  let waiting: Array<() => void> = [];
+  const release = (most: number) => {
+    held -= most;
+    const all = waiting;
+    waiting = [];
+    for (const go of all) go();
+  };
   const once = async (prompt: string, most: number): Promise<string | null | "again"> => {
     let res: Response;
     try {
@@ -71,12 +79,15 @@ export function newAi({ key, model, maxUsd, request = fetch, wait }: AiOptions) 
   const ask = async (prompt: string): Promise<string | null> => {
     const most = prompt.length / CHARS_PER_TOKEN * READ_USD + MAX_TOKENS * WRITTEN_USD;
     for (let i = 1; i <= 3; i++) {
+      while (held > 0 && meter.spent + most <= maxUsd && meter.spent + held + most > maxUsd) {
+        await new Promise<void>((go) => waiting.push(go));
+      }
       if (meter.spent + held + most > maxUsd) {
         meter.refused++;
         return null;
       }
       held += most;
-      const answer = await once(prompt, most).finally(() => held -= most);
+      const answer = await once(prompt, most).finally(() => release(most));
       if (answer !== "again") return answer;
       if (i < 3) await pause(5_000 * i);
     }

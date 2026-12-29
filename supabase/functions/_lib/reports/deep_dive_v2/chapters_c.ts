@@ -8,6 +8,7 @@ import {
   bigQuestionInfo,
   type Card,
   type Chapter,
+  chargeText,
   checkClause,
   checkCounts,
   checkResult,
@@ -22,6 +23,7 @@ import {
   listText,
   m,
   moved,
+  ofYears,
   p,
   pa,
   type Para,
@@ -311,7 +313,12 @@ function answer(c: Ctx, kind: ReturnType<typeof bigQuestionInfo>["kind"]): {
     return {
       yes: false,
       lead: ni < 0 ? `Not yet: ${S} lost ${m(-ni)} in ${L}.` : `Not yet: ${S} broke even in ${L}.`,
-      detail,
+      detail: [
+        d.rareLoss
+          ? `It made a profit in ${ofYears(d.rareLoss)} years before.${chargeText(c)}`
+          : chargeText(c).trim(),
+        detail,
+      ].filter(Boolean).join(" "),
     };
   }
   if (kind === "shrink") {

@@ -21,6 +21,7 @@ import {
   bigQuestion,
   cashName,
   type Chapter,
+  chargeText,
   checkResult,
   checkSize,
   type Ctx,
@@ -135,7 +136,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     must.push(
       `It lost ${mark(m(-profit), "net_income")} in ${L}${
         isBigger ? `, more than the ${m(-before)} of the year before` : ""
-      }.`,
+      }.${d.checks.some((k) => k.charge) ? "" : chargeText(c)}`,
     );
     if (isNum(before) && before < profit && m(before) !== m(profit)) {
       good.push(`The loss is smaller than the ${m(-before)} of the year before.`);

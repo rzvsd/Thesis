@@ -286,6 +286,7 @@ function readEventsOf(raw: unknown): OneTime[] {
       amount,
       shows: one.shows,
       effect: one.effect,
+      ...(one.outside === true ? { outside: true as const } : {}),
       what,
       quote,
     }];

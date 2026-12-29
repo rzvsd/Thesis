@@ -2,7 +2,15 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import type { OneTime } from "../../reading/events.ts";
 import type { AnnualFacts, FactPack } from "./fact_pack.ts";
-import { builderKind, cashEvents, marginEvents, swings, usualGrowth, withoutEvents } from "./judge.ts";
+import {
+  builderKind,
+  cashEvents,
+  marginEvents,
+  rareLoss,
+  swings,
+  usualGrowth,
+  withoutEvents,
+} from "./judge.ts";
 import { eventsCard } from "./one_time.ts";
 import { buildContext, renderDeepDiveV2 } from "./render.ts";
 import { points } from "./short.ts";
@@ -72,6 +80,8 @@ Deno.test("which one-time events count: large, not every year, and the largest o
   ) assertEquals(amounts([event(small)]), [], JSON.stringify(small));
   const charge = event({ shows: "profit", kind: "written_down" });
   assertEquals(marginEvents(rows, [charge]).map((one) => one.amount), [-30]);
+  // Nor does one that the report itself puts outside it.
+  assertEquals(marginEvents(rows, [{ ...charge, outside: true }]), []);
   // A tax charge does not stand in the operating income.
   assertEquals(marginEvents(rows, [{ ...charge, kind: "tax" }]), []);
   assertEquals(withoutEvents([2023, 2024], [50, null], cashEvents(rows, [event()])), [50, null]);
@@ -154,6 +164,34 @@ Deno.test("the big question follows the pace: kept, slower or faster than a usua
   assertStringIncludes(ask(1.06), "keep sales growing about 5% a year");
   assertStringIncludes(ask(1.01), "Is slower growth the new normal");
   assertStringIncludes(ask(1.2), "hold on to its faster growth: 20.0%");
+});
+
+Deno.test("one bad year is told as one: not a loss-making business (Kraft Heinz)", () => {
+  const pack = sampleApplePack(), now = pack.annual.at(-1)!;
+  Object.assign(now, { net_income: -5.8e9, operating_income: -4.7e9, eps_diluted: -0.4 });
+  const charge = event({
+    kind: "written_down",
+    year_end: now.period_end,
+    amount: 60e9,
+    shows: "profit",
+    what: "brands written down",
+    quote: "We wrote down brands of $60 billion.",
+  });
+  const report = sampleReport(
+    { ...pack, reading: { reports: [], years: [], events: [charge], business: null } } as never,
+  );
+  const text = textOf(renderDeepDiveV2(report as never, OPTS).html);
+  assertStringIncludes(text, "Can Apple make a profit again after it lost $5.8B in fiscal 2025?");
+  assertStringIncludes(text, "a usually profitable business");
+  assertStringIncludes(text, "after a profit in each of the five years before");
+  assertStringIncludes(
+    text,
+    "The report names a one-time charge in that year: brands written down (−$60.0B in FY2025).",
+  );
+  assertEquals(/loss-making|not yet profitable/.test(text), false);
+  // A company that never earned anything is still called what it is.
+  assertEquals(rareLoss([2022, 2023, 2024, 2025], [-1, -1, 1, -1]), null);
+  assertEquals(rareLoss([2024, 2025], [1, -1]), null);
 });
 
 Deno.test("a name that ends in 's gets no second one", () => {

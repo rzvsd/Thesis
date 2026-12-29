@@ -71,6 +71,18 @@ export function swings(years: number[], values: Num[]): { falls: number; of: num
   return before.filter((rate) => rate < -0.1).length >= 2 ? { falls, of: before.length } : null;
 }
 
+/** A loss in the newest year of a company that made a profit in most of the up to five years before it: a bad year, and
+ *  not "a loss-making business" (Kraft Heinz after it wrote down its brands). */
+export function rareLoss(years: number[], profits: Num[]): { made: number; of: number } | null {
+  const newest = years.length - 1, now = profits[newest];
+  if (now === undefined || now === null || now >= 0) return null;
+  const before = profits.filter((v, i): v is number =>
+    v !== null && i < newest && years[i] >= years[newest] - 5
+  );
+  const made = before.filter((v) => v > 0).length;
+  return before.length >= 3 && made * 2 > before.length ? { made, of: before.length } : null;
+}
+
 // ---------- one-time events ----------
 
 export interface NamedEvent {
@@ -138,7 +150,8 @@ export const marginEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent
     events,
     rows,
     (one, row) =>
-      one.shows === "profit" && IN_OPERATING_INCOME.has(one.kind) && typeof row.revenue === "number" &&
+      one.shows === "profit" && !one.outside && IN_OPERATING_INCOME.has(one.kind) &&
+      typeof row.revenue === "number" &&
       row.revenue > 0 && one.amount >= row.revenue * PROFIT_MATTERS,
   );
 
