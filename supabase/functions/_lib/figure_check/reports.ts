@@ -13,7 +13,8 @@ export interface Report extends CheckedReport {
 
 export type Wanted = Omit<CheckedReport, "url">;
 
-export const MAX_REPORTS = 8;
+// Ten reach the balance sheet of the tenth year: it is on the page of no later report.
+export const MAX_REPORTS = 10;
 
 // The SEC opens filed reports only to a caller that says who it is, with a contact address (SEC_USER_AGENT). The address
 // that stands in for a missing one is nobody's.

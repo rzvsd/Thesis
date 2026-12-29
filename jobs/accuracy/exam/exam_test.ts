@@ -3,6 +3,10 @@ import { parsePage } from "../../../supabase/functions/_lib/figure_check/page.ts
 import file from "./answers.json" with { type: "json" };
 import { keep, unkeep } from "./balance_pages.ts";
 import { EXAM } from "./companies.ts";
+import { scoreLines } from "./delivered.ts";
+import type { OneTime } from "../../../supabase/functions/_lib/reading/events.ts";
+import { newAi } from "./ai.ts";
+import { gradeEvents } from "./events.ts";
 import { type Answers, grade } from "./grade.ts";
 import { amounts, eventSentences } from "./print.ts";
 
@@ -59,4 +63,51 @@ Deno.test("a kept balance sheet says the same as the page it was made from", () 
   const again = unkeep(JSON.parse(JSON.stringify(keep(page))));
   assertEquals(again.rows, page.rows);
   assertEquals([again.unit, again.columns.map((one) => one.end)], [1e6, ["2025-12-31"]]);
+});
+
+Deno.test("the score of what is handed over names each slip and each refusal", () => {
+  const right = { answer: "right" as const, line: "KO 2025-12 cash" };
+  const lines = scoreLines([
+    { ticker: "KO", marks: [right, { answer: "wrong", line: "KO 2015-12 debt" }] },
+    { ticker: "TGT", marks: [right], refused: "This Deep Dive was not delivered." },
+  ]);
+  assertEquals(lines, [
+    "wrong: KO 2015-12 debt",
+    "refused: TGT: This Deep Dive was not delivered.",
+    "As delivered: right 2, wrong 1, missing 0, 1 of 2 Deep Dives refused.",
+  ]);
+});
+
+Deno.test("events: found by year, amount and direction; the rest is shown for a person to read", () => {
+  const read = (over: Partial<OneTime>): OneTime => ({
+    year_end: "2024-12-31",
+    amount: 6e9,
+    shows: "cash",
+    effect: "-",
+    what: "tax deposit",
+    quote: "",
+    ...over,
+  });
+  const marks = gradeEvents(answers.KO!.events!, [read({}), read({ effect: "+" })]);
+  assertEquals([marks.found.length, marks.missed.length, marks.extra.length], [1, 5, 1]);
+});
+
+Deno.test("the AI is not asked once the money of the run could be used up", async () => {
+  let asked = 0;
+  const reply = (body: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }));
+  const { ask, meter } = newAi({
+    key: "k",
+    model: "m",
+    maxUsd: 0.015,
+    wait: () => Promise.resolve(),
+    request: () => {
+      asked++;
+      return reply({ choices: [{ message: { content: "{}" } }], usage: { cost: 0.006 } });
+    },
+  });
+  assertEquals(await ask("one"), "{}");
+  assertEquals(await ask("two"), "{}");
+  assertEquals(await ask("three"), null);
+  assertEquals([asked, meter.refused, meter.spent], [2, 1, 0.012]);
 });

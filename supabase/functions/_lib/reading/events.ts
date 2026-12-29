@@ -1,0 +1,233 @@
+// One-time events of a company, read by an AI from its yearly report (DECISIONS D37, step 4). The AI only points at a
+// sentence and says what it means. Fixed code checks that the sentence and the amount stand in the report; a second
+// reading tries to refute what is left. What fails is left out: a missing event is better than an invented one.
+import { type Amount, amountsIn } from "./amounts.ts";
+import { findQuote, inParts, paragraphsAbove } from "./paragraphs.ts";
+
+export interface FiscalYear {
+  /** "2025-12-31" */
+  end: string;
+  /** What the company calls it: 2025. */
+  name: number;
+}
+
+export interface OneTime {
+  year_end: string;
+  amount: number;
+  /** Where it changed the year: the profit, or the cash the business itself brought in. */
+  shows: "profit" | "cash";
+  effect: "+" | "-";
+  /** In a few plain words. The only words here that the AI wrote. */
+  what: string;
+  /** The report's own sentence. */
+  quote: string;
+}
+
+export interface Reading {
+  events: OneTime[];
+  /** What was found and not believed, with the reason: for the exam and the log, never for a customer. */
+  dropped: Array<{ why: string; what: string; quote: string }>;
+}
+
+/** Null when there is no answer (no connection, or the money of this run is used up). */
+export type Ask = (prompt: string) => Promise<string | null>;
+
+const PART = 24_000;
+const MAX_WHAT = 90;
+
+const yearsOf = (years: FiscalYear[]) => years.map((one) => `${one.end} (called ${one.name})`).join(", ");
+
+const LOOK_FOR =
+  `Look for: assets, goodwill, brands or stock written down; court cases, settlements, fines; a disputed tax paid or
+deposited; a tax allowance booked or released; a gain or loss on the sale of a business, a stake or a building; large
+gains or losses on investments that are worth more or less on paper; a payment that depended on how a bought business
+did, or a change of what is owed for it; a restructuring; a pension settlement; fees for ending a contract; loss or gain
+on paying back or exchanging debt; a strike, an accident, a recall; an insurance payout; a large amount paid ahead by
+customers; bought research written off at once.`;
+
+export function findPrompt(company: string, years: FiscalYear[], floor: number, part: string): string {
+  return `You read a part of the yearly report of ${company}. Find the one-time events that made a year's profit, or the cash
+from its operating activities, higher or lower than the business itself earns in a normal year.
+
+Years: ${yearsOf(years)}. Leave out other years.
+
+${LOOK_FOR}
+
+Leave out: normal costs and sales, interest, wages, depreciation, dividends, share buybacks, new loans, purchases of
+buildings and machines, the price paid to buy a company, amounts below ${
+    Math.floor(floor / 1e5) / 10
+  } million, amounts only expected or possible, balances at a day, totals
+over several years.
+
+Answer with JSON only:
+{"events":[{"quote":"the whole sentence, copied letter by letter from the text","amount":"the amount as written in it",
+"year_end":"one of the days above","shows":"profit" or "cash","effect":"+" or "-","what":"at most 8 simple words"}]}
+"cash" only if the text says that this amount was paid or received in that year and it belongs to operating activities.
+One entry for each amount and year. If one sentence gives the amounts of two years, make two entries. If there is
+nothing, answer {"events":[]}.
+
+TEXT
+${part}`;
+}
+
+export function refutePrompt(company: string, years: FiscalYear[], found: Found[]): string {
+  const list = found.map((one, i) =>
+    `[${i + 1}] Claim: in the year ended ${one.year_end}, ${one.amount.words} made the ${
+      one.shows === "cash" ? "cash from operating activities" : "profit"
+    } ${
+      one.effect === "+" ? "higher" : "lower"
+    }: ${one.what}.\nSentence: ${one.quote}\nAround it: ${one.around}`
+  ).join("\n\n");
+  return `Another reader took these claims from the yearly report of ${company}. Try to prove each one wrong. Use only the text
+given with it.
+
+Years: ${yearsOf(years)}.
+
+For each claim answer:
+"year": true only if this amount belongs to that one year (not to another year, several years together, a balance at a day,
+or something only expected).
+"shows": "profit", "cash" or "neither": what this amount changed in that year. "cash" is cash from operating activities
+that was paid or received; "profit" is income or expense in the income statement; the price paid for a business and new
+loans are "neither".
+"effect": "+" if it made it higher, "-" if lower.
+"once": true only if it is not part of what the business does every year.
+"part_of": the number of another claim of the same year whose amount already includes this one, or null.
+
+Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","once":true,"part_of":null}]}
+
+${list}`;
+}
+
+export interface Found {
+  quote: string;
+  around: string;
+  amount: Amount;
+  year_end: string;
+  shows: "profit" | "cash";
+  effect: "+" | "-";
+  what: string;
+}
+
+/** The first JSON object of an answer, or undefined. */
+export function jsonIn(answer: string | null): Record<string, unknown> | undefined {
+  const from = answer?.indexOf("{") ?? -1;
+  const to = answer?.lastIndexOf("}") ?? -1;
+  if (!answer || from < 0 || to <= from) return undefined;
+  try {
+    const value = JSON.parse(answer.slice(from, to + 1));
+    return value && typeof value === "object" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const listOf = (value: unknown) =>
+  (Array.isArray(value) ? value : []).filter((one): one is Record<string, unknown> =>
+    !!one && typeof one === "object"
+  );
+const wordsOf = (value: unknown) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+
+/** Whether the words name this year: "2025", "fiscal 2026", or for a year to January also the year before. */
+function namesYear(words: string, year: FiscalYear): boolean {
+  return [...new Set([String(year.name), year.end.slice(0, 4)])].some((one) => words.includes(one));
+}
+
+/** What the AI pointed at, held against the report. Gives the claim in the report's own words, or why it fails. */
+export function checkFound(
+  raw: Record<string, unknown>,
+  text: string,
+  years: FiscalYear[],
+  floor: number,
+): Found | string {
+  const place = findQuote(text, wordsOf(raw.quote));
+  if (!place) return "the sentence is not in the report";
+  const said = amountsIn(wordsOf(raw.amount))[0];
+  const amount = said && amountsIn(place.words).find((one) => one.value === said.value);
+  if (!amount) return "the amount is not in the sentence";
+  if (amount.value < floor) return "too small to matter";
+  const year = years.find((one) => one.end === raw.year_end);
+  if (!year) return "not one of the years";
+  const lines = text.split("\n");
+  const at = lines.indexOf(place.paragraph);
+  const before = lines.slice(Math.max(0, at - 2), at).join("\n").slice(-900);
+  if (!namesYear(place.paragraph, year) && !namesYear(before, year)) return "the year is not named there";
+  if (raw.shows !== "profit" && raw.shows !== "cash") return "neither profit nor cash";
+  if (raw.effect !== "+" && raw.effect !== "-") return "no direction";
+  const what = wordsOf(raw.what).replace(/[.]$/, "");
+  // A number in the AI's own words would be a number nobody checked.
+  if (!what || what.length > MAX_WHAT || /\d{2,}/.test(what.replace(/\b(19|20)\d\d\b/g, ""))) {
+    return "no usable words";
+  }
+  const start = Math.max(0, place.paragraph.indexOf(place.words) - 700);
+  const around = `${before}\n${place.paragraph.slice(start, start + place.words.length + 1_400)}`.trim();
+  return {
+    quote: place.words,
+    around,
+    amount,
+    year_end: year.end,
+    shows: raw.shows,
+    effect: raw.effect,
+    what,
+  };
+}
+
+const isSame = (a: Found, b: Found) =>
+  a.year_end === b.year_end && a.shows === b.shows && a.effect === b.effect &&
+  Math.abs(a.amount.value - b.amount.value) <= Math.max(a.amount.room, b.amount.room);
+
+export async function readEvents(
+  company: string,
+  text: string,
+  years: FiscalYear[],
+  floor: number,
+  ask: Ask,
+): Promise<Reading | null> {
+  const parts = inParts(paragraphsAbove(text, floor), PART);
+  const dropped: Reading["dropped"] = [];
+  const found: Found[] = [];
+  const askTwice = async (prompt: string) => {
+    const read = jsonIn(await ask(prompt));
+    return Array.isArray(read?.events) || Array.isArray(read?.claims) ? read : jsonIn(await ask(prompt));
+  };
+  const answers = await Promise.all(parts.map((part) => askTwice(findPrompt(company, years, floor, part))));
+  for (const read of answers) {
+    // A part nobody read could hold the one event that matters.
+    if (!Array.isArray(read?.events)) return null;
+    for (const raw of listOf(read!.events)) {
+      const one = checkFound(raw, text, years, floor);
+      if (typeof one === "string") {
+        dropped.push({ why: one, what: wordsOf(raw.what), quote: wordsOf(raw.quote) });
+      } else {
+        const same = found.findIndex((other) => isSame(one, other));
+        if (same < 0) found.push(one);
+        // The more exact amount of the two: 5,995 million rather than 6.0 billion.
+        else if (one.amount.room < found[same]!.amount.room) found[same] = one;
+      }
+    }
+  }
+  if (found.length === 0) return { events: [], dropped };
+  const second = await askTwice(refutePrompt(company, years, found));
+  if (!second) return null;
+  const said = new Map(listOf(second.claims).map((one) => [one.n, one]));
+  const doubt = (i: number): string | undefined => {
+    const one = said.get(i + 1);
+    const claim = found[i];
+    if (!claim) return "no such claim";
+    if (!one) return "second reader: no answer";
+    if (one.year !== true) return "second reader: not that year";
+    if (one.once !== true) return "second reader: not one-time";
+    if (one.shows !== claim.shows) return `second reader: ${wordsOf(one.shows) || "neither"}`;
+    if (one.effect !== claim.effect) return "second reader: the other direction";
+  };
+  const events: OneTime[] = [];
+  found.forEach(({ quote, amount, year_end, shows, effect, what }, i) => {
+    const whole = Number(said.get(i + 1)?.part_of ?? 0) - 1;
+    const isInside = whole >= 0 && whole !== i && doubt(whole) === undefined &&
+      found[whole]!.year_end === year_end && found[whole]!.shows === shows &&
+      found[whole]!.amount.value > amount.value;
+    const why = doubt(i) ?? (isInside ? "already inside a larger one" : undefined);
+    if (why) dropped.push({ why, what: `${what} (${amount.words}, ${year_end}, ${shows})`, quote });
+    else events.push({ year_end, amount: amount.value, shows, effect, what, quote });
+  });
+  return { events, dropped };
+}

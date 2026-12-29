@@ -39,6 +39,22 @@ export interface PackCheck {
   reports: CheckedReport[];
   figures: CheckedFigure[];
   counts: { shown: number; checked: number; worked_out: number; left_out: number };
+  // What the balance sheets print, taken over into the pack (DECISIONS D38). Absent in checks made before.
+  balances?: PrintedBalance[];
+}
+
+export interface PrintedField {
+  value: number;
+  // The printed lines it is the sum of. None: the balance sheet has no such line.
+  lines: string[];
+}
+
+export interface PrintedBalance {
+  period: string;
+  accession: string;
+  cash?: PrintedField;
+  short_term_investments?: PrintedField;
+  debt_total?: PrintedField;
 }
 
 export interface PackRow {

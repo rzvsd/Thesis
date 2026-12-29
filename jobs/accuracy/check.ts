@@ -5,6 +5,7 @@ import { checkCompany, newTally, summary } from "./deep_dives.ts";
 import { checkDayPrices } from "./day_prices.ts";
 import { EXAM } from "./exam/companies.ts";
 import { balancePages } from "./exam/balance_pages.ts";
+import { type Delivered, examDelivered, scoreLines } from "./exam/delivered.ts";
 import { printExam } from "./exam/print.ts";
 import { checkFigures } from "./figures.ts";
 import { companiesFor } from "./list.ts";
@@ -45,6 +46,7 @@ const waiting = [...companies];
 const failed: string[] = [];
 const asksBeforeBuy = has("before-buy");
 const found: Found[] = [];
+const exam: Array<Delivered & { ticker: string }> = [];
 const work = async () => {
   for (
     let one = waiting.shift();
@@ -58,6 +60,12 @@ const work = async () => {
       }
       if (has("balance-pages")) {
         for (const line of await balancePages(one, buildPack)) console.log(line);
+        continue;
+      }
+      if (has("delivered")) {
+        const taken = await examDelivered(one, buildPack);
+        if (!taken) throw new Error("no figures, or not in the exam");
+        exam.push({ ticker: one.ticker, ...taken });
         continue;
       }
       if (has("marks")) {
@@ -85,7 +93,8 @@ const log = console.log;
 console.log = (...words: unknown[]) => String(words[0]).startsWith('{"level"') ? undefined : log(...words);
 await Promise.all([work(), work(), work()]);
 if (!has("exam-pages") && !has("balance-pages")) {
-  log(`\n${(asksBeforeBuy ? totals(found) : summary(tally)).join("\n")}`);
+  const end = has("delivered") ? scoreLines(exam) : asksBeforeBuy ? totals(found) : summary(tally);
+  log(`\n${end.join("\n")}`);
 }
 if (failed.length > 0) log(`Could not be read: ${failed.join(", ")}.`);
 if (waiting.length > 0) {

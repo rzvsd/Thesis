@@ -1,0 +1,154 @@
+import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { amountsIn } from "./amounts.ts";
+import { readEvents } from "./events.ts";
+import { findQuote, paragraphsAbove } from "./paragraphs.ts";
+
+const DEPOSIT =
+  "In 2024, the Company paid $6.0 billion to the IRS as a tax deposit, which is included in cash flows from operating activities.";
+const BRAND =
+  "During the year ended December 31, 2025, we recorded charges of $960 million related to the impairment of our BodyArmor trademark.";
+const TOTAL =
+  "In 2025, other operating charges of $1,104 million included the $960 million for the trademark.";
+const REPORT = [
+  "Item 1A. Risk Factors",
+  "Item 2. Properties",
+  "The Company sells drinks in more than two hundred countries.",
+  "Item 1A. Risk Factors",
+  "In 2025, a court case could cost us $9.0 billion and we might have to pay it at any time. " +
+  "More risks. ".repeat(200),
+  "Item 2. Properties",
+  "Taxes",
+  DEPOSIT,
+  "Our office rent in 2025 was $12 million, which is about the same as in the year before.",
+  BRAND,
+  TOTAL,
+].join("\n");
+const YEARS = [{ end: "2024-12-31", name: 2024 }, { end: "2025-12-31", name: 2025 }];
+const event = (over: Record<string, unknown> = {}) => ({
+  quote: DEPOSIT,
+  amount: "$6.0 billion",
+  year_end: "2024-12-31",
+  shows: "cash",
+  effect: "-",
+  what: "tax deposit paid",
+  ...over,
+});
+const claim = (n: number, over: Record<string, unknown> = {}) => ({
+  n,
+  year: true,
+  shows: "cash",
+  effect: "-",
+  once: true,
+  part_of: null,
+  ...over,
+});
+const read = (events: unknown[], claims: unknown[]) => {
+  const answers = [JSON.stringify({ events }), JSON.stringify({ claims })];
+  return readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(answers.shift() ?? null));
+};
+
+Deno.test("amounts: only what is surely money, in full units", () => {
+  assertEquals(
+    amountsIn("We paid $6.0 billion, $1,952 million and US$785.4 million in 2024 to 12 people, or $5 each.")
+      .map((a) => a.value),
+    [6e9, 1952e6, 785.4e6],
+  );
+  assertEquals(amountsIn("a loss of $1,234,567 in 2025").map((a) => a.value), [1234567]);
+});
+
+Deno.test("only paragraphs with a large amount are read, and no risk factors", () => {
+  const lines = paragraphsAbove(REPORT, 400e6);
+  assertEquals(lines, [
+    "Taxes",
+    DEPOSIT,
+    "Our office rent in 2025 was $12 million, which is about the same as in the year before.",
+    BRAND,
+    TOTAL,
+  ]);
+});
+
+Deno.test("a quote is given back in the report's own words", () => {
+  const quote = "in 2024 the company paid $6.0 billion  to the IRS as a tax deposit";
+  assertEquals(
+    findQuote(REPORT, quote)?.words,
+    "In 2024, the Company paid $6.0 billion to the IRS as a tax deposit",
+  );
+  assertEquals(
+    findQuote(REPORT, "The Company paid a fine of $6.0 billion to the government in 2024."),
+    undefined,
+  );
+});
+
+Deno.test("an event with its sentence in the report and a second reader who agrees is kept", async () => {
+  const reading = await read([event()], [claim(1)]);
+  assertEquals(reading?.events, [{
+    year_end: "2024-12-31",
+    amount: 6e9,
+    shows: "cash",
+    effect: "-",
+    what: "tax deposit paid",
+    quote: DEPOSIT,
+  }]);
+});
+
+Deno.test("what is not in the report never comes through", async () => {
+  const reading = await read([
+    event({ quote: "In 2024, the Company paid a fine of $6.0 billion to a court in Atlanta." }),
+    event({ amount: "$6.5 billion" }),
+    event({ year_end: "2023-12-31" }),
+    event({ year_end: "2025-12-31" }),
+    event({ shows: "neither" }),
+    event({ what: "tax deposit of 7,000 million" }),
+  ], []);
+  assertEquals(reading?.events, []);
+  assertEquals(reading?.dropped.map((one) => one.why), [
+    "the sentence is not in the report",
+    "the amount is not in the sentence",
+    "not one of the years",
+    "the year is not named there",
+    "neither profit nor cash",
+    "no usable words",
+  ]);
+});
+
+Deno.test("what the second reader doubts is left out, and a part of a larger one is not counted twice", async () => {
+  const brand = event({
+    quote: BRAND,
+    amount: "$960 million",
+    year_end: "2025-12-31",
+    shows: "profit",
+    what: "brand written down",
+  });
+  const total = event({
+    quote: TOTAL,
+    amount: "$1,104 million",
+    year_end: "2025-12-31",
+    shows: "profit",
+    what: "other charges",
+  });
+  const profit = { shows: "profit" };
+  const both = await read([event(), brand, total], [
+    claim(1),
+    claim(2, { ...profit, part_of: 3 }),
+    claim(3, profit),
+  ]);
+  assertEquals(both?.events.map((one) => one.amount), [6e9, 1104e6]);
+  // The larger one is refuted: then its part stands.
+  const one = await read([event(), brand, total], [
+    claim(1, { once: false }),
+    claim(2, { ...profit, part_of: 3 }),
+    claim(3, { ...profit, once: false }),
+  ]);
+  assertEquals(one?.events.map((it) => it.amount), [960e6]);
+});
+
+Deno.test("no answer is no reading, not a company without events", async () => {
+  assertEquals(await readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(null)), null);
+  // Half an answer is asked again once.
+  const half = ['{"events":[{"quote":"In 2024', '{"events":[]}'];
+  assertEquals(await readEvents("KO", REPORT, YEARS, 400e6, () => Promise.resolve(half.shift() ?? null)), {
+    events: [],
+    dropped: [],
+  });
+  assertEquals(await read([event()], []).then((one) => one?.events), []);
+});

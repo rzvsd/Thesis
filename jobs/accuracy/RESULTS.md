@@ -36,6 +36,9 @@ shows as a large company without yearly numbers and with an 8-K12B in its list o
 | Before the corrections    | 1,943      | 1,529 (79%)   | 414     |
 | After the corrections     | 1,946      | 1,802 (93%)   | 144     |
 
+After cash, investments and debt came from the printed balance sheets (D38, 29 December 2026), the 180 largest companies
+were run again: 714 of 735 handed over, against 704 of the same ones before, and none refused that had passed.
+
 - The second line puts several runs together: every company was read again after the corrections.
 - Refused means that a main number differs from the printed one, or that no printed line is surely the right one. Of the 144
   that are left, 93 were not found for sure, 44 differ, and 7 had no pages or no numbers.

@@ -15,19 +15,19 @@
 // - Per-share values and share counts come from the quarter's own report and are then moved to the latest share basis.
 import {
   type AnnualMapping,
-  balanceAt,
   type CompanyFactsJson,
   days,
-  debtAt,
   FactIndex,
   isRecount,
   isSameShares,
   isSplit,
+  quarterEnd,
   RECOUNT,
   type XbrlFact
 } from "./companyfacts.ts";
 import { type FieldName, type FieldSpec, g, isThousandth, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
+import { BALANCE_DAY } from "./tied.ts";
 import type { AnnualFacts, QuarterFacts, StockSplit } from "./types.ts";
 
 const REPORTS = /^10-[KQ](\/A)?$/;
@@ -617,11 +617,8 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
       row.free_cash_flow = row.operating_cash_flow - row.capex;
     }
     // The day a year ends is also in the yearly rows: the same figures then.
-    row.cash = year ? year.cash : balanceAt(index, specOf("cash").concepts, end, currency, specOf("cash"));
-    row.short_term_investments = year
-      ? year.short_term_investments
-      : balanceAt(index, specOf("short_term_investments").concepts, end, currency, specOf("short_term_investments"));
-    row.debt_total = year ? year.debt_total : debtAt(index, end, currency);
+    const day = year ? undefined : quarterEnd(index, end, quarter.accession, currency);
+    for (const field of BALANCE_DAY) row[field] = year ? year[field] : day?.[field]?.value;
 
     const filed: SplitRow["filed"] = {};
     // A later report that counts the profit anew also gives the profit per share that goes with it, on the same shares.

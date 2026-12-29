@@ -141,7 +141,8 @@ Deno.test("check: every figure against the page it is printed on", async () => {
   assertEquals(at("2025-FY", "free_cash_flow"), "worked_out");
   // Not on the statements.
   assertEquals(at("2025-FY", "stock_comp"), "not_found");
-  assertEquals(check.counts, { shown: 17, checked: 16, worked_out: 4, left_out: 0 });
+  // Three more than the pack came with: the cash of 2024 and of both quarters, from the balance sheets.
+  assertEquals(check.counts, { shown: 20, checked: 19, worked_out: 4, left_out: 0 });
 });
 
 Deno.test("check: a figure that differs leaves the pack, and what is made of it too", async () => {
@@ -154,19 +155,19 @@ Deno.test("check: a figure that differs leaves the pack, and what is made of it 
     [
       ["operating_cash_flow", 230 * M, 200 * M],
       ["free_cash_flow", undefined, undefined],
-      ["cash", 65 * M, 50 * M],
     ],
   );
   const clean = withoutDifferent(wrong, check);
   const row = clean.annual[1] as unknown as Record<string, unknown>;
+  // Cash is not left out: the printed amount takes its place (DECISIONS D38).
   assertEquals([row.operating_cash_flow, row.free_cash_flow, row.cash, row.revenue], [
     undefined,
     undefined,
-    undefined,
+    50 * M,
     1000.3 * M,
   ]);
-  assertEquals(row.left_out, ["operating_cash_flow", "free_cash_flow", "cash"]);
-  assertEquals([clean.annual[0], clean.check], [wrong.annual[0], check]);
+  assertEquals(row.left_out, ["operating_cash_flow", "free_cash_flow"]);
+  assertEquals([clean.annual[0], clean.check], [{ ...wrong.annual[0]!, cash: 40 * M }, check]);
 });
 
 Deno.test("check: two figures that lead to the same older report open it once", async () => {
@@ -397,7 +398,7 @@ Deno.test("check: a report is looked up under the number it was filed with (Exxo
   ]);
 });
 
-Deno.test("check: at most eight reports, the one it is about first", () => {
+Deno.test("check: at most ten reports, the one it is about first", () => {
   const many = pack();
   many.annual = Array.from({ length: 11 }, (_, k) => year(2015 + k, {}, `0000000001-${16 + k}-000010`));
   const wanted = reportsFor(many).map((one) => one.accession);
@@ -411,5 +412,5 @@ Deno.test("check: at most eight reports, the one it is about first", () => {
     "0000000001-16-000010",
   ]);
   many.quarters = [];
-  assertEquals(reportsFor(many).length <= 8, true);
+  assertEquals(reportsFor(many).length <= 10, true);
 });
