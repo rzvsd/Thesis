@@ -3,6 +3,7 @@ import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
 import { buildContext } from "../reports/deep_dive_v2/render.ts";
 import { conclusionsOf } from "../reports/deep_dive_v2/conclusions.ts";
 import { sampleApplePack, sampleReport } from "../reports/deep_dive_v2/testdata_pack.ts";
+import type { OneTime } from "./events.ts";
 import { reviewConclusions } from "./review.ts";
 
 const SENTENCE = "In 2024 we paid a tax deposit of $6.0 billion to the tax office, which lowered our cash.";
@@ -57,4 +58,28 @@ Deno.test("the conclusions of a page are plain sentences, each once", () => {
   assertStringIncludes(all.join("\n"), "Good: Sales grew 6.4% to $416.2B.");
   assertEquals(all.filter((one) => /[<>]|\[\[|undefined|null/.test(one)), []);
   assertEquals(all.some((one) => one.includes("Type the price")), false);
+});
+
+Deno.test("the company's own measure and what comes back every year are no objection", async () => {
+  const own = "Free cash flow was $7.2 billion in 2025, a decrease of $510 million or 8%.";
+  const yearly = "The Company recorded an impairment charge of $1.7 billion on its stake in 2025.";
+  const text = `${REPORT}\n${own}\n${yearly}`;
+  const usual = { kind: "written_down", comes_back: true, year_end: "2025-12-31", amount: 1.7e9 } as OneTime;
+  const review = await reviewConclusions(
+    "KO",
+    SAID,
+    text,
+    1e8,
+    reader([{ n: 1, quote: own, why: "it fell" }, { n: 1, quote: yearly, why: "a charge" }], [
+      true,
+      true,
+      true,
+    ]),
+    [usual],
+  );
+  assertEquals(review?.objections, []);
+  assertEquals(review?.dropped.map((one) => one.reason), [
+    "the company's own measure",
+    "it comes back every year",
+  ]);
 });

@@ -11,6 +11,7 @@ import {
   type Card,
   cashName,
   type Chapter,
+  chargeText,
   chg,
   type Ctx,
   extremes,
@@ -272,7 +273,9 @@ export function summary(c: Ctx): Chapter {
       ni = `Net profit went from ${m(nif)} to ${m(nil)}${
         r >= 1.95 ? `, ${r.toFixed(1)} times as much` : ""
       }.`;
-    } else if (isNum(nil) && nil <= 0) ni = `The latest year ended with a net loss of ${m(-nil)}.`;
+    } else if (isNum(nil) && nil <= 0) {
+      ni = `The latest year ended with a net loss of ${m(-nil)}.${chargeText(c)}`;
+    }
     story.push({
       lead: `Sales ${g >= 0 ? "grew" : "shrank"} ${pa(g)} a year over ${
         d.years[sp.j] - d.years[sp.i]

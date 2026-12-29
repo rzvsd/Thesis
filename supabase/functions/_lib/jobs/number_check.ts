@@ -45,6 +45,8 @@ const TRY_AGAIN_MS = 24 * 3_600_000;
 
 const WHY_NOT_SOLD: Record<Refusal, string> = {
   numbers: "we could not confirm its main numbers in the company's report.",
+  conclusions: "something in the company's report speaks against our conclusions.",
+  not_read: "we could not finish reading the company's reports. Try again tomorrow.",
   not_opened: "the company's report can't be opened at the SEC. Try again tomorrow.",
   not_yet: "the SEC does not have the numbers of this report yet. Try again tomorrow.",
 };

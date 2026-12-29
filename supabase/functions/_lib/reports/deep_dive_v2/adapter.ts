@@ -72,6 +72,8 @@ export interface ReportFacts {
   customers: PackCustomers | null;
   /** One-time events the yearly reports name; empty when nobody read them. */
   events: OneTime[];
+  /** Those that the quarterly report names, of its quarter and the same one a year before. */
+  quarterEvents: OneTime[];
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
   quarters: QuarterFacts[];
   /** Splits since the newest yearly report; `annual` here is already on the new share basis. */
@@ -376,6 +378,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     check: readCheck(pack?.check),
     customers: readCustomers(pack?.customers),
     events: readEventsOf(pack?.reading),
+    quarterEvents: readEventsOf(isRec(pack?.reading) ? pack.reading.quarter : undefined),
     sample: r.sample === true,
   };
   if (pack) {

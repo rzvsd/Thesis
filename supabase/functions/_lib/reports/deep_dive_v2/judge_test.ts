@@ -8,6 +8,7 @@ import {
   cashEvents,
   marginEvents,
   rareLoss,
+  sharesCompareFrom,
   swings,
   usualGrowth,
   withoutEvents,
@@ -182,7 +183,10 @@ Deno.test("one bad year is told as one: not a loss-making business (Kraft Heinz)
     { ...pack, reading: { reports: [], years: [], events: [charge], business: null } } as never,
   );
   const text = textOf(renderDeepDiveV2(report as never, OPTS).html);
-  assertStringIncludes(text, "Can Apple make a profit again after it lost $5.8B in fiscal 2025?");
+  assertStringIncludes(
+    text,
+    "Can Apple make a profit again after it lost $5.8B in fiscal 2025, with a one-time charge in it: brands written down (−$60.0B in FY2025)?",
+  );
   assertStringIncludes(text, "a usually profitable business");
   assertStringIncludes(text, "after a profit in each of the five years before");
   assertStringIncludes(
@@ -271,4 +275,31 @@ Deno.test("growth that came with a bought business is named, and is no yes (Home
   assertEquals(text.includes("The first answer is yes"), false);
   // Too small to say anything about the growth.
   assertEquals(page(grown * 0.1).includes("did not come from the business"), false);
+});
+
+Deno.test("the shares of the years before a company went public are not compared (Snowflake)", () => {
+  const rows = [row(2019), row(2020), row(2021), row(2022), row(2023)].map((one, i) => ({
+    ...one,
+    accession: ["a", "a", "a", "b", "c"][i],
+  }));
+  assertEquals(sharesCompareFrom(rows, [null, 45, 142, 300, 319]), 3);
+  // A company that is old, or whose count hardly moved, is compared as before.
+  assertEquals(sharesCompareFrom(rows, [290, 295, 298, 300, 319]), 0);
+  assertEquals(
+    sharesCompareFrom(rows.map((one, i) => ({ ...one, accession: `${i}` })), [45, 45, 142, 300, 319]),
+    0,
+  );
+  assertEquals(sharesCompareFrom([], []), 0);
+
+  const pack = sampleApplePack();
+  pack.annual = pack.annual.slice(-3).map((one, i) => ({
+    ...one,
+    accession: i < 2 ? "a" : "b",
+    shares_outstanding: [40e6, 45e6, 300e6][i],
+    shares_diluted: [40e6, 45e6, 300e6][i],
+  }));
+  delete pack.splits;
+  const text = textOf(renderDeepDiveV2(sampleReport(pack) as never, OPTS).html);
+  assertStringIncludes(text, "Not used for a company that went public only the year before");
+  assertEquals(/smaller slice/.test(text), false);
 });

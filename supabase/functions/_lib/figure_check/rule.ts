@@ -24,20 +24,31 @@ export const REFUSAL_OPENING = "This Deep Dive was not delivered.";
 const NOT_OPENED = "We could not open the company's report at the SEC to check the numbers";
 const NOT_YET = "The SEC does not have the numbers of this report yet";
 
-export type Refusal = "numbers" | "not_opened" | "not_yet";
+const CONCLUSION = "Something in the company's report speaks against one of our conclusions";
+const NOT_READ = "We could not finish reading the company's reports";
 
-// What a failed job's message says of this check. "not_opened" and "not_yet" can be over tomorrow; "numbers" stays until
-// the numbers or our rules change. Undefined: it failed for another reason.
+export type Refusal = "numbers" | "conclusions" | "not_opened" | "not_yet" | "not_read";
+
+// What a failed job's message says of this check. "not_opened", "not_yet" and "not_read" can be over tomorrow; the
+// others stay until the numbers or our rules change. Undefined: it failed for another reason.
 export function refusalIn(message: string | undefined): Refusal | undefined {
   if (!message?.startsWith(REFUSAL_OPENING)) return undefined;
   const says = (reason: string) => message.startsWith(`${REFUSAL_OPENING} ${reason}`);
-  return says(NOT_OPENED) ? "not_opened" : says(NOT_YET) ? "not_yet" : "numbers";
+  return says(NOT_OPENED)
+    ? "not_opened"
+    : says(NOT_YET)
+    ? "not_yet"
+    : says(NOT_READ)
+    ? "not_read"
+    : says(CONCLUSION)
+    ? "conclusions"
+    : "numbers";
 }
 
 export interface Verdict {
   ok: boolean;
   // "different" and "not_confirmed" come with the figures they are about.
-  why?: "not_checked" | "no_numbers" | "different" | "not_confirmed";
+  why?: "not_checked" | "no_numbers" | "different" | "not_confirmed" | "conclusions" | "not_read";
   figures: CheckedFigure[];
   // In words the reader may see.
   message: string;
@@ -82,7 +93,9 @@ export function verdict(
     why,
     figures,
     message: `${REFUSAL_OPENING} ${reason}${figures.length > 0 ? ` (${listed(figures)})` : ""}. ` +
-      "We do not hand over numbers that we could not confirm. If you paid for it, your payment stays valid: you can " +
+      `We do not hand over ${
+        why === "conclusions" || why === "not_read" ? "conclusions" : "numbers"
+      } that we could not confirm. If you paid for it, your payment stays valid: you can ` +
       "use it again.",
   });
   const check = pack?.check;
@@ -111,6 +124,9 @@ export function verdict(
   ) {
     return no("no_numbers", [], NOT_YET);
   }
+  // Where an AI reads the reports, what it upheld against our conclusions stops the Deep Dive (DECISIONS D40).
+  if (pack.reading_failed || (pack.reading && !pack.reading.review)) return no("not_read", [], NOT_READ);
+  if (pack.reading?.review?.objections.length) return no("conclusions", [], CONCLUSION);
   if (rule.strictness === "warn") return { ok: true, figures: [], message: "" };
 
   const statuses = new Map(check.figures.map((one) => [`${one.period} ${one.field}`, one]));

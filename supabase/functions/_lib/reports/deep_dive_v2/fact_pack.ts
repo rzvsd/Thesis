@@ -203,6 +203,8 @@ export interface FactPack {
   /** What an AI read in the yearly reports and fixed code found again there (_lib/reading, DECISIONS D39). Absent when
    *  nobody read them: that is not the same as no events. */
   reading?: PackReading;
+  /** The reports should have been read and could not be: such a Deep Dive is not sold (DECISIONS D40). */
+  reading_failed?: true;
 }
 
 /** Was this figure taken out because the report prints another amount? Then a missing part is not zero. */

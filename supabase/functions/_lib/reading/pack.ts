@@ -1,8 +1,9 @@
 // Reads the yearly reports behind a Deep Dive (DECISIONS D39): the newest one, and those three and six years before it.
 // Each tells about three years, so together they cover up to nine. The caller brings the pages, the words of a page and
 // the AI. Never throws.
-import type { AnnualFacts } from "../reports/deep_dive_v2/fact_pack.ts";
+import type { AnnualFacts, LatestFiling, QuarterFacts } from "../reports/deep_dive_v2/fact_pack.ts";
 import { type Business, readBusiness } from "./business.ts";
+import type { Review } from "./review.ts";
 import { type Ask, type OneTime, readEvents, type Reading } from "./events.ts";
 
 export interface PackReading {
@@ -12,6 +13,11 @@ export interface PackReading {
   years: number[];
   /** Oldest year first. */
   events: OneTime[];
+  /** The newest quarterly report, when the Deep Dive rests on one. Its events are of that quarter and of the same one a
+   *  year before. Absent when it could not be read. */
+  quarter?: { report: { accession: string; period_end: string; url: string }; events: OneTime[] };
+  /** What the last reader found against the finished conclusions. Absent when that could not be read to its end. */
+  review?: Review;
   /** Null when nothing sure was found about what the company sells. */
   business: Business | null;
 }
@@ -36,11 +42,52 @@ export function floorOf(rows: AnnualFacts[]): number {
   return Math.max((cash[Math.floor(cash.length / 2)] ?? 0) * MATTERS, 1e6);
 }
 
+/** What a reading needs of a fact pack. */
+export interface ReadablePack {
+  ticker: string;
+  annual: AnnualFacts[];
+  quarters?: QuarterFacts[];
+  latest_filing?: LatestFiling | null;
+}
+
+/** The quarterly report that the Deep Dive rests on: it tells about its quarter and the same one a year before. */
+async function readQuarter(
+  pack: ReadablePack,
+  { textOf, ask, onDropped }: Reader,
+): Promise<PackReading["quarter"]> {
+  const report = pack.latest_filing;
+  const now = pack.quarters?.find((one) => one.label === report?.period_label);
+  if (!report || !now || now.fiscal_quarter === 4) return undefined;
+  const before = pack.quarters!.find((one) =>
+    one.fiscal_year === now.fiscal_year - 1 && one.fiscal_quarter === now.fiscal_quarter
+  );
+  const page = await textOf(report.accession);
+  if (!page) return undefined;
+  const quarters = [before, now].flatMap((one) =>
+    one ? [{ end: one.period_end, name: one.fiscal_year }] : []
+  );
+  const reading = await readEvents(
+    pack.ticker,
+    page.text,
+    quarters,
+    Math.max(floorOf(pack.annual.slice(-YEARS_IN_A_REPORT)) / 4, 1e6),
+    ask,
+    "quarter",
+  );
+  if (!reading) return undefined;
+  onDropped?.(reading.dropped);
+  return {
+    report: { accession: report.accession, period_end: now.period_end, url: page.url },
+    events: reading.events,
+  };
+}
+
 /** Null when the newest report could not be read to its end: a half reading would look like a company without events. */
 export async function readPack(
-  { ticker, annual }: { ticker: string; annual: AnnualFacts[] },
-  { textOf, ask, onDropped }: Reader,
+  pack: ReadablePack,
+  reader: Reader,
 ): Promise<PackReading | null> {
+  const { ticker, annual } = pack, { textOf, ask, onDropped } = reader;
   const newest = annual.at(-1);
   const wanted = Array.from(
     { length: REPORTS },
@@ -48,6 +95,7 @@ export async function readPack(
   )
     .flatMap((year) => annual.find((row) => row.fiscal_year === year && row.accession) ?? []);
   if (!newest || wanted[0] !== newest) return null;
+  const quarterly = readQuarter(pack, reader).catch(() => undefined);
   const read = await Promise.all(wanted.map(async (row) => {
     const rows = annual.filter((one) =>
       one.fiscal_year <= row.fiscal_year && one.fiscal_year > row.fiscal_year - YEARS_IN_A_REPORT
@@ -70,12 +118,14 @@ export async function readPack(
   const [first] = read;
   if (!first) return null;
   const done = read.flatMap((one) => one ?? []);
+  const quarter = await quarterly;
   return {
     reports: done.map(({ row, url }) => ({ accession: row.accession!, period_end: row.period_end, url })),
     years: done.flatMap(({ rows }) => rows.map((row) => row.fiscal_year)).sort((a, b) => a - b),
     events: done.flatMap(({ events }) => events).sort((a, b) =>
       a.year_end < b.year_end ? -1 : a.year_end > b.year_end ? 1 : b.amount - a.amount
     ),
+    ...(quarter ? { quarter } : {}),
     business: first.business,
   };
 }

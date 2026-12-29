@@ -20,6 +20,7 @@ import {
   profitEvents,
   rareLoss,
   salesEvents,
+  sharesCompareFrom,
   swings,
   type UsualGrowth,
   usualGrowth,
@@ -159,6 +160,8 @@ export interface Derived {
   /** Percent, negative = fewer shares. */
   sharesChange1y: Num;
   sharesChangeAll: Num;
+  /** The first row whose shares can be compared with later ones: after the year the company went public. */
+  sharesFrom: number;
   /** Points. */
   marginChange1y: { gross: Num; op: Num };
   /** Sums over the last 5 fiscal years; ratio = (buybacks + dividends) / fcf. `without`: against free cash flow without
@@ -484,7 +487,10 @@ export function derive(
   const labels = years.map((year) => `FY${year}`);
   const latest = n ? rows[n - 1] : EMPTY_ROW;
   const first = n ? rows[0] : EMPTY_ROW;
-  const s = series(rows);
+  const asFiled = series(rows);
+  const sharesFrom = sharesCompareFrom(rows, asFiled.shares);
+  const sinceListed = (values: Num[]) => values.map((v, i) => i < sharesFrom ? null : v);
+  const s = { ...asFiled, shares: sinceListed(asFiled.shares) };
   const latestYear = n ? years[n - 1] : 0;
   // A one-year change needs the fiscal year right before the latest. When the history skips it (FY2022 then
   // FY2025), the preceding row is not "the year before", so every one-year change is null. Nor is it when the company
@@ -518,7 +524,7 @@ export function derive(
     epsYoY: change(prevOf(s.eps), lastOf(s.eps)),
     fcfYoY: change(prevOf(fcfAlike), lastOf(s.fcf)),
     ...paceOf(years, alike.revenue, fcfAlike),
-    epsCagrAll: cagrAll(years, s.eps),
+    epsCagrAll: cagrAll(years, sinceListed(s.eps)),
   };
 
   const firstShareIdx = s.shares.findIndex((v) => v !== null);
@@ -606,6 +612,7 @@ export function derive(
     fcfConv3: conv3,
     cashGap: cashGap({ years, fcf: s.fcf, ocf: s.ocf, netIncome: s.netIncome }),
     sharesChange1y,
+    isNewlyPublic: sharesFrom === n - 1 && prevOf(asFiled.shares) !== null,
   });
 
   return {
@@ -658,6 +665,7 @@ export function derive(
     growth,
     sharesChange1y,
     sharesChangeAll,
+    sharesFrom,
     marginChange1y: { gross: diff(alike.grossMargin), op: diff(alike.opMargin) },
     cashReturn5: {
       fcf: fcf5,

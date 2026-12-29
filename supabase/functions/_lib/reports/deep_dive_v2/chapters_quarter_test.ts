@@ -157,3 +157,28 @@ Deno.test("cash at the end of the year and debt at the end of the quarter: both 
   assert(!text(r.html).includes("than it owes"));
   assert(!text(r.html).includes("Debt is not where this story would break"));
 });
+
+Deno.test("a gain in the same quarter a year before is named beside the fall it explains (AT&T, 2025)", () => {
+  const sale = {
+    kind: "sale",
+    comes_back: false,
+    year_end: QUARTERS[0].period_end,
+    amount: 15 * B,
+    shows: "profit",
+    effect: "+",
+    what: "gain on a stake that was sold",
+    quote: "In the second quarter we recorded a gain of $15 billion.",
+  };
+  const fell = [...QUARTERS.slice(0, 4), q(2026, 2, 110, 5)];
+  const page = (events: unknown) => {
+    const reading = { reports: [], years: [], events: [], business: null, quarter: { events } };
+    return text(
+      renderDeepDiveV2(sampleReport(pack("2026-Q2", { quarters: fell, reading } as never)), OPTS).html,
+    ).replace(/\s+/g, " ");
+  };
+  const named = "gain on a stake that was sold ($15.0B in Q2 fiscal 2025)";
+  assertStringIncludes(page([sale]), `plays a part in this: ${named}`);
+  // Nothing is said of a loss that would have made the change smaller, or of a broken list.
+  assertEquals(page([{ ...sale, effect: "-" }]).includes("plays a part in this"), false);
+  assertEquals(page("x").includes("plays a part in this"), false);
+});

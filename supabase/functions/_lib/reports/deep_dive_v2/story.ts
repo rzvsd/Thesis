@@ -579,11 +579,12 @@ export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind }
   const om = last(d.opMargin);
   const sh = d.sharesChange1y;
   if (isNum(ni) && d.rareLoss) {
+    const charge = d.events.margin.find((one) => one.fiscal_year === d.latest.fiscal_year && one.amount < 0);
     return q(
       "loss",
       `Can ${S} make a profit again after it lost ${m(-ni)} in ${L}${
-        isNum(cash) ? `, before its ${m(cash)} of cash runs down` : ""
-      }?`,
+        charge ? `, with a one-time charge in it: ${named(charge)}` : ""
+      }${isNum(cash) ? `, before its ${m(cash)} of cash runs down` : ""}?`,
     );
   }
   if (isNum(ni) && ni <= 0) {
@@ -657,7 +658,9 @@ export function checkCounts(d: Derived): { pass: number; bad: number; none: numb
 }
 
 /** What the four tests look at. Said wherever they all pass, so that nobody reads it as "nothing is wrong". */
-export const testsScope = (d: Pick<Derived, "financial" | "builder">): string =>
+export const testsScope = (
+  d: Pick<Derived, "financial" | "builder"> & Partial<Pick<Derived, "checks">>,
+): string =>
   d.financial
     ? `They look at sales growth, the operating margin and the number of shares. The one on cash is not used for ${
       A_KIND[d.financial]
@@ -668,12 +671,17 @@ export const testsScope = (d: Pick<Derived, "financial" | "builder">): string =>
         ? "sales growth and the operating margin. The ones on cash and on the number of shares are"
         : "sales growth, the operating margin and the number of shares. The one on cash is"
     } not used for ${A_BUILDER[d.builder]}. Debt is not one of them.`
+    : d.checks?.some((x) => x.key === "share_count" && x.notFor)
+    ? "They look at sales growth, the operating margin and cash behind the profit. Debt is not one of them."
     : "They look at sales growth, the operating margin, cash behind the profit and the number of shares. Debt is not one of them.";
 
 /** "one is not used for a bank", "two are not used for a property company". */
 function notUsed(d: Derived): string[] {
   const out = d.checks.flatMap((x) => x.notFor ?? []);
-  return out.length ? [`${word(out.length)} ${out.length === 1 ? "is" : "are"} not used for ${out[0]}`] : [];
+  return [...new Set(out)].map((kind) => {
+    const many = out.filter((one) => one === kind).length;
+    return `${word(many)} ${many === 1 ? "is" : "are"} not used for ${kind}`;
+  });
 }
 
 /** "one cannot be checked": how the tests without an answer are named. For a bank the one on cash is not asked. */

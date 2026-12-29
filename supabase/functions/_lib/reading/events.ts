@@ -67,7 +67,16 @@ export type Ask = (prompt: string) => Promise<string | null>;
 const PART = 24_000;
 const MAX_WHAT = 90;
 
-const yearsOf = (years: FiscalYear[]) => years.map((one) => `${one.end} (called ${one.name})`).join(", ");
+/** What the report tells about. A quarterly report also gives the amounts of six or nine months. */
+export type Span = "year" | "quarter";
+
+const yearsOf = (years: FiscalYear[], span: Span) =>
+  span === "year"
+    ? `Years: ${years.map((one) => `${one.end} (called ${one.name})`).join(", ")}.`
+    : `Periods: ${
+      years.map((one) => `the three months ended ${one.end}`).join(", ")
+    }. An amount for six or nine
+months, or for a year, is NOT the amount of such a period.`;
 
 const LOOK_FOR =
   `Look for: assets, goodwill, brands or stock written down; court cases, settlements, fines; a disputed tax paid or
@@ -77,11 +86,17 @@ did, or a change of what is owed for it; a restructuring; a pension settlement; 
 on paying back or exchanging debt; a strike, an accident, a recall; an insurance payout; a large gain or loss on exchange rates; a large amount paid ahead by
 customers; bought research written off at once.`;
 
-export function findPrompt(company: string, years: FiscalYear[], floor: number, part: string): string {
-  return `You read a part of the yearly report of ${company}. Find the one-time events that made a year's profit, or the cash
-from its operating activities, higher or lower than the business itself earns in a normal year.
+export function findPrompt(
+  company: string,
+  years: FiscalYear[],
+  floor: number,
+  part: string,
+  span: Span = "year",
+): string {
+  return `You read a part of the ${span}ly report of ${company}. Find the one-time events that made the profit of a ${span}, or the cash
+from its operating activities, higher or lower than the business itself earns in a normal ${span}.
 
-Years: ${yearsOf(years)}. Leave out other years.
+${yearsOf(years, span)} Leave out other ones.
 
 ${LOOK_FOR}
 
@@ -105,21 +120,30 @@ TEXT
 ${part}`;
 }
 
-export function refutePrompt(company: string, years: FiscalYear[], found: Found[]): string {
+export function refutePrompt(
+  company: string,
+  years: FiscalYear[],
+  found: Found[],
+  span: Span = "year",
+): string {
   const list = found.map((one, i) =>
-    `[${i + 1}] Claim: in the year ended ${one.year_end}, ${one.amount.words} made the ${
+    `[${i + 1}] Claim: in the ${
+      span === "year" ? "year" : "three months"
+    } ended ${one.year_end}, ${one.amount.words} made the ${
       one.shows === "cash" ? "cash from operating activities" : one.shows
     } ${
       one.effect === "+" ? "higher" : "lower"
     }: ${one.what}.\nSentence: ${one.quote}\nAround it: ${one.around}`
   ).join("\n\n");
-  return `Another reader took these claims from the yearly report of ${company}. Try to prove each one wrong. Use only the text
+  return `Another reader took these claims from the ${span}ly report of ${company}. Try to prove each one wrong. Use only the text
 given with it.
 
-Years: ${yearsOf(years)}.
+${yearsOf(years, span)}
 
 For each claim answer:
-"year": true only if this is the amount of that one year (not of another year, several years together, a balance at a day,
+"year": true only if this is the amount of that one ${
+    span === "year" ? "year (not" : "period of three months (not of six or nine months,"
+  } of another year, several years together, a balance at a day,
 something only expected, or how much more or less it was than the year before).
 "shows": "profit", "cash", "sales" or "neither": what this amount changed in that year. "cash" is cash from operating activities
 that was paid or received, also a later payment for a business bought earlier if the text counts it there; "profit" is income or expense in the income statement; "sales" only if it is
@@ -268,6 +292,7 @@ export async function readEvents(
   years: FiscalYear[],
   floor: number,
   ask: Ask,
+  span: Span = "year",
 ): Promise<Reading | null> {
   const parts = inParts(paragraphsAbove(text, floor), PART);
   const dropped: Reading["dropped"] = [];
@@ -279,7 +304,7 @@ export async function readEvents(
   const unit = unitOf(text);
   // Two first readers: what one passes over the other finds, and the second readers sort out what is wrong.
   const answers = await Promise.all(
-    [...parts, ...parts].map((part) => askTwice(findPrompt(company, years, floor, part))),
+    [...parts, ...parts].map((part) => askTwice(findPrompt(company, years, floor, part, span))),
   );
   for (const read of answers) {
     // A part nobody read could hold the one event that matters.
@@ -300,7 +325,7 @@ export async function readEvents(
     }
   }
   if (found.length === 0) return { events: [], dropped };
-  const votes = await votesOn(found, (some) => askTwice(refutePrompt(company, years, some)));
+  const votes = await votesOn(found, (some) => askTwice(refutePrompt(company, years, some, span)));
   if (!votes) return null;
   const doubts = found.map((claim, i) => mostCommon(votes.map((vote) => doubt(claim, vote[i]))));
   const events: Array<Omit<OneTime, "comes_back">> = [];

@@ -7,6 +7,7 @@ import { checksHtml } from "./chapters_b.ts";
 import { esc, fmt } from "./format.ts";
 import { CASH_FIELDS, marked, markedCheck, markedYear, shareField } from "./number_check.ts";
 import {
+  quarterBehind,
   quarterChart,
   quarterFigures,
   quarterName,
@@ -96,26 +97,28 @@ export function quarterPoints(c: Ctx, q: QuarterView): Points {
   }
   if (isNum(sales) && Math.abs(sales) >= 0.5) {
     (sales > 0 ? good : worry).push(
-      `Sales ${sales > 0 ? "grew" : "fell"} ${pa(sales)} to ${mark(m(now.sales), "revenue")}.`,
+      `Sales ${sales > 0 ? "grew" : "fell"} ${pa(sales)} to ${mark(m(now.sales), "revenue")}.${
+        quarterBehind(c, q, "sales")
+      }`,
     );
   }
-  const profit = now.profit, was = then.profit;
+  const profit = now.profit, was = then.profit, why = quarterBehind(c, q, "profit");
   if (isNum(profit) && profit < 0) {
     worry.unshift(
       `It lost ${mark(m(-profit), "net_income")}${
         isNum(was) ? `, against a ${was < 0 ? "loss" : "profit"} of ${m(Math.abs(was))}` : ""
-      }.`,
+      }.${why}`,
     );
   } else if (isNum(profit) && isNum(was) && was < 0) {
-    good.push(`It made ${mark(m(profit), "net_income")}, against a loss of ${m(-was)}.`);
+    good.push(`It made ${mark(m(profit), "net_income")}, against a loss of ${m(-was)}.${why}`);
   } else {
     const earned = grew(was, profit);
     if (isLeap(was, profit)) {
-      good.push(wentUp("Net profit", was!, mark(m(profit), "net_income")));
+      good.push(wentUp("Net profit", was!, mark(m(profit), "net_income")) + why);
     }
     if (isNum(earned) && Math.abs(earned) >= 0.5) {
       (earned > 0 ? good : worry).push(
-        `Net profit ${earned > 0 ? "grew" : "fell"} ${pa(earned)} to ${mark(m(profit), "net_income")}.`,
+        `Net profit ${earned > 0 ? "grew" : "fell"} ${pa(earned)} to ${mark(m(profit), "net_income")}.${why}`,
       );
     }
   }
@@ -137,7 +140,7 @@ export function points(c: Ctx, most = { good: MOST_GOOD, worry: MOST_WORRIES }):
     must.push(
       `It lost ${mark(m(-profit), "net_income")} in ${L}${
         isBigger ? `, more than the ${m(-before)} of the year before` : ""
-      }.${d.checks.some((k) => k.charge) ? "" : chargeText(c)}`,
+      }.${chargeText(c)}`,
     );
     if (isNum(before) && before < profit && m(before) !== m(profit)) {
       good.push(`The loss is smaller than the ${m(-before)} of the year before.`);

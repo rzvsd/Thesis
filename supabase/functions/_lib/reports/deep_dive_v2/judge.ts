@@ -2,7 +2,7 @@
 // the way between two end points, the one-time events its reports name, and the kinds of company whose cash flow says
 // something else. Pure TS, never throws. Reported figures are never changed: a figure without one-time amounts stands
 // beside the reported one.
-import type { OneTime } from "../../reading/events.ts";
+import type { Kind, OneTime } from "../../reading/events.ts";
 import type { AnnualFacts } from "./fact_pack.ts";
 
 type Num = number | null;
@@ -83,10 +83,22 @@ export function rareLoss(years: number[], profits: Num[]): { made: number; of: n
   return before.length >= 3 && made * 2 > before.length ? { made, of: before.length } : null;
 }
 
+/** From which row on the number of shares can be compared. The years before a company went public have no yearly report of
+ *  their own: they stand in the first one, with the few common shares of that time (Snowflake: 45 million, and 300 million
+ *  after its preferred shares became common ones). That is no "smaller slice". */
+export function sharesCompareFrom(rows: AnnualFacts[], shares: Num[]): number {
+  const own = rows.findIndex((row, i) => i > 0 && !!row.accession && row.accession !== rows[i - 1].accession);
+  const isFirstReport = own > 1 && !!rows[0].accession;
+  if (!isFirstReport) return 0;
+  const before = shares.slice(0, own).find((v) => v !== null), after = shares[own];
+  return before && after && after > before * 1.5 ? own : 0;
+}
+
 // ---------- one-time events ----------
 
 export interface NamedEvent {
   fiscal_year: number;
+  kind?: Kind;
   /** With its sign: a payment is below zero. */
   amount: number;
   what: string;
@@ -140,6 +152,7 @@ function largestOfKind(
     if (known && Math.abs(known.amount) >= one.amount) continue;
     best.set(key, {
       fiscal_year: row.fiscal_year,
+      kind: one.kind,
       amount: one.effect === "-" ? -one.amount : one.amount,
       what: one.what,
       quote: one.quote,
@@ -203,13 +216,20 @@ export const salesEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent[
   );
 
 /** The events that pushed a figure the way it went between these two years: a charge now or a gain before for a fall, the
- *  other way round for a rise. The two largest. An event against the way it went explains nothing. */
+ *  other way round for a rise. The two largest. An event against the way it went explains nothing, and neither does one
+ *  that the other year had too, in at least half the size: NextEra wrote its stake down by 0.8 and then by 0.7 billion. */
 export function behind(events: NamedEvent[], years: { now: number; before: number }, change: number | null) {
   if (!change) return [];
+  const isInBoth = (one: NamedEvent) =>
+    events.some((other) =>
+      other !== one && one.kind && other.kind === one.kind &&
+      other.fiscal_year === years.now + years.before - one.fiscal_year &&
+      other.amount / one.amount >= 0.5
+    );
   return events.filter((one) =>
     (one.fiscal_year === years.now && Math.sign(one.amount) === Math.sign(change)) ||
     (one.fiscal_year === years.before && Math.sign(one.amount) === -Math.sign(change))
-  ).filter((one) => Math.abs(one.amount) >= Math.abs(change) * PART_OF_CHANGE)
+  ).filter((one) => !isInBoth(one) && Math.abs(one.amount) >= Math.abs(change) * PART_OF_CHANGE)
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
 }
 

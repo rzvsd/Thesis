@@ -140,6 +140,9 @@ export function financials(c: Ctx): Chapter {
     if (isNum(ni1) && ni1 > 0) {
       lead = isNum(nip) && isNum(niC)
         ? `First, profit grew ${nip > niC ? "faster" : "slower"} than sales.`
+        : d.events.profit.filter((one) => one.fiscal_year === d.latest.fiscal_year && one.amount >= ni1)
+            .length > 0
+        ? `First, a one-time gain made the profit of ${L}.`
         : "First, the business makes a profit.";
     } else if (isNum(ni1)) {
       lead = d.rareLoss
@@ -183,7 +186,7 @@ export function financials(c: Ctx): Chapter {
   }
   // Second: per share.
   {
-    const es = span(d.eps);
+    const es = span(d.eps.map((v, i) => i < d.sharesFrom ? null : v));
     const e0 = es ? d.eps[es.i] : null, e1 = last(d.eps), ep = prev(d, d.eps);
     const bits: string[] = [];
     const shAll = d.sharesChangeAll;

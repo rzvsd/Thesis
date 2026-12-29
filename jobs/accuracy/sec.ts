@@ -122,6 +122,7 @@ export async function newestReports(
 export async function yearlyReports(
   cik: number,
   most = 2,
+  forms = /^(10-K|20-F|40-F)$/,
 ): Promise<Array<Filing & { document: string }>> {
   const before = numberBefore(cik10(cik));
   const newer = await listOfFilings(cik10(cik));
@@ -133,7 +134,7 @@ export async function yearlyReports(
     accession: r.accessionNumber[i],
     reportDate: r.reportDate[i],
     document: r.primaryDocument[i],
-  })).filter((one) => /^(10-K|20-F|40-F)$/.test(one.form)).slice(0, most);
+  })).filter((one) => forms.test(one.form)).slice(0, most);
 }
 
 export async function statementPages(

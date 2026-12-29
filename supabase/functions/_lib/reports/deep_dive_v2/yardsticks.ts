@@ -129,6 +129,8 @@ export function cashGap(x: { years: number[]; fcf: Num[]; ocf: Num[]; netIncome:
   return years.length > 0 ? { kind: "jump", usual, years } : null;
 }
 
+const NEWLY_PUBLIC = "a company that went public only the year before";
+
 /** What stands behind little cash, or that the numbers do not say. */
 export function gapReason(conversion: number, gap: CashGap | null): string {
   if (conversion > 80) return "Under 80% would mean that much less cash is left over than the profit says.";
@@ -157,6 +159,8 @@ export function yearChecks(x: {
   opMargin: Num;
   fcfConv3: Num;
   cashGap: CashGap | null;
+  /** Its shares of the year before are those from before it went public. */
+  isNewlyPublic?: boolean;
   sharesChange1y: Num;
   builder: BuilderKind | null;
   /** Free cash flow in percent of the profit without the one-time amounts the reports name. */
@@ -258,9 +262,11 @@ export function yearChecks(x: {
       unit: "pct",
       direction: "below",
       passes: pass(isLandlord ? null : x.sharesChange1y, 1, "below"),
-      ...(isLandlord ? { notFor: A_BUILDER.property } : {}),
+      ...(isLandlord ? { notFor: A_BUILDER.property } : x.isNewlyPublic ? { notFor: NEWLY_PUBLIC } : {}),
       why: isLandlord
         ? `Not used for ${A_BUILDER.property}: it sells new shares year after year to buy buildings with them.`
+        : x.isNewlyPublic
+        ? `Not used for ${NEWLY_PUBLIC}: many of its shares did not count as common shares before that.`
         : x.sharesChange1y === null
         ? "This needs the share count for the latest year and the year before."
         : `The share count changed ${pctText(x.sharesChange1y)} in ${latest}. A rise of 1% or more would ` +

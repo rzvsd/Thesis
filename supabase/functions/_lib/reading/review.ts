@@ -1,7 +1,8 @@
 // The last reader (DECISIONS D40): holds the conclusions of a finished Deep Dive against the company's own report and tries
 // to prove them wrong. The AI only points at a sentence of the report; fixed code finds that sentence there, and three
 // more readers have to agree. What stands then is a reason not to hand the Deep Dive over.
-import { type Ask, jsonIn } from "./events.ts";
+import { amountsIn, unitOf } from "./amounts.ts";
+import { type Ask, jsonIn, type OneTime, type Span } from "./events.ts";
 import { findQuote, inParts, paragraphsAbove } from "./paragraphs.ts";
 
 export interface Objection {
@@ -24,11 +25,20 @@ const MAX_WHY = 300;
 const VOTES = 3;
 const NEEDED = 2;
 
+/** A figure that a company works out in its own way proves nothing against ours, which comes from its cash flow statement:
+ *  McDonald's calls its free cash flow of 2025 "a decrease" where its own table shows a rise. */
+const OWN_MEASURE = /^\W*(?:our |the company's )?(?:free cash flow|adjusted|non-GAAP)\b/i;
+
 const numbered = (all: string[]) => all.map((one, i) => `[${i + 1}] ${one}`).join("\n");
 
-export function objectPrompt(company: string, conclusions: string[], part: string): string {
-  return `A program wrote the statements below about ${company}, from its yearly figures alone. It never read the report. You read a
-part of the company's yearly report. Find the statements that would lead a reader to a WRONG conclusion about the business,
+export function objectPrompt(
+  company: string,
+  conclusions: string[],
+  part: string,
+  span: Span = "year",
+): string {
+  return `A program wrote the statements below about ${company}, from the figures of its ${span}s alone. It never read the report. You read a
+part of the company's ${span}ly report. Find the statements that would lead a reader to a WRONG conclusion about the business,
 because the report says otherwise.
 
 Such as: the statement calls something a weakness, but the report says that one single payment or charge caused it and the
@@ -36,8 +46,11 @@ statement does not say so; the statement says that something fell, and the repor
 growth real, but the report says that it came from a bought business or an extra week.
 
 Do NOT report: rounding; a statement that is right but could say more; other names for the same thing; a measure that the company defines in its own
-way (adjusted, non-GAAP, marked with a star, its own "free cash flow"); statements on a
-single quarter or on another year than the text; opinions; things the report hopes for; a limit that you find too strict.
+way (adjusted, non-GAAP, marked with a star, its own "free cash flow"); ${
+    span === "year"
+      ? "statements on a single quarter or on another year than the text"
+      : "an amount of six or nine months held against one of the three months that the statements are about"
+  }; opinions; things the report hopes for; a limit that you find too strict.
 Most statements are right. An empty list is a good answer.
 
 Answer with JSON only:
@@ -56,8 +69,8 @@ stand; an objection counts only if the sentence of the report really shows that 
 wrong conclusion about the business.
 
 An objection fails if: both can be true at the same time; the statement already says it; the sentence is about another
-year, a quarter, a part of the company or another figure; the amount is small against the figure in the statement; it is about a measure that the company defines in its own way (adjusted, non-GAAP, its own "free cash flow"); it only
-adds a detail or a cause that does not change the conclusion.
+period than the statement, a part of the company or another figure; the amount is small against the figure in the statement; it is about a measure that the company defines in its own way (adjusted, non-GAAP, its own "free cash flow"); it only
+adds a detail or a cause that does not change the conclusion; it names a cause without saying how large it was.
 
 For each one answer "holds": true or false.
 Answer with JSON only: {"objections":[{"n":1,"holds":false}]}
@@ -81,7 +94,11 @@ export async function reviewConclusions(
   text: string,
   floor: number,
   ask: Ask,
+  events: OneTime[] = [],
+  span: Span = "year",
 ): Promise<Review | null> {
+  const unit = unitOf(text);
+  const usual = events.filter((one) => one.comes_back).map((one) => one.amount);
   const askTwice = async (prompt: string, field: string) => {
     for (let i = 0; i < 2; i++) {
       const read = jsonIn(await ask(prompt));
@@ -92,7 +109,7 @@ export async function reviewConclusions(
   const parts = inParts(paragraphsAbove(text, floor), PART);
   if (parts.length === 0 || conclusions.length === 0) return null;
   const answers = await Promise.all(
-    parts.map((part) => askTwice(objectPrompt(company, conclusions, part), "wrong")),
+    parts.map((part) => askTwice(objectPrompt(company, conclusions, part, span), "wrong")),
   );
   if (answers.some((one) => one === null)) return null;
   const raised: Objection[] = [];
@@ -104,7 +121,11 @@ export async function reviewConclusions(
     if (!conclusion || !why) continue;
     const place = findQuote(text, said);
     if (!place) dropped.push({ conclusion, quote: said.slice(0, MAX_WHY), why, reason: "not in the report" });
-    else if (!raised.some((one) => one.conclusion === conclusion && one.quote === place.words)) {
+    else if (OWN_MEASURE.test(place.words)) {
+      dropped.push({ conclusion, quote: place.words, why, reason: "the company's own measure" });
+    } else if (amountsIn(place.words, unit).some((one) => usual.includes(one.value))) {
+      dropped.push({ conclusion, quote: place.words, why, reason: "it comes back every year" });
+    } else if (!raised.some((one) => one.conclusion === conclusion && one.quote === place.words)) {
       raised.push({ conclusion, quote: place.words, why });
     }
   }
