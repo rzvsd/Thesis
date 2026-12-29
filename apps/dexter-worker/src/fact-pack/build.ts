@@ -31,6 +31,8 @@ export interface BuildFactPackDeps {
   onCompanyFacts?: (facts: CompanyFactsJson) => void;
   /** Gets the yearly figures that a later report gave anew, with that report, for the number check (figure_check). */
   onRestated?: (restated: Restated[]) => void;
+  /** Gets the page of every report the SEC lists for the company, by the report's number. */
+  onDocuments?: (documents: Map<string, string>) => void;
   /** Called when there is no pack because the SEC did not answer, and not because it has nothing on the company. */
   onSecDown?: () => void;
 }
@@ -184,6 +186,7 @@ async function buildOrThrow(ticker: string, deps: BuildFactPackDeps): Promise<Fa
 
   let mapping = facts ? mapAnnualFacts(facts) : EMPTY_MAPPING;
   let filings = recentFilings(submissions, match.cik);
+  deps.onDocuments?.(new Map(filings.flatMap(({ accession, url }) => (url ? [[accession, url] as const] : []))));
   let hasNews = true;
   let latest: LatestFiling | null = null;
   // The newest report, when that is another one than the Deep Dive is about.

@@ -5,11 +5,12 @@ import { hasContactAddress } from "../../../supabase/functions/_lib/figure_check
 import { type Business, readBusiness } from "../../../supabase/functions/_lib/reading/business.ts";
 import { readEvents } from "../../../supabase/functions/_lib/reading/events.ts";
 import { paragraphsAbove } from "../../../supabase/functions/_lib/reading/paragraphs.ts";
+import { floorOf } from "../../../supabase/functions/_lib/reading/pack.ts";
 import { mapAnnualFacts } from "../../../supabase/functions/_lib/sec/fact_pack/companyfacts.ts";
 import { filerOf } from "../../../supabase/functions/_lib/sec/fact_pack/successors.ts";
 import { companiesFor, type Listed } from "../list.ts";
 import { AGENT, facts, read, yearlyReports } from "../sec.ts";
-import { newAi } from "./ai.ts";
+import { newAi } from "../../../supabase/functions/_lib/reading/ai.ts";
 import file from "./answers.json" with { type: "json" };
 import { EXAM } from "./companies.ts";
 import { gradeEvents } from "./events.ts";
@@ -30,8 +31,6 @@ if (!hasContactAddress(AGENT)) throw new Error("SEC_USER_AGENT has no contact ad
 const { ask, meter } = newAi({ key: need("OPENROUTER_API_KEY"), model, maxUsd });
 
 const answers = file as unknown as Answers;
-/** An event counts from this part of the cash the business usually brings in. */
-const MATTERS = 0.05;
 const millions = (value: number) => `${(value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })}M`;
 
 async function one({ ticker, cik }: Listed): Promise<string[]> {
@@ -40,10 +39,7 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
   const [newest] = await yearlyReports(cik);
   if (!newest || annual.length === 0) return [`== ${ticker}: no yearly report`];
   const last = annual.filter((row) => row.period_end <= newest.reportDate).slice(-3);
-  const cash = last.map((row) => Math.abs(row.operating_cash_flow ?? row.net_income ?? 0)).sort((a, b) =>
-    a - b
-  );
-  const floor = Math.max(cash[Math.floor(cash.length / 2)]! * MATTERS, 1e6);
+  const floor = floorOf(last);
   const filer = Number(filerOf(String(cik).padStart(10, "0"), newest.accession));
   const html = await read(
     `https://www.sec.gov/Archives/edgar/data/${filer}/${
