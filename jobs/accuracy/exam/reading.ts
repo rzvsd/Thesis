@@ -56,7 +56,7 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
   const reading = await readEvents(ticker, text, years, floor, ask);
   const cost = `${chars} of ${text.length} characters read, $${(meter.spent - before).toFixed(4)} so far`;
   if (!reading) return [`== ${ticker}: NOT READ, from ${millions(floor)}, ${cost}`];
-  const { found, missed, extra } = gradeEvents(answers[ticker]?.events ?? [], reading.events);
+  const { found, missed, small, extra } = gradeEvents(answers[ticker]?.events ?? [], reading.events, floor);
   score.found += found.length;
   score.missed += missed.length;
   score.extra += extra.length;
@@ -64,6 +64,7 @@ async function one({ ticker, cik }: Listed): Promise<string[]> {
     `== ${ticker}: from ${millions(floor)}, ${cost}`,
     ...found.map((words) => `  found   ${words}`),
     ...missed.map((words) => `  MISSED  ${words}`),
+    ...small.map((words) => `  small   ${words}`),
     ...extra.map((event) =>
       `  extra   ${event.year_end.slice(0, 7)} ${event.effect}${
         millions(event.amount)

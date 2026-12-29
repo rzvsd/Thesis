@@ -7,6 +7,8 @@ const DEPOSIT =
   "In 2024, the Company paid $6.0 billion to the IRS as a tax deposit, which is included in cash flows from operating activities.";
 const BRAND =
   "During the year ended December 31, 2025, we recorded charges of $960 million related to the impairment of our BodyArmor trademark.";
+const VERDICT =
+  "On January 18, 2025, the jury rendered a verdict against the Company for $826 million in compensatory damages.";
 const TOTAL =
   "In 2025, other operating charges of $1,104 million included the $960 million for the trademark.";
 const REPORT = [
@@ -19,6 +21,7 @@ const REPORT = [
   "Item 2. Properties",
   "Taxes",
   DEPOSIT,
+  VERDICT,
   "Our office rent in 2025 was $12 million, which is about the same as in the year before.",
   BRAND,
   TOTAL,
@@ -61,6 +64,7 @@ Deno.test("only paragraphs with a large amount are read, and no risk factors", (
   assertEquals(lines, [
     "Taxes",
     DEPOSIT,
+    VERDICT,
     "Our office rent in 2025 was $12 million, which is about the same as in the year before.",
     BRAND,
     TOTAL,
@@ -99,6 +103,7 @@ Deno.test("what is not in the report never comes through", async () => {
     event({ year_end: "2025-12-31" }),
     event({ shows: "neither" }),
     event({ what: "tax deposit of 7,000 million" }),
+    event({ quote: VERDICT, amount: "$826 million", year_end: "2025-12-31", shows: "profit" }),
   ], []);
   assertEquals(reading?.events, []);
   assertEquals(reading?.dropped.map((one) => one.why), [
@@ -108,6 +113,7 @@ Deno.test("what is not in the report never comes through", async () => {
     "the year is not named there",
     "neither profit nor cash",
     "no usable words",
+    "not said to be booked",
   ]);
 });
 

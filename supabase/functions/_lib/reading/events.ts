@@ -57,7 +57,7 @@ Leave out: normal costs and sales, interest, wages, depreciation, dividends, sha
 buildings and machines, the price paid to buy a company, amounts below ${
     Math.floor(floor / 1e5) / 10
   } million, amounts only expected or possible, balances at a day, totals
-over several years.
+over several years, a court's verdict that the text does not say was booked or paid in that year.
 
 Answer with JSON only:
 {"events":[{"quote":"the whole sentence, copied letter by letter from the text","amount":"the amount as written in it",
@@ -90,7 +90,9 @@ or something only expected).
 that was paid or received; "profit" is income or expense in the income statement; the price paid for a business and new
 loans are "neither".
 "effect": "+" if it made it higher, "-" if lower.
-"once": true only if it is not part of what the business does every year.
+"once": true only if it is not part of what the business itself earns in a normal year. A gain or loss because shares held
+in other companies are worth more or less is never part of that. A cost that comes back in a similar size in each of the
+years is.
 "part_of": the number of another claim of the same year whose amount already includes this one, or null.
 
 Answer with JSON only: {"claims":[{"n":1,"year":true,"shows":"profit","effect":"-","once":true,"part_of":null}]}
@@ -120,6 +122,10 @@ export function jsonIn(answer: string | null): Record<string, unknown> | undefin
     return undefined;
   }
 }
+
+/** A year's profit changes when an amount is booked, not when a court or a contract names it. */
+const IS_BOOKED =
+  /\b(?:un)?(?:record|recogni[sz]|charge|gain|loss|expense|impair|benefit|income|cost|incur|wr(?:ite|ote|itten)|earnings|profit|provision|accru|net\b)/i;
 
 const listOf = (value: unknown) =>
   (Array.isArray(value) ? value : []).filter((one): one is Record<string, unknown> =>
@@ -152,6 +158,7 @@ export function checkFound(
   const before = lines.slice(Math.max(0, at - 2), at).join("\n").slice(-900);
   if (!namesYear(place.paragraph, year) && !namesYear(before, year)) return "the year is not named there";
   if (raw.shows !== "profit" && raw.shows !== "cash") return "neither profit nor cash";
+  if (raw.shows === "profit" && !IS_BOOKED.test(place.words)) return "not said to be booked";
   if (raw.effect !== "+" && raw.effect !== "-") return "no direction";
   const what = wordsOf(raw.what).replace(/[.]$/, "");
   // A number in the AI's own words would be a number nobody checked.
