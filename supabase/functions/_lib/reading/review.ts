@@ -190,9 +190,13 @@ export async function reviewConclusions(
   const fixes = (await Promise.all(
     Array.from({ length: VOTES }, () => askTwice(besidePrompt(company, upheld), "objections")),
   )).map((vote) => new Map((vote ?? []).map((one) => [Number(one.n) - 1, one.fix === "beside"])));
-  const isBeside = upheld.map((one, i) =>
-    one.quote.length <= LONGEST_BESIDE && fixes.filter((vote) => vote.get(i)).length >= NEEDED
+  const shown = new Set(
+    upheld.filter((one, i) =>
+      one.quote.length <= LONGEST_BESIDE && fixes.filter((vote) => vote.get(i)).length >= NEEDED
+    ).map((one) => one.quote),
   );
+  // One sentence on the page answers all that rest on it.
+  const isBeside = upheld.map((one) => shown.has(one.quote));
   const beside = upheld.filter((_, i) => isBeside[i]);
   return new Set(beside.map((one) => one.quote)).size > MOST_BESIDE
     ? { objections: upheld, beside: [], dropped }

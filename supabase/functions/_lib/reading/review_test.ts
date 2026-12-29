@@ -56,6 +56,19 @@ Deno.test("a right statement that lacks something: the report's sentence goes be
   assertEquals([tooLong!.objections.length, tooLong!.beside], [1, []]);
 });
 
+Deno.test("one sentence on the page answers every objection that rests on it", async () => {
+  const ask = (prompt: string) =>
+    Promise.resolve(JSON.stringify(
+      prompt.includes("STATEMENTS")
+        ? { wrong: [{ ...objection, n: 1 }, objection] }
+        : prompt.includes('"fix"')
+        ? { objections: [{ n: 1, fix: "beside" }, { n: 2, fix: "untrue" }] }
+        : { objections: [{ n: 1, holds: true }, { n: 2, holds: true }] },
+    ));
+  const review = await reviewConclusions("KO", [SAID], REPORT, 1e9, ask);
+  assertEquals([review!.objections.length, review!.beside.length], [0, 2]);
+});
+
 Deno.test("a sentence that the report does not hold, or a statement nobody made, counts for nothing", async () => {
   const review = await run([
     { ...objection, quote: "The company lost a large case about its bottles in 2024." },

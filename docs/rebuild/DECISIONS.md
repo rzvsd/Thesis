@@ -944,3 +944,26 @@ Step 4 of D37. The SEC's file has no words, so it cannot say that Coca-Cola's ca
 - **Never adds them up:** reports name the same event as a whole and in parts. Reported figures are never changed.
 - **Off:** it runs only with `DEXTER_READ_REPORTS=true`, a key and leave to use a paid model. The owner sees the price
   before any customer's Deep Dive uses it. `pack.reading` is absent when nobody read the reports: that is not "no events".
+
+## D40 Each company is judged by its own kind, and a second reader tries to prove the page wrong (2026-12-29)
+
+Step 5 of D37. Right figures still led to wrong conclusions: "a loss-making business" for Kraft Heinz after one write-down.
+
+- **A usual year, not two end points:** growth is the middle one of the yearly changes; the lines of the tests are set from
+  the years before (`judge.ts`).
+- **Kinds:** power, gas and water companies and landlords always build with new debt, so their free cash flow is not
+  judged. A company with a finance business of its own (Ford Credit) gets no score for its debt, and the page says why.
+  Sales that go up and down (eggs, oil) are told as such. One loss after years of profit is told as one bad year.
+- **One-time amounts** stand beside the change they play a part in. The reported figures are never changed.
+- **The quarter too:** where a Deep Dive rests on a quarterly report, that report is read as well.
+- **The last reader** (`_lib/reading/review.ts`) gets the finished sentences and the company's report and looks for a
+  sentence of the report that speaks against them. Fixed code finds that sentence in the report; two of three others must
+  agree. Then two of three decide: when our statement is right and only lacks a cause, the page shows the report's own
+  sentence, at most three of them. Else the objection stands.
+- **Refusals:** a Deep Dive that is sold is not handed over with an objection that stands, or when its reports could not be
+  read to the end (`figure_check/rule.ts`). While the reader is off (D39) none of this changes a Deep Dive.
+- **Price:** 3 to 4 US cents a Deep Dive. The owner sees it before any customer's run uses AI.
+- **Debt** due within a year that only a note names is added when the two parts are all it has to repay (PayPal: $11.4
+  billion, not $10.0).
+- **Not repeatable:** the model does not answer the same way twice. So the page says "the report names", never "there was
+  nothing else", and only the test on 40 unseen companies (step 6) can say how often an error gets through.

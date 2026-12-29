@@ -38,5 +38,5 @@ Plan: https://claude.ai/artifact/MzxXsdntswerq13qBQezoQ. At most $10 of AI in to
 - [x] T-14 The exam: 60 companies, answers from their reports, and the score of today's engine (`evidence/T-14`)
 - [x] T-15 Facts with one meaning in every year (Coca-Cola's investments, Target's cash) (`evidence/T-15`)
 - [x] T-16 Reading with AI: one-time events and the business, each with its checked sentence (`evidence/T-16`)
-- [ ] T-17 Judging by kind of company, with a second reader (depends: T-15, T-16)
+- [x] T-17 Judging by kind of company, with a second reader (`evidence/T-17`)
 - [ ] T-18 Final test on 40 unseen companies in a row (depends: T-17)
