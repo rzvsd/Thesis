@@ -70,6 +70,14 @@ export function toConvictionInsightCardView(record: ConvictionInsightCardRecord)
   };
 }
 
+const PRICE_POINT = {
+  title: "The price may already hope for more",
+  summary:
+    "A share price already counts on good years ahead. If they come more slowly, it can fall while the company does well.",
+};
+// Until D37 this point named a value per share, or said that there was none. Stored ones still do.
+const VALUE_POINT = /value of a share|fair value|valuation|estimate of the value|guesses may be too hopeful/i;
+
 export function toOppositeCaseView(record: OppositeCaseReportRecord) {
   return {
     opposite_case_id: record.id,
@@ -81,6 +89,7 @@ export function toOppositeCaseView(record: OppositeCaseReportRecord) {
     opposite_case_summary: record.oppositeCaseSummary,
     key_points: record.keyPoints.map((point) => ({
       ...point,
+      ...(VALUE_POINT.test(`${point.title} ${point.summary}`) ? PRICE_POINT : {}),
       evidence_refs: point.evidence_refs.map((ref) => ({ ...ref })),
     })),
     shared_evidence_refs: record.sharedEvidenceRefs.map((ref) => ({ ...ref })),
@@ -199,12 +208,7 @@ export function buildOppositeCaseReportRecord(input: {
           : "The Deep Dive has few facts, so be careful with both sides.",
         evidence_refs: sharedEvidenceRefs,
       },
-      {
-        title: "The price may already hope for more",
-        summary:
-          "A share price already counts on good years ahead. If they come more slowly, it can fall while the company does well.",
-        evidence_refs: sharedEvidenceRefs,
-      },
+      { ...PRICE_POINT, evidence_refs: sharedEvidenceRefs },
       {
         title: "It may take longer",
         summary: "Even if the story is right, the share price may wait for newer proof.",

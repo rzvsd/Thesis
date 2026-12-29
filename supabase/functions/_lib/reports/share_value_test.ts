@@ -11,3 +11,16 @@ Deno.test("a stored report is read without its value per share, and nothing else
   assertEquals(stored.valuation.fair_value_mid, 7.35);
   assertEquals([withoutShareValue(undefined), withoutShareValue(null)], [undefined, null]);
 });
+
+Deno.test("the chapter that argues from the value leaves too, in both of the older forms", () => {
+  const chapters = {
+    note: 1,
+    sections: [{ section_id: "business" }, { section_id: "valuation_and_thesis_stance" }],
+  };
+  const memo = { sections: [{ section_id: "valuation" }, { section_id: "risks" }] };
+  assertEquals<unknown>(withoutShareValue({ due_diligence: chapters, investment_memo: memo }), {
+    due_diligence: { note: 1, sections: [{ section_id: "business" }] },
+    investment_memo: { sections: [{ section_id: "risks" }] },
+  });
+  assertEquals<unknown>(withoutShareValue({ due_diligence: null }), { due_diligence: null });
+});

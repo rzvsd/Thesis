@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { assertNewWords } from "../testing/old_words.ts";
-import { buildOppositeCaseReportRecord } from "./conviction.ts";
+import { buildOppositeCaseReportRecord, toOppositeCaseView } from "./conviction.ts";
 import type { AnalysisReport } from "./types.ts";
 
 const build = (extra: Record<string, unknown>) =>
@@ -42,4 +42,21 @@ Deno.test("the other side: says so when the Deep Dive has no reason, view or val
     ...record.keyPoints.flatMap((p) => [p.title, p.summary]),
     ...record.decisiveFactors,
   ], "The other side");
+});
+
+Deno.test("the other side written before D37 is read without its value per share", () => {
+  const record = build({});
+  record.keyPoints[1] = {
+    title: "The guesses may be too hopeful",
+    summary:
+      "The Deep Dive puts the value of a share near 7.35. It is lower if the guesses behind it are too hopeful.",
+    evidence_refs: [],
+  };
+  const points = toOppositeCaseView(record).key_points;
+  assertEquals(points.map((p) => p.title), [
+    "The facts may not last",
+    "The price may already hope for more",
+    "It may take longer",
+  ]);
+  assertEquals(JSON.stringify(points).includes("7.35"), false);
 });
