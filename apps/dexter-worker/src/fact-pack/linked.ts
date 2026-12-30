@@ -36,14 +36,20 @@ const SHARES_APART = 0.01;
 const apartOf = (field: FieldName) => (field === "eps_diluted" || MONEY.includes(field) ? MONEY_APART : SHARES_APART);
 const within = (a: number, b: number, share: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * share;
 
-/** A split or a regrouping of shares, as the ratio it was done at: 2 for 1, 3 for 2, 1 for 40. Any other ratio is a new
- *  way of counting. */
+/** Small splits that companies do: 11 for 10, 6 for 5, 5 for 4, two of 5 for 4, two of 3 for 2 (Heico, DECISIONS D42). */
+const SMALL_SPLITS = [1.1, 1.2, 1.25, 1.5625, 2.25];
+
+/** A split or a regrouping of shares, as the ratio it was done at: 2 for 1, 3 for 2, 5 for 4, 1 for 40. Any other ratio is
+ *  a new way of counting. */
 export function splitRatio(ratio: number): number | undefined {
-  if (!(ratio > 0) || within(ratio, 1, 0.1)) return undefined;
+  if (!(ratio > 0)) return undefined;
   const up = ratio > 1 ? ratio : 1 / ratio;
+  const small = SMALL_SPLITS.find((one) => within(up, one, 0.004));
   const halves = Math.round(up * 2);
-  if (halves < 3 || halves > 400 || Math.abs(up * 2 - halves) > 0.02 * halves) return undefined;
-  return ratio > 1 ? halves / 2 : 2 / halves;
+  const isWhole = halves >= 3 && halves <= 400 && Math.abs(up * 2 - halves) <= 0.02 * halves;
+  const clean = small ?? (isWhole ? halves / 2 : undefined);
+  if (clean === undefined) return undefined;
+  return ratio > 1 ? clean : 1 / clean;
 }
 
 interface Pair {
@@ -73,8 +79,10 @@ function isLinked(found: Pair[], older: number, newer: number, field: FieldName)
   return found.some((pair) => {
     if (within(pair.to, newer, apart) && within(pair.from, older, apart)) return true;
     if (!PER_SHARE.includes(field) || pair.to === 0) return false;
-    const ratio = splitRatio(newer / pair.to);
-    return ratio !== undefined && within(pair.from * ratio, older, apart);
+    // Both years by one ratio: the same comparison on other shares, also for a split of an odd ratio that the pack
+    // found by its own evidence (splits.ts).
+    const ratio = newer / pair.to;
+    return ratio > 0 && !within(ratio, 1, apart) && within(pair.from * ratio, older, SHARES_APART * 2);
   });
 }
 

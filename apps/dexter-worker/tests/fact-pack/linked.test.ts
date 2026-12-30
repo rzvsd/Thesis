@@ -5,6 +5,7 @@ import test from "node:test";
 import { type CompanyFactsJson, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
 import type { FieldName } from "../../src/fact-pack/fields";
 import { type Given, linkYears, splitRatio } from "../../src/fact-pack/linked";
+import { onNewestBasis } from "../../src/fact-pack/splits";
 import type { AnnualFacts } from "../../src/fact-pack/types";
 
 const M = 1_000_000;
@@ -96,6 +97,13 @@ test("linked: profit per share and its shares before a split link rows that are 
     ["shares_diluted", 2024, 2025, 404], ["shares_diluted", 2025, 2025, 410]
   ]));
   assert.deepEqual(unlinked(annual), ["", "", ""]);
+  // A split of five for four, which the pack found by its own evidence: both years by one ratio.
+  const small = rows(2024, [{ shares_diluted: 125 }, { shares_diluted: 126 }]);
+  linkYears(small, reports([["shares_diluted", 2024, 2024, 100], ["shares_diluted", 2025, 2025, 126], ["shares_diluted", 2023, 2024, 99]]));
+  assert.deepEqual(unlinked(small), ["shares_diluted", ""]);
+  const five = rows(2023, [{ shares_diluted: 123.75 }, { shares_diluted: 125 }]);
+  linkYears(five, reports([["shares_diluted", 2023, 2024, 99], ["shares_diluted", 2024, 2024, 100]]));
+  assert.deepEqual(unlinked(five), ["", ""]);
   // Not a split: a third of the shares at the same profit is another company (Sirius XM after its merger).
   const other = rows(2024, [{ eps_diluted: 0.31 }, { eps_diluted: 2.4 }]);
   linkYears(other, reports([["eps_diluted", 2024, 2025, 2.96], ["eps_diluted", 2025, 2025, 2.4]]));
@@ -127,6 +135,8 @@ test("linked: the average number of shares is read in the newest report, on the 
 
 test("linked: what counts as a split", () => {
   assert.deepEqual([2, 1.5, 4.02, 1 / 40, 0.1].map(splitRatio), [2, 1.5, 4, 1 / 40, 0.1]);
+  // Small ones too: 5 for 4, 11 for 10, two of 3 for 2.
+  assert.deepEqual([1.25, 1.1, 2.25, 0.8].map(splitRatio), [1.25, 1.1, 2.25, 0.8]);
   assert.deepEqual([1, 1.05, 3.08, 0, -2, 1.27].map(splitRatio), [undefined, undefined, undefined, undefined, undefined, undefined]);
 });
 
@@ -157,4 +167,10 @@ test("linked: read from the SEC's file, a company that sold a part names its old
     [2022, 18_870, ["revenue"]], [2023, 19_372, ["revenue"]], [2024, 16_820, []], [2025, 18_544, []]
   ]);
   assert.deepEqual(annual.map((row) => row.net_income! / M), [1_779, 1_484, 1_705, 1_678]);
+});
+
+test("linked: a split since the yearly report moves the average of the shares that were there with the other counts", () => {
+  const split = [{ ratio: 2 }] as Parameters<typeof onNewestBasis>[1];
+  const [row] = onNewestBasis(rows(2025, [{ shares_basic: 100 * M, shares_diluted: 102 * M, eps_diluted: 3 }]), split);
+  assert.deepEqual([row!.shares_basic, row!.shares_diluted, row!.eps_diluted], [200 * M, 204 * M, 1.5]);
 });
