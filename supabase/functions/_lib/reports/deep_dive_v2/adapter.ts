@@ -373,6 +373,14 @@ function issuerText(report: Rec, key: string): string | null {
 
 const LEGACY_MISSING = ["segments", "regions", "customers", "owners", "filings", "price_at_filing"];
 
+/** "0630": the end of the newest year. The SEC's own field can be wrong (CACI: December, its years end in June). A year of
+ *  whole weeks that ends in the first days of a month is one of the month before. */
+function yearEndOf(pack: FactPack): string | null {
+  const end = date(pack.annual.at(-1)?.period_end);
+  if (!end) return str(pack.fiscal_year_end);
+  return new Date(Date.parse(end) - 7 * 86_400_000).toISOString().slice(5, 10).replace("-", "");
+}
+
 /** Everything the renderer needs from a stored report. Never throws on a malformed report. */
 export function readReportFacts(report: unknown): ReportFacts {
   const r: Rec = isRec(report) ? report : {};
@@ -408,7 +416,7 @@ export function readReportFacts(report: unknown): ReportFacts {
       exchange: issuerText(r, "exchange"),
       industry: str(pack.sic_description) ?? issuerText(r, "industry") ?? issuerText(r, "sector"),
       sic: str(pack.sic),
-      fiscalYearEnd: str(pack.fiscal_year_end),
+      fiscalYearEnd: yearEndOf(pack),
       currency: str(pack.currency) ?? "USD",
       annual: plausible(onNewestBasis(pack.annual, quarterSplits), str(pack.sic)),
       quarters: readQuarters(pack.quarters),

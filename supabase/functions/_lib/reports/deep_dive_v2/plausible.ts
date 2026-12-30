@@ -86,6 +86,8 @@ export function plausible(rows: AnnualFacts[], sic?: string | number | null): An
       isNum(row.eps_diluted) && isNum(row.net_income) && Math.abs(row.net_income) >= 1e6 &&
       Math.abs(row.net_income / row.eps_diluted) < FEWEST_SHARES
     ) delete out.eps_diluted;
+    // Churchill Downs, 2015: no sales and a profit from its business.
+    if (row.revenue === 0 && isNum(row.operating_income) && row.operating_income > 0) delete out.revenue;
     // DHT buys ships and Sabesp builds water works under names of their own: only the office equipment was found.
     if (
       isHeavy(code) && isNum(row.capex) && isNum(row.total_assets) &&

@@ -151,6 +151,8 @@ export function monthOf(mmdd: string | null): string | null {
  *  sentence. Keeps the name when stripping would leave nothing. */
 export function shortName(name: string, ticker = ""): string {
   if (ticker === "MCD") return "McDonald's";
+  // "Sales of News grew" is no name in a sentence.
+  if (/^news corp/i.test(name)) return "News Corp";
   const plain = plainName(
     ticker,
     name.replace(/\s+/g, " ").replace(/\s*\/\s*[A-Z]{2,3}\s*\/?\s*$/, "").replace(/\/\s*$/, "").replace(

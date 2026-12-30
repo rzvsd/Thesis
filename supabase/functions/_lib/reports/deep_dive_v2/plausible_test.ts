@@ -78,3 +78,11 @@ Deno.test("a ship owner that spends nothing on ships has no free cash flow here,
   assertEquals(plausible(rows, "7372")[0].free_cash_flow, 2.799e8);
   assertEquals(plausible([{ ...rows[0], capex: 5e7 }], "4412")[0].free_cash_flow, 2.799e8);
 });
+
+Deno.test("no sales beside a profit from the business is a gap, no sales beside a loss is a young company", () => {
+  const rows = [
+    year(2024, { revenue: 0, operating_income: 1.2e8 }),
+    year(2025, { revenue: 0, operating_income: -1e8 }),
+  ];
+  assertEquals(plausible(rows).map((row) => row.revenue ?? null), [null, 0]);
+});

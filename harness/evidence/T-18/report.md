@@ -20,3 +20,7 @@ The other 20 were not run. These 20 are seen now and do not count again.
 Free check after it: places 253 to 1,650 of the SEC's list, every fourth, 319 companies, no AI. Found and fixed for all:
 impossible share counts, margins and profits per share, Heico (5-for-4 splits), Host Hotels (debt), DHT and Sabesp (free
 cash flow). Debt changed for 5 of 319, each time from a part to the whole or to nothing. All 319 pages draw without an error.
+
+Reading 26 of these pages found three more, fixed for all: sales of $0 beside a profit (Churchill Downs, 2015), "2,898% of the
+profit was left as cash" where the profit was next to nothing (GlobalFoundries), and the wrong month for the end of the
+fiscal year (CACI: December in the SEC's own field, June in its reports).

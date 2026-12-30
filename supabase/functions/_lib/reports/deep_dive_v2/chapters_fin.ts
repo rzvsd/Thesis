@@ -93,6 +93,9 @@ function profitClause(nif: Num, nil: Num): string {
   return `net profit from ${m(nif)} to ${m(nil)}`;
 }
 
+/** Free cash flow of more than this many times the profit says that the profit was small, not that much was left. */
+const MOST_LEFT = 3;
+
 export function financials(c: Ctx): Chapter {
   const { d, L } = c;
   const sp = span(d.alike.revenue);
@@ -273,7 +276,7 @@ export function financials(c: Ctx): Chapter {
     story.push({
       lead: d.builder
         ? "Third, the cash and what it builds."
-        : isNum(ratio) && ratio > 0
+        : isNum(ratio) && ratio > 0 && ratio <= MOST_LEFT
         ? `Third, ${p(ratio * 100, 0)} of the profit of these years was left as free cash.`
         : isNum(fa.fcf) && fa.fcf < 0
         ? "Third, more cash went out than came in."

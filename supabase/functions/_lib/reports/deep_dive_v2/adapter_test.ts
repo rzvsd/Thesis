@@ -106,3 +106,16 @@ Deno.test("readReportFacts defangs the chart-link token and drops non-string 8-K
   assertEquals(f.filings.find((x) => x.accession === "a")?.items, undefined);
   assertEquals(JSON.stringify(f.filings).includes("[[ref:"), false);
 });
+
+Deno.test("the month a fiscal year ends in comes from the newest year, not from the SEC's own field", () => {
+  const endOf = (period_end: string, fiscal_year_end = "1231") => {
+    const pack = sampleApplePack();
+    Object.assign(pack, { fiscal_year_end });
+    pack.annual.at(-1)!.period_end = period_end;
+    return readReportFacts({ ticker: "X", fact_pack: pack }).fiscalYearEnd?.slice(0, 2);
+  };
+  assertEquals(endOf("2026-06-30"), "06");
+  assertEquals(endOf("2026-05-02"), "04");
+  assertEquals(endOf("2027-01-03"), "12");
+  assertEquals(endOf("2026-01-31", "0201"), "01");
+});

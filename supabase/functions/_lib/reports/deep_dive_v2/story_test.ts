@@ -19,6 +19,7 @@ Deno.test("small text helpers", () => {
   assertEquals(shortName("Apple Inc."), "Apple");
   assertEquals(shortName("Example Bank Corp"), "Example Bank");
   assertEquals(shortName("Inc."), "Inc.");
+  assertEquals(shortName("NEWS CORP"), "News Corp");
   // As the SEC writes them.
   const names: Array<[string, string, string]> = [
     ["CZNC", "CITIZENS\u00a0& NORTHERN CORP", "Citizens & Northern"],
