@@ -7,6 +7,7 @@ import { checkFactPack } from "./check-step.ts";
 import { readCustomers } from "./customers.ts";
 import { postFinancialsIngest } from "./ingest.ts";
 import { readReports } from "./read-step.ts";
+import type { Conclude } from "../../../../supabase/functions/_lib/reading/whole.ts";
 import type { FetchLike } from "./sec-client.ts";
 import type { FactPack } from "./types.ts";
 import type { Restated } from "../../../../supabase/functions/_lib/figure_check/check.ts";
@@ -31,6 +32,8 @@ export interface FactPackStepDeps {
   checkTimeBoxMs?: number;
   /** fetch for the AI (tests pass a fake). */
   aiFetch?: typeof fetch;
+  /** The finished sentences of the page, for the last reader (DECISIONS D40). */
+  conclude?: Conclude;
   /** Extra SEC client options (tests turn the throttle and backoff off). */
   build?: Omit<BuildFactPackDeps, "jobId" | "period">;
 }
@@ -86,10 +89,11 @@ export async function runFactPackStep(
         jobId: input.jobId,
         clientOptions,
         documents,
+        conclude: deps.conclude,
         ai: { ...config.reportReader, ...(deps.aiFetch ? { request: deps.aiFetch } : {}) }
       })
     : null;
-  const pack: FactPack = { ...checked, customers, ...(reading ? { reading } : {}) };
+  const pack: FactPack = { ...checked, customers, ...(reading ? { reading } : config.reportReader ? { reading_failed: true as const } : {}) };
 
   // An older period must not become what the server knows as the company's newest numbers.
   if (!pack.as_of?.older && config.financialsIngestUrl && config.financialsIngestToken) {

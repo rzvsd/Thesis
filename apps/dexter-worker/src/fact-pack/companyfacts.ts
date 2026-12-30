@@ -759,6 +759,27 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     splitRows.push({ row, originalFiled: period.original.filed, filed });
     return row;
   });
+  // Abbott and Pfizer print the cost of what they sold without the write-off of bought patents, which stands on a line of
+  // its own. Sales less that cost is more than the gross profit they tell (56% against 52.6%), so none is worked out.
+  const valueOf = (name: string, row: AnnualFacts) => {
+    const spec: FieldSpec = { field: "gross_profit", kind: "duration", unit: "money", concepts: [g(name)] };
+    return [...perReport(index, spec, { end: row.period_end }, currency).values()].at(-1)?.fact.val ?? 0;
+  };
+  const isApart = annual.some((row) => {
+    const { revenue = 0, operating_income: left } = row;
+    if (!row.concepts?.gross_profit?.includes(" - ") || revenue <= 0) return false;
+    const apart = valueOf("AmortizationOfIntangibleAssets", row);
+    if (apart <= revenue * 0.02) return false;
+    // Where it is inside the cost of what was sold, the lines together come to more than all the costs there are.
+    const lines = revenue - row.gross_profit! + apart + valueOf("ResearchAndDevelopmentExpense", row) +
+      valueOf("SellingGeneralAndAdministrativeExpense", row);
+    return left === undefined || lines <= (revenue - left) * 1.003;
+  });
+  for (const row of isApart ? annual : []) {
+    if (!row.concepts?.gross_profit?.includes(" - ")) continue;
+    delete row.gross_profit;
+    delete row.concepts.gross_profit;
+  }
   const splits = adjustForSplits(index, splitRows, taxonomy, currency);
 
   // A year's sales come from the newest report that gives them. When that report gives the next year another amount than

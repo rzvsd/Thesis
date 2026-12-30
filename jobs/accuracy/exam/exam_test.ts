@@ -113,3 +113,22 @@ Deno.test("the AI is not asked once the money of the run could be used up", asyn
   assertEquals(await ask("three"), null);
   assertEquals([asked, meter.refused, meter.spent], [2, 1, 0.012]);
 });
+
+Deno.test("questions asked together wait for each other's real cost, and are not refused", async () => {
+  let open = 0, most = 0;
+  const { ask, meter } = newAi({
+    key: "k",
+    model: "m",
+    maxUsd: 0.016,
+    request: async () => {
+      most = Math.max(most, ++open);
+      await new Promise((done) => setTimeout(done, 1));
+      open--;
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "{}" } }], usage: { cost: 0.001 } }),
+      );
+    },
+  });
+  const answers = await Promise.all(Array.from({ length: 6 }, (_, i) => ask(String(i))));
+  assertEquals([answers.every((one) => one === "{}"), meter.refused, most <= 2], [true, 0, true]);
+});

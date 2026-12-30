@@ -45,6 +45,8 @@ test("reading: switched off nothing is asked, and an AI that does not answer lea
   const broken = await run({ key: "k", model: "m" }, true);
   assert.ok(broken.asked > 0);
   assert.equal(broken.pack.reading, undefined);
+  // Such a Deep Dive is not sold (DECISIONS D40).
+  assert.deepEqual([off.pack.reading_failed, broken.pack.reading_failed], [undefined, true]);
   assert.equal(broken.pack.annual.length, 2);
 });
 

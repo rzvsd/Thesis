@@ -196,3 +196,17 @@ Deno.test("own sums: quarters that do not add up, more profit than sales, wrong 
   ]);
   assertEquals(wrong({ period_start: "2025-11-15" }), ["2025-Q4 revenue dates", "2025-Q4 net_income dates"]);
 });
+
+Deno.test("rule: what the last reader upholds, or could not finish reading, is not sold", () => {
+  const kind = (more: Partial<CheckablePack>, priced = true) => {
+    const { ok, message } = verdict({ ...pack(), ...more }, { strictness: "main", priced });
+    return ok ? "sold" : refusalIn(message);
+  };
+  assertEquals(kind({}), "sold");
+  assertEquals(kind({ reading: { review: { objections: [] } } }), "sold");
+  assertEquals(kind({ reading: { review: { objections: [{}] } } }), "conclusions");
+  assertEquals(kind({ reading: {} }), "not_read");
+  assertEquals(kind({ reading_failed: true }), "not_read");
+  // A free one goes out as before.
+  assertEquals(kind({ reading_failed: true }, false), "sold");
+});

@@ -2,7 +2,16 @@
 // before it: a line that also takes in the judged year moves with it, and then a weak year can lower its own bar and
 // pass (DECISIONS D34). Pure TS, never throws.
 import { A_KIND, type FinancialKind } from "../../sec/financial.ts";
-import type { Check, Derived, NextLine, ScoreRow } from "./derive.ts";
+import type { Check, NextLine, ScoreRow } from "./derive.ts";
+import { fmtMoney, word } from "./format.ts";
+import {
+  A_BUILDER,
+  type BuilderKind,
+  median,
+  type NamedEvent,
+  type UsualGrowth,
+  WHY_NOT_FREE_CASH,
+} from "./judge.ts";
 
 type Num = number | null;
 
@@ -29,43 +38,31 @@ const MARGIN_GAP = 3;
 
 // ---------- what the lines rest on ----------
 
-type Pace = Pick<Derived["growth"], "revenueCagr5" | "revenueCagrAll" | "fcfCagr5">;
-
 /** The yearly growth that a line rests on, and where it comes from. */
 export interface GrowthBase {
-  /** As measured. */
+  /** As measured: the middle of the yearly changes, never the way between two end points (DECISIONS D40). */
   measured: number;
   /** Kept between -5% and 15%. */
   base: number;
-  what: "Free cash flow" | "Sales";
-  over: string;
+  years: number;
 }
 
-export function growthBase(pace: Pace): GrowthBase | null {
-  const measured = pace.fcfCagr5 ?? pace.revenueCagr5 ?? pace.revenueCagrAll;
-  if (measured === null) return null;
-  const base = round(clamp(measured, GROWTH_MIN, GROWTH_MAX), 1);
-  if (pace.fcfCagr5 !== null) {
-    return { measured, base, what: "Free cash flow", over: "over five years" };
-  }
-  if (pace.revenueCagr5 !== null) {
-    return { measured, base, what: "Sales", over: "over five years" };
-  }
-  return {
-    measured,
-    base,
-    what: "Sales",
-    over: "over the years that can be compared",
+export function growthBase(usual: UsualGrowth | null): GrowthBase | null {
+  return usual && {
+    measured: usual.value,
+    base: round(clamp(usual.value, GROWTH_MIN, GROWTH_MAX), 1),
+    years: usual.years,
   };
 }
 
 export interface MarginHistory {
-  avg: number;
+  /** The middle one of these years: a year with one large charge does not move it. */
+  usual: number;
   from: number;
   to: number;
 }
 
-/** The average operating margin of up to five fiscal years, `until` the last of them (by year, so a gap shortens it). */
+/** The usual operating margin of up to five fiscal years, `until` the last of them (by year, so a gap shortens it). */
 export function marginHistory(years: number[], margins: Num[], until: number): MarginHistory | null {
   const found = years.flatMap((year, i) => {
     const margin = margins[i];
@@ -73,7 +70,7 @@ export function marginHistory(years: number[], margins: Num[], until: number): M
   });
   if (found.length === 0) return null;
   return {
-    avg: found.reduce((sum, one) => sum + one.margin, 0) / found.length,
+    usual: median(found.map((one) => one.margin)),
     from: found[0].year,
     to: found[found.length - 1].year,
   };
@@ -82,16 +79,18 @@ export function marginHistory(years: number[], margins: Num[], until: number): M
 /** Never below zero: shrinking sales always turn the light on. */
 const growthLine = (g: GrowthBase | null): number => round(Math.max(0, (g?.base ?? 0) - GROWTH_GAP), 1);
 /** Never below zero: a business that loses money on what it sells does not pass because it lost more before. */
-const marginLine = (h: MarginHistory): number => round(Math.max(0, h.avg - MARGIN_GAP), 1);
+const marginLine = (h: MarginHistory): number => round(Math.max(0, h.usual - MARGIN_GAP), 1);
 
-function growthReason(g: GrowthBase, had = "grew"): string {
+function growthReason(g: GrowthBase): string {
   const kept = g.measured < GROWTH_MIN || g.measured > GROWTH_MAX
     ? `, which we count as ${pctText(g.base, 0)}`
     : "";
   const gap = g.base >= GROWTH_GAP
     ? `The line sits ${GROWTH_GAP} points below that.`
     : "The line is never below zero: shrinking sales always turn this light on.";
-  return `${g.what} ${had} ${pctText(g.measured)} a year ${g.over}${kept}. ${gap}`;
+  return `In a usual year of the last ${word(g.years)}, sales ${g.measured < 0 ? "fell" : "grew"} ${
+    pctText(Math.abs(g.measured))
+  }${kept}. ${gap}`;
 }
 
 // ---------- why little of the profit is left as cash ----------
@@ -106,11 +105,6 @@ export type CashGap =
 
 /** Earlier years needed to say what is usual for a company. */
 const USUAL_YEARS = 3;
-
-function median(values: number[]): number {
-  const v = [...values].sort((a, b) => a - b), mid = v.length >> 1;
-  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
-}
 
 export function cashGap(x: { years: number[]; fcf: Num[]; ocf: Num[]; netIncome: Num[] }): CashGap | null {
   const until = x.years.at(-1) ?? 0;
@@ -134,6 +128,8 @@ export function cashGap(x: { years: number[]; fcf: Num[]; ocf: Num[]; netIncome:
   const years = recent.filter((r) => r.fcf < r.profit * 0.8).map((r) => r.year);
   return years.length > 0 ? { kind: "jump", usual, years } : null;
 }
+
+const NEWLY_PUBLIC = "a company that went public only the year before";
 
 /** What stands behind little cash, or that the numbers do not say. */
 export function gapReason(conversion: number, gap: CashGap | null): string {
@@ -163,13 +159,27 @@ export function yearChecks(x: {
   opMargin: Num;
   fcfConv3: Num;
   cashGap: CashGap | null;
+  /** Its shares of the year before are those from before it went public. */
+  isNewlyPublic?: boolean;
   sharesChange1y: Num;
+  builder: BuilderKind | null;
+  /** Free cash flow in percent of the profit without the one-time amounts the reports name. */
+  without3: { value: number; events: NamedEvent[] } | null;
+  /** Large one-time charges and gains of the judged year. */
+  marginEvents: NamedEvent[];
+  /** The margin of that year without the one-time gains in it. */
+  marginWithoutGains: { value: number; events: NamedEvent[] } | null;
 }): Check[] {
   const latest = x.latestYear ? fy(x.latestYear) : "the latest year";
   const [sales, margin] = [growthLine(x.growth), x.margin === null ? 0 : marginLine(x.margin)];
   const opCurrent = x.margin === null ? null : x.opMargin;
   const pass = (cur: Num, line: number, dir: "above" | "below"): boolean | null =>
     cur === null ? null : dir === "above" ? cur > line : cur < line;
+  const charge = x.marginEvents.filter((one) => one.amount < 0);
+  const gain = x.marginWithoutGains;
+  const cash = x.builder ? null : x.fcfConv3;
+  // It pays out nearly all it earns, so it grows with new shares.
+  const isLandlord = x.builder === "property";
   const setOn = x.hasPrior ? `The line was set on the numbers up to ${fy(x.latestYear - 1)}. ` : "";
   return [
     {
@@ -183,7 +193,7 @@ export function yearChecks(x: {
       why: (x.salesGrowth === null ? `This needs sales for ${latest} and the fiscal year before it. ` : "") +
         (x.growth === null
           ? "The years before give no growth to compare with, so the line is zero: shrinking sales turn this light on."
-          : setOn + growthReason(x.growth, x.hasPrior ? "had grown" : "grew")),
+          : setOn + growthReason(x.growth)),
     },
     {
       key: "op_margin",
@@ -194,45 +204,70 @@ export function yearChecks(x: {
       threshold: margin,
       unit: "pct",
       direction: "above",
-      passes: pass(opCurrent, margin, "above"),
+      // A business does not pass because it sold a part of itself (Boeing, 2025).
+      passes: pass(opCurrent === null ? null : gain?.value ?? opCurrent, margin, "above"),
+      ...(opCurrent !== null && gain ? { without: gain } : {}),
+      ...(charge.length > 0 && opCurrent !== null && opCurrent <= margin ? { charge: charge[0] } : {}),
       why: x.opMargin === null
         ? "This needs operating income and sales for the latest year."
         : x.margin === null
         ? `It was ${
           pctText(x.opMargin)
         } in ${latest}. The line needs an earlier year of operating margin to compare against.`
-        : `${averaged(x.margin)}. ${
-          x.margin.avg - MARGIN_GAP < 0
+        : gain
+        ? `${usually(x.margin)}. The report names a one-time gain in this year: ${
+          gain.events.map(named).join("; ")
+        }. Without it the margin would be ${pctText(gain.value)}, and the test is judged on that.`
+        : `${usually(x.margin)}. ${
+          x.margin.usual - MARGIN_GAP < 0
             ? "The line is never below zero: a business that makes a loss on its sales does not pass."
+            : charge.length > 0 && opCurrent !== null && opCurrent <= margin
+            ? `The report names a one-time charge in this year: ${named(charge[0])}.`
             : `A fall of more than ${MARGIN_GAP} points below that can mean that costs or prices move against the business, or that one large cost fell in this year.`
         }`,
     },
     {
       key: "fcf_conversion",
       label: "Free cash flow stays above 80% of net profit",
-      current: x.fcfConv3,
+      current: cash,
       threshold: 80,
       unit: "pct",
       direction: "above",
-      passes: pass(x.fcfConv3, 80, "above"),
+      // Judged without the one-time payments, when the reports name them: they do not come back every year.
+      passes: pass(cash === null ? null : x.without3?.value ?? cash, 80, "above"),
       why: x.financial
         ? `Not used for ${A_KIND[x.financial]}: the money that comes in and goes out is not its profit.`
+        : x.builder
+        ? `Not used for ${A_BUILDER[x.builder]}. ${WHY_NOT_FREE_CASH[x.builder]}`
         : x.fcfConv3 === null
-        ? "This needs 3 years of free cash flow and a positive net profit."
+        ? "This needs 3 years of free cash flow and a net profit over them of at least 1% of sales."
         : `Over the last 3 years free cash flow was ${pctText(x.fcfConv3, 0)} of net profit. ${
-          gapReason(x.fcfConv3, x.cashGap)
+          x.without3
+            ? `The reports name ${
+              x.without3.events.length === 1 ? "a one-time amount" : "one-time amounts"
+            } in it: ${x.without3.events.map(named).join("; ")}. Without ${
+              x.without3.events.length === 1 ? "it" : "them"
+            } it would be ${pctText(x.without3.value, 0)}, and the test is judged on that.`
+            : gapReason(x.fcfConv3, x.cashGap)
         }`,
-      ...(x.fcfConv3 !== null && x.fcfConv3 <= 80 && x.cashGap ? { cashGap: x.cashGap } : {}),
+      ...(x.financial ? { notFor: A_KIND[x.financial] } : x.builder ? { notFor: A_BUILDER[x.builder] } : {}),
+      ...(cash !== null && x.without3 ? { without: x.without3 } : {}),
+      ...(cash !== null && cash <= 80 && x.cashGap && !x.without3 ? { cashGap: x.cashGap } : {}),
     },
     {
       key: "share_count",
       label: "Share count rises less than 1% a year",
-      current: x.sharesChange1y,
+      current: isLandlord ? null : x.sharesChange1y,
       threshold: 1,
       unit: "pct",
       direction: "below",
-      passes: pass(x.sharesChange1y, 1, "below"),
-      why: x.sharesChange1y === null
+      passes: pass(isLandlord ? null : x.sharesChange1y, 1, "below"),
+      ...(isLandlord ? { notFor: A_BUILDER.property } : x.isNewlyPublic ? { notFor: NEWLY_PUBLIC } : {}),
+      why: isLandlord
+        ? `Not used for ${A_BUILDER.property}: it sells new shares year after year to buy buildings with them.`
+        : x.isNewlyPublic
+        ? `Not used for ${NEWLY_PUBLIC}: many of its shares did not count as common shares before that.`
+        : x.sharesChange1y === null
         ? "This needs the share count for the latest year and the year before."
         : `The share count changed ${pctText(x.sharesChange1y)} in ${latest}. A rise of 1% or more would ` +
           "mean new shares are diluting owners.",
@@ -240,10 +275,14 @@ export function yearChecks(x: {
   ];
 }
 
-const averaged = (h: MarginHistory): string =>
+/** "tax deposit paid to the IRS (−$6.0B in FY2024)". */
+export const named = (one: NamedEvent): string =>
+  `${one.what} (${fmtMoney(one.amount)} in ${fy(one.fiscal_year)})`;
+
+const usually = (h: MarginHistory): string =>
   h.from === h.to
-    ? `It was ${pctText(h.avg)} in ${fy(h.from)}`
-    : `It averaged ${pctText(h.avg)} from ${fy(h.from)} to ${fy(h.to)}`;
+    ? `It was ${pctText(h.usual)} in ${fy(h.from)}`
+    : `In a usual year from ${fy(h.from)} to ${fy(h.to)} it was ${pctText(h.usual)}`;
 
 /** The two lines that are set anew every year. The other two, cash and the share count, never move. */
 export function nextLines(x: {
@@ -258,16 +297,13 @@ export function nextLines(x: {
   const out: NextLine[] = [];
   if (x.after && sales) {
     const next = growthLine(x.after);
-    const from = x.before && x.before.what === x.after.what && x.before.over === x.after.over
-      ? `, after ${pctText(x.before.measured)} a year before`
-      : "";
     out.push({
       key: "revenue_growth",
       now: x.before && sales.current !== null ? sales.threshold : null,
       next,
-      why: `With ${fy(x.latestYear)}, ${x.after.what.toLowerCase()} grew ${
-        pctText(x.after.measured)
-      } a year ${x.after.over}${from}.`,
+      why: `With ${fy(x.latestYear)}, sales ${x.after.measured < 0 ? "fell" : "grew"} ${
+        pctText(Math.abs(x.after.measured))
+      } in a usual year of the last ${word(x.after.years)}.`,
     });
   }
   if (x.margin && margin) {
@@ -275,7 +311,7 @@ export function nextLines(x: {
       key: "op_margin",
       now: margin.current !== null ? margin.threshold : null,
       next: marginLine(x.margin),
-      why: `${averaged(x.margin)}.`,
+      why: `${usually(x.margin)}.`,
     });
   }
   return out;
@@ -293,6 +329,11 @@ export function scorecard(x: {
   revenueCagrAll: Num;
   netCash: Num;
   fcf: Num;
+  usualFcf: Num;
+  /** The usual free cash flow leaves out one-time payments. */
+  isWithout: boolean;
+  builder: BuilderKind | null;
+  lends: boolean;
   runway: Num;
 }): ScoreRow[] {
   const latest = x.latestYear ? fy(x.latestYear) : "the latest year";
@@ -316,7 +357,7 @@ export function scorecard(x: {
         : `Sales grew ${pctText(x.revenueCagrAll)} a year from ${fy(x.firstYear)} to ${latest}. ` +
           "Scale: −5% scores 0, 15% or more scores 10.",
     },
-    ...(x.financial
+    ...(x.financial || x.builder || (x.lends && (x.netCash ?? 0) < 0)
       ? []
       : [{ key: "health" as const, label: "Cash against debt", ...cashAgainstDebt(x, latest) }]),
   ];
@@ -324,10 +365,16 @@ export function scorecard(x: {
 
 /** What it owes against what it has. It does not say whether the business makes money, so cash that runs down is named. */
 function cashAgainstDebt(
-  { netCash, fcf, runway }: { netCash: Num; fcf: Num; runway: Num },
+  { netCash, fcf, usualFcf, isWithout, runway }: {
+    netCash: Num;
+    fcf: Num;
+    usualFcf: Num;
+    isWithout: boolean;
+    runway: Num;
+  },
   latest: string,
 ): Pick<ScoreRow, "score" | "basis"> {
-  const scale = "Scale: net debt of 4 years of free cash flow or more scores 0, net cash scores 10.";
+  const scale = "Scale: net debt of 4 usual years of free cash flow or more scores 0, net cash scores 10.";
   const lasts = runway === null
     ? ""
     : `But the business uses up cash: at the pace of ${latest} its cash lasts about ${yearsText(runway)}. `;
@@ -337,21 +384,25 @@ function cashAgainstDebt(
       basis: `Cash and short-term investments exceed debt in ${latest}. ${lasts}${scale}`,
     };
   }
-  if (netCash === null || fcf === null) {
+  if (netCash === null || fcf === null || usualFcf === null) {
     return { score: null, basis: "This needs cash, debt and free cash flow for the latest year." };
   }
-  if (fcf <= 0) {
+  if (usualFcf <= 0) {
     return {
       score: 0,
-      basis: `Net debt with no positive free cash flow in ${latest} to pay it down. ${
+      basis: `Net debt, and in a usual year of the last three no free cash flow to pay it down. ${
         lasts.replace("But the", "The")
       }${scale}`,
     };
   }
-  const years = -netCash / fcf;
+  const years = -netCash / usualFcf;
   return {
     score: band(-years, -4, 0),
-    basis: `Net debt equals ${round(years, 1).toFixed(1)} years of free cash flow in ${latest}. ${scale}`,
+    basis: `Net debt equals ${
+      round(years, 1).toFixed(1)
+    } years of free cash flow, taking the middle one of the last three years${
+      isWithout ? " without the one-time payments its reports name" : ""
+    }. ${scale}`,
   };
 }
 

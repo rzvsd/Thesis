@@ -7,6 +7,7 @@
 
 import type { AnalysisReport } from "../types.ts";
 import { asOfDate, madeOn, priceAtReport, readReportFacts, type ReportFacts } from "./adapter.ts";
+import { builderKind } from "./judge.ts";
 import { derive } from "./derive.ts";
 import { CLIENT_JS, type ClientData, priceTexts } from "./client.ts";
 import { PAGE_CSS } from "./css.ts";
@@ -119,8 +120,12 @@ export function buildContext(report: unknown): Ctx {
   const f = kind
     ? { ...read, annual: withoutDebtAndCash(read.annual), quarters: withoutDebtAndCash(read.quarters) }
     : read;
-  const d = derive(f.annual, f.splits, kind);
   const currency = currencyCode(f.currency);
+  // Its texts hold amounts too.
+  const d = withCurrency(
+    currency,
+    () => derive(f.annual, f.splits, kind, { builder: builderKind(f.sic), events: f.events, lends: f.lends }),
+  );
   const priceOff = currency !== "USD";
   const price = f.price && !priceOff ? f.price.value : null;
   const data: ClientData = priceOff
@@ -605,6 +610,9 @@ export function renderDeepDiveV2(report: AnalysisReport, opts: RenderOptions): R
   return withCurrency(c.currency, () => renderWith(c, opts));
 }
 
+/** "McDonald's's sales" is "McDonald's sales". */
+const ownName = (html: string): string => html.replace(/('|&#39;)s\1s\b/g, "$1s");
+
 function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   const { f } = c;
   const chapters = buildChapters(c);
@@ -612,8 +620,8 @@ function renderWith(c: Ctx, opts: RenderOptions): RenderResult {
   let n = 0;
   for (const ch of chapters) for (const cd of ch.cards) if (cd.title) nums.set(cd.id, ++n);
   const problems: string[] = [];
-  const main = chapters.map((ch, i) => chapterHtml(ch, i, nums, problems)).join("");
-  const short = shortHtml(c, chapters);
+  const main = ownName(chapters.map((ch, i) => chapterHtml(ch, i, nums, problems)).join(""));
+  const short = ownName(shortHtml(c, chapters));
   const chips = chapters.map((ch) => `<a href="#${esc(ch.id)}">${esc(ch.chip)}</a>`).join("");
   const asOf = dateText(asOfDate(f));
   const data = JSON.stringify(c.data).replace(/</g, "\\u003c");

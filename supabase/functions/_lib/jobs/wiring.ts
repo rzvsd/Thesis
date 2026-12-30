@@ -1,4 +1,5 @@
 // Builds the real dependencies for the Deep Dive routes. Tests build their own fakes instead.
+import { type BuilderKind, builderKind } from "../reports/deep_dive_v2/judge.ts";
 import { db, type Sql } from "../../_shared/db.ts";
 import { env } from "../../_shared/env.ts";
 import { logError } from "../../_shared/log.ts";
@@ -121,6 +122,19 @@ export async function storedKind(
   } catch {
     logError("Kind of company lookup failed", { ticker });
     return "unknown";
+  }
+}
+
+// A power company or a landlord, by the same copy. When it cannot be read: an ordinary company.
+export async function storedBuilder(
+  stored: (ticker: string) => Promise<Pick<CompanySecRow, "stress"> | undefined>,
+  ticker: string,
+): Promise<BuilderKind | null> {
+  try {
+    return builderKind((await stored(ticker))?.stress?.sic);
+  } catch {
+    logError("Kind of company lookup failed", { ticker });
+    return null;
   }
 }
 

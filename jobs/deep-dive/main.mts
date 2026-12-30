@@ -4,6 +4,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import process from "node:process";
+import { conclude } from "../../supabase/functions/_lib/reports/deep_dive_v2/conclusions.ts";
 import {
   type AnalysisRequest,
   buildRunLog,
@@ -73,6 +74,7 @@ try {
         () =>
           runAnalysisPipeline(req, config, {
             factPack: {
+              conclude,
               build: {
                 onSecDown: () => {
                   secDown = true;
@@ -84,7 +86,8 @@ try {
       usage = tracked.usage;
       // Fixture text is not written by an AI engine, so there is nothing to check there.
       const { result: made } = tracked;
-      const differs = () => wrongNumbers(made, (pack) => verdict(pack, { strictness: STRICTNESS, priced: false }));
+      const differs = () =>
+        wrongNumbers(made, (pack) => verdict(pack, { strictness: STRICTNESS, priced: false }));
       const problem = config.fixtureMode
         ? undefined
         : config.aiCallsEnabled

@@ -98,6 +98,9 @@ export interface CheckablePack {
   check?: PackCheck;
   // Only there in packs from D24 on.
   customers?: unknown;
+  // What an AI read in the reports, where that is switched on (DECISIONS D40).
+  reading?: { review?: { objections: unknown[] } };
+  reading_failed?: true;
 }
 
 export const YEAR_FIELDS = [

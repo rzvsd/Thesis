@@ -45,6 +45,18 @@ Deno.test("each point stands on a sentence of the report, without new numbers or
   });
 });
 
+Deno.test("a finance business of its own that lends to its customers", async () => {
+  const LENDS = "Our finance company gives farmers loans and leases for the spreaders that they buy from us.";
+  const sells = [{ words: "Potash, a salt that feeds plants.", quote: SELLS }];
+  const said = (lends: unknown) =>
+    readBusiness("X", REPORT.replace(ONE, `${ONE}\n${LENDS}`), answer({ sells, lends }));
+  const point = { words: "It lends farmers the money for its spreaders.", quote: LENDS };
+  assertEquals((await said([point]))?.lends, point);
+  // The sentence has to speak of lending, and has to be there.
+  assertEquals((await said([{ ...point, quote: SELLS }]))?.lends, undefined);
+  assertEquals((await said([]))?.lends, undefined);
+});
+
 Deno.test("nothing sure about what it sells is no answer", async () => {
   assertEquals(await readBusiness("X", REPORT, answer({ sells: [] })), null);
   assertEquals(await readBusiness("X", REPORT, () => Promise.resolve(null)), null);

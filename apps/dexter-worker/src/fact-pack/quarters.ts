@@ -579,6 +579,8 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     unit: "money",
     concepts: wholeCosts((name) => index.isReported(name, quarters[quarters.length - 1]!.period_end))
   }).read;
+  // Left out of the years on purpose: then the quarters have none that was worked out either.
+  const hasCosts = lastYear.gross_profit !== undefined;
   const cashFlow = read(specOf("operating_cash_flow"));
   const plants = read(specOf("capex"));
   const capex = (plants.names.length > 0 ? plants : read(OTHER_PLANT_FIELD)).read;
@@ -591,7 +593,7 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
     const end = quarter.period_end;
     const year = quarter.fiscal_quarter === 4 ? annual.find((row) => row.period_end === end) : undefined;
     const sales = revenue.read(quarter);
-    const less = costs(quarter).flatMap((cost) => {
+    const less = (hasCosts ? costs(quarter) : []).flatMap((cost) => {
       const beside = sales.find((view) => view.accn === cost.accn);
       return beside ? [{ ...cost, value: beside.value - cost.value }] : [];
     });

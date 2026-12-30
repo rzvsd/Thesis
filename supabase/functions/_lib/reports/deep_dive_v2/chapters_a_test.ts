@@ -25,7 +25,7 @@ Deno.test("summary: verdict, three paragraphs, scorecard with absolute bands, ch
   assertEquals((scores?.html.match(/class="mtr"/g) ?? []).length, 3);
   assertStringIncludes(ch.cards.find((c) => c.id === "changes")?.html ?? "", "Sales up 6.4% to $416.2B");
   assertStringIncludes(ch.story[2].body, "So the big question is this. Can Apple");
-  assertStringIncludes(ch.upshot ?? "", "One of the four tests in the Risks chapter gives a warning");
+  assertStringIncludes(ch.upshot ?? "", "this one is closest to its limit: share count fell 2.2%");
   assertRefsLocal(ch);
 });
 
@@ -43,7 +43,7 @@ Deno.test("business: sales and margins; bank has no gross margin", () => {
   assertStringIncludes(ch.cards[1].title ?? "", "highest in 11 years");
   assertRefsLocal(ch);
   const bank = business(buildContext(sampleReport(sampleBankPack())));
-  assertStringIncludes(bank.verdict.body, "does not report gross profit");
+  assertStringIncludes(bank.verdict.body, "has no line for gross profit");
   assertEquals(bank.cards[1].html.includes("Gross margin"), false);
   assertRefsLocal(bank);
 });
@@ -63,7 +63,11 @@ Deno.test("owners: buybacks against dilution", () => {
   const nobb = owners(buildContext(sampleReport(pack)));
   assertStringIncludes(nobb.verdict.lead, "The share count fell 34% since fiscal 2015");
   assertEquals(nobb.story.some((p) => p.body.includes("Buybacks were $0")), false);
-  assertStringIncludes(nobb.story[1].body, "Buybacks are not disclosed for every year");
+  assertStringIncludes(nobb.story[1].lead, "in dividends");
+  assertEquals(
+    JSON.stringify([nobb, summary(buildContext(sampleReport(pack)))]).includes("not disclosed"),
+    false,
+  );
   assertRefsLocal(nobb);
 });
 
@@ -103,7 +107,7 @@ Deno.test("a year with a larger loss is not called better (Viking Therapeutics)"
     rows.at(-1)!.net_income = -360e6;
   });
   const ch = summary(c);
-  assertStringIncludes(ch.story[1].lead, "weaker year");
+  assertStringIncludes(ch.story[1].lead, "The main figures of fiscal 2025 are lower than a year before.");
   assertStringIncludes(ch.story[1].body, "The net loss grew from $110M to $360M.");
   assertStringIncludes(ch.cards.find((x) => x.id === "changes")!.html, "Net loss of $360M");
   const text = words(c);

@@ -483,6 +483,10 @@ Where the build differs from the sections above, this section records what the c
 - **The light on cash (D37)** never says that a profit is not real. When the cash came in and equipment took it, it says
   that. When the profit usually does arrive as cash and this time did not, and the numbers do not say why, it says "Look
   here", names the years and points to a one-time payment or gain. It is then the weakest argument in "Let us disagree".
+- **One-time amounts and the last reader (D39, D40):** where an AI read the reports, the page names the one-time amounts that
+  play a part in a change, always with "the report names". "What the report says about this" shows up to three sentences
+  of the report, word for word, that our own sentences leave out. A company that lends to its customers gets no score for
+  its debt; a power company or a landlord is not judged on free cash flow. The page says why in each case.
 - **Missing years:** a one-year change only compares with the fiscal year just before the latest. When that year
   is not on record the page says so and shows no change.
 - **Currency:** money is shown in the fact pack's currency ($, €, £, else the ISO code). For a non-USD pack the price

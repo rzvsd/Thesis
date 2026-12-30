@@ -2,6 +2,7 @@
 // numbers at the SEC and kept with them. The customer's share comes from a Deep Dive that was made, so it is added later.
 import { derive } from "../reports/deep_dive_v2/derive.ts";
 import type { PackCustomers } from "../reports/deep_dive_v2/fact_pack.ts";
+import type { BuilderKind } from "../reports/deep_dive_v2/judge.ts";
 import type { FinancialKind } from "../sec/financial.ts";
 import { checkCounts } from "../reports/deep_dive_v2/story.ts";
 import { type CompanyFactsJson, mapAnnualFacts } from "../sec/fact_pack/companyfacts.ts";
@@ -25,10 +26,15 @@ export interface CustomerFact {
   period_end: string;
 }
 
-/** null: the company gives no yearly numbers. */
-export function freePartFrom(companyFacts: unknown, kind: FinancialKind | null = null): FreePart | null {
+/** null: the company gives no yearly numbers. One-time amounts are read for the Deep Dive only, so a light that is on here
+ *  can turn out there to come from one. */
+export function freePartFrom(
+  companyFacts: unknown,
+  kind: FinancialKind | null = null,
+  builder: BuilderKind | null = null,
+): FreePart | null {
   const { annual, currency, splits } = mapAnnualFacts(companyFacts as CompanyFactsJson);
-  const d = derive(annual, splits, kind);
+  const d = derive(annual, splits, kind, { builder });
   if (d.years.length === 0) return null;
   const counts = checkCounts(d);
   return {

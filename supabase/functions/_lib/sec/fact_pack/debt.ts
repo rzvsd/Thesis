@@ -105,7 +105,13 @@ export function pickDebt<T extends { value: number; concept: string; restatement
     ) {
       const years = REPAID_IN.map((when) => pick(repaid(when))?.value);
       const all = years.reduce<number>((value, part) => value + (part ?? 0), dueInNotes!);
-      if (years.includes(undefined) || noncurrent.value < all * 0.97) return undefined;
+      if (years.includes(undefined)) return undefined;
+      // The two together are all it has to repay: the due part stands in another line of the page (PayPal keeps it
+      // inside "accrued expenses").
+      if (noncurrent.value < all * 0.97) {
+        const isRest = Math.abs(noncurrent.value + dueInNotes! - all) <= all * 0.03;
+        return isRest && shortValue === 0 ? sum([noncurrent, pick(repaid("InNextTwelveMonths"))]) : undefined;
+      }
     }
     return sum([noncurrent, ...shortTerm]);
   }

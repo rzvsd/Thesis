@@ -8,6 +8,24 @@
 
 import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
 import { type FinancialKind, withoutDebtAndCash } from "../../sec/financial.ts";
+import type { OneTime } from "../../reading/events.ts";
+import {
+  behind,
+  type BuilderKind,
+  cashEvents,
+  marginEvents,
+  median,
+  type NamedEvent,
+  paperGains,
+  profitEvents,
+  rareLoss,
+  salesEvents,
+  sharesCompareFrom,
+  swings,
+  type UsualGrowth,
+  usualGrowth,
+  withoutEvents,
+} from "./judge.ts";
 import {
   type CashGap,
   cashGap,
@@ -59,6 +77,12 @@ export interface Check {
   why: string;
   /** Only on the cash test, when its light is on and the numbers tell something about it. */
   cashGap?: CashGap;
+  /** The same number without the one-time events that the reports name. The test is judged on it. */
+  without?: { value: number; events: NamedEvent[] };
+  /** Only on the margin test, when its light is on: a large one-time charge of this year that the report names. */
+  charge?: NamedEvent;
+  /** This test says nothing about such a company: "a power, gas or water company". It is not asked then. */
+  notFor?: string;
 }
 
 /** A stock split the EPS and share-count series are on the latest basis for. */
@@ -74,6 +98,24 @@ export interface SplitAdjustment {
 export interface Derived {
   /** Null for an ordinary company. */
   financial: FinancialKind | null;
+  /** A company that always builds with new debt; null for all others. */
+  builder: BuilderKind | null;
+  /** It lends to its customers, and much of its debt pays for that: what it owes is not held against its cash flow. */
+  lends: boolean;
+  /** Sales that often fall, and how often they did before the newest year; null for all others. */
+  swings: { falls: number; of: number } | null;
+  /** The newest year is a loss, and most of the five before made a profit. */
+  rareLoss: { made: number; of: number } | null;
+  /** Large one-time events that the reports name themselves, oldest year first. Empty when nobody read the reports. */
+  events: { cash: NamedEvent[]; margin: NamedEvent[]; profit: NamedEvent[]; sales: NamedEvent[] };
+  /** The named events that pushed the profit and the margin the way they went in the newest year. */
+  behind: { profit: NamedEvent[]; margin: NamedEvent[]; sales: NamedEvent[]; cash: NamedEvent[] };
+  /** The newest operating margin without the one-time gains and charges in it. Null without any. */
+  opMarginWithout: Num;
+  /** Free cash flow without those payments and receipts; the same as `fcf` in the other years. */
+  fcfWithout: Num[];
+  /** Free cash flow of a usual year: the middle one of the last three, without those payments. */
+  usualFcf: Num;
   /** Stock splits the per-share values and share counts are adjusted for, oldest first (empty when none). */
   splits: SplitAdjustment[];
   years: number[];
@@ -111,6 +153,8 @@ export interface Derived {
     epsYoY: Num;
     fcfYoY: Num;
     revenueCagr5: Num;
+    /** The middle of the last five yearly changes, and of all on record. */
+    usual5: UsualGrowth | null;
     revenueCagrAll: Num;
     fcfCagr5: Num;
     epsCagrAll: Num;
@@ -118,19 +162,23 @@ export interface Derived {
   /** Percent, negative = fewer shares. */
   sharesChange1y: Num;
   sharesChangeAll: Num;
+  /** The first row whose shares can be compared with later ones: after the year the company went public. */
+  sharesFrom: number;
   /** Points. */
   marginChange1y: { gross: Num; op: Num };
-  /** Sums over the last 5 fiscal years; ratio = (buybacks + dividends) / fcf. */
-  cashReturn5: { fcf: Num; buybacks: Num; dividends: Num; ratio: Num };
+  /** Sums over the last 5 fiscal years; ratio = (buybacks + dividends) / fcf. `without`: against free cash flow without
+   *  the one-time payments; null when there are none. */
+  cashReturn5: { fcf: Num; buybacks: Num; dividends: Num; ratio: Num; without: Num };
   /** Sums over every year that has both values; ratio = fcf / netIncome. */
-  fcfToNetIncomeAll: { fcf: Num; netIncome: Num; ratio: Num };
+  fcfToNetIncomeAll: { fcf: Num; netIncome: Num; ratio: Num; without: Num };
   epsBridge: { from: number; to: number; steps: EpsBridgeStep[] } | null;
   taxRate: Num[];
   scorecard: ScoreRow[];
   checks: Check[];
   /** The two lines that are set anew every year, for the year after the latest. */
   nextLines: NextLine[];
-  /** Years the cash lasts at the pace of the latest year; null when the business does not use up cash. */
+  /** Years the cash lasts at the pace of the latest year; null when the business itself does not use up cash: what a
+   *  company with cash coming in spends on plants is its choice. */
   runway: Num;
 }
 
@@ -354,6 +402,7 @@ const alikeIn = (rows: AnnualFacts[]) => (a: Num[]): Num[] =>
 
 const paceOf = (years: number[], revenue: Num[], fcf: Num[]) => ({
   revenueCagr5: cagrSpan(years, revenue, 5),
+  usual5: usualGrowth(years, revenue, 5),
   revenueCagrAll: cagrAll(years, revenue),
   fcfCagr5: cagrSpan(years, fcf, 5),
 });
@@ -363,8 +412,7 @@ const paceOf = (years: number[], revenue: Num[], fcf: Num[]) => ({
  *  the next one judges that year: the oldest year that has dropped out by then never counted. */
 function growthBaseOf(all: AnnualFacts[]): GrowthBase | null {
   const rows = all.slice(-10);
-  const [s, only] = [series(rows), alikeIn(rows)];
-  return growthBase(paceOf(rows.map((r) => r.fiscal_year), only(s.revenue), only(s.fcf)));
+  return growthBase(usualGrowth(rows.map((r) => r.fiscal_year), alikeIn(rows)(series(rows).revenue), 10));
 }
 
 function sumOrNull(a: Num[]): Num {
@@ -425,12 +473,18 @@ const EMPTY_ROW: AnnualFacts = { fiscal_year: 0, period_end: "" };
 /**
  * Derived metrics for the page. `facts` should be oldest first; rows are sorted and de-duplicated anyway.
  * `splits` are the fact pack's listed splits (its rows are then already adjusted).
+ * `builder`: a power company or a landlord, whose free cash flow is not judged. `events` and `lends`: what an AI read in the reports.
  * `financial`: a bank or the like. Its debt and cash are left out, so no score, test or value can rest on them.
  */
 export function derive(
   facts: AnnualFacts[],
   splits?: StockSplit[],
   financial: FinancialKind | null = null,
+  { builder = null, events = [], lends = false }: {
+    builder?: BuilderKind | null;
+    events?: OneTime[];
+    lends?: boolean;
+  } = {},
 ): Derived {
   const adjusted = splitAdjust(normalise(financial ? withoutDebtAndCash(facts) : facts), splits);
   const rows = adjusted.rows;
@@ -439,7 +493,10 @@ export function derive(
   const labels = years.map((year) => `FY${year}`);
   const latest = n ? rows[n - 1] : EMPTY_ROW;
   const first = n ? rows[0] : EMPTY_ROW;
-  const s = series(rows);
+  const asFiled = series(rows);
+  const sharesFrom = sharesCompareFrom(rows, asFiled.shares);
+  const sinceListed = (values: Num[]) => values.map((v, i) => i < sharesFrom ? null : v);
+  const s = { ...asFiled, shares: sinceListed(asFiled.shares) };
   const latestYear = n ? years[n - 1] : 0;
   // A one-year change needs the fiscal year right before the latest. When the history skips it (FY2022 then
   // FY2025), the preceding row is not "the year before", so every one-year change is null. Nor is it when the company
@@ -459,6 +516,13 @@ export function derive(
     opMargin: onlyAlike(s.opMargin),
   };
   const fcfAlike = onlyAlike(s.fcf);
+  const named = financial ? { cash: [], margin: [], profit: profitEvents(rows, events), sales: [] } : {
+    cash: cashEvents(rows, events),
+    margin: marginEvents(rows, events),
+    profit: profitEvents(rows, events),
+    sales: salesEvents(rows, events),
+  };
+  const fcfWithout = withoutEvents(years, s.fcf, named.cash);
 
   const growth: Derived["growth"] = {
     revenueYoY: change(prevOf(alike.revenue), lastOf(s.revenue)),
@@ -466,7 +530,7 @@ export function derive(
     epsYoY: change(prevOf(s.eps), lastOf(s.eps)),
     fcfYoY: change(prevOf(fcfAlike), lastOf(s.fcf)),
     ...paceOf(years, alike.revenue, fcfAlike),
-    epsCagrAll: cagrAll(years, s.eps),
+    epsCagrAll: cagrAll(years, sinceListed(s.eps)),
   };
 
   const firstShareIdx = s.shares.findIndex((v) => v !== null);
@@ -500,19 +564,51 @@ export function derive(
   const in3 = years.map((y) => y > latestYear - 3);
   const fcf3 = in3.filter(Boolean).length === 3 ? sumOrNull(s.fcf.filter((_, i) => in3[i])) : null;
   const ni3 = in3.filter(Boolean).length === 3 ? sumOrNull(s.netIncome.filter((_, i) => in3[i])) : null;
-  const conv3 = fcf3 !== null && ni3 !== null && ni3 > 0 ? (fcf3 / ni3) * 100 : null;
+  const sales3 = sumOrNull(s.revenue.filter((_, i) => in3[i]));
+  // Next to no profit makes any cash look like a thousand percent of it (Ford).
+  const isTiny = ni3 !== null && sales3 !== null && ni3 < sales3 * 0.01;
+  const conv3 = fcf3 !== null && ni3 !== null && ni3 > 0 && !isTiny ? (fcf3 / ni3) * 100 : null;
+  const last3 = named.cash.filter((one) => one.fiscal_year > latestYear - 3);
+  const paper3 = financial ? [] : paperGains(rows, events).filter((one) => one.fiscal_year > latestYear - 3);
+  const earned3 = (ni3 ?? 0) - paper3.reduce((sum, one) => sum + one.amount, 0);
+  const without3 = conv3 !== null && last3.length + paper3.length > 0 && earned3 > (ni3 as number) / 4
+    ? {
+      value: (sumOrNull(fcfWithout.filter((_, i) => in3[i])) as number) / earned3 * 100,
+      events: [...last3, ...paper3],
+    }
+    : null;
+  const recent = fcfWithout.filter((v, i): v is number => v !== null && in3[i]);
+  const usualFcf = lastOf(s.fcf) === null || recent.length === 0 ? null : median(recent);
+  const without5 = named.cash.some((one) => one.fiscal_year > latestYear - 5) && has5
+    ? sumOrNull(pick5(fcfWithout))
+    : null;
 
   const sharesChange1y = change(prevOf(s.shares), lastOf(s.shares));
   const opLatest = lastOf(s.opMargin);
   // The latest year is judged on lines set from the years before it, so it cannot move the line it is judged on.
   const growthBefore = growthBaseOf(rows.slice(0, priorIndex === null ? -1 : priorIndex + 1));
   const marginBefore = marginHistory(years, alike.opMargin, latestYear - 1);
-  const [cashLeft, fcfLatest] = [lastOf(s.cash), lastOf(s.fcf)];
-  const runway = cashLeft !== null && cashLeft > 0 && fcfLatest !== null && fcfLatest < 0
+  const [cashLeft, fcfLatest, ocfLatest] = [lastOf(s.cash), lastOf(s.fcf), lastOf(s.ocf)];
+  const isUsedUp = fcfLatest !== null && fcfLatest < 0 && (ocfLatest === null || ocfLatest < 0);
+  const runway = cashLeft !== null && cashLeft > 0 && fcfLatest !== null && isUsedUp
     ? cashLeft / -fcfLatest
     : null;
+  const nowMargin = named.margin.filter((one) => one.fiscal_year === latestYear);
+  const sales = lastOf(s.revenue);
+  const marginWithout = (some: NamedEvent[]): Num =>
+    some.length > 0 && opLatest !== null && sales !== null && sales > 0
+      ? opLatest - some.reduce((sum, one) => sum + one.amount, 0) / sales * 100
+      : null;
+  const gains = nowMargin.filter((one) => one.amount > 0);
+  const step = (now: Num, before: Num) => now !== null && before !== null ? now - before : null;
+  const pair = { now: latestYear, before: latestYear - 1 };
+  const marginStep = step(opLatest, prevOf(alike.opMargin));
   const judged = yearChecks({
     financial,
+    builder,
+    without3,
+    marginEvents: nowMargin,
+    marginWithoutGains: gains.length > 0 ? { value: marginWithout(gains)!, events: gains } : null,
     latestYear,
     hasPrior: prior !== null,
     growth: growthBefore,
@@ -522,10 +618,35 @@ export function derive(
     fcfConv3: conv3,
     cashGap: cashGap({ years, fcf: s.fcf, ocf: s.ocf, netIncome: s.netIncome }),
     sharesChange1y,
+    isNewlyPublic: sharesFrom === n - 1 && prevOf(asFiled.shares) !== null,
   });
 
   return {
     financial,
+    builder,
+    lends,
+    swings: swings(years, alike.revenue),
+    rareLoss: rareLoss(years, s.netIncome),
+    events: named,
+    behind: {
+      profit: behind(named.profit, pair, step(lastOf(s.netIncome), prevOf(s.netIncome))),
+      // What the step of the margin means in money.
+      margin: behind(
+        named.margin,
+        pair,
+        marginStep === null || sales === null ? null : marginStep / 100 * sales,
+      ),
+      cash: behind(named.cash, pair, step(lastOf(s.fcf), prevOf(s.fcf))),
+      // Only this year's: what a business bought the year before added then is part of the business now.
+      sales: behind(
+        named.sales.filter((one) => one.fiscal_year === latestYear),
+        pair,
+        step(sales, prevOf(alike.revenue)),
+      ),
+    },
+    opMarginWithout: marginWithout(nowMargin),
+    fcfWithout,
+    usualFcf,
     splits: adjusted.splits,
     years,
     labels,
@@ -552,23 +673,39 @@ export function derive(
     growth,
     sharesChange1y,
     sharesChangeAll,
+    sharesFrom,
     marginChange1y: { gross: diff(alike.grossMargin), op: diff(alike.opMargin) },
-    cashReturn5: { fcf: fcf5, buybacks: bb5, dividends: div5, ratio: ratio5 },
+    cashReturn5: {
+      fcf: fcf5,
+      buybacks: bb5,
+      dividends: div5,
+      ratio: ratio5,
+      without: without5 !== null && without5 > 0 && bb5 !== null && div5 !== null
+        ? (bb5 + div5) / without5
+        : null,
+    },
     fcfToNetIncomeAll: {
       fcf: fcfAll,
       netIncome: niAll,
       ratio: fcfAll !== null && niAll !== null && niAll > 0 ? fcfAll / niAll : null,
+      without: fcfAll !== null && niAll !== null && niAll > 0 && named.cash.length > 0
+        ? (fcfAll - named.cash.reduce((t, one) => t + one.amount, 0)) / niAll
+        : null,
     },
     epsBridge: prevOf(alike.revenue) === null ? null : epsBridge(prior, latest, prevOf(s.eps), lastOf(s.eps)),
     taxRate: s.taxRate,
     scorecard: scorecard({
       financial,
+      builder,
+      lends,
       latestYear,
       firstYear: years[alike.revenue.findIndex((v) => v !== null)] ?? null,
       opMargin: opLatest,
       revenueCagrAll: growth.revenueCagrAll,
       netCash: lastOf(s.netCash),
       fcf: fcfLatest,
+      usualFcf,
+      isWithout: last3.length > 0,
       runway,
     }),
     checks: judged,

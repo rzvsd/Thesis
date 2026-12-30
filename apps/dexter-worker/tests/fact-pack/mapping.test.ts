@@ -103,6 +103,19 @@ test("gross profit: the cost of goods beside another big cost is not the whole c
   assert.equal(real({ [sales]: 2900, GrossProfit: 4600 }).gross_profit, undefined);
 });
 
+test("gross profit: none is worked out where the write-off of bought patents stands apart (Abbott, 2025)", () => {
+  const abbott = {
+    RevenueFromContractWithCustomerExcludingAssessedTax: 44_328, CostOfGoodsAndServicesSold: 19_319,
+    AmortizationOfIntangibleAssets: 1682, ResearchAndDevelopmentExpense: 2900,
+    SellingGeneralAndAdministrativeExpense: 12_300, OperatingIncomeLoss: 8053
+  };
+  assert.equal(real(abbott).gross_profit, undefined);
+  // The company's own gross profit stays, and so does one whose cost already holds the write-off.
+  assert.equal(real({ ...abbott, GrossProfit: 23_327 }).gross_profit, 23_327 * M);
+  assert.equal(real({ ...abbott, OperatingIncomeLoss: 9809 }).gross_profit, 25_009 * M);
+  assert.equal(real({ ...abbott, AmortizationOfIntangibleAssets: 300 }).gross_profit, 25_009 * M);
+});
+
 test("capex fallback order, never the accrued capex note, and free cash flow", () => {
   assert.equal(acmeYear(2023).capex, 11 * B);
   assert.equal(acmeYear(2023).concepts?.capex, "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment");
@@ -543,6 +556,22 @@ test("debt as the balance sheet prints it: real reports for 2025, in millions", 
   for (const [company, debt, values] of printed) {
     assert.equal(real(values).debt_total, debt * M, company);
   }
+});
+
+test("debt: a part due within a year that only a note shows is added when the two are all it has to repay", () => {
+  const paypal = {
+    LongTermDebtNoncurrent: 9987, LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths: 1397,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo: 1075,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree: 1137,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour: 1500,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive: 1000,
+    LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive: 5350
+  };
+  // Its 10-Qs of 2026 give 1,396 for that part.
+  assert.equal(real(paypal).debt_total, 11_384_000_000);
+  // More to repay than the two together: something else is missing.
+  const more = { ...paypal, LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive: 9000 };
+  assert.equal(real(more).debt_total, undefined);
 });
 
 test("debt stays unknown when the names cannot show what the balance sheet prints", () => {

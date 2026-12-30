@@ -102,9 +102,9 @@ Deno.test("Apple-like 11-year series: growth, shares and fallbacks", () => {
   const growth = d.scorecard.find((s) => s.key === "growth");
   assertEquals(growth?.score, Math.round(((d.growth.revenueCagrAll as number) + 5) / 20 * 100) / 10);
   assertEquals(d.scorecard.find((s) => s.key === "profitability")?.score, null);
-  // The line rests on the sales growth of the five years to 2024: 8.5 - 4.
+  // The line rests on a usual year of the nine to 2024: 5.5 - 4.
   const rc = d.checks[0];
-  assertEquals(rc.threshold, 4.5);
+  assertEquals(rc.threshold, 1.5);
   assertEquals(rc.passes, true);
   assertEquals(d.checks[1].passes, null);
   assertEquals(d.checks[2].passes, null);
@@ -146,11 +146,11 @@ Deno.test("sample Apple facts: the full set of derived numbers", () => {
   const score = Object.fromEntries(d.scorecard.map((s) => [s.key, s.score]));
   assertEquals(score.profitability, Math.round(Math.min(10, (133.05 / 416.161 * 100) / 35 * 10) * 10) / 10);
   assertEquals(score.health, 10);
-  assertEquals(d.checks.map((c) => c.passes), [false, true, true, true]);
+  assertEquals(d.checks.map((c) => c.passes), [true, true, true, true]);
   assertEquals(d.checks[3].direction, "below");
   // This year set the line of the next one, not its own.
-  assertAlmostEquals(d.nextLines[0].next, (d.growth.fcfCagr5 as number) - 4, 0.05);
-  assertEquals(d.checks[0].threshold, 9.1);
+  assertEquals(d.nextLines[0].next, 2.3);
+  assertEquals(d.checks[0].threshold, 1.5);
 });
 
 Deno.test("EPS bridge omits 'other' when the steps already add up", () => {
@@ -243,14 +243,14 @@ Deno.test("sparse two-year data", () => {
   assertAlmostEquals(d.growth.revenueCagrAll as number, 20, 1e-9);
   assertEquals(d.growth.revenueCagr5, null);
   assertEquals(d.growth.fcfCagr5, null);
-  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null });
+  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null, without: null });
   assertEquals(d.netCash, [null, 6e6]);
   assertEquals(d.scorecard.find((s) => s.key === "health")?.score, 10);
   assertEquals(d.scorecard.find((s) => s.key === "profitability")?.score, 2.9); // 10% margin
   assertEquals(d.scorecard.find((s) => s.key === "growth")?.score, 10); // 20% a year, capped
-  // One year before gives no growth, so the line is zero. The 20% of this year sets the next one (clamped to 15).
+  // One year of growth is no usual year: the line is zero, and no next one is told. The margin has one (10 - 3).
   assertEquals(d.checks[0].threshold, 0);
-  assertEquals(d.nextLines[0].next, 11);
+  assertEquals(d.nextLines.map((line) => [line.key, line.next]), [["op_margin", 7]]);
   assertEquals(d.checks[0].passes, true);
   // No earlier operating margin: the margin line cannot be set, so the check is not counted.
   assertEquals(d.checks[1].passes, null);
@@ -338,8 +338,8 @@ Deno.test("missing fields everywhere: nulls, never a throw", () => {
   assertEquals(d.sharesChange1y, null);
   assertEquals(d.sharesChangeAll, null);
   assertEquals(d.marginChange1y, { gross: null, op: null });
-  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null });
-  assertEquals(d.fcfToNetIncomeAll, { fcf: null, netIncome: null, ratio: null });
+  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null, without: null });
+  assertEquals(d.fcfToNetIncomeAll, { fcf: null, netIncome: null, ratio: null, without: null });
   assertEquals(d.epsBridge, null);
   assert(d.scorecard.every((s) => s.score === null));
   assert(d.checks.every((c) => c.passes === null && c.current === null));
@@ -396,7 +396,7 @@ Deno.test("operating margin line comes from the years before the latest, so it c
   });
   const d = derive([row(2021, 30), row(2022, 32), row(2023, 34), row(2024, 34), row(2025, 25)]);
   const c = d.checks[1];
-  assertEquals(c.threshold, 29.5); // average 32.5 over FY2021 to FY2024, minus 3
+  assertEquals(c.threshold, 30); // a usual year of FY2021 to FY2024 has 33, minus 3
   assertEquals(c.current, 25);
   assertEquals(c.passes, false);
   assert(c.why.includes("FY2021 to FY2024"));

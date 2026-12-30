@@ -5,6 +5,8 @@ import { esc, fmt } from "./format.ts";
 import { columns, hbars, lines, NODATA, type Series } from "./charts.ts";
 import { meter } from "./charts_more.ts";
 import {
+  addedText,
+  behindText,
   bigQuestion,
   type Card,
   cashName,
@@ -14,7 +16,9 @@ import {
   extremes,
   fallYears,
   fyT,
+  goodsCostText,
   grew,
+  heldText,
   isNum,
   last,
   listText,
@@ -41,6 +45,7 @@ import {
 import { A_KIND } from "../../sec/financial.ts";
 import { yearsText } from "./yardsticks.ts";
 import { netCashTurned, netText } from "./chapters_quarter.ts";
+import { besideCard } from "./one_time.ts";
 import { CASH_FIELDS, marginColumns, markedYear } from "./number_check.ts";
 
 type Num = number | null;
@@ -202,7 +207,11 @@ export function changesHtml(list: Change[]): string {
 export function summary(c: Ctx): Chapter {
   const { d, short: S, L } = c;
   const om = last(d.opMargin), rev = last(d.revenue), g = d.growth.revenueCagrAll, yoy = d.growth.revenueYoY;
-  const q = quality(om), gw = pace(g);
+  // One year with a loss does not make a loss-making business.
+  const isBadYear = d.rareLoss !== null && isNum(om) && om <= 0;
+  // Nor does one gain make a profitable one (Boeing sold a part of itself in 2025).
+  const flips = d.opMarginWithout !== null && quality(om) !== quality(d.opMarginWithout);
+  const q = isBadYear ? "usually profitable" : flips ? null : quality(om), gw = pace(g);
   // The pace is that of many years; a last year that went the other way has to stand next to it.
   const turned = isNum(g) && isNum(yoy) && Math.abs(yoy) >= 0.5 && (g > 0) !== (yoy > 0)
     ? ` over the years, but sales ${yoy > 0 ? "grew" : "fell"} ${pa(yoy)} in ${L}`
@@ -211,6 +220,8 @@ export function summary(c: Ctx): Chapter {
     ? `${S} is a ${q} business with ${gw}${turned}.`
     : q
     ? `${S} is a ${q} business.`
+    : flips && gw
+    ? `${S} is a business with ${gw}${turned}.`
     : rev === 0
     ? `${S} reported no sales in ${L}.`
     : isNum(rev)
@@ -224,7 +235,9 @@ export function summary(c: Ctx): Chapter {
   const verdict: Para = {
     lead: claim,
     body: [
-      isNum(om) ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}.` : salesLine,
+      isNum(om) ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}${""}.` : salesLine,
+      heldText(c).trim(),
+      addedText(c).trim(),
       netCashSentence(c),
       priceSentence(c),
     ]
@@ -257,7 +270,9 @@ export function summary(c: Ctx): Chapter {
       ni = `Net profit went from ${m(nif)} to ${m(nil)}${
         r >= 1.95 ? `, ${r.toFixed(1)} times as much` : ""
       }.`;
-    } else if (isNum(nil) && nil <= 0) ni = `The latest year ended with a net loss of ${m(-nil)}.`;
+    } else if (isNum(nil) && nil <= 0) {
+      ni = `The latest year ended with a net loss of ${m(-nil)}.`;
+    }
     story.push({
       lead: `Sales ${g >= 0 ? "grew" : "shrank"} ${pa(g)} a year over ${
         d.years[sp.j] - d.years[sp.i]
@@ -310,16 +325,16 @@ export function summary(c: Ctx): Chapter {
       profitSentence(prev(d, d.netIncome), last(d.netIncome)),
       moveSentence("Free cash flow", prev(d, d.fcf), last(d.fcf)),
     );
-    const Lc = L.charAt(0).toUpperCase() + L.slice(1);
     story.push({
+      // What the figures did, never "a better year": a large charge in the year before can be all there is to it.
       lead: better
-        ? `${Lc} was a better year than the one before.`
+        ? `The main figures of ${L} are higher than a year before.`
         : worse
-        ? `${Lc} was a weaker year than the one before.`
-        : `${Lc} was a mixed year.`,
+        ? `The main figures of ${L} are lower than a year before.`
+        : `Some figures of ${L} are higher than a year before, others lower.`,
       body: `The card next to the scorecard lists what changed (${ref("changes")}). ${
         bits.filter(Boolean).join(" ")
-      }`,
+      }${addedText(c)}${behindText(c, "profit", "margin", "cash")}`,
     });
   }
 
@@ -344,9 +359,7 @@ export function summary(c: Ctx): Chapter {
     bits.push(
       `Over five years ${S} paid out ${
         isNum(cr.buybacks) ? `${m(cr.buybacks)} in buybacks` : `${m(cr.dividends)} in dividends`
-      }, against ${m(cr.fcf)} of free cash flow. ${
-        isNum(cr.buybacks) ? "Dividends are" : "Buybacks are"
-      } not disclosed for every year.`,
+      }, against ${m(cr.fcf)} of free cash flow.`,
     );
   }
   story.push({
@@ -385,6 +398,8 @@ export function summary(c: Ctx): Chapter {
       }]
       : []),
   ];
+  const beside = besideCard(c);
+  if (beside) cards.unshift(beside);
   const upshot = tightestSentence(c);
   return {
     id: "summary",
@@ -421,10 +436,12 @@ export function business(c: Ctx): Chapter {
   const rest = isNum(gm)
     ? `${
       isNum(gmc)
-        ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}. `
+        ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}.${
+          goodsCostText(c)
+        } `
         : ""
     }`.trim()
-    : "The company does not report gross profit, so this chapter follows sales and operating margin.";
+    : "The income statement has no line for gross profit, so this chapter follows sales and operating margin.";
 
   const story: Para[] = [];
   const none = d.revenue.every((v) => v === null || v === 0);
@@ -496,21 +513,22 @@ export function business(c: Ctx): Chapter {
                   d.marginChange1y.op >= 0 ? "higher" : "lower"
                 } than a year earlier`
                 : ""
-            }.`
+            }.${behindText(c, "margin")}`
             : ""
         }`,
     });
   } else {
     const omx = extremes(d, d.alike.opMargin);
     story.push({
-      lead: "The company does not report gross profit, so the margin story starts at operating profit.",
+      lead:
+        "The income statement has no line for gross profit, so the margin story starts at operating profit.",
       body: isNum(om) && omx
         ? `Operating margin, the share of sales left after running costs, was ${
           p(om)
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
-        }).`
-        : "Operating profit is not reported either.",
+        }).${behindText(c, "margin")}`
+        : "It has none for operating profit either.",
     });
   }
 
@@ -600,8 +618,8 @@ export function business(c: Ctx): Chapter {
       : isNum(om) && opCheck
       ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
-      }, against ${p(om)} in ${L}.`
-      : "Margins cannot be tracked until the company reports operating profit. The sales line is the measure to follow until then.",
+      }, against ${p(om)} in ${L}.${behindText(c, "margin")}`
+      : "Its income statement gives no operating profit, so margins are not followed here. The sales line is the measure to follow.",
   };
 }
 
@@ -615,6 +633,8 @@ export function owners(c: Ctx): Chapter {
   const anyBuybacks = d.buybacks.some(isNum);
   // A count level from end to end (a split, once adjusted, leaves it level) is neither buybacks nor dilution.
   const level = isNum(all) && Math.abs(all) < 0.05;
+  // Over many years a small step is no direction: Exxon Mobil issued shares for Pioneer and bought most of them back.
+  const isFlat = !level && isNum(all) && Math.abs(all) < 2;
   const verdict: Para = level
     ? {
       lead: `The share count was unchanged since ${F}.`,
@@ -641,6 +661,8 @@ export function owners(c: Ctx): Chapter {
     story.push({
       lead: level
         ? "The share count has held level."
+        : isFlat
+        ? "The share count is about where it was."
         : all < 0
         ? "The share count has been falling."
         : "The share count has been rising.",
@@ -649,11 +671,13 @@ export function owners(c: Ctx): Chapter {
       }, as the Financials chapter charts.${
         isNum(one) ? ` In ${L} alone it ${moved(one)}${Math.abs(one) >= 0.05 ? " " + pa(one) : ""}.` : ""
       } ${
-        level
+        isFlat
+          ? "Shares it issued and shares it bought back nearly even out."
+          : level
           ? "With the count level, each owner's part of the business stayed the same."
           : all < 0
           ? "When a company repurchases its own shares, every remaining owner owns a larger part of the business without paying more."
-          : "When a company issues shares, for staff pay or to raise money, every existing owner owns a smaller part."
+          : "When a company issues shares, for staff pay, to raise money or to take over another company, every existing owner owns a smaller part."
       }`,
     });
   } else {
@@ -677,18 +701,29 @@ export function owners(c: Ctx): Chapter {
       });
     }
   } else if (hasFive && (isNum(cr.buybacks) || isNum(cr.dividends))) {
-    const parts = [
-      isNum(cr.buybacks) ? `Buybacks were ${m(cr.buybacks)}` : "Buybacks are not disclosed for every year",
-      isNum(cr.dividends) ? `dividends ${m(cr.dividends)}` : "dividends are not disclosed for every year",
-    ];
+    // Nothing filed under one of the two names most often means that there was none (Intel bought no shares back).
+    const both = isNum(cr.buybacks) && isNum(cr.dividends);
     story.push({
-      lead: isNum(cr.buybacks) && isNum(cr.dividends)
-        ? `Over five years, ${S} returned ${m(cr.buybacks + cr.dividends)} to owners.`
-        : "Over five years, only part of the cash returned is on record.",
-      body: `${parts.join(isNum(cr.buybacks) && isNum(cr.dividends) ? " and " : "; ")}, against ${
-        m(cr.fcf)
-      } of free cash flow (${ref("own-five")}). ${isNum(cr.ratio) ? `That is ${payoutText(cr.ratio)}.` : ""}`
+      lead: both
+        ? `Over five years, ${S} returned ${m(cr.buybacks! + cr.dividends!)} to owners.`
+        : isNum(cr.buybacks)
+        ? `Over five years, ${S} spent ${m(cr.buybacks)} on its own shares.`
+        : `Over five years, ${S} paid ${m(cr.dividends)} in dividends.`,
+      body: `${
+        both
+          ? `Buybacks were ${m(cr.buybacks)} and dividends ${m(cr.dividends)}, against ${
+            m(cr.fcf)
+          } of free cash flow`
+          : `Free cash flow over the same years was ${m(cr.fcf)}`
+      } (${ref("own-five")}). ${
+        isNum(cr.ratio) ? `That is ${payoutText({ ratio: cr.ratio, without: cr.without })}.` : ""
+      }`
         .trim(),
+    });
+  } else if (![...d.buybacks, ...d.dividends].some(isNum)) {
+    story.push({
+      lead: "The figures it files name no dividends and no buybacks.",
+      body: "What an owner has then rests on the business itself and on the share price.",
     });
   } else {
     story.push({
