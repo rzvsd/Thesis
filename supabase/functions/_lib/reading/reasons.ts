@@ -134,6 +134,19 @@ const OWN_MEASURE =
 /** "$4,422" in a report that counts in millions reads as four thousand dollars. */
 const NO_UNIT = /\$\s?\d{1,3},\d{3}(?:\.\d+)?(?![\d,]|\s*(?:million|billion|thousand))/i;
 
+/** Gross profit alone is no reason for net profit: much stands between the two. */
+const OF_GROSS = /\bgross (?:profit|margin)/i;
+const OF_NET =
+  /\b(?:net (?:income|loss|earnings|profit)|earnings|(?:income|loss|profit) (?:before|for the|after)|operating (?:income|profit|loss)|tax)/i;
+/** The sum of several quarters is another period than the last one. */
+const SEVERAL_QUARTERS = /\b(?:six|nine)[- ]months?\b|\byear[- ]to[- ]date\b/i;
+const ONE_QUARTER = /\bthree[- ]months?\b|\bquarter\b/i;
+
+/** Is this sentence on another figure, or on another period, than the change it is given for? */
+export const isBeside = (words: string, of: Measure, span: Span): boolean =>
+  (of === "profit" && OF_GROSS.test(words) && !OF_NET.test(words)) ||
+  (span === "quarter" && SEVERAL_QUARTERS.test(words) && !ONE_QUARTER.test(words));
+
 /** A sentence of a report that a reader can take as it stands: nobody reads a longer one. */
 export const isPlain = (words: string): boolean =>
   words.length <= LONGEST && /^["“'(]?[A-Z0-9$]/.test(words) && !OWN_MEASURE.test(words) &&
@@ -201,13 +214,18 @@ const listOf = (value: unknown) =>
   );
 
 /** What the reader pointed at, held against the report. Undefined: not there, or no reason for a change. */
-export function checkReason(raw: Record<string, unknown>, text: string, moved: Moved[]): Found | undefined {
+export function checkReason(
+  raw: Record<string, unknown>,
+  text: string,
+  moved: Moved[],
+  span: Span = "year",
+): Found | undefined {
   const of = raw.of;
   if (!isMeasure(of) || !moved.some((one) => one.of === of) || typeof raw.quote !== "string") {
     return undefined;
   }
   const quote = findQuote(text, raw.quote)?.words;
-  if (!quote || quote.length < SHORTEST || !isPlain(quote)) return undefined;
+  if (!quote || quote.length < SHORTEST || !isPlain(quote) || isBeside(quote, of, span)) return undefined;
   return CAUSE.test(quote) && !AHEAD.test(quote) ? { of, quote } : undefined;
 }
 
@@ -235,7 +253,7 @@ export async function readReasons(
   if (answers.some((one) => one === null)) return null;
   const found: Found[] = [];
   for (const raw of answers.flatMap((one) => one!)) {
-    const one = checkReason(raw, text, moved);
+    const one = checkReason(raw, text, moved, span);
     const known = one && found.filter((other) => other.of === one.of);
     if (!one || !known || known.length >= MOST_FOUND || known.some((other) => other.quote === one.quote)) {
       continue;

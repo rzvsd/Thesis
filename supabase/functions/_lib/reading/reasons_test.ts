@@ -1,6 +1,6 @@
 // Why a figure moved, in the company's own words (DECISIONS D41): the AI points, fixed code decides what may stand.
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
-import { checkReason, isPlain, type Moved, movedIn, readReasons, telling } from "./reasons.ts";
+import { checkReason, isBeside, isPlain, type Moved, movedIn, readReasons, telling } from "./reasons.ts";
 
 const SALES =
   "Net sales increased 8% in 2025, primarily due to the acquisition of a shop chain, which added $6.4 billion.";
@@ -124,4 +124,21 @@ Deno.test("a sentence with its own measure, or with an amount that has lost its 
       "Operating income fell due to a $5.7 billion goodwill impairment charge.",
     ]
   ) assertEquals(isPlain(yes), true, yes);
+});
+
+Deno.test("a sentence on gross profit is no reason for net profit, nine months none for a quarter", () => {
+  const gross =
+    "The increase in gross profit as a percentage of net sales primarily reflects favorable prices.";
+  assertEquals(isBeside(gross, "profit", "quarter"), true);
+  assertEquals(isBeside(gross, "margin", "quarter"), false);
+  assertEquals(
+    isBeside("Net income rose due to higher gross profit and lower tax.", "profit", "year"),
+    false,
+  );
+  const nine =
+    "Cash decreased in the nine months ended September 30, 2026, driven by changes in working capital.";
+  assertEquals(isBeside(nine, "cash", "quarter"), true);
+  assertEquals(isBeside(nine, "cash", "year"), false);
+  assertEquals(isBeside(`In the third quarter and the ${nine.slice(22)}`, "cash", "quarter"), false);
+  assertEquals(checkReason({ of: "profit", quote: gross }, gross, [{ of: "profit", words: "" }]), undefined);
 });

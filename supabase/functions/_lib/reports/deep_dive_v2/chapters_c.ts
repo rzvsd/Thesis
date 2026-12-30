@@ -304,7 +304,7 @@ export function bottom(c: Ctx): Chapter {
   story.push({
     lead: d.financial ? "Second, what is left out here." : "Second, cash and debt.",
     body: cost.join(" ") || leftOutForFinancials(d) ||
-      "Cash returns and the balance sheet are not fully on record, so there is nothing to compare.",
+      `This Deep Dive does not compare the cash and the debt of ${S} with the year before.`,
   });
   story.push({
     lead: `Third, ${word(asked.length)} lines to look at again after the next report.`,

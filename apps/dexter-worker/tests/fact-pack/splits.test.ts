@@ -409,3 +409,17 @@ test("a home-currency filer that also tags a USD translation of the current year
     span(2017, 2025).map((y) => [y, 900 + y - 2000, y >= 2019 ? 4500 : undefined])
   );
 });
+
+test("splits: a 5-for-4 split counts when the shares and the profit per share were both restated by it (Heico)", () => {
+  // Filings from 2023 on count 25% more shares for every year they show.
+  const { annual, splits } = mapAnnualFacts(company((_, filingFy) => (filingFy >= 2023 ? 50 : 40)));
+  assert.deepEqual(splits.map((split) => [split.ratio, split.effective_fiscal_year]), [[1.25, 2023]]);
+  assert.deepEqual(annual.map((row) => row.shares_diluted), [50, 50, 50, 50]);
+  assert.deepEqual(annual.map((row) => row.eps_diluted), [2, 2, 2, 2]);
+});
+
+test("splits: 25% more shares without a word on the profit per share is no split", () => {
+  const facts = company((_, filingFy) => (filingFy >= 2023 ? 50 : 40));
+  facts.facts["us-gaap"]!.EarningsPerShareDiluted = { units: { "USD/shares": series(YEARS, () => 2.5) } };
+  assert.equal((mapAnnualFacts(facts).splits ?? []).length, 0);
+});

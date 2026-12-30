@@ -526,6 +526,10 @@ test("debt as the balance sheet prints it: real reports for 2025, in millions", 
     ["Boeing", 54_098, { DebtCurrent: 8461, LongTermDebtAndCapitalLeaseObligations: 45_637, LongTermDebt: 53_848 }],
     // LongTermDebt is only the long-term part here. Leases (223) are not in it.
     ["Tesla", 8153, { DebtCurrent: 1569, LongTermDebt: 6584, DebtInstrumentCarryingAmount: 8177 }],
+    // Its notes stand beside the loans that carry the usual name.
+    ["Host Hotels", 5077, {
+      LongTermDebt: 1274, DebtAndCapitalLeaseObligations: 5077, DebtInstrumentCarryingAmount: 5144, SeniorNotes: 3986
+    }],
     // One amount under two names.
     ["AMD", 3222, { LongTermDebtNoncurrent: 2348, LongTermDebtCurrent: 874, ShortTermBorrowings: 874 }],
     ["PG&E", 60_883, {
@@ -815,7 +819,9 @@ function twoReports(then: Record<string, number>, later: Record<string, number>,
     for (const [unit, [again]] of Object.entries(concept.units)) {
       const list = (facts.facts[taxonomy]![name] ??= { units: { [unit]: [] } }).units[unit]!;
       const report = { accn: "0000000001-27-000001", fy: 2026, filed: "2027-02-20" };
-      list.push({ ...again!, ...report }, { ...again!, ...report, start: "2026-01-01", end: "2026-12-31" });
+      // Its own year is another amount: the same one twice would be a slip of the pen.
+      const own = { ...again!, ...report, start: "2026-01-01", end: "2026-12-31", val: again!.val + (unit === "USD" ? 1 : 0) };
+      list.push({ ...again!, ...report }, own);
     }
   }
   return mapAnnualFacts(facts);
@@ -940,4 +946,44 @@ test("sales: years that only an older report gives say that the company has coun
 test("a partnership's profit per unit is its profit per share", () => {
   const perUnit = "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted";
   assert.equal(real({ Revenues: 1, NetIncomeLoss: 4807, [perUnit]: 1.28 }).eps_diluted, 1.28);
+});
+
+test("a report that repeats the profit of another year for this one is not a correction", () => {
+  // Burlington: three reports give 408.8 million for 2021, the fourth repeats the 230.1 million of 2022.
+  const profits: Array<[number, number, number]> = [
+    // year of the figure, year of the report, value
+    [2021, 2021, 408_839_000],
+    [2021, 2022, 408_839_000],
+    [2022, 2022, 230_123_000],
+    [2022, 2023, 230_123_000],
+    [2023, 2023, 339_649_000],
+    [2021, 2024, 230_123_000],
+    [2022, 2024, 230_123_000],
+    [2023, 2024, 339_649_000],
+    [2024, 2024, 503_639_000]
+  ];
+  const facts = (rows: Array<[number, number, number]>) => ({
+    USD: rows.map(([year, report, val]) => ({
+      start: `${year}-01-01`,
+      end: `${year}-12-31`,
+      val,
+      accn: `0000000001-${report}`,
+      fy: report,
+      fp: "FY",
+      form: "10-K",
+      filed: `${report + 1}-03-01`
+    }))
+  });
+  const read = (rows: Array<[number, number, number]>) =>
+    mapAnnualFacts({ cik: 1, entityName: "Burlington", facts: { "us-gaap": { NetIncomeLoss: { units: facts(rows) } } } })
+      .annual.map((row) => row.net_income);
+  assert.deepEqual(read(profits), [408_839_000, 230_123_000, 339_649_000, 503_639_000]);
+  // A real correction, and a zero that is no better answer (Leidos), keep the newest report's value.
+  const swap = (from: number, to: number) =>
+    profits.map(([y, r, v]): [number, number, number] => [y, r, v === from ? to : v]);
+  assert.equal(
+    read(profits.map(([y, r, v]) => [y, r, y === 2021 && r === 2024 ? 400_000_000 : v]))[0],
+    400_000_000
+  );
+  assert.equal(read(swap(408_839_000, 0))[0], 230_123_000);
 });

@@ -422,6 +422,21 @@ function inPounds<T extends { fact: XbrlFact }>(pick: T, picks: T[]): T {
   return picks.find((other) => other.fact.val !== 0 && near(other.fact.val * 100, pick.fact.val)) ?? pick;
 }
 
+/** Does the report give the very same amount for another year too? Burlington's report on 2024 repeats the profit of 2022
+ *  for 2021, where three reports before it say another one: a slip of the pen, not a correction. */
+function isRepeated(
+  index: FactIndex,
+  spec: FieldSpec,
+  pick: { fact: XbrlFact; concept: string },
+  currency: string
+): boolean {
+  if (spec.kind !== "duration" || spec.unit !== "money") return false;
+  const same = index.annualFacts(pick.concept, unitFor(spec.unit, currency))
+    .filter((fact) => fact.accn === pick.fact.accn && isAnnualDuration(fact));
+  const own = same.find((fact) => fact.end === pick.fact.end)?.val;
+  return !!own && same.some((fact) => fact.val === own && Math.abs(days(fact.end, pick.fact.end)) > 300);
+}
+
 /** One value for one period. The latest filing wins for money, and the annual report of the year (or its amendment)
  *  for per-share values and share counts. A change from the first filed value is returned as a restatement. */
 function pickValue(
@@ -446,6 +461,9 @@ function pickValue(
   if (named.length > 0) picks = named;
   const first = picks[0]!;
   let chosen = picks[picks.length - 1]!;
+  if (chosen.fact.val !== first.fact.val && isRepeated(index, spec, chosen, currency)) {
+    chosen = picks.filter((pick) => pick.fact.val !== 0 && !isRepeated(index, spec, pick, currency)).at(-1) ?? chosen;
+  }
   const original = period.original;
   if (spec.unit !== "money" && original) {
     // The year's own report and amendments of it; a later year's report may be split-adjusted.

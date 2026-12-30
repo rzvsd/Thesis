@@ -992,3 +992,23 @@ The owner chose on a card: "Templates state what changed without Good or Worryin
   pass its own exam. Each page is also read next to the paragraphs of the report. An error is serious when a main figure is wrong, or
   when the report contradicts a statement or a judgement of the page. A missing extra cause is not, as long as the page does
   not claim there was none.
+
+## D42 A figure that cannot be right is left out (2026-12-30)
+
+The first 20 companies of the final test did not pass, and the errors were not in the words: the SEC's data file holds
+impossible values, and some of our sums rest on half a figure. 319 other companies were drawn without AI to find each kind.
+
+- **Left out before anything is worked out** (`plausible.ts`): share counts in another unit or of one class only (held
+  against the shares that the profit was divided by), a profit per share in another unit, all of the sales as gross profit
+  beside years with a real cost or at an oil, transport or trading company, and the free cash flow of a heavy business that
+  seems to buy no equipment (a ship owner whose ships stand under a name of their own).
+- **A repeated figure is a slip, not a correction** (`companyfacts.ts`, both copies): the newest report counts, except when it
+  gives the same amount for another year too and an earlier report says otherwise. Burlington's 2021 profit is 409 million,
+  not the 230 million of 2022. Found in 13 figures of 11 of the 319 companies; one, where the other value was 0, stays.
+- **A profit per share far above the profit divided by the shares** is something else under that name and is left out.
+- **Small splits count** (`splits.ts`, both copies): 11-for-10 up to two 5-for-4, only when the shares and the profit per
+  share of one period were both restated by it. The page told Heico's owners that the share count had doubled; it rose 6%.
+- **Half a debt is no debt** (`debt.ts`, both copies): Host Hotels gives only its loans under the usual name, 1.3 of 5.1 billion.
+- **The page never says what a report lacks:** "has no line for gross profit" and "is not on record" were wrong wherever the
+  report has it and only the data file does not. The page says what it follows.
+- **A sentence for net profit speaks of net profit**, not of gross profit, and one for a quarter not of nine months.
