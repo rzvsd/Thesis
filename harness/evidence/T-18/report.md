@@ -82,3 +82,19 @@ Checks:
 
 Not under the rule yet: cash and debt at the end of the year, and single quarters (their table lost its row for shares).
 The count of 40 in a row is still 0.
+
+## Third test, 30 December 2026, 22:20 UTC (after D43 went live)
+
+Run 52850281477 on 20 unseen companies (`/mnt/project-files/deep-dive-engine/third-20.txt`), $0.4481.
+
+- Delivered and read by the AI: BCS, CPNG, HBAN, CHKP, XPO, APA, MGM, VLY, AXSM, PJT, CPB, MGNI, BRO. No main figure wrong.
+- Refused by the number check, so never sold: FIX, ICLR, IVZ, LION, TGS. Not read or not reviewed by the AI: ONC, FAST.
+- Read again by hand against the SEC's figures (15 pages). Share changes all agree with the reports (Coupang starts
+  after its listing, Magnite and Huntington show their real mergers). Three faults of wording, fixed for every company:
+  - APA: "The reports of Apa name no sales" is a statement about the report that is false; the SEC's data file only
+    lacks a usual sales tag. The page now asks about the profit instead.
+  - XPO: "Net debt of $2.9B equals 154.9 usual years of free cash flow". Above 50 the page says "more than 50".
+  - CPB (not changed): profit $99.0M beside $0.30 a share. Both stand in the report; the $0.30 is counted on $90M
+    after the part of other owners. Known, open.
+- Open, found here: Invesco's debt holds the debt of the funds it manages (its page is refused today for another reason).
+- Counted strictly, APA's sentence is a serious error. The count of 40 in a row stays at 0.

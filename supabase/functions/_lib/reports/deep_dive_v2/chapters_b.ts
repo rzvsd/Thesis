@@ -157,7 +157,9 @@ export function risks(c: Ctx): Chapter {
   } else if (isNum(nc) && d.lends) {
     bs = `Net debt is ${m(-nc)}. ${WHY_LENT}`;
   } else if (isNum(nc) && debtYears(d) !== null) {
-    bs = `Net debt of ${m(-nc)} equals ${debtYears(d)!.toFixed(1)} usual years of free cash flow.`;
+    bs = `Net debt of ${m(-nc)} equals ${
+      debtYears(d)! > 50 ? "more than 50" : debtYears(d)!.toFixed(1)
+    } usual years of free cash flow.`;
   } else if (isNum(nc) && isNum(fcf)) {
     bs = `Net debt is ${
       m(-nc)

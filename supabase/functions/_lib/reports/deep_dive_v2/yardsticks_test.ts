@@ -134,7 +134,8 @@ Deno.test("a year that cannot be compared is not compared, and nothing false is 
   assertEquals(asked({ revenue: 0 }), plain);
   assertEquals(asked(null), plain);
   assertEquals(asked({}, { period_end: "2025-06-30" }), plain);
-  assertStringIncludes(asked({}, { revenue: undefined }), "name no sales for fiscal 2025");
+  assertStringIncludes(asked({}, { revenue: undefined }), "made a profit of");
+  assertEquals(asked({}, { revenue: undefined }).includes("name no sales"), false);
 });
 
 Deno.test("the line announced for next year is the line that year is judged on, when the oldest year drops out", () => {
