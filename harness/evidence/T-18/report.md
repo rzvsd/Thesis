@@ -36,3 +36,4 @@ fiscal year (CACI: December in the SEC's own field, June in its reports).
 - After it: server 1,220 passed, worker 240, contracts 17, jobs and edge 80, 0 failed; 319 pages drawn, no error; 8 break tries clean.
 - One sample of a worker test gave two years the same profit, which is that very slip. The sample now differs by one dollar; what the
   test expects did not change.
+- Correction: Everest's average counts are in thousands (43,795 for 43.8 million).
