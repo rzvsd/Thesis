@@ -492,11 +492,16 @@ export function saidText(
   const reasons = f.reasons.filter((one) => one.of === of && one.span === span).map((one) => one.quote);
   // A large one-time event that these sentences pass over comes first, in the words of the report (Boeing's sale, 2025).
   const events = span === "year" ? eventsOfChange(d, of) : [];
-  const fits = (quote: string) => !about || about.test(quote);
+  // Free cash flow fell and the cash from the business rose (Lowe's, 2025): then only a sentence on the first explains it.
+  const isSplit = span === "year" && of === "cash" && !!d.prior && wentUp(d.fcf) !== wentUp(d.ocf);
+  const fits = (quote: string) =>
+    (!about || about.test(quote)) && (!isSplit || /free cash flow|capital expenditures/i.test(quote));
   // Only the largest: a smaller one alone would pass for the main cause.
   const large = untold(events.slice(0, 1), reasons);
   return quoted([...large, ...reasons].filter(fits).slice(0, most), seen, intro);
 }
+
+const wentUp = (values: Num[]): boolean => (values.at(-1) ?? 0) >= (values.at(-2) ?? 0);
 
 const quoted = (quotes: string[], seen: Set<string>, intro = SAYS): string => {
   const said = quotes.filter((quote) => !seen.has(quote));

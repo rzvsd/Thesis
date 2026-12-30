@@ -1,7 +1,7 @@
 // Deep Dive 2.0 chapters 11 to 13: Events, Bottom line, Sources. Pure TS (no Deno APIs).
 
 import { GROWTH_MAX, GROWTH_MIN } from "./yardsticks.ts";
-import { esc, fmt } from "./format.ts";
+import { esc } from "./format.ts";
 import { type FilingRef, isLeftOut } from "./fact_pack.ts";
 import { asOfDate, madeOn } from "./adapter.ts";
 import {
@@ -244,9 +244,6 @@ function testsSentence(c: Ctx): string {
   return `Of the four tests in the Risks chapter, ${listText(parts)}.`;
 }
 
-/** "a lower tax rate", "higher sales". */
-const withArticle = (label: string): string => (/(margin|rate)$/.test(label) ? `a ${label}` : label);
-
 /** How a check reads when it has failed: "Sales growth falls below 4.7%". */
 function failText(k: Check): string {
   return k.label.replace(/stays above/, "falls below").replace(
@@ -273,20 +270,8 @@ export function bottom(c: Ctx): Chapter {
       } in ${L}.`,
     );
   }
-  const br = d.epsBridge;
-  if (br) {
-    const big = br.steps.filter((x) => Math.abs(x.value) >= 0.005)
-      .sort((x, y) => Math.abs(y.value) - Math.abs(x.value))[0];
-    bits.push(
-      `Earnings per share went from ${usd(br.from)} to ${usd(br.to)}${
-        big
-          ? `, and the largest part of the change came from ${withArticle(big.label.toLowerCase())}, at ${
-            fmt(big.value, "usd_ps", { sign: true })
-          }`
-          : ""
-      }.`,
-    );
-  } else if (isNum(last(d.eps)) && isNum(prev(d, d.eps))) {
+  // Not which part of the bridge was largest: "a higher tax rate" was a tax gain of the year before (Abbott, 2025).
+  if (isNum(last(d.eps)) && isNum(prev(d, d.eps))) {
     bits.push(`Earnings per share went from ${usd(prev(d, d.eps))} to ${usd(last(d.eps))}.`);
   }
   if (isNum(d.sharesChange1y)) {

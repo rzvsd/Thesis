@@ -588,3 +588,20 @@ Deno.test("a large one-time event that the company's reasons pass over is told i
   const own = "Net income increased primarily due to a gain of $40.0 billion on the sale.";
   assertStringIncludes(said(own), own);
 });
+
+Deno.test("free cash flow and the cash from the business went apart: a sentence on the second explains nothing", () => {
+  const said = (operating: [number, number], quote: string) => {
+    const pack = sampleApplePack();
+    pack.annual.slice(-2).forEach((row, i) => {
+      row.operating_cash_flow = operating[i];
+      row.free_cash_flow = [100e9, 90e9][i];
+    });
+    const reading = { reports: [], years: [], events: [], reasons: [{ of: "cash", span: "year", quote }] };
+    return points(contextOf({ ...pack, reading } as never)).find((one) => one.startsWith("Free cash flow"))!
+      .includes("The company says");
+  };
+  const cash = "Net cash provided by operating activities increased due to lower inventories.";
+  assertEquals(said([110e9, 120e9], cash), false);
+  assertEquals(said([120e9, 110e9], cash), true);
+  assertEquals(said([110e9, 120e9], "Free cash flow decreased due to higher capital expenditures."), true);
+});

@@ -39,3 +39,7 @@ Runs of `rebuild-engine-exam` with `judge`: the pack as delivered, up to three y
   one chapter and missing in another; Booking's reason was a smaller one; Snowflake's page said "it owes more than it has at
   hand" about the newest quarter below figures of the year; Kraft Heinz had "a bigger slice of the profit" beside a loss. All fixed for every
   company, checked for free on the same readings. AI spent so far: about $6.75 of $10.
+- Paid run 52783177406 (`judge stopped:2`, the other 16, $0.44): 13 without an objection. Left: Abbott ("a higher tax rate" was a tax gain
+  of the year before; that clause is gone), 3M (the reason picked for a quarter was not the largest one, and a small purchase inside the sales) and
+  JPMorgan (a gain of the year before inside its revenue). The last two are not fixed: no rule for one company.
+- So the 16 seen before the fixes gave 7 clean pages, the 16 after them 13. The first 16 were not paid for again. AI spent so far: about $7.20 of $10.
