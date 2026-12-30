@@ -1,6 +1,6 @@
 // Why a figure moved, in the company's own words (DECISIONS D41): the AI points, fixed code decides what may stand.
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
-import { checkReason, type Moved, movedIn, readReasons, telling } from "./reasons.ts";
+import { checkReason, isPlain, type Moved, movedIn, readReasons, telling } from "./reasons.ts";
 
 const SALES =
   "Net sales increased 8% in 2025, primarily due to the acquisition of a shop chain, which added $6.4 billion.";
@@ -107,4 +107,21 @@ Deno.test("the readers are told what moved and are not told who found a sentence
   const { asked } = await run([[[true, 1]], [[true, 1]], [[true, 1]]]);
   assert(asked.length === 5);
   for (const prompt of asked) assertStringIncludes(prompt, MOVED[0]!.words);
+});
+
+Deno.test("a sentence with its own measure, or with an amount that has lost its unit, does not stand on the page", () => {
+  for (
+    const no of [
+      "FCF* increased primarily due to higher net income.",
+      "On a currency-neutral basis, Revenues decreased 5% primarily due to lower revenues in Greater China.",
+      "Noncash charges in 2024 related to a goodwill impairment charge of $4,422 associated with our reporting unit.",
+    ]
+  ) assertEquals(isPlain(no), false, no);
+  for (
+    const yes of [
+      "Primarily due to a gain of $9,566 million on the sale.",
+      "We issued $209,721,000 of notes in 2025.",
+      "Operating income fell due to a $5.7 billion goodwill impairment charge.",
+    ]
+  ) assertEquals(isPlain(yes), true, yes);
 });

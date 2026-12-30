@@ -3,6 +3,7 @@
 // something else. Pure TS, never throws. Reported figures are never changed, and nothing is worked out "without" an event:
 // where one could have decided a test, the test gives no judgement (D41).
 import type { Kind, OneTime } from "../../reading/events.ts";
+import { isPlain } from "../../reading/reasons.ts";
 import type { AnnualFacts } from "./fact_pack.ts";
 
 type Num = number | null;
@@ -222,4 +223,46 @@ export function deciding(events: Array<{ one: NamedEvent; push: number }>, way: 
   const pushed = events.filter(({ push }) => way > 0 ? push > 0 : push < 0);
   const total = pushed.reduce((sum, { push }) => sum + Math.abs(push), 0);
   return total * 2 >= Math.abs(way) ? pushed.map(({ one }) => one) : [];
+}
+
+// ---------- the company's words on an event ----------
+
+/** An event explains a change from this part of it. */
+const PART_OF_CHANGE = 0.25;
+
+/** The events behind the change from one year to the next, largest first: a gain of this year, or a charge of the year
+ *  before that did not come again. Only those that push the way the figure went. */
+export function behindChange(
+  events: NamedEvent[],
+  [before, now]: [Num, Num],
+  year: number,
+): NamedEvent[] {
+  if (before === null || now === null || before === now) return [];
+  const change = now - before;
+  const push = (one: NamedEvent) =>
+    one.fiscal_year === year ? one.amount : one.fiscal_year === year - 1 ? -one.amount : 0;
+  return events.filter((one) => push(one) / change >= PART_OF_CHANGE)
+    .sort((a, b) => Math.abs(push(b)) - Math.abs(push(a)));
+}
+
+/** Is this amount in these words? "$6.1 billion" and "$6,100 million" are the same. */
+export function tellsAmount(words: string, amount: number): boolean {
+  return [...words.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(billion|million)?/gi)].some(([, digits, unit]) => {
+    const value = Number(digits.replaceAll(",", "")) * (/^b/i.test(unit ?? "") ? 1e9 : 1e6);
+    return value > 0 && Math.abs(value - Math.abs(amount)) <= Math.abs(amount) * 0.03;
+  });
+}
+
+/** Points at something that stands before it in the report: "These charges consisted of", "associated with this event". */
+const POINTS_BACK =
+  /^\W*(?:th(?:is|ese|ose|at|ey)|it|such|excluding|however|both)\b|\b(?:this|these|such) (?:event|matter|charge|gain|item|transaction|amount)s?\b/i;
+
+/** The report's sentence as it can stand on the page: without the mark of a footnote. "" when it cannot stand alone: a
+ *  piece of a sentence, one that points back, or one that does not name its year. */
+export function eventQuote({ quote, fiscal_year }: Pick<NamedEvent, "quote" | "fiscal_year">): string {
+  const words = quote.replace(/^\s*\(\w{1,2}\)\s*/, "").trim();
+  return isPlain(words) && !POINTS_BACK.test(words) &&
+      words.includes(String(fiscal_year))
+    ? words
+    : "";
 }

@@ -8,6 +8,7 @@ import {
   bigQuestion,
   type Card,
   cashName,
+  cashSaid,
   type Chapter,
   chg,
   type Ctx,
@@ -64,7 +65,9 @@ export function netCashSentence(c: Ctx): string {
   }
   return nc >= 0
     ? `It has ${m(nc)} more in ${cashName(c)} than it owes.`
-    : `It owes ${m(-nc)} more than it has in ${cashName(c)}.`;
+    : `It owes ${m(-nc)} more than it has in ${cashName(c)}.${
+      c.d.lends ? " It lends to its customers, and much of this debt pays for those loans." : ""
+    }`;
 }
 
 /** What is not compared or measured here, and why. */
@@ -387,12 +390,16 @@ export function business(c: Ctx): Chapter {
     }.`
     : `${S}'s sales are not disclosed in these filings.`;
   const gmc = d.marginChange1y.gross;
+  // Only what the report says of the cost of sales explains a gross margin. Where a one-time event moved the margins and no
+  // such sentence is there, the step is not told here as if it were the business.
+  const said = saidText(c, "margin", {
+    about: /\bgross|\bcosts? of (?:sales|revenues?|goods|products|services)\b/i,
+  });
+  const isDisturbed = d.events.margin.some((one) => one.fiscal_year >= d.latest.fiscal_year - 1);
   const rest = isNum(gm)
-    ? `${
-      isNum(gmc)
-        ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}. `
-        : ""
-    }`.trim()
+    ? isNum(gmc) && (said || !isDisturbed)
+      ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}.${said}`
+      : ""
     : "The income statement has no line for gross profit, so this chapter follows sales and operating margin.";
 
   const story: Para[] = [];
@@ -459,13 +466,7 @@ export function business(c: Ctx): Chapter {
           isNum(om)
             ? ` Operating margin, which also takes off running costs such as research, sales and admin costs, was ${
               p(om)
-            } in ${L}${
-              isNum(d.marginChange1y.op)
-                ? `, ${pts(d.marginChange1y.op)} ${
-                  d.marginChange1y.op >= 0 ? "higher" : "lower"
-                } than a year earlier`
-                : ""
-            }.`
+            } in ${L}.`
             : ""
         }`,
     });
@@ -570,7 +571,7 @@ export function business(c: Ctx): Chapter {
       : isNum(om) && opCheck
       ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
-      }, against ${p(om)} in ${L}.`
+      }.`
       : "Its income statement gives no operating profit, so margins are not followed here. The sales line is the measure to follow.",
   };
 }
@@ -590,7 +591,7 @@ export function owners(c: Ctx): Chapter {
   const verdict: Para = level
     ? {
       lead: `The share count was unchanged since ${F}.`,
-      body: "Each share owns the same slice of the profit as before.",
+      body: "Each share owns the same slice of the company as before.",
     }
     : isNum(all)
     ? all < 0
@@ -598,11 +599,11 @@ export function owners(c: Ctx): Chapter {
         lead: anyBuybacks
           ? `The share count fell ${pa(all, 0)} since ${F}, with buybacks in those years.`
           : `The share count fell ${pa(all, 0)} since ${F}.`,
-        body: "Each share now owns a bigger slice of the profit.",
+        body: "Each share now owns a bigger slice of the company.",
       }
       : {
         lead: `The share count rose ${pa(all, 0)} since ${F}.`,
-        body: "New shares mean each existing share owns a smaller slice of the profit.",
+        body: "New shares mean each existing share owns a smaller slice of the company.",
       }
     : {
       lead: "The share count history is too short to show a trend.",
@@ -667,7 +668,7 @@ export function owners(c: Ctx): Chapter {
             m(cr.fcf)
           } of free cash flow`
           : `Free cash flow over the same years was ${m(cr.fcf)}`
-      } (${ref("own-five")}). ${isNum(cr.ratio) ? `That is ${payoutText(cr.ratio)}.` : ""}`
+      } (${ref("own-five")}). ${isNum(cr.ratio) ? `That is ${payoutText(cr.ratio)}.` : ""}${cashSaid(c, 5)}`
         .trim(),
     });
   } else if (![...d.buybacks, ...d.dividends].some(isNum)) {

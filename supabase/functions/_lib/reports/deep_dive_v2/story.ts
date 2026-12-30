@@ -11,7 +11,7 @@ import { esc, fmt, fmtMoney, pct, word } from "./format.ts";
 export { word };
 import { NODATA, table, wide } from "./charts.ts";
 import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
-import { A_BUILDER } from "./judge.ts";
+import { A_BUILDER, behindChange, eventQuote, type NamedEvent, tellsAmount } from "./judge.ts";
 import type { Measure } from "../../reading/reasons.ts";
 import { plainName } from "../../today/company_words.ts";
 
@@ -471,23 +471,66 @@ export const ofYears = ({ made, of }: { made: number; of: number }): string =>
 
 /** What marks the words of the company on the page. */
 export const SAYS = " The company says:";
+/** Behind a comparison over many years: the sentence is about the newest one only. */
+export const SAYS_OF_LAST_YEAR = " On the change in the last year the company says:";
 
 /** " The company says: "..."" with the sentence of its report that says why this figure moved, word for word, else "".
  *  Nobody here says why a figure moved: the figures do not know (DECISIONS D41). `most`: how many of its sentences.
  *  `seen`: what this part of the page has quoted already, because one sentence can explain sales and profit alike. */
 export function saidText(
-  { f }: Pick<Ctx, "f">,
+  { f, d }: Pick<Ctx, "f" | "d">,
   of: Measure,
-  { span = "year", most = 2, seen = new Set() }: {
+  { span = "year", most = 2, seen = new Set(), about, intro = SAYS }: {
     span?: "year" | "quarter";
     most?: number;
     seen?: Set<string>;
+    /** Only sentences that speak of this. */
+    about?: RegExp;
+    intro?: string;
   } = {},
 ): string {
-  const said = f.reasons.filter((one) => one.of === of && one.span === span).slice(0, most)
-    .filter((one) => !seen.has(one.quote));
-  for (const one of said) seen.add(one.quote);
-  return said.length > 0 ? `${SAYS} ${said.map((one) => `"${one.quote}"`).join(" ")}` : "";
+  const reasons = f.reasons.filter((one) => one.of === of && one.span === span).map((one) => one.quote);
+  // A large one-time event that these sentences pass over comes first, in the words of the report (Boeing's sale, 2025).
+  const events = span === "year" ? eventsOfChange(d, of) : [];
+  const fits = (quote: string) => !about || about.test(quote);
+  // Only the largest: a smaller one alone would pass for the main cause.
+  const large = untold(events.slice(0, 1), reasons);
+  return quoted([...large, ...reasons].filter(fits).slice(0, most), seen, intro);
+}
+
+const quoted = (quotes: string[], seen: Set<string>, intro = SAYS): string => {
+  const said = quotes.filter((quote) => !seen.has(quote));
+  for (const quote of said) seen.add(quote);
+  return said.length > 0 ? `${intro} ${said.map((quote) => `"${quote}"`).join(" ")}` : "";
+};
+
+const untold = (events: NamedEvent[], told: string[]): string[] => [
+  ...new Set(
+    events.filter((one) => !told.some((words) => tellsAmount(words, one.amount)))
+      .map((one) => eventQuote(one)).filter(Boolean),
+  ),
+];
+
+function eventsOfChange(d: Derived, of: Measure): NamedEvent[] {
+  const [events, values] = of === "sales"
+    ? [d.events.sales, d.revenue]
+    : of === "cash"
+    ? [d.events.cash, d.ocf]
+    : of === "profit"
+    ? [d.events.profit, d.netIncome]
+    : of === "margin"
+    ? [d.events.margin, [d.prior?.operating_income ?? null, d.latest.operating_income ?? null]]
+    : [[], []];
+  return d.prior
+    ? behindChange(events, [values.at(-2) ?? null, values.at(-1) ?? null], d.latest.fiscal_year)
+    : [];
+}
+
+/** The same for a sum over some years: the largest one-time payments and receipts that are in that cash. */
+export function cashSaid({ d }: Pick<Ctx, "d">, years: number, seen = new Set<string>()): string {
+  const events = d.events.cash.filter((one) => one.fiscal_year > d.latest.fiscal_year - years)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  return quoted(untold(events, []).slice(0, 2), seen);
 }
 
 /** " Its sales go up and down: ..." for a company where a fall is no news by itself, else "". */

@@ -193,7 +193,7 @@ export function risks(c: Ctx): Chapter {
               (fcf / debt * 100).toFixed(0)
             }% of the debt.`
           : ""
-      }`,
+      }${turned ? ` At the end of ${turned.name} it had ${netText(turned.net)}.` : ""}`,
     });}
   story.push({
     lead: `${upper(word(asked))} tests with a fixed line each.`,

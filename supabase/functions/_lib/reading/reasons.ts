@@ -129,7 +129,15 @@ const TELLS_OF =
 const AHEAD =
   /\b(?:we (?:expect|anticipate|believe|plan|intend)|is expected to|are expected to|will (?:continue|be|result)|outlook|guidance|could|may (?:be|result|cause))\b/i;
 /** Its own measure cannot explain ours: "adjusted operating income rose". */
-const OWN_MEASURE = /\b(?:adjusted|non-gaap|organic|constant[- ]currency|core (?:earnings|eps|operating))\b/i;
+const OWN_MEASURE =
+  /\b(?:adjusted|non-gaap|organic|constant[- ]currency|currency[- ]neutral|core (?:earnings|eps|operating)|FCF)\b|\*/i;
+/** "$4,422" in a report that counts in millions reads as four thousand dollars. */
+const NO_UNIT = /\$\s?\d{1,3},\d{3}(?:\.\d+)?(?![\d,]|\s*(?:million|billion|thousand))/i;
+
+/** A sentence of a report that a reader can take as it stands: nobody reads a longer one. */
+export const isPlain = (words: string): boolean =>
+  words.length <= LONGEST && /^["“'(]?[A-Z0-9$]/.test(words) && !OWN_MEASURE.test(words) &&
+  !NO_UNIT.test(words);
 
 /** The paragraphs that tell why something moved. */
 export function telling(text: string): string[] {
@@ -199,10 +207,8 @@ export function checkReason(raw: Record<string, unknown>, text: string, moved: M
     return undefined;
   }
   const quote = findQuote(text, raw.quote)?.words;
-  if (!quote || quote.length > LONGEST || quote.length < SHORTEST || !/^["“'(]?[A-Z0-9$]/.test(quote)) {
-    return undefined;
-  }
-  return CAUSE.test(quote) && !AHEAD.test(quote) && !OWN_MEASURE.test(quote) ? { of, quote } : undefined;
+  if (!quote || quote.length < SHORTEST || !isPlain(quote)) return undefined;
+  return CAUSE.test(quote) && !AHEAD.test(quote) ? { of, quote } : undefined;
 }
 
 /** Null when it could not be read to its end. An empty list: the report gives no clear reason. */

@@ -34,4 +34,8 @@ Runs of `rebuild-engine-exam` with `judge`: the pack as delivered, up to three y
   findings. The Short version is 3.6 to 4 phone screens (844 high) on F, KO, SNOW and JPM with a sentence below every point.
 - Seen on the phone picture and fixed: the company's words now stand apart from ours; "a loss of $1.3B, against a loss of $1.3B" is now "about as much as a year before";
   a reason for a margin without a margin on the page.
-- The paid run on the 32 companies ever stopped follows below.
+- Paid run 52697479980 (`judge stopped:1`, 16 companies, $0.55): 7 without an objection (CVS, INTC, MCD, NKE, GE, SHOP, T), Beyond
+  Meat refused anyway. Of the others: Boeing, Coca-Cola, Johnson & Johnson, Comcast and Ford had a large one-time event told in
+  one chapter and missing in another; Booking's reason was a smaller one; Snowflake's page said "it owes more than it has at
+  hand" about the newest quarter below figures of the year; Kraft Heinz had "a bigger slice of the profit" beside a loss. All fixed for every
+  company, checked for free on the same readings. AI spent so far: about $6.75 of $10.

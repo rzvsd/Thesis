@@ -979,6 +979,9 @@ The owner chose on a card: "Templates state what changed without Good or Worryin
   (`_lib/reading/reasons.ts`). Fixed code finds it in the report word for word and refuses hopes, "adjusted" figures and
   pieces of sentences; two of three others must pick it. The page marks it with "The company says:". No clear sentence: no
   reason is shown. A company can put things nicely, so its words are never told as ours.
+- **A large one-time event is never passed over:** when the largest event behind a change (a quarter of it or more) is not in
+  that sentence, the report's sentence on the event stands there instead, if it can stand alone and names its year. No
+  claim compares two far years as if they told the business ("profit grew faster than sales" is gone).
 - **Only the four tests judge.** Where one-time events that the reports name could have decided a test, it gets no
   judgement (`deciding` in `judge.ts`), and the page names them. No figure "without one-time amounts" is made any more.
 - **Less to read:** the newest yearly report and the newest quarterly one, not three years of them.

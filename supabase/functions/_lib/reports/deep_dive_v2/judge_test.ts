@@ -3,13 +3,16 @@ import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.
 import type { OneTime } from "../../reading/events.ts";
 import type { AnnualFacts, FactPack } from "./fact_pack.ts";
 import {
+  behindChange,
   builderKind,
   cashEvents,
   deciding,
+  eventQuote,
   marginEvents,
   rareLoss,
   sharesCompareFrom,
   swings,
+  tellsAmount,
   usualGrowth,
 } from "./judge.ts";
 import { eventsCard } from "./one_time.ts";
@@ -524,4 +527,64 @@ Deno.test("no word on the page takes a side: judging is left to the four tests (
       text.slice(Math.max(0, (side?.index ?? 0) - 80), (side?.index ?? 0) + 80),
     );
   }
+});
+
+Deno.test("a change is explained by a gain of this year or a charge of last year that did not come again", () => {
+  const named = (fiscal_year: number, amount: number) => ({ fiscal_year, amount, what: "x", quote: "X." });
+  const events = [named(2024, -50), named(2025, 60), named(2025, -40), named(2025, 5), named(2023, 90)];
+  assertEquals(behindChange(events, [10, 110], 2025).map((one) => one.amount), [60, -50]);
+  assertEquals(behindChange(events, [110, 10], 2025).map((one) => one.amount), [-40]);
+  assertEquals(behindChange(events, [null, 10], 2025), []);
+  assertEquals(behindChange(events, [10, 10], 2025), []);
+});
+
+Deno.test("an amount is found in words in millions and in billions, and a footnote mark goes", () => {
+  assertEquals(tellsAmount("a payment of $6.1 billion", -6_100_000_000), true);
+  assertEquals(tellsAmount("a gain of $9,566 million", 9_566_000_000), true);
+  assertEquals(tellsAmount("in 2025 a gain of $890 million", 9_566_000_000), false);
+  const said = (quote: string) => eventQuote({ quote, fiscal_year: 2025 });
+  assertEquals(
+    said("(1)The fiscal year 2025 includes a reversal."),
+    "The fiscal year 2025 includes a reversal.",
+  );
+  for (
+    const alone of [
+      "and a piece of a sentence of 2025",
+      "In 2025 " + "a ".repeat(600),
+      "We recorded a charge of $3 billion.",
+      "These charges consisted of $3,109 million in 2025.",
+      "Revenue rose in 2025 without the $1.9 billion associated with this event.",
+    ]
+  ) assertEquals(said(alone), "");
+});
+
+Deno.test("a large one-time event that the company's reasons pass over is told in the report's words", () => {
+  const pack = sampleApplePack();
+  const [before, now] = pack.annual.slice(-2);
+  before.net_income = 50e9;
+  now.net_income = 112e9;
+  const gain = event({
+    kind: "sale",
+    year_end: now.period_end,
+    amount: 40e9,
+    shows: "profit",
+    effect: "+",
+    quote: `In ${now.fiscal_year} we recognized a gain of $40.0 billion on the sale of a business.`,
+  });
+  const said = (quote: string) =>
+    points(contextOf(
+      {
+        ...pack,
+        reading: {
+          reports: [],
+          years: [],
+          events: [gain],
+          business: null,
+          reasons: [{ of: "profit", span: "year", quote }],
+        },
+      } as never,
+    )).find((one) => one.startsWith("Net profit"))!;
+  assertStringIncludes(said("Net income increased primarily due to higher sales."), gain.quote);
+  const own = "Net income increased primarily due to a gain of $40.0 billion on the sale.";
+  assertStringIncludes(said(own), own);
 });
