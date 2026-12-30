@@ -216,7 +216,7 @@ Deno.test("the big question names what stands out, and never says why", () => {
     "margin: The operating margin of Apple was ",
   );
   assertStringIncludes(
-    ask(1.05, { shares_outstanding: 16.5e9 }),
+    ask(1.05, { shares_diluted: 16.5e9 }),
     "shares: The number of shares of Apple rose 10.0% in fiscal 2025.",
   );
   assertStringIncludes(

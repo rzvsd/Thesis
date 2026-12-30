@@ -386,13 +386,17 @@ const FIELD_NAMES: Array<[string, string]> = [
   ["debt_total", "debt"],
   ["shares_outstanding", "shares outstanding"],
   ["shares_diluted", "diluted shares"],
+  ["shares_basic", "average shares"],
 ];
 
 export function sources(c: Ctx): Chapter {
   const { f, d, L } = c;
   const latest = d.latest as unknown as Record<string, unknown>;
   const filled = FIELD_NAMES.filter(([k]) => isNum(latest[k]));
-  const isAsked = (k: string) => !d.financial || !(NOT_FOR_FINANCIALS as readonly string[]).includes(k);
+  // A Deep Dive from before the average of the shares was read has none: that is not a gap in the company's report.
+  const isRead = (k: string) => k !== "shares_basic" || f.annual.some((row) => isNum(row.shares_basic));
+  const isAsked = (k: string) =>
+    isRead(k) && (!d.financial || !(NOT_FOR_FINANCIALS as readonly string[]).includes(k));
   const asked = FIELD_NAMES.filter(([k]) => isAsked(k));
   const empty = asked.filter(([k]) => !isNum(latest[k]));
   const gaps = empty.filter(([k]) => !isLeftOut(d.latest, k)).map(([, n]) => n);

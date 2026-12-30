@@ -3,7 +3,7 @@ import type { AnnualFacts } from "./types.ts";
 
 export type FieldName = Exclude<
   keyof AnnualFacts,
-  "fiscal_year" | "period_end" | "filing_date" | "form" | "accession" | "concepts" | "free_cash_flow" | "left_out" | "recounted_since"
+  "fiscal_year" | "period_end" | "filing_date" | "form" | "accession" | "concepts" | "free_cash_flow" | "unlinked" | "left_out" | "recounted_since"
 >;
 export type Kind = "duration" | "instant";
 export type UnitKind = "money" | "per_share" | "shares";
@@ -412,6 +412,24 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     }
   },
   {
+    // The shares that were there, on average over the year. The page follows this count: the one above also counts
+    // shares that may still come, and those are left out of it in a year with a loss.
+    field: "shares_basic",
+    kind: "duration",
+    unit: "shares",
+    concepts: [
+      g("WeightedAverageNumberOfSharesOutstandingBasic"),
+      g("WeightedAverageNumberOfShareOutstandingBasicAndDiluted")
+    ],
+    fits: (value, _, beside) => {
+      const profit = beside("NetIncomeLoss");
+      const perShare = beside("EarningsPerShareBasic");
+      if (!profit || !perShare || value <= 0) return true;
+      const ratio = Math.abs(profit / perShare) / value;
+      return ratio < 500 && ratio > 1 / 500;
+    }
+  },
+  {
     field: "equity",
     kind: "instant",
     unit: "money",
@@ -579,6 +597,7 @@ export const IFRS_FIELDS: FieldSpec[] = [
   },
   { field: "total_assets", kind: "instant", unit: "money", concepts: [i("Assets")] },
   { field: "inventory", kind: "instant", unit: "money", concepts: [i("Inventories")] },
+  { field: "shares_basic", kind: "duration", unit: "shares", concepts: [i("WeightedAverageShares")] },
   {
     field: "receivables",
     kind: "instant",

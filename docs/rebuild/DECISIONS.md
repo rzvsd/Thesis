@@ -1021,3 +1021,33 @@ impossible values, and some of our sums rest on half a figure. 319 other compani
 - **A one-time charge takes away a margin warning only when the usual year stands above the line.** Glaukos lives below it.
 - **A sentence on the change of the year before is no reason for this one** (`reasons.ts`, `isOlder`): it names an older year and
   not the newest.
+
+## D43 Two years are compared only where one report gives both (owner, 2026-12-30)
+
+The second 20 companies of the final test did not pass either, and 317 more companies drawn without AI showed the same kind
+of fault in new shapes ("shares up 2,678%", "shares down 89%"). The owner: "Again i think we doing over the surface updates
+rather than creating a specific template for engine to use or somthing oit of the box". He is right. Nearly every one of
+these faults has one cause: the page put two figures side by side that the company never printed together. The year before
+came from one report and the year after from another, and between the two lies a split, a business sold, a merger or a new
+accounting rule. D42 caught such pairs one kind at a time. This rule needs no list of kinds.
+
+- **The rule** (`linked.ts` in the fact pack, both copies): a report prints the year before again, counted the same way. Each
+  yearly row is tested against the row after it, from the newest year back: does one report give both amounts, under one
+  name? Where none does, the older years are named `unlinked` for that figure. It holds for sales, net profit, operating
+  profit, cash from the business, spending on equipment, profit per share and the averages of shares, and for what is worked
+  out from them (gross profit, free cash flow, tax).
+- **It can only take away.** No amount in the pack changes, so the company page, the key numbers and the number check are as
+  before. The Deep Dive leaves the unlinked years out before anything is worked out (`plausible.ts`): a shorter history, never
+  a comparison that no report makes. Measured on 636 companies: about 9 of 10 yearly figures stay.
+- **The page follows the average number of shares that were there in the year** (`shares_basic`, new in the pack). A report gives
+  it for the year before too, on the same shares, so it is read from the newest report backwards and is on today's shares
+  without guessing where a split was. The average with the shares that may still come jumps when a loss turns into a profit
+  (Hewlett Packard Enterprise 2025: 9.1% more, where 0.8% more shares were there). It is believed only when the same report
+  confirms it: by the other average, by profit divided by profit per share, or by the count on the cover.
+- **Counts on covers are never compared**, on the yearly page and in the table of a quarter: each stands on another report,
+  dated weeks after the period. This replaces the rules of D42 for the count of the last day and for one kind of count; they
+  stay in the code for Deep Dives made before, which have no average.
+- **What it changed on real pages:** Varonis "shares fell 50% since 2015" is a rise of 44%; Madrigal "fell 83%" is a rise of
+  331% (a regrouping of 35 old shares into one); Esco "rose 20.0%" is 0.3%; Exelon's sales no longer halve in 2020 (the
+  newer report leaves out the part it split off, the older one does not).
+- **Not under the rule yet:** cash and debt at the end of the year, and the figures of single quarters.

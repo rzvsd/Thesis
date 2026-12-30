@@ -222,20 +222,30 @@ export function cleanSplitRatio(ratio: number): Num {
 
 const positive = (v: unknown): v is number => isNum(v) && v > 0;
 
-type ShareField = "shares_outstanding" | "shares_diluted";
+type ShareField = "shares_outstanding" | "shares_diluted" | "shares_basic";
+const AVERAGES: ShareField[] = ["shares_basic", "shares_diluted"];
 
-/** The count of shares that the page follows. One kind for all years: an average of one year beside the count at the end of
- *  another shows a change that never was (Bunge, 2022 and 2023). */
+/** The count of shares that the page follows: the average of the year, because a report prints it for the year before
+ *  too, on the same shares, and the fact pack links the years by that (linked.ts). First the one without shares that may
+ *  still come: those are left out in a year with a loss, so the other one jumps when a loss turns into a profit
+ *  (Hewlett Packard Enterprise 2025: 9.1% more, where 0.8% more shares were there). The count on the cover is of one
+ *  day, weeks after the year, and no report gives two of them: it is followed only where there is no average. */
 export function shareFieldOf(rows: AnnualFacts[]): ShareField {
   const has = (field: ShareField) => rows.slice(-2).filter((r) => positive(r[field])).length;
-  return has("shares_diluted") > has("shares_outstanding") ? "shares_diluted" : "shares_outstanding";
+  return AVERAGES.find((field) => has(field) === 2) ??
+    (has("shares_diluted") > has("shares_outstanding") ? "shares_diluted" : "shares_outstanding");
 }
 
+/** Is the count an average of the year? */
+export const isAverageCount = (rows: AnnualFacts[]): boolean => shareFieldOf(rows) !== "shares_outstanding";
+
 /** Its values. A single year may be missing. Counts from before a longer gap are left out: Bloom Energy's 10 million of
- *  2017 are the few common shares from before it was listed, and its next count is of 2023. */
+ *  2017 are the few common shares from before it was listed, and its next count is of 2023. Counts on the cover are never
+ *  put side by side: only the newest one is given. */
 function shareCounts(rows: AnnualFacts[]): Num[] {
   const field = shareFieldOf(rows);
   const counts = rows.map((r) => positive(r[field]) ? r[field] : null);
+  if (field === "shares_outstanding") return counts.map((v, k) => k === counts.length - 1 ? v : null);
   let from = counts.length - 1;
   while (from > 0 && (counts[from - 1] !== null || counts[from - 2] != null)) from -= 1;
   return counts.map((v, k) => k < from ? null : v);
@@ -334,6 +344,7 @@ function splitAdjust(rows: AnnualFacts[], listed: StockSplit[] | undefined): {
     const copy: AnnualFacts = { ...row };
     if (isNum(copy.eps_diluted)) copy.eps_diluted = copy.eps_diluted / f;
     if (isNum(copy.shares_diluted)) copy.shares_diluted = copy.shares_diluted * f;
+    if (isNum(copy.shares_basic)) copy.shares_basic = copy.shares_basic * f;
     if (isNum(copy.shares_outstanding)) copy.shares_outstanding = copy.shares_outstanding * f;
     return copy;
   });
@@ -504,7 +515,7 @@ export function derive(
   const latest = n ? rows[n - 1] : EMPTY_ROW;
   const first = n ? rows[0] : EMPTY_ROW;
   const asFiled = series(rows);
-  const sharesFrom = sharesCompareFrom(rows, asFiled.shares, shareFieldOf(rows) === "shares_diluted");
+  const sharesFrom = sharesCompareFrom(rows, asFiled.shares, isAverageCount(rows));
   const sinceListed = (values: Num[]) => values.map((v, i) => i < sharesFrom ? null : v);
   const s = { ...asFiled, shares: sinceListed(asFiled.shares) };
   const latestYear = n ? years[n - 1] : 0;

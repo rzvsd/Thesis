@@ -225,13 +225,13 @@ Deno.test("EPS bridge labels follow the sign and still sum exactly", () => {
 
 Deno.test("sparse two-year data", () => {
   const facts: AnnualFacts[] = [
-    { fiscal_year: 2024, period_end: "2024-06-30", revenue: 50e6, net_income: 2e6, shares_outstanding: 10e6 },
+    { fiscal_year: 2024, period_end: "2024-06-30", revenue: 50e6, net_income: 2e6, shares_basic: 10e6 },
     {
       fiscal_year: 2025,
       period_end: "2025-06-30",
       revenue: 60e6,
       net_income: 3e6,
-      shares_outstanding: 10.5e6,
+      shares_basic: 10.5e6,
       operating_income: 6e6,
       cash: 8e6,
       debt_total: 2e6,
@@ -274,7 +274,7 @@ Deno.test("loss-maker with negative free cash flow keeps its lines at zero", () 
     capex: 10e6,
     cash: 200e6 - 40e6 * i,
     debt_total: 150e6,
-    shares_outstanding: (50 + 5 * i) * 1e6,
+    shares_basic: (50 + 5 * i) * 1e6,
   }));
   const d = derive(facts);
   assertShape(d);
@@ -669,22 +669,32 @@ Deno.test("the page follows one kind of share count, and no count from before a 
       shares_outstanding,
       shares_diluted,
     }))).shares;
-  // Bunge: an average of 152 beside a count of 143 is no fall.
+  // Bunge: an average of 152 beside a count of 143 is no fall. The averages are followed: a report prints two of them.
   assertEquals(shares([[undefined, 152e6], [undefined, 153e6], [143e6, 151e6], [134e6, 142e6]]), [
-    null,
-    null,
-    143e6,
-    134e6,
+    152e6,
+    153e6,
+    151e6,
+    142e6,
   ]);
-  // The newest year has no count, so the averages are followed.
   assertEquals(shares([[143e6, 151e6], [134e6, 142e6], [undefined, 140e6]]), [151e6, 142e6, 140e6]);
   // One year missing is a gap in the file, two are another time (Bloom Energy).
-  assertEquals(shares([[90e6, 1], [undefined, 1], [95e6, 1], [96e6, 1]]), [90e6, null, 95e6, 96e6]);
-  assertEquals(shares([[10e6, 1], [undefined, 1], [undefined, 1], [225e6, 1], [230e6, 1]]), [
+  assertEquals(shares([[1, 90e6], [1, undefined], [1, 95e6], [1, 96e6]]), [90e6, null, 95e6, 96e6]);
+  assertEquals(shares([[1, 10e6], [1, undefined], [1, undefined], [1, 225e6], [1, 230e6]]), [
     null,
     null,
     null,
     225e6,
     230e6,
   ]);
+  // Only counts from the covers: each is of another report, so they are not put side by side.
+  assertEquals(shares([[90e6, undefined], [95e6, undefined], [140e6, undefined]]), [null, null, 140e6]);
+  // The shares that were there come first: the other average jumps when a loss turns into a profit.
+  const basic = derive([[100e6, 100e6], [101e6, 109e6]].map(([shares_basic, shares_diluted], i) => ({
+    fiscal_year: 2024 + i,
+    period_end: `${2024 + i}-12-31`,
+    shares_basic,
+    shares_diluted,
+  })));
+  assertEquals(basic.shares, [100e6, 101e6]);
+  assertAlmostEquals(basic.sharesChange1y as number, 1, 1e-9);
 });

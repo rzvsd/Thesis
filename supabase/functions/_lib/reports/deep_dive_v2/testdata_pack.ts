@@ -27,6 +27,7 @@ const APPLE_CONCEPTS: Record<string, string> = {
   cash: "us-gaap:CashAndCashEquivalentsAtCarryingValue",
   debt_total: "us-gaap:LongTermDebt",
   shares_outstanding: "dei:EntityCommonStockSharesOutstanding",
+  shares_basic: "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
 };
 
 const acc = (n: number) => `0000000000-25-${String(n).padStart(6, "0")}`;
@@ -146,6 +147,7 @@ export function sampleLossmakerPack(): FactPack {
     cash,
     debt_total: 20 * M,
     shares_outstanding: (48 + i * 3) * M,
+    shares_basic: (48 + i * 3) * M,
     shares_diluted: (48 + i * 3) * M,
   }));
   return {
@@ -206,6 +208,7 @@ export function sampleBankPack(): FactPack {
       cash: (90 + k) * B,
       debt_total: (240 - k * 4) * B,
       shares_outstanding: (3.2 - k * 0.05) * B,
+      shares_basic: (3.2 - k * 0.05) * B,
       shares_diluted: (3.25 - k * 0.05) * B,
     });
   }
@@ -269,6 +272,7 @@ export function sampleSharesPack(mode: "split_listed" | "split_raw" | "issue"): 
       cash: 0.5 * B,
       debt_total: 0.1 * B,
       shares_outstanding: shares,
+      shares_basic: shares,
       shares_diluted: shares,
     };
     if (mode === "split_listed" && !latest) {

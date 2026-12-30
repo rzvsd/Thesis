@@ -54,6 +54,16 @@ function isWrongAverage(row: AnnualFacts, usual: number): boolean {
   return usual > 0 && average > usual * OTHER_UNIT;
 }
 
+/** The average of the shares that were there is believed when something else in the same report says the same: the
+ *  average with the shares that may still come, the profit divided by the profit per share, or the count on the cover.
+ *  Enel Chile gives it in thousands: 69 million, where the profit per share says 69 billion. */
+function isConfirmed(there: number, row: AnnualFacts): boolean {
+  const all = row.shares_diluted;
+  if (isNum(all)) return there <= all * 1.02 && there >= all / 3;
+  const others = [byProfit(row), row.shares_outstanding].filter(isNum);
+  return others.some((other) => isNear(there, other));
+}
+
 /** Preferred dividends make the profit per share smaller than the profit divided by the shares, never far larger. Main
  *  Street Capital, 2020: 2.10 a share beside a profit of 0.45 a share. The 2.10 is something else under that name. */
 function isTooHigh(row: AnnualFacts): boolean {
@@ -92,13 +102,42 @@ const isHeavy = (sic: number): boolean =>
 /** Of all it owns, the part that such a company spends on equipment in a year is never smaller. */
 const LEAST_SPENT = 0.003;
 
+/** The figures that the fact pack tests from year to year (linked.ts), and what is worked out from them. */
+const LINKED = new Set([
+  "revenue",
+  "gross_profit",
+  "operating_income",
+  "pretax_income",
+  "income_tax",
+  "net_income",
+  "eps_diluted",
+  "operating_cash_flow",
+  "capex",
+  "free_cash_flow",
+  "shares_diluted",
+  "shares_basic",
+]);
+
+/** The row without the figures that are counted another way than in the years after it (linked.ts in the fact pack): a
+ *  split, a business sold since, a new rule. Beside the newer years they would show a change that never was. */
+function comparable(row: AnnualFacts): AnnualFacts {
+  const names = Array.isArray(row.unlinked) ? row.unlinked.filter((name) => LINKED.has(name)) : [];
+  if (names.length === 0) return row;
+  const out: AnnualFacts = { ...row };
+  for (const name of names) delete (out as unknown as Record<string, unknown>)[name];
+  if (out.operating_cash_flow === undefined || out.capex === undefined) delete out.free_cash_flow;
+  return out;
+}
+
 /** The same rows without the share counts, profits per share, gross profits and free cash flows that cannot be right. */
-export function plausible(given: AnnualFacts[], sic?: string | number | null): AnnualFacts[] {
+export function plausible(all: AnnualFacts[], sic?: string | number | null): AnnualFacts[] {
+  const given = all.map(comparable);
   const usual = usualCount(given);
   // First the averages, because the counts are held against them.
   const rows = given.map((row) => {
     const out = { ...row };
     if (isWrongAverage(row, usual)) delete out.shares_diluted;
+    if (isNum(row.shares_basic) && !isConfirmed(row.shares_basic, out)) delete out.shares_basic;
     return out;
   });
   const wrong = wrongCounts(rows);

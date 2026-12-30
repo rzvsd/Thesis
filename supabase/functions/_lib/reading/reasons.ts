@@ -38,10 +38,13 @@ export interface Figures {
   net_income?: number | null;
   operating_cash_flow?: number | null;
   free_cash_flow?: number | null;
-  shares_outstanding?: number | null;
+  /** The average number of shares of the year: one report gives it for two years (DECISIONS D43). */
+  shares_basic?: number | null;
   receivables?: number | null;
   inventory?: number | null;
   recounted_since?: number | null;
+  /** Figures that no report gives beside the year after (linked.ts in the fact pack). */
+  unlinked?: string[] | null;
 }
 
 /** Smaller steps, in percent, are no change that needs a reason. */
@@ -58,13 +61,20 @@ const money = (value: number) =>
 /** What moved between two of them, in words for the readers. */
 export function movedIn(now: Figures, before: Figures | null | undefined): Moved[] {
   if (!before || (now.recounted_since ?? 0) !== (before.recounted_since ?? 0)) return [];
-  const step = (field: keyof Figures) => {
+  const step = (field: Exclude<keyof Figures, "unlinked">) => {
     const [a, b] = [before[field], now[field]];
+    // No reader is asked for the reason of a change that no report shows.
+    if (before.unlinked?.includes(field)) return null;
     return isNum(a) && isNum(b)
       ? { a, b, percent: a > 0 ? (b / a - 1) * 100 : b === a ? 0 : Infinity }
       : null;
   };
-  const went = (of: Measure, name: string, field: keyof Figures, least = SMALL): Moved[] => {
+  const went = (
+    of: Measure,
+    name: string,
+    field: Exclude<keyof Figures, "unlinked">,
+    least = SMALL,
+  ): Moved[] => {
     const one = step(field);
     if (!one || Math.abs(one.percent) < least) return [];
     return [{
@@ -105,7 +115,7 @@ export function movedIn(now: Figures, before: Figures | null | undefined): Moved
         }`,
       }))
       : went("cash", "cash from operating activities", "operating_cash_flow")),
-    ...went("shares", "the number of shares", "shares_outstanding", MANY_SHARES),
+    ...went("shares", "the average number of shares", "shares_basic", MANY_SHARES),
     ...(ahead("receivables") ? went("bills", "accounts receivable", "receivables") : []),
     ...(ahead("inventory") ? went("goods", "inventories", "inventory") : []),
   ];
