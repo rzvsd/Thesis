@@ -17,6 +17,7 @@ import {
 } from "./fact_pack.ts";
 import { onNewestBasis } from "../../sec/fact_pack/splits.ts";
 import { isShows, type Kind, KINDS, type OneTime } from "../../reading/events.ts";
+import { isMeasure, type Reason } from "../../reading/reasons.ts";
 import type { PackCheck } from "../../figure_check/types.ts";
 import { readCheck } from "./number_check.ts";
 
@@ -72,12 +73,10 @@ export interface ReportFacts {
   customers: PackCustomers | null;
   /** One-time events the yearly reports name; empty when nobody read them. */
   events: OneTime[];
-  /** Sentences of its reports that the page shows beside its own (_lib/reading/review.ts), each once. */
-  beside: Array<{ quote: string; from: "year" | "quarter" }>;
+  /** Sentences of its reports that say why a figure moved (_lib/reading/reasons.ts). */
+  reasons: Reason[];
   /** Its yearly report names a finance business of its own that lends to its customers. */
   lends: boolean;
-  /** Those that the quarterly report names, of its quarter and the same one a year before. */
-  quarterEvents: OneTime[];
   /** Oldest first, one after the other; empty for legacy reports and packs made before quarters were kept. */
   quarters: QuarterFacts[];
   /** Splits since the newest yearly report; `annual` here is already on the new share basis. */
@@ -299,13 +298,15 @@ function readEventsOf(raw: unknown): OneTime[] {
   });
 }
 
-function readBeside(raw: unknown): ReportFacts["beside"] {
-  const review = isRec(raw) && isRec(raw.review) ? raw.review : {};
-  const all = (Array.isArray(review.beside) ? review.beside : []).filter(isRec).flatMap((one) => {
-    const quote = str(one.quote);
-    return quote ? [{ quote, from: one.from === "quarter" ? "quarter" as const : "year" as const }] : [];
+/** The company's own sentences on why a figure moved. */
+function readReasonsOf(raw: unknown): Reason[] {
+  if (!isRec(raw) || !Array.isArray(raw.reasons)) return [];
+  return raw.reasons.flatMap((one) => {
+    const quote = isRec(one) ? str(one.quote) : null;
+    return isRec(one) && quote && isMeasure(one.of) && (one.span === "year" || one.span === "quarter")
+      ? [{ of: one.of, span: one.span, quote }]
+      : [];
   });
-  return all.filter((one, i) => all.findIndex((other) => other.quote === one.quote) === i);
 }
 
 /** report.month_prices.points, [[day, price], ...]; fewer than a year of them is no chart. A Deep Dive on an older
@@ -391,9 +392,8 @@ export function readReportFacts(report: unknown): ReportFacts {
     check: readCheck(pack?.check),
     customers: readCustomers(pack?.customers),
     events: readEventsOf(pack?.reading),
-    beside: readBeside(pack?.reading),
+    reasons: readReasonsOf(pack?.reading),
     lends: isRec(pack?.reading) && isRec(pack.reading.business) && isRec(pack.reading.business.lends),
-    quarterEvents: readEventsOf(isRec(pack?.reading) ? pack.reading.quarter : undefined),
     sample: r.sample === true,
   };
   if (pack) {

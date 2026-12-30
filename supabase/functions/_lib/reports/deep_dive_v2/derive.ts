@@ -10,9 +10,9 @@ import { type AnnualFacts, isLeftOut, type StockSplit } from "./fact_pack.ts";
 import { type FinancialKind, withoutDebtAndCash } from "../../sec/financial.ts";
 import type { OneTime } from "../../reading/events.ts";
 import {
-  behind,
   type BuilderKind,
   cashEvents,
+  deciding,
   marginEvents,
   median,
   type NamedEvent,
@@ -24,7 +24,6 @@ import {
   swings,
   type UsualGrowth,
   usualGrowth,
-  withoutEvents,
 } from "./judge.ts";
 import {
   type CashGap,
@@ -77,10 +76,9 @@ export interface Check {
   why: string;
   /** Only on the cash test, when its light is on and the numbers tell something about it. */
   cashGap?: CashGap;
-  /** The same number without the one-time events that the reports name. The test is judged on it. */
-  without?: { value: number; events: NamedEvent[] };
-  /** Only on the margin test, when its light is on: a large one-time charge of this year that the report names. */
-  charge?: NamedEvent;
+  /** One-time events that the reports name and that could have decided this test: then nobody is told that it passes or
+   *  fails, and `passes` is null. */
+  held?: NamedEvent[];
   /** This test says nothing about such a company: "a power, gas or water company". It is not asked then. */
   notFor?: string;
 }
@@ -108,13 +106,7 @@ export interface Derived {
   rareLoss: { made: number; of: number } | null;
   /** Large one-time events that the reports name themselves, oldest year first. Empty when nobody read the reports. */
   events: { cash: NamedEvent[]; margin: NamedEvent[]; profit: NamedEvent[]; sales: NamedEvent[] };
-  /** The named events that pushed the profit and the margin the way they went in the newest year. */
-  behind: { profit: NamedEvent[]; margin: NamedEvent[]; sales: NamedEvent[]; cash: NamedEvent[] };
-  /** The newest operating margin without the one-time gains and charges in it. Null without any. */
-  opMarginWithout: Num;
-  /** Free cash flow without those payments and receipts; the same as `fcf` in the other years. */
-  fcfWithout: Num[];
-  /** Free cash flow of a usual year: the middle one of the last three, without those payments. */
+  /** Free cash flow of a usual year: the middle one of the last three. */
   usualFcf: Num;
   /** Stock splits the per-share values and share counts are adjusted for, oldest first (empty when none). */
   splits: SplitAdjustment[];
@@ -166,11 +158,10 @@ export interface Derived {
   sharesFrom: number;
   /** Points. */
   marginChange1y: { gross: Num; op: Num };
-  /** Sums over the last 5 fiscal years; ratio = (buybacks + dividends) / fcf. `without`: against free cash flow without
-   *  the one-time payments; null when there are none. */
-  cashReturn5: { fcf: Num; buybacks: Num; dividends: Num; ratio: Num; without: Num };
+  /** Sums over the last 5 fiscal years; ratio = (buybacks + dividends) / fcf. */
+  cashReturn5: { fcf: Num; buybacks: Num; dividends: Num; ratio: Num };
   /** Sums over every year that has both values; ratio = fcf / netIncome. */
-  fcfToNetIncomeAll: { fcf: Num; netIncome: Num; ratio: Num; without: Num };
+  fcfToNetIncomeAll: { fcf: Num; netIncome: Num; ratio: Num };
   epsBridge: { from: number; to: number; steps: EpsBridgeStep[] } | null;
   taxRate: Num[];
   scorecard: ScoreRow[];
@@ -522,7 +513,6 @@ export function derive(
     profit: profitEvents(rows, events),
     sales: salesEvents(rows, events),
   };
-  const fcfWithout = withoutEvents(years, s.fcf, named.cash);
 
   const growth: Derived["growth"] = {
     revenueYoY: change(prevOf(alike.revenue), lastOf(s.revenue)),
@@ -568,20 +558,8 @@ export function derive(
   // Next to no profit makes any cash look like a thousand percent of it (Ford).
   const isTiny = ni3 !== null && sales3 !== null && ni3 < sales3 * 0.01;
   const conv3 = fcf3 !== null && ni3 !== null && ni3 > 0 && !isTiny ? (fcf3 / ni3) * 100 : null;
-  const last3 = named.cash.filter((one) => one.fiscal_year > latestYear - 3);
-  const paper3 = financial ? [] : paperGains(rows, events).filter((one) => one.fiscal_year > latestYear - 3);
-  const earned3 = (ni3 ?? 0) - paper3.reduce((sum, one) => sum + one.amount, 0);
-  const without3 = conv3 !== null && last3.length + paper3.length > 0 && earned3 > (ni3 as number) / 4
-    ? {
-      value: (sumOrNull(fcfWithout.filter((_, i) => in3[i])) as number) / earned3 * 100,
-      events: [...last3, ...paper3],
-    }
-    : null;
-  const recent = fcfWithout.filter((v, i): v is number => v !== null && in3[i]);
+  const recent = s.fcf.filter((v, i): v is number => v !== null && in3[i]);
   const usualFcf = lastOf(s.fcf) === null || recent.length === 0 ? null : median(recent);
-  const without5 = named.cash.some((one) => one.fiscal_year > latestYear - 5) && has5
-    ? sumOrNull(pick5(fcfWithout))
-    : null;
 
   const sharesChange1y = change(prevOf(s.shares), lastOf(s.shares));
   const opLatest = lastOf(s.opMargin);
@@ -593,22 +571,29 @@ export function derive(
   const runway = cashLeft !== null && cashLeft > 0 && fcfLatest !== null && isUsedUp
     ? cashLeft / -fcfLatest
     : null;
-  const nowMargin = named.margin.filter((one) => one.fiscal_year === latestYear);
-  const sales = lastOf(s.revenue);
-  const marginWithout = (some: NamedEvent[]): Num =>
-    some.length > 0 && opLatest !== null && sales !== null && sales > 0
-      ? opLatest - some.reduce((sum, one) => sum + one.amount, 0) / sales * 100
-      : null;
-  const gains = nowMargin.filter((one) => one.amount > 0);
-  const step = (now: Num, before: Num) => now !== null && before !== null ? now - before : null;
-  const pair = { now: latestYear, before: latestYear - 1 };
-  const marginStep = step(opLatest, prevOf(alike.opMargin));
+  const pushOf = (some: NamedEvent[], push = (one: NamedEvent) => one.amount) =>
+    some.map((one) => ({ one, push: push(one) }));
+  const ofYear = (some: NamedEvent[]) => pushOf(some.filter((one) => one.fiscal_year === latestYear));
+  const ofThree = (some: NamedEvent[]) => some.filter((one) => one.fiscal_year > latestYear - 3);
+  const points = (figure: Num, line: number, base: Num) => ((figure ?? 0) - line) / 100 * Math.abs(base ?? 0);
+  const held = {
+    sales: (line: number) =>
+      deciding(ofYear(named.sales), points(growth.revenueYoY, line, prevOf(alike.revenue))),
+    margin: (line: number) => deciding(ofYear(named.margin), points(opLatest, line, lastOf(s.revenue))),
+    // Profit that is no cash makes the cash look small beside it, and a charge that cost no cash makes it look large.
+    cash: (line: number) =>
+      deciding([
+        ...pushOf(ofThree(named.cash)),
+        ...pushOf(
+          ofThree([...paperGains(rows, events), ...named.profit.filter((one) => one.amount < 0)]),
+          (one) => -one.amount * line / 100,
+        ),
+      ], (fcf3 ?? 0) - (ni3 ?? 0) * line / 100),
+  };
   const judged = yearChecks({
     financial,
     builder,
-    without3,
-    marginEvents: nowMargin,
-    marginWithoutGains: gains.length > 0 ? { value: marginWithout(gains)!, events: gains } : null,
+    held,
     latestYear,
     hasPrior: prior !== null,
     growth: growthBefore,
@@ -628,24 +613,6 @@ export function derive(
     swings: swings(years, alike.revenue),
     rareLoss: rareLoss(years, s.netIncome),
     events: named,
-    behind: {
-      profit: behind(named.profit, pair, step(lastOf(s.netIncome), prevOf(s.netIncome))),
-      // What the step of the margin means in money.
-      margin: behind(
-        named.margin,
-        pair,
-        marginStep === null || sales === null ? null : marginStep / 100 * sales,
-      ),
-      cash: behind(named.cash, pair, step(lastOf(s.fcf), prevOf(s.fcf))),
-      // Only this year's: what a business bought the year before added then is part of the business now.
-      sales: behind(
-        named.sales.filter((one) => one.fiscal_year === latestYear),
-        pair,
-        step(sales, prevOf(alike.revenue)),
-      ),
-    },
-    opMarginWithout: marginWithout(nowMargin),
-    fcfWithout,
     usualFcf,
     splits: adjusted.splits,
     years,
@@ -680,17 +647,11 @@ export function derive(
       buybacks: bb5,
       dividends: div5,
       ratio: ratio5,
-      without: without5 !== null && without5 > 0 && bb5 !== null && div5 !== null
-        ? (bb5 + div5) / without5
-        : null,
     },
     fcfToNetIncomeAll: {
       fcf: fcfAll,
       netIncome: niAll,
       ratio: fcfAll !== null && niAll !== null && niAll > 0 ? fcfAll / niAll : null,
-      without: fcfAll !== null && niAll !== null && niAll > 0 && named.cash.length > 0
-        ? (fcfAll - named.cash.reduce((t, one) => t + one.amount, 0)) / niAll
-        : null,
     },
     epsBridge: prevOf(alike.revenue) === null ? null : epsBridge(prior, latest, prevOf(s.eps), lastOf(s.eps)),
     taxRate: s.taxRate,
@@ -705,7 +666,6 @@ export function derive(
       netCash: lastOf(s.netCash),
       fcf: fcfLatest,
       usualFcf,
-      isWithout: last3.length > 0,
       runway,
     }),
     checks: judged,

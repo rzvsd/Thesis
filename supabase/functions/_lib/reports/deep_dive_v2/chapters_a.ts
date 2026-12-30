@@ -5,8 +5,6 @@ import { esc, fmt } from "./format.ts";
 import { columns, hbars, lines, NODATA, type Series } from "./charts.ts";
 import { meter } from "./charts_more.ts";
 import {
-  addedText,
-  behindText,
   bigQuestion,
   type Card,
   cashName,
@@ -16,9 +14,7 @@ import {
   extremes,
   fallYears,
   fyT,
-  goodsCostText,
   grew,
-  heldText,
   isNum,
   last,
   listText,
@@ -35,6 +31,7 @@ import {
   pts,
   recountNote,
   ref,
+  saidText,
   salesSince,
   shareText,
   span,
@@ -43,9 +40,7 @@ import {
   usd,
 } from "./story.ts";
 import { A_KIND } from "../../sec/financial.ts";
-import { yearsText } from "./yardsticks.ts";
 import { netCashTurned, netText } from "./chapters_quarter.ts";
-import { besideCard } from "./one_time.ts";
 import { CASH_FIELDS, marginColumns, markedYear } from "./number_check.ts";
 
 type Num = number | null;
@@ -56,22 +51,6 @@ const tableRows = (c: Ctx, cols: Array<(i: number) => string>) =>
   c.d.years.map((_, i) => [c.d.labels[i], ...cols.map((f) => f(i))]).reverse();
 
 // ---------------------------------------------------------------- 01 Summary
-
-function quality(om: Num): string | null {
-  if (!isNum(om)) return null;
-  return om >= 25
-    ? "highly profitable"
-    : om >= 12
-    ? "solidly profitable"
-    : om > 0
-    ? "thinly profitable"
-    : "loss-making";
-}
-
-function pace(g: Num): string | null {
-  if (!isNum(g)) return null;
-  return g >= 10 ? "fast growth" : g >= 4 ? "steady growth" : g >= 0 ? "slow growth" : "shrinking sales";
-}
 
 /** One sentence on cash against debt. */
 export function netCashSentence(c: Ctx): string {
@@ -207,21 +186,16 @@ export function changesHtml(list: Change[]): string {
 export function summary(c: Ctx): Chapter {
   const { d, short: S, L } = c;
   const om = last(d.opMargin), rev = last(d.revenue), g = d.growth.revenueCagrAll, yoy = d.growth.revenueYoY;
-  // One year with a loss does not make a loss-making business.
-  const isBadYear = d.rareLoss !== null && isNum(om) && om <= 0;
-  // Nor does one gain make a profitable one (Boeing sold a part of itself in 2025).
-  const flips = d.opMarginWithout !== null && quality(om) !== quality(d.opMarginWithout);
-  const q = isBadYear ? "usually profitable" : flips ? null : quality(om), gw = pace(g);
-  // The pace is that of many years; a last year that went the other way has to stand next to it.
+  const sp = span(d.alike.revenue);
+  // What the figures say, and no word on what kind of business that makes it: the figures do not know (D41).
   const turned = isNum(g) && isNum(yoy) && Math.abs(yoy) >= 0.5 && (g > 0) !== (yoy > 0)
-    ? ` over the years, but sales ${yoy > 0 ? "grew" : "fell"} ${pa(yoy)} in ${L}`
+    ? `, and ${yoy > 0 ? "grew" : "fell"} ${pa(yoy)} in ${L}`
     : "";
-  const claim = q && gw
-    ? `${S} is a ${q} business with ${gw}${turned}.`
-    : q
-    ? `${S} is a ${q} business.`
-    : flips && gw
-    ? `${S} is a business with ${gw}${turned}.`
+  const isSpan = isNum(g) && !!sp && sp.j > sp.i;
+  const claim = isSpan
+    ? `Sales of ${S} ${g >= 0 ? "grew" : "shrank"} ${pa(g)} a year over ${
+      d.years[sp.j] - d.years[sp.i]
+    } years${turned}.`
     : rev === 0
     ? `${S} reported no sales in ${L}.`
     : isNum(rev)
@@ -235,9 +209,7 @@ export function summary(c: Ctx): Chapter {
   const verdict: Para = {
     lead: claim,
     body: [
-      isNum(om) ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}${""}.` : salesLine,
-      heldText(c).trim(),
-      addedText(c).trim(),
+      isNum(om) ? `${salesLine.replace(/\.$/, "")}, and operating margin was ${p(om)}.` : salesLine,
       netCashSentence(c),
       priceSentence(c),
     ]
@@ -245,23 +217,7 @@ export function summary(c: Ctx): Chapter {
   };
 
   const story: Para[] = [];
-  const sp = span(d.alike.revenue);
   const scores = d.scorecard.filter((s) => isNum(s.score));
-  const scoreText = scores.length
-    ? `The scorecard sums this up (${ref("scores")}): ${
-      listText(scores.map((s, i) =>
-        `${i === 0 ? s.label.toLowerCase() + " scores" : s.label.toLowerCase()} ${
-          fmt(s.score, "plain", { digits: 1 })
-        }${i === 0 ? " of 10" : ""}`
-      ))
-    }. Each score measures one thing only, and higher is better.${
-      d.runway === null || !scores.some((s) => s.key === "health" && s.score !== 0)
-        ? ""
-        : ` The one for cash against debt does not say that ${S} makes money: it uses up cash, and at the pace of ${L} its cash lasts about ${
-          yearsText(d.runway)
-        }.`
-    }`
-    : "";
   if (sp && sp.j > sp.i && isNum(g)) {
     const nif = d.netIncome[sp.i], nil = d.netIncome[sp.j];
     let ni = "";
@@ -274,12 +230,10 @@ export function summary(c: Ctx): Chapter {
       ni = `The latest year ended with a net loss of ${m(-nil)}.`;
     }
     story.push({
-      lead: `Sales ${g >= 0 ? "grew" : "shrank"} ${pa(g)} a year over ${
-        d.years[sp.j] - d.years[sp.i]
-      } years.`,
-      body: `They went from ${m(d.revenue[sp.i])} in ${fyT(d.years[sp.i])} to ${m(d.revenue[sp.j])} in ${
+      lead: `Sales went from ${m(d.revenue[sp.i])} in ${fyT(d.years[sp.i])} to ${m(d.revenue[sp.j])} in ${
         fyT(d.years[sp.j])
-      }. ${ni} ${scoreText}`.replace(/\s+/g, " "),
+      }.`,
+      body: `${ni} The scores are in ${ref("scores")}. Each measures one thing only.`.trim(),
     });
   } else {
     story.push({
@@ -292,7 +246,7 @@ export function summary(c: Ctx): Chapter {
         sp && sp.j > sp.i
           ? "Growth cannot be measured from years without sales."
           : "With fewer than two years of sales on record, growth cannot be measured."
-      } ${profitSentence(prev(d, d.netIncome), last(d.netIncome))} ${scoreText}`.replace(/\s+/g, " "),
+      } ${profitSentence(prev(d, d.netIncome), last(d.netIncome))}`.trim(),
     });
   }
 
@@ -306,24 +260,26 @@ export function summary(c: Ctx): Chapter {
     const signs = [yoy, omc, step(d.netIncome), step(d.fcf)].filter(isNum);
     const better = signs.length > 0 && signs.every((v) => v >= 0);
     const worse = signs.length > 0 && signs.every((v) => v < 0);
-    const bits: string[] = [];
+    const bits: string[] = [], seen = new Set<string>();
     if (isNum(yoy)) {
       bits.push(
         Math.abs(yoy) < 0.05
           ? `Sales were level at ${m(rev)}.`
-          : `Sales ${moved(yoy)} ${pa(yoy)} to ${m(rev)}.`,
+          : `Sales ${moved(yoy)} ${pa(yoy)} to ${m(rev)}.${saidText(c, "sales", { seen })}`,
       );
     }
     if (isNum(omc) && isNum(om)) {
       bits.push(
         `Operating margin ${moved(omc, "rose", "fell", "held level")} ${
           Math.abs(omc) >= 0.05 ? `by ${pts(omc)} ` : ""
-        }to ${p(om)}.`,
+        }to ${p(om)}.${saidText(c, "margin", { seen })}`,
       );
     }
+    const withReason = (sentence: string, of: "profit" | "cash") =>
+      sentence && `${sentence}${saidText(c, of, { seen })}`;
     bits.push(
-      profitSentence(prev(d, d.netIncome), last(d.netIncome)),
-      moveSentence("Free cash flow", prev(d, d.fcf), last(d.fcf)),
+      withReason(profitSentence(prev(d, d.netIncome), last(d.netIncome)), "profit"),
+      withReason(moveSentence("Free cash flow", prev(d, d.fcf), last(d.fcf)), "cash"),
     );
     story.push({
       // What the figures did, never "a better year": a large charge in the year before can be all there is to it.
@@ -334,7 +290,7 @@ export function summary(c: Ctx): Chapter {
         : `Some figures of ${L} are higher than a year before, others lower.`,
       body: `The card next to the scorecard lists what changed (${ref("changes")}). ${
         bits.filter(Boolean).join(" ")
-      }${addedText(c)}${behindText(c, "profit", "margin", "cash")}`,
+      }`,
     });
   }
 
@@ -345,7 +301,7 @@ export function summary(c: Ctx): Chapter {
     bits.push(
       `The share count ${moved(d.sharesChange1y)} ${
         Math.abs(d.sharesChange1y) >= 0.05 ? pa(d.sharesChange1y) + " " : ""
-      }in the year.`,
+      }in the year.${Math.abs(d.sharesChange1y) >= 0.5 ? saidText(c, "shares") : ""}`,
     );
   }
   const cr = d.cashReturn5;
@@ -398,8 +354,6 @@ export function summary(c: Ctx): Chapter {
       }]
       : []),
   ];
-  const beside = besideCard(c);
-  if (beside) cards.unshift(beside);
   const upshot = tightestSentence(c);
   return {
     id: "summary",
@@ -436,9 +390,7 @@ export function business(c: Ctx): Chapter {
   const rest = isNum(gm)
     ? `${
       isNum(gmc)
-        ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}.${
-          goodsCostText(c)
-        } `
+        ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}. `
         : ""
     }`.trim()
     : "The income statement has no line for gross profit, so this chapter follows sales and operating margin.";
@@ -513,7 +465,7 @@ export function business(c: Ctx): Chapter {
                   d.marginChange1y.op >= 0 ? "higher" : "lower"
                 } than a year earlier`
                 : ""
-            }.${behindText(c, "margin")}`
+            }.`
             : ""
         }`,
     });
@@ -527,7 +479,7 @@ export function business(c: Ctx): Chapter {
           p(om)
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
-        }).${behindText(c, "margin")}`
+        }).`
         : "It has none for operating profit either.",
     });
   }
@@ -618,7 +570,7 @@ export function business(c: Ctx): Chapter {
       : isNum(om) && opCheck
       ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
-      }, against ${p(om)} in ${L}.${behindText(c, "margin")}`
+      }, against ${p(om)} in ${L}.`
       : "Its income statement gives no operating profit, so margins are not followed here. The sales line is the measure to follow.",
   };
 }
@@ -644,7 +596,7 @@ export function owners(c: Ctx): Chapter {
     ? all < 0
       ? {
         lead: anyBuybacks
-          ? `Buybacks cut the share count ${pa(all, 0)} since ${F}.`
+          ? `The share count fell ${pa(all, 0)} since ${F}, with buybacks in those years.`
           : `The share count fell ${pa(all, 0)} since ${F}.`,
         body: "Each share now owns a bigger slice of the profit.",
       }
@@ -672,7 +624,7 @@ export function owners(c: Ctx): Chapter {
         isNum(one) ? ` In ${L} alone it ${moved(one)}${Math.abs(one) >= 0.05 ? " " + pa(one) : ""}.` : ""
       } ${
         isFlat
-          ? "Shares it issued and shares it bought back nearly even out."
+          ? "Over so many years that is next to no change."
           : level
           ? "With the count level, each owner's part of the business stayed the same."
           : all < 0
@@ -715,9 +667,7 @@ export function owners(c: Ctx): Chapter {
             m(cr.fcf)
           } of free cash flow`
           : `Free cash flow over the same years was ${m(cr.fcf)}`
-      } (${ref("own-five")}). ${
-        isNum(cr.ratio) ? `That is ${payoutText({ ratio: cr.ratio, without: cr.without })}.` : ""
-      }`
+      } (${ref("own-five")}). ${isNum(cr.ratio) ? `That is ${payoutText(cr.ratio)}.` : ""}`
         .trim(),
     });
   } else if (![...d.buybacks, ...d.dividends].some(isNum)) {

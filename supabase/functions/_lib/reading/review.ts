@@ -1,7 +1,6 @@
 // The last reader (DECISIONS D40): holds the conclusions of a finished Deep Dive against the company's own report and tries
 // to prove them wrong. The AI only points at a sentence of the report; fixed code finds that sentence there, and three
-// more readers have to agree. Where the statement is right and only lacks what the report says, the page shows that sentence
-// beside it. What stands else is a reason not to hand the Deep Dive over.
+// more readers have to agree. What stands then is a reason not to hand the Deep Dive over.
 import { amountsIn, unitOf } from "./amounts.ts";
 import { type Ask, jsonIn, type OneTime, type Span } from "./events.ts";
 import { findQuote, inParts, paragraphsAbove } from "./paragraphs.ts";
@@ -17,9 +16,6 @@ export interface Objection {
 
 export interface Review {
   objections: Objection[];
-  /** The statement is right, and the page shows this sentence of the report beside it: Booking's sales fell because of one
-   *  settlement of $900 million. */
-  beside: Array<Objection & { from: Span }>;
   /** Raised by the first reader and not upheld. */
   dropped: Array<Objection & { reason: string }>;
 }
@@ -28,9 +24,6 @@ const PART = 45_000;
 const MAX_WHY = 300;
 const VOTES = 3;
 const NEEDED = 2;
-/** More sentences than this mean that the page misses the story, and longer ones nobody reads. */
-const MOST_BESIDE = 3;
-const LONGEST_BESIDE = 700;
 
 /** A figure that a company works out in its own way proves nothing against ours, which comes from its cash flow statement:
  *  McDonald's calls its free cash flow of 2025 "a decrease" where its own table shows a rise. */
@@ -105,24 +98,6 @@ ${
   }`;
 }
 
-export function besidePrompt(company: string, upheld: Objection[]): string {
-  return `A page for private investors makes these statements about ${company}. Each leaves out something that the company's report
-says. The page could show that sentence of the report, word for word, right below the statement.
-
-For each one answer "fix":
-"beside" if the statement itself is right, and a careful reader who sees both comes to the right conclusion;
-"untrue" if a figure, a direction, a period or a cause in the statement is wrong, if the two contradict each other, if the
-sentence cannot be understood by itself, or if the reader would still be misled.
-
-Answer with JSON only: {"objections":[{"n":1,"fix":"beside"}]}
-
-${
-    upheld.map((one, i) =>
-      `[${i + 1}] Statement: ${one.conclusion}\nReport: ${one.quote}\nLeft out: ${one.why}`
-    ).join("\n\n")
-  }`;
-}
-
 const listOf = (value: unknown) =>
   (Array.isArray(value) ? value : []).filter((one): one is Record<string, unknown> =>
     !!one && typeof one === "object"
@@ -139,7 +114,7 @@ export async function reviewConclusions(
   span: Span = "year",
 ): Promise<Review | null> {
   const unit = unitOf(text), conclusions = page.flat();
-  const nextTo = ({ conclusion }: Objection) => {
+  const beside = ({ conclusion }: Objection) => {
     const others = page.find((group) => group.includes(conclusion))!.filter((one) => one !== conclusion).join(
       " ",
     );
@@ -176,33 +151,15 @@ export async function reviewConclusions(
       raised.push({ conclusion, quote: place.words, why });
     }
   }
-  if (raised.length === 0) return { objections: [], beside: [], dropped };
+  if (raised.length === 0) return { objections: [], dropped };
   const votes = (await Promise.all(
-    Array.from({ length: VOTES }, () => askTwice(upholdPrompt(company, raised, nextTo), "objections")),
+    Array.from({ length: VOTES }, () => askTwice(upholdPrompt(company, raised, beside), "objections")),
   )).flatMap((vote) => vote ? [new Map(vote.map((one) => [Number(one.n) - 1, one.holds === true]))] : []);
   if (votes.length < NEEDED) return null;
-  const upheld = raised.filter((one, i) => {
+  const objections = raised.filter((one, i) => {
     const holds = votes.filter((vote) => vote.get(i)).length >= NEEDED;
     if (!holds) dropped.push({ ...one, reason: "not upheld" });
     return holds;
   });
-  if (upheld.length === 0) return { objections: [], beside: [], dropped };
-  const fixes = (await Promise.all(
-    Array.from({ length: VOTES }, () => askTwice(besidePrompt(company, upheld), "objections")),
-  )).map((vote) => new Map((vote ?? []).map((one) => [Number(one.n) - 1, one.fix === "beside"])));
-  const shown = new Set(
-    upheld.filter((one, i) =>
-      one.quote.length <= LONGEST_BESIDE && fixes.filter((vote) => vote.get(i)).length >= NEEDED
-    ).map((one) => one.quote),
-  );
-  // One sentence on the page answers all that rest on it.
-  const isBeside = upheld.map((one) => shown.has(one.quote));
-  const beside = upheld.filter((_, i) => isBeside[i]);
-  return new Set(beside.map((one) => one.quote)).size > MOST_BESIDE
-    ? { objections: upheld, beside: [], dropped }
-    : {
-      objections: upheld.filter((_, i) => !isBeside[i]),
-      beside: beside.map((one) => ({ ...one, from: span })),
-      dropped,
-    };
+  return { objections, dropped };
 }

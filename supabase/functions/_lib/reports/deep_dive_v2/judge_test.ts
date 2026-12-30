@@ -3,23 +3,26 @@ import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.
 import type { OneTime } from "../../reading/events.ts";
 import type { AnnualFacts, FactPack } from "./fact_pack.ts";
 import {
-  behind,
   builderKind,
   cashEvents,
+  deciding,
   marginEvents,
   rareLoss,
   sharesCompareFrom,
   swings,
   usualGrowth,
-  withoutEvents,
 } from "./judge.ts";
 import { eventsCard } from "./one_time.ts";
 import { buildContext, renderDeepDiveV2 } from "./render.ts";
 import { points } from "./short.ts";
 import { bigQuestionInfo, shortName } from "./story.ts";
-import { sampleApplePack, sampleReport } from "./testdata_pack.ts";
+import { conclusionsOf } from "./conclusions.ts";
+import { sampleApplePack, sampleBankPack, sampleLossmakerPack, sampleReport } from "./testdata_pack.ts";
 
-const OPTS = { deepDiveId: "dd_test", builtAt: "2026-01-02T00:00:00Z" } as never;
+const OPTS = {
+  deepDiveId: "dd_test",
+  builtAt: "2026-01-02T00:00:00Z",
+} as never;
 const textOf = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const contextOf = (pack: FactPack) => buildContext(sampleReport(pack));
 
@@ -34,7 +37,10 @@ const event = (change: Partial<OneTime> = {}): OneTime => ({
   quote: "We paid a tax deposit of $30.",
   ...change,
 });
-const row = (fiscal_year: number, change: Partial<AnnualFacts> = {}): AnnualFacts => ({
+const row = (
+  fiscal_year: number,
+  change: Partial<AnnualFacts> = {},
+): AnnualFacts => ({
   fiscal_year,
   period_end: `${fiscal_year}-12-31`,
   revenue: 1000,
@@ -69,7 +75,10 @@ Deno.test("which one-time events count: large, not every year, and the largest o
   const rows = [row(2023), row(2024)];
   const amounts = (events: OneTime[]) => cashEvents(rows, events).map((one) => one.amount);
   assertEquals(amounts([event(), event({ amount: 12 })]), [-30]);
-  assertEquals(amounts([event(), event({ amount: 12, kind: "court" })]), [-30, -12]);
+  assertEquals(amounts([event(), event({ amount: 12, kind: "court" })]), [
+    -30,
+    -12,
+  ]);
   assertEquals(amounts([event({ effect: "+" })]), [30]);
   for (
     const small of [
@@ -86,8 +95,6 @@ Deno.test("which one-time events count: large, not every year, and the largest o
   assertEquals(marginEvents(rows, [{ ...charge, place: "outside" }]), []);
   // A tax charge does not stand in the operating income.
   assertEquals(marginEvents(rows, [{ ...charge, kind: "tax" }]), []);
-  assertEquals(withoutEvents([2023, 2024], [50, null], cashEvents(rows, [event()])), [50, null]);
-  assertEquals(withoutEvents([2023, 2024], [50, 20], cashEvents(rows, [event()])), [50, 50]);
 });
 
 // Three years in which one payment took much of the cash, as at Coca-Cola.
@@ -96,7 +103,10 @@ const withPayment = (events: unknown): FactPack => {
   const now = pack.annual.at(-1)!;
   now.operating_cash_flow! -= 70e9;
   now.free_cash_flow! -= 70e9;
-  return { ...pack, reading: { reports: [], years: [], events, business: null } as never };
+  return {
+    ...pack,
+    reading: { reports: [], years: [], events, business: null } as never,
+  };
 };
 const paid = () =>
   event({
@@ -105,30 +115,52 @@ const paid = () =>
     quote: "We paid $70 billion <b>.",
   });
 
-Deno.test("the cash test is judged without a payment that the reports name, and shows both figures", () => {
-  const before = contextOf(withPayment([])).d.checks[2], c = contextOf(withPayment([paid()]));
+Deno.test("the cash test gives no judgement where a payment that the reports name could have decided it", () => {
+  const before = contextOf(withPayment([])).d.checks[2],
+    c = contextOf(withPayment([paid()]));
   assertEquals(before.passes, false);
   const check = c.d.checks[2];
-  assertEquals([check.passes, check.current], [true, before.current]);
-  assertStringIncludes(check.why, "tax deposit (−$70.0B in FY2025)");
-  const card = eventsCard(c)!;
-  assertStringIncludes(card.html, "We paid $70 billion &lt;b&gt;.");
+  assertEquals([check.passes, check.current, check.held?.length], [
+    null,
+    before.current,
+    1,
+  ]);
+  assertStringIncludes(
+    check.why,
+    "tax deposit (−$70.0B in FY2025). So we give no judgement here.",
+  );
+  assertStringIncludes(eventsCard(c)!.html, "We paid $70 billion &lt;b&gt;.");
   assertEquals(eventsCard(contextOf(withPayment([]))), null);
-  assertEquals(points(c).worry.some((one) => one.startsWith("Over three years")), false);
-  const { html } = renderDeepDiveV2(sampleReport(withPayment([paid()])) as never, OPTS);
+  const { html } = renderDeepDiveV2(
+      sampleReport(withPayment([paid()])) as never,
+      OPTS,
+    ),
+    text = textOf(html);
   assertStringIncludes(html, "One-time amounts the reports name");
+  assertStringIncludes(text, "○ No judgement");
+  assertStringIncludes(
+    text,
+    "one gets no judgement because of one-time events that the reports name.",
+  );
+  // Nothing is worked out without the payment.
+  assertEquals(/without (it|them|one-time)/i.test(text), false);
   assertEquals(html.includes("$70 billion <b>"), false);
 });
 
 Deno.test("events that cannot be right are left out, never a broken page", () => {
-  const bad = [null, 7, {}, { ...paid(), amount: -1 }, { ...paid(), kind: "toString" }, {
+  const bad = [null, 7, {}, { ...paid(), amount: -1 }, {
+    ...paid(),
+    kind: "toString",
+  }, {
     ...paid(),
     quote: "",
   }, {
     ...paid(),
     shows: "both",
   }];
-  for (const events of [bad, "x", undefined]) assertEquals(eventsCard(contextOf(withPayment(events))), null);
+  for (const events of [bad, "x", undefined]) {
+    assertEquals(eventsCard(contextOf(withPayment(events))), null);
+  }
 });
 
 Deno.test("a power company and a landlord: no debt score, no cash test, and the page says why", () => {
@@ -142,35 +174,61 @@ Deno.test("a power company and a landlord: no debt score, no cash test, and the 
     const pack = { ...sampleApplePack(), sic };
     pack.annual.at(-1)!.free_cash_flow = -20e9;
     const c = contextOf(pack);
-    assertEquals(c.d.checks.filter((check) => check.passes === null).length, open);
+    assertEquals(
+      c.d.checks.filter((check) => check.passes === null).length,
+      open,
+    );
     assertEquals(c.d.scorecard.some((score) => score.key === "health"), false);
-    assertEquals(points(c).worry.some((one) => /cash|owes/.test(one)), false);
-    const text = textOf(renderDeepDiveV2(sampleReport(pack) as never, OPTS).html);
+    assertEquals(points(c).some((one) => /last about|owes/.test(one)), false);
+    const text = textOf(
+      renderDeepDiveV2(sampleReport(pack) as never, OPTS).html,
+    );
     assertStringIncludes(text, `not used for ${named}`);
     assertEquals(/used for [a-z, ]+ from these filings/.test(text), false);
   }
 });
 
-Deno.test("the big question follows the pace: kept, slower or faster than a usual year", () => {
-  const ask = (last: number) => {
+Deno.test("the big question names what stands out, and never says why", () => {
+  const ask = (last: number, change: Partial<AnnualFacts> = {}) => {
     const pack = sampleApplePack();
     delete pack.splits;
     pack.annual = pack.annual.map((one, i, all) => ({
       ...one,
       shares_outstanding: 1e9,
       shares_diluted: 1e9,
-      revenue: 100e9 * 1.05 ** Math.min(i, all.length - 2) * (i === all.length - 1 ? last : 1),
+      revenue: 100e9 * 1.05 ** Math.min(i, all.length - 2) *
+        (i === all.length - 1 ? last : 1),
+      operating_income: 20e9 * 1.05 ** i,
+      ...(i === all.length - 1 ? change : {}),
     }));
-    return bigQuestionInfo(contextOf(pack)).text;
+    const { text, of } = bigQuestionInfo(contextOf(pack));
+    return `${of}: ${text}`;
   };
-  assertStringIncludes(ask(1.06), "keep sales growing about 5% a year");
-  assertStringIncludes(ask(1.01), "Is slower growth the new normal");
-  assertStringIncludes(ask(1.2), "hold on to its faster growth: 20.0%");
+  const usual = "in fiscal 2025, against 5.0% in a usual year of the last five. What is behind it?";
+  assertEquals(ask(1.06), `sales: Sales of Apple grew 6.0% ${usual}`);
+  assertEquals(ask(1.2), `sales: Sales of Apple grew 20.0% ${usual}`);
+  assertEquals(ask(0.9), `sales: Sales of Apple fell 10.0% ${usual}`);
+  assertStringIncludes(
+    ask(1.05, { operating_income: 10e9 }),
+    "margin: The operating margin of Apple was ",
+  );
+  assertStringIncludes(
+    ask(1.05, { shares_outstanding: 1.1e9 }),
+    "shares: The number of shares of Apple rose 10.0% in fiscal 2025.",
+  );
+  assertStringIncludes(
+    ask(1.05, { net_income: -5e9 }),
+    "profit: Apple lost $5.0B in fiscal 2025, after a profit",
+  );
 });
 
-Deno.test("one bad year is told as one: not a loss-making business (Kraft Heinz)", () => {
+Deno.test("one bad year is told as one, and a margin under its line with a charge in it is not judged (Kraft Heinz)", () => {
   const pack = sampleApplePack(), now = pack.annual.at(-1)!;
-  Object.assign(now, { net_income: -5.8e9, operating_income: -4.7e9, eps_diluted: -0.4 });
+  Object.assign(now, {
+    net_income: -5.8e9,
+    operating_income: -4.7e9,
+    eps_diluted: -0.4,
+  });
   const charge = event({
     kind: "written_down",
     year_end: now.period_end,
@@ -180,57 +238,54 @@ Deno.test("one bad year is told as one: not a loss-making business (Kraft Heinz)
     quote: "We wrote down brands of $60 billion.",
   });
   const report = sampleReport(
-    { ...pack, reading: { reports: [], years: [], events: [charge], business: null } } as never,
+    {
+      ...pack,
+      reading: { reports: [], years: [], events: [charge], business: null },
+    } as never,
   );
   const text = textOf(renderDeepDiveV2(report as never, OPTS).html);
   assertStringIncludes(
     text,
-    "Can Apple make a profit again after it lost $5.8B in fiscal 2025, with a one-time charge in it: brands written down (−$60.0B in FY2025)?",
+    "Apple lost $5.8B in fiscal 2025, after a profit in each of the five years before.",
   );
-  assertStringIncludes(text, "a usually profitable business");
-  assertStringIncludes(text, "after a profit in each of the five years before");
   assertStringIncludes(
     text,
-    "The result of fiscal 2025 holds large one-time amounts, such as brands written down (−$60.0B in FY2025).",
+    "a one-time event that could have decided this test: brands written down (−$60.0B in FY2025)",
   );
-  assertEquals(/loss-making|not yet profitable/.test(text), false);
-  // Intel, 2025: a gain larger than the charges. The charges are then not why it lost money.
-  const gain = {
-    ...charge,
-    kind: "sale" as const,
-    amount: 70e9,
-    effect: "+" as const,
-    what: "gain on a stake",
-  };
-  const both = { reports: [], years: [], events: [charge, gain], business: null };
-  const mixed = textOf(
-    renderDeepDiveV2(sampleReport({ ...pack, reading: both } as never) as never, OPTS).html,
+  assertEquals(buildContext(report as never).d.checks[1].passes, null);
+  assertEquals(
+    /loss-making|not yet profitable|profitable business/.test(text),
+    false,
   );
-  assertStringIncludes(mixed, "such as gain on a stake ($70.0B in FY2025) and brands written down (−$60.0B");
-  assertStringIncludes(mixed, "Can Apple make a profit again after it lost $5.8B in fiscal 2025?");
-  // A company that never earned anything is still called what it is.
   assertEquals(rareLoss([2022, 2023, 2024, 2025], [-1, -1, 1, -1]), null);
   assertEquals(rareLoss([2024, 2025], [1, -1]), null);
 });
 
-Deno.test("what stands behind a change: only what pushed the same way, in one of the two years", () => {
-  const one = (fiscal_year: number, amount: number) => ({
-    fiscal_year,
-    amount,
-    what: String(amount),
-    quote: "",
+Deno.test("which events could have decided a test: only what pushed that way, and only when large enough", () => {
+  const one = (amount: number) => ({
+    one: { fiscal_year: 2025, amount, what: String(amount), quote: "" },
+    push: amount,
   });
-  const years = { now: 2025, before: 2024 };
-  const all = [one(2025, -50), one(2025, 30), one(2024, 40), one(2024, -60), one(2023, 90), one(2025, -5)];
-  assertEquals(behind(all, years, -100).map((x) => x.amount), [-50, 40]);
-  assertEquals(behind(all, years, 100).map((x) => x.amount), [-60, 30]);
-  assertEquals(behind(all, years, null), []);
+  const amounts = (way: number, ...all: number[]) => deciding(all.map(one), way).map((x) => x.amount);
+  assertEquals(amounts(-100, -40, -20, 90), [-40, -20]);
+  assertEquals(amounts(-100, -49, 200), []);
+  assertEquals(amounts(100, 50, -200), [50]);
+  assertEquals(amounts(100, -200), []);
+  assertEquals(amounts(100), []);
 });
 
-Deno.test("a profit that comes from one sale is no yes, and no passed margin test (Boeing, 2025)", () => {
+Deno.test("a margin that one sale lifted over its line is no passed test (Boeing, 2025)", () => {
   const pack = sampleApplePack(), [before, now] = pack.annual.slice(-2);
-  Object.assign(before, { net_income: -11.8e9, operating_income: -10e9, eps_diluted: -0.8 });
-  Object.assign(now, { net_income: 20e9, operating_income: 140e9, eps_diluted: 1.3 });
+  Object.assign(before, {
+    net_income: -11.8e9,
+    operating_income: -10e9,
+    eps_diluted: -0.8,
+  });
+  Object.assign(now, {
+    net_income: 20e9,
+    operating_income: 140e9,
+    eps_diluted: 1.3,
+  });
   const sale = event({
     kind: "sale",
     year_end: now.period_end,
@@ -241,63 +296,75 @@ Deno.test("a profit that comes from one sale is no yes, and no passed margin tes
     what: "gain on the sale of a division",
     quote: "We gained $120 billion.",
   });
-  const page = (events: OneTime[]) => {
-    const reading = { reports: [], years: [], events, business: null };
-    const c = contextOf({ ...pack, reading } as never);
-    return {
-      c,
-      text: textOf(renderDeepDiveV2(sampleReport({ ...pack, reading } as never) as never, OPTS).html),
-    };
-  };
-  const { c, text } = page([sale]);
-  assertEquals(c.d.checks[1].passes, false);
-  assertStringIncludes(c.d.checks[1].why, "judged on that");
-  assertStringIncludes(text, "One year does not tell: ");
-  assertStringIncludes(text, "gain on the sale of a division (+$120.0B in FY2025)".replace("+", ""));
-  assertEquals(/The first answer is yes|highly profitable/.test(text), false);
-  assertStringIncludes(page([]).text, "The first answer is yes");
+  const check = (events: OneTime[]) =>
+    contextOf(
+      {
+        ...pack,
+        reading: { reports: [], years: [], events, business: null },
+      } as never,
+    ).d.checks[1];
+  assertEquals([check([sale]).passes, check([]).passes], [null, true]);
+  assertStringIncludes(
+    check([sale]).why,
+    "gain on the sale of a division ($120.0B in FY2025)",
+  );
+  // A charge does not lift it: then it passes for sure.
+  assertEquals(check([{ ...sale, effect: "-" }]).passes, true);
 });
 
 Deno.test("a name that ends in 's gets no second one", () => {
   // The SEC adds the state of the company.
-  assertEquals(["Rivian Automotive, Inc. / DE", "PROGRESSIVE CORP/OH/"].map((one) => shortName(one)), [
-    "Rivian Automotive",
-    "Progressive",
-  ]);
-  const report = sampleReport({ ...sampleApplePack(), company_name: "MCDONALD'S CORP" } as never, {
-    company_name: "MCDONALD'S CORP",
-  });
+  assertEquals(
+    ["Rivian Automotive, Inc. / DE", "PROGRESSIVE CORP/OH/"].map((one) => shortName(one)),
+    [
+      "Rivian Automotive",
+      "Progressive",
+    ],
+  );
+  const report = sampleReport(
+    { ...sampleApplePack(), company_name: "MCDONALD'S CORP" } as never,
+    {
+      company_name: "MCDONALD'S CORP",
+    },
+  );
   const text = textOf(renderDeepDiveV2(report as never, OPTS).html);
   assert(!/'s's|&#39;s&#39;s/.test(text));
 });
 
-Deno.test("growth that came with a bought business is named, and is no yes (Home Depot, 2025)", () => {
+Deno.test("growth that came with a bought business is no passed test (Home Depot, 2025)", () => {
   const pack = sampleApplePack(), [before, now] = pack.annual.slice(-2);
   const grown = now.revenue! - before.revenue!;
   assert(grown > 0);
-  const page = (amount: number) => {
+  const passes = (amount: number, effect: "+" | "-" = "+") => {
     const bought = event({
       kind: "added",
       year_end: now.period_end,
       amount,
       shows: "sales",
-      effect: "+",
+      effect,
       what: "sales of a bought shop chain",
       quote: "The shops we bought added sales.",
     });
-    const reading = { reports: [], years: [], events: [bought], business: null };
-    return textOf(renderDeepDiveV2(sampleReport({ ...pack, reading } as never) as never, OPTS).html);
+    const reading = {
+      reports: [],
+      years: [],
+      events: [bought],
+      business: null,
+    };
+    return contextOf({ ...pack, reading } as never).d.checks[0].passes;
   };
-  const text = page(grown * 1.2);
-  assertStringIncludes(text, "did not come from the business as it was: sales of a bought shop chain");
-  assertStringIncludes(text, "One year does not tell: ");
-  assertEquals(text.includes("The first answer is yes"), false);
-  // Too small to say anything about the growth.
-  assertEquals(page(grown * 0.1).includes("did not come from the business"), false);
+  assertEquals([passes(grown), passes(grown * 0.1), passes(grown, "-")], [
+    null,
+    true,
+    true,
+  ]);
 });
 
 Deno.test("the shares of the years before a company went public are not compared (Snowflake)", () => {
-  const rows = [row(2019), row(2020), row(2021), row(2022), row(2023)].map((one, i) => ({
+  const rows = [row(2019), row(2020), row(2021), row(2022), row(2023)].map((
+    one,
+    i,
+  ) => ({
     ...one,
     accession: ["a", "a", "a", "b", "c"][i],
   }));
@@ -305,7 +372,13 @@ Deno.test("the shares of the years before a company went public are not compared
   // A company that is old, or whose count hardly moved, is compared as before.
   assertEquals(sharesCompareFrom(rows, [290, 295, 298, 300, 319]), 0);
   assertEquals(
-    sharesCompareFrom(rows.map((one, i) => ({ ...one, accession: `${i}` })), [45, 45, 142, 300, 319]),
+    sharesCompareFrom(rows.map((one, i) => ({ ...one, accession: `${i}` })), [
+      45,
+      45,
+      142,
+      300,
+      319,
+    ]),
     0,
   );
   assertEquals(sharesCompareFrom([], []), 0);
@@ -319,7 +392,10 @@ Deno.test("the shares of the years before a company went public are not compared
   }));
   delete pack.splits;
   const text = textOf(renderDeepDiveV2(sampleReport(pack) as never, OPTS).html);
-  assertStringIncludes(text, "Not used for a company that went public only the year before");
+  assertStringIncludes(
+    text,
+    "Not used for a company that went public only the year before",
+  );
   assertEquals(/smaller slice/.test(text), false);
 });
 
@@ -327,37 +403,125 @@ Deno.test("a company that lends to its customers: its debt is not set against it
   const page = (lends?: unknown) => {
     const pack = sampleApplePack();
     pack.annual.at(-1)!.debt_total = 600e9;
-    const business = { sells: [], customers: [], hangs_on: [], ...(lends ? { lends } : {}) };
+    const business = {
+      sells: [],
+      customers: [],
+      hangs_on: [],
+      ...(lends ? { lends } : {}),
+    };
     return renderDeepDiveV2(
-      sampleReport({ ...pack, reading: { reports: [], years: [], events: [], business } } as never) as never,
+      sampleReport(
+        {
+          ...pack,
+          reading: { reports: [], years: [], events: [], business },
+        } as never,
+      ) as never,
       OPTS,
     ).html;
   };
   const words = /years of free cash flow|would cover \d+% of the debt/;
   assertEquals(words.test(page()), true);
-  const lent = page({ words: "It lends to buyers.", quote: "Our finance company lends to buyers." });
-  assertEquals(words.test(lent.replace(/<script[\s\S]*?<\/script>/g, "")), false);
+  const lent = page({
+    words: "It lends to buyers.",
+    quote: "Our finance company lends to buyers.",
+  });
+  assertEquals(
+    words.test(lent.replace(/<script[\s\S]*?<\/script>/g, "")),
+    false,
+  );
   assertStringIncludes(lent, "much of this debt pays for those loans");
 });
 
-Deno.test("what the report adds stands on both versions of the page, in its own words", () => {
-  const page = (review: unknown) =>
+Deno.test("why a figure moved stands in the company's own words, once in each part, and only below its own figure", () => {
+  const render = (reasons: unknown) =>
     renderDeepDiveV2(
       sampleReport(
         {
           ...sampleApplePack(),
-          reading: { reports: [], years: [], events: [], business: null, review },
+          reading: {
+            reports: [],
+            years: [],
+            events: [],
+            business: null,
+            reasons,
+          },
         } as never,
       ) as never,
       OPTS,
     ).html;
-  const quote = "The company recorded a reduction in revenue of $900 million <related> to this matter.";
-  const one = { conclusion: "Sales fell.", quote, why: "secret words", from: "year" };
-  const html = page({ objections: [], beside: [one, one], dropped: [] });
-  assertEquals(textOf(html).split("What the report says about this").length - 1, 2);
-  assertStringIncludes(html, "&lt;related&gt;");
-  assertEquals(html.includes("secret words"), false);
-  for (const none of [undefined, null, {}, { beside: "x" }, { beside: [null, { quote: 3 }] }]) {
-    assertEquals(page(none).includes("What the report says about this"), false);
+  const quote = "Net sales increased primarily due to higher sales of iPhone <all models>.";
+  const sales = { of: "sales", span: "year", quote };
+  const html = render([sales, { ...sales, of: "profit" }]), text = textOf(html);
+  const short = textOf(
+    /<section id="short">[\s\S]*?<\/section>/.exec(html)![0],
+  );
+  assertStringIncludes(
+    short,
+    `Sales grew 6.4% to $416.2B. The company says: &quot;Net sales increased`,
+  );
+  // Set apart from our own words.
+  assertStringIncludes(
+    html,
+    `$416.2B.<span class="say">The company says: &quot;Net sales`,
+  );
+  // The answer to the big question or the list: one sentence for sales and for profit stands there once.
+  assertEquals(
+    short.split("Net profit grew")[1].split("•")[0].includes(
+      "The company says",
+    ),
+    false,
+  );
+  assertStringIncludes(html, "&lt;all models&gt;");
+  assertEquals(html.includes("<all models>"), false);
+  for (
+    const none of [undefined, null, {}, "x", [null, 3, {
+      ...sales,
+      of: "toString",
+    }, {
+      ...sales,
+      span: "month",
+    }, {
+      ...sales,
+      quote: "",
+    }]]
+  ) {
+    assertEquals(
+      textOf(render(none)).includes("The company says:"),
+      false,
+      JSON.stringify(none),
+    );
+  }
+  assertEquals(text.includes("undefined"), false);
+});
+
+Deno.test("without a sentence of the company the page says where to look, and guesses nothing", () => {
+  const text = textOf(
+    renderDeepDiveV2(sampleReport(sampleApplePack()) as never, OPTS).html,
+  );
+  assertStringIncludes(
+    text,
+    "The figures do not say why. The company explains its results in its yearly report",
+  );
+});
+
+Deno.test("no word on the page takes a side: judging is left to the four tests (D41)", () => {
+  const packs = [sampleApplePack(), sampleLossmakerPack(), sampleBankPack()];
+  const falling = sampleApplePack();
+  Object.assign(falling.annual.at(-1)!, {
+    revenue: 300e9,
+    operating_income: 20e9,
+    net_income: 5e9,
+    free_cash_flow: -9e9,
+  });
+  for (const pack of [...packs, falling]) {
+    const text = [...conclusionsOf(contextOf(pack)).flat()].join(" ");
+    const side =
+      /\b(good|bad|worry|worrying|strong|weak(?:er)?|healthy|solid(?:ly)?|thinly|fast growth|slow growth|profitable business|real part|not where|breaks?|impressive|poor)\b/i
+        .exec(text.replaceAll("a weak year cannot lower its own line", ""));
+    assertEquals(
+      side?.[0],
+      undefined,
+      text.slice(Math.max(0, (side?.index ?? 0) - 80), (side?.index ?? 0) + 80),
+    );
   }
 });

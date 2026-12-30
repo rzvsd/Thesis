@@ -1,0 +1,110 @@
+// Why a figure moved, in the company's own words (DECISIONS D41): the AI points, fixed code decides what may stand.
+import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
+import { checkReason, type Moved, movedIn, readReasons, telling } from "./reasons.ts";
+
+const SALES =
+  "Net sales increased 8% in 2025, primarily due to the acquisition of a shop chain, which added $6.4 billion.";
+const OTHER =
+  "Net sales also increased due to higher prices in our stores, partially offset by fewer visits of customers.";
+const TEXT = [
+  SALES,
+  OTHER,
+  "We expect net sales to increase in 2026 due to new stores and to higher prices in all regions.",
+]
+  .join("\n");
+const MOVED: Moved[] = [{ of: "sales", words: "sales went up from 80 million to 86 million" }];
+
+Deno.test("what moved is told with both figures, and small steps are not", () => {
+  const before = {
+    revenue: 100e6,
+    operating_income: 20e6,
+    net_income: 10e6,
+    free_cash_flow: 5e6,
+    inventory: 10e6,
+  };
+  const now = {
+    revenue: 110e6,
+    operating_income: 11e6,
+    net_income: -3e6,
+    free_cash_flow: 5.01e6,
+    inventory: 15e6,
+  };
+  assertEquals(movedIn(now, before).map((one) => `${one.of}: ${one.words}`), [
+    "sales: sales went up from 100 million to 110 million",
+    "margin: the operating margin went down from 20.0% to 10.0% of sales, operating profit from 20 million to 11 million",
+    "profit: net profit went down from 10 million to -3 million",
+    "goods: inventories went up from 10 million to 15 million",
+  ]);
+  assertEquals(movedIn(now, null), []);
+  assertEquals(movedIn({}, before), []);
+  // Sales that are counted in another way since cannot be compared.
+  assertEquals(movedIn({ ...now, recounted_since: 2025 }, before), []);
+});
+
+Deno.test("a sentence stands only if the report has it, it gives a cause, and it tells of the past", () => {
+  const check = (quote: unknown, of: unknown = "sales") => checkReason({ of, quote }, TEXT, MOVED)?.quote;
+  assertEquals(check(SALES.toLowerCase().replaceAll(",", "")), SALES);
+  assertEquals(check("Net sales increased because we worked very hard in all our stores."), undefined);
+  assertEquals(check(TEXT.split("\n")[2]), undefined);
+  assertEquals(check(SALES, "profit"), undefined);
+  assertEquals(check(SALES, "toString"), undefined);
+  assertEquals(check(7), undefined);
+  const alone = (line: string) => checkReason({ of: "sales", quote: line }, line, MOVED);
+  assertEquals(alone("Net sales increased 8% in 2025 and were higher than in any other year."), undefined);
+  assertEquals(
+    alone("Adjusted operating income increased primarily due to higher net sales in stores."),
+    undefined,
+  );
+  assertEquals(alone(`Net sales increased due to ${"many things and ".repeat(50)}more.`), undefined);
+  // A piece from the middle of a sentence cannot be understood alone.
+  assertEquals(checkReason({ of: "sales", quote: SALES.slice(10) }, TEXT, MOVED), undefined);
+});
+
+Deno.test("only paragraphs that explain are read, and each once", () => {
+  assertEquals(
+    telling(`${SALES}\n${SALES}\nWe have 400 stores and 90,000 people who work in them all year long.`),
+    [SALES],
+  );
+});
+
+type Votes = Array<Array<[boolean, number]>>;
+function run(votes: Votes, quotes = [SALES, OTHER], moved = MOVED) {
+  const asked: string[] = [];
+  let vote = 0;
+  const ask = (prompt: string) => {
+    asked.push(prompt);
+    if (!prompt.includes('"picks"')) {
+      return Promise.resolve(JSON.stringify({ reasons: quotes.map((quote) => ({ of: "sales", quote })) }));
+    }
+    const picks = votes[vote++]?.map(([fits, rank], i) => ({ n: i + 1, fits, rank }));
+    return Promise.resolve(picks ? JSON.stringify({ picks }) : null);
+  };
+  return readReasons("Shop (SHP)", TEXT, moved, ask).then((read) => ({
+    quotes: read?.map((one) => one.quote),
+    read,
+    asked,
+  }));
+}
+
+Deno.test("two of three have to pick a sentence, and the best one comes first", async () => {
+  const yes: [boolean, number] = [true, 1],
+    second: [boolean, number] = [true, 2],
+    no: [boolean, number] = [false, 1];
+  assertEquals((await run([[second, yes], [second, yes], [no, no]])).quotes, [OTHER, SALES]);
+  assertEquals((await run([[yes, no], [yes, second], [no, no]])).quotes, [SALES]);
+  assertEquals((await run([[no, yes], [no, no], [no, no]])).quotes, []);
+  assertEquals((await run([[yes, yes], [], []])).quotes, []);
+});
+
+Deno.test("nothing moved: nobody is asked. Nobody answers: that is no reading", async () => {
+  assertEquals((await run([], [], [])).asked.length, 0);
+  assertEquals((await run([], [])).quotes, []);
+  assertEquals((await run([])).read, null);
+  assertEquals(await readReasons("Shop", TEXT, MOVED, () => Promise.resolve("no idea")), null);
+});
+
+Deno.test("the readers are told what moved and are not told who found a sentence", async () => {
+  const { asked } = await run([[[true, 1]], [[true, 1]], [[true, 1]]]);
+  assert(asked.length === 5);
+  for (const prompt of asked) assertStringIncludes(prompt, MOVED[0]!.words);
+});

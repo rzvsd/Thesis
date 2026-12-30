@@ -11,7 +11,7 @@ import {
   type Weakens,
 } from "../../before_buy/argument.ts";
 import type { Check } from "./derive.ts";
-import { gapReason, named } from "./yardsticks.ts";
+import { gapReason } from "./yardsticks.ts";
 import { isLeftOut } from "./fact_pack.ts";
 import { esc } from "./format.ts";
 import { markedYear } from "./number_check.ts";
@@ -34,6 +34,7 @@ import {
   type Para,
   prev,
   ratioRows,
+  saidText,
   tbl,
   tightest,
 } from "./story.ts";
@@ -81,8 +82,8 @@ function why(c: Ctx, key: Check["key"]): string {
     const { gross, op } = d.marginChange1y;
     if (!isNum(gross) || !isNum(op) || op >= 0) return "";
     return gross <= op / 2
-      ? "Most of the fall of the last year comes from what the products themselves cost to make."
-      : "Most of the fall of the last year comes from the costs of running the company, not of making its products.";
+      ? "Most of the fall of the last year is in the gross margin, so in the cost of its products."
+      : "Most of the fall of the last year is below the gross margin, so in the other costs.";
   }
   if (key === "share_count") {
     const [paid, bought] = [d.latest.stock_comp, d.latest.buybacks];
@@ -94,22 +95,17 @@ function why(c: Ctx, key: Check["key"]): string {
   return "";
 }
 
+/** What the test says, and no reason that the figures cannot know. */
 const LIGHT_LEAD: Record<Check["key"], (c: Ctx) => string> = {
-  revenue_growth: ({ short }) => `${short} grows more slowly than its story needs.`,
+  revenue_growth: ({ short }) => `Sales of ${short} are below our line for growth.`,
   op_margin: ({ short, d }) =>
-    d.checks.some((check) => check.charge)
-      ? `Look here: one large charge took much of the margin of ${short}.`
-      : (last(d.opMargin) ?? 0) <= 0
+    (last(d.opMargin) ?? 0) <= 0
       ? `${short} makes a loss on its sales.`
-      : `${short} keeps less of every sale than it used to.`,
-  fcf_conversion: (c) => {
-    const gap = checkOf(c, "fcf_conversion").cashGap?.kind;
-    return gap === "jump"
-      ? `Look here: ${c.short} has much less cash behind its profit than usual.`
-      : gap === "building"
-      ? `${c.short} spends much of its cash on equipment and buildings.`
-      : `Much less cash is left over at ${c.short} than its profit says.`;
-  },
+      : `The operating margin of ${short} is below our line.`,
+  fcf_conversion: (c) =>
+    checkOf(c, "fcf_conversion").cashGap?.kind === "jump"
+      ? `Look here: ${c.short} has much less cash beside its profit than usual.`
+      : `Much less cash was left over at ${c.short} than its profit says.`,
   share_count: ({ short }) => `Every share of ${short} is a smaller part of the company than a year ago.`,
 };
 
@@ -118,24 +114,23 @@ function lightText(c: Ctx, key: Check["key"]): string {
   const [now, line] = [checkNow(check), checkLine(check)];
   switch (key) {
     case "revenue_growth":
-      return `Sales changed by ${now} in ${c.L}. Our line is ${line}, set on the years before: below it, the past growth no longer carries the story.`;
+      return `Sales changed by ${now} in ${c.L}. Our line is ${line}, set on the years before.${
+        saidText(c, "sales")
+      }`;
     case "op_margin":
-      if (check.charge) {
-        return `The operating margin was ${now} in ${c.L}, and our line is ${line}. The report names a one-time charge in it: ${
-          named(check.charge)
-        }.`;
-      }
       return `The operating margin was ${now} in ${c.L}, and our line is ${line}${
         check.threshold > 0
           ? ", three points under a usual year before."
           : ": a business has to keep something of its sales."
-      }`;
+      }${saidText(c, "margin")}`;
     case "fcf_conversion":
       return `Over three years, ${now} of the profit arrived as free cash. Our line is ${line}. ${
         gapReason(check.current ?? 0, check.cashGap ?? null)
       }`;
     case "share_count":
-      return `The number of shares changed by ${now} in ${c.L}. Our line is a rise of ${line}.`;
+      return `The number of shares changed by ${now} in ${c.L}. Our line is a rise of ${line}.${
+        saidText(c, "shares")
+      }`;
   }
 }
 
@@ -158,7 +153,9 @@ function argue(c: Ctx, one: Argument): Para {
         lead: `The unsold goods of ${S} grew faster than its sales.`,
         body: `They went ${fromTo(c, "goods", one.stock)} in ${L}, ${p(one.stock.growth, 0)} more, while ${
           salesMoved(one.salesGrowth)
-        }. If orders slow down, the company is left with goods it has already paid for.`,
+        }. If orders slow down, the company is left with goods it has already paid for.${
+          saidText(c, "goods")
+        }`,
       };
     case "bills":
       return {
@@ -167,7 +164,9 @@ function argue(c: Ctx, one: Argument): Para {
           p(one.stock.growth, 0)
         } more, while ${
           salesMoved(one.salesGrowth)
-        }. A sale counts before the money arrives, so some of the growth is not in the bank yet.`,
+        }. A sale counts before the money arrives, so some of the growth is not in the bank yet.${
+          saidText(c, "bills")
+        }`,
       };
     case "customer":
       return {
@@ -229,11 +228,9 @@ function weaken(c: Ctx, one: Weakens): string {
     case "sales_grew":
       return `Sales still grew ${p(one.salesGrowth, 0)} in ${c.L}.`;
     case "margin_held":
-      return `The operating margin did not suffer: ${p(one.margin)}, after ${p(one.before)} a year earlier.`;
+      return `The operating margin was ${p(one.margin)}, after ${p(one.before)} a year earlier.`;
     case "cash_arrives":
-      return `Cash stands behind the profit: over three years free cash flow was ${
-        p(one.conversion, 0)
-      } of it.`;
+      return `Over three years free cash flow was ${p(one.conversion, 0)} of the profit.`;
     case "net_cash":
       return `The company has ${m(one.amount)} more in cash than in debt, so it can take a bad year.`;
     case "fewer_shares":

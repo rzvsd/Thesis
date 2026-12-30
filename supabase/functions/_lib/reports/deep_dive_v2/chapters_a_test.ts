@@ -17,21 +17,24 @@ Deno.test("summary: verdict, three paragraphs, scorecard with absolute bands, ch
   const ch = summary(apple());
   assertEquals(ch.id, "summary");
   assertEquals(ch.story.length, 3);
-  assertStringIncludes(ch.verdict.lead, "highly profitable");
+  assertStringIncludes(ch.verdict.lead, "Sales of Apple grew 5.9% a year over 10 years.");
   assertStringIncludes(ch.verdict.body, "$416.2B");
   const scores = ch.cards.find((c) => c.id === "scores");
   assertStringIncludes(scores?.sub ?? "", "Fiscal 2025, from 0 to 10, higher is better");
   assertStringIncludes(scores?.table ?? "", "Scorecard inputs");
   assertEquals((scores?.html.match(/class="mtr"/g) ?? []).length, 3);
   assertStringIncludes(ch.cards.find((c) => c.id === "changes")?.html ?? "", "Sales up 6.4% to $416.2B");
-  assertStringIncludes(ch.story[2].body, "So the big question is this. Can Apple");
+  assertStringIncludes(
+    ch.story[2].body,
+    "So the big question is this. Sales of Apple grew 6.4% in fiscal 2025",
+  );
   assertStringIncludes(ch.upshot ?? "", "this one is closest to its limit: share count fell 2.2%");
   assertRefsLocal(ch);
 });
 
 Deno.test("summary words follow the data: loss-maker and dilution", () => {
   const ch = summary(buildContext(sampleReport(sampleLossmakerPack())));
-  assertStringIncludes(ch.verdict.lead, "loss-making business with fast growth");
+  assertStringIncludes(ch.verdict.lead, "grew 40.6% a year over 2 years.");
   assertEquals(/range|model/.test(ch.verdict.body), false);
   assertStringIncludes(ch.upshot ?? "", "Two of the four tests in the Risks chapter give a warning.");
   assertRefsLocal(ch);
@@ -50,7 +53,10 @@ Deno.test("business: sales and margins; bank has no gross margin", () => {
 
 Deno.test("owners: buybacks against dilution", () => {
   const ch = owners(apple());
-  assertStringIncludes(ch.verdict.lead, "Buybacks cut the share count 34% since fiscal 2015");
+  assertStringIncludes(
+    ch.verdict.lead,
+    "The share count fell 34% since fiscal 2015, with buybacks in those years.",
+  );
   assertStringIncludes(ch.story[1].body, "about all of the cash it made");
   assertRefsLocal(ch);
   const loss = owners(buildContext(sampleReport(sampleLossmakerPack())));

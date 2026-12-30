@@ -137,7 +137,9 @@ export function risks(c: Ctx): Chapter {
     ? `${countOfFour(cn.bad, ["gives a warning", "give a warning"])}.`
     : cn.none
     ? cn.none === 4
-      ? "None of the four tests can be checked."
+      ? d.checks.some((k) => k.held)
+        ? `${firstUp(listText(unanswered(d)))}.`
+        : "None of the four tests can be checked."
       : `${countOfFour(cn.pass)}. ${firstUp(listText(unanswered(d)))}.`
     : `All four tests pass on ${L} numbers, and debt is not one of them.`;
   // A quarter after the year can tell the opposite: then both are said, and the newest one leads.
@@ -169,11 +171,9 @@ export function risks(c: Ctx): Chapter {
     });
   } else {story.push({
       lead: isNum(debtNow) && debtNow >= 0
-        ? "Debt is not where this story would break."
-        : !turned && (debtYears(d) ?? 1) < 0.5
-        ? "Debt is small against the cash it makes."
+        ? "It has more cash than debt."
         : isNum(debtNow)
-        ? "Debt is a real part of this story."
+        ? "It owes more than it has at hand."
         : isNum(cash)
         ? "What it has at hand."
         : "The balance sheet is only partly on record.",
@@ -196,7 +196,7 @@ export function risks(c: Ctx): Chapter {
       }`,
     });}
   story.push({
-    lead: `${upper(word(asked))} tests say when the story is breaking.`,
+    lead: `${upper(word(asked))} tests with a fixed line each.`,
     body: d.financial || d.builder
       ? `${d.builder ? `${testsScope(d)} ` : ""}They stand in ${ref("risk-tests")}.`
       : `${testsScope(d)} They are the same four for every company (${ref("risk-tests")}).`,

@@ -36,12 +36,12 @@ Deno.test("small text helpers", () => {
   assertEquals(dateText("junk"), "");
   assertEquals(monthOf("0927"), "September");
   assertEquals(monthOf(null), null);
-  assertEquals(payoutText({ ratio: 1, without: null }), "about all of the cash it made");
+  assertEquals(payoutText(1), "about all of the cash it made");
   assertStringIncludes(
-    payoutText({ ratio: 1.2, without: null }),
-    "120% of the cash it made. The rest came from",
+    payoutText(1.2),
+    "120% of the cash it made",
   );
-  assertStringIncludes(payoutText({ ratio: 0.5, without: null }), "the rest stayed in the business");
+  assertStringIncludes(payoutText(0.5), "50% of the cash it made");
   assertEquals(shareSeries([15e9]).unit, "shares_b");
   assertEquals(shareSeries([48e6]).values, [48]);
   assertEquals(shareSeries([48e6]).text(48e6), "48.0M");
@@ -130,7 +130,7 @@ Deno.test("checkStatus and tightest", () => {
 
 Deno.test("the big question follows the data", () => {
   const apple = buildContext(sampleReport(sampleApplePack()));
-  assertStringIncludes(bigQuestion(apple), "earnings per share growing faster than sales");
+  assertStringIncludes(bigQuestion(apple), "grew 6.4% in fiscal 2025, about as in a usual year");
   const loss = buildContext(sampleReport(sampleLossmakerPack()));
-  assertStringIncludes(bigQuestion(loss), "into a profit");
+  assertStringIncludes(bigQuestion(loss), "Example Loss Co <Sample> lost $17.0M in fiscal 2025");
 });

@@ -118,9 +118,9 @@ sees what is still to be built. Today there is no 03, and 04 only for a Deep Div
 | 13 | `sources` | Sources | Where does each number come from? | Source, licence, cost, phase and coverage for each part (table) | 1 |
 
 **3.00 The Short version (D36).** `short.ts` draws it from the chapters and values of the full report, so the two
-never disagree: the first chapter's answer, the big question with its answer, what is good and what is worrying (three
-and four points at most, but a loss, cash that runs out and every test that gives a warning come first and are never
-cut; on a quarter: the quarter against a year before, then the full year under its own name), at most six more key numbers (three on a quarter), sales with net profit and free cash flow in small charts
+never disagree: the first chapter's answer, the big question with its answer, what changed (at most six points, without saying
+what is good or bad, each with the company's own reason below it when its report gives one; on a quarter: the quarter
+against a year before, then at most three points on the full year under its own name; cash that runs out is never cut), at most six more key numbers (three on a quarter), sales with net profit and free cash flow in small charts
 (first the quarter, when the Deep Dive is about one), and the warning tests. A part without data is left out. The
 switch, a chapter chip and a link to a chapter open the full report. The choice is not kept: every Deep Dive opens
 short. The PDF always holds the full report without the Short version. Back from the full report leads to the Short
@@ -483,9 +483,9 @@ Where the build differs from the sections above, this section records what the c
 - **The light on cash (D37)** never says that a profit is not real. When the cash came in and equipment took it, it says
   that. When the profit usually does arrive as cash and this time did not, and the numbers do not say why, it says "Look
   here", names the years and points to a one-time payment or gain. It is then the weakest argument in "Let us disagree".
-- **One-time amounts and the last reader (D39, D40):** where an AI read the reports, the page names the one-time amounts that
-  play a part in a change, always with "the report names". "What the report says about this" shows up to three sentences
-  of the report, word for word, that our own sentences leave out. A company that lends to its customers gets no score for
+- **The company's own reasons (D41):** where an AI read the reports, a change of a main figure is followed by the sentence of
+  the report that says why, word for word, after "The company says:". Without a clear sentence nothing stands there.
+  Only the four tests judge; where one-time events that the reports name could have decided one, it gets "No judgement". A company that lends to its customers gets no score for
   its debt; a power company or a landlord is not judged on free cash flow. The page says why in each case.
 - **Missing years:** a one-year change only compares with the fiscal year just before the latest. When that year
   is not on record the page says so and shows no change.

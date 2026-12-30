@@ -24,3 +24,14 @@ Runs of `rebuild-engine-exam` with `judge`: the pack as delivered, up to three y
 - **Break tries:** broken, huge, missing and foreign events, a review without its parts, a quote with markup: the page is drawn
   without them. 252 real companies drawn with and without readings: 0 findings.
 - AI spent on building and testing so far: about $6.2 of $10.
+
+## Try 2
+
+"Say less, quote more" (DECISIONS D41): no Good or Worrying, the company's own sentence as the reason, only the four tests judge.
+
+- Server tests: 1,201 passed, 0 failed (54 not run here). Jobs, edge and ops: 80 passed.
+- 252 real companies with printed balance sheets and 114 whole pages drawn, with example sentences in every place: 0
+  findings. The Short version is 3.6 to 4 phone screens (844 high) on F, KO, SNOW and JPM with a sentence below every point.
+- Seen on the phone picture and fixed: the company's words now stand apart from ours; "a loss of $1.3B, against a loss of $1.3B" is now "about as much as a year before";
+  a reason for a margin without a margin on the page.
+- The paid run on the 32 companies ever stopped follows below.

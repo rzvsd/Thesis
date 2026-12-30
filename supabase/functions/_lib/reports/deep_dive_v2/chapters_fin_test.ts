@@ -29,7 +29,7 @@ Deno.test("financials: eleven years, the bridge and the full table", () => {
 Deno.test("financials: a loss-maker gets loss wording and an empty bridge", () => {
   const ch = financials(buildContext(sampleReport(sampleLossmakerPack())));
   assertStringIncludes(ch.story[0].lead, "not yet profitable");
-  assertStringIncludes(ch.story[2].lead, "uses more cash than it makes");
+  assertStringIncludes(ch.story[2].lead, "more cash went out than came in");
   assertEquals(ch.cards[1].html, NODATA);
   assertStringIncludes(ch.cards[2].title ?? "", "Loses");
   assertRefsLocal(ch);

@@ -1,7 +1,7 @@
 // What a fair judgement of a company needs beside its yearly rows (DECISIONS D40): the growth of a usual year instead of
 // the way between two end points, the one-time events its reports name, and the kinds of company whose cash flow says
-// something else. Pure TS, never throws. Reported figures are never changed: a figure without one-time amounts stands
-// beside the reported one.
+// something else. Pure TS, never throws. Reported figures are never changed, and nothing is worked out "without" an event:
+// where one could have decided a test, the test gives no judgement (D41).
 import type { Kind, OneTime } from "../../reading/events.ts";
 import type { AnnualFacts } from "./fact_pack.ts";
 
@@ -110,9 +110,8 @@ const CASH_MATTERS = 0.1;
 /** A charge or gain counts from this part of the year's sales, or of its operating income (CVS lives on 1% of its sales). */
 const PROFIT_MATTERS = 0.02;
 const PART_OF_OPERATING = 0.2;
-/** ... from this part of the year's net profit, and of the change that it stands behind. */
+/** ... and from this part of the year's net profit. */
 const PART_OF_PROFIT = 0.03;
-const PART_OF_CHANGE = 0.2;
 /** Sales that came or went with a business count from this part of the sales. */
 const SALES_MATTER = 0.005;
 /** Kinds that stand above the operating income in most reports, when the report does not say. */
@@ -216,28 +215,11 @@ export const salesEvents = (rows: AnnualFacts[], events: OneTime[]): NamedEvent[
       one.amount >= row.revenue * SALES_MATTER,
   );
 
-/** The events that pushed a figure the way it went between these two years: a charge now or a gain before for a fall, the
- *  other way round for a rise. The two largest. An event against the way it went explains nothing, and neither does one
- *  that the other year had too, in at least half the size: NextEra wrote its stake down by 0.8 and then by 0.7 billion. */
-export function behind(events: NamedEvent[], years: { now: number; before: number }, change: number | null) {
-  if (!change) return [];
-  const isInBoth = (one: NamedEvent) =>
-    events.some((other) =>
-      other !== one && one.kind && other.kind === one.kind &&
-      other.fiscal_year === years.now + years.before - one.fiscal_year &&
-      other.amount / one.amount >= 0.5
-    );
-  return events.filter((one) =>
-    (one.fiscal_year === years.now && Math.sign(one.amount) === Math.sign(change)) ||
-    (one.fiscal_year === years.before && Math.sign(one.amount) === -Math.sign(change))
-  ).filter((one) => !isInBoth(one) && Math.abs(one.amount) >= Math.abs(change) * PART_OF_CHANGE)
-    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
+/** The events that pushed a figure toward the side of the line it ended on, when together they are large enough to have
+ *  put it there. Half the way to the line is enough, because a report can name one event and pass over another. `way` is
+ *  the figure minus its line, in money: above zero when it stands above the line. */
+export function deciding(events: Array<{ one: NamedEvent; push: number }>, way: number): NamedEvent[] {
+  const pushed = events.filter(({ push }) => way > 0 ? push > 0 : push < 0);
+  const total = pushed.reduce((sum, { push }) => sum + Math.abs(push), 0);
+  return total * 2 >= Math.abs(way) ? pushed.map(({ one }) => one) : [];
 }
-
-/** The series as it would be without these events. */
-export const withoutEvents = (years: number[], values: Num[], events: NamedEvent[]): Num[] =>
-  values.map((v, i) =>
-    v === null
-      ? null
-      : events.filter((one) => one.fiscal_year === years[i]).reduce((sum, one) => sum - one.amount, v)
-  );

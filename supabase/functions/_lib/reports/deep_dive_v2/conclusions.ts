@@ -1,11 +1,11 @@
-// The sentences of a Deep Dive that judge, as plain text: what a second reader holds against the company's report
+// The sentences of a Deep Dive, as plain text: what a second reader holds against the company's report
 // (_lib/reading/review.ts, DECISIONS D40). Figures that are only copied are checked elsewhere (D22).
 import type { Conclusions } from "../../reading/review.ts";
 import type { Conclude } from "../../reading/whole.ts";
 import { withCurrency } from "./format.ts";
 import { buildChapters, buildContext } from "./render.ts";
 import { quarterView } from "./chapters_quarter.ts";
-import { type Points, points, quarterPoints } from "./short.ts";
+import { points, quarterPoints } from "./short.ts";
 import { bigQuestion, type Ctx, type Para } from "./story.ts";
 
 const plain = (words: string) =>
@@ -24,19 +24,15 @@ function pageOf(groups: string[][]): Conclusions {
   return groups.map((group) => group.map(plain).filter((one) => one && !seen.has(one) && seen.add(one)))
     .filter((group) => group.length > 0);
 }
-const said = ({ good, worry }: Points) => [
-  ...good.map((one) => `Good: ${one}`),
-  ...worry.map((one) => `Worrying: ${one}`),
-];
 const paraText = (para: Para) => `${para.lead} ${para.body}`;
 
 /** The short version first, then each chapter: a part holds what a reader sees together. */
 export function conclusionsOf(c: Ctx): Conclusions {
   return withCurrency(c.currency, () =>
     pageOf([
-      [...said(points(c)), `The question to ask: ${bigQuestion(c)}`],
+      [...points(c), bigQuestion(c)],
       ...buildChapters(c).filter((chapter) => !NO_JUDGEMENT.has(chapter.id)).map((chapter) => [
-        // The last chapter answers the big question, which names the one-time amounts.
+        // The last chapter answers the big question.
         `${chapter.id === "bottom" ? `${bigQuestion(c)} ` : ""}${paraText(chapter.verdict)}`,
         ...chapter.story.map(paraText),
         chapter.upshot ?? "",
@@ -51,7 +47,7 @@ export function quarterConclusionsOf(c: Ctx): Conclusions {
   return withCurrency(c.currency, () => {
     const chapter = buildChapters(c).find((one) => one.id === "quarter");
     return pageOf([
-      said(quarterPoints(c, q)),
+      quarterPoints(c, q),
       chapter ? [chapter.verdict, chapter.story.at(-1)!].map(paraText) : [],
     ]);
   });

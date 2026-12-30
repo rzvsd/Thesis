@@ -38,5 +38,7 @@ Plan: https://claude.ai/artifact/MzxXsdntswerq13qBQezoQ. At most $10 of AI in to
 - [x] T-14 The exam: 60 companies, answers from their reports, and the score of today's engine (`evidence/T-14`)
 - [x] T-15 Facts with one meaning in every year (Coca-Cola's investments, Target's cash) (`evidence/T-15`)
 - [x] T-16 Reading with AI: one-time events and the business, each with its checked sentence (`evidence/T-16`)
-- [x] T-17 Judging by kind of company, with a second reader (`evidence/T-17`)
-- [ ] T-18 Final test on 40 unseen companies in a row (depends: T-17)
+- [ ] T-17 Judging by kind of company, with a second reader (`evidence/T-17`). Check (D41): the frozen reader takes the 32
+  companies of `STOPPED` in two runs, `judge stopped:1` and `judge stopped:2`; under 5 objections about a cause left out (about 44 before)
+- [ ] T-18 Final test on 40 unseen companies in a row, outside the exam and the 250 largest (depends: T-17). Each page read
+  next to its report, plus the frozen reader. Serious: a wrong main figure, or a statement or judgement the report contradicts

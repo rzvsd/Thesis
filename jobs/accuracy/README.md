@@ -72,8 +72,9 @@ only when the report itself shows that it is wrong.
 - The workflow `rebuild-engine-exam` lets the AI part (`supabase/functions/_lib/reading`) read the yearly reports and marks
   the one-time events it found (`exam/reading.ts`). It costs money, about 1 US cent a report, and stops at its limit.
 - The same workflow with the word `judge` before the companies takes the whole engine through each: the pack as delivered,
-  the reports, the page and the last reader (`exam/judging.ts`, DECISIONS D40). `WRONG` stops a sold Deep Dive, `BESIDE` is a
-  sentence of the report that the page shows. About 3 US cents a company.
+  the reports, the page and the last reader (`exam/judging.ts`, DECISIONS D40). `WRONG` stops a sold Deep Dive. About 3 US cents a
+  company. The word `stopped` stands for the companies that were ever stopped, `stopped:1` and `stopped:2` for one half: always
+  measure a change on these, with the reader unchanged (D41).
 - `check.ts exam --balance-pages` prints the whole balance sheets that a Deep Dive opens, for trying rules on
   them.
 

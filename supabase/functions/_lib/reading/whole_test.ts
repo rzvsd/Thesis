@@ -1,4 +1,4 @@
-// The whole reading: the quarterly report is read too, and the conclusions of each are held against its own report (D40).
+// The whole reading: each report gives its own reasons, and the finished page is held against each (D40, D41).
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import type { ReadablePack } from "./pack.ts";
 import { readAndReview } from "./whole.ts";
@@ -6,7 +6,7 @@ import { readAndReview } from "./whole.ts";
 const YEARLY =
   "In 2025, we recorded a gain of $5.0 billion on the sale of our stake in a television company.";
 const QUARTERLY =
-  "In the third quarter of 2025, we recorded a gain of $4.0 billion on the sale of our stake in a radio company.";
+  "Net income decreased in the third quarter of 2026, primarily due to a gain of $4.0 billion on the sale of a radio company a year before.";
 const pack: ReadablePack = {
   ticker: "T",
   annual: [{ fiscal_year: 2025, period_end: "2025-12-31", accession: "year", operating_cash_flow: 10e9 }],
@@ -17,6 +17,7 @@ const pack: ReadablePack = {
     period_start: `${fiscal_year}-07-01`,
     period_end: `${fiscal_year}-09-30`,
     filed: `${fiscal_year}-10-20`,
+    net_income: fiscal_year === 2025 ? 6e9 : 2e9,
   })),
   latest_filing: {
     accession: "quarter",
@@ -33,7 +34,6 @@ function run(gone = "", raises = "") {
   const asked: string[] = [];
   const ask = (prompt: string) => {
     asked.push(prompt);
-    const isQuarter = prompt.includes(QUARTERLY);
     const about = { shows: "profit", effect: "+", what: "gain on a sale" };
     if (prompt.includes('"sells"')) return Promise.resolve('{"sells":[],"customers":[],"hangs_on":[]}');
     if (prompt.includes('"claims"')) {
@@ -48,9 +48,11 @@ function run(gone = "", raises = "") {
         JSON.stringify({ wrong: isRaised ? [{ n: 1, quote: QUARTERLY, why: "a gain" }] : [] }),
       );
     }
-    const event = isQuarter
-      ? { quote: QUARTERLY, amount: "$4.0 billion", year_end: "2025-09-30" }
-      : { quote: YEARLY, amount: "$5.0 billion", year_end: "2025-12-31" };
+    if (prompt.includes('"picks"')) return Promise.resolve('{"picks":[{"n":1,"fits":true,"rank":1}]}');
+    if (prompt.includes('"reasons"')) {
+      return Promise.resolve(JSON.stringify({ reasons: [{ of: "profit", quote: QUARTERLY }] }));
+    }
+    const event = { quote: YEARLY, amount: "$5.0 billion", year_end: "2025-12-31" };
     return Promise.resolve(JSON.stringify({ events: [{ ...event, ...about }] }));
   };
   const textOf = (accession: string) =>
@@ -65,10 +67,11 @@ function run(gone = "", raises = "") {
   })).then((reading) => ({ reading, asked }));
 }
 
-Deno.test("the quarterly report is read for its own quarter and the one a year before", async () => {
+Deno.test("the quarterly report is read for the reasons of its own quarter", async () => {
   const { reading, asked } = await run();
   assertEquals(reading?.events.map((one) => [one.year_end, one.amount]), [["2025-12-31", 5e9]]);
-  assertEquals(reading?.quarter?.events.map((one) => [one.year_end, one.amount]), [["2025-09-30", 4e9]]);
+  assertEquals(reading?.reasons, [{ of: "profit", span: "quarter", quote: QUARTERLY }]);
+  assertEquals(reading?.quarter?.report.period_end, "2026-09-30");
   assertEquals(reading?.review?.objections, []);
   // The conclusions are made with the events in them, and each is asked about beside its own report only.
   const reviews = asked.filter((one) => one.includes('"wrong"'));
