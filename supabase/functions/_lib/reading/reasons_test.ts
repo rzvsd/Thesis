@@ -48,6 +48,17 @@ Deno.test("what moved is told with both figures, and small steps are not", () =>
   assertEquals(movedIn({}, before), []);
   // Sales that are counted in another way since cannot be compared.
   assertEquals(movedIn({ ...now, recounted_since: 2025 }, before), []);
+  // No reader is asked why a figure changed where no report gives both years (DECISIONS D43).
+  assertEquals(
+    movedIn(now, { ...before, unlinked: ["net_income"] }).map((one) => one.of),
+    ["sales", "margin", "goods"],
+  );
+  // The shares are the average of the year, never the counts on two covers.
+  const shares = (a: object, b: object) => movedIn(b, a).map((one) => one.words);
+  assertEquals(shares({ shares_basic: 100e6 }, { shares_basic: 104e6 }), [
+    "the average number of shares went up from 100 million to 104 million",
+  ]);
+  assertEquals(shares({ shares_outstanding: 149e6 }, { shares_outstanding: 235e6 }), []);
 });
 
 Deno.test("a sentence stands only if the report has it, it gives a cause, and it tells of the past", () => {

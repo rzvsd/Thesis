@@ -52,6 +52,7 @@ import {
   US_GAAP_REVENUE,
   wholeCosts,
 } from "./fields.ts";
+import { type Given, linkYears } from "./linked.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import { BALANCE_DAY, type BalanceDay, tiedDay } from "./tied.ts";
 import type { AnnualFacts, StockSplit } from "../../reports/deep_dive_v2/fact_pack.ts";
@@ -397,6 +398,7 @@ function perReport(
   spec: FieldSpec,
   period: PickPeriod,
   currency: string,
+  isLoose = false,
 ): Map<string, { fact: XbrlFact; concept: string }> {
   const unit = unitFor(spec.unit, currency);
   const perFiling = new Map<string, { fact: XbrlFact; concept: string; rank: number }>();
@@ -408,7 +410,7 @@ function perReport(
       if (!matches) continue;
       const name = concept.slice(concept.indexOf(":") + 1);
       const beside = index.beside(fact, currency);
-      if (spec.fits && !spec.fits(fact.val, name, beside)) continue;
+      if (!isLoose && spec.fits && !spec.fits(fact.val, name, beside)) continue;
       const seen = perFiling.get(fact.accn);
       if (!seen || rank < seen.rank || (rank === seen.rank && byFiledAsc(fact, seen.fact) < 0)) {
         const less = spec.less?.(fact.val, name, beside) ?? 0;
@@ -877,6 +879,33 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
   const unmapped = taxonomy === "ifrs-full"
     ? ["debt_total", "short_term_investments", "buybacks", "stock_comp", "shares_diluted"]
     : [];
+  // Last of all: two years are compared only where one report gives both (linked.ts).
+  linkYears(annual, (field, end, concept) => {
+    const given: Given = new Map();
+    const spec = specs.find((one) => one.field === field);
+    if (!spec) return given;
+    // Spending on equipment under its other name, where a report has only that one, as for the rows above.
+    const ways = field === "capex" && taxonomy === "us-gaap" ? [spec, OTHER_PLANT_FIELD] : [spec];
+    for (const way of ways) {
+      if (concept && !way.concepts.includes(concept)) continue;
+      const named = concept ? { ...way, concepts: [concept] } : way;
+      const picks = [...perReport(index, named, { end }, currency, !!concept)];
+      for (const [report, pick] of picks) {
+        if (given.has(report)) continue;
+        // An amount that the report gives for another year too, where another report says otherwise, is a slip of the pen.
+        const isSlip = isRepeated(index, named, pick, currency) &&
+          picks.some(([, other]) => other.fact.val !== pick.fact.val);
+        if (isSlip) continue;
+        const { fact } = pick;
+        given.set(report, {
+          value: way.positive ? Math.abs(fact.val) : fact.val,
+          filed: fact.filed,
+          concept: pick.concept,
+        });
+      }
+    }
+    return given;
+  });
   return { taxonomy, currency, annual, restatements, unmapped, splits, droppedCurrencies };
 }
 

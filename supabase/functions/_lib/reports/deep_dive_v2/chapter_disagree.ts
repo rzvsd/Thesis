@@ -333,6 +333,7 @@ const LEFT_OUT: Record<string, string> = {
   capex: "spending on equipment and buildings",
   free_cash_flow: "free cash flow",
   shares_diluted: "the number of shares",
+  shares_basic: "the number of shares",
   stock_comp: "shares paid to the people of the company",
 };
 /** The free page counts and asks before the number check: when the check took a number out, that is the answer. */

@@ -53,6 +53,7 @@ const NAMES: Record<string, string> = {
   net_income: "profit",
   eps_diluted: "profit per share",
   shares_diluted: "average number of shares",
+  shares_basic: "average number of shares",
   operating_cash_flow: "cash from operations",
   capex: "spending on equipment and buildings",
   buybacks: "shares bought back",
@@ -65,7 +66,7 @@ const NAMES: Record<string, string> = {
   receivables: "unpaid bills",
 };
 const nameOf = (field: string) => NAMES[field] ?? field.replace(/_/g, " ");
-const NOT_MONEY = new Set(["shares_diluted", "shares_outstanding"]);
+const NOT_MONEY = new Set(["shares_diluted", "shares_basic", "shares_outstanding"]);
 const amount = (field: string, v: number) =>
   field === "eps_diluted" ? usd(v) : NOT_MONEY.has(field) ? shareText(v) : m(v);
 

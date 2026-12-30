@@ -22,7 +22,6 @@ import {
   pts,
   ref,
   saidText,
-  shareText,
   splitRatioText,
   tbl,
   usd,
@@ -180,7 +179,6 @@ function figuresTable(f: ReportFacts, q: QuarterView, isFinancial: boolean): str
     return isNum(v) ? fmt(v, "pct", { sign: true }) : "Does not apply";
   };
   const points = (a: Num, b: Num) => (less(a, b) === null ? NOT_DISCLOSED : fmt(less(a, b), "pp"));
-  const shares = (v: Num) => (isNum(v) ? shareText(v) : NOT_DISCLOSED);
   const row = (
     name: string,
     fields: string[],
@@ -208,7 +206,7 @@ function figuresTable(f: ReportFacts, q: QuarterView, isFinancial: boolean): str
         row("Cash and short-term investments", CASH_FIELDS, now.cash, before.cash, m),
         row("Debt", ["debt_total"], now.debt, before.debt, m),
       ]),
-      row("Shares", ["shares_outstanding"], now.shares, before.shares, shares),
+      // No row for the shares: the two counts stand on the covers of two reports, and no report gives both (D43).
     ],
   );
 }

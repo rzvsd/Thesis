@@ -130,3 +130,51 @@ Deno.test("a profit per share far above the profit divided by the shares is left
   ];
   assertEquals(only(rows, "eps_diluted"), [null, null, 1.58, -0.31, 1.02]);
 });
+
+Deno.test("a year counted another way than the years after it is not put beside them (linked.ts)", () => {
+  // Dollar Tree with Family Dollar, and without it since.
+  const rows = plausible([
+    year(2021, {
+      revenue: 26.3e9,
+      gross_profit: 7.7e9,
+      operating_cash_flow: 1.4e9,
+      capex: 1e9,
+      free_cash_flow: 0.4e9,
+      unlinked: ["revenue", "gross_profit", "capex", "free_cash_flow"],
+    }),
+    year(2022, {
+      revenue: 15.4e9,
+      gross_profit: 5.8e9,
+      operating_cash_flow: 1.6e9,
+      capex: 1.2e9,
+      free_cash_flow: 0.4e9,
+    }),
+  ]);
+  assertEquals(
+    rows.map((
+      row,
+    ) => [
+      row.revenue,
+      row.gross_profit,
+      row.capex,
+      row.free_cash_flow,
+      row.operating_cash_flow,
+      row.net_income,
+    ]),
+    [[undefined, undefined, undefined, undefined, 1.4e9, 1e8], [15.4e9, 5.8e9, 1.2e9, 0.4e9, 1.6e9, 1e8]],
+  );
+});
+
+Deno.test("the average of the shares that were there is believed when the same report confirms it", () => {
+  const basic = (more: Partial<AnnualFacts>) => plausible([year(2025, more)])[0].shares_basic ?? null;
+  assertEquals(basic({ shares_basic: 100e6, shares_diluted: 104e6 }), 100e6);
+  // More than with the shares that may still come, or a fraction of them: one of the two is something else.
+  assertEquals(basic({ shares_basic: 120e6, shares_diluted: 104e6 }), null);
+  assertEquals(basic({ shares_basic: 30e6, shares_diluted: 104e6 }), null);
+  // Enel Chile gives it in thousands: the profit per share says a thousand times as many.
+  assertEquals(basic({ shares_basic: 69.2e6, net_income: 145e9, eps_diluted: 2.1 }), null);
+  assertEquals(basic({ shares_basic: 69.2e9, net_income: 145e9, eps_diluted: 2.1 }), 69.2e9);
+  assertEquals(basic({ shares_basic: 100e6, shares_outstanding: 103e6 }), 100e6);
+  // Nothing to hold it against.
+  assertEquals(basic({ shares_basic: 100e6, net_income: 1e8 }), null);
+});

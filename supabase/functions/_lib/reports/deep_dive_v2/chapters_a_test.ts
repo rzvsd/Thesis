@@ -28,7 +28,7 @@ Deno.test("summary: verdict, three paragraphs, scorecard with absolute bands, ch
     ch.story[2].body,
     "So the big question is this. Sales of Apple grew 6.4% in fiscal 2025",
   );
-  assertStringIncludes(ch.upshot ?? "", "this one is closest to its limit: share count fell 2.2%");
+  assertStringIncludes(ch.upshot ?? "", "this one is closest to its limit: share count fell 2.7%");
   assertRefsLocal(ch);
 });
 
@@ -55,7 +55,7 @@ Deno.test("owners: buybacks against dilution", () => {
   const ch = owners(apple());
   assertStringIncludes(
     ch.verdict.lead,
-    "The share count fell 34% since fiscal 2015, with buybacks in those years.",
+    "The share count fell 35% since fiscal 2015, with buybacks in those years.",
   );
   assertStringIncludes(ch.story[1].body, "about all of the cash it made");
   assertRefsLocal(ch);
@@ -67,7 +67,7 @@ Deno.test("owners: buybacks against dilution", () => {
   const pack = sampleApplePack();
   for (const r of pack.annual) delete r.buybacks;
   const nobb = owners(buildContext(sampleReport(pack)));
-  assertStringIncludes(nobb.verdict.lead, "The share count fell 34% since fiscal 2015");
+  assertStringIncludes(nobb.verdict.lead, "The share count fell 35% since fiscal 2015");
   assertEquals(nobb.story.some((p) => p.body.includes("Buybacks were $0")), false);
   assertStringIncludes(nobb.story[1].lead, "in dividends");
   assertEquals(
@@ -141,13 +141,14 @@ Deno.test("the share count: not known is said, and unchanged is not a smaller sl
     rows.forEach((row) => {
       delete row.shares_diluted;
       delete row.shares_outstanding;
+      delete row.shares_basic;
     })
   ));
   assertEquals(none.includes("undisclosed number of"), false);
   assertStringIncludes(none, "This Deep Dive does not follow the share count of");
   const level = words(
     context((rows) =>
-      rows.forEach((row, i) => Object.assign(row, { shares_outstanding: 25_930_000_000 + i * 1000 }))
+      rows.forEach((row, i) => Object.assign(row, { shares_diluted: 25_930_000_000 + i * 1000 }))
     ),
   );
   assertStringIncludes(level, "each share owns the same slice as before");

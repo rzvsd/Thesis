@@ -53,3 +53,32 @@ figures in an exhibit), MDB refused by the number check. All 20 pages were also 
 - All fixed at the root (D42) and drawn again: 319 companies, no error; 60 pages now say something else on the share count.
 - Checks: server 1,223 passed, worker 241, contracts 17, jobs and edge 80, 0 failed; 8 break tries clean.
 - AI spent in all: about $8.06 of $10. 40 in a row without a serious error is not reached: the count starts again at 0.
+
+## 2026-12-30, late: one rule instead of many (D43)
+
+The second 20 companies did not pass. A free draw of 317 more companies (places 255 to 1651 of the SEC's list, every 4th)
+showed the same kind of fault in new shapes: "shares up 2,678%" (Maase), "shares down 89%" (Corporacion America Airports),
+"down 83%" (Madrigal), "down 50%" (Varonis). The owner asked for a rule out of the box, not more patches.
+
+Measured before building, on 636 companies: of 571 newest share changes that one report also gives, 161 differed by more
+than 2 points from what the page showed. For sales, profit, cash flow and spending the newest year agreed in all but 1 to 5,
+older years differed in about 4%.
+
+Built: `linked.ts` in the fact pack (both copies), `unlinked` on the rows, `shares_basic`, and the Deep Dive leaves unlinked
+years out in `plausible.ts`. No amount in the pack changes.
+
+Checks:
+- Report builder: 252 passed, 0 failed (11 new in `tests/fact-pack/linked.test.ts`). No existing test of `apps/` was changed
+  but the list of copied files, which got longer.
+- Server: 1,225 passed, 0 failed (54 ignored). Jobs, worker and ops: 80 passed. Contracts: 17. fmt, lint, typecheck clean.
+- 636 real companies rebuilt and drawn: no error, no page with "undefined" or "NaN".
+- Yearly figures that stay: sales 90%, net profit 95%, profit per share 94%, cash from the business 96%, free cash flow 91%.
+  A share change is stated for 581 of 636 companies, the same number as before.
+- Pages that failed the two tests, read again: Skyworks −2.8% (was +58%), SM Energy level (was +108%), Esco +0.3% (was
+  +20.0%), Hewlett Packard Enterprise +0.8% (the other average says +9.1%), Varonis +44% since 2016 (was −50%), Madrigal
+  +331% (was −83%), Exelon's history starts in 2020 (its sales no longer halve), Dollar Tree's in 2022.
+- 10 tries to break it (every figure unlinked, odd names in `unlinked`, a text for a count, a pack from before): all clean.
+- App build (`compileKotlin compileTestKotlin`): ok. A phone picture of Skyworks was looked at.
+
+Not under the rule yet: cash and debt at the end of the year, and single quarters (their table lost its row for shares).
+The count of 40 in a row is still 0.

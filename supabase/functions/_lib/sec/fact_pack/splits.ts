@@ -481,7 +481,13 @@ const YEAR_BASIS = { eps_diluted: "pre", shares_diluted: "pre", shares_outstandi
 /** The yearly rows on the share basis of the newest quarter. `splits` are those since the newest yearly report. */
 export function onNewestBasis(annual: AnnualFacts[], splits: StockSplit[]): AnnualFacts[] {
   const ratio = splits.reduce((all, split) => all * split.ratio, 1);
-  return ratio === 1 ? annual : annual.map((row) => onBasis(row, YEAR_BASIS, "post", ratio));
+  if (ratio === 1) return annual;
+  return annual.map((row) => {
+    const out = onBasis(row, YEAR_BASIS, "post", ratio);
+    // The average of the shares that were there is counted on the same shares as the other average.
+    if (typeof out.shares_basic === "number") out.shares_basic = out.shares_basic * ratio;
+    return out;
+  });
 }
 
 const round = (value: number, digits: number) => {

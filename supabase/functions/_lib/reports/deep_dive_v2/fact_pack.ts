@@ -44,6 +44,8 @@ export interface AnnualFacts {
   shares_outstanding?: number;
   /** Weighted average diluted shares for the year. */
   shares_diluted?: number;
+  /** Average number of shares that were there in the year, without those that may still come. */
+  shares_basic?: number;
   equity?: number;
   total_assets?: number;
   /** Unsold goods and unpaid bills at the year's end (DECISIONS D24). Only the newest three years. */
@@ -51,6 +53,9 @@ export interface AnnualFacts {
   receivables?: number;
   /** As in QuarterFacts: only years with the same count show how much the sales grew. */
   recounted_since?: number;
+  /** Figures of this year that no report gives beside the year after it with the amount used there (linked.ts): a split,
+   *  a business sold since, another way of counting. They are not compared with the years after. */
+  unlinked?: string[];
   /** Field name to the XBRL concept that supplied it, e.g. { revenue: "us-gaap:Revenues" }. */
   concepts?: Record<string, string>;
   /** Set only on rows adjusted for a stock split (see FactPack.splits): the values as that year's report gave
