@@ -174,9 +174,9 @@ Deno.test("Let us disagree: no advice words, no exclamation marks, no em dashes,
     "Sample depends on one customer for 49% of its sales.",
     "none",
     "Sample loses money.",
-    "Sample keeps less of every sale than it used to.",
-    "Much less cash is left over at Sample than its profit says.",
+    "The operating margin of Sample is below our line.",
+    "Much less cash was left over at Sample than its profit says.",
     "Every share of Sample is a smaller part of the company than a year ago.",
-    "Sample grows more slowly than its story needs.",
+    "Sales of Sample are below our line for growth.",
   ]);
 });

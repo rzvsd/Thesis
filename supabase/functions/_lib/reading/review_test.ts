@@ -4,29 +4,25 @@ import { buildContext } from "../reports/deep_dive_v2/render.ts";
 import { conclusionsOf } from "../reports/deep_dive_v2/conclusions.ts";
 import { sampleApplePack, sampleReport } from "../reports/deep_dive_v2/testdata_pack.ts";
 import type { OneTime } from "./events.ts";
-import { reviewConclusions } from "./review.ts";
+import { objectPrompt, reviewConclusions, upholdPrompt } from "./review.ts";
 
 const SENTENCE = "In 2024 we paid a tax deposit of $6.0 billion to the tax office, which lowered our cash.";
 const REPORT = `Our business sells drinks all over the world and has done so for many years.\n${SENTENCE}`;
 const SAID = ["Sales grew 3%.", "Only 57% of the profit arrived as cash."];
 
-/** Answers the first question with these objections, each vote with the next of `votes`, and says of what stands whether the
- *  sentence of the report beside it is enough. */
-const reader = (wrong: unknown, votes: Array<boolean | null>, fixes = ["untrue", "untrue", "untrue"]) => {
+/** Answers the first question with these objections, and each vote with the next of `votes`. */
+const reader = (wrong: unknown, votes: Array<boolean | null>) => {
   const left = [...votes];
   return (prompt: string) => {
     if (prompt.includes("STATEMENTS")) {
       return Promise.resolve(wrong === null ? null : JSON.stringify({ wrong }));
     }
-    if (prompt.includes('"fix"')) {
-      return Promise.resolve(JSON.stringify({ objections: [{ n: 1, fix: fixes.shift() }] }));
-    }
     const holds = left.shift();
     return Promise.resolve(holds === null ? null : JSON.stringify({ objections: [{ n: 1, holds }] }));
   };
 };
-const run = (wrong: unknown, votes: Array<boolean | null> = [], fixes?: string[], report = REPORT) =>
-  reviewConclusions("KO", [SAID], report, 1e9, reader(wrong, votes, fixes));
+const run = (wrong: unknown, votes: Array<boolean | null> = []) =>
+  reviewConclusions("KO", [SAID], REPORT, 1e9, reader(wrong, votes));
 const objection = { n: 2, quote: SENTENCE, why: "One payment caused it." };
 
 Deno.test("an objection stands when two of three uphold it", async () => {
@@ -34,39 +30,6 @@ Deno.test("an objection stands when two of three uphold it", async () => {
   assertEquals(stands!.objections, [{ conclusion: SAID[1], quote: SENTENCE, why: "One payment caused it." }]);
   const falls = await run([objection], [true, false, false]);
   assertEquals([falls!.objections.length, falls!.dropped[0].reason], [0, "not upheld"]);
-});
-
-Deno.test("a right statement that lacks something: the report's sentence goes beside it, when two of three find that enough", async () => {
-  const all = [true, true, true];
-  const shown = await run([objection], all, ["beside", "untrue", "beside"]);
-  assertEquals([shown!.objections, shown!.beside.map((one) => [one.quote, one.from])], [[], [[
-    SENTENCE,
-    "year",
-  ]]]);
-  const stopped = await run([objection], all, ["beside", "untrue", "untrue"]);
-  assertEquals([stopped!.objections.length, stopped!.beside], [1, []]);
-  // Nobody reads a sentence of a page.
-  const long = SENTENCE.replace("tax office", `tax office ${"of a far country ".repeat(50)}`);
-  const tooLong = await run(
-    [{ ...objection, quote: long }],
-    all,
-    ["beside", "beside", "beside"],
-    `Drinks.\n${long}`,
-  );
-  assertEquals([tooLong!.objections.length, tooLong!.beside], [1, []]);
-});
-
-Deno.test("one sentence on the page answers every objection that rests on it", async () => {
-  const ask = (prompt: string) =>
-    Promise.resolve(JSON.stringify(
-      prompt.includes("STATEMENTS")
-        ? { wrong: [{ ...objection, n: 1 }, objection] }
-        : prompt.includes('"fix"')
-        ? { objections: [{ n: 1, fix: "beside" }, { n: 2, fix: "untrue" }] }
-        : { objections: [{ n: 1, holds: true }, { n: 2, holds: true }] },
-    ));
-  const review = await reviewConclusions("KO", [SAID], REPORT, 1e9, ask);
-  assertEquals([review!.objections.length, review!.beside.length], [0, 2]);
 });
 
 Deno.test("a sentence that the report does not hold, or a statement nobody made, counts for nothing", async () => {
@@ -86,13 +49,13 @@ Deno.test("no answer is no review, never a clean one", async () => {
   assertEquals(await run(null), null);
   assertEquals(await run([objection], [null, null, null, null, null, null]), null);
   assertEquals(await reviewConclusions("KO", [SAID], "", 1e9, reader([], [])), null);
-  assertEquals(await run([]), { objections: [], beside: [], dropped: [] });
+  assertEquals(await run([]), { objections: [], dropped: [] });
 });
 
 Deno.test("the conclusions of a page are plain sentences, each once", () => {
   const all = conclusionsOf(buildContext(sampleReport(sampleApplePack()))).flat();
   assertEquals(new Set(all).size, all.length);
-  assertStringIncludes(all.join("\n"), "Good: Sales grew 6.4% to $416.2B.");
+  assertStringIncludes(all.join("\n"), "Sales grew 6.4% to $416.2B.");
   assertEquals(all.filter((one) => /[<>]|\[\[|undefined|null/.test(one)), []);
   assertEquals(all.some((one) => one.includes("Type the price")), false);
 });
@@ -131,4 +94,19 @@ Deno.test("the readers see what stands beside a statement, so that nothing has t
   assertStringIncludes(asked[0], "PART 2 OF THE PAGE\n[3] The tax deposit is named here.");
   assertStringIncludes(asked[1], "Beside it on the page: Sales grew 3%.");
   assertEquals(asked[1].includes("The tax deposit is named here."), false);
+});
+
+Deno.test("the last reader stays as it is: a gate that is loosened until a page passes measures nothing (D41)", async () => {
+  const one = { conclusion: "C", quote: "Q", why: "W" };
+  const all = [
+    objectPrompt("X", [["A", "B"]], "TEXT", "year"),
+    objectPrompt("X", [["A", "B"]], "TEXT", "quarter"),
+    upholdPrompt("X", [one]),
+  ].join("\n===\n");
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(all)));
+  // Changing these words makes every earlier result of the fixed list worthless. Write down why in DECISIONS first.
+  assertEquals(
+    [...hash].map((b) => b.toString(16).padStart(2, "0")).join(""),
+    "4f7d3091331e5ffde5271f9edc11a14488f433585d7f8dc3c5241d62285e9251",
+  );
 });

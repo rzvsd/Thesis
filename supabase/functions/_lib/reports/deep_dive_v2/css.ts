@@ -256,13 +256,12 @@ h2,.bigq,.lasts,.pt{overflow-wrap:anywhere}
 .ratios[hidden]{display:none}
 .whole{white-space:nowrap}
 .points{display:grid;gap:16px}
-@media (min-width:760px){.points{grid-template-columns:1fr 1fr}}
 .pt h3{font:600 15px/1.35 var(--f-body);margin:0 0 8px;color:var(--ink)}
 .pt .when{margin:0 0 6px;font-size:13px;color:var(--ink-2)} .pt ul + .when{margin-top:12px}
 .pt ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
 .pt li{display:grid;grid-template-columns:20px 1fr;gap:8px;font-size:14.5px;line-height:1.45;color:var(--ink-2)}
 .pt li i{font-style:normal;font-weight:700;text-align:center}
-.pt.good li i{color:var(--pos)} .pt.worry li i{color:var(--neg)}
+.pt .say{display:block;margin-top:4px;padding-left:10px;border-left:2px solid var(--line-2);font-size:13.5px}
 .bigq .ans{font:400 16px/1.45 var(--f-body);color:var(--ink-2)}
 .more{display:grid;gap:10px;justify-items:start}
 .cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:600;font-size:15px;text-decoration:none}

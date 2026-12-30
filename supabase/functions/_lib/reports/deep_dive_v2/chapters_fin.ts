@@ -7,16 +7,15 @@ import { columns, lines, NODATA, type Series } from "./charts.ts";
 import { waterfall } from "./charts_more.ts";
 import { returnsCard } from "./chapters_a.ts";
 import {
-  behindText,
   type Card,
   cashName,
+  cashSaid,
   type Chapter,
   chg,
   type Ctx,
   extremes,
   fallYears,
   fyT,
-  heldText,
   isNum,
   last,
   listText,
@@ -29,7 +28,9 @@ import {
   type Para,
   prev,
   ref,
+  saidText,
   salesSince,
+  SAYS_OF_LAST_YEAR,
   shareSeries,
   shareText,
   span,
@@ -89,14 +90,11 @@ function profitClause(nif: Num, nil: Num): string {
   if (!isNum(nil)) return "net profit not disclosed";
   if (nil <= 0) return "with a net loss in the latest year";
   if (!isNum(nif) || nif <= 0) return `net profit ${m(nil)} in the latest year`;
-  const r = nil / nif;
-  return r >= 2
-    ? `net profit ${r >= 3 ? "more than tripled" : "more than doubled"}`
-    : `net profit ${nil >= nif ? "up" : "down"} ${pa(chg(nif, nil), 0)}`;
+  return `net profit from ${m(nif)} to ${m(nil)}`;
 }
 
 export function financials(c: Ctx): Chapter {
-  const { d, short: S, L } = c;
+  const { d, L } = c;
   const sp = span(d.alike.revenue);
   const n = d.years.length;
   const F = sp ? fyT(d.years[sp.i]) : L;
@@ -112,13 +110,12 @@ export function financials(c: Ctx): Chapter {
       body: [
         isNum(om0) && isNum(om1) ? `Operating margin moved from ${p(om0)} to ${p(om1)}.` : "",
         isNum(shareCh) && Math.abs(shareCh) < 0.05
-          ? "The share count was unchanged, so each share owns the same part of the profit."
+          ? "The share count was unchanged, so each share owns the same part of the company."
           : isNum(shareCh)
           ? `The share count ${shareCh < 0 ? "fell" : "rose"} ${pa(shareCh, 0)}, so each share owns ${
             shareCh < 0 ? "more" : "less"
-          } of the profit.`
+          } of the company.`
           : "",
-        heldText(c).trim(),
       ].filter(Boolean).join(" ") || `${n} fiscal years are on record.`,
     }
     : {
@@ -127,24 +124,16 @@ export function financials(c: Ctx): Chapter {
     };
 
   const story: Para[] = [];
+  // One sentence can explain the profit, the profit per share and the cash: it stands in this chapter once.
+  const seen = new Set<string>();
   // First: profit against sales.
   {
-    const niC = d.growth.revenueCagrAll;
-    const nip = isNum(ni0) && isNum(ni1) && ni0 > 0 && ni1 > 0 && sp
-      ? (Math.pow(ni1 / ni0, 1 / Math.max(1, d.years[sp.j] - d.years[sp.i])) - 1) * 100
-      : null;
     const falls = fallYears(d, d.alike.revenue);
     const gmx = extremes(d, d.alike.grossMargin);
-    const nm = last(d.netMargin), nm0 = sp ? d.netMargin[sp.i] : null;
     // A loss is claimed only from a reported net profit at or below zero; a missing value is said to be missing.
     let lead = `First, net profit is not on record for ${L}.`;
     if (isNum(ni1) && ni1 > 0) {
-      lead = isNum(nip) && isNum(niC)
-        ? `First, profit grew ${nip > niC ? "faster" : "slower"} than sales.`
-        : d.events.profit.filter((one) => one.fiscal_year === d.latest.fiscal_year && one.amount >= ni1)
-            .length > 0
-        ? `First, a one-time gain made the profit of ${L}.`
-        : "First, the business makes a profit.";
+      lead = "First, sales and profit.";
     } else if (isNum(ni1)) {
       lead = d.rareLoss
         ? `First, ${L} ended with a loss, after a profit in ${ofYears(d.rareLoss)} years before.`
@@ -154,9 +143,6 @@ export function financials(c: Ctx): Chapter {
     if (sp && sp.j > sp.i) {
       bits.push(`Sales went from ${m(r0)} in ${F} to ${m(r1)} in ${fyT(d.years[sp.j])}.`);
     }
-    if (isNum(ni0) && isNum(ni1)) {
-      bits.push(`Net profit went from ${m(ni0)} to ${m(ni1)} (${ref("fin-revni")}).`);
-    } else bits.push(`Net profit is in ${ref("fin-revni")} where it is on record.`);
     if (falls.length && falls.length <= 4) bits.push(`Sales fell in ${listText(falls.map(String))}.`);
     if (gmx) {
       bits.push(
@@ -165,25 +151,15 @@ export function financials(c: Ctx): Chapter {
         }).`,
       );
     } else if (isNum(om1)) bits.push(`Operating margin was ${p(om1)} in ${L} (${ref("fin-margins")}).`);
-    const usdText = c.currency === "USD";
-    if (isNum(nm) && nm > 0) {
-      bits.push(
-        usdText
-          ? `Out of each dollar of sales, ${S} now keeps ${nm.toFixed(1)} cents as profit${
-            isNum(nm0) && nm0 > 0 ? `, against ${nm0.toFixed(1)} cents in ${F}` : ""
-          }.`
-          : `${S} now keeps ${p(nm)} of its sales as profit${
-            isNum(nm0) && nm0 > 0 ? `, against ${p(nm0)} in ${F}` : ""
-          }.`,
-      );
-    } else if (isNum(nm)) {
-      bits.push(
-        usdText
-          ? `Net margin was ${p(nm)}, so each dollar of sales cost more than it brought in.`
-          : `Net margin was ${p(nm)}, so the costs were larger than the sales.`,
-      );
-    }
-    story.push({ lead, body: `${bits.join(" ")}` });
+    // Two years say nothing about "faster" or "slower": one settlement at either end decides that (Johnson & Johnson).
+    bits.push(
+      isNum(ni0) && isNum(ni1)
+        ? `Net profit went from ${m(ni0)} to ${m(ni1)} (${ref("fin-revni")}).${
+          saidText(c, "profit", { seen, intro: SAYS_OF_LAST_YEAR })
+        }`
+        : `Net profit is in ${ref("fin-revni")} where it is on record.`,
+    );
+    story.push({ lead, body: bits.join(" ") });
   }
   // Second: per share.
   {
@@ -220,11 +196,15 @@ export function financials(c: Ctx): Chapter {
             ref("fin-bridge")
           }): ${
             listText(steps.map((s) => `${s.label.toLowerCase()} ${fmt(s.value, "usd_ps", { sign: true })}`))
-          }.${big ? ` The largest part was ${big.label.toLowerCase()}.` : ""}${behindText(c, "profit")}`,
+          }.${big ? ` The largest part was ${big.label.toLowerCase()}.` : ""}${
+            saidText(c, big && /margin/i.test(big.label) ? "margin" : "profit", { most: 1, seen })
+          }`,
       );
     } else if (isNum(ep) && isNum(e1)) {
       bits.push(
-        `Last year earnings per share moved from ${usd(ep)} to ${usd(e1)}.${behindText(c, "profit")}`,
+        `Last year earnings per share moved from ${usd(ep)} to ${usd(e1)}.${
+          saidText(c, "profit", { most: 1, seen })
+        }`,
       );
     } else if (n > 1 && !d.prior) {
       bits.push(
@@ -268,7 +248,11 @@ export function financials(c: Ctx): Chapter {
         } where it is on record.`,
       );}
     if (isNum(d.growth.fcfYoY)) {
-      bits.push(moveSentence(`In ${L} free cash flow`, prev(d, d.fcf), last(d.fcf)));
+      bits.push(
+        `${moveSentence(`In ${L} free cash flow`, prev(d, d.fcf), last(d.fcf))}${
+          saidText(c, "cash", { most: 1, seen })
+        }`,
+      );
     }
     const ncS = span(d.netCash);
     const nc = last(d.netCash);
@@ -284,31 +268,16 @@ export function financials(c: Ctx): Chapter {
         } (${ref("fin-cash")}).`,
       );
     } else bits.push(`Cash and debt are in ${ref("fin-cash")} where both are on record.`);
-    const ratio = fa.without ?? fa.ratio;
-    if (isNum(fa.without)) {
-      bits.push(
-        `The reports name one-time amounts in it (${ref("fin-events")}).${
-          isNum(fa.ratio)
-            ? ` Without them it is ${p(fa.without * 100, 0)} of the profit, with them ${
-              p(fa.ratio * 100, 0)
-            }.`
-            : ""
-        }`,
-      );
-    }
+    const ratio = fa.ratio;
     if (d.builder) bits.push(WHY_NOT_FREE_CASH[d.builder]);
     story.push({
       lead: d.builder
-        ? "Third, the cash goes into what it builds."
+        ? "Third, the cash and what it builds."
         : isNum(ratio)
-        ? (ratio >= 0.9
-          ? "Third, the profit arrived as cash."
-          : ratio >= 0.7
-          ? "Third, most of the profit arrived as cash."
-          : "Third, much of the profit did not arrive as free cash.")
+        ? `Third, ${p(ratio * 100, 0)} of the profit of these years was left as free cash.`
         : isNum(fa.fcf) && fa.fcf < 0
-        ? "Third, the business uses more cash than it makes."
-        : "Third, the cash story is only partly on record.",
+        ? "Third, more cash went out than came in."
+        : "Third, cash and debt.",
       body: bits.join(" "),
     });
   }
@@ -512,9 +481,11 @@ export function financials(c: Ctx): Chapter {
   const upBits: string[] = [];
   if (conv && isNum(conv.current)) {
     upBits.push(
-      `Free cash flow was ${p(conv.current, 0)} of net profit over the last three years${
-        conv.without ? `, and ${p(conv.without.value, 0)} without the one-time amounts the reports name` : ""
-      }. The test in the Risks chapter gives a warning under ${p(conv.threshold, 0)}.`,
+      `Free cash flow was ${
+        p(conv.current, 0)
+      } of net profit over the last three years. The test in the Risks chapter has its line at ${
+        p(conv.threshold, 0)
+      }.${cashSaid(c, 3, seen)}`,
     );
   } else if (d.financial) {
     upBits.push("Net profit and the share count are the figures to follow here.");
@@ -527,7 +498,7 @@ export function financials(c: Ctx): Chapter {
     upBits.push(
       `${nc >= 0 ? "Net cash" : "Net debt"} moved from ${
         (ncp >= 0) === (nc >= 0) ? "" : ncp >= 0 ? "net cash of " : "net debt of "
-      }${m(Math.abs(ncp))} to ${m(Math.abs(nc))} in ${L}, so the balance sheet is worth following too.`,
+      }${m(Math.abs(ncp))} to ${m(Math.abs(nc))} in ${L}.`,
     );
   }
   return {

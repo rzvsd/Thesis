@@ -958,8 +958,7 @@ Step 5 of D37. Right figures still led to wrong conclusions: "a loss-making busi
 - **The quarter too:** where a Deep Dive rests on a quarterly report, that report is read as well.
 - **The last reader** (`_lib/reading/review.ts`) gets the finished sentences and the company's report and looks for a
   sentence of the report that speaks against them. Fixed code finds that sentence in the report; two of three others must
-  agree. Then two of three decide: when our statement is right and only lacks a cause, the page shows the report's own
-  sentence, at most three of them. Else the objection stands.
+  agree. A step that put the report's sentence on the page instead of stopping it was tried and is gone again (D41).
 - **Refusals:** a Deep Dive that is sold is not handed over with an objection that stands, or when its reports could not be
   read to the end (`figure_check/rule.ts`). While the reader is off (D39) none of this changes a Deep Dive.
 - **Price:** 3 to 4 US cents a Deep Dive. The owner sees it before any customer's run uses AI.
@@ -967,3 +966,29 @@ Step 5 of D37. Right figures still led to wrong conclusions: "a loss-making busi
   billion, not $10.0).
 - **Not repeatable:** the model does not answer the same way twice. So the page says "the report names", never "there was
   nothing else", and only the test on 40 unseen companies (step 6) can say how often an error gets through.
+
+## D41 Say less, quote more (owner, 2026-12-30)
+
+After step 5 one company in three was still stopped by the last reader, without getting better from run to run. The page
+wrote about 33 judging sentences from the figures alone, and a report nearly always names a reason those sentences left out.
+The owner chose on a card: "Templates state what changed without Good or Worrying, and the company's own sentence gives the why."
+
+- **What changed, no side taken:** the page says how a figure moved. "What is good" and "What is worrying" are gone, and the
+  page no longer says what a one-time amount explains. The big question states a fact and asks "What is behind it?".
+- **The why is the company's:** an AI points at the sentence of the report that says why a main figure moved
+  (`_lib/reading/reasons.ts`). Fixed code finds it in the report word for word and refuses hopes, "adjusted" figures and
+  pieces of sentences; two of three others must pick it. The page marks it with "The company says:". No clear sentence: no
+  reason is shown. A company can put things nicely, so its words are never told as ours.
+- **A large one-time event is never passed over:** when the largest event behind a change (a quarter of it or more) is not in
+  that sentence, the report's sentence on the event stands there instead, if it can stand alone and names its year. No
+  claim compares two far years as if they told the business ("profit grew faster than sales" is gone).
+- **Only the four tests judge.** Where one-time events that the reports name could have decided a test, it gets no
+  judgement (`deciding` in `judge.ts`), and the page names them. No figure "without one-time amounts" is made any more.
+- **Less to read:** the newest yearly report and the newest quarterly one, not three years of them.
+- **The reader is frozen:** `review.ts` and its questions are back to the version of commit 19bfa750, and a test holds
+  its fingerprint. A rule for the page may change after a stop, the reader may not. The companies it is measured on are fixed
+  too: the 32 that were ever stopped (`STOPPED` in `jobs/accuracy/exam/companies.ts`).
+- **Who judges the final 40 (step 6):** not the reader alone, because the engine refuses what the reader finds and would
+  pass its own exam. Each page is also read next to the paragraphs of the report. An error is serious when a main figure is wrong, or
+  when the report contradicts a statement or a judgement of the page. A missing extra cause is not, as long as the page does
+  not claim there was none.

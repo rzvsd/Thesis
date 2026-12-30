@@ -17,7 +17,7 @@ Deno.test("financials: eleven years, the bridge and the full table", () => {
     "fin-shares",
     "fin-cash",
   ]);
-  assertStringIncludes(ch.verdict.lead, "Sales up 78% since fiscal 2015, net profit more than doubled");
+  assertStringIncludes(ch.verdict.lead, "Sales up 78% since fiscal 2015, net profit from $53.4B to $112.0B");
   assertStringIncludes(ch.story[1].body, "lower tax rate +$0.73");
   assertStringIncludes(ch.cards[1].title ?? "", "From $6.08 to $7.47");
   // The full table sits behind Show table on the sales card.
@@ -29,7 +29,7 @@ Deno.test("financials: eleven years, the bridge and the full table", () => {
 Deno.test("financials: a loss-maker gets loss wording and an empty bridge", () => {
   const ch = financials(buildContext(sampleReport(sampleLossmakerPack())));
   assertStringIncludes(ch.story[0].lead, "not yet profitable");
-  assertStringIncludes(ch.story[2].lead, "uses more cash than it makes");
+  assertStringIncludes(ch.story[2].lead, "more cash went out than came in");
   assertEquals(ch.cards[1].html, NODATA);
   assertStringIncludes(ch.cards[2].title ?? "", "Loses");
   assertRefsLocal(ch);

@@ -2,7 +2,7 @@ import { assertEquals } from "jsr:@std/assert@1.0.13";
 import { parsePage } from "../../../supabase/functions/_lib/figure_check/page.ts";
 import file from "./answers.json" with { type: "json" };
 import { keep, unkeep } from "./balance_pages.ts";
-import { EXAM } from "./companies.ts";
+import { EXAM, named, STOPPED } from "./companies.ts";
 import { scoreLines } from "./delivered.ts";
 import type { OneTime } from "../../../supabase/functions/_lib/reading/events.ts";
 import { newAi } from "../../../supabase/functions/_lib/reading/ai.ts";
@@ -14,8 +14,17 @@ Deno.test("the exam has 60 different companies", () => {
   assertEquals(new Set(EXAM).size, 60);
 });
 
+Deno.test("the companies ever stopped stand in two halves, each once", () => {
+  assertEquals(new Set(STOPPED).size, 32);
+  assertEquals([...named("stopped:1"), ...named("stopped:2")], STOPPED);
+  assertEquals(["exam", "AAPL"].flatMap(named), [...EXAM, "AAPL"]);
+});
+
 Deno.test("amounts are read in millions", () => {
-  assertEquals(amounts("We paid $6.0 billion and $1,250 million, not $5."), [6000, 1250]);
+  assertEquals(amounts("We paid $6.0 billion and $1,250 million, not $5."), [
+    6000,
+    1250,
+  ]);
 });
 
 Deno.test("only sentences about an event with a large amount are printed, each amount once", () => {
@@ -33,7 +42,10 @@ Deno.test("every company of the exam has answers, and every answer names its rep
   assertEquals(Object.keys(answers).sort(), [...EXAM].sort());
   for (const { figures } of Object.values(answers)) {
     assertEquals(figures.length > 3, true);
-    assertEquals(figures.every((one) => /^\d{10}-\d\d-\d{6}$/.test(one.report)), true);
+    assertEquals(
+      figures.every((one) => /^\d{10}-\d\d-\d{6}$/.test(one.report)),
+      true,
+    );
   }
 });
 
@@ -46,13 +58,18 @@ Deno.test("Coca-Cola: all money it can use within a year counts, not only one of
     debt_total: 44_213e6,
   };
   const marks = (extra: object) =>
-    grade("KO", answers.KO!.figures, [{ ...row, ...extra }]).map((one) => one.answer);
+    grade("KO", answers.KO!.figures, [{ ...row, ...extra }]).map((one) =>
+      one.answer
+    );
   assertEquals(marks({}), ["right", "wrong", "right"]);
-  assertEquals(marks({ short_term_investments: 12_591e6, debt_total: undefined }), [
-    "right",
-    "right",
-    "missing",
-  ]);
+  assertEquals(
+    marks({ short_term_investments: 12_591e6, debt_total: undefined }),
+    [
+      "right",
+      "right",
+      "missing",
+    ],
+  );
 });
 
 Deno.test("a kept balance sheet says the same as the page it was made from", () => {
@@ -62,14 +79,23 @@ Deno.test("a kept balance sheet says the same as the page it was made from", () 
   )!;
   const again = unkeep(JSON.parse(JSON.stringify(keep(page))));
   assertEquals(again.rows, page.rows);
-  assertEquals([again.unit, again.columns.map((one) => one.end)], [1e6, ["2025-12-31"]]);
+  assertEquals([again.unit, again.columns.map((one) => one.end)], [1e6, [
+    "2025-12-31",
+  ]]);
 });
 
 Deno.test("the score of what is handed over names each slip and each refusal", () => {
   const right = { answer: "right" as const, line: "KO 2025-12 cash" };
   const lines = scoreLines([
-    { ticker: "KO", marks: [right, { answer: "wrong", line: "KO 2015-12 debt" }] },
-    { ticker: "TGT", marks: [right], refused: "This Deep Dive was not delivered." },
+    {
+      ticker: "KO",
+      marks: [right, { answer: "wrong", line: "KO 2015-12 debt" }],
+    },
+    {
+      ticker: "TGT",
+      marks: [right],
+      refused: "This Deep Dive was not delivered.",
+    },
   ]);
   assertEquals(lines, [
     "wrong: KO 2015-12 debt",
@@ -90,8 +116,15 @@ Deno.test("events: found by year, amount and direction; the rest is shown for a 
     quote: "",
     ...over,
   });
-  const marks = gradeEvents(answers.KO!.events!, [read({}), read({ effect: "+" })]);
-  assertEquals([marks.found.length, marks.missed.length, marks.extra.length], [1, 5, 1]);
+  const marks = gradeEvents(answers.KO!.events!, [
+    read({}),
+    read({ effect: "+" }),
+  ]);
+  assertEquals([marks.found.length, marks.missed.length, marks.extra.length], [
+    1,
+    5,
+    1,
+  ]);
 });
 
 Deno.test("the AI is not asked once the money of the run could be used up", async () => {
@@ -105,7 +138,10 @@ Deno.test("the AI is not asked once the money of the run could be used up", asyn
     wait: () => Promise.resolve(),
     request: () => {
       asked++;
-      return reply({ choices: [{ message: { content: "{}" } }], usage: { cost: 0.006 } });
+      return reply({
+        choices: [{ message: { content: "{}" } }],
+        usage: { cost: 0.006 },
+      });
     },
   });
   assertEquals(await ask("one"), "{}");
@@ -125,10 +161,18 @@ Deno.test("questions asked together wait for each other's real cost, and are not
       await new Promise((done) => setTimeout(done, 1));
       open--;
       return new Response(
-        JSON.stringify({ choices: [{ message: { content: "{}" } }], usage: { cost: 0.001 } }),
+        JSON.stringify({
+          choices: [{ message: { content: "{}" } }],
+          usage: { cost: 0.001 },
+        }),
       );
     },
   });
-  const answers = await Promise.all(Array.from({ length: 6 }, (_, i) => ask(String(i))));
-  assertEquals([answers.every((one) => one === "{}"), meter.refused, most <= 2], [true, 0, true]);
+  const answers = await Promise.all(
+    Array.from({ length: 6 }, (_, i) => ask(String(i))),
+  );
+  assertEquals(
+    [answers.every((one) => one === "{}"), meter.refused, most <= 2],
+    [true, 0, true],
+  );
 });

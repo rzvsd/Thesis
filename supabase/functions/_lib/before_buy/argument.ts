@@ -140,13 +140,15 @@ function against(one: Argument, d: Derived, { goods, bills, salesGrowth, custome
   }
   const profit = last(d.netIncome);
   const isLoss = profit !== null && profit < 0;
-  const conversion = d.checks.find((check) => check.key === "fcf_conversion")?.current ?? null;
-  if (!isLoss && !isLight("fcf_conversion") && conversion !== null && conversion >= 80) {
+  // Only a test that gives a judgement speaks for the company (D41).
+  const passed = (key: Check["key"]) => d.checks.find((check) => check.key === key && check.passes);
+  const conversion = passed("fcf_conversion")?.current ?? null;
+  if (!isLoss && conversion !== null) {
     out.push({ kind: "cash_arrives", conversion });
   }
   const margin = last(d.opMargin);
   const change = d.marginChange1y.op;
-  if (!isLight("op_margin") && margin !== null && margin > 0 && change !== null && change >= 0) {
+  if (passed("op_margin") && margin !== null && margin > 0 && change !== null && change >= 0) {
     out.push({ kind: "margin_held", margin, before: margin - change });
   }
   const isSaid = out.some((fact) => fact.kind === "fast_growth");

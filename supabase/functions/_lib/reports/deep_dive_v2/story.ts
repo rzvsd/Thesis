@@ -11,8 +11,8 @@ import { esc, fmt, fmtMoney, pct, word } from "./format.ts";
 export { word };
 import { NODATA, table, wide } from "./charts.ts";
 import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
-import { A_BUILDER } from "./judge.ts";
-import { named } from "./yardsticks.ts";
+import { A_BUILDER, behindChange, eventQuote, type NamedEvent, tellsAmount } from "./judge.ts";
+import type { Measure } from "../../reading/reasons.ts";
 import { plainName } from "../../today/company_words.ts";
 
 export interface Para {
@@ -231,7 +231,7 @@ export function profitSentence(from: Num, to: Num): string {
   if (from >= 0 && to >= 0) return moveSentence("Net profit", from, to);
   if (from >= 0) return `A net profit of ${m(from)} turned into a net loss of ${m(-to)}.`;
   if (to >= 0) return `A net loss of ${m(-from)} turned into a net profit of ${m(to)}.`;
-  return to === from
+  return m(to) === m(from)
     ? `The net loss stayed at ${m(-to)}.`
     : `The net loss ${to < from ? "grew" : "shrank"} from ${m(-from)} to ${m(-to)}.`;
 }
@@ -320,8 +320,7 @@ export function ratioRows(rows: Array<[string, string]>): string {
 /** Distance from a check's line in its own unit; positive = clear of the line. */
 export function margin(c: Check): number | null {
   if (!isNum(c.current)) return null;
-  const judged = c.without?.value ?? c.current;
-  return c.direction === "above" ? judged - c.threshold : c.threshold - judged;
+  return c.direction === "above" ? c.current - c.threshold : c.threshold - c.current;
 }
 
 export type CheckStatus = "ok" | "watch" | "bad" | "none";
@@ -352,10 +351,10 @@ export const STATUS_TEXT: Record<CheckStatus, string> = {
 };
 
 /** A light that is on for a reason these numbers do not tell: "Look here", never a verdict (DECISIONS D37). */
-export const isLookHere = (c: Check): boolean =>
-  c.passes === false && (c.cashGap?.kind === "jump" || c.charge !== undefined);
+export const isLookHere = (c: Check): boolean => c.passes === false && c.cashGap?.kind === "jump";
 /** What stands beside the light. */
-export const statusText = (c: Check): string => isLookHere(c) ? "Look here" : STATUS_TEXT[checkStatus(c)];
+export const statusText = (c: Check): string =>
+  c.held ? "No judgement" : isLookHere(c) ? "Look here" : STATUS_TEXT[checkStatus(c)];
 
 /** A check's current value as text ("13.5%"). */
 export const checkNow = (c: Check): string => fmt(c.current, c.unit);
@@ -393,19 +392,11 @@ export function checkResult(k: Check): string {
     case "revenue_growth":
       return isLevel ? "Sales stayed level" : `Sales ${v > 0 ? "grew" : "fell"} ${pa(v, n)}`;
     case "op_margin":
-      return `Operating margin was ${p(v, n)}${
-        k.without ? `, ${p(k.without.value, n)} without a one-time gain` : ""
-      }`;
+      return `Operating margin was ${p(v, n)}`;
     case "fcf_conversion":
       return v < 0
-        ? `Over three years more cash went out than came in${
-          k.without
-            ? `; without one-time amounts ${p(k.without.value, 0)} of the profit would have arrived`
-            : ""
-        }`
-        : `Over three years ${p(v, n)} of the profit arrived as free cash${
-          k.without ? `, ${p(k.without.value, 0)} without one-time amounts` : ""
-        }`;
+        ? "Over three years more cash went out than came in"
+        : `Over three years ${p(v, n)} of the profit arrived as free cash`;
     case "share_count":
       return isLevel ? "Share count stayed level" : `Share count ${v > 0 ? "rose" : "fell"} ${pa(v, n)}`;
   }
@@ -433,10 +424,7 @@ export const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(
 /** "Share count fell 2.2%. A rise of 1% or more would be a warning." */
 export const checkText = (k: Check): string => `${checkResult(k)}. ${upper(checkLimit(k))}.`;
 /** The same inside a sentence: "share count fell 2.2%, and a rise of 1% or more would be a warning". */
-export const checkClause = (k: Check): string =>
-  `${lower(checkResult(k))}, and ${checkLimit(k)}${
-    k.charge ? `, but the report names a one-time charge in it: ${named(k.charge)}` : ""
-  }`;
+export const checkClause = (k: Check): string => `${lower(checkResult(k))}, and ${checkLimit(k)}`;
 
 /** Why the debt of a company with a finance business of its own is not set against its free cash flow. */
 export const WHY_LENT =
@@ -481,64 +469,73 @@ export function tightest(d: Derived): Check | null {
 export const ofYears = ({ made, of }: { made: number; of: number }): string =>
   `${made === of ? "each" : word(made)} of the ${word(of)}`;
 
-/** The one-time amounts of the newest year that weigh most in its profit, gains and charges alike: Intel's loss of 2025
- *  holds a gain that is larger than its charges. */
-const heldIn = ({ d }: Pick<Ctx, "d">) => {
-  const profit = Math.abs(last(d.netIncome) ?? Infinity);
-  return d.events.profit
-    .filter((one) => one.fiscal_year === d.latest.fiscal_year && Math.abs(one.amount) >= profit * 0.1)
-    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 3);
+/** What marks the words of the company on the page. */
+export const SAYS = " The company says:";
+/** Behind a comparison over many years: the sentence is about the newest one only. */
+export const SAYS_OF_LAST_YEAR = " On the change in the last year the company says:";
+
+/** " The company says: "..."" with the sentence of its report that says why this figure moved, word for word, else "".
+ *  Nobody here says why a figure moved: the figures do not know (DECISIONS D41). `most`: how many of its sentences.
+ *  `seen`: what this part of the page has quoted already, because one sentence can explain sales and profit alike. */
+export function saidText(
+  { f, d }: Pick<Ctx, "f" | "d">,
+  of: Measure,
+  { span = "year", most = 2, seen = new Set(), about, intro = SAYS }: {
+    span?: "year" | "quarter";
+    most?: number;
+    seen?: Set<string>;
+    /** Only sentences that speak of this. */
+    about?: RegExp;
+    intro?: string;
+  } = {},
+): string {
+  const reasons = f.reasons.filter((one) => one.of === of && one.span === span).map((one) => one.quote);
+  // A large one-time event that these sentences pass over comes first, in the words of the report (Boeing's sale, 2025).
+  const events = span === "year" ? eventsOfChange(d, of) : [];
+  // Free cash flow fell and the cash from the business rose (Lowe's, 2025): then only a sentence on the first explains it.
+  const isSplit = span === "year" && of === "cash" && !!d.prior && wentUp(d.fcf) !== wentUp(d.ocf);
+  const fits = (quote: string) =>
+    (!about || about.test(quote)) && (!isSplit || /free cash flow|capital expenditures/i.test(quote));
+  // Only the largest: a smaller one alone would pass for the main cause.
+  const large = untold(events.slice(0, 1), reasons);
+  return quoted([...large, ...reasons].filter(fits).slice(0, most), seen, intro);
+}
+
+const wentUp = (values: Num[]): boolean => (values.at(-1) ?? 0) >= (values.at(-2) ?? 0);
+
+const quoted = (quotes: string[], seen: Set<string>, intro = SAYS): string => {
+  const said = quotes.filter((quote) => !seen.has(quote));
+  for (const quote of said) seen.add(quote);
+  return said.length > 0 ? `${intro} ${said.map((quote) => `"${quote}"`).join(" ")}` : "";
 };
 
-/** " The result of fiscal 2025 holds large one-time amounts, such as ...", else "". "Such as": a reading is never sure to
- *  have found them all. */
-export function heldText(c: Pick<Ctx, "d" | "L">): string {
-  const found = heldIn(c);
-  return found.length > 0
-    ? ` The result of ${c.L} holds large one-time amounts, such as ${listText(found.map(named))}.`
-    : "";
+const untold = (events: NamedEvent[], told: string[]): string[] => [
+  ...new Set(
+    events.filter((one) => !told.some((words) => tellsAmount(words, one.amount)))
+      .map((one) => eventQuote(one)).filter(Boolean),
+  ),
+];
+
+function eventsOfChange(d: Derived, of: Measure): NamedEvent[] {
+  const [events, values] = of === "sales"
+    ? [d.events.sales, d.revenue]
+    : of === "cash"
+    ? [d.events.cash, d.ocf]
+    : of === "profit"
+    ? [d.events.profit, d.netIncome]
+    : of === "margin"
+    ? [d.events.margin, [d.prior?.operating_income ?? null, d.latest.operating_income ?? null]]
+    : [[], []];
+  return d.prior
+    ? behindChange(events, [values.at(-2) ?? null, values.at(-1) ?? null], d.latest.fiscal_year)
+    : [];
 }
 
-/** " The reports name one-time amounts that play a part in this: ..." behind a change of the profit, of the operating
- *  margin or of both, else "". */
-export function behindText({ d }: Pick<Ctx, "d">, ...of: Array<"profit" | "margin" | "cash">): string {
-  const all = of.flatMap((key) => d.behind[key]);
-  const found = all.filter((one, i) =>
-    all.findIndex((other) => other.what === one.what && other.fiscal_year === one.fiscal_year) === i
-  );
-  return found.length > 0
-    ? ` The reports name ${
-      found.length === 1 ? "a one-time amount that plays" : "one-time amounts that play"
-    } a part in this: ${listText(found.map(named))}.`
-    : "";
-}
-
-/** The same behind a change of the gross margin: only amounts whose sentence puts them in the cost of sales, as Ford does with
- *  its electric cars. A brand written down does not touch the gross profit. */
-export function goodsCostText({ d }: Pick<Ctx, "d">): string {
-  const found = d.behind.margin.filter((one) =>
-    /\bcosts? of (?:goods|sales|products?|revenues?)/i.test(one.quote)
-  );
-  return found.length > 0
-    ? behindText({ d: { ...d, behind: { ...d.behind, margin: found } } }, "margin")
-    : "";
-}
-
-/** " The report names a part of this change that ...", for sales that came or went with a business, else "". */
-export function addedText({ d }: Pick<Ctx, "d">): string {
-  return d.behind.sales.length > 0
-    ? ` The report names a part of this change that did not come from the business as it was: ${
-      listText(d.behind.sales.map(named))
-    }.`
-    : "";
-}
-
-/** Did one-time amounts make at least half of the rise of the profit, or bought sales half of the growth? */
-export function isCarried({ d }: Pick<Ctx, "d">, by: "profit" | "sales"): boolean {
-  const all = by === "profit" ? d.netIncome : d.alike.revenue;
-  const now = last(all), before = prev(d, all);
-  if (!isNum(now) || !isNum(before) || now <= before) return false;
-  return d.behind[by].reduce((sum, one) => sum + Math.abs(one.amount), 0) * 2 >= now - before;
+/** The same for a sum over some years: the largest one-time payments and receipts that are in that cash. */
+export function cashSaid({ d }: Pick<Ctx, "d">, years: number, seen = new Set<string>()): string {
+  const events = d.events.cash.filter((one) => one.fiscal_year > d.latest.fiscal_year - years)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  return quoted(untold(events, []).slice(0, 2), seen);
 }
 
 /** " Its sales go up and down: ..." for a company where a fall is no news by itself, else "". */
@@ -563,114 +560,64 @@ export function tightestSentence(c: Ctx, here = false): string {
     : `${upper(word(bad))} of the four tests${where} give a warning. The first: ${checkClause(t)}.`;
 }
 
-/** What the big question asks about, so the bottom line can answer it from its own data. */
-export type BigQuestionKind =
-  | "loss"
-  | "carried"
-  | "shrink"
-  | "eps_vs_sales"
-  | "dilution"
-  | "pace"
-  | "generic";
-
-/** The one question the summary asks and the bottom line answers. Built from the data, never generic advice. */
-export function bigQuestion(c: Ctx): string {
-  return bigQuestionInfo(c).text;
-}
+/** The one question the summary asks and the bottom line answers: what stands behind the change that stands out most. */
+export const bigQuestion = (c: Ctx): string => bigQuestionInfo(c).text;
 
 /** Percent more shares in a year from which they are the question. */
 const MANY_SHARES = 3;
-/** Points between the newest year and a usual one that are still the same pace. */
-export const SAME_PACE = 2;
+/** Points between the newest year and a usual one that are still the same pace, and of the margin that are a step. */
+const SAME_PACE = 2;
 
-/** The big question with its kind. */
-export function bigQuestionInfo(c: Ctx): { text: string; kind: BigQuestionKind } {
-  const q = (kind: BigQuestionKind, text: string) => ({ kind, text });
+/** What stands out, as the figures have it, and the figure it is about. The figures never say why, so it is asked. */
+export function bigQuestionInfo(c: Ctx): { text: string; of: Measure } {
   const { d, short: S, L } = c;
-  const ni = last(d.netIncome);
-  const rev = last(d.revenue);
-  // A company with a loss can still bring in cash (Ford, Intel): then the cash is not running down.
-  const cash = d.runway === null ? null : last(d.cash) || null;
-  const om = last(d.opMargin);
-  const sh = d.sharesChange1y;
-  if (isNum(ni) && d.rareLoss) {
-    const held = heldIn(c);
-    // Only where the charges outweigh the gains: else they are not why it lost money.
-    const charge = held.reduce((sum, one) => sum + one.amount, 0) < 0
-      ? held.find((one) => one.amount < 0)
-      : undefined;
-    return q(
-      "loss",
-      `Can ${S} make a profit again after it lost ${m(-ni)} in ${L}${
-        charge ? `, with a one-time charge in it: ${named(charge)}` : ""
-      }${isNum(cash) ? `, before its ${m(cash)} of cash runs down` : ""}?`,
-    );
-  }
-  if (isNum(ni) && ni <= 0) {
-    return q(
-      "loss",
-      isNum(rev) && rev > 0
-        ? `Can ${S} turn sales of ${m(rev)} into a profit${
-          isNum(cash) ? ` before its ${m(cash)} of cash runs down` : ""
-        }?`
-        : `Can ${S} reach a profit${isNum(cash) ? ` before its ${m(cash)} of cash runs down` : ""}?`,
-    );
-  }
-  const yoy = d.growth.revenueYoY;
-  if (isNum(yoy) && yoy < 0) {
-    return q(
-      "shrink",
-      `Can ${S} grow sales again after they fell ${pa(yoy)} in ${L}${
-        isNum(om) && om > 0 && d.opMarginWithout === null
-          ? `, while keeping an operating margin near ${p(om, 0)}`
+  const ask = (of: Measure, fact: string) => ({ of, text: `${fact} What is behind it?` });
+  const ni = last(d.netIncome), rev = last(d.revenue), yoy = d.growth.revenueYoY, sh = d.sharesChange1y;
+  if (isNum(ni) && ni < 0) {
+    return ask(
+      "profit",
+      `${S} lost ${m(-ni)} in ${L}${
+        d.rareLoss
+          ? `, after a profit in ${ofYears(d.rareLoss)} years before`
+          : isNum(rev) && rev > 0
+          ? `, on sales of ${m(rev)}`
           : ""
-      }?`,
+      }.`,
     );
   }
-  if (isCarried(c, "profit")) {
-    return q(
-      "carried",
-      `How much does ${S} earn in a year without one-time amounts such as ${named(d.behind.profit[0])}?`,
-    );
-  }
-  if (isNum(sh) && sh <= -0.5 && isNum(yoy)) {
-    return q(
-      "eps_vs_sales",
-      `Can ${S} keep earnings per share growing faster than sales, with sales up ${
-        p(yoy)
-      } and the share count down ${pa(sh)} in ${L}?`,
+  const usual = d.growth.usual5;
+  const isOff = isNum(yoy) && (yoy <= -0.5 || (usual !== null && Math.abs(yoy - usual.value) > SAME_PACE));
+  const pace = isNum(yoy)
+    ? `Sales of ${S} ${
+      Math.abs(yoy) < 0.05 ? "stayed level" : `${yoy > 0 ? "grew" : "fell"} ${pa(yoy)}`
+    } in ${L}${
+      usual
+        ? Math.abs(yoy - usual.value) < 0.5
+          ? `, about as in a usual year of the last ${word(usual.years)}`
+          : `, against ${
+            usual.value < 0 ? `a fall of ${pa(usual.value)}` : p(usual.value)
+          } in a usual year of the last ${word(usual.years)}`
+        : ""
+    }.`
+    : "";
+  if (isOff) return ask("sales", pace);
+  const step = d.marginChange1y.op, margin = last(d.opMargin);
+  if (isNum(step) && isNum(margin) && Math.abs(step) >= SAME_PACE) {
+    return ask(
+      "margin",
+      `The operating margin of ${S} was ${p(margin)} in ${L}, ${pts(step)} ${
+        step > 0 ? "higher" : "lower"
+      } than the year before.`,
     );
   }
   if (isNum(sh) && sh >= MANY_SHARES && d.builder !== "property") {
-    return q(
-      "dilution",
-      `Can ${S} grow profit fast enough to outrun a share count that rose ${p(sh)} in ${L}?`,
-    );
+    return ask("shares", `The number of shares of ${S} rose ${p(sh)} in ${L}.`);
   }
-  const usual = d.growth.usual5?.value;
-  if (isNum(usual) && isNum(yoy)) {
-    // The pace of the past only where the newest year still has it: else the change of pace is the question.
-    const isSame = Math.abs(yoy - usual) <= SAME_PACE;
-    return q(
-      "pace",
-      isSame
-        ? `Can ${S} keep sales growing about ${p(usual, 0)} a year, as in a usual year of the last ${
-          word(d.growth.usual5!.years)
-        }${
-          isNum(om) && om > 0 && d.opMarginWithout === null
-            ? `, with an operating margin near ${p(om, 0)}`
-            : ""
-        }?`
-        : yoy < usual
-        ? `Is slower growth the new normal for ${S}: ${p(yoy)} in ${L}, against ${
-          p(usual)
-        } in a usual year of the last ${word(d.growth.usual5!.years)}?`
-        : `Can ${S} hold on to its faster growth: ${p(yoy)} in ${L}, against ${
-          p(usual)
-        } in a usual year of the last ${word(d.growth.usual5!.years)}?`,
-    );
-  }
-  return q("generic", `Can ${S} keep growing sales and profit from the level of ${L}?`);
+  return pace
+    ? ask("sales", pace)
+    : isNum(rev) && rev > 0
+    ? ask("sales", `${S} had sales of ${m(rev)} in ${L}.`)
+    : ask("profit", `The reports of ${S} name no sales for ${L}.`);
 }
 
 /** Plain summary of the four tests: how many pass, are tripped, or cannot be checked. */
@@ -711,8 +658,16 @@ function notUsed(d: Derived): string[] {
 
 /** "one cannot be checked": how the tests without an answer are named. For a bank the one on cash is not asked. */
 export function unanswered(d: Derived): string[] {
-  const open = d.checks.filter((x) => x.passes === null && !x.notFor).length;
+  const open = d.checks.filter((x) => x.passes === null && !x.notFor && !x.held).length;
+  const held = d.checks.filter((x) => x.held).length;
   return [
+    ...(held > 0
+      ? [
+        `${word(held)} ${
+          held === 1 ? "gets" : "get"
+        } no judgement because of one-time events that the reports name`,
+      ]
+      : []),
     ...(open > 0 ? [`${word(open)} cannot be checked`] : []),
     ...notUsed(d),
   ];
@@ -725,20 +680,6 @@ export function leftOutForFinancials(d: Derived): string {
     : "";
 }
 
-/** A debt that the four tests do not see, when it is as heavy as the score for it goes. */
-export function heavyDebt({ d }: Pick<Ctx, "d">): string {
-  const net = last(d.netCash);
-  if (d.scorecard.find((row) => row.key === "health")?.score !== 0 || !isNum(net)) return "";
-  const years = debtYears(d);
-  return years !== null
-    ? `The debt here is heavy: ${m(-net)} more than its cash, or ${
-      years.toFixed(1)
-    } usual years of free cash flow.`
-    : `The debt here is heavy: ${
-      m(-net)
-    } more than its cash, with no free cash flow in a usual year to pay it down.`;
-}
-
 /** Net debt in years of a usual free cash flow. Null without debt, without such cash, and for a company that always
  *  builds with new debt or lends to its customers. */
 export function debtYears(d: Derived): number | null {
@@ -747,17 +688,11 @@ export function debtYears(d: Derived): number | null {
   return -net / d.usualFcf;
 }
 
-/** How a payout ratio (cash returned / FCF) reads: "more than", "about all of" or "part of" the cash made. */
-export function payoutText({ ratio, without }: { ratio: number; without: Num }): string {
-  if (ratio > 1.02) {
-    return `${pct(ratio * 100, 0)} of the cash it made${
-      isNum(without)
-        ? `, or ${pct(without * 100, 0)} without the one-time payments its reports name`
-        : ". The rest came from savings, new debt or things it sold"
-    }`;
-  }
-  if (ratio >= 0.98) return "about all of the cash it made";
-  return `${pct(ratio * 100, 0)} of the cash it made, and the rest stayed in the business`;
+/** How a payout ratio (cash returned / FCF) reads. */
+export function payoutText(ratio: number): string {
+  return ratio >= 0.98 && ratio <= 1.02
+    ? "about all of the cash it made"
+    : `${pct(ratio * 100, 0)} of the cash it made`;
 }
 
 /** Share counts for charts and tables: billions for large companies, millions below one billion. */

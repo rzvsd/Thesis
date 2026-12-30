@@ -8,7 +8,7 @@ import { derive } from "./derive.ts";
 import { buildContext, buildDeepDiveV2Html } from "./render.ts";
 import { sampleAppleFacts } from "./testdata_apple.ts";
 import { sampleApplePack, sampleLossmakerPack, sampleReport } from "./testdata_pack.ts";
-import { statusText } from "./story.ts";
+import { bigQuestion, statusText } from "./story.ts";
 import { cashGap, yearsText } from "./yardsticks.ts";
 
 const upTo = (year: number) => sampleAppleFacts().filter((row) => row.fiscal_year <= year);
@@ -54,29 +54,21 @@ Deno.test("a company that loses money on its sales does not pass the margin test
   assertStringIncludes(margin.why, "never below zero");
 });
 
-Deno.test("the bottom line names the figure that is missing, and only when one is (08)", () => {
+Deno.test("the bottom line needs no missing figure: it says what it has (08)", () => {
   const change = (edit: (now: AnnualFacts, before: AnnualFacts) => void) => {
     const pack = sampleApplePack();
     const at = pack.annual.length - 1;
     edit(pack.annual[at], pack.annual[at - 1]);
-    return bottom(contextOf(pack));
+    const ch = bottom(contextOf(pack));
+    return `${ch.intro} ${ch.verdict.lead} ${ch.verdict.body} ${ch.story.map((one) => one.body).join(" ")}`;
   };
   const gone = change((now) => delete now.eps_diluted);
-  assertEquals(gone.verdict.lead, "Not yet known: the reports give no earnings per share for fiscal 2025.");
-  assertStringIncludes(gone.story[0].body, "Sales grew 6.4% in fiscal 2025.");
-  const out = change((now) => {
-    delete now.eps_diluted;
-    now.left_out = ["eps_diluted"];
-  });
-  assertStringIncludes(out.verdict.lead, "differs from the printed report, so we left it out");
-  const loss = change((_now, before) => before.eps_diluted = -1.2);
-  assertEquals(
-    loss.verdict.lead,
-    "Yes in fiscal 2025: earnings per share went from −$1.20 to $7.47, while sales rose 6.4%.",
+  assertStringIncludes(gone, "Sales grew 6.4% in fiscal 2025.");
+  assertEquals(gone.includes("Earnings per share"), false);
+  assertStringIncludes(
+    change((_now, before) => before.eps_diluted = -1.2),
+    "Earnings per share went from −$1.20 to $7.47",
   );
-  for (const ch of [gone, out, loss]) {
-    assertEquals(ch.verdict.lead.includes("cannot be compared"), false);
-  }
 });
 
 Deno.test("cash against debt says how long the cash lasts when the business uses it up (09)", () => {
@@ -84,7 +76,6 @@ Deno.test("cash against debt says how long the cash lasts when the business uses
   const score = c.d.scorecard.find((row) => row.key === "health")!;
   assertEquals([score.label, score.score], ["Cash against debt", 10]);
   assertStringIncludes(score.basis, "its cash lasts about 7.0 years");
-  assertStringIncludes(summary(c).story[0].body, "does not say that Example Loss Co");
   assertEquals([yearsText(7), yearsText(0.75), yearsText(0.01)], ["7.0 years", "9 months", "one month"]);
   // A business that makes cash gets no such sentence.
   const apple = contextOf(sampleApplePack());
@@ -108,7 +99,7 @@ Deno.test("all four tests passing never reads as nothing is wrong (10)", () => {
     body,
     "They look at sales growth, the operating margin, cash behind the profit and the number of shares. Debt is not one of them.",
   );
-  assertStringIncludes(body, "The debt here is heavy: $767.6B more than its cash");
+  assertStringIncludes(bottom(c).story[1].body, "Net debt ended fiscal 2025 at $767.6B");
 });
 
 Deno.test("no report has the old score names (09, 11)", () => {
@@ -121,7 +112,7 @@ Deno.test("no report has the old score names (09, 11)", () => {
   }
 });
 
-Deno.test("the bottom line never gives a false reason why a year cannot be compared (finding 08)", () => {
+Deno.test("a year that cannot be compared is not compared, and nothing false is said about it (finding 08)", () => {
   const year = (fiscal_year: number, change: Partial<AnnualFacts> = {}): AnnualFacts => ({
     fiscal_year,
     period_end: `${fiscal_year}-12-31`,
@@ -132,35 +123,18 @@ Deno.test("the bottom line never gives a false reason why a year cannot be compa
     operating_income: 12,
     ...change,
   });
-  const lead = (before: Partial<AnnualFacts> | null, latest: Partial<AnnualFacts> = {}) => {
+  const asked = (before: Partial<AnnualFacts> | null, latest: Partial<AnnualFacts> = {}) => {
     const annual = [2021, 2022, 2023].map((one) => year(one));
     if (before) annual.push(year(2024, before));
     annual.push(year(2025, latest));
-    const pack = { ...sampleApplePack(), annual, quarters: undefined, splits: undefined };
-    return bottom(buildContext(sampleReport(pack))).verdict.lead;
+    return bigQuestion(contextOf({ ...sampleApplePack(), annual, quarters: undefined, splits: undefined }));
   };
-  const loss = { net_income: -5, eps_diluted: -0.5 };
-  assertEquals(
-    lead({ ...loss, revenue: undefined }),
-    "Not yet known: the reports give no sales for fiscal 2024.",
-  );
-  assertEquals(
-    lead(loss, { revenue: undefined }),
-    "Not yet known: the reports give no sales for fiscal 2025.",
-  );
-  assertEquals(
-    lead({ ...loss, revenue: 0 }),
-    "Yes in fiscal 2025: sales went from $0 to $105 and net profit went from −$5 to $10.",
-  );
-  assertEquals(
-    lead({ revenue: undefined, left_out: ["revenue"] }, { revenue: undefined }),
-    "Not yet known: our number for sales in fiscal 2024 differs from the printed report, so we left it out.",
-  );
-  assertEquals(lead(null), "Not yet known: the yearly numbers of fiscal 2024 are not on record.");
-  assertEquals(
-    lead({}, { period_end: "2025-06-30" }),
-    "Not yet known: the company moved the end of its year, so fiscal 2024 and fiscal 2025 cannot be compared.",
-  );
+  const plain = "Apple had sales of $105 in fiscal 2025. What is behind it?";
+  assertEquals(asked({ revenue: undefined }), plain);
+  assertEquals(asked({ revenue: 0 }), plain);
+  assertEquals(asked(null), plain);
+  assertEquals(asked({}, { period_end: "2025-06-30" }), plain);
+  assertStringIncludes(asked({}, { revenue: undefined }), "name no sales for fiscal 2025");
 });
 
 Deno.test("the line announced for next year is the line that year is judged on, when the oldest year drops out", () => {
@@ -185,14 +159,13 @@ Deno.test("the first sales are no growth when they are counted in another way", 
     recounted_since,
   });
   const lead = (counted: number) =>
-    bottom(buildContext(sampleReport({
+    bigQuestion(buildContext(sampleReport({
       ...pack,
       splits: undefined,
       quarters: undefined,
       annual: [year(2024, 0, -5, counted), year(2025, 50, 5, 0)],
-    }))).verdict.lead;
-  assert(lead(0).startsWith("Yes in fiscal 2025"), lead(0));
-  assert(lead(1).startsWith("Not yet known"), lead(1));
+    })));
+  for (const counted of [0, 1]) assertStringIncludes(lead(counted), "had sales of $50 in fiscal 2025.");
 });
 
 const YEARS = [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
@@ -232,6 +205,6 @@ Deno.test("the light on cash says look here, on every page part, and never that 
   assertEquals([light.passes, light.cashGap?.kind, statusText(light)], [false, "jump", "Look here"]);
   assertStringIncludes(light.why, "FY2024 and FY2025, and these numbers do not say why");
   const html = buildDeepDiveV2Html(sampleReport(pack), { downloadUrl: "https://example.com" });
-  assertStringIncludes(html, "so look here for a one-time payment or gain.");
+  assertStringIncludes(html, "Look here");
   assertEquals(/not turning into cash|does not arrive as cash|real money/.test(html), false);
 });

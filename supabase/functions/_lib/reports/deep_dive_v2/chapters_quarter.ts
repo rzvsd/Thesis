@@ -21,12 +21,12 @@ import {
   type Para,
   pts,
   ref,
+  saidText,
   shareText,
   splitRatioText,
   tbl,
   usd,
 } from "./story.ts";
-import { behind, marginEvents, profitEvents, salesEvents } from "./judge.ts";
 import { CASH_FIELDS, marked } from "./number_check.ts";
 
 type Num = number | null;
@@ -99,48 +99,6 @@ export const netText = (v: number) => `${v < 0 ? "net debt" : "net cash"} of ${m
 const upDown = (v: number) => (Math.abs(v) < 0.05 ? "unchanged" : `${v > 0 ? "up" : "down"} ${pa(v)}`);
 const dirOf = (v: number): Change["dir"] => (Math.abs(v) < 0.05 ? "w" : v > 0 ? "up" : "dn");
 const weeks = (q: QuarterFacts) => Math.round(days(q.period_start, q.period_end) / 7);
-
-/** The events the quarterly report names that pushed this quarter's figure the way it went from the year before. */
-export function quarterBehind(c: Ctx, q: QuarterView, of: "profit" | "margin" | "sales"): string {
-  // A bank has no operating margin, but a sale of shares moves its profit too (JPMorgan and Visa, 2024).
-  if (!q.before || (c.d.financial && of !== "profit")) return "";
-  const rows = [q.before, q.now].map((one) => ({
-    fiscal_year: one.fiscal_year,
-    period_end: one.period_end,
-    revenue: one.revenue,
-    net_income: one.net_income,
-    operating_income: one.operating_income,
-  }));
-  const now = quarterFigures(q.now), before = quarterFigures(q.before);
-  const step = of === "profit"
-    ? less(now.profit, before.profit)
-    : of === "sales"
-    ? less(now.sales, before.sales)
-    : less(now.opMargin, before.opMargin);
-  const change = of === "margin" && step !== null ? (now.sales ?? 0) * step / 100 : step;
-  const counted = { profit: profitEvents, margin: marginEvents, sales: salesEvents }[of](
-    rows,
-    c.f.quarterEvents,
-  );
-  const found = behind(
-    of === "sales" ? counted.filter((one) => one.fiscal_year === q.now.fiscal_year) : counted,
-    { now: q.now.fiscal_year, before: q.before.fiscal_year },
-    change,
-  );
-  if (found.length === 0) return "";
-  const names = listText(
-    found.map((one) =>
-      `${one.what} (${m(one.amount)} in ${
-        quarterName(one.fiscal_year === q.now.fiscal_year ? q.now : q.before!)
-      })`
-    ),
-  );
-  return of === "sales"
-    ? ` The report names a part of this change that did not come from the business as it was: ${names}.`
-    : ` The report names ${
-      found.length === 1 ? "a one-time amount that plays" : "one-time amounts that play"
-    } a part in this: ${names}.`;
-}
 
 /** One or two sentences for the header. */
 export function quarterThesis(c: Ctx, q: QuarterView): string {
@@ -311,6 +269,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
   const name = quarterName(q.now), then = q.before ? quarterName(q.before) : null;
   const grown = chg(before.sales, now.sales);
   const list = changes(f, q);
+  const seen = new Set<string>();
 
   const verdict: Para = {
     lead: isNum(grown)
@@ -324,7 +283,9 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
       : `The reports give few figures for ${name} alone.`,
     body: `${name} ran from ${dateText(q.now.period_start)} to ${dateText(q.now.period_end)}.${
       isNum(grown)
-        ? ` Sales were ${m(now.sales)}, against ${m(before.sales)}.${quarterBehind(c, q, "sales")}`
+        ? ` Sales were ${m(now.sales)}, against ${m(before.sales)}.${
+          saidText(c, "sales", { span: "quarter", seen })
+        }`
         : ""
     }${
       !isNum(now.opMargin)
@@ -336,7 +297,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
             ? `, against ${fmt(before.opMargin, "plain", { digits: 1 })}`
             : ""
         }.`
-    }${quarterBehind(c, q, "margin")}`,
+    }${isNum(now.opMargin) ? saidText(c, "margin", { span: "quarter", seen }) : ""}`,
   };
 
   const compare: string[] = [
@@ -372,7 +333,8 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
     money.push(
       `Profit was ${profitText(now.profit)}${
         isNum(before.profit) ? `, against ${profitText(before.profit)} a year before` : ""
-      }.${quarterBehind(c, q, "profit")}`.replace("Profit was a loss of", "The quarter ended with a loss of"),
+      }.`.replace("Profit was a loss of", "The quarter ended with a loss of") +
+        saidText(c, "profit", { span: "quarter", seen }),
     );
   }
   if (isNum(now.eps)) {
@@ -388,7 +350,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
     money.push(
       `Free cash flow, the cash left after running the business and buying equipment, was ${m(now.fcf)}${
         isNum(before.fcf) ? `, against ${m(before.fcf)}` : ""
-      }.`,
+      }.${saidText(c, "cash", { span: "quarter", seen })}`,
     );
   }
   if (isNum(now.netCash)) {

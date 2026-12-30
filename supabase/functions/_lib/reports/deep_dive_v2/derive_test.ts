@@ -243,7 +243,7 @@ Deno.test("sparse two-year data", () => {
   assertAlmostEquals(d.growth.revenueCagrAll as number, 20, 1e-9);
   assertEquals(d.growth.revenueCagr5, null);
   assertEquals(d.growth.fcfCagr5, null);
-  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null, without: null });
+  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null });
   assertEquals(d.netCash, [null, 6e6]);
   assertEquals(d.scorecard.find((s) => s.key === "health")?.score, 10);
   assertEquals(d.scorecard.find((s) => s.key === "profitability")?.score, 2.9); // 10% margin
@@ -338,8 +338,8 @@ Deno.test("missing fields everywhere: nulls, never a throw", () => {
   assertEquals(d.sharesChange1y, null);
   assertEquals(d.sharesChangeAll, null);
   assertEquals(d.marginChange1y, { gross: null, op: null });
-  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null, without: null });
-  assertEquals(d.fcfToNetIncomeAll, { fcf: null, netIncome: null, ratio: null, without: null });
+  assertEquals(d.cashReturn5, { fcf: null, buybacks: null, dividends: null, ratio: null });
+  assertEquals(d.fcfToNetIncomeAll, { fcf: null, netIncome: null, ratio: null });
   assertEquals(d.epsBridge, null);
   assert(d.scorecard.every((s) => s.score === null));
   assert(d.checks.every((c) => c.passes === null && c.current === null));

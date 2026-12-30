@@ -1,5 +1,5 @@
-// The whole reading of a Deep Dive (DECISIONS D39, D40): the one-time events first, then the finished conclusions with
-// those events in them are held against the newest yearly and the newest quarterly report. The runner and the exam both
+// The whole reading of a Deep Dive (DECISIONS D39 to D41): the one-time events and the company's own reasons first, then
+// the finished page with them in it is held against the newest yearly and the newest quarterly report. The runner and the exam both
 // use this, so the exam tests what a customer gets.
 import { floorOf, nameOf, type PackReading, type ReadablePack, type Reader, readPack } from "./pack.ts";
 import { type Conclusions, type Review, reviewConclusions } from "./review.ts";
@@ -41,7 +41,7 @@ export async function readAndReview(
     ),
     // A page on a quarter whose report nobody could read is not reviewed; a fourth quarter has no report of its own.
     said.quarter.length === 0 || pack.latest_filing?.fiscal_period === "FY"
-      ? { objections: [], beside: [], dropped: [] }
+      ? { objections: [], dropped: [] }
       : quarter
       ? reviewConclusions(
         nameOf(pack),
@@ -49,7 +49,7 @@ export async function readAndReview(
         texts.get(quarter.report.accession)!,
         Math.max(floor / 4, 1e6),
         reader.ask,
-        quarter.events,
+        [],
         "quarter",
       )
       : null,
@@ -59,7 +59,6 @@ export async function readAndReview(
     ...reading,
     review: {
       objections: reviews.flatMap((one) => one!.objections),
-      beside: reviews.flatMap((one) => one!.beside),
       dropped: reviews.flatMap((one) => one!.dropped),
     },
   };

@@ -27,35 +27,29 @@ const ask = (prompt: string): Promise<string> => {
 const textOf = (accession: string) =>
   Promise.resolve({ text: text(Number(accession.slice(2))), url: `https://sec.test/${accession}.htm` });
 
-Deno.test("the newest yearly report and those three and six years before it are read", async () => {
+Deno.test("only the newest yearly report is read, for the events of its three years", async () => {
   const opened: string[] = [];
   const read = await readPack({ ticker: "KO", annual: rows }, {
     textOf: (one) => (opened.push(one), textOf(one)),
     ask,
   });
-  assertEquals(opened, ["a-2025", "a-2022", "a-2019"]);
-  assertEquals(read?.reports.map((one) => one.period_end), ["2025-12-31", "2022-12-31", "2019-12-31"]);
-  assertEquals(read?.years, [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]);
-  assertEquals(read?.events.map((one) => [one.year_end, one.amount, one.shows]), [
-    ["2019-12-31", 6e9, "cash"],
-    ["2022-12-31", 6e9, "cash"],
-    ["2025-12-31", 6e9, "cash"],
-  ]);
+  assertEquals(opened, ["a-2025"]);
+  assertEquals(read?.reports.map((one) => one.period_end), ["2025-12-31"]);
+  assertEquals(read?.years, [2023, 2024, 2025]);
+  assertEquals(read?.events.map((one) => [one.year_end, one.amount, one.shows]), [[
+    "2025-12-31",
+    6e9,
+    "cash",
+  ]]);
+  assertEquals(read?.reasons, []);
 });
 
-Deno.test("an older report that cannot be opened leaves its years out; without the newest there is no reading", async () => {
-  const without = (gone: string) =>
-    readPack({ ticker: "KO", annual: rows }, {
-      textOf: (one) => one === gone ? Promise.reject(new Error("404")) : textOf(one),
-      ask,
-    });
-  assertEquals((await without("a-2022"))?.years, [2018, 2019, 2023, 2024, 2025]);
-  assertEquals(await without("a-2025"), null);
+Deno.test("without the newest report, or an answer, there is no reading", async () => {
+  const gone = () => Promise.reject(new Error("404"));
+  assertEquals(await readPack({ ticker: "KO", annual: rows }, { textOf: gone, ask }), null);
   assertEquals(await readPack({ ticker: "KO", annual: [] }, { textOf, ask }), null);
-  assertEquals(
-    await readPack({ ticker: "KO", annual: rows }, { textOf, ask: () => Promise.resolve(null) }),
-    null,
-  );
+  const silent = () => Promise.resolve(null);
+  assertEquals(await readPack({ ticker: "KO", annual: rows }, { textOf, ask: silent }), null);
 });
 
 Deno.test("what matters is measured on the middle year, and a small company still has a floor", () => {
