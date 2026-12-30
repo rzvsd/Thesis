@@ -187,7 +187,10 @@ export function yearChecks(x: {
   const isLandlord = x.builder === "property";
   const held = {
     sales: x.salesGrowth === null ? [] : x.held.sales(sales),
-    margin: opCurrent === null ? [] : x.held.margin(margin),
+    // Below its line in a usual year too: then it is not one charge that put it there (Glaukos, 2025).
+    margin: opCurrent === null || (opCurrent <= margin && x.margin !== null && x.margin.usual <= margin)
+      ? []
+      : x.held.margin(margin),
     cash: cash === null ? [] : x.held.cash(CASH_LINE),
   };
   const unless = (events: NamedEvent[], passes: boolean | null) =>

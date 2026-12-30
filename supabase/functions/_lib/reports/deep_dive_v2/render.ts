@@ -405,7 +405,7 @@ function kpis(c: Ctx): string {
       sh,
       kpi(
         "Shares, change in the year",
-        mark(isNum(sh) ? fmt(sh, "pct", { sign: true }) : m(null), shareField(c, d.years.length - 1)),
+        mark(isNum(sh) ? fmt(sh, "pct", { sign: true }) : m(null), shareField(c)),
         isNum(sh)
           ? (sh < 0 ? "fewer shares" : sh > 0 ? "more shares" : "unchanged")
           : noChange(c, d.shares, (v) => `${shareText(v)} shares`),

@@ -37,3 +37,19 @@ fiscal year (CACI: December in the SEC's own field, June in its reports).
 - One sample of a worker test gave two years the same profit, which is that very slip. The sample now differs by one dollar; what the
   test expects did not change.
 - Correction: Everest's average counts are in thousands (43,795 for 43.8 million).
+
+## 2026-12-30, final test, second 20 of final-40: not passed
+
+Run 52825768196, engine c1cd87ce (= main after PR 260), $0.4642. DLTR FE HAL STE USFD MDB WWD LUV WSM DD AMCR SWKS TME BG GKOS SAIL MGA
+ZBRA TSEM YPF. The reader: 14 without an objection, objections on DLTR, AMCR, SWKS and SAIL, MGA not reviewed (its 40-F keeps the
+figures in an exhibit), MDB refused by the number check. All 20 pages were also read in full.
+
+- Serious, wrong main statement: SWKS (+58% shares; the cover counts a takeover after the year's end), SAIL (+598% shares; units that
+  became shares at the listing), GKOS (no margin warning at -39%, found by reading, not by the reader).
+- Smaller: BG (a sentence on 2024 beside the fall of 2025), "0.0 points less", "owed $0 ... would cover all of the debt".
+- Judged as no error: DLTR (every figure as reported; the 2025 loss on the sale is not named beside "from $1.6B to $1.3B"), AMCR (the
+  quarter is the first of its new half year; the SEC's data calls it Q1 of fiscal 2027).
+- FE and TME: the SEC's data file lacks their newest reports. The newest one is not sold then (jobs/number_check.ts).
+- All fixed at the root (D42) and drawn again: 319 companies, no error; 60 pages now say something else on the share count.
+- Checks: server 1,223 passed, worker 241, contracts 17, jobs and edge 80, 0 failed; 8 break tries clean.
+- AI spent in all: about $8.06 of $10. 40 in a row without a serious error is not reached: the count starts again at 0.

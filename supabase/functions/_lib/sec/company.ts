@@ -34,7 +34,7 @@ export interface CompanyDeps {
 // on lines that moved with the year itself, also for banks (D34). Cash, investments and debt from before then are by the
 // names in the facts file and not by the printed totals (D38). Debt from before then can lack the part due within a year
 // that only a note names (D40).
-export const FIGURES_FIXED_AT = "2026-12-30T20:00:00Z";
+export const FIGURES_FIXED_AT = "2026-12-30T20:30:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;

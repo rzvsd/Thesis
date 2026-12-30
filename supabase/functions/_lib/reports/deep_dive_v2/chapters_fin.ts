@@ -73,7 +73,7 @@ function fullTable(c: Ctx): string {
     (i) => mark(i, money(d.netIncome[i]), "net_income"),
     (i) => mark(i, fmt(d.eps[i], "usd_ps"), "eps_diluted"),
     ...(d.financial ? [] : [(i: number) => mark(i, money(d.fcf[i]), "free_cash_flow")]),
-    (i) => mark(i, shareSeries(d.shares).text(d.shares[i]), shareField(c, i)),
+    (i) => mark(i, shareSeries(d.shares).text(d.shares[i]), shareField(c)),
     ...(d.financial ? [] : [
       (i: number) => mark(i, money(d.cash[i]), ...CASH_FIELDS),
       (i: number) => mark(i, money(d.debt[i]), "debt_total"),
@@ -114,6 +114,8 @@ export function financials(c: Ctx): Chapter {
         isNum(om0) && isNum(om1) ? `Operating margin moved from ${p(om0)} to ${p(om1)}.` : "",
         isNum(shareCh) && Math.abs(shareCh) < 0.05
           ? "The share count was unchanged, so each share owns the same part of the company."
+          : isNum(shareCh) && Math.abs(shareCh) < 0.5
+          ? "The share count is about the same, and so is the part of the company that a share owns."
           : isNum(shareCh)
           ? `The share count ${shareCh < 0 ? "fell" : "rose"} ${pa(shareCh, 0)}, so each share owns ${
             shareCh < 0 ? "more" : "less"
@@ -221,6 +223,8 @@ export function financials(c: Ctx): Chapter {
       story.push({
         lead: isNum(shAll) && Math.abs(shAll) < 0.05
           ? "Second, each share owns the same slice as before."
+          : isNum(shAll) && Math.abs(shAll) < 0.5
+          ? "Second, each share owns about the same slice as before."
           : isNum(shAll) && shAll < 0
           ? "Second, each share now owns a bigger slice."
           : isNum(shAll)
@@ -435,7 +439,7 @@ export function financials(c: Ctx): Chapter {
         "Share count",
         ["Year", "Shares"],
         rowsNewestFirst(c, [
-          (i) => markedYear(c, i, shareSeries(d.shares).text(d.shares[i]), shareField(c, i)),
+          (i) => markedYear(c, i, shareSeries(d.shares).text(d.shares[i]), shareField(c)),
         ]),
       ),
     },

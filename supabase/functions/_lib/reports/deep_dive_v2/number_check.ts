@@ -4,7 +4,7 @@
 import type { CheckedFigure, PackCheck } from "../../figure_check/types.ts";
 import type { ReportFacts } from "./adapter.ts";
 import { esc, NOT_DISCLOSED } from "./format.ts";
-import type { Check } from "./derive.ts";
+import { type Check, shareFieldOf } from "./derive.ts";
 import { checkResult, type Ctx, listText, longDateText, m, p, shareText, usd } from "./story.ts";
 
 type Rec = Record<string, unknown>;
@@ -98,11 +98,8 @@ export const markedYear = (c: Ctx, i: number, shown: string, ...fields: string[]
   marked(c.f, `${c.d.years[i]}-FY`, shown, ...fields);
 
 export const CASH_FIELDS = ["cash", "short_term_investments"];
-/** The count that the page shows for year `i`. */
-export function shareField(c: Ctx, i: number): string {
-  const row = c.f.annual.find((one) => one.fiscal_year === c.d.years[i]);
-  return row?.shares_outstanding === undefined ? "shares_diluted" : "shares_outstanding";
-}
+/** The count of shares that the page shows. */
+export const shareField = (c: Ctx): string => shareFieldOf(c.f.annual);
 
 /** What a test found ("Share count fell 2.2%"), with the mark when a figure of the newest year behind it is open. */
 export const markedCheck = (c: Ctx, k: Check): string => {
@@ -111,7 +108,7 @@ export const markedCheck = (c: Ctx, k: Check): string => {
     revenue_growth: ["revenue"],
     op_margin: ["revenue", "operating_income"],
     fcf_conversion: ["free_cash_flow", "net_income"],
-    share_count: [shareField(c, at)],
+    share_count: [shareField(c)],
   }[k.key];
   return markedYear(c, at, checkResult(k), ...fields);
 };

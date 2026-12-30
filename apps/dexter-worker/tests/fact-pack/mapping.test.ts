@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { type CompanyFactsJson, FactIndex, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
+import { type CompanyFactsJson, FactIndex, isCountedLate, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
 import {
   filingsWindow,
   fiscalPeriodOf,
@@ -986,4 +986,44 @@ test("a report that repeats the profit of another year for this one is not a cor
     400_000_000
   );
   assert.equal(read(swap(408_839_000, 0))[0], 230_123_000);
+});
+
+test("the cover of a report counts shares given out after the year ended: the count of the last day is used", () => {
+  // Skyworks took over Qorvo three days after its year.
+  assert.equal(isCountedLate(234.9, 149.1, 151), true);
+  assert.equal(isCountedLate(149.9, 149.1, 151), false);
+  // One class of two on the balance sheet, shares bought back counted in, and a company listed after its year ended.
+  assert.equal(isCountedLate(840, 424.4, 866.3), false);
+  assert.equal(isCountedLate(763.8, 891.4, 765.6), false);
+  assert.equal(isCountedLate(37.3, 0.75, 0.75), false);
+  assert.equal(isCountedLate(234.9, 149.1, undefined), false);
+
+  const counts = (years: Array<[cover: number, lastDay: number]>) => {
+    const reports = years.map(([cover, lastDay], i) => ({ cover, lastDay, year: 2020 + i }));
+    const of = (year: number) => ({ accn: `0000000001-${year}`, fy: year, fp: "FY", form: "10-K", filed: `${year + 1}-02-20` });
+    const flow = (year: number) => ({ start: `${year}-01-01`, end: `${year}-12-31`, ...of(year) });
+    return mapAnnualFacts({
+      cik: 1,
+      entityName: "Counts",
+      facts: {
+        "us-gaap": {
+          NetIncomeLoss: { units: { USD: reports.map((r) => ({ ...flow(r.year), val: 500 * M })) } },
+          WeightedAverageNumberOfDilutedSharesOutstanding: {
+            units: { shares: reports.map((r) => ({ ...flow(r.year), val: r.lastDay * M })) }
+          },
+          CommonStockSharesOutstanding: {
+            units: { shares: reports.map((r) => ({ end: `${r.year}-12-31`, ...of(r.year), val: r.lastDay * M })) }
+          }
+        },
+        dei: {
+          EntityCommonStockSharesOutstanding: {
+            units: { shares: reports.map((r) => ({ end: `${r.year + 1}-02-10`, ...of(r.year), val: r.cover * M })) }
+          }
+        }
+      }
+    }).annual.map((row) => row.shares_outstanding! / M);
+  };
+  assert.deepEqual(counts([[150, 150], [149, 149], [235, 149]]), [150, 149, 149]);
+  // Year after year, and then no more: no takeover, but another way to count. All stay on the cover (Piper Sandler).
+  assert.deepEqual(counts([[15.2, 12.4], [15.2, 12.9], [14.6, 13], [18.2, 17.8]]), [15.2, 15.2, 14.6, 18.2]);
 });

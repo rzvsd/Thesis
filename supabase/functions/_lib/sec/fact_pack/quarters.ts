@@ -19,6 +19,7 @@ import {
   type CompanyFactsJson,
   days,
   FactIndex,
+  isCountedLate,
   isRecount,
   isSameShares,
   isSplit,
@@ -583,14 +584,16 @@ function ownFact(
   return undefined;
 }
 
-function sharesOutstanding(index: FactIndex, quarter: FiscalQuarter): number | undefined {
+function sharesOutstanding(index: FactIndex, quarter: FiscalQuarter, average?: number): number | undefined {
   const own = (concept: string, fits: (fact: XbrlFact) => boolean) =>
     index.annualFacts(concept, "shares").filter((fact) => fact.accn === quarter.accession && fits(fact)).pop()
       ?.val;
-  return (
-    own("dei:EntityCommonStockSharesOutstanding", (fact) => fact.end >= quarter.period_end) ??
-      own(g("CommonStockSharesOutstanding"), (fact) => fact.end === quarter.period_end && !fact.start)
+  const cover = own("dei:EntityCommonStockSharesOutstanding", (fact) => fact.end >= quarter.period_end);
+  const lastDay = own(
+    g("CommonStockSharesOutstanding"),
+    (fact) => fact.end === quarter.period_end && !fact.start,
   );
+  return isCountedLate(cover, lastDay, average) ? lastDay : cover ?? lastDay;
 }
 
 /** Earnings per share of a fourth quarter, which no report gives. The year's average share count and those of the first
@@ -736,7 +739,7 @@ export function mapQuarterFacts(
     }
     row.shares_outstanding = year
       ? year.as_reported?.shares_outstanding ?? year.shares_outstanding
-      : sharesOutstanding(index, quarter);
+      : sharesOutstanding(index, quarter, row.shares_diluted);
     filed.shares_outstanding = quarter.filed;
     return { row, originalFiled: quarter.filed, filed };
   });

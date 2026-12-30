@@ -398,7 +398,11 @@ export function business(c: Ctx): Chapter {
   const isDisturbed = d.events.margin.some((one) => one.fiscal_year >= d.latest.fiscal_year - 1);
   const rest = isNum(gm)
     ? isNum(gmc) && (said || !isDisturbed)
-      ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}.${said}`
+      ? Math.abs(gmc) < 0.05
+        ? `That is the same as in ${fyT(d.prior?.fiscal_year ?? 0)}.`
+        : `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${
+          fyT(d.prior?.fiscal_year ?? 0)
+        }.${said}`
       : ""
     : isNum(om)
     ? "This chapter follows sales and operating margin."
@@ -593,6 +597,11 @@ export function owners(c: Ctx): Chapter {
     ? {
       lead: `The share count was unchanged since ${F}.`,
       body: "Each share owns the same slice of the company as before.",
+    }
+    : isNum(all) && Math.abs(all) < 0.5
+    ? {
+      lead: `The share count is about the same as in ${F}.`,
+      body: "Each share owns about the same slice of the company as before.",
     }
     : isNum(all)
     ? all < 0

@@ -1,6 +1,15 @@
 // Why a figure moved, in the company's own words (DECISIONS D41): the AI points, fixed code decides what may stand.
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.13";
-import { checkReason, isBeside, isPlain, type Moved, movedIn, readReasons, telling } from "./reasons.ts";
+import {
+  checkReason,
+  isBeside,
+  isOlder,
+  isPlain,
+  type Moved,
+  movedIn,
+  readReasons,
+  telling,
+} from "./reasons.ts";
 
 const SALES =
   "Net sales increased 8% in 2025, primarily due to the acquisition of a shop chain, which added $6.4 billion.";
@@ -141,4 +150,28 @@ Deno.test("a sentence on gross profit is no reason for net profit, nine months n
   assertEquals(isBeside(nine, "cash", "year"), false);
   assertEquals(isBeside(`In the third quarter and the ${nine.slice(22)}`, "cash", "quarter"), false);
   assertEquals(checkReason({ of: "profit", quote: gross }, gross, [{ of: "profit", words: "" }]), undefined);
+});
+
+Deno.test("a sentence on the change of the year before is no reason for this one", () => {
+  const newest = { fiscal_year: 2025, period_end: "2025-12-31" };
+  // Bunge: this compares 2024 with 2023.
+  const older =
+    "The decrease was partially offset by a $195 million gain, in 2024, on a sale, and 2023 impairment charges of $20 million.";
+  assertEquals(isOlder(older, newest), true);
+  assertEquals(isOlder("We recorded a loss of $3.4 billion in fiscal 2024.", newest), false);
+  assertEquals(
+    isOlder("A loss of $836 million in 2025 and income of $834 and $524 million in 2024 and 2023.", newest),
+    false,
+  );
+  assertEquals(isOlder("Net sales rose due to higher prices.", newest), false);
+  // A fiscal year that ends in January carries either name.
+  assertEquals(
+    isOlder("Sales grew in 2024 due to new stores.", { fiscal_year: 2025, period_end: "2026-01-31" }),
+    false,
+  );
+  const profit: Moved[] = [{ of: "profit", words: "" }];
+  const line = `Net income was lower. ${older.replace("The decrease", "The decrease in net income")}`;
+  const raw = { of: "profit", quote: older.replace("The decrease", "The decrease in net income") };
+  assertEquals(checkReason(raw, line, profit)?.of, "profit");
+  assertEquals(checkReason(raw, line, profit, "year", newest), undefined);
 });
