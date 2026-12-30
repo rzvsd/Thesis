@@ -162,7 +162,7 @@ export function risks(c: Ctx): Chapter {
     bs = `Net debt is ${
       m(-nc)
     }, and in a usual year of the last three no free cash flow was left to pay it down.`;
-  } else if (isNum(nc)) bs = `Net debt is ${m(-nc)}, and free cash flow is not on record for ${L}.`;
+  } else if (isNum(nc)) bs = `Net debt is ${m(-nc)}.`;
   const story: Para[] = [];
   if (d.financial) {
     story.push({
@@ -176,13 +176,13 @@ export function risks(c: Ctx): Chapter {
         ? "It owes more than it has at hand."
         : isNum(cash)
         ? "What it has at hand."
-        : "The balance sheet is only partly on record.",
+        : "What this Deep Dive does not follow.",
       body: `${
         isNum(debt) && isNum(cash)
           ? `${S} owed ${m(debt)} at the end of ${L}, against ${m(cash)} of ${cashName(c)}.`
           : isNum(cash)
           ? `${S} had ${m(cash)} of ${cashName(c)} at the end of ${L}.`
-          : "Its cash is not on record for the latest year."
+          : `This Deep Dive does not follow the cash and the debt of ${S}.`
       }${
         d.lends && isNum(debtNow) && debtNow < 0
           ? ""
@@ -254,7 +254,7 @@ export function risks(c: Ctx): Chapter {
         ? testsScope(d)
         : bs || (isNum(cash)
           ? `${S} had ${m(cash)} of ${cashName(c)} at the end of ${L}.`
-          : "Its cash is not on record for the latest year."),
+          : `This Deep Dive does not follow the cash and the debt of ${S}.`),
     },
     story,
     cards,

@@ -17,6 +17,8 @@ import {
 } from "./fact_pack.ts";
 import { onNewestBasis } from "../../sec/fact_pack/splits.ts";
 import { isShows, type Kind, KINDS, type OneTime } from "../../reading/events.ts";
+import { builderKind } from "./judge.ts";
+import { plausible } from "./plausible.ts";
 import { isMeasure, type Reason } from "../../reading/reasons.ts";
 import type { PackCheck } from "../../figure_check/types.ts";
 import { readCheck } from "./number_check.ts";
@@ -393,7 +395,8 @@ export function readReportFacts(report: unknown): ReportFacts {
     customers: readCustomers(pack?.customers),
     events: readEventsOf(pack?.reading),
     reasons: readReasonsOf(pack?.reading),
-    lends: isRec(pack?.reading) && isRec(pack.reading.business) && isRec(pack.reading.business.lends),
+    lends: isRec(pack?.reading) && isRec(pack.reading.business) && isRec(pack.reading.business.lends) &&
+      !builderKind(str(pack.sic)),
     sample: r.sample === true,
   };
   if (pack) {
@@ -407,7 +410,7 @@ export function readReportFacts(report: unknown): ReportFacts {
       sic: str(pack.sic),
       fiscalYearEnd: str(pack.fiscal_year_end),
       currency: str(pack.currency) ?? "USD",
-      annual: onNewestBasis(pack.annual, quarterSplits),
+      annual: plausible(onNewestBasis(pack.annual, quarterSplits), str(pack.sic)),
       quarters: readQuarters(pack.quarters),
       quarterSplits,
       splits: pack.splits ?? [],

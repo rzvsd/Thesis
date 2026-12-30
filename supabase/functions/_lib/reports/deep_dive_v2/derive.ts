@@ -440,11 +440,14 @@ function epsBridge(prior: AnnualFacts | null, latest: AnnualFacts, from: Num, to
   const label = (v: number, down: string, up: string, level: string) => (v === 0 ? level : v < 0 ? down : up);
   // The share step is named for what the share count did: with a loss, more shares make the loss per share
   // smaller, so the sign of the step does not say which way the count moved.
+  // The bridge counts the average of the year, the page beside it the end of the year: they can go opposite ways.
+  const e0 = val(prior.shares_outstanding), e1 = val(latest.shares_outstanding);
+  const onAverage = e0 !== null && e1 !== null && (e1 - e0) * (s1 - s0) < 0 ? " on average" : "";
   const sharesLabel = shares === 0 || s1 === s0
     ? "Same share count"
     : s1 > s0
-    ? "More shares"
-    : "Fewer shares";
+    ? `More shares${onAverage}`
+    : `Fewer shares${onAverage}`;
   const steps: EpsBridgeStep[] = [
     { key: "sales", label: label(sales, "Lower sales", "Higher sales", "Same sales"), value: sales },
     { key: "margin", label: label(margin, "Narrower margin", "Wider margin", "Same margin"), value: margin },

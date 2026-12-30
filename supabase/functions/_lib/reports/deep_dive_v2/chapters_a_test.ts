@@ -46,7 +46,7 @@ Deno.test("business: sales and margins; bank has no gross margin", () => {
   assertStringIncludes(ch.cards[1].title ?? "", "highest in 11 years");
   assertRefsLocal(ch);
   const bank = business(buildContext(sampleReport(sampleBankPack())));
-  assertStringIncludes(bank.verdict.body, "has no line for gross profit");
+  assertStringIncludes(bank.verdict.body, "This chapter follows sales");
   assertEquals(bank.cards[1].html.includes("Gross margin"), false);
   assertRefsLocal(bank);
 });
@@ -144,7 +144,7 @@ Deno.test("the share count: not known is said, and unchanged is not a smaller sl
     })
   ));
   assertEquals(none.includes("undisclosed number of"), false);
-  assertStringIncludes(none, "The share count of fiscal 2025 is not on record.");
+  assertStringIncludes(none, "This Deep Dive does not follow the share count of");
   const level = words(
     context((rows) =>
       rows.forEach((row, i) => Object.assign(row, { shares_outstanding: 25_930_000_000 + i * 1000 }))

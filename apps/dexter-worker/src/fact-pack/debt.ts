@@ -131,6 +131,11 @@ export function pickDebt<T extends { value: number; concept: string; restatement
     const isPart = dueLine && toRepay !== undefined &&
       Math.abs(toRepay - total.value - dueLine.value) < Math.abs(toRepay - total.value);
     if (isPart) return sum(dueThisYear ? [total, dueThisYear] : [total, due, ...shortTerm]);
+    // Host Hotels gives only its loans and mortgages under the usual name for all debt; its notes, three quarters of
+    // what it owes, stand beside them.
+    const whole = pick(g("DebtAndCapitalLeaseObligations"));
+    if (whole && whole.value > total.value * 1.1) return sum([whole]);
+    if ((toRepay ?? 0) > (total.value + shortValue) * 1.5) return undefined;
     // "Other borrowings" that are exactly these leave out what a bank prints on a line of its own (Western Alliance).
     const apart = pick(g("OtherBorrowings"))?.value === total.value + shortValue ? SUBORDINATED.map(pick) : [];
     return sum([total, ...shortTerm, ...apart]);

@@ -36,6 +36,15 @@ export const SPLIT_TAG = "us-gaap:StockholdersEquityNoteStockSplitConversionRati
 const FORWARD = [1.5, 2, 2.25, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50];
 export const CLEAN_RATIOS = [...FORWARD, ...FORWARD.map((ratio) => 1 / ratio)];
 
+/** Small splits: 11-for-10, 6-for-5, 5-for-4, 4-for-3, and two 5-for-4 between two reports (Heico, 2018). Other things
+ *  move a share count this much too, so they count only when the shares and the profit per share of one period were
+ *  both restated by it. */
+const SMALL = [1.1, 1.2, 1.25, 4 / 3, 1.5625];
+const SMALL_SHARES_TOLERANCE = 0.006;
+const SMALL_EPS_TOLERANCE = 0.02;
+/** Below this the rounding to cents hides a small split. */
+const SMALL_EPS_MIN = 0.4;
+
 const DAY_MS = 86_400_000;
 const EPS_MIN = 0.05;
 const NET_INCOME_TOLERANCE = 0.05;
@@ -144,6 +153,21 @@ function restatementEvidence(
       netIncome.set(end, perFiling);
     }
   }
+  const epsUnit = `${currency}/shares`;
+  const epsOf = concepts.eps.map((concept) => byPeriod(index, concept, epsUnit, fits));
+  /** Was the profit per share of this period divided by the same ratio, between the same two reports? */
+  const isDivided = (end: string, before: XbrlFact, after: XbrlFact, ratio: number) =>
+    epsOf.some((periods) => {
+      const at = (fact: XbrlFact) => periods.get(end)?.find((one) => one.accn === fact.accn)?.val ?? 0;
+      const [a, b] = [at(before), at(after)];
+      if (Math.min(Math.abs(a), Math.abs(b)) < SMALL_EPS_MIN) return false;
+      return Math.abs(a / b / ratio - 1) <= SMALL_EPS_TOLERANCE;
+    });
+  const smallRatio = (end: string, before: XbrlFact, after: XbrlFact) =>
+    SMALL.find((ratio) =>
+      Math.abs(after.val / before.val / ratio - 1) <= SMALL_SHARES_TOLERANCE &&
+      isDivided(end, before, after, ratio)
+    ) ?? null;
   const scan = (concept: string, unit: string, kind: "shares" | "eps") => {
     for (const [end, facts] of byPeriod(index, concept, unit, fits)) {
       for (let k = 1; k < facts.length; k += 1) {
@@ -161,7 +185,8 @@ function restatementEvidence(
             continue;
           }
         }
-        const ratio = cleanRatio(kind === "shares" ? after.val / before.val : before.val / after.val, 0.02);
+        const ratio = cleanRatio(kind === "shares" ? after.val / before.val : before.val / after.val, 0.02) ??
+          (kind === "shares" ? smallRatio(end, before, after) : null);
         if (ratio === null) continue;
         out.push({
           ratio,
@@ -175,7 +200,7 @@ function restatementEvidence(
     }
   };
   for (const concept of concepts.shares) scan(concept, "shares", "shares");
-  for (const concept of concepts.eps) scan(concept, `${currency}/shares`, "eps");
+  for (const concept of concepts.eps) scan(concept, epsUnit, "eps");
   return out;
 }
 

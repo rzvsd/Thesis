@@ -1,0 +1,22 @@
+# T-18 Final test on 40 unseen companies
+
+## Try 1
+2026-12-30, not passed (first 20). Run 52787288096, $0.40. MPWR ASX NU PSA BDX FANG KDP HMC ROP VIK RVMD PRU VMC UAL MTD
+CNC VRSN CQP ADM NTRS. 4 refused (BDX, VRSN, CQP, NTRS), 11 without an objection of the frozen reader, 4 with one (VIK,
+UAL, CNC, ADM), ROP not reviewed. Reading the pages showed more than the reader did:
+
+| Company | Wrong on the page |
+|---|---|
+| CNC | gross margin "high of 97.0%" in 2020, 7% now |
+| NU | profit per share of $1,137,931 in 2019 |
+| PSA | "lends to its customers, and much of this debt pays for those loans" (a storage company) |
+| RVMD | "gives no operating profit" (it does, only sales are zero) |
+| MTD, HMC | the reason for net profit speaks of gross profit, or of one write-down |
+| MPWR, FANG, ROP | "fewer shares" beside a share count that rose (average against end of year) |
+| VIK, HMC, NU, FANG, ROP | "not on record" for figures that the report has |
+
+The other 20 were not run. These 20 are seen now and do not count again.
+
+Free check after it: places 253 to 1,650 of the SEC's list, every fourth, 319 companies, no AI. Found and fixed for all:
+impossible share counts, margins and profits per share, Heico (5-for-4 splits), Host Hotels (debt), DHT and Sabesp (free
+cash flow). Debt changed for 5 of 319, each time from a part to the whole or to nothing. All 319 pages draw without an error.

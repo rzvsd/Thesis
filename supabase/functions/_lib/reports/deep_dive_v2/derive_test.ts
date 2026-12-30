@@ -635,3 +635,28 @@ Deno.test("growth rests only on years whose sales are counted like the latest on
     [null, null, null, null],
   );
 });
+
+Deno.test("the bridge says 'on average' when the count at the end of the year went the other way", () => {
+  const row = (
+    fiscal_year: number,
+    eps_diluted: number,
+    shares_diluted: number,
+    shares_outstanding: number,
+  ) => ({
+    fiscal_year,
+    period_end: `${fiscal_year}-12-31`,
+    revenue: 1e9,
+    operating_income: 2e8,
+    pretax_income: 2e8,
+    income_tax: 4e7,
+    net_income: 1.6e8,
+    eps_diluted,
+    shares_diluted,
+    shares_outstanding,
+  });
+  const label = (end: number) =>
+    derive([row(2024, 1.6, 100e6, 100e6), row(2025, 1.68, 95e6, end)]).epsBridge?.steps
+      .find((one) => one.key === "shares")?.label;
+  assertEquals(label(104e6), "Fewer shares on average");
+  assertEquals(label(94e6), "Fewer shares");
+});

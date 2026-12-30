@@ -526,6 +526,10 @@ test("debt as the balance sheet prints it: real reports for 2025, in millions", 
     ["Boeing", 54_098, { DebtCurrent: 8461, LongTermDebtAndCapitalLeaseObligations: 45_637, LongTermDebt: 53_848 }],
     // LongTermDebt is only the long-term part here. Leases (223) are not in it.
     ["Tesla", 8153, { DebtCurrent: 1569, LongTermDebt: 6584, DebtInstrumentCarryingAmount: 8177 }],
+    // Its notes stand beside the loans that carry the usual name.
+    ["Host Hotels", 5077, {
+      LongTermDebt: 1274, DebtAndCapitalLeaseObligations: 5077, DebtInstrumentCarryingAmount: 5144, SeniorNotes: 3986
+    }],
     // One amount under two names.
     ["AMD", 3222, { LongTermDebtNoncurrent: 2348, LongTermDebtCurrent: 874, ShortTermBorrowings: 874 }],
     ["PG&E", 60_883, {

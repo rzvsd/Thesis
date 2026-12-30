@@ -66,7 +66,7 @@ export function netCashSentence(c: Ctx): string {
   return nc >= 0
     ? `It has ${m(nc)} more in ${cashName(c)} than it owes.`
     : `It owes ${m(-nc)} more than it has in ${cashName(c)}.${
-      c.d.lends ? " It lends to its customers, and much of this debt pays for those loans." : ""
+      c.d.lends ? " It also lends to its customers, and such loans are often paid for with debt." : ""
     }`;
 }
 
@@ -400,7 +400,9 @@ export function business(c: Ctx): Chapter {
     ? isNum(gmc) && (said || !isDisturbed)
       ? `That is ${pts(gmc)} ${gmc >= 0 ? "more" : "less"} than in ${fyT(d.prior?.fiscal_year ?? 0)}.${said}`
       : ""
-    : "The income statement has no line for gross profit, so this chapter follows sales and operating margin.";
+    : isNum(om)
+    ? "This chapter follows sales and operating margin."
+    : "This chapter follows sales.";
 
   const story: Para[] = [];
   const none = d.revenue.every((v) => v === null || v === 0);
@@ -454,7 +456,7 @@ export function business(c: Ctx): Chapter {
       body: `One year of sales is not enough to show a trend (${ref("biz-sales")}).`,
     });
   }
-  if (hasGm && gmx && isNum(gm)) {
+  if (hasGm && gmx && isNum(gm) && gmx.minY !== gmx.maxY) {
     story.push({
       lead: usdText
         ? `Each sales dollar leaves about ${Math.round(gm)} cents of gross profit.`
@@ -473,15 +475,14 @@ export function business(c: Ctx): Chapter {
   } else {
     const omx = extremes(d, d.alike.opMargin);
     story.push({
-      lead:
-        "The income statement has no line for gross profit, so the margin story starts at operating profit.",
+      lead: isNum(om) && omx ? "What is left after running costs." : "This chapter follows sales alone.",
       body: isNum(om) && omx
         ? `Operating margin, the share of sales left after running costs, was ${
           p(om)
         } in ${L}. It ranged from ${p(omx.min)} in ${fyT(omx.minY)} to ${p(omx.max)} in ${fyT(omx.maxY)} (${
           ref("biz-margin")
         }).`
-        : "It has none for operating profit either.",
+        : "Sales say how much customers paid, not how much of it is left.",
     });
   }
 
@@ -572,7 +573,7 @@ export function business(c: Ctx): Chapter {
       ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
       }.`
-      : "Its income statement gives no operating profit, so margins are not followed here. The sales line is the measure to follow.",
+      : "The sales line is the measure to follow here.",
   };
 }
 
@@ -636,7 +637,9 @@ export function owners(c: Ctx): Chapter {
   } else {
     const now = last(d.shares);
     story.push({
-      lead: now === null ? `The share count of ${L} is not on record.` : "One year of shares is not a trend.",
+      lead: now === null
+        ? `This Deep Dive does not follow the share count of ${S}.`
+        : "One year of shares is not a trend.",
       body: now === null
         ? "So this report cannot say whether each share stands for more or less of the company than before."
         : `The share count was ${shareText(now)} in ${L}.`,
@@ -678,7 +681,7 @@ export function owners(c: Ctx): Chapter {
     });
   } else {
     story.push({
-      lead: "Cash returned to owners is not fully on record.",
+      lead: "Cash returned to owners is not added up here.",
       body: hasFive
         ? `Five full years of buybacks or dividends are needed for the sum (${
           ref("own-five")

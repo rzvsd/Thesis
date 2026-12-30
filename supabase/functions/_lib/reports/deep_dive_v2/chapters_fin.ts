@@ -273,7 +273,7 @@ export function financials(c: Ctx): Chapter {
     story.push({
       lead: d.builder
         ? "Third, the cash and what it builds."
-        : isNum(ratio)
+        : isNum(ratio) && ratio > 0
         ? `Third, ${p(ratio * 100, 0)} of the profit of these years was left as free cash.`
         : isNum(fa.fcf) && fa.fcf < 0
         ? "Third, more cash went out than came in."

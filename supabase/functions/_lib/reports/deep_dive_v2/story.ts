@@ -177,7 +177,7 @@ export function listText(xs: string[]): string {
 /** "4-for-1", "3-for-2"; a reverse split reads "1-for-10". */
 export function splitRatioText(ratio: number): string {
   const forward = ratio >= 1 ? ratio : 1 / ratio;
-  for (const base of [1, 2, 3, 4]) {
+  for (const base of [1, 2, 3, 4, 5, 10, 16]) {
     const top = Math.round(forward * base);
     if (Math.abs(forward * base - top) < 1e-6) {
       return ratio >= 1 ? `${top}-for-${base}` : `${base}-for-${top}`;
@@ -222,6 +222,8 @@ export function moveSentence(name: string, from: Num, to: Num): string {
   const v = grew(from, to);
   return v === null
     ? `${name} went from ${m(from)} to ${m(to)}.`
+    : Math.abs(v) < 0.5
+    ? `${name} stayed about the same at ${m(to)}.`
     : `${name} ${moved(v)} ${pa(v, 0)} to ${m(to)}.`;
 }
 
@@ -428,7 +430,7 @@ export const checkClause = (k: Check): string => `${lower(checkResult(k))}, and 
 
 /** Why the debt of a company with a finance business of its own is not set against its free cash flow. */
 export const WHY_LENT =
-  "It also lends to its customers, and much of this debt pays for those loans. Customers pay them back, so free cash flow does not show how heavy the debt is.";
+  "It also lends to its customers, and such loans are often paid for with debt. Customers pay them back, so free cash flow does not show how heavy the debt is.";
 
 /** Escaped text whose negative amounts keep their minus: "−$14.0M" broke after the sign on a phone. */
 export const wholeAmounts = (html: string): string =>

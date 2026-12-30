@@ -515,7 +515,7 @@ Deno.test("net debt with free cash flow missing does not say the cash flow is ne
   delete last.free_cash_flow;
   delete last.operating_cash_flow;
   const ch = renderDeepDiveV2(sampleReport(pack), OPTS).chapters.find((x) => x.id === "risks")!;
-  assertStringIncludes(ch.verdict.body, "free cash flow is not on record for fiscal 2025");
+  assertStringIncludes(ch.verdict.body, "Net debt is ");
   assertEquals(ch.verdict.body.includes("not positive"), false);
 });
 

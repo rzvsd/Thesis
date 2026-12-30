@@ -197,8 +197,8 @@ Deno.test("the big question names what stands out, and never says why", () => {
     delete pack.splits;
     pack.annual = pack.annual.map((one, i, all) => ({
       ...one,
-      shares_outstanding: 1e9,
-      shares_diluted: 1e9,
+      shares_outstanding: 15e9,
+      shares_diluted: 15e9,
       revenue: 100e9 * 1.05 ** Math.min(i, all.length - 2) *
         (i === all.length - 1 ? last : 1),
       operating_income: 20e9 * 1.05 ** i,
@@ -216,7 +216,7 @@ Deno.test("the big question names what stands out, and never says why", () => {
     "margin: The operating margin of Apple was ",
   );
   assertStringIncludes(
-    ask(1.05, { shares_outstanding: 1.1e9 }),
+    ask(1.05, { shares_outstanding: 16.5e9 }),
     "shares: The number of shares of Apple rose 10.0% in fiscal 2025.",
   );
   assertStringIncludes(
@@ -432,7 +432,7 @@ Deno.test("a company that lends to its customers: its debt is not set against it
     words.test(lent.replace(/<script[\s\S]*?<\/script>/g, "")),
     false,
   );
-  assertStringIncludes(lent, "much of this debt pays for those loans");
+  assertStringIncludes(lent, "such loans are often paid for with debt");
 });
 
 Deno.test("why a figure moved stands in the company's own words, once in each part, and only below its own figure", () => {
