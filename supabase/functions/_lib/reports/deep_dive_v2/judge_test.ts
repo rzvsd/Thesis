@@ -627,3 +627,15 @@ Deno.test("a charge does not take away the warning of a business that is below i
   const [before, after] = [pack, read].map((one) => contextOf(one).d.checks[1]);
   assertEquals([before.passes, after.passes, after.held?.length ?? 0], [false, false, 0]);
 });
+
+Deno.test("a debt of hundreds of years of free cash flow is not counted out to the decimal", () => {
+  const page = (debt: number) => {
+    const pack = sampleApplePack();
+    pack.annual.at(-1)!.debt_total = debt;
+    return textOf(renderDeepDiveV2(sampleReport(pack) as never, OPTS).html);
+  };
+  assert(/equals \d+\.\d usual years of free cash flow/.test(page(600e9)));
+  const far = page(60000e9);
+  assertStringIncludes(far, "equals more than 50 usual years of free cash flow");
+  assertEquals(/equals \d+\.\d usual years/.test(far), false);
+});

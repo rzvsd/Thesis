@@ -621,7 +621,9 @@ export function bigQuestionInfo(c: Ctx): { text: string; of: Measure } {
     ? ask("sales", pace)
     : isNum(rev) && rev > 0
     ? ask("sales", `${S} had sales of ${m(rev)} in ${L}.`)
-    : ask("profit", `The reports of ${S} name no sales for ${L}.`);
+    : isNum(ni) && ni > 0
+    ? ask("profit", `${S} made a profit of ${m(ni)} in ${L}.`)
+    : ask("profit", `These pages have no sales figure of ${S} for ${L}.`);
 }
 
 /** Plain summary of the four tests: how many pass, are tripped, or cannot be checked. */
