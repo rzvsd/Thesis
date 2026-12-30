@@ -86,13 +86,18 @@ export function rareLoss(years: number[], profits: Num[]): { made: number; of: n
 
 /** From which row on the number of shares can be compared. The years before a company went public have no yearly report of
  *  their own: they stand in the first one, with the few common shares of that time (Snowflake: 45 million, and 300 million
- *  after its preferred shares became common ones). That is no "smaller slice". */
-export function sharesCompareFrom(rows: AnnualFacts[], shares: Num[]): number {
-  const own = rows.findIndex((row, i) => i > 0 && !!row.accession && row.accession !== rows[i - 1].accession);
-  const isFirstReport = own > 1 && !!rows[0].accession;
+ *  after its preferred shares became common ones). That is no "smaller slice". The average of the year in which it was
+ *  listed counts them for a part of the year only (Pinterest, 2019). */
+export function sharesCompareFrom(rows: AnnualFacts[], shares: Num[], isAverage = false): number {
+  const next = rows.findIndex((row, i) =>
+    i > 0 && !!row.accession && row.accession !== rows[i - 1].accession
+  );
+  // All of them from one report: the newest is its own year (SailPoint).
+  const own = next < 0 ? rows.length - 1 : next;
+  const isFirstReport = !!rows[0]?.accession && (next < 0 ? own > 0 : own > 1);
   if (!isFirstReport) return 0;
   const before = shares.slice(0, own).find((v) => v !== null), after = shares[own];
-  return before && after && after > before * 1.5 ? own : 0;
+  return before && after && after > before * (isAverage ? 1.2 : 1.5) ? own : 0;
 }
 
 // ---------- one-time events ----------

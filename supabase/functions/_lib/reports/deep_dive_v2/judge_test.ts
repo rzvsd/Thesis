@@ -385,6 +385,11 @@ Deno.test("the shares of the years before a company went public are not compared
     0,
   );
   assertEquals(sharesCompareFrom([], []), 0);
+  // SailPoint: three years, all from its first report. And Pinterest: the average of the year of its listing.
+  const same = rows.slice(0, 3).map((one) => ({ ...one, accession: "a" }));
+  assertEquals(sharesCompareFrom(same, [80.7, 83.7, 563.8]), 2);
+  assertEquals(sharesCompareFrom(same, [80.7, 83.7, 90]), 0);
+  assertEquals(sharesCompareFrom(rows, [null, null, 420, 596, 691], true), 3);
 
   const pack = sampleApplePack();
   pack.annual = pack.annual.slice(-3).map((one, i) => ({
@@ -604,4 +609,21 @@ Deno.test("free cash flow and the cash from the business went apart: a sentence 
   assertEquals(said([110e9, 120e9], cash), false);
   assertEquals(said([120e9, 110e9], cash), true);
   assertEquals(said([110e9, 120e9], "Free cash flow decreased due to higher capital expenditures."), true);
+});
+
+Deno.test("a charge does not take away the warning of a business that is below its line every year", () => {
+  // Glaukos, 2025: a margin of -39%, -32% the year before, and a write-down of 22% of the sales.
+  const pack = sampleLossmakerPack(), now = pack.annual.at(-1)!;
+  const charge = event({
+    kind: "written_down",
+    effect: "-",
+    shows: "profit",
+    place: "operating",
+    year_end: now.period_end,
+    amount: Math.abs(now.operating_income!) * 0.6,
+    quote: `We wrote down our plant in ${now.fiscal_year}.`,
+  });
+  const read = { ...pack, reading: { reports: [], years: [], events: [charge], business: null } as never };
+  const [before, after] = [pack, read].map((one) => contextOf(one).d.checks[1]);
+  assertEquals([before.passes, after.passes, after.held?.length ?? 0], [false, false, 0]);
 });

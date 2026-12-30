@@ -660,3 +660,31 @@ Deno.test("the bridge says 'on average' when the count at the end of the year we
   assertEquals(label(104e6), "Fewer shares on average");
   assertEquals(label(94e6), "Fewer shares");
 });
+
+Deno.test("the page follows one kind of share count, and no count from before a long gap", () => {
+  const shares = (counts: Array<[number | undefined, number | undefined]>) =>
+    derive(counts.map(([shares_outstanding, shares_diluted], i) => ({
+      fiscal_year: 2016 + i,
+      period_end: `${2016 + i}-12-31`,
+      shares_outstanding,
+      shares_diluted,
+    }))).shares;
+  // Bunge: an average of 152 beside a count of 143 is no fall.
+  assertEquals(shares([[undefined, 152e6], [undefined, 153e6], [143e6, 151e6], [134e6, 142e6]]), [
+    null,
+    null,
+    143e6,
+    134e6,
+  ]);
+  // The newest year has no count, so the averages are followed.
+  assertEquals(shares([[143e6, 151e6], [134e6, 142e6], [undefined, 140e6]]), [151e6, 142e6, 140e6]);
+  // One year missing is a gap in the file, two are another time (Bloom Energy).
+  assertEquals(shares([[90e6, 1], [undefined, 1], [95e6, 1], [96e6, 1]]), [90e6, null, 95e6, 96e6]);
+  assertEquals(shares([[10e6, 1], [undefined, 1], [undefined, 1], [225e6, 1], [230e6, 1]]), [
+    null,
+    null,
+    null,
+    225e6,
+    230e6,
+  ]);
+});

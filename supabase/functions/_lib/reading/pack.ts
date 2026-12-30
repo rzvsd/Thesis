@@ -95,7 +95,7 @@ export async function readPack(
     const [reading, business, reasons] = await Promise.all([
       readEvents(name, page.text, years, floorOf(rows), ask),
       readBusiness(name, page.text, ask),
-      readReasons(name, page.text, movedIn(newest, before), ask),
+      readReasons(name, page.text, movedIn(newest, before), ask, "year", newest),
     ]);
     if (!reading) return null;
     onDropped?.(reading.dropped);

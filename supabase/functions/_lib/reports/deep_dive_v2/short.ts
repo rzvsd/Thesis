@@ -144,7 +144,7 @@ export function points(c: Ctx, most = MOST_POINTS): string[] {
     ...(isNum(shares) && Math.abs(shares) >= 0.5
       ? why(
         `The number of shares ${shares > 0 ? "rose" : "fell"} ${
-          mark(pa(shares), shareField(c, at))
+          mark(pa(shares), shareField(c))
         }, so each one is a ${shares > 0 ? "smaller" : "larger"} part of the company.`,
         "shares",
       )

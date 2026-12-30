@@ -1012,3 +1012,12 @@ impossible values, and some of our sums rest on half a figure. 319 other compani
 - **The page never says what a report lacks:** "has no line for gross profit" and "is not on record" were wrong wherever the
   report has it and only the data file does not. The page says what it follows.
 - **A sentence for net profit speaks of net profit**, not of gross profit, and one for a quarter not of nine months.
+- **The share count is that of the last day of the year** (`companyfacts.ts`, `quarters.ts`, both copies) when the report's cover,
+  dated weeks later, already holds shares given out for a takeover. Skyworks: 149 million, not 235 (+58%). In the 319 companies
+  SM Energy's +108% is +0.1%, and Fifth Third's +35% a fall of 0.7%. The cover stays where the last day counts one class only.
+- **One kind of count on a page** (`derive.ts`): never an average of one year beside the count at the end of another, and no count
+  from before a gap of two years. A company whose years all come from its first report is not compared with the time before it
+  was listed (SailPoint).
+- **A one-time charge takes away a margin warning only when the usual year stands above the line.** Glaukos lives below it.
+- **A sentence on the change of the year before is no reason for this one** (`reasons.ts`, `isOlder`): it names an older year and
+  not the newest.

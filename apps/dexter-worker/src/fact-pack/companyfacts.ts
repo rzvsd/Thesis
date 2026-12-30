@@ -581,14 +581,35 @@ export function quarterEnd(index: FactIndex, end: string, accession: string, cur
   return tiedAt(index, index, given, end, accession, currency);
 }
 
+/** Does the count on the cover, taken weeks after the last day, hold shares that were given out since? Skyworks took over
+ *  Qorvo three days after its year ended: 234.9 million on the cover, 149.1 on the last day and 151 on average. The count
+ *  of the last day is used only when it is the one near the average: it can also be of one class, or of shares bought back. */
+export function isCountedLate(
+  cover: number | undefined,
+  sheet: number | undefined,
+  average: number | undefined
+): boolean {
+  if (!cover || !sheet || !average || Math.abs(cover / sheet - 1) <= 0.05) return false;
+  // Many times as many: the company went public in between, and its preferred shares became common ones.
+  if (cover > sheet * 4) return false;
+  const away = (count: number) => Math.abs(Math.log(count / average));
+  return away(sheet) < Math.log(1.15) && away(sheet) < away(cover);
+}
+
 /** Shares outstanding: the cover page count of the annual report (a 10-K dates it after the period end, a 20-F
  *  at the period end), else the balance sheet count at the period end. As first reported. */
-function pickSharesOutstanding(index: FactIndex, period: PeriodYear) {
+function pickSharesOutstanding(index: FactIndex, period: PeriodYear, average?: number) {
   const cover = index
     .annualFacts("dei:EntityCommonStockSharesOutstanding", "shares")
     .filter((fact) => fact.end >= period.end && days(period.end, fact.end) <= 200)
     .sort(byFiledAsc);
   const own = cover.find((fact) => fact.accn === period.original.accn) ?? cover[0];
+  const lastDay = index
+    .annualFacts(g("CommonStockSharesOutstanding"), "shares")
+    .find((fact) => fact.accn === own?.accn && fact.end === period.end && !fact.start);
+  if (own && lastDay && isCountedLate(own.val, lastDay.val, average)) {
+    return { value: lastDay.val, concept: g("CommonStockSharesOutstanding"), filed: lastDay.filed, cover: own };
+  }
   if (own) return { value: own.val, concept: "dei:EntityCommonStockSharesOutstanding", filed: own.filed };
   const sheet = pickValue(
     index,
@@ -639,6 +660,7 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
   const restatements: Restatement[] = [];
   const splitRows: SplitRow[] = [];
   const salesFrom = new Map<AnnualFacts, string>();
+  const covers = new Map<number, XbrlFact>();
   const annual = periods.map((period, at) => {
     const row: AnnualFacts = {
       fiscal_year: period.fiscalYear,
@@ -763,9 +785,10 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
       }
     }
 
-    const shares = pickSharesOutstanding(index, period);
+    const shares = pickSharesOutstanding(index, period, row.shares_diluted);
     if (shares) {
       row.shares_outstanding = shares.value;
+      if ("cover" in shares && shares.cover) covers.set(at, shares.cover);
       concepts.shares_outstanding = shares.concept;
       filed.shares_outstanding = shares.filed;
     }
@@ -777,6 +800,18 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
     splitRows.push({ row, originalFiled: period.original.filed, filed });
     return row;
   });
+  // Year after year, and not up to the newest: there the cover counts something more, such as shares promised to staff
+  // (Piper Sandler), and no takeover. Those years stay on the count of the others.
+  for (const [at, cover] of covers) {
+    let [from, to] = [at, at];
+    while (covers.has(from - 1)) from -= 1;
+    while (covers.has(to + 1)) to += 1;
+    if (to - from < 2 || to === annual.length - 1) continue;
+    const { row, filed } = splitRows[at]!;
+    row.shares_outstanding = cover.val;
+    row.concepts!.shares_outstanding = "dei:EntityCommonStockSharesOutstanding";
+    filed.shares_outstanding = cover.filed;
+  }
   // Abbott and Pfizer print the cost of what they sold without the write-off of bought patents, which stands on a line of
   // its own. Sales less that cost is more than the gross profit they tell (56% against 52.6%), so none is worked out.
   const valueOf = (name: string, row: AnnualFacts) => {

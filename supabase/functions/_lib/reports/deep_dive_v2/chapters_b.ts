@@ -178,7 +178,9 @@ export function risks(c: Ctx): Chapter {
         ? "What it has at hand."
         : "What this Deep Dive does not follow.",
       body: `${
-        isNum(debt) && isNum(cash)
+        debt === 0 && isNum(cash)
+          ? `${S} had no loans or bonds at the end of ${L}, and ${m(cash)} of ${cashName(c)}.`
+          : isNum(debt) && isNum(cash)
           ? `${S} owed ${m(debt)} at the end of ${L}, against ${m(cash)} of ${cashName(c)}.`
           : isNum(cash)
           ? `${S} had ${m(cash)} of ${cashName(c)} at the end of ${L}.`
@@ -186,7 +188,7 @@ export function risks(c: Ctx): Chapter {
       }${
         d.lends && isNum(debtNow) && debtNow < 0
           ? ""
-          : !d.builder && isNum(fcf) && isNum(debt) && fcf > 0
+          : !d.builder && isNum(fcf) && isNum(debt) && debt > 0 && fcf > 0
           ? fcf >= debt
             ? ` One year of free cash flow, ${m(fcf)}, would cover all of the debt.`
             : ` One year of free cash flow, ${m(fcf)}, would cover ${

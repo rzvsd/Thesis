@@ -213,12 +213,21 @@ const listOf = (value: unknown) =>
     !!one && typeof one === "object"
   );
 
+/** The sentence speaks of the change of the year before: it names an older year and not the newest one. Bunge's report on
+ *  2025 also tells of 2024 against 2023. The year before alone can be right: a charge that did not come again. */
+export function isOlder(quote: string, newest: { fiscal_year: number; period_end: string }): boolean {
+  const own = [newest.fiscal_year, Number(newest.period_end.slice(0, 4))];
+  const named = [...quote.matchAll(/\b20\d\d\b/g)].map(([year]) => Number(year));
+  return !named.some((year) => year >= Math.min(...own)) && named.some((year) => year < Math.min(...own) - 1);
+}
+
 /** What the reader pointed at, held against the report. Undefined: not there, or no reason for a change. */
 export function checkReason(
   raw: Record<string, unknown>,
   text: string,
   moved: Moved[],
   span: Span = "year",
+  newest?: { fiscal_year: number; period_end: string },
 ): Found | undefined {
   const of = raw.of;
   if (!isMeasure(of) || !moved.some((one) => one.of === of) || typeof raw.quote !== "string") {
@@ -226,6 +235,7 @@ export function checkReason(
   }
   const quote = findQuote(text, raw.quote)?.words;
   if (!quote || quote.length < SHORTEST || !isPlain(quote) || isBeside(quote, of, span)) return undefined;
+  if (newest && isOlder(quote, newest)) return undefined;
   return CAUSE.test(quote) && !AHEAD.test(quote) ? { of, quote } : undefined;
 }
 
@@ -236,6 +246,7 @@ export async function readReasons(
   moved: Moved[],
   ask: Ask,
   span: Span = "year",
+  newest?: { fiscal_year: number; period_end: string },
 ): Promise<Reason[] | null> {
   if (moved.length === 0) return [];
   const askTwice = async (prompt: string, field: string) => {
@@ -253,7 +264,7 @@ export async function readReasons(
   if (answers.some((one) => one === null)) return null;
   const found: Found[] = [];
   for (const raw of answers.flatMap((one) => one!)) {
-    const one = checkReason(raw, text, moved, span);
+    const one = checkReason(raw, text, moved, span, newest);
     const known = one && found.filter((other) => other.of === one.of);
     if (!one || !known || known.length >= MOST_FOUND || known.some((other) => other.quote === one.quote)) {
       continue;

@@ -222,6 +222,25 @@ export function cleanSplitRatio(ratio: number): Num {
 
 const positive = (v: unknown): v is number => isNum(v) && v > 0;
 
+type ShareField = "shares_outstanding" | "shares_diluted";
+
+/** The count of shares that the page follows. One kind for all years: an average of one year beside the count at the end of
+ *  another shows a change that never was (Bunge, 2022 and 2023). */
+export function shareFieldOf(rows: AnnualFacts[]): ShareField {
+  const has = (field: ShareField) => rows.slice(-2).filter((r) => positive(r[field])).length;
+  return has("shares_diluted") > has("shares_outstanding") ? "shares_diluted" : "shares_outstanding";
+}
+
+/** Its values. A single year may be missing. Counts from before a longer gap are left out: Bloom Energy's 10 million of
+ *  2017 are the few common shares from before it was listed, and its next count is of 2023. */
+function shareCounts(rows: AnnualFacts[]): Num[] {
+  const field = shareFieldOf(rows);
+  const counts = rows.map((r) => positive(r[field]) ? r[field] : null);
+  let from = counts.length - 1;
+  while (from > 0 && (counts[from - 1] !== null || counts[from - 2] != null)) from -= 1;
+  return counts.map((v, k) => k < from ? null : v);
+}
+
 /** Share count ratio from one row to the next: diluted shares when both rows have them, else outstanding. */
 function shareRatio(a: AnnualFacts, b: AnnualFacts): Num {
   if (positive(a.shares_diluted) && positive(b.shares_diluted)) return b.shares_diluted / a.shares_diluted;
@@ -338,10 +357,7 @@ function series(rows: AnnualFacts[]) {
     return o !== null && c !== null ? o - c : null;
   });
   const eps = rows.map((r) => val(r.eps_diluted));
-  const shares = rows.map((r) => {
-    const s = val(r.shares_outstanding) ?? val(r.shares_diluted);
-    return s !== null && s > 0 ? s : null;
-  });
+  const shares = shareCounts(rows);
   const margin = (pick: (r: AnnualFacts) => unknown) =>
     rows.map((r, i) => ratioPct(val(pick(r)), revenue[i]));
   const cash = rows.map((r) => {
@@ -488,7 +504,7 @@ export function derive(
   const latest = n ? rows[n - 1] : EMPTY_ROW;
   const first = n ? rows[0] : EMPTY_ROW;
   const asFiled = series(rows);
-  const sharesFrom = sharesCompareFrom(rows, asFiled.shares);
+  const sharesFrom = sharesCompareFrom(rows, asFiled.shares, shareFieldOf(rows) === "shares_diluted");
   const sinceListed = (values: Num[]) => values.map((v, i) => i < sharesFrom ? null : v);
   const s = { ...asFiled, shares: sinceListed(asFiled.shares) };
   const latestYear = n ? years[n - 1] : 0;
