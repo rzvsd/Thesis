@@ -86,3 +86,47 @@ Deno.test("no sales beside a profit from the business is a gap, no sales beside 
   ];
   assertEquals(plausible(rows).map((row) => row.revenue ?? null), [null, 0]);
 });
+
+Deno.test("an average count that is wrong itself does not push out the right count", () => {
+  const right = { shares_outstanding: 500e6, net_income: 1e8, eps_diluted: 0.2 };
+  for (const shares_diluted of [500e9, 1.5e9, 500e3]) {
+    const [row] = plausible([year(2025, { ...right, shares_diluted })]);
+    assertEquals([row.shares_outstanding, row.shares_diluted], [500e6, undefined]);
+  }
+  // Without a profit per share only another unit is plain to see.
+  const [bare] = plausible([year(2025, { shares_outstanding: 500e6, shares_diluted: 500e9 })]);
+  assertEquals([bare.shares_outstanding, bare.shares_diluted], [500e6, undefined]);
+  // One class counted, the average confirmed by the profit per share: the average stays.
+  const [levi] = plausible([
+    year(2025, { shares_outstanding: 37e6, shares_diluted: 385e6, net_income: 281e6, eps_diluted: 0.73 }),
+  ]);
+  assertEquals([levi.shares_outstanding, levi.shares_diluted], [undefined, 385e6]);
+  // Main Street Capital, 2021: the two counts agree, so neither goes.
+  const [main] = plausible([
+    year(2021, { shares_outstanding: 70.7e6, shares_diluted: 69e6, net_income: 331e6, eps_diluted: 2.65 }),
+  ]);
+  assertEquals([main.shares_outstanding, main.shares_diluted], [70.7e6, 69e6]);
+});
+
+Deno.test("a profit per share far above the profit divided by the shares is left out, one below it stays", () => {
+  const rows = [
+    // Main Street Capital, 2020, and MDU Resources, 2016: a gain per share beside a loss.
+    year(2020, { shares_diluted: 65.7e6, net_income: 29.4e6, eps_diluted: 2.1 }),
+    year(2021, {
+      shares_diluted: 195.6e6,
+      shares_outstanding: 195.3e6,
+      net_income: -67e6,
+      eps_diluted: 0.33,
+    }),
+    // Occidental, 2021, and Targa, 2017: preferred dividends come off first.
+    year(2022, { shares_diluted: 958.8e6, shares_outstanding: 934e6, net_income: 2322e6, eps_diluted: 1.58 }),
+    year(2023, {
+      shares_diluted: 206.9e6,
+      shares_outstanding: 218.8e6,
+      net_income: 54e6,
+      eps_diluted: -0.31,
+    }),
+    year(2024, { shares_diluted: 100e6, shares_outstanding: 100e6, net_income: 100e6, eps_diluted: 1.02 }),
+  ];
+  assertEquals(only(rows, "eps_diluted"), [null, null, 1.58, -0.31, 1.02]);
+});

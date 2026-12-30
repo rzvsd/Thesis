@@ -26,13 +26,42 @@ function usualCount(rows: AnnualFacts[]): number {
   return counts.length ? middle(counts) : 0;
 }
 
-/** The shares that the profit of the year was divided by. */
-function dividedBy(row: AnnualFacts): number | null {
-  const { shares_diluted: average, eps_diluted: eps, net_income: profit, revenue } = row;
-  if (isNum(average) && average >= FEWEST_SHARES) return average;
+/** The shares that the profit of the year was divided by, worked out from the profit and the profit per share. */
+function byProfit(row: AnnualFacts): number | null {
+  const { eps_diluted: eps, net_income: profit, revenue } = row;
   if (!isNum(eps) || !isNum(profit) || Math.abs(eps) < 0.1) return null;
   const isSmall = isNum(revenue) && Math.abs(profit) < revenue * TOO_SMALL;
   return !isSmall && profit / eps > 0 ? profit / eps : null;
+}
+
+/** The same shares, as the report gives them. */
+function dividedBy(row: AnnualFacts): number | null {
+  const average = row.shares_diluted;
+  return isNum(average) && average >= FEWEST_SHARES ? average : byProfit(row);
+}
+
+const isNear = (a: number, b: number): boolean => a <= b * FITS && b <= a * FITS;
+
+/** An average count in another unit, or one that both the profit per share and the count at the year's end deny. */
+function isWrongAverage(row: AnnualFacts, usual: number): boolean {
+  const { shares_diluted: average, shares_outstanding: count } = row;
+  if (!isNum(average)) return false;
+  if (average < usual / OTHER_UNIT) return true;
+  // Main Street Capital, 2021: the two counts agree, the profit per share is the odd one.
+  if (isNum(count) && isNear(average, count)) return false;
+  const worked = byProfit(row);
+  if (worked !== null) return !isNear(average, worked) && isNum(count) && isNear(count, worked);
+  return usual > 0 && average > usual * OTHER_UNIT;
+}
+
+/** Preferred dividends make the profit per share smaller than the profit divided by the shares, never far larger. Main
+ *  Street Capital, 2020: 2.10 a share beside a profit of 0.45 a share. The 2.10 is something else under that name. */
+function isTooHigh(row: AnnualFacts): boolean {
+  const { eps_diluted: eps, net_income: profit, shares_diluted: average, shares_outstanding: count } = row;
+  if (!isNum(eps) || !isNum(profit) || !isNum(average) || average < FEWEST_SHARES) return false;
+  if (isNum(count) && !isNear(average, count)) return false;
+  const worked = profit / average;
+  return eps - worked > Math.max(0.1, Math.abs(worked) / 2);
 }
 
 /** The share counts that cannot be right. In the year a company goes public it ends with many more shares than it had on
@@ -64,7 +93,14 @@ const isHeavy = (sic: number): boolean =>
 const LEAST_SPENT = 0.003;
 
 /** The same rows without the share counts, profits per share, gross profits and free cash flows that cannot be right. */
-export function plausible(rows: AnnualFacts[], sic?: string | number | null): AnnualFacts[] {
+export function plausible(given: AnnualFacts[], sic?: string | number | null): AnnualFacts[] {
+  const usual = usualCount(given);
+  // First the averages, because the counts are held against them.
+  const rows = given.map((row) => {
+    const out = { ...row };
+    if (isWrongAverage(row, usual)) delete out.shares_diluted;
+    return out;
+  });
   const wrong = wrongCounts(rows);
   const margin = (row: AnnualFacts) =>
     isNum(row.gross_profit) && isNum(row.revenue) && row.revenue > 0
@@ -78,14 +114,11 @@ export function plausible(rows: AnnualFacts[], sic?: string | number | null): An
   return rows.map((row) => {
     const out = { ...row };
     if (isNum(row.shares_outstanding) && wrong.has(row.shares_outstanding)) delete out.shares_outstanding;
-    // In thousands beside a count in full.
-    if (isNum(row.shares_diluted) && row.shares_diluted < usualCount(rows) / OTHER_UNIT) {
-      delete out.shares_diluted;
-    }
     if (
       isNum(row.eps_diluted) && isNum(row.net_income) && Math.abs(row.net_income) >= 1e6 &&
       Math.abs(row.net_income / row.eps_diluted) < FEWEST_SHARES
     ) delete out.eps_diluted;
+    if (isTooHigh(row)) delete out.eps_diluted;
     // Churchill Downs, 2015: no sales and a profit from its business.
     if (row.revenue === 0 && isNum(row.operating_income) && row.operating_income > 0) delete out.revenue;
     // DHT buys ships and Sabesp builds water works under names of their own: only the office equipment was found.

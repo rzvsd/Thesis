@@ -1002,6 +1002,10 @@ impossible values, and some of our sums rest on half a figure. 319 other compani
   against the shares that the profit was divided by), a profit per share in another unit, all of the sales as gross profit
   beside years with a real cost or at an oil, transport or trading company, and the free cash flow of a heavy business that
   seems to buy no equipment (a ship owner whose ships stand under a name of their own).
+- **A repeated figure is a slip, not a correction** (`companyfacts.ts`, both copies): the newest report counts, except when it
+  gives the same amount for another year too and an earlier report says otherwise. Burlington's 2021 profit is 409 million,
+  not the 230 million of 2022. Found in 13 figures of 11 of the 319 companies; one, where the other value was 0, stays.
+- **A profit per share far above the profit divided by the shares** is something else under that name and is left out.
 - **Small splits count** (`splits.ts`, both copies): 11-for-10 up to two 5-for-4, only when the shares and the profit per
   share of one period were both restated by it. The page told Heico's owners that the share count had doubled; it rose 6%.
 - **Half a debt is no debt** (`debt.ts`, both copies): Host Hotels gives only its loans under the usual name, 1.3 of 5.1 billion.
