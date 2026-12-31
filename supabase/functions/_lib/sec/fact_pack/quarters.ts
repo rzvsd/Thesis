@@ -809,7 +809,15 @@ export function mapQuarterFacts(
   const hasFlows = (row: QuarterFacts) => row.revenue !== undefined || row.net_income !== undefined;
   const first = facts.findIndex(hasFlows);
   // Last of all: a quarter is set against the one a year before only where its own report gives both (linked.ts).
-  linkQuarters(facts, printedBy(json, currency));
+  const bare = (name: string) => name.slice(name.indexOf(":") + 1);
+  linkQuarters(
+    facts,
+    printedBy(json, currency),
+    (field) =>
+      [specOf(field), ...(field === "capex" ? [OTHER_PLANT_FIELD] : [])].flatMap((spec) =>
+        spec.concepts.map(bare)
+      ),
+  );
   return {
     quarters: first < 0 ? [] : facts.slice(first),
     splitsSinceYear: splits.filter((split) => (split.filed ?? "") > (lastYear.filing_date ?? "")),

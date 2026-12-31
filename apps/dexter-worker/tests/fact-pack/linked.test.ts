@@ -235,6 +235,14 @@ const three = (name: string, year: number, value: number): Printed =>
   ({ name, start: `${year}-07-01`, end: `${year}-09-30`, value });
 const nine = (name: string, year: number, value: number): Printed =>
   ({ name, start: `${year}-01-01`, end: `${year}-09-30`, value });
+const NAMES: Record<string, string[]> = {
+  revenue: ["Revenues"],
+  net_income: ["NetIncomeLoss"],
+  operating_income: ["OperatingIncomeLoss"],
+  eps_diluted: ["EarningsPerShareDiluted"],
+  operating_cash_flow: ["NetCashProvidedByUsedInOperatingActivities"],
+  capex: ["PaymentsToAcquirePropertyPlantAndEquipment"]
+};
 const inThird = (printed: Printed[]) => (report: string) => (report === "q2026-3" ? printed : []);
 
 test("linked: a quarter stands beside the one a year before where its own report gives both", () => {
@@ -243,17 +251,29 @@ test("linked: a quarter stands beside the one a year before where its own report
     quarter(2025, 3, { revenue: 500, eps_diluted: -100 }),
     quarter(2026, 3, { revenue: 600, eps_diluted: 0.78 })
   ];
+  const names = (field: string) => NAMES[field] ?? [];
   linkQuarters(quarters, inThird([
     three("Revenues", 2025, 500), three("Revenues", 2026, 600),
     three("EarningsPerShareDiluted", 2025, -0.1), three("EarningsPerShareDiluted", 2026, 0.78)
-  ]));
+  ]), names);
   assert.deepEqual(quarters.map((row) => row.unlinked), [undefined, ["eps_diluted"]]);
   assert.equal(quarters[0]!.eps_diluted, -100);
 
   // Both on the shares before a split that the rows are already past.
   const split = [quarter(2025, 3, { eps_diluted: 1 }), quarter(2026, 3, { eps_diluted: 1.5 })];
-  linkQuarters(split, inThird([three("EarningsPerShareDiluted", 2025, 2), three("EarningsPerShareDiluted", 2026, 3)]));
+  linkQuarters(split, inThird([three("EarningsPerShareDiluted", 2025, 2), three("EarningsPerShareDiluted", 2026, 3)]), names);
   assert.equal(split[1]!.unlinked, undefined);
+
+  // Another figure with the same two amounts says nothing about the profit, and a loss is not a profit of its size.
+  const other = [quarter(2025, 3, { net_income: 100 }), quarter(2026, 3, { net_income: 120 })];
+  linkQuarters(other, inThird([
+    three("NetIncomeLoss", 2025, 50), three("NetIncomeLoss", 2026, 120),
+    three("OperatingIncomeLoss", 2025, 100), three("OperatingIncomeLoss", 2026, 120)
+  ]), names);
+  assert.deepEqual(other[1]!.unlinked, ["net_income"]);
+  const loss = [quarter(2025, 3, { net_income: -100 }), quarter(2026, 3, { net_income: 120 })];
+  linkQuarters(loss, inThird([three("NetIncomeLoss", 2025, 100), three("NetIncomeLoss", 2026, 120)]), names);
+  assert.deepEqual(loss[1]!.unlinked, ["net_income"]);
 });
 
 test("linked: the cash flows of a quarter are given as the months of the year so far", () => {
@@ -264,15 +284,16 @@ test("linked: the cash flows of a quarter are given as the months of the year so
     nine("PaymentsToAcquirePropertyPlantAndEquipment", 2025, -30), nine("PaymentsToAcquirePropertyPlantAndEquipment", 2026, -36)
   ];
   const fits = [...year(2025, [10, 20, 30], [10, 10, 10]), ...year(2026, [20, 30, 40], [12, 12, 12])];
-  linkQuarters(fits, inThird(printed));
+  const names = (field: string) => NAMES[field] ?? [];
+  linkQuarters(fits, inThird(printed), names);
   assert.equal(fits[5]!.unlinked, undefined);
 
   // Comfort Systems: the report counts the year before another way than its three quarters did.
   const anew = [...year(2025, [10, 20, 55], [10, 10, 10]), ...year(2026, [20, 30, 40], [12, 12, 12])];
-  linkQuarters(anew, inThird(printed));
+  linkQuarters(anew, inThird(printed), names);
   assert.deepEqual(anew[5]!.unlinked, ["operating_cash_flow", "free_cash_flow"]);
   // A quarter whose year starts before the rows do cannot be added up: it is not compared.
   const short = anew.slice(1);
-  linkQuarters(short, inThird(printed));
+  linkQuarters(short, inThird(printed), names);
   assert.deepEqual(short[4]!.unlinked, ["operating_cash_flow", "free_cash_flow", "capex"]);
 });

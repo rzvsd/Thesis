@@ -48,7 +48,13 @@ export function quarterView(f: ReportFacts): QuarterView | null {
   const same = (q: QuarterFacts) =>
     q.fiscal_year === now.fiscal_year - 1 && q.fiscal_quarter === now.fiscal_quarter &&
     Math.abs(days(q.period_end, now.period_end) - 365) <= 15 && isCountedLike(q, now);
-  return { now, before: besideNow(now, f.quarters.find(same) ?? null), all: f.quarters.slice(0, k + 1) };
+  const given = f.quarters.find(same) ?? null, before = besideNow(now, given);
+  // The charts show the same quarters: what is not compared in words is not set beside it in a chart either.
+  return {
+    now,
+    before,
+    all: f.quarters.slice(0, k + 1).map((one) => (one === given && before ? before : one)),
+  };
 }
 
 /** What the quarter's own report gives for the year before, and no more (DECISIONS D44): a figure that the report does

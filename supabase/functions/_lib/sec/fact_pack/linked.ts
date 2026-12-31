@@ -193,7 +193,7 @@ export interface Printed {
   value: number;
 }
 
-type QuarterField =
+export type QuarterField =
   | "revenue"
   | "operating_income"
   | "net_income"
@@ -215,14 +215,21 @@ const QUARTER_WITH: Partial<Record<QuarterField, Array<keyof QuarterFacts>>> = {
 };
 const lengthOf = (one: { start: string; end: string }) => daysApart(one.start, one.end);
 const isQuarter = (length: number) => length >= 75 && length <= 118;
-/** Amounts are compared without their sign: cash paid stands below zero in many reports. */
-const alike = (a: number, b: number) => within(Math.abs(a), Math.abs(b), MONEY_APART);
+/** Cash paid for equipment stands below zero in many reports, and above it in the rows. Every other figure keeps its
+ *  sign: a loss is not the profit of the same size. */
+const alike = (a: number, b: number, field: QuarterField) =>
+  field === "capex" ? within(Math.abs(a), Math.abs(b), MONEY_APART) : within(a, b, MONEY_APART);
 
 /** The same rule for a quarter and the same quarter a year before: the quarter's own report gives both, as three months
  *  or, for the cash flows, as the months of the year so far (the row and the quarters before it add up to them). Where
  *  it does not, the quarter names the figure as `unlinked`: Bloom Energy's loss of 0.10 a share stands as 100 in the
  *  SEC's file for the report of that quarter, and as 0.10 in the report a year later. Changes the rows. */
-export function linkQuarters(quarters: QuarterFacts[], printedIn: (report: string) => Printed[]): void {
+export function linkQuarters(
+  quarters: QuarterFacts[],
+  printedIn: (report: string) => Printed[],
+  /** The names a figure goes by in the SEC's file: only they say what the report gives for it. */
+  namesOf: (field: QuarterField) => string[],
+): void {
   const soFar = (row: QuarterFacts, field: QuarterField): number | undefined => {
     const parts = quarters.filter((one) =>
       one.fiscal_year === row.fiscal_year && one.fiscal_quarter <= row.fiscal_quarter
@@ -239,9 +246,9 @@ export function linkQuarters(quarters: QuarterFacts[], printedIn: (report: strin
     if (!before || !row.accession) continue;
     const printed = printedIn(row.accession);
     /** Both quarters under one name, over as many days. */
-    const both = (fits: (length: number) => boolean): Array<[number, number]> =>
+    const both = (names: string[], fits: (length: number) => boolean): Array<[number, number]> =>
       printed
-        .filter((now) => now.end === row.period_end && fits(lengthOf(now)))
+        .filter((now) => names.includes(now.name) && now.end === row.period_end && fits(lengthOf(now)))
         .flatMap((now) => {
           const then = printed.find(
             (one) =>
@@ -250,23 +257,27 @@ export function linkQuarters(quarters: QuarterFacts[], printedIn: (report: strin
           );
           return then ? [[then.value, now.value] as [number, number]] : [];
         });
-    const months = both(isQuarter);
-    const year = both((length) => Math.abs(length - row.fiscal_quarter * 91) <= 14 + row.fiscal_quarter);
     const unlinked = new Set<string>();
     for (const field of QUARTERLY) {
       const [then, now] = [before[field], row[field]];
       if (then === undefined || now === undefined) continue;
       // The profit per share of a fourth quarter is worked out (quarters.ts): no report gives it.
       if (field === "eps_diluted" && row.fiscal_quarter === 4) continue;
+      const names = namesOf(field);
+      const months = both(names, isQuarter);
+      const year = both(
+        names,
+        (length) => Math.abs(length - row.fiscal_quarter * 91) <= 14 + row.fiscal_quarter,
+      );
       const isGiven = months.some(([a, b]) => {
-        if (alike(a, then) && alike(b, now)) return true;
+        if (alike(a, then, field) && alike(b, now, field)) return true;
         // Both on the shares before a split that the rows are already past.
         const ratio = field === "eps_diluted" && b !== 0 ? now / b : 1;
         return ratio > 0 && !within(ratio, 1, MONEY_APART) && within(a * ratio, then, SHARES_APART * 2);
       });
       const [sumThen, sumNow] = [soFar(before, field), soFar(row, field)];
       const isAdded = field !== "eps_diluted" && sumThen !== undefined && sumNow !== undefined &&
-        year.some(([a, b]) => alike(a, sumThen) && alike(b, sumNow));
+        year.some(([a, b]) => alike(a, sumThen, field) && alike(b, sumNow, field));
       if (isGiven || isAdded) continue;
       for (const name of [field, ...(QUARTER_WITH[field] ?? [])]) {
         if (row[name] !== undefined) unlinked.add(name);

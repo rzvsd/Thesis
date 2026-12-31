@@ -198,4 +198,7 @@ Deno.test("a figure that the quarter's report does not put beside the year befor
   assertEquals(page.includes("Profit up 25.0%"), false);
   assertEquals(/against \$20\.0B a year before/.test(page), false);
   assertStringIncludes(page, "$25.0B");
+  // Nor in the chart and its table: the profit of the quarter a year before is nowhere on the page.
+  assertEquals(page.includes("$20.0B"), false);
+  assertEquals(text(renderDeepDiveV2(sampleReport(pack("2026-Q2")), OPTS).html).includes("$20.0B"), true);
 });

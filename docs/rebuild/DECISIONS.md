@@ -1072,7 +1072,7 @@ D43 left out the amounts of one day and the single quarters. Measured first, on 
   Bloom Energy's loss of 0.10 a share in the third quarter of 2025 is 100 a share in the SEC's file for that quarter's
   report, and 0.10 in the report a year later.
 - **How much it removes:** 3.9% of all year-end cash figures and 6.4% of all year-end debt figures. Of 535
-  newest quarters: 3 profits per share, 2 sales, 2 profits, 13 cash flows from the business and 15 amounts spent on
+  newest quarters: 3 profits per share, 2 sales, 2 profits, 13 cash flows from the business and 17 amounts spent on
   equipment. The quarters were close to the rule already (quarters.ts takes the newest report).
 - **Nothing is changed in the pack**, as in D43: figures are named, and the Deep Dive leaves them out.
 - **Not under the rule:** cash and debt at the end of a quarter against the quarter a year before. A 10-Q prints the last
