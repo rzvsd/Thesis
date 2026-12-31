@@ -27,6 +27,7 @@ import {
   type XbrlFact
 } from "./companyfacts.ts";
 import { type FieldName, type FieldSpec, g, isThousandth, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
+import { linkQuarters, type Printed } from "./linked.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import { BALANCE_DAY } from "./tied.ts";
 import type { AnnualFacts, QuarterFacts, StockSplit } from "./types.ts";
@@ -557,6 +558,29 @@ function fourthEps(
   return Math.abs(eps - rest) <= Math.max(0.03, eps * 0.03) ? Math.round(eps * 100) / 100 : undefined;
 }
 
+/** What each report gives over a time, in money and per share, under every name of the SEC's file. Read on first use. */
+function printedBy(json: CompanyFactsJson, currency: string): (report: string) => Printed[] {
+  let reports: Map<string, Printed[]> | undefined;
+  return (report) => {
+    if (!reports) {
+      reports = new Map();
+      for (const concepts of Object.values(json.facts ?? {})) {
+        for (const [name, concept] of Object.entries(concepts ?? {})) {
+          for (const unit of [currency, `${currency}/shares`]) {
+            for (const fact of concept?.units?.[unit] ?? []) {
+              if (!fact?.start || !fact.accn) continue;
+              const list = reports.get(fact.accn) ?? [];
+              reports.set(fact.accn, list);
+              list.push({ name, start: fact.start, end: fact.end, value: fact.val });
+            }
+          }
+        }
+      }
+    }
+    return reports.get(report) ?? [];
+  };
+}
+
 /** The newest `count` quarters, oldest first. */
 export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, count: number): QuarterMapping {
   const index = reportsIndex(json);
@@ -702,6 +726,10 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
   });
   const hasFlows = (row: QuarterFacts) => row.revenue !== undefined || row.net_income !== undefined;
   const first = facts.findIndex(hasFlows);
+  // Last of all: a quarter is set against the one a year before only where its own report gives both (linked.ts).
+  const bare = (name: string) => name.slice(name.indexOf(":") + 1);
+  linkQuarters(facts, printedBy(json, currency), (field) =>
+    [specOf(field), ...(field === "capex" ? [OTHER_PLANT_FIELD] : [])].flatMap((spec) => spec.concepts.map(bare)));
   return {
     quarters: first < 0 ? [] : facts.slice(first),
     splitsSinceYear: splits.filter((split) => (split.filed ?? "") > (lastYear.filing_date ?? ""))

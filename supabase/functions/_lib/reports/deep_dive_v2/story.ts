@@ -698,6 +698,8 @@ export function debtYears(d: Derived): number | null {
 export function payoutText(ratio: number): string {
   return ratio >= 0.98 && ratio <= 1.02
     ? "about all of the cash it made"
+    : ratio > 10
+    ? "more than ten times the cash it made"
     : `${pct(ratio * 100, 0)} of the cash it made`;
 }
 

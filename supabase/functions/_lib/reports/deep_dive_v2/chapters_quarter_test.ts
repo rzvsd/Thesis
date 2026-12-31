@@ -185,3 +185,20 @@ Deno.test("a loss last year next to a profit in the newest quarter: the page say
   assertStringIncludes(page, "Apple lost $5.0B in fiscal 2025");
   assertStringIncludes(page, "In Q2 fiscal 2026 it made $25.0B.");
 });
+
+Deno.test("a figure that the quarter's report does not put beside the year before is not compared (D44)", () => {
+  const quarters = QUARTERS.map((one) =>
+    one.label === "2026-Q2" ? { ...one, unlinked: ["net_income"] } : one
+  );
+  const r = renderDeepDiveV2(sampleReport(pack("2026-Q2", { quarters })), OPTS);
+  assertEquals(r.problems, []);
+  // The sales are still compared, the profit stands alone.
+  assertEquals(r.chapters[0].verdict.lead, "Apple's sales were 10.0% higher than a year before.");
+  const page = text(r.html);
+  assertEquals(page.includes("Profit up 25.0%"), false);
+  assertEquals(/against \$20\.0B a year before/.test(page), false);
+  assertStringIncludes(page, "$25.0B");
+  // Nor in the chart and its table: the profit of the quarter a year before is nowhere on the page.
+  assertEquals(page.includes("$20.0B"), false);
+  assertEquals(text(renderDeepDiveV2(sampleReport(pack("2026-Q2")), OPTS).html).includes("$20.0B"), true);
+});

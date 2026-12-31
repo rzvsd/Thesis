@@ -116,7 +116,12 @@ const LINKED = new Set([
   "free_cash_flow",
   "shares_diluted",
   "shares_basic",
+  "cash",
+  "short_term_investments",
+  "debt_total",
 ]);
+/** Cash, investments and debt are set against each other: without one of them the others say something else. */
+const ON_A_DAY = ["cash", "short_term_investments", "debt_total"];
 
 /** The row without the figures that are counted another way than in the years after it (linked.ts in the fact pack): a
  *  split, a business sold since, a new rule. Beside the newer years they would show a change that never was. */
@@ -126,6 +131,9 @@ function comparable(row: AnnualFacts): AnnualFacts {
   const out: AnnualFacts = { ...row };
   for (const name of names) delete (out as unknown as Record<string, unknown>)[name];
   if (out.operating_cash_flow === undefined || out.capex === undefined) delete out.free_cash_flow;
+  if (names.some((name) => ON_A_DAY.includes(name))) {
+    for (const name of ON_A_DAY) delete (out as unknown as Record<string, unknown>)[name];
+  }
   return out;
 }
 

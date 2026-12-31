@@ -43,6 +43,9 @@ Deno.test("small text helpers", () => {
     "120% of the cash it made",
   );
   assertStringIncludes(payoutText(0.5), "50% of the cash it made");
+  // Lithia Motors: half a million of free cash flow in five years, and "508,660% of the cash it made".
+  assertEquals(payoutText(5086.6), "more than ten times the cash it made");
+  assertStringIncludes(payoutText(9.5), "950% of the cash it made");
   assertEquals(shareSeries([15e9]).unit, "shares_b");
   assertEquals(shareSeries([48e6]).values, [48]);
   assertEquals(shareSeries([48e6]).text(48e6), "48.0M");

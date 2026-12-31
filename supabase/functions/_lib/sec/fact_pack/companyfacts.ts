@@ -52,7 +52,7 @@ import {
   US_GAAP_REVENUE,
   wholeCosts,
 } from "./fields.ts";
-import { type Given, linkYears } from "./linked.ts";
+import { type Given, linkYears, ON_A_DAY } from "./linked.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import { BALANCE_DAY, type BalanceDay, tiedDay } from "./tied.ts";
 import type { AnnualFacts, StockSplit } from "../../reports/deep_dive_v2/fact_pack.ts";
@@ -882,6 +882,32 @@ export function mapAnnualFacts(json: CompanyFactsJson): AnnualMapping {
   // Last of all: two years are compared only where one report gives both (linked.ts).
   linkYears(annual, (field, end, concept) => {
     const given: Given = new Map();
+    if (field === "debt_total" && (!concept || concept === field)) {
+      // The debt, added up anew from each report that prints the balance sheet of the day.
+      const sheets = perReport(index, specs.find((one) => one.field === "total_assets")!, { end }, currency);
+      for (const [report, sheet] of sheets) {
+        const debt = pickDebt((names) => {
+          const lines: FieldSpec = { field, kind: "instant", unit: "money", concepts: names };
+          const pick = perReport(index, lines, { end }, currency).get(report);
+          return pick && { value: pick.fact.val, concept: pick.concept };
+        });
+        if (debt) given.set(report, { value: debt.value, filed: sheet.fact.filed, concept: field });
+      }
+      return given;
+    }
+    if (concept && ON_A_DAY.includes(field)) {
+      // A day's amount is a line of the balance sheet or a sum of lines. A line that a report leaves out was empty.
+      const names = concept.split(" + ");
+      if (names.some((name) => !name.includes(":"))) return given;
+      for (const name of names) {
+        const line: FieldSpec = { field, kind: "instant", unit: "money", concepts: [name] };
+        for (const [report, { fact }] of perReport(index, line, { end }, currency, true)) {
+          const sum = (given.get(report)?.value ?? 0) + fact.val;
+          given.set(report, { value: sum, filed: fact.filed, concept });
+        }
+      }
+      return given;
+    }
     const spec = specs.find((one) => one.field === field);
     if (!spec) return given;
     // Spending on equipment under its other name, where a report has only that one, as for the rows above.

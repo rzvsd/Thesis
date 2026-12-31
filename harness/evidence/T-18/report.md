@@ -98,3 +98,35 @@ Run 52850281477 on 20 unseen companies (`/mnt/project-files/deep-dive-engine/thi
     after the part of other owners. Known, open.
 - Open, found here: Invesco's debt holds the debt of the funds it manages (its page is refused today for another reason).
 - Counted strictly, APA's sentence is a serious error. The count of 40 in a row stays at 0.
+
+## D44, 31 December 2026: cash and debt at a year's end, and single quarters, under the rule of D43
+
+Measured on the same 636 companies (packs rebuilt with the rule, every page drawn: 636 drawn, 0 errors, 0 problems).
+
+- Year ends: 238 of 6,163 cash figures (3.9%, 51 companies), 31 of 1,419 short-term investments (2.2%) and 257 of 4,045
+  debt figures (6.4%, 56 companies) are named as not linked. 101 of 636 pages say less about an older year's net debt.
+  Read: Dollar Tree (cash 685 then 425 for the same day: the page now compares with fiscal 2024 instead of 2015), Global
+  Payments, Teleflex, Becton Dickinson, Lithia, Exelon (several firms file in one report: its debt of the year before
+  cannot be read from the newest report, so the page gives the newest debt alone).
+- Quarters: of 535 newest quarters, not given by the quarter's own report beside the year before: 3 profits per share
+  (Bloom Energy -100, Madrigal, WBI), 2 sales, 2 profits, 1 operating profit, 13 cash flows from the business,
+  17 amounts spent on equipment. Phone picture of Bloom Energy looked at: "Profit per share $0.78" stands alone.
+- Checks: server 1,228 passed, 0 failed (54 ignored); jobs, edge and ops 80 passed; worker 258, contracts 17; fmt, lint,
+  typecheck clean. The exam from the SEC's files: right 1,671, wrong 10, missing 29 (the rule changes no amount).
+
+### Why 5 of the 20 pages of the third test were refused (workflow rebuild-accuracy, runs 52918832372 and 52919077296)
+
+Five causes, one each. In none of them is our figure shown to be wrong: the check could not confirm it, and refuses.
+- Comfort Systems (FIX): the quarter's cash flow page has columns for single quarters that are empty for the cash flow,
+  and the check does not go on to work the quarter out of nine months minus six.
+- Icon (ICLR): it restated 2024 and 2023 in its report on 2025. The page of that report is read with one column only, so
+  the restated 2024 is not found.
+- Invesco (IVZ): its line "Net income attributable to Invesco Ltd." is after the dividends on preferred shares (-726
+  million). Ours is before them (-282 million). Two meanings of profit; the check holds to the printed label.
+- Lionsgate Studios (LION): the profit per share of fiscal 2025 is -0.43 in that year's report and -1.43 in the next
+  one, on other shares after the separation from Starz. The pack leaves it out, the report prints it: a main number
+  without an answer.
+- Transportadora de Gas del Sur (TGS): its statement has no line called net profit, only "Total comprehensive income
+  ... attributable to owners of the Company", which the check does not know as the profit.
+- After the reviewer's three findings (a quarter's figure is tested only against its own names in the SEC's file, a loss
+  is not a profit of the same size, and the chart leaves out what the words leave out): measured again, same companies.

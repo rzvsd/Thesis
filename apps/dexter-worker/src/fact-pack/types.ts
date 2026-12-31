@@ -137,6 +137,9 @@ export interface QuarterFacts {
   short_term_investments?: number;
   debt_total?: number;
   shares_outstanding?: number;
+  /** Figures that the quarter's own report does not give beside the same quarter a year before with the amounts used
+   *  here (linked.ts). The two quarters are not compared on them. */
+  unlinked?: string[];
   /** As in AnnualFacts. */
   left_out?: string[];
 }
