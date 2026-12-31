@@ -1,6 +1,7 @@
 // Finds a figure on a printed statement the way a person does: by the words beside it and by the statement it stands
 // on. It never sees our value or our tag. When the words fit two lines with two amounts, it says nothing.
 import type { Page, Row, Statement } from "./page.ts";
+import { lastCash, onlySales } from "./find_own.ts";
 
 export type Pages = Partial<Record<Statement, Page>>;
 
@@ -33,7 +34,7 @@ interface Wording {
   not?: RegExp;
 }
 
-interface Rule {
+export interface Rule {
   on: Statement;
   unit: "money" | "per_share" | "shares";
   // Best first: the first wording that fits a line with a number wins.
@@ -55,8 +56,8 @@ const PER_SHARE = /per |earnings|income|eps|profit|loss/i;
 // "Net loss 100" and "Net cash used 100" are below zero, also without brackets.
 const LOSS = /\bloss(es)?\b/i;
 const NOT_LOSS = /income|earnings|profit|\(loss|loss\)/i;
-const USED = /\bused\b/i;
-const NOT_USED = /provided|generated|\bfrom\b|inflow|\(used|used\)|\(outflow/i;
+export const USED = /\bused\b/i;
+export const NOT_USED = /provided|generated|\bfrom\b|inflow|\(used|used\)|\(outflow/i;
 
 export const RULES: Record<string, Rule> = {
   revenue: {
@@ -77,7 +78,12 @@ export const RULES: Record<string, Rule> = {
       // Alcon's total, below its net sales.
       { label: /^net sales and other revenues?$/i, sure: true, not: /cost/i },
       sure(new RegExp(`^(consolidated )?(net )?(operating )?${SALES}(, net| ?\\(.*\\))?$`, "i")),
-      sure(/^(net )?(sales and (other )?(operating |other )?revenues?|revenues? and (net )?sales)$/i),
+      // "Sales and other revenues" is the whole of it, in spite of the word "other".
+      {
+        label: /^(net )?(sales and (other )?(operating |other )?revenues?|revenues? and (net )?sales)$/i,
+        sure: true,
+        not: /cost/i,
+      },
       sure(/^(total |consolidated |group |net )*sales revenues?$/i),
       // Carvana, Royalty Pharma, Norfolk Southern and Copart.
       {
@@ -300,7 +306,7 @@ export const RULES: Record<string, Rule> = {
 };
 
 // The words without remarks such as "(including resale agreements of $3,400)".
-const plain = (label: string) =>
+export const plain = (label: string) =>
   label.replace(/ ?\((includ|net of|note|unaudited|at |cost|amorti[sz]ed|see |notes )[^)]*\)/gi, "")
     .replace(/ \(\d+\)$/, "").trim();
 
@@ -406,7 +412,8 @@ function findSales(sales: Found | null, pages: Pages, period: Period): Found[] {
     const kinds = rows.filter((row) => words.test(row.label)).map((row) =>
       row.label.toLowerCase().match(/net|operating/g)?.join(" ") ?? ""
     );
-    return isClear && kinds.length === 2 && kinds[0] !== kinds[1] ? both(words) : [];
+    if (isClear && kinds.length === 2 && kinds[0] !== kinds[1]) return both(words);
+    return onlySales(pages.income, rows, at);
   }
   if (!/^sales and /i.test(sales.label)) return [sales];
   const total = both(/^total revenues and other income$/i);
@@ -438,6 +445,7 @@ function findOne(pages: Pages, figure: string, period: Period): Found | null {
   const at = columnFor(page, rule.on === "balance" ? { ...period, months: null } : period);
   if (at < 0) return null;
   const line = lineFor(page.rows.filter((row) => !row.part), at, rule);
+  if (!line && figure === "operating_cash_flow") return lastCash(page, at, rule);
   if (!line) return figure === "revenue" ? bankSales(page, at) : null;
   const found = foundOn(page, line.row, at, rule.unit, line.sure);
   if (figure === "operating_cash_flow") return belowZero(found, USED, NOT_USED);
@@ -445,7 +453,7 @@ function findOne(pages: Pages, figure: string, period: Period): Found | null {
 }
 
 // The brackets can be left out where the words say it already. Not sure: the words can be from a worse year.
-const belowZero = (found: Found, words: RegExp, not: RegExp, said = found.label): Found =>
+export const belowZero = (found: Found, words: RegExp, not: RegExp, said = found.label): Found =>
   found.value > 0 && words.test(said) && !not.test(said)
     ? { ...found, value: -found.value, sure: false }
     : found;
@@ -527,6 +535,8 @@ export function findProfit(pages: Pages, period: Period): Found[] {
         row.label,
       ) ||
       NAMED.test(row.label) ||
+      // Smith & Nephew.
+      /^attributable (profit|income|earnings)( ?\(loss\))?( for the (year|period))?$/i.test(row.label) ||
       // Emerson, Con Edison, Elevance and Sun Life, Ryanair.
       /^net (income|earnings|loss)( ?\(loss\))? (for )?common stock(holders)?$/i.test(row.label) ||
       /^(common )?shareholders.{0,3} net (income|earnings)( ?\(loss\))?$/i.test(row.label) ||
@@ -627,24 +637,37 @@ export function findProfit(pages: Pages, period: Period): Found[] {
 const NOT_EARNED =
   /allocated|participating|weighted|average|number of|shares\)|shares? used|shares outstanding|dividend|continuing|discontinued|book value|effect|pro forma|adjusted|undistributed/i;
 
+// "Diluted earnings per share" says by itself what it is.
+const SAYS_IT = /(earnings|income|loss\)?|profit) per (common |ordinary )?share/i;
+
 function findPerShare(pages: Pages, period: Period): Found | null {
   const page = pages.income;
   const at = page ? columnFor(page, period) : -1;
   if (!page || at < 0) return null;
+  // Tenge, won and yen have no cents: "Diluted (KZT) 5,592" under "Earnings per share".
+  const isWholeAmount = (row: Row) =>
+    period.currency !== "USD" && /^diluted( \([A-Z]{3}\))?$/i.test(row.label.trim()) &&
+    /^(earnings|profit|income|\(?loss\)?)[^:]{0,20} per (ordinary |common )?share:?$/i.test(row.under.trim());
   // "Earnings per common shares outstanding" and "per average common share" are no number of shares. DoorDash and
   // Cardinal Health call their profit per share one: "Diluted (in shares)", with cents.
   const isPerShare = (row: Row) => /per .*share/i.test(`${row.under} ${row.label}`) && row.steps[at]! < 1;
+  // The heading above stays until the next one: over such a line it can be the one of the share counts.
+  const isCount = (row: Row) =>
+    SAYS_IT.test(row.label) && /(number|average) .*shares|shares outstanding/i.test(row.under);
   const words = (row: Row) =>
-    `${row.label} ${row.under}`.replace(isPerShare(row) ? /\(in shares\)/i : /$^/, "").replace(
-      /(earnings|income|loss\)?|profit) per (weighted |average )*(common |ordinary )?shares?( outstanding)?( of participating common stock)?/gi,
-      "",
-    ).replace(/\(continuing and discontinued\)|, including the effect of assumed conversions.*/gi, "");
+    (isCount(row) || /per shares\)/i.test(row.label)
+      ? row.label.replace(/\(in [a-z$ ]*per shares?\)/gi, "") + (isCount(row) ? "" : ` ${row.under}`)
+      : `${row.label} ${row.under}`)
+      .replace(isPerShare(row) ? /\(in shares\)/i : /$^/, "").replace(
+        /(earnings|income|loss\)?|profit) per (weighted |average )*(common |ordinary )?shares?( outstanding)?( of participating common stock)?/gi,
+        "",
+      ).replace(/\(continuing and discontinued\)|, including the effect of assumed conversions.*/gi, "");
   const rows = page.rows.filter((row) => !row.part && !NOT_EARNED.test(words(row)));
   // The number of shares can stand under the same words: it is far from any profit per share. "22" is one where another
   // year has cents.
   const fits = (row: Row) =>
     row.values[at] !== null &&
-    (row.values[at] === 0 || row.steps[at]! < 1 ||
+    (row.values[at] === 0 || row.steps[at]! < 1 || isWholeAmount(row) ||
       row.steps.some((step, k) => row.values[k] !== null && step < 1));
   const diluted = rows.filter((row) =>
     (/dilut/i.test(row.label) &&
@@ -665,7 +688,7 @@ function findPerShare(pages: Pages, period: Period): Found | null {
     const last = printed.at(-1)!;
     const lines = page.rows.slice(page.rows.indexOf(printed[0]!), page.rows.indexOf(last));
     const isWhole = printed.length === 2 && lines.some((row) => /dilut.*discontinued/i.test(row.label));
-    return isSame(printed) || isWhole ? earned(last, isSame(printed)) : null;
+    return isSame(printed) || isWhole ? earned(last, isSame(printed) && !printed.some(isWholeAmount)) : null;
   }
   // Exelon and TransDigm print it only for what goes on, when nothing was sold, and Baker Hughes only for its Class A.
   const going = page.rows.filter((row) =>
