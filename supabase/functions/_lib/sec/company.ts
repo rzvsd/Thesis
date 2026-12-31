@@ -35,7 +35,7 @@ export interface CompanyDeps {
 // names in the facts file and not by the printed totals (D38). Debt from before then can lack the part due within a year
 // that only a note names (D40). Deep Dives from before then have no average number of shares and do not say which years no
 // report gives side by side (D43).
-export const FIGURES_FIXED_AT = "2026-12-31T09:15:00Z";
+export const FIGURES_FIXED_AT = "2026-12-31T13:40:00Z";
 
 // The numbers of a brand-new report can reach the facts file a little after the report itself.
 const NUMBERS_SETTLE_MS = 24 * 3600_000;

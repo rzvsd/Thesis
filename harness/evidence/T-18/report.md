@@ -143,3 +143,11 @@ Five causes, one each. In none of them is our figure shown to be wrong: the chec
   refused for 30 companies, then 19. None went from delivered to refused, no main figure newly "different".
 - Still refused, rightly: property trusts whose profit in our pack is the total with the part of other owners (AMH,
   ELS, SUI), reports with a wrong label on the SEC's page (JLL, CR), Regency without a profit per share in our pack.
+
+## The company's own profit where others own units of its partnership (2026-12-31)
+- Why: the number check refused American Homes 4 Rent and Equity LifeStyle, and it was right. Our profit was all of the
+  profit (513M), the report's "attributable to the Company" is less (453M): the rest belongs to holders of units.
+- Rule (fact-pack/fields.ts, partOfOthers): that part stands under other names in the SEC's file. It is taken off only
+  where the same report confirms it: all of the profit, less that part and the preferred dividends, is the amount the
+  report gives for the common shares (513,392 - 60,418 - 13,944 = 439,030, to the thousand).
+- Measured on the 636 companies: the profit changes for 2 (American Homes 4 Rent, CubeSmart), no other figure moves.
