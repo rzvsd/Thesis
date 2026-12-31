@@ -8,7 +8,7 @@ const NOT_SALES =
   /interest|invest|gains?|income|per share|%|percent|deferred|related part|affiliat|cost|expense/i;
 
 // Sales under words of the company's own: "Collaboration revenue", "Total subscription revenue", "Rental and other
-// property revenues". Only where the top of the statement, above the first cost, has one such amount: two of them
+// property revenues". Only where the top of the statement, above the first cost, has one such line: two of them
 // are parts, and we cannot say which is the whole. Never sure: it only confirms an amount that is the same.
 // A distiller prints "Sales", the excise taxes and then "Net sales": the last is what it keeps.
 export function onlySales(page: Page | undefined, rows: Row[], at: number): Found[] {
@@ -18,12 +18,12 @@ export function onlySales(page: Page | undefined, rows: Row[], at: number): Foun
   if (costs < 1) return [];
   const top = rows.slice(0, costs);
   const lines = top.filter((row) => SALES_WORD.test(plain(row.label)) && !NOT_SALES.test(plain(row.label)));
-  const amounts = new Set(lines.map((row) => row.values[at]));
-  if (amounts.size === 1) return [foundOn(page, lines[0]!, at, "money", false)];
+  // Two lines are two parts, also with the same amount.
+  if (lines.length === 1) return [foundOn(page, lines[0]!, at, "money", false)];
   const gross = top.findIndex((row) => /^sales$/i.test(row.label));
   const taxes = top.findIndex((row) => /^(less:? )?excise taxes?$/i.test(row.label));
   const net = top.findIndex((row) => /^net sales$/i.test(row.label));
-  const isLess = gross >= 0 && gross < taxes && taxes < net && amounts.size === 2 &&
+  const isLess = gross >= 0 && gross < taxes && taxes < net && lines.length === 2 &&
     Math.abs(top[gross]!.values[at]! - Math.abs(top[taxes]!.values[at]!) - top[net]!.values[at]!) <= 1;
   return isLess ? [foundOn(page, top[net]!, at, "money", false)] : [];
 }

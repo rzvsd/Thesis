@@ -186,6 +186,7 @@ Deno.test("find: sales, profit and cash under a company's own words", () => {
     ["Rental and other property revenues | 2,209\nOperating expenses | 500", ["2209?"]],
     // Two amounts are two parts, and what a company earns on its money is no sales.
     ["Subscription revenue | 100\nSupport revenue | 50\nCost of revenue | 60", []],
+    ["Subscription revenue | 100\nSupport revenue | 100\nCost of revenue | 60", []],
     ["Interest revenue | 100\nInterest expense | 60", []],
     ["Collaboration revenue | 39", []],
     // Brown-Forman: sales, the excise taxes, and what is left.
@@ -244,4 +245,6 @@ Deno.test("find: the profit per share under a stale heading, in shares and witho
   const whole = "Earnings per share:\nBasic (KZT) | 5,631\nDiluted (KZT) | 5,592";
   assertEquals(eps(whole, "KZT"), ["5592?"]);
   assertEquals(eps("Earnings per share:\nDiluted | 5,592"), []);
+  // With cents it is as sure as in dollars.
+  assertEquals(eps("Earnings per share:\nDiluted | 2.35", "EUR"), ["2.35"]);
 });

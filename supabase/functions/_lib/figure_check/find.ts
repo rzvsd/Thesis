@@ -646,7 +646,7 @@ function findPerShare(pages: Pages, period: Period): Found | null {
   if (!page || at < 0) return null;
   // Tenge, won and yen have no cents: "Diluted (KZT) 5,592" under "Earnings per share".
   const isWholeAmount = (row: Row) =>
-    period.currency !== "USD" && /^diluted( \([A-Z]{3}\))?$/i.test(row.label.trim()) &&
+    period.currency !== "USD" && row.steps[at]! >= 1 && /^diluted( \([A-Z]{3}\))?$/i.test(row.label.trim()) &&
     /^(earnings|profit|income|\(?loss\)?)[^:]{0,20} per (ordinary |common )?share:?$/i.test(row.under.trim());
   // "Earnings per common shares outstanding" and "per average common share" are no number of shares. DoorDash and
   // Cardinal Health call their profit per share one: "Diluted (in shares)", with cents.
