@@ -1051,6 +1051,17 @@ test("the part of the unit holders is taken off where the report confirms it", (
 });
 
 test("it is not taken off where the amounts do not add up, or the profit is already the company's own", () => {
+  // CubeSmart, 2024: one part alone comes close (0.4%), both together are it.
+  const cube = {
+    NoncontrollingInterestInNetIncomeLossOperatingPartnershipsRedeemable: 2.159 * M,
+    NoncontrollingInterestInNetIncomeLossOtherNoncontrollingInterestsRedeemable: -1.454 * M,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 391.18 * M
+  };
+  assert.ok(Math.abs(partOfOthers(391.885 * M, "ProfitLoss", said(cube)) - 0.705 * M) < 1);
+  assert.equal(
+    partOfOthers(391.885 * M, "ProfitLoss", said({ ...cube, NetIncomeLossAvailableToCommonStockholdersBasic: 390 * M })),
+    0
+  );
   // The difference to the common shares is something else.
   const other = {
     IncomeLossAttributableToNoncontrollingInterest: 60 * M,

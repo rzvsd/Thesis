@@ -143,7 +143,9 @@ const OTHER_OWNERS = [
   "IncomeLossAttributableToNoncontrollingInterest",
   "NoncontrollingInterestInNetIncomeLossOperatingPartnershipsRedeemable",
   "NoncontrollingInterestInNetIncomeLossOperatingPartnerships",
-  "MinorityInterestInNetIncomeLossOperatingPartnerships"
+  "MinorityInterestInNetIncomeLossOperatingPartnerships",
+  "NoncontrollingInterestInNetIncomeLossOtherNoncontrollingInterestsRedeemable",
+  "NoncontrollingInterestInNetIncomeLossLimitedPartnershipsNonredeemable"
 ];
 const PREFERRED_DIVIDENDS = [
   "PreferredStockDividendsIncomeStatementImpact",
@@ -159,11 +161,14 @@ function partOfUnitHolders(all: number, beside: Beside): number | undefined {
   const common = beside(COMMON_PROFIT);
   if (common === undefined) return undefined;
   const preferred = [0, ...PREFERRED_DIVIDENDS.flatMap((name) => beside(name) ?? [])];
-  for (const name of OTHER_OWNERS) {
-    const others = beside(name);
-    if (others && preferred.some((paid) => near(all - others - paid, common))) return others;
-  }
-  return undefined;
+  // Each of them alone, and all of them together (CubeSmart: its partnership and a venture). To the thousand: half a
+  // percent would let one part pass for both.
+  const parts = OTHER_OWNERS.flatMap((name) => beside(name) || []);
+  const together = parts.reduce((sum, part) => sum + part, 0);
+  const exact = (left: number) => Math.abs(left - common) <= Math.abs(common) * 0.0002;
+  return [...(parts.length > 1 ? [together] : []), ...parts].find((others) =>
+    preferred.some((paid) => exact(all - others - paid))
+  );
 }
 
 export function partOfOthers(all: number, name: string, beside: Beside): number {

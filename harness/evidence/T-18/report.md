@@ -150,4 +150,6 @@ Five causes, one each. In none of them is our figure shown to be wrong: the chec
 - Rule (fact-pack/fields.ts, partOfOthers): that part stands under other names in the SEC's file. It is taken off only
   where the same report confirms it: all of the profit, less that part and the preferred dividends, is the amount the
   report gives for the common shares (513,392 - 60,418 - 13,944 = 439,030, to the thousand).
-- Measured on the 636 companies: the profit changes for 2 (American Homes 4 Rent, CubeSmart), no other figure moves.
+- Measured on the 636 companies: the profit changes for 3 (American Homes 4 Rent; CubeSmart, where two such parts
+  count together; Sterling Infrastructure in 2017, now the 11.6M its profit per share is counted on), no other figure
+  moves. The sum must fit to the thousand: half a percent let one of CubeSmart's two parts pass for both.
