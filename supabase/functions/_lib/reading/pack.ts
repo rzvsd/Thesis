@@ -64,9 +64,14 @@ async function readQuarter(
   const report = pack.latest_filing;
   const now = pack.quarters?.find((one) => one.label === report?.period_label);
   if (!report || !now || now.fiscal_quarter === 4) return undefined;
-  const before = pack.quarters!.find((one) =>
+  const given = pack.quarters!.find((one) =>
     one.fiscal_year === now.fiscal_year - 1 && one.fiscal_quarter === now.fiscal_quarter
   );
+  // Only what the quarter's own report puts beside the year before is asked about (linked.ts).
+  const apart = Array.isArray(now.unlinked) ? now.unlinked : [];
+  const before = given && apart.length > 0
+    ? Object.fromEntries(Object.entries(given).filter(([name]) => !apart.includes(name))) as typeof given
+    : given;
   const page = await textOf(report.accession);
   if (!page) return undefined;
   const reasons = await readReasons(nameOf(pack), page.text, movedIn(now, before), ask, "quarter");

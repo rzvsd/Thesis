@@ -4,9 +4,9 @@ import test from "node:test";
 
 import { type CompanyFactsJson, mapAnnualFacts } from "../../src/fact-pack/companyfacts";
 import type { FieldName } from "../../src/fact-pack/fields";
-import { type Given, linkYears, splitRatio } from "../../src/fact-pack/linked";
+import { type Given, linkQuarters, linkYears, type Printed, splitRatio } from "../../src/fact-pack/linked";
 import { onNewestBasis } from "../../src/fact-pack/splits";
-import type { AnnualFacts } from "../../src/fact-pack/types";
+import type { AnnualFacts, QuarterFacts } from "../../src/fact-pack/types";
 
 const M = 1_000_000;
 
@@ -173,4 +173,106 @@ test("linked: a split since the yearly report moves the average of the shares th
   const split = [{ ratio: 2 }] as Parameters<typeof onNewestBasis>[1];
   const [row] = onNewestBasis(rows(2025, [{ shares_basic: 100 * M, shares_diluted: 102 * M, eps_diluted: 3 }]), split);
   assert.deepEqual([row!.shares_basic, row!.shares_diluted, row!.eps_diluted], [200 * M, 204 * M, 1.5]);
+});
+
+test("linked: cash and debt of a year end stand while no report gives the day another amount", () => {
+  // Dollar Tree: 685 million of cash in the report on 2023, 425 million for the same day in the report on 2024.
+  const sold = rows(2022, [{ cash: 640 }, { cash: 685 }, { cash: 1257 }]);
+  linkYears(sold, reports([
+    ["cash", 2022, 2022, 640], ["cash", 2022, 2023, 640], ["cash", 2023, 2023, 685],
+    ["cash", 2023, 2024, 425], ["cash", 2024, 2024, 1257]
+  ]));
+  assert.deepEqual(unlinked(sold), ["cash", "cash", ""]);
+  assert.deepEqual(sold.map((row) => row.cash), [640, 685, 1257]);
+
+  // A note names the debt only in the year's own report: nothing says otherwise, so it stands.
+  const note = rows(2023, [{ debt_total: 6081 }, { debt_total: 6262 }]);
+  linkYears(note, reports([["debt_total", 2023, 2023, 6081], ["debt_total", 2024, 2024, 6262]]));
+  assert.deepEqual(unlinked(note), ["", ""]);
+
+  // A year without investments is no break, and the years before it are still tested.
+  const none = rows(2022, [{ short_term_investments: 50 }, {}, { short_term_investments: 70 }]);
+  linkYears(none, reports([["short_term_investments", 2022, 2022, 50], ["short_term_investments", 2024, 2024, 70]]));
+  assert.deepEqual(unlinked(none), ["", "", ""]);
+});
+
+test("linked: cash, investments and debt are read as one figure, so a small part of it counted anew is no break", () => {
+  // Crown Castle: 119 million of cash, 100 in the next report, beside 24 billion of debt.
+  const large = rows(2024, [{ cash: 119, debt_total: 24000 }, { cash: 99, debt_total: 24300 }]);
+  linkYears(large, reports([["cash", 2024, 2024, 119], ["cash", 2024, 2025, 100], ["cash", 2025, 2025, 99]]));
+  assert.deepEqual(unlinked(large), ["", ""]);
+  const alone = rows(2024, [{ cash: 119 }, { cash: 99 }]);
+  linkYears(alone, reports([["cash", 2024, 2024, 119], ["cash", 2024, 2025, 100], ["cash", 2025, 2025, 99]]));
+  assert.deepEqual(unlinked(alone), ["cash", ""]);
+});
+
+test("linked: the lines that make up a debt are read for both days in one report", () => {
+  // The part due within a year was empty in the newer year, so only the older row names it.
+  const annual = rows(2024, [
+    { debt_total: 3692, concepts: { debt_total: "us-gaap:A + us-gaap:B" } },
+    { debt_total: 3751, concepts: { debt_total: "us-gaap:A" } }
+  ]);
+  linkYears(annual, reports([
+    ["debt_total", 2024, 2025, 3692, "us-gaap:A + us-gaap:B"], ["debt_total", 2025, 2025, 3751, "us-gaap:A + us-gaap:B"],
+    // Added up anew, the newest report has another amount for the older day: the lines are what the row is made of.
+    ["debt_total", 2024, 2025, 2483], ["debt_total", 2025, 2025, 3751]
+  ]));
+  assert.deepEqual(unlinked(annual), ["", ""]);
+});
+
+/** Quarters of two years, three each, and what the report on the newest one prints. */
+const quarter = (year: number, n: 1 | 2 | 3, values: Partial<QuarterFacts>): QuarterFacts => ({
+  label: `${year}-Q${n}`,
+  fiscal_year: year,
+  fiscal_quarter: n,
+  period_start: `${year}-${["01-01", "04-01", "07-01"][n - 1]}`,
+  period_end: `${year}-${["03-31", "06-30", "09-30"][n - 1]}`,
+  filed: `${year}-11-01`,
+  accession: `q${year}-${n}`,
+  ...values
+});
+const three = (name: string, year: number, value: number): Printed =>
+  ({ name, start: `${year}-07-01`, end: `${year}-09-30`, value });
+const nine = (name: string, year: number, value: number): Printed =>
+  ({ name, start: `${year}-01-01`, end: `${year}-09-30`, value });
+const inThird = (printed: Printed[]) => (report: string) => (report === "q2026-3" ? printed : []);
+
+test("linked: a quarter stands beside the one a year before where its own report gives both", () => {
+  // Bloom Energy: a loss of 0.10 a share is 100 in the SEC's file for the report of that quarter.
+  const quarters = [
+    quarter(2025, 3, { revenue: 500, eps_diluted: -100 }),
+    quarter(2026, 3, { revenue: 600, eps_diluted: 0.78 })
+  ];
+  linkQuarters(quarters, inThird([
+    three("Revenues", 2025, 500), three("Revenues", 2026, 600),
+    three("EarningsPerShareDiluted", 2025, -0.1), three("EarningsPerShareDiluted", 2026, 0.78)
+  ]));
+  assert.deepEqual(quarters.map((row) => row.unlinked), [undefined, ["eps_diluted"]]);
+  assert.equal(quarters[0]!.eps_diluted, -100);
+
+  // Both on the shares before a split that the rows are already past.
+  const split = [quarter(2025, 3, { eps_diluted: 1 }), quarter(2026, 3, { eps_diluted: 1.5 })];
+  linkQuarters(split, inThird([three("EarningsPerShareDiluted", 2025, 2), three("EarningsPerShareDiluted", 2026, 3)]));
+  assert.equal(split[1]!.unlinked, undefined);
+});
+
+test("linked: the cash flows of a quarter are given as the months of the year so far", () => {
+  const year = (at: number, flows: number[], spent: number[]) =>
+    flows.map((flow, k) => quarter(at, (k + 1) as 1 | 2 | 3, { operating_cash_flow: flow, capex: spent[k]!, free_cash_flow: flow - spent[k]! }));
+  const printed = [
+    nine("NetCashProvidedByUsedInOperatingActivities", 2025, 60), nine("NetCashProvidedByUsedInOperatingActivities", 2026, 90),
+    nine("PaymentsToAcquirePropertyPlantAndEquipment", 2025, -30), nine("PaymentsToAcquirePropertyPlantAndEquipment", 2026, -36)
+  ];
+  const fits = [...year(2025, [10, 20, 30], [10, 10, 10]), ...year(2026, [20, 30, 40], [12, 12, 12])];
+  linkQuarters(fits, inThird(printed));
+  assert.equal(fits[5]!.unlinked, undefined);
+
+  // Comfort Systems: the report counts the year before another way than its three quarters did.
+  const anew = [...year(2025, [10, 20, 55], [10, 10, 10]), ...year(2026, [20, 30, 40], [12, 12, 12])];
+  linkQuarters(anew, inThird(printed));
+  assert.deepEqual(anew[5]!.unlinked, ["operating_cash_flow", "free_cash_flow"]);
+  // A quarter whose year starts before the rows do cannot be added up: it is not compared.
+  const short = anew.slice(1);
+  linkQuarters(short, inThird(printed));
+  assert.deepEqual(short[4]!.unlinked, ["operating_cash_flow", "free_cash_flow", "capex"]);
 });

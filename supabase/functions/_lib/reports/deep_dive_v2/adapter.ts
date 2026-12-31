@@ -248,6 +248,7 @@ function readQuarters(raw: unknown): QuarterFacts[] {
       if (v !== undefined) out[field] = v;
     }
     if (Array.isArray(q.left_out)) out.left_out = q.left_out.filter((x) => typeof x === "string");
+    if (Array.isArray(q.unlinked)) out.unlinked = q.unlinked.filter((x) => typeof x === "string");
     return [out];
   }).sort((a, b) => (a.period_end < b.period_end ? -1 : 1));
 }

@@ -1051,3 +1051,31 @@ accounting rule. D42 caught such pairs one kind at a time. This rule needs no li
   331% (a regrouping of 35 old shares into one); Esco "rose 20.0%" is 0.3%; Exelon's sales no longer halve in 2020 (the
   newer report leaves out the part it split off, the older one does not).
 - **Not under the rule yet:** cash and debt at the end of the year, and the figures of single quarters.
+
+## D44 The same rule for cash and debt at a year's end, and for a quarter and the one a year before (2026-12-31)
+
+D43 left out the amounts of one day and the single quarters. Measured first, on 636 companies, then built.
+
+- **Cash, short-term investments and debt at a year's end.** A balance sheet gives the day a year before beside it, so the
+  test is the same: one report gives both days, as the reports name the figure or on the lines that make up the row's
+  amount. Many notes name a day only in its own year's report (`LongTermDebt` of Lincoln National), so no sheet has both
+  days under that name. The amount then stands **while no report gives that day another amount**. A business sold since
+  shows as a second amount for the same day: Dollar Tree's cash at the end of 2023 is 685 million in that year's report
+  and 425 million a year later.
+- **The three are read as one figure**, what is owed beyond the cash. A part of it counted anew by less than 3% of the
+  three together is no break: Crown Castle's cash of 119 million is 100 in the next report, beside 24 billion of debt.
+  Where one of the three is not linked, the Deep Dive leaves out all three for that year: cash minus debt with one part
+  missing says something else.
+- **A quarter and the same quarter a year before.** The quarter's own report gives both, as three months, or for the cash
+  flows as the months of the year so far: the row and the quarters before it must add up to them, in both years. Where it
+  does not, the quarter names the figure (`unlinked` on the quarter), and the page shows it without "a year before".
+  Bloom Energy's loss of 0.10 a share in the third quarter of 2025 is 100 a share in the SEC's file for that quarter's
+  report, and 0.10 in the report a year later.
+- **How much it removes:** 3.9% of all year-end cash figures and 6.4% of all year-end debt figures. Of 535
+  newest quarters: 3 profits per share, 2 sales, 2 profits, 13 cash flows from the business and 15 amounts spent on
+  equipment. The quarters were close to the rule already (quarters.ts takes the newest report).
+- **Nothing is changed in the pack**, as in D43: figures are named, and the Deep Dive leaves them out.
+- **Not under the rule:** cash and debt at the end of a quarter against the quarter a year before. A 10-Q prints the last
+  year's end beside the quarter's, never the quarter a year before, so no report can give both.
+- Also: "paid owners 508,660% of the cash it made" (Lithia Motors, half a million of free cash flow in five years) reads
+  "more than ten times the cash it made".

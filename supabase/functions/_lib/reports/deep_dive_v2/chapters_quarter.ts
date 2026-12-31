@@ -48,7 +48,29 @@ export function quarterView(f: ReportFacts): QuarterView | null {
   const same = (q: QuarterFacts) =>
     q.fiscal_year === now.fiscal_year - 1 && q.fiscal_quarter === now.fiscal_quarter &&
     Math.abs(days(q.period_end, now.period_end) - 365) <= 15 && isCountedLike(q, now);
-  return { now, before: f.quarters.find(same) ?? null, all: f.quarters.slice(0, k + 1) };
+  return { now, before: besideNow(now, f.quarters.find(same) ?? null), all: f.quarters.slice(0, k + 1) };
+}
+
+/** What the quarter's own report gives for the year before, and no more (DECISIONS D44): a figure that the report does
+ *  not put beside this quarter's is left out of the quarter a year before, with what is worked out from it. */
+const COMPARED = [
+  "revenue",
+  "gross_profit",
+  "operating_income",
+  "net_income",
+  "eps_diluted",
+  "operating_cash_flow",
+  "capex",
+  "free_cash_flow",
+];
+function besideNow(now: QuarterFacts, before: QuarterFacts | null): QuarterFacts | null {
+  const names = Array.isArray(now.unlinked) ? now.unlinked.filter((name) => COMPARED.includes(name)) : [];
+  if (!before || names.length === 0) return before;
+  const out = { ...before } as Record<string, unknown>;
+  for (const name of names) delete out[name];
+  if (names.includes("revenue")) delete out.gross_profit;
+  if (out.operating_cash_flow === undefined || out.capex === undefined) delete out.free_cash_flow;
+  return out as unknown as QuarterFacts;
 }
 
 const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;

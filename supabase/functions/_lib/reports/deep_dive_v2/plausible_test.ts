@@ -178,3 +178,14 @@ Deno.test("the average of the shares that were there is believed when the same r
   // Nothing to hold it against.
   assertEquals(basic({ shares_basic: 100e6, net_income: 1e8 }), null);
 });
+
+Deno.test("cash, investments and debt of a day go together: one of them counted anew takes all three out", () => {
+  const rows = plausible([
+    year(2023, { cash: 685e6, short_term_investments: 10e6, debt_total: 3.4e9, unlinked: ["cash"] }),
+    year(2024, { cash: 1257e6, short_term_investments: 12e6, debt_total: 3.4e9 }),
+  ]);
+  assertEquals(
+    rows.map((row) => [row.cash, row.short_term_investments, row.debt_total]),
+    [[undefined, undefined, undefined], [1257e6, 12e6, 3.4e9]],
+  );
+});

@@ -8,7 +8,7 @@
 // the Deep Dive does not put them beside the newer years: it says less. Nothing here changes an amount, with one
 // exception: the average number of shares is read in the newest report that gives it, so that it is on today's shares.
 import type { FieldName } from "./fields.ts";
-import type { AnnualFacts } from "./types.ts";
+import type { AnnualFacts, QuarterFacts } from "./types.ts";
 
 /** What each report gives for a field and a period end, by the report's number. */
 export type Given = Map<string, { value: number; filed: string; concept: string }>;
@@ -19,6 +19,9 @@ export type ValuesOf = (field: FieldName, end: string, concept?: string) => Give
 const MONEY: FieldName[] = ["revenue", "net_income", "operating_income", "operating_cash_flow", "capex"];
 /** Counted per share: a later report may give them on the shares after a split, and then both years by the same ratio. */
 const PER_SHARE: FieldName[] = ["shares_diluted", "eps_diluted"];
+/** Counted on one day. A balance sheet gives the same day of the year before beside it. The debt is a sum of lines, and
+ *  so can the others be: the lines of the newer year are read for both days, in one report. */
+export const ON_A_DAY: FieldName[] = ["cash", "short_term_investments", "debt_total"];
 /** The count that the page follows. No report before this rule read it, so it is taken as the newest report gives it. */
 const FOLLOWED: FieldName = "shares_basic";
 /** What is worked out from a linked figure goes with it. */
@@ -33,7 +36,7 @@ const WITH: Partial<Record<FieldName, FieldName[]>> = {
  *  (RECOUNT in companyfacts.ts), and rounding for a count of shares. */
 const MONEY_APART = 0.05;
 const SHARES_APART = 0.01;
-const apartOf = (field: FieldName) => (field === "eps_diluted" || MONEY.includes(field) ? MONEY_APART : SHARES_APART);
+const apartOf = (field: FieldName) => (field === "shares_diluted" || field === FOLLOWED ? SHARES_APART : MONEY_APART);
 const within = (a: number, b: number, share: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * share;
 
 /** Small splits that companies do: 11 for 10, 6 for 5, 5 for 4, two of 5 for 4, two of 3 for 2 (Heico, DECISIONS D42). */
@@ -72,6 +75,42 @@ function pairs(valuesOf: ValuesOf, field: FieldName, earlier: string, later: str
   return out.sort((a, b) => (a.filed < b.filed ? 1 : a.filed > b.filed ? -1 : 0));
 }
 
+/** Does one balance sheet give both days with the amounts of the rows? Read as the reports name the figure, and on the
+ *  lines that make up the amount of either year: a line that was empty in one of the two is named only in the other. */
+function isOnOneSheet(valuesOf: ValuesOf, field: FieldName, older: AnnualFacts, row: AnnualFacts): boolean {
+  const found = pairs(valuesOf, field, older.period_end, row.period_end);
+  for (const lines of new Set([row.concepts?.[field], older.concepts?.[field]])) {
+    if (!lines) continue;
+    const before = valuesOf(field, older.period_end, lines);
+    for (const [report, to] of valuesOf(field, row.period_end, lines)) {
+      const from = before.get(report);
+      if (from) found.push({ from: from.value, to: to.value, filed: to.filed });
+    }
+  }
+  const [own, newer] = [older[field] as number, row[field] as number];
+  return found.some((pair) => isSameOn(older, pair.from, own) && isSameOn(row, pair.to, newer));
+}
+
+/** Part of the cash, investments and debt of a day, taken together, that an amount may be off by: the three are read as
+ *  one figure, what is owed beyond the cash. Crown Castle's cash of 119 million is 100 in the next report, beside a debt
+ *  of 24 billion. */
+const OF_THE_DAY = 0.03;
+function isSameOn(row: AnnualFacts, a: number, b: number): boolean {
+  const all = ON_A_DAY.reduce((sum, name) => sum + Math.abs((row[name] as number | undefined) ?? 0), 0);
+  return within(a, b, MONEY_APART) || Math.abs(a - b) <= all * OF_THE_DAY;
+}
+
+/** Does a report give the day another amount than the row has? Many notes name a day only in its own year's report, so
+ *  no sheet has both days under that name. The amount then stands while no report says otherwise: a business sold
+ *  since, or cash counted anew, shows as a second amount for the same day (Dollar Tree, 2023: 685 million, then 425). */
+function isContested(valuesOf: ValuesOf, field: FieldName, older: AnnualFacts): boolean {
+  const own = older[field] as number;
+  const lines = older.concepts?.[field];
+  const given = [...valuesOf(field, older.period_end).values()];
+  if (lines) given.push(...valuesOf(field, older.period_end, lines).values());
+  return given.some((one) => !isSameOn(older, one.value, own));
+}
+
 /** Does one report give both amounts? For shares and amounts per share it may give both before a split that the rows are
  *  already past. */
 function isLinked(found: Pair[], older: number, newer: number, field: FieldName): boolean {
@@ -107,7 +146,7 @@ const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(
  *  years (`unlinked`). Changes the rows. */
 export function linkYears(annual: AnnualFacts[], valuesOf: ValuesOf): void {
   const unlinked = annual.map(() => new Set<string>());
-  for (const field of [...MONEY, ...PER_SHARE, FOLLOWED]) {
+  for (const field of [...MONEY, ...ON_A_DAY, ...PER_SHARE, FOLLOWED]) {
     let k = annual.length - 1;
     // The newest year with the figure: a single missing year at the end does not hide the history.
     while (k >= 0 && annual[k]![field] === undefined) k -= 1;
@@ -115,6 +154,12 @@ export function linkYears(annual: AnnualFacts[], valuesOf: ValuesOf): void {
       const [row, older] = [annual[k]!, annual[k - 1]!];
       const [newer, own] = [row[field] as number, older[field] as number | undefined];
       if (daysApart(older.period_end, row.period_end) > YEAR_DAYS) break;
+      if (ON_A_DAY.includes(field)) {
+        // A year without the line is no break: most companies have no investments, or no debt, in some years.
+        if (own === undefined || newer === undefined) continue;
+        if (isOnOneSheet(valuesOf, field, older, row) || !isContested(valuesOf, field, older)) continue;
+        break;
+      }
       const found = pairs(valuesOf, field, older.period_end, row.period_end);
       if (field === FOLLOWED) {
         const linked = before(found, newer, own);
@@ -133,4 +178,74 @@ export function linkYears(annual: AnnualFacts[], valuesOf: ValuesOf): void {
   annual.forEach((row, j) => {
     if (unlinked[j]!.size > 0) row.unlinked = [...unlinked[j]!];
   });
+}
+
+/** An amount over a time, as one report gives it under one name. */
+export interface Printed {
+  name: string;
+  start: string;
+  end: string;
+  value: number;
+}
+
+type QuarterField = "revenue" | "operating_income" | "net_income" | "eps_diluted" | "operating_cash_flow" | "capex";
+const QUARTERLY: QuarterField[] = ["revenue", "operating_income", "net_income", "eps_diluted", "operating_cash_flow", "capex"];
+const QUARTER_WITH: Partial<Record<QuarterField, Array<keyof QuarterFacts>>> = {
+  revenue: ["gross_profit"],
+  operating_cash_flow: ["free_cash_flow"],
+  capex: ["free_cash_flow"]
+};
+const lengthOf = (one: { start: string; end: string }) => daysApart(one.start, one.end);
+const isQuarter = (length: number) => length >= 75 && length <= 118;
+/** Amounts are compared without their sign: cash paid stands below zero in many reports. */
+const alike = (a: number, b: number) => within(Math.abs(a), Math.abs(b), MONEY_APART);
+
+/** The same rule for a quarter and the same quarter a year before: the quarter's own report gives both, as three months
+ *  or, for the cash flows, as the months of the year so far (the row and the quarters before it add up to them). Where
+ *  it does not, the quarter names the figure as `unlinked`: Bloom Energy's loss of 0.10 a share stands as 100 in the
+ *  SEC's file for the report of that quarter, and as 0.10 in the report a year later. Changes the rows. */
+export function linkQuarters(quarters: QuarterFacts[], printedIn: (report: string) => Printed[]): void {
+  const soFar = (row: QuarterFacts, field: QuarterField): number | undefined => {
+    const parts = quarters.filter((one) => one.fiscal_year === row.fiscal_year && one.fiscal_quarter <= row.fiscal_quarter);
+    if (parts.length !== row.fiscal_quarter || parts.some((one) => one[field] === undefined)) return undefined;
+    return parts.reduce((sum, one) => sum + one[field]!, 0);
+  };
+  for (const row of quarters) {
+    const before = quarters.find(
+      (one) => one.fiscal_year === row.fiscal_year - 1 && one.fiscal_quarter === row.fiscal_quarter
+    );
+    if (!before || !row.accession) continue;
+    const printed = printedIn(row.accession);
+    /** Both quarters under one name, over as many days. */
+    const both = (fits: (length: number) => boolean): Array<[number, number]> =>
+      printed
+        .filter((now) => now.end === row.period_end && fits(lengthOf(now)))
+        .flatMap((now) => {
+          const then = printed.find(
+            (one) => one.name === now.name && one.end === before.period_end && Math.abs(lengthOf(one) - lengthOf(now)) <= 8
+          );
+          return then ? [[then.value, now.value] as [number, number]] : [];
+        });
+    const months = both(isQuarter);
+    const year = both((length) => Math.abs(length - row.fiscal_quarter * 91) <= 14 + row.fiscal_quarter);
+    const unlinked = new Set<string>();
+    for (const field of QUARTERLY) {
+      const [then, now] = [before[field], row[field]];
+      if (then === undefined || now === undefined) continue;
+      // The profit per share of a fourth quarter is worked out (quarters.ts): no report gives it.
+      if (field === "eps_diluted" && row.fiscal_quarter === 4) continue;
+      const isGiven = months.some(([a, b]) => {
+        if (alike(a, then) && alike(b, now)) return true;
+        // Both on the shares before a split that the rows are already past.
+        const ratio = field === "eps_diluted" && b !== 0 ? now / b : 1;
+        return ratio > 0 && !within(ratio, 1, MONEY_APART) && within(a * ratio, then, SHARES_APART * 2);
+      });
+      const [sumThen, sumNow] = [soFar(before, field), soFar(row, field)];
+      const isAdded = field !== "eps_diluted" && sumThen !== undefined && sumNow !== undefined &&
+        year.some(([a, b]) => alike(a, sumThen) && alike(b, sumNow));
+      if (isGiven || isAdded) continue;
+      for (const name of [field, ...(QUARTER_WITH[field] ?? [])]) if (row[name] !== undefined) unlinked.add(name);
+    }
+    if (unlinked.size > 0) row.unlinked = [...unlinked];
+  }
 }
