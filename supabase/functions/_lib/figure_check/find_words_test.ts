@@ -175,3 +175,76 @@ Deno.test("find: words for the profit per share", () => {
     );
   }
 });
+
+Deno.test("find: sales, profit and cash under a company's own words", () => {
+  const sales: Array<[string, string[]]> = [
+    // HF Sinclair, with the number of a note.
+    ["Sales and other revenues (Note 4) | 26,869\nTotal cost of sales | 24,568", ["26869"]],
+    // JFrog, Kymera and Mid-America Apartment: the one amount above the costs.
+    ["Total subscription revenue | 531\nTotal cost of revenue | 123", ["531?"]],
+    ["Collaboration revenue | 39\nResearch and development expenses | 300", ["39?"]],
+    ["Rental and other property revenues | 2,209\nOperating expenses | 500", ["2209?"]],
+    // Two amounts are two parts, and what a company earns on its money is no sales.
+    ["Subscription revenue | 100\nSupport revenue | 50\nCost of revenue | 60", []],
+    ["Subscription revenue | 100\nSupport revenue | 100\nCost of revenue | 60", []],
+    ["Interest revenue | 100\nInterest expense | 60", []],
+    ["Collaboration revenue | 39", []],
+    // Brown-Forman: sales, the excise taxes, and what is left.
+    ["Sales | 5,082\nExcise taxes | 1,154\nNet sales | 3,928\nCost of sales | 1,550", ["3928?"]],
+    ["Sales | 5,082\nOther | 1,000\nNet sales | 3,928\nCost of sales | 1,550", []],
+  ];
+  for (const [lines, amounts] of sales) {
+    assertEquals(
+      said({ income: page("Income - USD ($) $ in Millions", "2025-12-31/12", lines) }, "revenue", M),
+      amounts,
+      lines,
+    );
+  }
+  // Smith & Nephew.
+  assertEquals(
+    said(
+      {
+        income: page(
+          "Income - USD ($) $ in Millions",
+          "2025-12-31/12",
+          "Profit before taxation | 779\nAttributable profit for the year | 625",
+        ),
+      },
+      "net_income",
+      M,
+    ),
+    ["625"],
+  );
+  // SQM prints the cash from its business before interest and tax, and after them.
+  const twice = "Net cash generated from operating activities | 1,603\n" +
+    "Net cash generated from (used in) operating activities | 1,274";
+  assertEquals(
+    said({ cash: page("Cash - USD ($) $ in Millions", "2025-12-31/12", twice) }, "operating_cash_flow", M),
+    ["1274?"],
+  );
+});
+
+Deno.test("find: the profit per share under a stale heading, in shares and without cents", () => {
+  const eps = (lines: string, currency = "USD") =>
+    findFigure(
+      { income: page(`Income - ${currency} $ in Millions`, "2025-12-31/12", lines) },
+      "eps_diluted",
+      { ...YEAR, currency },
+    ).map((one) => `${one.value}${one.sure ? "" : "?"}`);
+  // The New York Times: the heading of the share counts still stands above it.
+  assertEquals(
+    eps(
+      "Average number of common shares outstanding:\nDiluted (in shares) | 164,943\n" +
+        "Diluted earnings per share attributable to common stockholders (in USD per share) | 2.09",
+    ),
+    ["2.09"],
+  );
+  // CACI.
+  assertEquals(eps("Diluted earnings per share (in dollars per shares) | 24.16"), ["24.16"]);
+  // Kaspi: tenge have no cents. In dollars such a line is a number of shares.
+  const whole = "Earnings per share:\nBasic (KZT) | 5,631\nDiluted (KZT) | 5,592";
+  assertEquals(eps(whole, "KZT"), ["5592?"]);
+  assertEquals(eps("Earnings per share:\nDiluted | 5,592"), []);
+  // With cents it is as sure as in dollars.
+  assertEquals(eps("Earnings per share:\nDiluted | 2.35", "EUR"), ["2.35"]);
+});

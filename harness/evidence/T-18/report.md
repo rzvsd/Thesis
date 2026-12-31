@@ -130,3 +130,16 @@ Five causes, one each. In none of them is our figure shown to be wrong: the chec
   ... attributable to owners of the Company", which the check does not know as the profit.
 - After the reviewer's three findings (a quarter's figure is tested only against its own names in the SEC's file, a loss
   is not a profit of the same size, and the chart leaves out what the words leave out): measured again, same companies.
+
+## Number check: more of the companies' own words (2026-12-31)
+- Why: the check refused the newest Deep Dive of 30 of 148 companies at places 700-860 of the SEC's list. In 27 the
+  figure stood on the printed page under words the check did not know.
+- Taught (supabase/functions/_lib/figure_check/find.ts, find_own.ts): "Sales and other revenues"; the one sales amount
+  above the first cost ("Collaboration revenue", "Total subscription revenue"); "Sales", excise taxes, "Net sales";
+  "Attributable profit for the year"; the lower of two "Net cash generated from operating activities"; a profit per
+  share under the stale heading of the share counts, with "(in dollars per shares)", and without cents in a currency
+  that has none. All but three are "not sure": they can confirm an equal amount and never call ours wrong.
+- Same 644 Deep Dives, runs 52925669708 (before) and 52933636890 (after): delivered 516, then 557. Newest Deep Dive
+  refused for 30 companies, then 19. None went from delivered to refused, no main figure newly "different".
+- Still refused, rightly: property trusts whose profit in our pack is the total with the part of other owners (AMH,
+  ELS, SUI), reports with a wrong label on the SEC's page (JLL, CR), Regency without a profit per share in our pack.
