@@ -49,7 +49,8 @@ const account = mayStart(
   maxUsd,
 );
 console.log(account.words);
-if (!account.start) Deno.exit(1);
+// A free model is not paid for: a low account is no reason to stop it.
+if (!account.start && !model.endsWith(":free")) Deno.exit(1);
 if (Deno.args.includes("balance")) Deno.exit(0);
 const { ask, meter } = newAi({
   key: need("OPENROUTER_API_KEY"),
