@@ -189,3 +189,34 @@ Deno.test("cash, investments and debt of a day go together: one of them counted 
     [[undefined, undefined, undefined], [1257e6, 12e6, 3.4e9]],
   );
 });
+
+Deno.test("units of other owners that became shares: the share counts of those years are not compared (Tradeweb)", () => {
+  const row = (fiscal_year: number, shares: number, profit: number, others?: number) =>
+    year(fiscal_year, {
+      shares_basic: shares,
+      shares_diluted: shares * 1.01,
+      net_income: profit,
+      eps_diluted: profit / (shares * 1.01),
+      ...(others === undefined ? {} : { profit_of_others: others }),
+    });
+  const shares = (rows: AnnualFacts[]) => plausible(rows).map((one) => one.shares_basic ?? null);
+  // The others' part of the profit: 24%, 17%, 12%, 12%. The last step is too small a rise to hide.
+  const tradeweb = [
+    row(2020, 180e6, 166e6, 52e6),
+    row(2021, 201e6, 227e6, 46e6),
+    row(2024, 213.0e6, 502e6, 68e6),
+    row(2025, 213.2e6, 813e6, 109e6),
+  ];
+  assertEquals(shares(tradeweb), [null, null, 213.0e6, 213.2e6]);
+  assertEquals(plausible(tradeweb)[0].shares_diluted, undefined);
+  // New shares sold while the others keep their part: that is told.
+  const sold = [row(2024, 100e6, 90e6, 10e6), row(2025, 120e6, 90e6, 10e6)];
+  assertEquals(shares(sold), [100e6, 120e6]);
+  // A small part of others says nothing of the shares (3%), nor does a company without any.
+  const small = [row(2024, 100e6, 97e6, 3e6), row(2025, 120e6, 99e6, 1e6)];
+  assertEquals(shares(small), [100e6, 120e6]);
+  assertEquals(shares([row(2024, 100e6, 90e6), row(2025, 120e6, 90e6)]), [100e6, 120e6]);
+  // Fewer shares are never hidden.
+  const bought = [row(2024, 100e6, 80e6, 20e6), row(2025, 95e6, 90e6, 10e6)];
+  assertEquals(shares(bought), [100e6, 95e6]);
+});

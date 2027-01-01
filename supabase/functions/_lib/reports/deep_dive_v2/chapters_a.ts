@@ -157,7 +157,8 @@ function changes(c: Ctx): Change[] {
         : `Share count ${sh < 0 ? "down" : "up"} ${pa(sh)}`,
       text: sh < -0.05
         ? (bb !== null ? `Buybacks of ${m(bb)} in the year.` : "Fewer shares than a year earlier.")
-        : sh > 0.05
+        // Half a percent and more: below it the other chapters call the count "about the same".
+        : sh >= 0.5
         ? "New shares mean each one owns a smaller slice."
         : "About the same number of shares.",
     });

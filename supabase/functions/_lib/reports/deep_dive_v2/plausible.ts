@@ -137,9 +137,40 @@ function comparable(row: AnnualFacts): AnnualFacts {
   return out;
 }
 
+/** Others own this part of the profit, or more: their part is large enough to move the share count. */
+const OTHERS_MATTER = 0.05;
+/** A smaller rise of the share count is told as it is: it is below every limit of ours. */
+const NO_RISE = 1.005;
+const partOfOthers = (row: AnnualFacts): number | null =>
+  isNum(row.profit_of_others) && isNum(row.net_income) && row.profit_of_others > 0 && row.net_income > 0
+    ? row.profit_of_others / (row.net_income + row.profit_of_others)
+    : null;
+
+/**
+ * The rows without the share counts of the years in which other owners turned their part into shares. Such a company
+ * is held through a partnership: the founders own units of it, and each unit they hand in becomes a new share. The
+ * share count rises and the others' part of the profit falls, but no owner has less than before (Tradeweb: 180 million
+ * shares in 2020 and 213 million in 2025, while the others' part went from 24% to 12%). What cannot be told apart from
+ * new shares sold is not compared at all.
+ */
+function withoutExchanges(rows: AnnualFacts[]): AnnualFacts[] {
+  return rows.map((row, at) => {
+    const next = rows[at + 1], part = partOfOthers(row);
+    if (!next || part === null || part < OTHERS_MATTER) return row;
+    const later = partOfOthers(next) ?? 0;
+    const rose = isNum(row.shares_basic) && isNum(next.shares_basic) &&
+      next.shares_basic > row.shares_basic * NO_RISE;
+    if (!rose || later >= part) return row;
+    const out = { ...row };
+    delete out.shares_basic;
+    delete out.shares_diluted;
+    return out;
+  });
+}
+
 /** The same rows without the share counts, profits per share, gross profits and free cash flows that cannot be right. */
 export function plausible(all: AnnualFacts[], sic?: string | number | null): AnnualFacts[] {
-  const given = all.map(comparable);
+  const given = withoutExchanges(all.map(comparable));
   const usual = usualCount(given);
   // First the averages, because the counts are held against them.
   const rows = given.map((row) => {
