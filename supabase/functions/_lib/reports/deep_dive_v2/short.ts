@@ -100,7 +100,7 @@ export function quarterPoints(c: Ctx, q: QuarterView): string[] {
   const mark = (field: string) => (amount: number) => marked(c.f, q.now.label, m(amount), field);
   const seen = new Set<string>();
   const why = (words: string, of: Measure) =>
-    words ? [words + saidText(c, of, { span: "quarter", most: 1, seen })] : [];
+    words ? [words + saidText(c, of, { span: "quarter", seen })] : [];
   const step = isNum(now.opMargin) && isNum(then.opMargin) ? now.opMargin - then.opMargin : null;
   return [
     ...why(moveOf("Sales", then.sales, now.sales, mark("revenue")), "sales"),

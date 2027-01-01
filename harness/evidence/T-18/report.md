@@ -170,3 +170,16 @@ and cost $0.1309 without judging a page. AI money spent in all: about $9.00 of $
   the printed page, so the check passes; not explained yet.
 - Count of pages in a row without a serious error: 12 delivered, none known wrong. The 40 in a row are not reached,
   because 8 of 20 are not delivered.
+
+## The page names the cause beside the change (2027-01-01, no AI money)
+- Why: in the fourth test the reviewer refused four pages because a sentence gave a change without a cause that the
+  reader had already found in the report.
+- Changed (deep_dive_v2 story.ts, chapters_a.ts, chapters_c.ts, short.ts): a warning of a test (sales, margin, share
+  count) comes with the report's sentence; so does "Earnings per share went from ... to ...", with a large one-time
+  gain or cost of the year, and the sales of the newest year in the chapter on the business. A quarter's point in
+  the Short version quotes both sentences of the report where it has two.
+- Checked for free with the readings stored from run 53135694170: the 17 pages are drawn without a problem, and the
+  sentences the reviewer named now carry the cause: Sunbelt's warning its 134M of one-time costs, Kilroy's profit per
+  share the 127M from sold buildings, Five Below's quarter both sentences (more visits, and new stores).
+- Not fixable this way: Xylem and nVent. There the reviewer found a sentence the reader had not picked up.
+- Whether the reviewer now lets these pages through needs a paid run; none was started.

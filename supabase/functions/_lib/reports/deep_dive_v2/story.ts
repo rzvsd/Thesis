@@ -559,10 +559,20 @@ export function tightestSentence(c: Ctx, here = false): string {
   if (t.passes !== false) {
     return `Of the four tests${where}, this one is closest to its limit: ${checkClause(t)}.`;
   }
-  return bad === 1
+  // A warning without the cause the report names passes for the whole story (Sunbelt's one-time costs, 2026).
+  const of = MEASURE_OF_TEST[t.key];
+  const said = of ? saidText(c, of, { most: 1 }) : "";
+  return (bad === 1
     ? `One of the four tests${where} gives a warning: ${checkClause(t)}.`
-    : `${upper(word(bad))} of the four tests${where} give a warning. The first: ${checkClause(t)}.`;
+    : `${upper(word(bad))} of the four tests${where} give a warning. The first: ${checkClause(t)}.`) + said;
 }
+
+// Not the cash test: it is about three years, and the report's sentence about one.
+const MEASURE_OF_TEST: Partial<Record<Check["key"], Measure>> = {
+  revenue_growth: "sales",
+  op_margin: "margin",
+  share_count: "shares",
+};
 
 /** The one question the summary asks and the bottom line answers: what stands behind the change that stands out most. */
 export const bigQuestion = (c: Ctx): string => bigQuestionInfo(c).text;

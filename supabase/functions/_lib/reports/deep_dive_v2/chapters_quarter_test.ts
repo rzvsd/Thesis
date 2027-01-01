@@ -202,3 +202,32 @@ Deno.test("a figure that the quarter's report does not put beside the year befor
   assertEquals(page.includes("$20.0B"), false);
   assertEquals(text(renderDeepDiveV2(sampleReport(pack("2026-Q2")), OPTS).html).includes("$20.0B"), true);
 });
+
+Deno.test("the change of the profit per share and of a quarter's sales come with all the report says (Kilroy, Five Below)", () => {
+  const gain =
+    "The total gains on the sales of the operating properties sold during the year was $127.0 million.";
+  const more = "This increase resulted from increases of approximately 15.0% in the number of transactions.";
+  const stores =
+    "The increase was the result of a comparable sales increase and a non-comparable sales increase.";
+  const reading = {
+    reports: [],
+    years: [],
+    events: [],
+    business: null,
+    reasons: [
+      { of: "profit", span: "year", quote: gain },
+      { of: "sales", span: "quarter", quote: more },
+      { of: "sales", span: "quarter", quote: stores },
+    ],
+  };
+  const r = renderDeepDiveV2(sampleReport(pack("2026-Q2", { reading } as never)), OPTS);
+  assertEquals(r.problems, []);
+  const page = text(r.html).replace(/\s+/g, " ").replaceAll("&quot;", '"');
+  assert(
+    new RegExp(
+      `Earnings per share went from \\S+ to \\S+\\. The company says: "${gain.replace(/[.$]/g, "\\$&")}"`,
+    ).test(page),
+  );
+  // Both sentences of the quarterly report, never the first alone.
+  assertStringIncludes(page, `The company says: "${more}" "${stores}"`);
+});

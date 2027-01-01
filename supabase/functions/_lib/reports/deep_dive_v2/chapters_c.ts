@@ -272,7 +272,12 @@ export function bottom(c: Ctx): Chapter {
   }
   // Not which part of the bridge was largest: "a higher tax rate" was a tax gain of the year before (Abbott, 2025).
   if (isNum(last(d.eps)) && isNum(prev(d, d.eps))) {
-    bits.push(`Earnings per share went from ${usd(prev(d, d.eps))} to ${usd(last(d.eps))}.`);
+    // With the report's own cause, and a large one-time gain or cost of the year (Kilroy's sold buildings, 2025).
+    bits.push(
+      `Earnings per share went from ${usd(prev(d, d.eps))} to ${usd(last(d.eps))}.${
+        saidText(c, "profit", { most: 1 })
+      }`,
+    );
   }
   if (isNum(d.sharesChange1y)) {
     bits.push(
