@@ -7,7 +7,7 @@
 // none does, the older years are named as `unlinked` for that figure. They stay in the pack as the reports gave them, and
 // the Deep Dive does not put them beside the newer years: it says less. Nothing here changes an amount, with one
 // exception: the average number of shares is read in the newest report that gives it, so that it is on today's shares.
-import type { FieldName } from "./fields.ts";
+import type { FieldName, FieldSpec } from "./fields.ts";
 import type { AnnualFacts, QuarterFacts } from "./types.ts";
 
 /** What each report gives for a field and a period end, by the report's number. */
@@ -256,4 +256,23 @@ export function linkQuarters(
     }
     if (unlinked.size > 0) row.unlinked = [...unlinked];
   }
+}
+
+/** The printed amounts of a report with what a figure's rule adds to a line: the software beside the equipment
+ *  (fields.ts). The rows count it, so the report has to be read the same way. */
+export function addedUp(
+  printedIn: (report: string) => Printed[],
+  names: string[],
+  less: FieldSpec["less"],
+): (report: string) => Printed[] {
+  return (report) => {
+    const all = printedIn(report);
+    return all.map((one) => {
+      if (!less || !names.includes(one.name)) return one;
+      const beside = (name: string) =>
+        all.find((other) => other.name === name && other.start === one.start && other.end === one.end)?.value;
+      const off = less(one.value, one.name, beside);
+      return off ? { ...one, value: one.value - off } : one;
+    });
+  };
 }

@@ -260,6 +260,19 @@ function isInvestmentLine(value: number, name: string, beside: Beside): boolean 
 
 export const US_GAAP_REVENUE = [...REVENUE_TOTALS, ...REVENUE_CONTRACTS].map(g);
 
+/** Software a company builds or buys for its own use is investment like a machine, and many print it on a line of its own
+ *  below the equipment (Doximity: nothing for equipment and 8.9 million for software). */
+const SOFTWARE = ["PaymentsToDevelopSoftware", "PaymentsForSoftware"];
+const ALL_INVESTED = "PaymentsToAcquireProductiveAssets";
+/** What to add to the line for equipment, as an amount to take off below zero. Not where the report gives a total that
+ *  the equipment alone already fills: there the software is inside. */
+export function softwareBeside(plant: number, name: string, beside: Beside): number {
+  if (name !== "PaymentsToAcquirePropertyPlantAndEquipment" || plant < 0) return 0;
+  const software = SOFTWARE.reduce((sum, one) => sum + Math.max(beside(one) ?? 0, 0), 0);
+  const all = beside(ALL_INVESTED);
+  return all !== undefined && !near(plant + software, all) ? 0 : -software;
+}
+
 const OTHER_PLANT = "PaymentsToAcquireOtherPropertyPlantAndEquipment";
 const OTHER_PRODUCTIVE = "PaymentsToAcquireOtherProductiveAssets";
 /** Eli Lilly gives all it spends on plants under the name for "other" plants, and Verizon under the one for "other
@@ -384,7 +397,8 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
     kind: "duration",
     unit: "money",
     concepts: [g("PaymentsToAcquirePropertyPlantAndEquipment"), g("PaymentsToAcquireProductiveAssets")],
-    positive: true
+    positive: true,
+    less: softwareBeside,
   },
   {
     field: "buybacks",

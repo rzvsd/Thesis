@@ -269,3 +269,28 @@ Deno.test("find: the profit per share under a stale heading, in shares and witho
   // With cents it is as sure as in dollars.
   assertEquals(eps("Earnings per share:\nDiluted | 2.35", "EUR"), ["2.35"]);
 });
+
+Deno.test("find: the software a company builds for itself, below its equipment, is a second reading", () => {
+  const read = (lines: string) =>
+    said({ cash: page("Cash - USD ($) $ in Millions", "2025-12-31/12", lines) }, "capex", M);
+  // RingCentral: the equipment alone, and both lines together.
+  assertEquals(
+    read("Purchases of property and equipment | (30)\nCapitalized internal-use software | (63)"),
+    ["30", "93?"],
+  );
+  // Doximity's words.
+  assertEquals(
+    read("Purchases of property and equipment | (1)\nInternal-use software development costs | (9)"),
+    ["1", "10?"],
+  );
+  // What software cost in the profit, or brought in, is no spending. Nor is a business that makes software.
+  const not = [
+    "Amortization of capitalized software | 12",
+    "Proceeds from sale of software | 4",
+    "Acquisition of software business, net of cash | (50)",
+  ];
+  for (const line of not) {
+    assertEquals(read(`Purchases of property and equipment | (30)\n${line}`), ["30"], line);
+  }
+  assertEquals(read("Purchases of property and equipment | (30)"), ["30"]);
+});

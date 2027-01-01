@@ -27,7 +27,7 @@ import {
   type XbrlFact
 } from "./companyfacts.ts";
 import { type FieldName, type FieldSpec, g, isThousandth, near, OTHER_PLANT_FIELD, OTHERS_PROFIT, sharesOf, US_GAAP_FIELDS, US_GAAP_REVENUE, wholeCosts } from "./fields.ts";
-import { linkQuarters, type Printed } from "./linked.ts";
+import { addedUp, linkQuarters, type Printed } from "./linked.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import { BALANCE_DAY } from "./tied.ts";
 import type { AnnualFacts, QuarterFacts, StockSplit } from "./types.ts";
@@ -728,7 +728,7 @@ export function mapQuarterFacts(json: CompanyFactsJson, mapping: AnnualMapping, 
   const first = facts.findIndex(hasFlows);
   // Last of all: a quarter is set against the one a year before only where its own report gives both (linked.ts).
   const bare = (name: string) => name.slice(name.indexOf(":") + 1);
-  linkQuarters(facts, printedBy(json, currency), (field) =>
+  linkQuarters(facts, addedUp(printedBy(json, currency), specOf("capex").concepts.map(bare), specOf("capex").less), (field) =>
     [specOf(field), ...(field === "capex" ? [OTHER_PLANT_FIELD] : [])].flatMap((spec) => spec.concepts.map(bare)));
   return {
     quarters: first < 0 ? [] : facts.slice(first),
