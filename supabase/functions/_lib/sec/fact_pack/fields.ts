@@ -151,8 +151,48 @@ export function isOwnProfit(value: number, name: string, beside: Beside): boolea
 /** PNC names only all of the profit and the part of the others in it. Mastercard gives a part too, but its profit under
  *  the same name is already without it. The profit per share times the shares tells: it lies closer to the company's
  *  own part, or below both where preferred dividends are paid. */
+const OTHER_OWNERS = [
+  "IncomeLossAttributableToNoncontrollingInterest",
+  "NoncontrollingInterestInNetIncomeLossOperatingPartnershipsRedeemable",
+  "NoncontrollingInterestInNetIncomeLossOperatingPartnerships",
+  "MinorityInterestInNetIncomeLossOperatingPartnerships",
+  "NoncontrollingInterestInNetIncomeLossOtherNoncontrollingInterestsRedeemable",
+  "NoncontrollingInterestInNetIncomeLossLimitedPartnershipsNonredeemable",
+];
+const PREFERRED_DIVIDENDS = [
+  "PreferredStockDividendsIncomeStatementImpact",
+  "RedeemablePreferredStockDividends",
+  "DividendsPreferredStock",
+  "DividendsPreferredStockCash",
+];
+/** A property trust holds its houses through a partnership in which others own units. Their part of the profit stands
+ *  under a name of its own (American Homes 4 Rent: 60 of 513), and some give all of the profit under both names for
+ *  it (Equity LifeStyle). It counts only where the report itself confirms it: all of the profit, less that part and
+ *  the preferred dividends, is what the report gives for the common shares. */
+function partOfUnitHolders(all: number, beside: Beside): number | undefined {
+  const common = beside(COMMON_PROFIT);
+  if (common === undefined) return undefined;
+  const preferred = [0, ...PREFERRED_DIVIDENDS.flatMap((name) => beside(name) ?? [])];
+  // Each of them alone, and all of them together (CubeSmart: its partnership and a venture). To the thousand: half a
+  // percent would let one part pass for both.
+  const parts = OTHER_OWNERS.flatMap((name) => beside(name) || []);
+  const together = parts.reduce((sum, part) => sum + part, 0);
+  const exact = (left: number) => Math.abs(left - common) <= Math.abs(common) * 0.0002;
+  return [...(parts.length > 1 ? [together] : []), ...parts].find((others) =>
+    preferred.some((paid) => exact(all - others - paid))
+  );
+}
+
 export function partOfOthers(all: number, name: string, beside: Beside): number {
+  if (name === "NetIncomeLoss") {
+    const isAll = beside("ProfitLoss") === all && othersIn(beside).every((others) => others === 0);
+    return isAll ? partOfUnitHolders(all, beside) ?? 0 : 0;
+  }
   if (name !== "ProfitLoss") return 0;
+  if (othersIn(beside).length === 0) {
+    const units = partOfUnitHolders(all, beside);
+    if (units !== undefined) return units;
+  }
   const others = beside(OTHERS_PROFIT) ?? 0;
   const shares = sharesOf(beside) ?? NaN;
   const earned = (beside("EarningsPerShareDiluted") ?? NaN) * shares;

@@ -9,6 +9,7 @@ import {
   periodLabel,
   recentFilings
 } from "../../src/fact-pack/submissions";
+import { partOfOthers } from "../../src/fact-pack/fields";
 import { findCik, normalizeSecTicker } from "../../src/fact-pack/ticker-cik";
 import { A22, A23, A24, CIK, TICKERS, acmeFacts, acmeSubmissions, euroFacts, realReport } from "./sec-samples";
 
@@ -1026,4 +1027,55 @@ test("the cover of a report counts shares given out after the year ended: the co
   assert.deepEqual(counts([[150, 150], [149, 149], [235, 149]]), [150, 149, 149]);
   // Year after year, and then no more: no takeover, but another way to count. All stay on the cover (Piper Sandler).
   assert.deepEqual(counts([[15.2, 12.4], [15.2, 12.9], [14.6, 13], [18.2, 17.8]]), [15.2, 15.2, 14.6, 18.2]);
+});
+
+// The company's own profit where others own units of its partnership.
+const said = (given: Record<string, number>) => (name: string) => given[name];
+
+test("the part of the unit holders is taken off where the report confirms it", () => {
+  // American Homes 4 Rent, 2025: all 513, others 60, preferred dividends 14, common 439.
+  const homes = {
+    IncomeLossAttributableToNoncontrollingInterest: 60.418 * M,
+    PreferredStockDividendsIncomeStatementImpact: 13.944 * M,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 439.03 * M
+  };
+  assert.equal(partOfOthers(513.392 * M, "ProfitLoss", said(homes)), 60.418 * M);
+  // Equity LifeStyle gives all of the profit under both names.
+  const parks = {
+    ProfitLoss: 402.061 * M,
+    NoncontrollingInterestInNetIncomeLossOperatingPartnershipsRedeemable: 15.553 * M,
+    RedeemablePreferredStockDividends: 0.016 * M,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 386.492 * M
+  };
+  assert.equal(partOfOthers(402.061 * M, "NetIncomeLoss", said(parks)), 15.553 * M);
+});
+
+test("it is not taken off where the amounts do not add up, or the profit is already the company's own", () => {
+  // CubeSmart, 2024: one part alone comes close (0.4%), both together are it.
+  const cube = {
+    NoncontrollingInterestInNetIncomeLossOperatingPartnershipsRedeemable: 2.159 * M,
+    NoncontrollingInterestInNetIncomeLossOtherNoncontrollingInterestsRedeemable: -1.454 * M,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 391.18 * M
+  };
+  assert.ok(Math.abs(partOfOthers(391.885 * M, "ProfitLoss", said(cube)) - 0.705 * M) < 1);
+  assert.equal(
+    partOfOthers(391.885 * M, "ProfitLoss", said({ ...cube, NetIncomeLossAvailableToCommonStockholdersBasic: 390 * M })),
+    0
+  );
+  // The difference to the common shares is something else.
+  const other = {
+    IncomeLossAttributableToNoncontrollingInterest: 60 * M,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 500 * M
+  };
+  assert.equal(partOfOthers(513 * M, "ProfitLoss", said(other)), 0);
+  // The net income is less than all of the profit: the part of others is out of it already.
+  const own = {
+    ProfitLoss: 540 * M,
+    NoncontrollingInterestInNetIncomeLossOperatingPartnershipsRedeemable: 7 * M,
+    NetIncomeLossAvailableToCommonStockholdersBasic: 513 * M
+  };
+  assert.equal(partOfOthers(527 * M, "NetIncomeLoss", said(own)), 0);
+  // A bank with preferred dividends only: its net income is its own.
+  const bank = { ProfitLoss: 100 * M, DividendsPreferredStock: 5 * M, NetIncomeLossAvailableToCommonStockholdersBasic: 95 * M };
+  assert.equal(partOfOthers(100 * M, "NetIncomeLoss", said(bank)), 0);
 });
