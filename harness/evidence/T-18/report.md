@@ -195,3 +195,20 @@ and cost $0.1309 without judging a page. AI money spent in all: about $9.00 of $
   (figure_check/find_own.ts cashWithSold).
 - Xylem's refunds and nVent's acquisitions: the reader did not pick those sentences up. Nothing to change and check
   without AI money.
+
+## Fifth paid test, 20 unseen companies (2027-01-01, run 53184187015, $0.4342; AI spent about $9.43 of $10)
+- Companies: GWW MLM IR OTIS BBY RBA LTM FIS UHS DECK HLI EPAM TRNO CMC GVA DOCS CAR RDN GEO VSH.
+- Before the run the exam asked the AI service what the account has left (new, jobs/accuracy/exam/account.ts): enough.
+- All 20 were read. The service answered 402 to 25 questions ("would exceed your available credits given your
+  current in-flight requests"); each was asked again and answered. In the fourth test this left 3 companies unread.
+- Delivered 14: GWW IR BBY OTIS RBA LTM FIS HLI EPAM CMC DOCS GVA RDN VSH. Main figures read one by one, none known
+  wrong. Refused by the reviewer 4: MLM, UHS, CAR, GEO. Refused by the number check 1: TRNO (profit per share 2025).
+  Not reviewed 1: DECK.
+- What the delivered pages still leave out (objections the reviewers did not uphold, read by hand): Ingersoll Rand's
+  quarter shows net profit up 174% and a margin of 37.9% without the 400.1M one-time settlement gain of that quarter;
+  Fidelity National's quarter sales up 27% without the acquired Issuer Solutions (662M); Radian's sales doubled by the
+  acquired Inigo; Grainger's year-ago quarter was lowered by its UK exit. All four are the same gap as GEO, MLM and
+  Xylem: one-time events are read from the yearly report only, never from the quarterly one.
+- Avis (CAR): the page quotes the 2.3B write-down of 2024 and leaves out the 518M one of 2025.
+- 40 in a row is not reached. Next: read the one-time events of the newest quarter and of the same quarter a year
+  before from the quarterly report, and show them beside the quarter's figures.
