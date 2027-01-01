@@ -1,7 +1,7 @@
 // Finds a figure on a printed statement the way a person does: by the words beside it and by the statement it stands
 // on. It never sees our value or our tag. When the words fit two lines with two amounts, it says nothing.
 import type { Page, Row, Statement } from "./page.ts";
-import { lastCash, onlySales } from "./find_own.ts";
+import { cashWithSold, lastCash, onlySales } from "./find_own.ts";
 
 export type Pages = Partial<Record<Statement, Page>>;
 
@@ -445,6 +445,8 @@ function findOne(pages: Pages, figure: string, period: Period): Found | null {
   const at = columnFor(page, rule.on === "balance" ? { ...period, months: null } : period);
   if (at < 0) return null;
   const line = lineFor(page.rows.filter((row) => !row.part), at, rule);
+  const whole = figure === "operating_cash_flow" && !line?.sure ? cashWithSold(page, at) : null;
+  if (whole) return whole;
   if (!line && figure === "operating_cash_flow") return lastCash(page, at, rule);
   if (!line) return figure === "revenue" ? bankSales(page, at) : null;
   const found = foundOn(page, line.row, at, rule.unit, line.sure);

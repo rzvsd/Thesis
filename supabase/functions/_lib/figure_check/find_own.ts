@@ -39,3 +39,24 @@ export function lastCash(page: Page, at: number, rule: Rule): Found | null {
   if (lines.length < 2 || lines.some((row) => row.unread || row.values[at] === null)) return null;
   return belowZero({ ...foundOn(page, lines.at(-1)!, at, "money", false) }, USED, NOT_USED);
 }
+
+// nVent prints the cash from what goes on, the cash from what it sold, and below them their sum under the words of
+// the first line again. Where the third line is the sum of the two above it, it is the total, whatever it is called.
+// Not sure: it only confirms an amount that is the same.
+export function cashWithSold(page: Page, at: number): Found | null {
+  const rows = page.rows.filter((row) => !row.part);
+  const words = /^net cash .*operating activities.*/i;
+  const sold = rows.findIndex((row) => words.test(plain(row.label)) && /discontinued/i.test(row.label));
+  const [goesOn, part, total] = [rows[sold - 1], rows[sold], rows[sold + 1]];
+  if (sold < 1 || !goesOn || !part || !total) return null;
+  if (![goesOn, total].every((row) => words.test(plain(row.label)) && !/discontinued/i.test(row.label))) {
+    return null;
+  }
+  const all = [goesOn, part, total];
+  if (all.some((row) => row.unread || row.values.some((value) => value === null))) return null;
+  // In every column: one that fits by chance is no proof.
+  const adds = total.values.every((value, k) =>
+    Math.abs(goesOn.values[k]! + part.values[k]! - value!) <= 0.11
+  );
+  return adds && total.values.length > 0 ? foundOn(page, total, at, "money", false) : null;
+}

@@ -111,6 +111,20 @@ Deno.test("find: words for the cash from operations", () => {
       ["2500"],
     ],
     ["Total Net Cash Flow from Operating Activities (1) | 34,800", ["34800"]],
+    // nVent's total stands under the words of what goes on: the third line is the sum of the two above it.
+    [
+      "Net cash provided by (used for) operating activities of continuing operations | 649.0\n" +
+      "Net cash provided by (used for) operating activities of discontinued operations | (183.8)\n" +
+      "Net cash provided by (used for) operating activities of continuing operations | 465.2",
+      ["465.2?"],
+    ],
+    // It is not the sum: nothing tells which line is the whole, and nothing is said.
+    [
+      "Net cash provided by (used for) operating activities of continuing operations | 649.0\n" +
+      "Net cash provided by (used for) operating activities of discontinued operations | (183.8)\n" +
+      "Net cash provided by (used for) operating activities of continuing operations | 480.0",
+      [],
+    ],
     [
       "Cash flows from (used in) operations | 40,000\nCash flow from operating activities | 33,000",
       ["33000"],

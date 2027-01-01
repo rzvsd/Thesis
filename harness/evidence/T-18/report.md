@@ -183,3 +183,15 @@ and cost $0.1309 without judging a page. AI money spent in all: about $9.00 of $
   share the 127M from sold buildings, Five Below's quarter both sentences (more visits, and new stores).
 - Not fixable this way: Xylem and nVent. There the reviewer found a sentence the reader had not picked up.
 - Whether the reviewer now lets these pages through needs a paid run; none was started.
+
+## Pages that did not come out in the fourth test: nVent, and the three not read (2027-01-01, no AI money)
+- AXIS, CNO and TAL were not read because the AI service refused every question about them with "402". It sets aside
+  the most each open question could cost, out of a part of the money left on the account, and long reports ask 25 to
+  40 questions at once (BeOne in the third test: the same). Changed (reading/ai.ts): at most 12 questions are open at
+  once, a 402 is asked again after a pause, and the service's own reason is printed. Not proven without a paid run.
+- nVent: the SEC's page prints the total cash from operations under the words of the line "of continuing
+  operations" (649.0, then -183.8 of what it sold, then 465.2). Ours is 465.2. The check now takes the third line as
+  the total where it is the sum of the two above it in every column, and only to confirm an equal amount
+  (figure_check/find_own.ts cashWithSold).
+- Xylem's refunds and nVent's acquisitions: the reader did not pick those sentences up. Nothing to change and check
+  without AI money.
