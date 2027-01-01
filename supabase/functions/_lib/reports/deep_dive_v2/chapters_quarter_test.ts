@@ -153,7 +153,8 @@ Deno.test("cash at the end of the year and debt at the end of the quarter: both 
     risk.verdict.body,
     "had net cash of $60.0B, and at the end of Q2 fiscal 2026 net debt of $50.0B.",
   );
-  assertEquals(risk.story[0].lead, "It owes more than it has at hand.");
+  // The body starts with the year, so the heading names both days.
+  assertEquals(risk.story[0].lead, "It had more cash than debt, and now owes more than it has at hand.");
   assert(!text(r.html).includes("than it owes"));
   assert(!text(r.html).includes("It has more cash than debt"));
 });

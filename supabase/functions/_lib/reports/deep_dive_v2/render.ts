@@ -16,7 +16,7 @@ import { currencyCode, esc, fmt, withCurrency } from "./format.ts";
 import { business, netCashSentence, owners, summary } from "./chapters_a.ts";
 import { links } from "./chapter_links.ts";
 import { disagree } from "./chapter_disagree.ts";
-import { financialKind, withoutDebtAndCash } from "../../sec/financial.ts";
+import { kindOf, withoutDebtAndCash } from "../../sec/financial.ts";
 import { priceActionOnly, sharePrice } from "./chapters_price.ts";
 import { MONTH_CSS } from "./month_action.ts";
 import { IDEAS_CSS } from "./year_ideas.ts";
@@ -116,7 +116,7 @@ export const NOT_ADVICE_TEXT =
  */
 export function buildContext(report: unknown): Ctx {
   const read = readReportFacts(report);
-  const kind = financialKind(read.sic);
+  const kind = kindOf(read.sic, read.annual);
   const f = kind
     ? { ...read, annual: withoutDebtAndCash(read.annual), quarters: withoutDebtAndCash(read.quarters) }
     : read;

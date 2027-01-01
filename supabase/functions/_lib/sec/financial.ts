@@ -25,6 +25,27 @@ export function financialKind(sic: string | number | null | undefined): Financia
   return RANGES.find(([from, to]) => code >= from && code <= to)?.[2] ?? null;
 }
 
+/** A tenth of all it owns is money of its customers that it owes back: its cash and its debt are a bank's. */
+const MUCH_OWED_BACK = 0.1;
+
+/**
+ * The kind by the industry code, and else by the balance sheet. Some companies with an ordinary code keep deposits as a
+ * bank does: WEX (business services) held 5.4 billion of them at the end of 2025 and invested them, so its "cash"
+ * was above its debt while it owed 3.5 billion of loans.
+ */
+export function kindOf(
+  sic: string | number | null | undefined,
+  years: Array<{ deposits_owed?: number | null; total_assets?: number | null }>,
+): FinancialKind | null {
+  const bySic = financialKind(sic);
+  if (bySic) return bySic;
+  const newest = years.findLast((year) => typeof year.deposits_owed === "number");
+  if (!newest || newest !== years.at(-1) || typeof newest.total_assets !== "number") return null;
+  return newest.total_assets > 0 && newest.deposits_owed! >= newest.total_assets * MUCH_OWED_BACK
+    ? "finance"
+    : null;
+}
+
 /** "a bank", inside a sentence. */
 export const A_KIND: Record<FinancialKind, string> = {
   bank: "a bank",

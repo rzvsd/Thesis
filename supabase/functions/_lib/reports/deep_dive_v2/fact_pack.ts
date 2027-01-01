@@ -48,6 +48,8 @@ export interface AnnualFacts {
   shares_basic?: number;
   equity?: number;
   total_assets?: number;
+  /** Money of its customers that it keeps and owes back, as a bank does (WEX: 5.4 billion beside 4.9 of debt). */
+  deposits_owed?: number;
   /** Unsold goods and unpaid bills at the year's end (DECISIONS D24). Only the newest three years. */
   inventory?: number;
   receivables?: number;
