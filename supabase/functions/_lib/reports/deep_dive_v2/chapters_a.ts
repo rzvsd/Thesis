@@ -448,9 +448,9 @@ export function business(c: Ctx): Chapter {
         isNum(d.growth.revenueCagrAll)
           ? `That is ${pa(d.growth.revenueCagrAll)} a year on average`
           : "Growth from or to zero has no yearly rate"
-      } (${ref("biz-sales")}). ${fallText}${isNum(yoy) ? ` In ${L} sales ${moved(yoy)} ${pa(yoy)}.` : ""} ${
-        recountNote(d)
-      }`.trim(),
+      } (${ref("biz-sales")}). ${fallText}${
+        isNum(yoy) ? ` In ${L} sales ${moved(yoy)} ${pa(yoy)}.${saidText(c, "sales", { most: 1 })}` : ""
+      } ${recountNote(d)}`.trim(),
     });
   } else {
     story.push({
@@ -576,7 +576,7 @@ export function business(c: Ctx): Chapter {
       : isNum(om) && opCheck
       ? `The margin to watch is operating margin. The test in the Risks chapter gives a warning below ${
         p(opCheck.threshold)
-      }.`
+      }.${opCheck.passes === false ? saidText(c, "margin", { most: 1 }) : ""}`
       : "The sales line is the measure to follow here.",
   };
 }

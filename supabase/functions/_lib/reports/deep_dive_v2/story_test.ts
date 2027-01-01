@@ -138,3 +138,19 @@ Deno.test("the big question follows the data", () => {
   const loss = buildContext(sampleReport(sampleLossmakerPack()));
   assertStringIncludes(bigQuestion(loss), "Example Loss Co <Sample> lost $17.0M in fiscal 2025");
 });
+
+Deno.test("a warning of a test comes with the cause the report names (Sunbelt, 2026)", () => {
+  const c = buildContext(sampleReport(sampleApplePack()));
+  const quote = "In addition, the Company incurred $134 million of non-recurring costs.";
+  const warns = (key: "op_margin" | "fcf_conversion") => ({
+    ...c,
+    f: { ...c.f, reasons: [{ of: "margin" as const, span: "year" as const, quote }] },
+    d: { ...c.d, checks: c.d.checks.map((one) => ({ ...one, passes: one.key === key ? false : true })) },
+  });
+  assertStringIncludes(tightestSentence(warns("op_margin")), `gives a warning: `);
+  assertStringIncludes(tightestSentence(warns("op_margin")), ` The company says: "${quote}"`);
+  // The cash test is about three years: a sentence about one year does not explain it.
+  assertEquals(tightestSentence(warns("fcf_conversion")).includes("The company says"), false);
+  // No warning, no cause to name.
+  assertEquals(tightestSentence({ ...c, f: warns("op_margin").f }).includes("The company says"), false);
+});
