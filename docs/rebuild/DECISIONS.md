@@ -1079,3 +1079,22 @@ D43 left out the amounts of one day and the single quarters. Measured first, on 
   year's end beside the quarter's, never the quarter a year before, so no report can give both.
 - Also: "paid owners 508,660% of the cash it made" (Lithia Motors, half a million of free cash flow in five years) reads
   "more than ten times the cash it made".
+
+## D45 The one-time events of a quarter are read from the quarterly report (2027-01-01)
+
+The fifth test on 20 unseen companies (T-18) had one gap behind nearly all pages that were stopped or left something out:
+a quarter's jump stood without the one-time event behind it. Ingersoll Rand's quarter showed net profit up 174% without
+its 400.1M settlement gain; GEO's profit fell 72% because the quarter a year before held a 232.4M gain on a sold prison.
+Since D41 the one-time events were read from the yearly report only, which cannot name what happened after its year.
+
+- **Read:** the quarterly report a Deep Dive rests on is read for the one-time events of its quarter and of the same
+  quarter a year before, with the readers, the checks and the votes of the yearly report (`_lib/reading/pack.ts`,
+  `quarter.events`). Amounts count from a quarter of the year's floor.
+- **Shown:** beside the quarter's sales, operating margin and profit, in the report's own sentence, under the rules of a
+  year (D41): only the largest event, only one that is a quarter of the change or more and pushes the way the figure went,
+  only a sentence that can stand alone and names its year, and not when the company's own reason already names the amount
+  (`behindQuarter` in `deep_dive_v2/judge.ts`). Not the cash: a quarterly report gives it for the months since the year began.
+- **Not read to its end:** the quarter keeps its reasons and shows no events. No test is judged on a quarter, so nothing
+  else changes.
+- **Cost:** about a third more questions for a Deep Dive on a quarter (an estimate, not measured yet). While the reader is
+  off (D39) nothing changes for a customer.

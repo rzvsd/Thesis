@@ -310,7 +310,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
     body: `${name} ran from ${dateText(q.now.period_start)} to ${dateText(q.now.period_end)}.${
       isNum(grown)
         ? ` Sales were ${m(now.sales)}, against ${m(before.sales)}.${
-          saidText(c, "sales", { span: "quarter", seen })
+          saidText(c, "sales", { span: "quarter", seen, quarter: q })
         }`
         : ""
     }${
@@ -323,7 +323,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
             ? `, against ${fmt(before.opMargin, "plain", { digits: 1 })}`
             : ""
         }.`
-    }${isNum(now.opMargin) ? saidText(c, "margin", { span: "quarter", seen }) : ""}`,
+    }${isNum(now.opMargin) ? saidText(c, "margin", { span: "quarter", seen, quarter: q }) : ""}`,
   };
 
   const compare: string[] = [
@@ -360,7 +360,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
       `Profit was ${profitText(now.profit)}${
         isNum(before.profit) ? `, against ${profitText(before.profit)} a year before` : ""
       }.`.replace("Profit was a loss of", "The quarter ended with a loss of") +
-        saidText(c, "profit", { span: "quarter", seen }),
+        saidText(c, "profit", { span: "quarter", seen, quarter: q }),
     );
   }
   if (isNum(now.eps)) {
@@ -376,7 +376,7 @@ export function quarter(c: Ctx, q: QuarterView): Chapter {
     money.push(
       `Free cash flow, the cash left after running the business and buying equipment, was ${m(now.fcf)}${
         isNum(before.fcf) ? `, against ${m(before.fcf)}` : ""
-      }.${saidText(c, "cash", { span: "quarter", seen })}`,
+      }.${saidText(c, "cash", { span: "quarter", seen, quarter: q })}`,
     );
   }
   if (isNum(now.netCash)) {
