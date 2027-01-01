@@ -250,6 +250,8 @@ export function behindChange(
     .sort((a, b) => Math.abs(push(b)) - Math.abs(push(a)));
 }
 
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
 /** What a quarter's events are measured on: the quarter and the same one a year before. */
 export type QuarterRows = { now: QuarterFacts; before: QuarterFacts | null };
 
@@ -268,7 +270,22 @@ export function behindQuarter(
     : of === "margin"
     ? [marginEvents(rows, events), "operating_income" as const]
     : [profitEvents(rows, events), "net_income" as const];
-  return behindChange(named, [before[field] ?? null, now[field] ?? null], now.fiscal_year)
+  const [sales, salesBefore] = [now.revenue, before.revenue];
+  const [profit, profitBefore] = [now.operating_income, before.operating_income];
+  // The margin can fall while the operating income rises with the sales. So its change is counted in money at this
+  // quarter's sales: what the operating income would be at the margin of a year before, against what it is.
+  const values: [Num, Num] = of !== "margin"
+    ? [before[field] ?? null, now[field] ?? null]
+    : isNumber(sales) && isNumber(salesBefore) && salesBefore > 0 && isNumber(profit) &&
+        isNumber(profitBefore)
+    ? [profitBefore / salesBefore * sales, profit]
+    : [null, null];
+  const scaled = of === "margin" && isNumber(sales) && isNumber(salesBefore) && salesBefore > 0
+    ? named.map((one) =>
+      one.fiscal_year === now.fiscal_year ? one : { ...one, amount: one.amount / salesBefore * sales }
+    )
+    : named;
+  return behindChange(scaled, values, now.fiscal_year)
     // A sentence on six or nine months alone tells of another period.
     .filter((one) => !isBeside(one.quote, "profit", "quarter"));
 }

@@ -4,6 +4,7 @@ import type { OneTime } from "../../reading/events.ts";
 import type { AnnualFacts, FactPack } from "./fact_pack.ts";
 import {
   behindChange,
+  behindQuarter,
   builderKind,
   cashEvents,
   deciding,
@@ -638,4 +639,40 @@ Deno.test("a debt of hundreds of years of free cash flow is not counted out to t
   const far = page(60000e9);
   assertStringIncludes(far, "equals more than 50 usual years of free cash flow");
   assertEquals(/equals \d+\.\d usual years/.test(far), false);
+});
+
+Deno.test("a quarter's margin event is measured on the margin, not on the operating income that grew with the sales", () => {
+  const quarter = (fiscal_year: number, revenue: number, operating_income: number) => ({
+    label: `${fiscal_year}-Q3`,
+    fiscal_year,
+    fiscal_quarter: 3 as const,
+    period_start: `${fiscal_year}-07-01`,
+    period_end: `${fiscal_year}-09-30`,
+    filed: `${fiscal_year}-10-20`,
+    revenue,
+    operating_income,
+    net_income: operating_income,
+  });
+  const event = (year: number, effect: "+" | "-", amount: number) => ({
+    kind: "court" as const,
+    comes_back: false,
+    year_end: `${year}-09-30`,
+    amount,
+    shows: "profit" as const,
+    effect,
+    what: "a settlement",
+    quote: `In the third quarter of ${year} we booked ${amount / 1e6} million on a settlement.`,
+  });
+  // Sales doubled, the operating income rose by half: the margin fell from 10.0% to 7.5%.
+  const rows = { before: quarter(2025, 1e9, 100e6), now: quarter(2026, 2e9, 150e6) };
+  const names = (events: ReturnType<typeof event>[]) =>
+    behindQuarter(events, rows, "margin").map((one) => [one.fiscal_year, Math.round(one.amount / 1e6)]);
+  // A gain of this quarter worked against the fall, so it is no cause of it. A charge of this quarter is.
+  assertEquals(names([event(2026, "+", 40e6)]), []);
+  assertEquals(names([event(2026, "-", 40e6)]), [[2026, -40]]);
+  // A gain a year before lifted the margin it is compared with: at twice the sales it counts twice.
+  assertEquals(names([event(2025, "+", 20e6)]), [[2025, 40]]);
+  assertEquals(names([event(2025, "-", 20e6)]), []);
+  // The profit itself rose: there a gain of this quarter is a cause.
+  assertEquals(behindQuarter([event(2026, "+", 40e6)], rows, "profit").length, 1);
 });
