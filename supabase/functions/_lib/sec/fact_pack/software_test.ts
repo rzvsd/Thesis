@@ -1,6 +1,6 @@
 // Software a company builds for itself counts as investment (fields.ts, softwareBeside; linked.ts, addedUp).
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { softwareBeside } from "./fields.ts";
+import { isAllSales, softwareBeside } from "./fields.ts";
 import { addedUp, type Printed } from "./linked.ts";
 
 const M = 1_000_000;
@@ -49,4 +49,12 @@ Deno.test("software: a quarter's report is read the same way before its two quar
   const read = addedUp(() => printed, [PLANT], softwareBeside)("a");
   assertEquals(read.map((one) => one.value / M), [12, 10, 11, 8, 100]);
   assertEquals(addedUp(() => printed, [PLANT], undefined)("a"), printed);
+});
+
+Deno.test("sales: a landlord's fees from contracts are not its sales beside its rents (Camden, 2025)", () => {
+  const camden = { OperatingLeaseLeaseIncome: 1573.5 * M };
+  const name = "RevenueFromContractWithCustomerExcludingAssessedTax";
+  assertEquals(isAllSales(13 * M, name, said(camden)), false);
+  // A company that lets a building beside its business keeps its sales.
+  assertEquals(isAllSales(900 * M, name, said({ OperatingLeaseLeaseIncome: 20 * M })), true);
 });

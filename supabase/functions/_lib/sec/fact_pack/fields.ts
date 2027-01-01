@@ -62,7 +62,16 @@ export const REVENUE_CONTRACTS = [
   "SalesRevenueGoodsNet",
 ];
 const REGULATED_SALES = "RegulatedOperatingRevenue";
-const NOT_FROM_CONTRACTS = ["InterestAndDividendIncomeOperating", "NoninterestIncome", "PremiumsEarnedNet"];
+/** Interest, premiums and rent are no sales from contracts. Camden's rents are 1.6 billion under the name for leases, and
+ *  13 million of fees are all it has from contracts. */
+const NOT_FROM_CONTRACTS = [
+  "InterestAndDividendIncomeOperating",
+  "NoninterestIncome",
+  "PremiumsEarnedNet",
+  "OperatingLeaseLeaseIncome",
+  "OperatingLeasesIncomeStatementLeaseRevenue",
+  "LeaseIncome",
+];
 
 const COSTS = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"];
 

@@ -294,3 +294,41 @@ Deno.test("find: the software a company builds for itself, below its equipment, 
   }
   assertEquals(read("Purchases of property and equipment | (30)"), ["30"]);
 });
+
+Deno.test("find: the company's own part of the profit under four more wordings", () => {
+  const read = (lines: string) =>
+    said({ income: page("Income - USD ($) $ in Millions", "2025-12-31/12", lines) }, "net_income", M);
+  // Antero Resources: "and comprehensive income" in the middle of every line.
+  assertEquals(
+    read(
+      "Net income and comprehensive income including noncontrolling interests | 675\n" +
+        "Less: net income and comprehensive income attributable to noncontrolling interests | 40\n" +
+        "Net income and comprehensive income attributable to Antero Resources Corporation | 634",
+    ),
+    ["634"],
+  );
+  // Affiliated Managers.
+  assertEquals(
+    read(
+      "Net income | 904\nNet income (non-controlling interests) | (187)\nNet income (controlling interest) | 717",
+    ),
+    ["717"],
+  );
+  // Old Republic.
+  assertEquals(
+    read(
+      "Net Income (Loss), Including Portion Attributable to Noncontrolling Interest | 942\n" +
+        "Net income to shareholders | 935",
+    ),
+    ["935"],
+  );
+  // Kinetik: the part of the unit holders is not the company's, and the total is not either.
+  assertEquals(
+    read(
+      "Net income including noncontrolling interest | 526\n" +
+        "Net income attributable to Common Unit limited partners | 348\n" +
+        "Net income attributable to holders of Class A Common Stock | 178",
+    ),
+    ["178?"],
+  );
+});

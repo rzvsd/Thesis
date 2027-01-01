@@ -508,7 +508,10 @@ export function findProfit(pages: Pages, period: Period): Found[] {
   // "Net loss and comprehensive loss" is one line where there is nothing else to add.
   // "Net income attributable to common stockholders, basic" is the profit behind that figure per share.
   const alone = (label: string) =>
-    label.replace(/ and (total )?comprehensive (income|loss|earnings)( ?\(loss\))?$/i, "")
+    label.replace(
+      / and (total )?comprehensive (income|loss|earnings)( ?\(loss\))?(?= (attributable|including) |$)/i,
+      "",
+    )
       .replace(/ \(in (US )?dollars\)$|, total$/i, "")
       .replace(
         /^(net .*(?:attributable|available) to (?!.*per ).*?),?(?: [-–—])? ?\(?(?:basic|diluted)\)?$/i,
@@ -546,6 +549,9 @@ export function findProfit(pages: Pages, period: Period): Found[] {
       // Emerson, Con Edison, Elevance and Sun Life, Ryanair.
       /^net (income|earnings|loss)( ?\(loss\))? (for )?common stock(holders)?$/i.test(row.label) ||
       /^(common )?shareholders.{0,3} net (income|earnings)( ?\(loss\))?$/i.test(row.label) ||
+      // Affiliated Managers and Old Republic.
+      /^(total )?net (income|earnings)( ?\(loss\))? (\(controlling interests?\)|to (share|stock)holders)$/i
+        .test(row.label) ||
       /^profit for the (year|period) ?[-–—] ?all attributable to equity holders/i.test(row.label) ||
       (/(attributable|attributed|applicable) to:?$/i.test(row.under) && !/per share/i.test(row.under) &&
         !/comprehensive/i.test(row.under)));
@@ -620,6 +626,9 @@ export function findProfit(pages: Pages, period: Period): Found[] {
     ];
     return left.filter((one, k) => left.findIndex((same) => same.value === one.value) === k);
   }
+  // Kinetik: the total, the part of those who hold units, and what is left for the shares. The total is not its part.
+  const ofUnits = all.some((row) => /attributable to .*\bunit/i.test(row.label) && row.values[at] !== null);
+  if (totals.length > 0 && ofUnits && common.length > 0) return one(common, false);
   if (totals.length > 0) return one(totals, true);
   // Only "Wells Fargo net income", or what is left for the common shares after preferred dividends.
   // Argenx names only the owners.
