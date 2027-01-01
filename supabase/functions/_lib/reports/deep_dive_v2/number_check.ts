@@ -55,7 +55,7 @@ const NAMES: Record<string, string> = {
   shares_diluted: "average number of shares",
   shares_basic: "average number of shares",
   operating_cash_flow: "cash from operations",
-  capex: "spending on equipment and buildings",
+  capex: "spending on equipment, buildings and software",
   buybacks: "shares bought back",
   stock_comp: "pay in shares",
   debt_total: "debt",

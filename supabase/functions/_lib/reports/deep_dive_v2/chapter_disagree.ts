@@ -74,7 +74,7 @@ function why(c: Ctx, key: Check["key"]): string {
     const past = d.prior?.capex;
     return `In ${L} ${m(cash)} of cash came in from the business and ${
       m(spent)
-    } went into equipment and buildings${
+    } went into equipment, buildings and software${
       isNum(past) && past > 0 ? `, against ${m(past)} a year earlier` : ""
     }.${isNum(now) && isNum(before) ? ` That left ${m(now)}, after ${m(before)}.` : ""}`;
   }
@@ -330,7 +330,7 @@ const LEFT_OUT: Record<string, string> = {
   operating_income: "operating profit",
   gross_profit: "gross profit",
   operating_cash_flow: "cash from the business",
-  capex: "spending on equipment and buildings",
+  capex: "spending on equipment, buildings and software",
   free_cash_flow: "free cash flow",
   shares_diluted: "the number of shares",
   shares_basic: "the number of shares",
