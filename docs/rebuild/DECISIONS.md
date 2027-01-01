@@ -1098,3 +1098,23 @@ Since D41 the one-time events were read from the yearly report only, which canno
   else changes.
 - **Cost:** about a third more questions for a Deep Dive on a quarter (an estimate, not measured yet). While the reader is
   off (D39) nothing changes for a customer.
+
+## D46 Other people's money and other owners' units (2027-01-01)
+
+Two faults of the last paid test, each the same for every company of its kind.
+
+- **Deposits:** a company whose balance sheet owes its customers deposits of a tenth of all it owns, or more, is read as
+  a finance company (D34) whatever its industry code (`kindOf` in `_lib/sec/financial.ts`, new fact pack figure
+  `deposits_owed`). WEX (business services) invests 5.4 billion of deposits: the page set them against its 4.9 billion
+  of debt and found "more cash than debt". Only the Deep Dive page uses this so far; the score, "What changed?" and the
+  buying screen still go by the code.
+- **Units that become shares:** where other owners hold 5% or more of the profit, their part falls and the share count
+  rises by more than half a percent, the share counts of that year are not compared (`withoutExchanges` in
+  `deep_dive_v2/plausible.ts`, new figure `profit_of_others`). Tradeweb's founders hand in partnership units for new
+  shares: 180 million shares in 2020, 213 million in 2025, and nobody owns less. New shares sold to others look the
+  same from the figures, so the page is silent there too. Measured on 90 companies: 13 lose one or more years.
+- **A loss:** the largest charge of a year that ended with a loss is quoted when it is a quarter of the loss or more,
+  also where the loss shrank (`behindLoss` in `judge.ts`; Avis 2025, 518 million).
+- **A heading for two days:** where the year's end and the newest quarter tell the opposite on cash and debt, the heading
+  names both.
+- A pack built before this has neither figure, and its page does not change.

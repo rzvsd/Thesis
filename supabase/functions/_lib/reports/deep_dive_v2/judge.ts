@@ -250,6 +250,15 @@ export function behindChange(
     .sort((a, b) => Math.abs(push(b)) - Math.abs(push(a)));
 }
 
+/** The largest charge of a year that ended with a loss, when it is a good part of that loss. The change from the year
+ *  before does not show it where that year lost more (Avis, 2025: a loss of $889M with a $518M write-down in it, after
+ *  a loss of $1.8B). */
+export function behindLoss(events: NamedEvent[], now: Num, year: number): NamedEvent[] {
+  if (now === null || now >= 0) return [];
+  return events.filter((one) => one.fiscal_year === year && one.amount / now >= PART_OF_CHANGE)
+    .sort((a, b) => a.amount - b.amount).slice(0, 1);
+}
+
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** What a quarter's events are measured on: the quarter and the same one a year before. */

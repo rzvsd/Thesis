@@ -4,6 +4,7 @@ import type { OneTime } from "../../reading/events.ts";
 import type { AnnualFacts, FactPack } from "./fact_pack.ts";
 import {
   behindChange,
+  behindLoss,
   behindQuarter,
   builderKind,
   cashEvents,
@@ -675,4 +676,16 @@ Deno.test("a quarter's margin event is measured on the margin, not on the operat
   assertEquals(names([event(2025, "-", 20e6)]), []);
   // The profit itself rose: there a gain of this quarter is a cause.
   assertEquals(behindQuarter([event(2026, "+", 40e6)], rows, "profit").length, 1);
+});
+
+Deno.test("a year that ended with a loss: its own largest charge is named, whatever the year before lost (Avis, 2025)", () => {
+  const named = (fiscal_year: number, amount: number) => ({ fiscal_year, amount, what: "x", quote: "X." });
+  const events = [named(2024, -2300), named(2025, -518), named(2025, -390), named(2025, 70)];
+  // The loss shrank, so the change alone names only the charge of the year before.
+  assertEquals(behindChange(events, [-1821, -889], 2025).map((one) => one.amount), [-2300]);
+  assertEquals(behindLoss(events, -889, 2025).map((one) => one.amount), [-518]);
+  // A small charge, a profit and a missing figure name nothing.
+  assertEquals(behindLoss(events, -8890, 2025), []);
+  assertEquals(behindLoss(events, 889, 2025), []);
+  assertEquals(behindLoss(events, null, 2025), []);
 });

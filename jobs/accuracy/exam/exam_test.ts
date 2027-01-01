@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1.0.13";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 import { parsePage } from "../../../supabase/functions/_lib/figure_check/page.ts";
 import file from "./answers.json" with { type: "json" };
 import { keep, unkeep } from "./balance_pages.ts";
@@ -58,7 +58,9 @@ Deno.test("Coca-Cola: all money it can use within a year counts, not only one of
     debt_total: 44_213e6,
   };
   const marks = (extra: object) =>
-    grade("KO", answers.KO!.figures, [{ ...row, ...extra }]).map((one) => one.answer);
+    grade("KO", answers.KO!.figures, [{ ...row, ...extra }]).map((one) =>
+      one.answer
+    );
   assertEquals(marks({}), ["right", "wrong", "right"]);
   assertEquals(
     marks({ short_term_investments: 12_591e6, debt_total: undefined }),
@@ -194,18 +196,31 @@ Deno.test("at most twelve questions are open at the service at once, and a 402 i
         if (++asked % 5 === 0) {
           return new Response(
             JSON.stringify({
-              error: { message: "You requested up to 16000 tokens, but can only afford 310." },
+              error: {
+                message:
+                  "You requested up to 16000 tokens, but can only afford 310.",
+              },
             }),
             { status: 402 },
           );
         }
         return new Response(
-          JSON.stringify({ choices: [{ message: { content: "{}" } }], usage: { cost: 0.001 } }),
+          JSON.stringify({
+            choices: [{ message: { content: "{}" } }],
+            usage: { cost: 0.001 },
+          }),
         );
       },
     });
-    const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => ask(String(i))));
-    assertEquals([answers.every((one) => one === "{}"), most, meter.refused, meter.calls], [true, 12, 0, 40]);
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => ask(String(i))),
+    );
+    assertEquals([
+      answers.every((one) => one === "{}"),
+      most,
+      meter.refused,
+      meter.calls,
+    ], [true, 12, 0, 40]);
     // A refusal costs nothing, and its reason is printed without the key.
     assertEquals(Math.round(meter.spent * 1000), 40);
     assertEquals(
@@ -213,6 +228,45 @@ Deno.test("at most twelve questions are open at the service at once, and a 402 i
       "The AI service answered 402: You requested up to 16000 tokens, but can only afford 310.",
     );
     assertEquals(said.some((line) => line.includes("secret-key")), false);
+    // After the refusals fewer are open at once.
+    open = most = 0;
+    await Promise.all(Array.from({ length: 10 }, (_, i) => ask(`later ${i}`)));
+    assert(most <= 6, `open at once after a 402: ${most}`);
+  } finally {
+    console.log = log;
+  }
+});
+
+Deno.test("a low account: a question refused for lack of money is asked again more than three times (Tyler, 2027)", async () => {
+  const log = console.log;
+  console.log = () => {};
+  try {
+    let asked = 0;
+    const waits: number[] = [];
+    const ai = (refusals: number) =>
+      newAi({
+        key: "k",
+        model: "m",
+        maxUsd: 5,
+        wait: (ms) => Promise.resolve(void waits.push(ms)),
+        request: () =>
+          Promise.resolve(
+            ++asked <= refusals
+              ? new Response("{}", { status: 402 })
+              : new Response(
+                JSON.stringify({
+                  choices: [{ message: { content: "{}" } }],
+                  usage: { cost: 0.001 },
+                }),
+              ),
+          ),
+      });
+    assertEquals(await ai(6).ask("one"), "{}");
+    assertEquals(waits, [5_000, 10_000, 15_000, 20_000, 20_000, 20_000]);
+    // An empty account ends it: nine refusals and no more.
+    asked = 0;
+    assertEquals(await ai(100).ask("one"), null);
+    assertEquals(asked, 9);
   } finally {
     console.log = log;
   }
