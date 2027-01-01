@@ -118,6 +118,13 @@ Deno.test("find: words for the cash from operations", () => {
       "Net cash provided by (used for) operating activities of continuing operations | 465.2",
       ["465.2?"],
     ],
+    // Cash used, printed without brackets, is below zero.
+    [
+      "Net cash used in operating activities of continuing operations | 100\n" +
+      "Net cash used in operating activities of discontinued operations | 20\n" +
+      "Net cash used in operating activities during the period | 120",
+      ["-120?"],
+    ],
     // It is not the sum: nothing tells which line is the whole, and nothing is said.
     [
       "Net cash provided by (used for) operating activities of continuing operations | 649.0\n" +

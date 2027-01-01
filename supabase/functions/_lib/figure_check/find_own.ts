@@ -58,5 +58,8 @@ export function cashWithSold(page: Page, at: number): Found | null {
   const adds = total.values.every((value, k) =>
     Math.abs(goesOn.values[k]! + part.values[k]! - value!) <= 0.11
   );
-  return adds && total.values.length > 0 ? foundOn(page, total, at, "money", false) : null;
+  // Cash "used", printed without brackets, is below zero, as on every other line of this figure.
+  return adds && total.values.length > 0
+    ? belowZero(foundOn(page, total, at, "money", false), USED, NOT_USED)
+    : null;
 }
