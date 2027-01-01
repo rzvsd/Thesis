@@ -16,6 +16,7 @@ import { companiesFor, type Listed } from "../list.ts";
 import { AGENT, facts, read, yearlyReports } from "../sec.ts";
 import { newAi } from "../../../supabase/functions/_lib/reading/ai.ts";
 import file from "./answers.json" with { type: "json" };
+import { mayStart, moneyLeft } from "./account.ts";
 import { named } from "./companies.ts";
 import { judge } from "./judging.ts";
 import { gradeEvents } from "./events.ts";
@@ -42,6 +43,14 @@ if (!(maxUsd > 0 && maxUsd <= 1)) {
 if (!hasContactAddress(AGENT)) {
   throw new Error("SEC_USER_AGENT has no contact address");
 }
+// With the word "balance" nothing is read: the run only says whether the account has enough.
+const account = mayStart(
+  await moneyLeft(need("OPENROUTER_API_KEY")),
+  maxUsd,
+);
+console.log(account.words);
+if (!account.start) Deno.exit(1);
+if (Deno.args.includes("balance")) Deno.exit(0);
 const { ask, meter } = newAi({
   key: need("OPENROUTER_API_KEY"),
   model,
