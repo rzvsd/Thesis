@@ -21,11 +21,33 @@ const TIMEOUT_MS = 150_000;
 const READ_USD = 0.07e-6 * 1.33;
 const WRITTEN_USD = 0.35e-6 * 1.33;
 const CHARS_PER_TOKEN = 3;
+/** Questions open at the service at once. It sets aside the most each could cost, out of a part of the money on the
+ *  account: forty at once were refused with 402 while the account still had money (AXIS, CNO, TAL, 2027). */
+const AT_ONCE = 12;
+
+/** Why the service refused, in its own words. Never the request, which holds the key. */
+async function refusalOf(res: Response): Promise<string> {
+  const body = await res.json().catch(() => null) as { error?: { message?: unknown } } | null;
+  const said = body?.error?.message;
+  return typeof said === "string" ? `: ${said.replace(/\s+/g, " ").slice(0, 200)}` : "";
+}
 
 export function newAi({ key, model, maxUsd, request = fetch, wait }: AiOptions) {
   const meter: Meter = { spent: 0, calls: 0, tokens: { read: 0, written: 0 }, refused: 0 };
   const pause = wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   let held = 0;
+  let open = 0;
+  const queue: Array<() => void> = [];
+  const enter = async () => {
+    if (open >= AT_ONCE) await new Promise<void>((go) => queue.push(go));
+    else open++;
+  };
+  // The place is handed on as it is, so a question that comes in between cannot take it.
+  const leave = () => {
+    const next = queue.shift();
+    if (next) next();
+    else open--;
+  };
   // Questions that wait until others know what they really cost, which is far less than the most they could.
   let waiting: Array<() => void> = [];
   const release = (most: number) => {
@@ -56,9 +78,9 @@ export function newAi({ key, model, maxUsd, request = fetch, wait }: AiOptions) 
       return "again";
     }
     if (!res.ok) {
-      await res.body?.cancel();
-      console.log(`The AI service answered ${res.status}`);
-      return res.status === 429 || res.status >= 500 ? "again" : null;
+      console.log(`The AI service answered ${res.status}${await refusalOf(res)}`);
+      // 402: the money set aside for the open questions is used up for a moment. Nothing was charged.
+      return res.status === 402 || res.status === 429 || res.status >= 500 ? "again" : null;
     }
     // deno-lint-ignore no-explicit-any
     const body = await res.json().catch(() => null) as any;
@@ -87,7 +109,11 @@ export function newAi({ key, model, maxUsd, request = fetch, wait }: AiOptions) 
         return null;
       }
       held += most;
-      const answer = await once(prompt, most).finally(() => release(most));
+      await enter();
+      const answer = await once(prompt, most).finally(() => {
+        leave();
+        release(most);
+      });
       if (answer !== "again") return answer;
       if (i < 3) await pause(5_000 * i);
     }

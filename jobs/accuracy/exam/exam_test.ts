@@ -58,9 +58,7 @@ Deno.test("Coca-Cola: all money it can use within a year counts, not only one of
     debt_total: 44_213e6,
   };
   const marks = (extra: object) =>
-    grade("KO", answers.KO!.figures, [{ ...row, ...extra }]).map((one) =>
-      one.answer
-    );
+    grade("KO", answers.KO!.figures, [{ ...row, ...extra }]).map((one) => one.answer);
   assertEquals(marks({}), ["right", "wrong", "right"]);
   assertEquals(
     marks({ short_term_investments: 12_591e6, debt_total: undefined }),
@@ -175,4 +173,47 @@ Deno.test("questions asked together wait for each other's real cost, and are not
     [answers.every((one) => one === "{}"), meter.refused, most <= 2],
     [true, 0, true],
   );
+});
+
+Deno.test("at most twelve questions are open at the service at once, and a 402 is asked again (AXIS, CNO, TAL, 2027)", async () => {
+  let open = 0, most = 0, asked = 0;
+  const said: string[] = [];
+  const log = console.log;
+  console.log = (line: string) => said.push(line);
+  try {
+    const { ask, meter } = newAi({
+      key: "secret-key",
+      model: "m",
+      maxUsd: 5,
+      wait: () => Promise.resolve(),
+      request: async () => {
+        most = Math.max(most, ++open);
+        await new Promise((done) => setTimeout(done, 1));
+        open--;
+        // Every fifth question is refused for the moment.
+        if (++asked % 5 === 0) {
+          return new Response(
+            JSON.stringify({
+              error: { message: "You requested up to 16000 tokens, but can only afford 310." },
+            }),
+            { status: 402 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: "{}" } }], usage: { cost: 0.001 } }),
+        );
+      },
+    });
+    const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => ask(String(i))));
+    assertEquals([answers.every((one) => one === "{}"), most, meter.refused, meter.calls], [true, 12, 0, 40]);
+    // A refusal costs nothing, and its reason is printed without the key.
+    assertEquals(Math.round(meter.spent * 1000), 40);
+    assertEquals(
+      said[0],
+      "The AI service answered 402: You requested up to 16000 tokens, but can only afford 310.",
+    );
+    assertEquals(said.some((line) => line.includes("secret-key")), false);
+  } finally {
+    console.log = log;
+  }
 });
