@@ -14,6 +14,7 @@ import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
 import {
   A_BUILDER,
   behindChange,
+  behindLoss,
   behindQuarter,
   eventQuote,
   type NamedEvent,
@@ -550,9 +551,11 @@ function eventsOfChange(d: Derived, of: Measure): NamedEvent[] {
     : of === "margin"
     ? [d.events.margin, [d.prior?.operating_income ?? null, d.latest.operating_income ?? null]]
     : [[], []];
-  return d.prior
-    ? behindChange(events, [values.at(-2) ?? null, values.at(-1) ?? null], d.latest.fiscal_year)
-    : [];
+  const year = d.latest.fiscal_year;
+  // A year that ended with a loss: its own large charge comes before what changed against the year before.
+  const own = of === "profit" ? behindLoss(events, values.at(-1) ?? null, year) : [];
+  const changed = d.prior ? behindChange(events, [values.at(-2) ?? null, values.at(-1) ?? null], year) : [];
+  return [...own, ...changed.filter((one) => !own.includes(one))];
 }
 
 /** The same for a sum over some years: the largest one-time payments and receipts that are in that cash. */

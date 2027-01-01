@@ -481,6 +481,18 @@ export const US_GAAP_FIELDS: FieldSpec[] = [
   },
   { field: "total_assets", kind: "instant", unit: "money", concepts: [g("Assets")] },
   {
+    field: "profit_of_others",
+    kind: "duration",
+    unit: "money",
+    concepts: [g("NetIncomeLossAttributableToNoncontrollingInterest"), ...OTHER_OWNERS.map(g)],
+  },
+  {
+    field: "deposits_owed",
+    kind: "instant",
+    unit: "money",
+    concepts: [g("Deposits"), g("DepositLiabilityCurrent"), g("InterestBearingDepositLiabilities")],
+  },
+  {
     field: "inventory",
     kind: "instant",
     unit: "money",

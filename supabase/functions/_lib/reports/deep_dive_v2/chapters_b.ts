@@ -172,7 +172,13 @@ export function risks(c: Ctx): Chapter {
       body: `${leftOutForFinancials(d)} What it owes and how safe that is stands in its own reports.`,
     });
   } else {story.push({
-      lead: isNum(debtNow) && debtNow >= 0
+      // The body starts with the year's end, which tells the opposite: the heading names both (WEX read "It owes
+      // more than it has at hand" above $4.9B of debt against $5.2B of cash).
+      lead: turned
+        ? turned.net >= 0
+          ? "It owed more than it had at hand, and now has more cash than debt."
+          : "It had more cash than debt, and now owes more than it has at hand."
+        : isNum(debtNow) && debtNow >= 0
         ? "It has more cash than debt."
         : isNum(debtNow)
         ? "It owes more than it has at hand."

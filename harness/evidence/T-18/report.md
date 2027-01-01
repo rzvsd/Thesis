@@ -221,3 +221,23 @@ and cost $0.1309 without judging a page. AI money spent in all: about $9.00 of $
   hand: the margin sentence carries the 37.6M litigation reserve of the quarter a year before, the profit sentence the
   232.4M gain on the sold prison.
 - Not proven without a paid run: that the readers find these events in real quarterly reports, and what it costs.
+
+## Sixth and last paid test, 10 unseen companies (2027-01-01, run 53188541546, $0.1990; AI spent about $9.63 of $10)
+- The account held $0.45 (asked first, `balance`), so 10 companies with a cap of $0.35, not 15: NDAQ AZO STLD TW ENTG
+  MTSI TYL CDE MHK WEX.
+- Delivered 5 (STLD, AZO, NDAQ, ENTG, MTSI), no main figure known wrong, no objection upheld. Refused by the reviewer 2:
+  TW (share count up 18% while the new shares came from exchanged units), WEX (cash above debt under "It owes more than
+  it has at hand"; its investments are customers' deposits). Not read 3 (TYL, CDE, MHK): 255 answers of 402, the account
+  was too low for the questions open at once.
+- Quarter events (D45): the readers find them in real quarterly reports (ENTG 1, TW 4). None was large enough to be
+  shown, so that sentence is still unseen on a real page.
+- No more paid tests inside the $10.
+
+## Free fixes after the sixth test (D46, 2027-01-01, no AI money)
+- WEX is read as a finance company; TW's share counts before 2024 are not compared; Avis's page quotes the $518M
+  write-down of 2025; the reader halves the questions open at once after a 402 and asks again up to eight times.
+- Checked without AI: server and job tests; the 27 pages of the fifth and sixth test drawn again with their stored
+  readings, 0 problems; 90 companies' packs built again (13 lose share years, 1 changes kind: WEX).
+- Left: AutoZone's gross-margin sentence beside the operating margin (the reviewer did not uphold it); Doximity tags $0
+  for equipment and $8.9M for software it builds, which we do not count as spending; TRNO, DECK and MTSI's unread
+  quarter need a look at their filed pages or an AI run.
