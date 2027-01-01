@@ -302,7 +302,7 @@ export function softwareBeside(plant: number, name: string, beside: Beside): num
   if (name !== "PaymentsToAcquirePropertyPlantAndEquipment" || plant < 0) return 0;
   const software = SOFTWARE.reduce((sum, one) => sum + Math.max(beside(one) ?? 0, 0), 0);
   const all = beside(ALL_INVESTED);
-  return all !== undefined && !near(plant + software, all) ? 0 : -software;
+  return all !== undefined && near(plant, all) ? 0 : -software;
 }
 
 const OTHER_PLANT = "PaymentsToAcquireOtherPropertyPlantAndEquipment";

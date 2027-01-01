@@ -23,6 +23,9 @@ Deno.test("software: nothing is added where there is none, or where it is alread
   // The equipment line alone is the report's total: the software is a part of it.
   const inside = { PaymentsToDevelopSoftware: 10 * M, PaymentsToAcquireProductiveAssets: 30 * M };
   assertEquals(softwareBeside(30 * M, PLANT, said(inside)), 0);
+  // A total with something else in it too (30 + 10 + 10) does not say that the software is inside the equipment.
+  const wider = { PaymentsToDevelopSoftware: 10 * M, PaymentsToAcquireProductiveAssets: 50 * M };
+  assertEquals(softwareBeside(30 * M, PLANT, said(wider)), -10 * M);
   // Only the equipment's own name, only payments written above zero, and no money that came back.
   assertEquals(
     softwareBeside(30 * M, "PaymentsToAcquireProductiveAssets", said({ PaymentsToDevelopSoftware: 5 * M })),
