@@ -153,3 +153,20 @@ Five causes, one each. In none of them is our figure shown to be wrong: the chec
 - Measured on the 636 companies: the profit changes for 3 (American Homes 4 Rent; CubeSmart, where two such parts
   count together; Sterling Infrastructure in 2017, now the 11.6M its profit per share is counted on), no other figure
   moves. The sum must fit to the thousand: half a percent let one of CubeSmart's two parts pass for both.
+
+## Fourth paid test (2027-01-01)
+Run 53135694170 on 20 unseen companies (`/mnt/project-files/deep-dive-engine/fourth-20.txt`, places 262 to 1,670 of
+the SEC's list, none in an earlier test or free draw), $0.3564. A first start (53135444573) left out the word `judge`
+and cost $0.1309 without judging a page. AI money spent in all: about $9.00 of $10.
+- Delivered 12: OKTA, BSX, LHX, NBIS, WSO, ALSN, CFR, FIGR, KEX, CHEF, AKO-A, HHH. Their main figures of the last three
+  years and five quarters were read one by one: none is known to be wrong. Allison's "sales 121.4% higher" is right
+  (a bought business); L3Harris shows no sales for 2025 (left out, not wrong).
+- Refused 5. By the AI reviewer, each for a cause the report names and the page leaves out: SUNB (134M of one-time
+  costs behind the margin warning), XYL (tariff refunds in the margin), FIVE (new stores in the sales growth), KRC
+  (127M of gains from sold buildings in the profit per share). NVT by the number check (cash from operations, with a
+  sold business) and by the reviewer (growth from bought businesses).
+- Not read 3: AXS, CNO (insurers), TAL.
+- Open: Howard Hughes, third quarter of 2026: profit -1.1M beside -0.39 a share (that would be -22M). Both stand on
+  the printed page, so the check passes; not explained yet.
+- Count of pages in a row without a serious error: 12 delivered, none known wrong. The 40 in a row are not reached,
+  because 8 of 20 are not delivered.
