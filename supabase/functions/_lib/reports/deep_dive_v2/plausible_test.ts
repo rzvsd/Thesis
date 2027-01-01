@@ -216,6 +216,11 @@ Deno.test("units of other owners that became shares: the share counts of those y
   const small = [row(2024, 100e6, 97e6, 3e6), row(2025, 120e6, 99e6, 1e6)];
   assertEquals(shares(small), [100e6, 120e6]);
   assertEquals(shares([row(2024, 100e6, 90e6), row(2025, 120e6, 90e6)]), [100e6, 120e6]);
+  // The year after does not give the others' part, or ended with a loss: nothing is known, so the counts stay.
+  assertEquals(shares([row(2024, 100e6, 90e6, 10e6), row(2025, 120e6, 90e6)]), [100e6, 120e6]);
+  assertEquals(shares([row(2024, 100e6, 90e6, 10e6), row(2025, 120e6, -90e6, 5e6)]), [100e6, 120e6]);
+  // It says that nothing is left for the others: all of their units became shares.
+  assertEquals(shares([row(2024, 100e6, 90e6, 10e6), row(2025, 120e6, 100e6, 0)]), [null, 120e6]);
   // Fewer shares are never hidden.
   const bought = [row(2024, 100e6, 80e6, 20e6), row(2025, 95e6, 90e6, 10e6)];
   assertEquals(shares(bought), [100e6, 95e6]);

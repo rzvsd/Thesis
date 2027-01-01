@@ -157,10 +157,11 @@ function withoutExchanges(rows: AnnualFacts[]): AnnualFacts[] {
   return rows.map((row, at) => {
     const next = rows[at + 1], part = partOfOthers(row);
     if (!next || part === null || part < OTHERS_MATTER) return row;
-    const later = partOfOthers(next) ?? 0;
+    // Known only: a year without that figure, or one with a loss, says nothing of the others' part.
+    const later = next.profit_of_others === 0 ? 0 : partOfOthers(next);
     const rose = isNum(row.shares_basic) && isNum(next.shares_basic) &&
       next.shares_basic > row.shares_basic * NO_RISE;
-    if (!rose || later >= part) return row;
+    if (!rose || later === null || later >= part) return row;
     const out = { ...row };
     delete out.shares_basic;
     delete out.shares_diluted;
