@@ -67,7 +67,8 @@ export function cashWithSold(page: Page, at: number): Found | null {
 const SOFTWARE = /software/i;
 const SPENT =
   /capitali[sz]|develop|internal[- ]use|purchas|additions?|acqui|payments?|invest|expenditures?|costs?/i;
-const NOT_SPENT = /amorti[sz]|deprecia|impair|proceeds|sales? of|dispos|write|business|compan/i;
+const NOT_SPENT =
+  /amorti[sz]|deprecia|impair|proceeds|sales? of|dispos|write|business|compan|unpaid|not yet paid|accrued|payable|non-?cash|stock-based|share-based|included in/i;
 
 // The pack counts the software a company builds or buys for itself as investment (fields.ts), and the report prints it
 // on a line of its own below the equipment. Both lines together are a second reading of the figure. Not sure: it only
@@ -76,7 +77,8 @@ export function withSoftware(plant: Found, page: Page | undefined, rows: Row[], 
   if (!page || page.unit === 0 || plant.workedOut) return null;
   const lines = rows.filter((row) =>
     SOFTWARE.test(row.label) && SPENT.test(row.label) && !NOT_SPENT.test(row.label) &&
-    !/operating/i.test(row.under) && row.label !== plant.label && (row.values[at] ?? 0) !== 0
+    !/operating|non-?cash|supplemental/i.test(row.under) && row.label !== plant.label &&
+    (row.values[at] ?? 0) !== 0
   );
   // The same words twice are a line and its total.
   if (lines.length === 0 || new Set(lines.map((row) => row.label)).size < lines.length) return null;

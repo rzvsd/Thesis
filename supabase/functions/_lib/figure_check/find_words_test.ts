@@ -288,6 +288,9 @@ Deno.test("find: the software a company builds for itself, below its equipment, 
     "Amortization of capitalized software | 12",
     "Proceeds from sale of software | 4",
     "Acquisition of software business, net of cash | (50)",
+    // RingCentral's note below the statement: bought and not paid yet.
+    "Equipment and capitalized internal-use software purchased and unpaid at period end | 6",
+    "Stock-based compensation included in capitalized software development costs | 3",
   ];
   for (const line of not) {
     assertEquals(read(`Purchases of property and equipment | (30)\n${line}`), ["30"], line);
