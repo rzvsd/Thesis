@@ -14,8 +14,10 @@ export interface PackReading {
   years: number[];
   /** Oldest year first. */
   events: OneTime[];
-  /** The newest quarterly report, when the Deep Dive rests on one. Absent when it could not be read. */
-  quarter?: { report: { accession: string; period_end: string; url: string } };
+  /** The newest quarterly report, when the Deep Dive rests on one. Absent when it could not be read. Its events are the
+   *  one-time events of that quarter and of the same one a year before (`year_end` is the quarter's last day); absent
+   *  when nobody could read them to the end. */
+  quarter?: { report: { accession: string; period_end: string; url: string }; events?: OneTime[] };
   /** Sentences of these reports that say why a figure moved. A figure without one stands without a reason. */
   reasons: Reason[];
   /** What the last reader found against the finished conclusions. Absent when that could not be read to its end. */
@@ -59,7 +61,7 @@ export const nameOf = ({ ticker, entity_name }: ReadablePack): string =>
 /** The quarterly report that the Deep Dive rests on: why its figures moved against the same quarter a year before. */
 async function readQuarter(
   pack: ReadablePack,
-  { textOf, ask }: Reader,
+  { textOf, ask, onDropped }: Reader,
 ): Promise<{ quarter: PackReading["quarter"]; reasons: Reason[] } | undefined> {
   const report = pack.latest_filing;
   const now = pack.quarters?.find((one) => one.label === report?.period_label);
@@ -74,9 +76,19 @@ async function readQuarter(
     : given;
   const page = await textOf(report.accession);
   if (!page) return undefined;
-  const reasons = await readReasons(nameOf(pack), page.text, movedIn(now, before), ask, "quarter");
+  // A quarter's jump often has one cause that the yearly report cannot name yet (Ingersoll Rand's settlement, 2026).
+  const periods = [given, now].flatMap((one) => one ? [{ end: one.period_end, name: one.fiscal_year }] : []);
+  const floor = Math.max(floorOf(pack.annual.slice(-YEARS_IN_A_REPORT)) / 4, 1e6);
+  const [reasons, reading] = await Promise.all([
+    readReasons(nameOf(pack), page.text, movedIn(now, before), ask, "quarter"),
+    readEvents(nameOf(pack), page.text, periods, floor, ask, "quarter").catch(() => null),
+  ]);
+  if (reading) onDropped?.(reading.dropped);
   return {
-    quarter: { report: { accession: report.accession, period_end: now.period_end, url: page.url } },
+    quarter: {
+      report: { accession: report.accession, period_end: now.period_end, url: page.url },
+      ...(reading ? { events: reading.events } : {}),
+    },
     reasons: reasons ?? [],
   };
 }

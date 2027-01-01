@@ -212,3 +212,12 @@ and cost $0.1309 without judging a page. AI money spent in all: about $9.00 of $
 - Avis (CAR): the page quotes the 2.3B write-down of 2024 and leaves out the 518M one of 2025.
 - 40 in a row is not reached. Next: read the one-time events of the newest quarter and of the same quarter a year
   before from the quarterly report, and show them beside the quarter's figures.
+
+## The one-time events of a quarter (D45, 2027-01-01, no AI money)
+- Built: the quarterly report is read for the one-time events of its quarter and of the one a year before, and the
+  page shows the largest one beside the quarter's sales, margin and profit (DECISIONS D45).
+- Checked without AI: server tests; the 20 pages of the fifth test drawn again with their stored readings, 0 problems,
+  unchanged (those readings hold no events of a quarter); GEO drawn with the two events the reviewer named, put in by
+  hand: the margin sentence carries the 37.6M litigation reserve of the quarter a year before, the profit sentence the
+  232.4M gain on the sold prison.
+- Not proven without a paid run: that the readers find these events in real quarterly reports, and what it costs.

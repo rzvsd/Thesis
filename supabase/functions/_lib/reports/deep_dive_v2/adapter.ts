@@ -75,6 +75,9 @@ export interface ReportFacts {
   customers: PackCustomers | null;
   /** One-time events the yearly reports name; empty when nobody read them. */
   events: OneTime[];
+  /** One-time events of the newest quarter and of the same one a year before, from the quarterly report; empty when
+   *  nobody read them. `year_end` is the quarter's last day. */
+  quarterEvents: OneTime[];
   /** Sentences of its reports that say why a figure moved (_lib/reading/reasons.ts). */
   reasons: Reason[];
   /** Its yearly report names a finance business of its own that lends to its customers. */
@@ -403,6 +406,7 @@ export function readReportFacts(report: unknown): ReportFacts {
     check: readCheck(pack?.check),
     customers: readCustomers(pack?.customers),
     events: readEventsOf(pack?.reading),
+    quarterEvents: readEventsOf(isRec(pack?.reading) ? pack.reading.quarter : null),
     reasons: readReasonsOf(pack?.reading),
     lends: isRec(pack?.reading) && isRec(pack.reading.business) && isRec(pack.reading.business.lends) &&
       !builderKind(str(pack.sic)),

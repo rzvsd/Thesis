@@ -5,7 +5,12 @@ const service =
   (answers: Record<string, unknown>, asked: string[] = []): typeof fetch =>
   (input, init) => {
     const path = String(input).split("/").at(-1)!;
-    asked.push(`${path} ${new Headers(init?.headers).get("authorization")}`);
+    asked.push(
+      `${path} ${
+        new Headers((init as { headers?: HeadersInit } | undefined)?.headers)
+          .get("authorization")
+      }`,
+    );
     const body = answers[path];
     return Promise.resolve(
       body === undefined

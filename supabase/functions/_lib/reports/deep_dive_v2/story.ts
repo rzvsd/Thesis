@@ -11,7 +11,15 @@ import { esc, fmt, fmtMoney, pct, word } from "./format.ts";
 export { word };
 import { NODATA, table, wide } from "./charts.ts";
 import { A_KIND, WHY_NOT_CASH } from "../../sec/financial.ts";
-import { A_BUILDER, behindChange, eventQuote, type NamedEvent, tellsAmount } from "./judge.ts";
+import {
+  A_BUILDER,
+  behindChange,
+  behindQuarter,
+  eventQuote,
+  type NamedEvent,
+  type QuarterRows,
+  tellsAmount,
+} from "./judge.ts";
 import type { Measure } from "../../reading/reasons.ts";
 import { plainName } from "../../today/company_words.ts";
 
@@ -484,8 +492,10 @@ export const SAYS_OF_LAST_YEAR = " On the change in the last year the company sa
 export function saidText(
   { f, d }: Pick<Ctx, "f" | "d">,
   of: Measure,
-  { span = "year", most = 2, seen = new Set(), about, intro = SAYS }: {
+  { span = "year", most = 2, seen = new Set(), about, intro = SAYS, quarter }: {
     span?: "year" | "quarter";
+    /** The quarter and the same one a year before, for the one-time events of the quarterly report. */
+    quarter?: QuarterRows;
     most?: number;
     seen?: Set<string>;
     /** Only sentences that speak of this. */
@@ -500,8 +510,14 @@ export function saidText(
   const isSplit = span === "year" && of === "cash" && !!d.prior && wentUp(d.fcf) !== wentUp(d.ocf);
   const fits = (quote: string) =>
     (!about || about.test(quote)) && (!isSplit || /free cash flow|capital expenditures/i.test(quote));
+  // The same for a quarter, from its own report: a gain of this quarter, or a charge of the one a year before.
+  const ofQuarter = span === "quarter" && quarter && (of === "sales" || of === "margin" || of === "profit")
+    ? behindQuarter(f.quarterEvents, quarter, of).slice(0, 1)
+    : [];
+  const yearOf = (one: NamedEvent) =>
+    (one.fiscal_year === quarter?.now.fiscal_year ? quarter.now : quarter?.before)?.period_end.slice(0, 4);
   // Only the largest: a smaller one alone would pass for the main cause.
-  const large = untold(events.slice(0, 1), reasons);
+  const large = span === "quarter" ? untold(ofQuarter, reasons, yearOf) : untold(events.slice(0, 1), reasons);
   return quoted([...large, ...reasons].filter(fits).slice(0, most), seen, intro);
 }
 
@@ -513,10 +529,14 @@ const quoted = (quotes: string[], seen: Set<string>, intro = SAYS): string => {
   return said.length > 0 ? `${intro} ${said.map((quote) => `"${quote}"`).join(" ")}` : "";
 };
 
-const untold = (events: NamedEvent[], told: string[]): string[] => [
+const untold = (
+  events: NamedEvent[],
+  told: string[],
+  orYear: (one: NamedEvent) => string | undefined = () => undefined,
+): string[] => [
   ...new Set(
     events.filter((one) => !told.some((words) => tellsAmount(words, one.amount)))
-      .map((one) => eventQuote(one)).filter(Boolean),
+      .map((one) => eventQuote(one, orYear(one))).filter(Boolean),
   ),
 ];
 

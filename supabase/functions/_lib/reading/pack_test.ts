@@ -56,3 +56,53 @@ Deno.test("what matters is measured on the middle year, and a small company stil
   assertEquals(floorOf(rows.slice(-3)), 500e6);
   assertEquals(floorOf([{ fiscal_year: 2025, period_end: "2025-12-31", operating_cash_flow: 2e6 }]), 1e6);
 });
+
+Deno.test("the quarterly report is read for the one-time events of its quarter and of the one a year before", async () => {
+  const GAIN =
+    "During the three months ended September 30, 2026, we recorded a gain of $4.0 billion on the settlement of a court case.";
+  const quarters = [2025, 2026].map((fiscal_year) => ({
+    label: `${fiscal_year}-Q3`,
+    fiscal_year,
+    fiscal_quarter: 3 as const,
+    period_start: `${fiscal_year}-07-01`,
+    period_end: `${fiscal_year}-09-30`,
+    filed: `${fiscal_year}-10-20`,
+    net_income: fiscal_year === 2025 ? 2e9 : 6e9,
+  }));
+  const pack = {
+    ticker: "KO",
+    annual: rows,
+    quarters,
+    latest_filing: { accession: "q-2026", period_label: "2026-Q3" } as never,
+  };
+  const asked: string[] = [];
+  const both = (isSilent: boolean) => (prompt: string): Promise<string | null> => {
+    const isQuarter = prompt.includes(GAIN);
+    if (!isQuarter) return ask(prompt);
+    asked.push(prompt);
+    if (prompt.includes('"reasons"')) return Promise.resolve('{"reasons":[]}');
+    if (isSilent) return Promise.resolve(null);
+    const about = { kind: "court", shows: "profit", effect: "+", what: "gain on a settlement" };
+    return Promise.resolve(
+      prompt.includes('"claims"')
+        ? JSON.stringify({ claims: [{ n: 1, ...about, year: true, part_of: null }] })
+        : JSON.stringify({
+          events: [{ ...about, quote: GAIN, amount: "$4.0 billion", year_end: "2026-09-30" }],
+        }),
+    );
+  };
+  const pages = (accession: string) =>
+    accession === "q-2026" ? Promise.resolve({ text: GAIN, url: "https://sec.test/q" }) : textOf(accession);
+  const read = await readPack(pack, { textOf: pages, ask: both(false) });
+  assertEquals(read?.quarter?.events?.map((one) => [one.year_end, one.amount, one.kind, one.effect]), [
+    ["2026-09-30", 4e9, "court", "+"],
+  ]);
+  // Asked about the two quarters, and about amounts of a quarter of the year's floor.
+  const find = asked.find((one) => one.includes("one-time events"))!;
+  assertEquals(find.includes("the three months ended 2025-09-30, the three months ended 2026-09-30"), true);
+  assertEquals(find.includes("amounts below 125 million"), true);
+  // The yearly events stay apart, and a quarter nobody could read to its end has none: the reasons still stand.
+  assertEquals(read?.events.map((one) => one.year_end), ["2025-12-31"]);
+  const half = await readPack(pack, { textOf: pages, ask: both(true) });
+  assertEquals([half?.quarter?.report.period_end, half?.quarter?.events], ["2026-09-30", undefined]);
+});

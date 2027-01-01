@@ -231,3 +231,59 @@ Deno.test("the change of the profit per share and of a quarter's sales come with
   // Both sentences of the quarterly report, never the first alone.
   assertStringIncludes(page, `The company says: "${more}" "${stores}"`);
 });
+
+Deno.test("a quarter's jump comes with the one-time event its own report names (Ingersoll Rand, GEO, 2026)", () => {
+  const gain =
+    "During the three months ended June 28, 2026, we recorded a gain of $4.0 billion on a legal settlement.";
+  const charge = "During the second quarter of 2025, we incurred a litigation charge of $4.0 billion.";
+  const event = (year: number, effect: "+" | "-", quote: string, amount = 4 * B) => ({
+    kind: "court",
+    comes_back: false,
+    year_end: `${year}-06-28`,
+    amount,
+    shows: "profit",
+    effect,
+    place: "outside",
+    what: "a settlement",
+    quote,
+  });
+  const page = (events: unknown[], reasons: unknown[] = []) => {
+    const reading = {
+      reports: [],
+      years: [],
+      events: [],
+      business: null,
+      reasons,
+      quarter: { report: { accession: "q", period_end: "2026-06-28", url: "https://sec.test/q" }, events },
+    };
+    const r = renderDeepDiveV2(sampleReport(pack("2026-Q2", { reading } as never)), OPTS);
+    assertEquals(r.problems, []);
+    return text(r.html).replace(/\s+/g, " ").replaceAll("&quot;", '"');
+  };
+  // Profit went from $20.0B to $25.0B: a gain of this quarter stands behind most of it.
+  assertStringIncludes(page([event(2026, "+", gain)]), `a year before. The company says: "${gain}"`);
+  // So does a charge of the quarter a year before that did not come again.
+  assertStringIncludes(page([event(2025, "-", charge)]), `The company says: "${charge}"`);
+  // Not an event that pushed the other way, not a small one, and not one the page never read.
+  assertEquals(page([event(2026, "-", gain)]).includes("The company says"), false);
+  assertEquals(
+    page([event(2026, "+", gain.replace("4.0 billion", "0.8 billion"), 0.8 * B)]).includes(
+      "The company says",
+    ),
+    false,
+  );
+  assertEquals(page([]).includes("The company says"), false);
+  // Where the company's own reason already names the amount, it is not said twice.
+  const reason =
+    "Net income increased primarily due to a gain of $4.0 billion on a legal settlement in the quarter.";
+  const told = page([event(2026, "+", gain)], [{ of: "profit", span: "quarter", quote: reason }]);
+  assertStringIncludes(told, `The company says: "${reason}"`);
+  assertEquals(told.includes(gain), false);
+  // A sentence that cannot stand alone is left out.
+  assertEquals(
+    page([event(2026, "+", "These gains of $4.0 billion were recorded in 2026.")]).includes(
+      "The company says",
+    ),
+    false,
+  );
+});

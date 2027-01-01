@@ -3,8 +3,8 @@
 // something else. Pure TS, never throws. Reported figures are never changed, and nothing is worked out "without" an event:
 // where one could have decided a test, the test gives no judgement (D41).
 import type { Kind, OneTime } from "../../reading/events.ts";
-import { isPlain } from "../../reading/reasons.ts";
-import type { AnnualFacts } from "./fact_pack.ts";
+import { isBeside, isPlain } from "../../reading/reasons.ts";
+import type { AnnualFacts, QuarterFacts } from "./fact_pack.ts";
 
 type Num = number | null;
 
@@ -250,6 +250,46 @@ export function behindChange(
     .sort((a, b) => Math.abs(push(b)) - Math.abs(push(a)));
 }
 
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** What a quarter's events are measured on: the quarter and the same one a year before. */
+export type QuarterRows = { now: QuarterFacts; before: QuarterFacts | null };
+
+/** The one-time events behind the change of a figure from the same quarter a year before, largest first. The rules are
+ *  those of a year: a quarter is judged on its own sales and profit. The cash is left out: a quarterly report gives it
+ *  for the months since the year began. */
+export function behindQuarter(
+  events: OneTime[],
+  { now, before }: QuarterRows,
+  of: "sales" | "margin" | "profit",
+): NamedEvent[] {
+  if (!before || events.length === 0) return [];
+  const rows = [before, now] as unknown as AnnualFacts[];
+  const [named, field] = of === "sales"
+    ? [salesEvents(rows, events), "revenue" as const]
+    : of === "margin"
+    ? [marginEvents(rows, events), "operating_income" as const]
+    : [profitEvents(rows, events), "net_income" as const];
+  const [sales, salesBefore] = [now.revenue, before.revenue];
+  const [profit, profitBefore] = [now.operating_income, before.operating_income];
+  // The margin can fall while the operating income rises with the sales. So its change is counted in money at this
+  // quarter's sales: what the operating income would be at the margin of a year before, against what it is.
+  const values: [Num, Num] = of !== "margin"
+    ? [before[field] ?? null, now[field] ?? null]
+    : isNumber(sales) && isNumber(salesBefore) && salesBefore > 0 && isNumber(profit) &&
+        isNumber(profitBefore)
+    ? [profitBefore / salesBefore * sales, profit]
+    : [null, null];
+  const scaled = of === "margin" && isNumber(sales) && isNumber(salesBefore) && salesBefore > 0
+    ? named.map((one) =>
+      one.fiscal_year === now.fiscal_year ? one : { ...one, amount: one.amount / salesBefore * sales }
+    )
+    : named;
+  return behindChange(scaled, values, now.fiscal_year)
+    // A sentence on six or nine months alone tells of another period.
+    .filter((one) => !isBeside(one.quote, "profit", "quarter"));
+}
+
 /** Is this amount in these words? "$6.1 billion" and "$6,100 million" are the same. */
 export function tellsAmount(words: string, amount: number): boolean {
   return [...words.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(billion|million)?/gi)].some(([, digits, unit]) => {
@@ -264,10 +304,14 @@ const POINTS_BACK =
 
 /** The report's sentence as it can stand on the page: without the mark of a footnote. "" when it cannot stand alone: a
  *  piece of a sentence, one that points back, or one that does not name its year. */
-export function eventQuote({ quote, fiscal_year }: Pick<NamedEvent, "quote" | "fiscal_year">): string {
+export function eventQuote(
+  { quote, fiscal_year }: Pick<NamedEvent, "quote" | "fiscal_year">,
+  /** A quarter can end in another calendar year than the fiscal year it belongs to. */
+  orYear?: string,
+): string {
   const words = quote.replace(/^\s*\(\w{1,2}\)\s*/, "").trim();
   return isPlain(words) && !POINTS_BACK.test(words) &&
-      words.includes(String(fiscal_year))
+      [String(fiscal_year), ...(orYear ? [orYear] : [])].some((year) => words.includes(year))
     ? words
     : "";
 }
