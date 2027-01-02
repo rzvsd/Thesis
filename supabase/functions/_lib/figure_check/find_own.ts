@@ -64,7 +64,8 @@ export function cashWithSold(page: Page, at: number): Found | null {
     : null;
 }
 
-const SOFTWARE = /software/i;
+// Etsy calls its own "Website and app development".
+const SOFTWARE = /software|website|\bapp\b/i;
 const SPENT =
   /capitali[sz]|develop|internal[- ]use|purchas|additions?|acqui|payments?|invest|expenditures?|costs?/i;
 const NOT_SPENT =

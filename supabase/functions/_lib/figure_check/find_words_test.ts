@@ -283,6 +283,15 @@ Deno.test("find: the software a company builds for itself, below its equipment, 
     read("Purchases of property and equipment | (1)\nInternal-use software development costs | (9)"),
     ["1", "10?"],
   );
+  // Etsy's words, and Jack Henry's two lines.
+  assertEquals(
+    read("Purchases of property and equipment | (15)\nWebsite and app development | (39)"),
+    ["15", "54?"],
+  );
+  assertEquals(
+    read("Capital expenditures | (67)\nPurchased software | (4)\nComputer software developed | (184)"),
+    ["67", "255?"],
+  );
   // What software cost in the profit, or brought in, is no spending. Nor is a business that makes software.
   const not = [
     "Amortization of capitalized software | 12",

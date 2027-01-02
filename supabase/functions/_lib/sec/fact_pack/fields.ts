@@ -294,13 +294,18 @@ export const US_GAAP_REVENUE = [...REVENUE_TOTALS, ...REVENUE_CONTRACTS].map(g);
 
 /** Software a company builds or buys for its own use is investment like a machine, and many print it on a line of its own
  *  below the equipment (Doximity: nothing for equipment and 8.9 million for software). */
-const SOFTWARE = ["PaymentsToDevelopSoftware", "PaymentsForSoftware"];
+const SOFTWARE = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"];
 const ALL_INVESTED = "PaymentsToAcquireProductiveAssets";
 /** What to add to the line for equipment, as an amount to take off below zero. Not where the report gives a total that
  *  the equipment alone already fills: there the software is inside. */
 export function softwareBeside(plant: number, name: string, beside: Beside): number {
   if (name !== "PaymentsToAcquirePropertyPlantAndEquipment" || plant < 0) return 0;
-  const software = SOFTWARE.reduce((sum, one) => sum + Math.max(beside(one) ?? 0, 0), 0);
+  const lines = SOFTWARE.map((one) => Math.max(beside(one) ?? 0, 0)).sort((a, b) => b - a);
+  // Two amounts close to each other are the same software told twice: what was paid on the cash flow page, and in a
+  // note what was put on the books, which is the larger (RingCentral 2025: 57.1 paid, 62.8 in the note).
+  const [most = 0, next = 0] = lines;
+  const twice = next > 0 && next >= 0.75 * most;
+  const software = lines.slice(twice ? 1 : 0).reduce((sum, one) => sum + one, 0);
   const all = beside(ALL_INVESTED);
   return all !== undefined && near(plant, all) ? 0 : -software;
 }

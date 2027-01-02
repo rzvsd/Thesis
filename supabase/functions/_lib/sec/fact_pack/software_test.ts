@@ -13,6 +13,12 @@ Deno.test("software: the line below the equipment is added to it", () => {
   // RingCentral, 2025: both kinds of line.
   const both = { PaymentsToDevelopSoftware: 63 * M, PaymentsForSoftware: 2 * M };
   assertEquals(softwareBeside(30 * M, PLANT, said(both)), -65 * M);
+  // Jack Henry, fiscal 2026: software it built and software it bought, each on a line of its own.
+  const built = { PaymentsToDevelopSoftware: 184.2 * M, PaymentsToAcquireSoftware: 4.1 * M };
+  assertEquals(Math.round(softwareBeside(67.1 * M, PLANT, said(built)) / M * 10) / 10, -188.3);
+  // The same software twice, as paid (57.1) and in a note as put on the books (62.8): only what was paid.
+  const twice = { PaymentsToDevelopSoftware: 62.8 * M, PaymentsToAcquireSoftware: 57.1 * M };
+  assertEquals(softwareBeside(30.1 * M, PLANT, said(twice)), -57.1 * M);
   // A total that the two lines add up to says the same.
   const total = { PaymentsToDevelopSoftware: 63 * M, PaymentsToAcquireProductiveAssets: 93 * M };
   assertEquals(softwareBeside(30 * M, PLANT, said(total)), -63 * M);
