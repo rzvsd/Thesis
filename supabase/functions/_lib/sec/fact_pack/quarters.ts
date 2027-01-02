@@ -40,7 +40,7 @@ import {
   US_GAAP_REVENUE,
   wholeCosts,
 } from "./fields.ts";
-import { linkQuarters, type Printed } from "./linked.ts";
+import { addedUp, linkQuarters, type Printed } from "./linked.ts";
 import { adjustForSplits, type SplitRow } from "./splits.ts";
 import { BALANCE_DAY } from "./tied.ts";
 import type { AnnualFacts, QuarterFacts, StockSplit } from "../../reports/deep_dive_v2/fact_pack.ts";
@@ -812,7 +812,7 @@ export function mapQuarterFacts(
   const bare = (name: string) => name.slice(name.indexOf(":") + 1);
   linkQuarters(
     facts,
-    printedBy(json, currency),
+    addedUp(printedBy(json, currency), specOf("capex").concepts.map(bare), specOf("capex").less),
     (field) =>
       [specOf(field), ...(field === "capex" ? [OTHER_PLANT_FIELD] : [])].flatMap((spec) =>
         spec.concepts.map(bare)

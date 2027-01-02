@@ -1118,3 +1118,19 @@ Two faults of the last paid test, each the same for every company of its kind.
 - **A heading for two days:** where the year's end and the newest quarter tell the opposite on cash and debt, the heading
   names both.
 - A pack built before this has neither figure, and its page does not change.
+
+## D47 Software a company builds for itself is investment (2027-01-01)
+
+- **Figure:** `capex` is the line for equipment plus the lines for software the company builds or buys for its own use
+  (`PaymentsToDevelopSoftware`, `PaymentsForSoftware`, `PaymentsToAcquireSoftware`), in years and quarters (`softwareBeside` in the fact pack's
+  `fields.ts`). Free cash flow follows. Not where the report gives a total that the equipment alone fills. About 340
+  companies report such a line; for those with it, it is 9% of the cash from the business in the middle case
+  (Doximity: 0 became 8.9 million, RingCentral: 30 became 87 million). Two software amounts within a quarter of each
+  other are the same software told twice, and only the lower, the one paid, counts (RingCentral: 57.1 paid, 62.8 in a
+  note).
+- **Check:** the number check reads the equipment line, and that line plus the printed software lines as a second
+  reading that can only confirm (`withSoftware` in `figure_check/find_own.ts`).
+- **Words:** "equipment, buildings and software".
+- **Rents:** sales from contracts are not the sales of a company whose income from leases is larger (Camden: 13 million
+  of fees beside 1.6 billion of rents). Its sales are left out.
+- A pack built before this keeps its figures until it is built again.

@@ -269,3 +269,78 @@ Deno.test("find: the profit per share under a stale heading, in shares and witho
   // With cents it is as sure as in dollars.
   assertEquals(eps("Earnings per share:\nDiluted | 2.35", "EUR"), ["2.35"]);
 });
+
+Deno.test("find: the software a company builds for itself, below its equipment, is a second reading", () => {
+  const read = (lines: string) =>
+    said({ cash: page("Cash - USD ($) $ in Millions", "2025-12-31/12", lines) }, "capex", M);
+  // RingCentral: the equipment alone, and both lines together.
+  assertEquals(
+    read("Purchases of property and equipment | (30)\nCapitalized internal-use software | (63)"),
+    ["30", "93?"],
+  );
+  // Doximity's words.
+  assertEquals(
+    read("Purchases of property and equipment | (1)\nInternal-use software development costs | (9)"),
+    ["1", "10?"],
+  );
+  // Etsy's words, and Jack Henry's two lines.
+  assertEquals(
+    read("Purchases of property and equipment | (15)\nWebsite and app development | (39)"),
+    ["15", "54?"],
+  );
+  assertEquals(
+    read("Capital expenditures | (67)\nPurchased software | (4)\nComputer software developed | (184)"),
+    ["67", "255?"],
+  );
+  // What software cost in the profit, or brought in, is no spending. Nor is a business that makes software.
+  const not = [
+    "Amortization of capitalized software | 12",
+    "Proceeds from sale of software | 4",
+    "Acquisition of software business, net of cash | (50)",
+    // RingCentral's note below the statement: bought and not paid yet.
+    "Equipment and capitalized internal-use software purchased and unpaid at period end | 6",
+    "Stock-based compensation included in capitalized software development costs | 3",
+  ];
+  for (const line of not) {
+    assertEquals(read(`Purchases of property and equipment | (30)\n${line}`), ["30"], line);
+  }
+  assertEquals(read("Purchases of property and equipment | (30)"), ["30"]);
+});
+
+Deno.test("find: the company's own part of the profit under four more wordings", () => {
+  const read = (lines: string) =>
+    said({ income: page("Income - USD ($) $ in Millions", "2025-12-31/12", lines) }, "net_income", M);
+  // Antero Resources: "and comprehensive income" in the middle of every line.
+  assertEquals(
+    read(
+      "Net income and comprehensive income including noncontrolling interests | 675\n" +
+        "Less: net income and comprehensive income attributable to noncontrolling interests | 40\n" +
+        "Net income and comprehensive income attributable to Antero Resources Corporation | 634",
+    ),
+    ["634"],
+  );
+  // Affiliated Managers.
+  assertEquals(
+    read(
+      "Net income | 904\nNet income (non-controlling interests) | (187)\nNet income (controlling interest) | 717",
+    ),
+    ["717"],
+  );
+  // Old Republic.
+  assertEquals(
+    read(
+      "Net Income (Loss), Including Portion Attributable to Noncontrolling Interest | 942\n" +
+        "Net income to shareholders | 935",
+    ),
+    ["935"],
+  );
+  // Kinetik: the part of the unit holders is not the company's, and the total is not either.
+  assertEquals(
+    read(
+      "Net income including noncontrolling interest | 526\n" +
+        "Net income attributable to Common Unit limited partners | 348\n" +
+        "Net income attributable to holders of Class A Common Stock | 178",
+    ),
+    ["178?"],
+  );
+});

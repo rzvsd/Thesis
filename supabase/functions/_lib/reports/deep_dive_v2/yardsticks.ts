@@ -139,7 +139,7 @@ export function gapReason(conversion: number, gap: CashGap | null): string {
   if (gap?.kind === "building") {
     return `The business itself brought in ${
       pctText(gap.before, 0)
-    } of its profit as cash. Spending on equipment and buildings takes much of that.`;
+    } of its profit as cash. Spending on equipment, buildings and software takes much of that.`;
   }
   if (gap?.kind === "jump") {
     return `In a usual year before that it was ${pctText(gap.usual, 0)}. The change came in ${

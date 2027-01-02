@@ -63,3 +63,33 @@ export function cashWithSold(page: Page, at: number): Found | null {
     ? belowZero(foundOn(page, total, at, "money", false), USED, NOT_USED)
     : null;
 }
+
+// Etsy calls its own "Website and app development".
+const SOFTWARE = /software|website|\bapp\b/i;
+const SPENT =
+  /capitali[sz]|develop|internal[- ]use|purchas|additions?|acqui|payments?|invest|expenditures?|costs?/i;
+const NOT_SPENT =
+  /amorti[sz]|deprecia|impair|proceeds|sales? of|dispos|write|business|compan|unpaid|not yet paid|accrued|payable|non-?cash|stock-based|share-based|included in/i;
+
+// The pack counts the software a company builds or buys for itself as investment (fields.ts), and the report prints it
+// on a line of its own below the equipment. Both lines together are a second reading of the figure. Not sure: it only
+// confirms an amount that is the same.
+export function withSoftware(plant: Found, page: Page | undefined, rows: Row[], at: number): Found | null {
+  if (!page || page.unit === 0 || plant.workedOut) return null;
+  const lines = rows.filter((row) =>
+    SOFTWARE.test(row.label) && SPENT.test(row.label) && !NOT_SPENT.test(row.label) &&
+    !/operating|non-?cash|supplemental/i.test(row.under) && row.label !== plant.label &&
+    (row.values[at] ?? 0) !== 0
+  );
+  // The same words twice are a line and its total.
+  if (lines.length === 0 || new Set(lines.map((row) => row.label)).size < lines.length) return null;
+  const more = lines.map((row) => foundOn(page, row, at, "money", false));
+  return {
+    value: Math.abs(plant.value) + more.reduce((sum, one) => sum + Math.abs(one.value), 0),
+    label: [plant, ...more].map((one, k) => `${k > 0 ? "plus " : ""}${one.label}`).join(", "),
+    tag: [plant, ...more].map((one) => one.tag).join(" + "),
+    digit: [plant, ...more].reduce((sum, one) => sum + one.digit, 0),
+    sure: false,
+    workedOut: true,
+  };
+}

@@ -241,3 +241,15 @@ and cost $0.1309 without judging a page. AI money spent in all: about $9.00 of $
 - Left: AutoZone's gross-margin sentence beside the operating margin (the reviewer did not uphold it); Doximity tags $0
   for equipment and $8.9M for software it builds, which we do not count as spending; TRNO, DECK and MTSI's unread
   quarter need a look at their filed pages or an AI run.
+
+## Software as investment, and the number check on places 860-1020 (D47, 2027-01-01, no AI money)
+- Software: 40 companies with such a line built before and after: capex changes in 37, no figure lost, no more
+  quarters or years marked as not comparable than before. 17 pages drawn, 0 problems.
+- Number check, run 53205241491 on main, 144 companies with numbers: 545 of 691 Deep Dives delivered, the newest one
+  refused for 23 companies (16%).
+- Shared cause fixed in the check: the company's own profit under four more wordings (Antero, Affiliated Managers, Old
+  Republic, Kinetik). Fixed in the pack: Camden's sales.
+- Refused and left, one cause each: profit per share not found (Pinnacle West, SK Telecom, Iamgold, Rentokil), sales with
+  other income in them (Range, Frontline, Stantec gross against net), our profit with others' part in it (Flutter,
+  Jefferies, Invesco after preferred dividends), Albemarle read from its comprehensive income page, Repligen and Ally
+  newest quarter not found.

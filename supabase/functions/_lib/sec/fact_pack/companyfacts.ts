@@ -413,7 +413,9 @@ function perReport(
       if (!isLoose && spec.fits && !spec.fits(fact.val, name, beside)) continue;
       const seen = perFiling.get(fact.accn);
       if (!seen || rank < seen.rank || (rank === seen.rank && byFiledAsc(fact, seen.fact) < 0)) {
-        const less = spec.less?.(fact.val, name, beside) ?? 0;
+        // The software beside the equipment counts from any report on the year: a later one can leave its line out.
+        const wide = spec.field === "capex" ? index.beside(fact, currency, true) : beside;
+        const less = spec.less?.(fact.val, name, wide) ?? 0;
         perFiling.set(fact.accn, { fact: less ? { ...fact, val: fact.val - less } : fact, concept, rank });
       }
     }
